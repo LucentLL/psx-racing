@@ -29,7 +29,7 @@ namespace PSXRacing.EditorTools
             finally
             {
                 DamageView.On = view; DamageLook.On = look; DamageLook.BodyOn = body; DamageLook.LampsOn = lamps;
-                DamageGlass.On = glass; WheelScuff.On = wheels;
+                DamageGlass.On = glass; WheelScuff.On = wheels; DamageGlass.OldRule = false;
             }
         }
 
@@ -121,6 +121,24 @@ namespace PSXRacing.EditorTools
                 Check(Marks(DamageLook.Read(back.faults, null)) == "", "  put right by his own hand, badly: no mark tells of it", Marks(DamageLook.Read(back.faults, null)));
                 car.faults.Clear();
                 Check(Marks(DamageLook.Read(car.faults, null)) == "", "  repaired, the glass is whole");
+                // the hits of TestGlassPanes, from the rows of a career car
+                const int R = DamageModel.ZRear, S = DamageModel.ZSide;
+                var n1 = D2Look(s, spec, "t#1", c => DvCrash(s, c, 5101, F, -1, 6.5f, (P, 3, F, -1)));
+                var n2 = D2Look(s, spec, "t#2", c => DvCrash(s, c, 5102, F, -1, 9f, (P, 3, F, -1), (B, 2, F, 0)));
+                var n3 = D2Look(s, spec, "t#3", c => DvCrash(s, c, 5103, F, -1, 20f, (P, 3, F, -1), (B, 2, F, 0)));
+                Check(n1.panes == Vector4.zero && n2.panes == Vector4.zero, "a crumpled nose at 15 and 20 mph, the bar pushed back or not: the glass whole", n1.panes + " / " + n2.panes);
+                Check(DamageGlass.Level(n3.panes.x) == 4 && n3.hitW.x == -1f && n3.hitW.y == 0f && n3.panes.y == 0f && n3.panes.z == 0f && n3.panes.w == 0f,
+                      "  the same at 45 mph: a crack in from the lower left corner, the other panes whole", n3.panes + " at " + n3.hitW);
+                n1 = D2Look(s, spec, "t#4", c => DvCrash(s, c, 5104, S, -1, 4.4f, (P, 2, S, -1)));
+                n2 = D2Look(s, spec, "t#5", c => DvCrash(s, c, 5105, S, 1, 7f, (P, 3, S, 1)));
+                Check(n1.panes == Vector4.zero && n2.panes == new Vector4(0f, 0f, 0f, 1f), "a dented door: its window whole; a crumpled one: its window gone, the others whole", n1.panes + " / " + n2.panes);
+                n1 = D2Look(s, spec, "t#6", c => DvCrash(s, c, 5106, R, 0, 7f, (P, 3, R, 0)));
+                n2 = D2Look(s, spec, "t#7", c => DvCrash(s, c, 5107, R, 0, 9f, (P, 3, R, 0), (B, 2, R, 0)));
+                Check(n1.panes == Vector4.zero && n2.panes == new Vector4(0f, 1f, 0f, 0f), "a crumpled tail: the rear glass whole; with its bar pushed back, gone", n1.panes + " / " + n2.panes);
+                n1 = D2Look(s, spec, "t#8", c => DvCrash(s, c, 5110, T, 0, 7f, (G, 2, T, 0)));
+                n2 = D2Look(s, spec, "t#9", c => DvCrash(s, c, 5111, T, 0, 12f, (G, 3, T, 0)));
+                Check(n1.panes.x == DamageGlass.Crack && n1.panes.y == 0f && n1.panes.z + n1.panes.w == 1f && n1.panes.z * n1.panes.w == 0f && n2.panes == Vector4.one,
+                      "a dented roof: a crack, and the window on the side it rolled over gone; a crushed one: a web and every window gone", n1.panes + " / " + n2.panes);
                 CrashShape.On = false;
                 var off = DmgCar(s, spec, "heal#2");
                 DvCrash(s, off, 7201, T, 0, 3f, (G, 1, T, 0)); DvCrash(s, off, 7202, T, 0, 9f, (G, 3, T, 0));
@@ -138,6 +156,8 @@ namespace PSXRacing.EditorTools
             const int F = DamageModel.ZFront, R = DamageModel.ZRear, S = DamageModel.ZSide, T = DamageModel.ZRoof;
             string P = DamageModel.PanelId, B = DamageModel.BarId, G = DamageModel.GlassId;
 
+            // (the panes of the row "crashbody" OFF; with it on: TestGlassByTouch, the same hits)
+            DamageGlass.OldRule = true;
             var k = D2Look(s, spec, "g#1", c => DvCrash(s, c, 5101, F, -1, 6.5f, (P, 3, F, -1)));
             Check(k.panes.x == DamageGlass.Crack && k.panes.y == 0f && k.panes.z == 0f && k.panes.w == 0f && k.hitW.x < 0f && k.hitW.y < 0.3f && k.hitW.w > 0f,
                   "a front hit that crumpled the nose on the left: the windscreen cracked, low on the left, the crack running right", k.panes + " at " + k.hitW);
@@ -163,7 +183,9 @@ namespace PSXRacing.EditorTools
                   k2.panes == new Vector4(DamageGlass.Web, DamageGlass.Shattered, DamageGlass.Shattered, DamageGlass.Shattered),
                   "a dented roof: a web and every tempered pane crazed; a crushed one: every tempered pane shattered", k.panes + " / " + k2.panes);
 
-            // placed by the incident, the same every time
+            // placed by the incident, the same every time (from here on by the rule of the day)
+            DamageGlass.OldRule = false;
+            k = D2Look(s, spec, "g#10b", c => DvCrash(s, c, 5110, T, 0, 7f, (G, 2, T, 0)));
             var again = D2Look(s, spec, "g#12", c => DvCrash(s, c, 5110, T, 0, 7f, (G, 2, T, 0)));
             var other = D2Look(s, spec, "g#13", c => DvCrash(s, c, 5999, T, 0, 7f, (G, 2, T, 0)));
             Check(again.hitW == k.hitW && again.hitL == k.hitL && other.hitW != k.hitW,

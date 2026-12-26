@@ -131,6 +131,13 @@ namespace PSXRacing.EditorTools
             });
         }
 
+        /// <summary>The same files and nine discs, for the desk's play check (DeskPlayCheck.OnTheGlass); Done() after it.</summary>
+        internal static void ForPlay(LifeState s)
+        {
+            Use(s);
+            for (int i = 0; i < 9; i++) s.discs.Add(new FootageDisc { id = "d" + i, title = "Gillespie Gap, 2nd of 4", price = 48 + i, day = s.day - 1 - i });
+        }
+
         internal static void Done()
         {
             Tapes.DirOverride = null;

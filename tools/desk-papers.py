@@ -83,6 +83,25 @@ def case(title, line, tone, hand, seed):
     q.polygon([(150, 0), (206, 0), (96, H), (40, H)], fill=46); q.polygon([(222, 0), (236, 0), (126, H), (112, H)], fill=34); g = g.filter(ImageFilter.GaussianBlur(3))
     im = Image.composite(Image.new("RGB", (W, H), (255, 255, 255)), im, g); d = ImageDraw.Draw(im); d.rectangle((0, 0, W - 1, H - 1), outline=(226, 230, 232), width=3); d.rectangle((3, 3, W - 4, H - 4), outline=(132, 136, 140), width=1); return im
 for i, (t, l, c, h) in enumerate((("RACE 1", "both cameras", (236, 233, 222), True), ("RACE 2", "best laps", (236, 233, 222), True), ("NIGHT RUN", "from the trunk", (240, 222, 120), True), ("LATE SHIFT", "songs to drive to", (44, 60, 104), False))): put(case(t, l, c, h, 40 + i), 1040 + (i % 3) * 290, (i // 3) * 256)
+# ---- a case with a blank disc: no paper in it, so the disc is seen through the lid, in its black tray ----
+def blank():
+    W, H, S = 284, 250, 4; im = Image.new("RGB", (W * S, H * S), (38, 40, 44)); d = ImageDraw.Draw(im); at = lambda *v: tuple(int(q * S) for q in v)
+    d.rectangle(at(0, 0, 24, H), fill=(30, 31, 34))
+    for y in range(6, H - 4, 7): d.line(at(4, y, 20, y), fill=(58, 60, 64), width=2 * S)
+    cx, cy, R = 154, 125, 117
+    d.ellipse(at(cx - R - 3, cy - R - 3, cx + R + 3, cy + R + 3), fill=(24, 25, 28))
+    n = R * 2 * S; q, p = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1; r = np.hypot(p, q); t = np.arctan2(q, p)
+    a = np.zeros((n, n, 3)); a[:] = (214, 190, 122); a *= (.95 + .07 * np.cos(2 * t + .9))[..., None]          # the gold side of a disc to burn
+    a[(r > .955)] = (196, 200, 204); a[r < .37] = (196, 200, 204); a[(r > .355) & (r < .372)] = (120, 110, 84); a[r < .150] = (52, 54, 58); a[r < .110] = (30, 31, 34)
+    m = Image.fromarray(np.uint8((r < 1) * 255)); im.paste(Image.fromarray(np.clip(a, 0, 255).astype("uint8")), at(cx - R, cy - R), m)
+    d = ImageDraw.Draw(im); ink = (70, 52, 26)
+    text(d, at(cx, 42), "BLANK DISC", font(AB, 19 * S), ink, "mm"); text(d, at(cx, 62), "74 MINUTES", font(AR, 12 * S), ink, "mm")
+    for y, w in ((184, 78), (202, 62), (220, 34)): d.line(at(cx - w, y, cx + w, y), fill=(128, 104, 58), width=S)
+    im = im.resize((W, H), Image.LANCZOS); g = Image.new("L", (W, H), 0); q = ImageDraw.Draw(g)
+    q.polygon([(150, 0), (206, 0), (96, H), (40, H)], fill=58); q.polygon([(222, 0), (236, 0), (126, H), (112, H)], fill=42); g = g.filter(ImageFilter.GaussianBlur(3))
+    im = Image.composite(Image.new("RGB", (W, H), (255, 255, 255)), im, g); d = ImageDraw.Draw(im); d.line((26, 3, 26, H - 4), fill=(120, 124, 128), width=2)
+    d.rectangle((0, 0, W - 1, H - 1), outline=(226, 230, 232), width=3); d.rectangle((3, 3, W - 4, H - 4), outline=(132, 136, 140), width=1); return im
+put(blank(), 1560, 256)
 # ---- their spines: 142 x 10.4 mm, 480 x 36 ----
 for i, (t, c) in enumerate((("RACE 1", None), ("RACE 2", None), ("RACE 3 - RAIN", None), ("NIGHT RUN", (240, 222, 120)), ("LATE SHIFT", (44, 60, 104)), ("BLANK DISC", (206, 208, 212)))):
     im = Image.new("RGB", (480, 36), (160, 164, 168)); d = ImageDraw.Draw(im); c = c or (236, 233, 222)

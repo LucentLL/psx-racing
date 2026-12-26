@@ -11,7 +11,8 @@ namespace PSXRacing.LifeSim
     ///
     ///   No car the event takes: he says so, the entry stands all the same (what the old pop-up said).
     ///   [REGULAR] / [STREET] / [TRACK]: a fifth off, once a call, for somebody who has run it before, or whose name he knows.
-    ///   A street event that has never heard of him: [CASH] twice the fee, or [TRACK] a name from the other side.
+    ///   A street event that has never heard of him: [PIZZA] / [STREET] somebody they know sent him (Events.Vouch), [CASH] twice
+    ///   the fee, or [TRACK] a name from the other side. Nobody and nothing: no, and what is missing is said in words.
     /// </summary>
     public static partial class PhoneTalk
     {
@@ -32,7 +33,11 @@ namespace PSXRacing.LifeSim
 
         /// <summary>Nothing but his name is missing, and there is something he can say about that.</summary>
         public static bool EventMayAsk(LifeState s, EventDef ev) =>
-            s != null && ev != null && ev.street && EventRepShort(s, ev) && Events.SignUpRefusal(s, ev, ev.fee, true) == null && (EventBribe(s, ev) || ShopTalk.Track(s));
+            s != null && ev != null && ev.street && EventRepShort(s, ev) && Events.SignUpRefusal(s, ev, ev.fee, true) == null && (Events.Vouch(s, ev) != null || EventBribe(s, ev) || ShopTalk.Track(s));
+
+        /// <summary>Why he is not on the list, in words: his name (never the number he needs), or what the page says.</summary>
+        static string EventNoNote(Talk t) =>
+            !Events.Visible(t.s, t.ev) || t.ev.street && EventRepShort(t.s, t.ev) ? "note.ev.noname" : EventRepShort(t.s, t.ev) ? "note.ev.fewraces" : "note.event.no";
 
         static bool EventBribe(LifeState s, EventDef ev) => Events.RepFor(s, ev) >= ev.repNeed * EventBuyIn && s.money >= ev.fee * 2;
 
@@ -117,7 +122,7 @@ namespace PSXRacing.LifeSim
             N(new TalkNode { id = "ev.done", line = t => Ev(t, "done"), note = t => PcSites.On ? "note.ev.done" : "note.ev.done.plain", answers = new[] { there } });
 
             // ---- it cannot be, and he says why ----
-            N(new TalkNode { id = "ev.no", line = t => Ev(t, "no"), note = t => "note.event.no", answers = new[] { new TalkAnswer { key = "thanks", go = t => null } } });
+            N(new TalkNode { id = "ev.no", line = t => Ev(t, "no"), note = EventNoNote, answers = new[] { new TalkAnswer { key = "thanks", go = t => null } } });
             N(new TalkNode { id = "ev.in", line = t => Ev(t, "in"), answers = new[] { there } });
 
             // ---- the street does not know the name ----
@@ -126,6 +131,16 @@ namespace PSXRacing.LifeSim
                 id = "ev.who", line = t => "ev.st.who", note = t => "note.ev.who",
                 answers = new[]
                 {
+                    new TalkAnswer
+                    {
+                        key = "ev.who.sent", tag = Pizza, when = t => { var p = Events.Vouch(t.s, t.ev); return p != null && p.kind != PlaceKind.Club; },
+                        go = t => { t.dealt = true; return Say(t, "ev.st.who.sent", "ev.hello"); },
+                    },
+                    new TalkAnswer
+                    {
+                        key = "ev.who.club", tag = Street, when = t => { var p = Events.Vouch(t.s, t.ev); return p != null && p.kind == PlaceKind.Club; },
+                        go = t => { t.dealt = true; return Say(t, "ev.st.who.sent", "ev.hello"); },
+                    },
                     new TalkAnswer { key = "ev.who.cash", tag = Cash, when = t => EventBribe(t.s, t.ev), under = t => MenuKit.Money(t.ev.fee * 2), go = t => { t.fee = t.ev.fee * 2; t.dealt = true; return Say(t, "ev.st.who.cash", "ev.hello"); } },
                     new TalkAnswer { key = "ev.who.track", tag = Track, when = t => ShopTalk.Track(t.s), go = t => { t.dealt = true; return Say(t, "ev.st.who.track", "ev.hello"); } },
                     later,
@@ -147,7 +162,7 @@ namespace PSXRacing.LifeSim
                 case "ev.day": return DaySay(t.s, Events.RaceDay(ev, run, 0));
                 case "ev.races": return ev.races.Length == 1 ? "one race" : ev.races.Length == 2 ? "two races" : ev.races.Length == 3 ? "three races" : ev.races.Length + " races";
                 case "ev.acar": return t.car != null ? An(CarWord(t.car)) : "whatever you find";
-                case "ev.rep": return ev.repNeed.ToString();
+                case "ev.friend": { var p = Events.Vouch(t.s, ev); return p != null ? Title(p.name).Replace("The ", "the ") : "A friend"; }
                 case "ev.left": return MenuKit.Money(t.s.money);
             }
             return null;

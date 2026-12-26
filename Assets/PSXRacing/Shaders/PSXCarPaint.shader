@@ -319,6 +319,7 @@ Shader "PSX/CarPaint"
             #include "PSXHeadlights.cginc"
             // The street lamps and tail lamps, per pixel (the NIGHT PASS in
             // the header). Declares its own _PSXLamp* table; guarded.
+            #define PSX_LAMP_WIDE   // (taillamps-1225) this paint mirrors a car's two tail lamps, not the one light between them
             #include "PSXLamps.cginc"
             // The hour's exposure, the one tone curve and the emitter mask
             // (THE COLOUR PASS in the header).

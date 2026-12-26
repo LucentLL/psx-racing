@@ -14,6 +14,7 @@ namespace PSXRacing.EditorTools
         public static bool KeepsItsImport(string p) =>
             p.Contains("/Art/CityProps/") || p.Contains("/Art/CityDeck/")   // (12-25: the parking decks' two sheets went to 256, point, unmipped)
             || p.Contains("/Art/Tunnel/tunnel_sign") || p.EndsWith("/Art/LakeLure/lure_signs.png")
+            || p.EndsWith("/Art/StageSigns/side_signs.png")   // (12-25: the side roads' name signs, 1024 x 2048, stood at 256)
             || p.EndsWith("/Art/City/city_house_detail.png") || p.EndsWith("/Art/City/city_house_shingle.png")
             || p.EndsWith("/Art/City/Night/city_house_detail_night.png");
 
@@ -23,6 +24,8 @@ namespace PSXRacing.EditorTools
             // 256 would halve every tree to 64 px - chunkier than the circuit
             // trees it replaces.
             if (assetPath.Contains("/BRP/Gen/TreeAtlas")) return 512;
+            // (12-25) the engine on the crane in the garage: six views on one 1536 x 1024 sheet, 85 pixels each at 256
+            if (assetPath.EndsWith("/Art/Engines/LS1_V8.png")) return 2048;
             // (tunnel2, PSX_ROADUV2) a track road's texture: 256 across and as many rows as keep its texel square
             // along 12.192 m (512 on a two-lane mountain road): capped at 256 it would halve across too
             if (assetPath.Contains("/Art/City/city_road_track_")) return 1024;

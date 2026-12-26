@@ -90,8 +90,12 @@ namespace PSXRacing.EditorTools
             // check with PSX_FAULT_LOCATED=0.
             if (System.Environment.GetEnvironmentVariable("PSX_DMG_SIDES_CHECK") == "1")   // DAMAGE-1219: eight directions, three cars
                 new GameObject("DamageSidesRunner").AddComponent<DamageSidesRunner>();
+            else if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_CAR_OUT_CHECK")))   // 12-25: a car that is out; the race ends only after a real stop
+                new GameObject("CarOutPlayCheckRunner").AddComponent<CarOutPlayCheckRunner>();
             else if (System.Environment.GetEnvironmentVariable("PSX_ARCADE_DAMAGE_CHECK") == "1")   // the arcade's DAMAGE option
                 new GameObject("ArcadeDamagePlayCheckRunner").AddComponent<ArcadeDamagePlayCheckRunner>();
+            else if (System.Environment.GetEnvironmentVariable("PSX_VISUAL_ONLY_CHECK") == "1")   // the career's DAMAGE option
+                new GameObject("VisualOnlyPlayCheckRunner").AddComponent<VisualOnlyPlayCheckRunner>();
             else if (System.Environment.GetEnvironmentVariable("PSX_FIX1_FRAMES") == "1")   // fix pass 1: D + C
                 new GameObject("Fix1FramesRunner").AddComponent<Fix1FramesRunner>();
             else if (System.Environment.GetEnvironmentVariable("PSX_INJURY_CHECK") == "1")   // R1c-A

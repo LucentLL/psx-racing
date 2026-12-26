@@ -53,10 +53,14 @@ namespace PSXRacing
         // with Live and only the fell-out-of-the-world recovery reads ResultsUp
         // (see StuckRecovery).
 
+        /// <summary>Who asked for the player's last reset: his key, his menu, the timer. For the log (12-25: it said "reset" for all).</summary>
+        public static string Why { get; private set; } = "reset";
+
         /// <summary>Put a car back on the road, whichever world this is.</summary>
-        public static void Respawn(CarController car)
+        public static void Respawn(CarController car, string why = "reset")
         {
             if (car == null) return;
+            Why = why;
             var rm = RaceManager.Instance;
             if (rm != null && rm.HoldsReset(car)) return;   // somebody comes at speed: a moment later (RaceManager.StepHeldReset)
             RespawnNow(car);
@@ -66,7 +70,7 @@ namespace PSXRacing
         {
             if (car == null) return;
             var city = City.CityMode.Instance;
-            if (city != null) { city.Respawn(car); return; }
+            if (city != null) { Debug.Log("[City] " + car.name + " put back on the road (" + Why + ")"); city.Respawn(car); return; }
             RaceManager.Instance?.RespawnCar(car);
         }
 

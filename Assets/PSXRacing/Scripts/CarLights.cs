@@ -821,6 +821,25 @@ namespace PSXRacing
             StreetLights.Set(tailLamp, tailLampPos, intensity, lit);
             // (CARS-1219) out of the back of the car only: never its own pods, bonnet or paint ahead of it
             StreetLights.SetAim(tailLamp, a.forward);
+            if (StreetLights.TwoTailLamps) StreetLights.SetWide(tailLamp, TailWide(a, b));
+        }
+
+        /// <summary>Half the height of a lens as the paint mirrors it (PSXLamps.cginc LAMP_LENS_POINT): the strip's round ends.</summary>
+        const float TailLensR = 0.12f;
+
+        /// <summary>taillamps-1225: this car's two lenses as measured off its shell, for the image in another car's paint
+        /// (StreetLights.SetWide): the outer end of one, the inner end as a share of it, and which of them still burn.
+        /// (No shell is lit right across: the picture tool's part "tailbar", 12-25; the Charger's come closest, 0.15 m from the middle.)</summary>
+        Vector4 TailWide(Transform a, Transform b)
+        {
+            bool outA = TailOut(0), outB = TailOut(1);
+            Vector3 to = (b.position - a.position) * 0.5f;
+            float mid = to.magnitude, strip = Mathf.Max(a.lossyScale.x * 0.5f - TailLensR, 0f);
+            if (mid < 0.05f) return outA && outB ? new Vector4(0f, 0f, 0f, -1f) : Vector4.zero;   // one lamp in the middle: the light itself
+            float outer = mid + strip, inner = Mathf.Max(mid - strip, 0f) / outer;
+            to *= outer / mid;
+            if (outB && !outA) to = -to;
+            return new Vector4(to.x, to.y, to.z, outA && outB ? -1f : outA || outB ? 2f + inner : inner);
         }
 
         void Start()

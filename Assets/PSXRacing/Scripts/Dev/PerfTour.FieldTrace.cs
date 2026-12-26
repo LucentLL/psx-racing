@@ -585,7 +585,7 @@ namespace PSXRacing
                 SpawnNote(pc, "+" + (k * 2) + " s");
                 if (k % 5 == 0) StartPictures("freeroam" + (k * 2) + "s", new[] { pc });
             }
-            yield return EndView(warm, null);
+            yield return EndView(warm, null, more: true);
         }
 
         /// <summary>(STARTSIDE 12-22) Three pictures of the cars where they stand, with no frame between them: the game's own

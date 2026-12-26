@@ -59,6 +59,7 @@ namespace PSXRacing.EditorTools
             public string label;
             public Action<LifeHomeScreen> set;
             public bool night, offline, boots, lean, ring, away, house;
+            public string pick;
             public Action<LifeState> before;
         }
 
@@ -130,6 +131,7 @@ namespace PSXRacing.EditorTools
                 P("addr_dark", List("mechanic"), night: true);
                 // the desk he leans back to; the phone ringing, and taken out of its base; the mail
                 list.Add(new Page { label = "lean", set = s => Set(s, "pcView", "desktop"), lean = true });
+                foreach (string p in new[] { "pc", "mail", "phone" }) list.Add(new Page { label = "lean_pick_" + p, set = s => Set(s, "pcView", "desktop"), lean = true, pick = p });
                 list.Add(new Page { label = "lean_ring", set = s => Set(s, "pcView", "desktop"), lean = true, ring = true });
                 list.Add(new Page { label = "lean_away", set = s => Set(s, "pcView", "desktop"), lean = true, away = true });
                 list.Add(new Page { label = "lean_empty", set = s => Set(s, "pcView", "desktop"), lean = true, before = s => { s.mail.Clear(); s.prints.Clear(); } });
@@ -323,11 +325,43 @@ namespace PSXRacing.EditorTools
                 if (!Glyphs(root, word, out var g) || !Inside(g, p, 0.5f)) Fault(where + ": the name of " + id + " leaves its plate: " + word.text);
                 foreach (var (other, box) in names) if (box.Overlaps(p)) Fault(where + ": the names of " + id + " and " + other + " lie over each other");
                 names.Add((id, p));
+                if (!pg.lean || pg.ring) continue;
+                // the picked one stands out for keys and controller: its sign amber, a frame round the thing
+                var look = b.GetComponent<DeskSpot>();
+                int Lines() { int n = 0; foreach (Transform c in b) if (c.name == "Line" && c.gameObject.activeSelf) n++; return n; }
+                bool picked = pg.pick == id;
+                look.OnSelect(null);
+                if (plate.GetComponent<Image>().color != MenuKit.Accent || Lines() != 4) Fault(where + ": " + id + " does not show that it is picked");
+                look.OnDeselect(null);
+                if (plate.GetComponent<Image>().color == MenuKit.Accent || Lines() != 0) Fault(where + ": " + id + " looks picked and is not");
+                if (picked) look.OnSelect(null);
+            }
+            if (pg.lean || pg.boots)
+            {
+                // no sign over a note, a poster, the calendar, the books, a disc's case, the mail's tag or the computer's screen
+                float unit = h / MenuKit.DesignHeight;
+                var read = new List<(string what, Rect box)>();
+                foreach (var t in stage.Room.Readable())
+                {
+                    var m = t.GetComponent<MeshFilter>().sharedMesh.bounds;
+                    Vector2 a = Vector2.positiveInfinity, z = Vector2.negativeInfinity;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        Vector2 q = stage.WorldToPixel(t.TransformPoint(m.center + Vector3.Scale(m.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f)))) / unit + root.rect.min;
+                        a = Vector2.Min(a, q); z = Vector2.Max(z, q);
+                    }
+                    read.Add((t.parent != null && t.name == "Card" ? t.parent.name : t.name, Rect.MinMaxRect(a.x, a.y, z.x, z.y)));
+                }
+                if (stage.PictureOnWindow(out _, out _, out Rect glass)) read.Add(("the screen", new Rect(glass.min / unit + root.rect.min, glass.size / unit)));
+                foreach (var (id, p) in names) foreach (var (what, box) in read) if (box.Overlaps(p)) Fault(where + ": the name of " + id + " lies over " + what);
+                foreach (var (what, box) in read) if (what == "WallCalendar" && !Inside(box, root.rect, 0.5f)) Fault(where + ": the calendar is cut by the window " + R(box));
+                Say("        " + read.Count + " things to read");
             }
             bool key = root.Find("Btn_device_phone") != null && root.Find("Btn_device_phone").gameObject.activeSelf;
             Say("        " + (pg.lean ? "leaned back" : stage.Room.PhoneWhole ? "the phone is whole beside the monitor" : key ? "no room for the phone: its small key" : "no phone") + said);
-            if (!pg.lean && !stage.Room.PhoneWhole && !key) Fault(where + ": no way to the phone");
-            if (!pg.lean && w * 9 >= h * 16 && !stage.Room.PhoneWhole) Fault(where + ": the phone is not whole in a wide window");
+            if (!pg.lean && !pg.boots && !stage.Room.PhoneWhole && !key) Fault(where + ": no way to the phone");
+            if (!pg.lean && !pg.boots && h >= 1000 && w * 9 >= h * 16 && !stage.Room.PhoneWhole)   // (a small window keeps the letters' size and has the small key)
+                Fault(where + ": the phone is not whole in a wide window");
         }
 
         static bool drawnOnce;
@@ -376,7 +410,7 @@ namespace PSXRacing.EditorTools
                 Check(screen, pg.label + " " + name);
                 stage.Frame();
                 if (pg.ring || pg.away) stage.Room?.Look(!pg.away, pg.ring);
-                foreach (var d in Object.FindObjectsByType<DeskSpot>()) { d.call = pg.ring && d.name.EndsWith("phone"); d.Paint(); }
+                foreach (var d in Object.FindObjectsByType<DeskSpot>()) { d.call = pg.ring && d.name.EndsWith("phone"); if (pg.pick != null && d.name.EndsWith("_" + pg.pick)) d.OnSelect(null); else d.OnDeselect(null); }
                 Physics.SyncTransforms();
                 SpotCheck(stage, pg, pg.label + " " + name, w, h);
                 if (pg.lean) { }
@@ -518,7 +552,7 @@ namespace PSXRacing.EditorTools
                 foreach (var (r2, f2) in layers) if (r2.name.StartsWith("PcWin_") && frame.Overlaps(f2)) Fault(where + ": the notice covers " + r2.name);
                 foreach (var t in body.GetComponentsInChildren<Text>()) if (!t.transform.IsChildOf(root) && t.isActiveAndEnabled && Glyphs(body, t, out var g) && g.Overlaps(frame)) Fault(where + ": the notice covers \"" + t.text + "\"");
             }
-            if (GameObject.Find("Toast") != null) Fault(where + ": the house's message box stands on the desk");
+            if (!house && GameObject.Find("Toast") != null) Fault(where + ": the house's message box stands on the desk");
             for (int k = 0; k < layers.Count; k++)
             {
                 var (root, frame) = layers[k];
@@ -584,7 +618,7 @@ namespace PSXRacing.EditorTools
             if (house) return;
             // the task bar's words stand in their cells
             var bar = GameObject.Find("PcTaskbar");
-            if (bar == null) { Fault(where + ": no task bar"); return; }
+            if (bar == null) { if (!where.StartsWith("boot_")) Fault(where + ": no task bar"); return; }
             var br = (RectTransform)bar.transform;
             float last = float.MinValue;
             var cells = new List<Rect>();

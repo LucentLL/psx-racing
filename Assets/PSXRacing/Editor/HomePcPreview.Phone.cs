@@ -123,7 +123,7 @@ namespace PSXRacing.EditorTools
                     case "ev.day": return "next Wednesday";
                     case "ev.races": return "three races";
                     case "ev.acar": return "an " + car;
-                    case "ev.rep": return "95";
+                    case "ev.friend": return Places.All.Where(q => q.kind == PlaceKind.Club || Relations.HasStanding(q)).Select(q => PhoneTalk.Title(q.name)).OrderByDescending(n => n.Length).First();
                     case "ev.fee": case "ev.fee2": return "$1,250";
                     // ---- the customers ----
                     case "order.what": return "three pizzas and two 2 liters";

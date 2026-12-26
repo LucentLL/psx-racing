@@ -159,6 +159,37 @@ namespace PSXRacing.LifeSim
         /// week without the job.</summary>
         public const int ResprayDays = 1;
 
+        /// <summary>
+        /// What a finished respray does to the car besides its colour: fresh panels, no road dirt (no shop sprays over it) and
+        /// the finish's own faults gone. Rust, dents and every other row stay. ONE rule for the job itself
+        /// (LifeRules.TickPendingParts) and for the paint page's turntable (<see cref="AsDelivered"/>): it shows what is paid for.
+        /// </summary>
+        public static void Finish(OwnedCar car)
+        {
+            car.paint = 100f;
+            car.dirt = 0f;
+            // R0b: the FINISH rows (the clear coat) - no row was ever on the "paint" lane, so this cleared nothing.
+            // Rust under fresh paint stays. PSX_FAULT_BYCLASS=0: the lane.
+            if (FaultLeaks.ByClassOn) car.faults.RemoveAll(FaultClass.ClearedByRespray);
+            else car.faults.RemoveAll(x => x.stat == "paint");
+        }
+
+        /// <summary>A copy of the car as the shop hands it back, for a picture only: the car in the save is not touched.</summary>
+        public static OwnedCar AsDelivered(OwnedCar car)
+        {
+            if (car == null) return null;
+            var c = JsonUtility.FromJson<OwnedCar>(JsonUtility.ToJson(car));
+            if (c.faults == null) c.faults = new System.Collections.Generic.List<CarFault>();
+            Finish(c);
+            c.wet = 0f;   // a night in the shop: dry
+            return c;
+        }
+
+        /// <summary>The car a page shows in <paramref name="skin"/>: today's car in the paint it wears (or none asked for), the
+        /// delivered one in any other.</summary>
+        public static OwnedCar Previewed(OwnedCar car, CarSpec spec, int skin) =>
+            car == null || skin < 0 || skin == SkinFor(car, spec, DefFor(spec)) ? car : AsDelivered(car);
+
         /// <summary>The respray this car is in the booth for, or null.</summary>
         public static PendingPart InBooth(LifeState s, OwnedCar car) =>
             s == null || car == null ? null

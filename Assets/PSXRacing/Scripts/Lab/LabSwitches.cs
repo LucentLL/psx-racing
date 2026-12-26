@@ -795,6 +795,14 @@ namespace PSXRacing
                 look = "Partly cloudy, by day (CLOUDS: SLOW DRIFT must be on): the clouds are white nearly all over, an even gray at the base only, and thin out into the blue at their edges. OLD: gray clouds with dark patches inside and a cut outline.",
                 env = new[] { "PSX_CLOUDWHITE" }, members = new[] { "VolumetricClouds.White" },
             });
+            // clouds-1224: the square round the moon in PC143 (Halation.Round: the lens' grime and the lamps' glow)
+            Register(new LabRow
+            {
+                id = "glowround", group = LabGroup.Lights, name = "GLOW: NO SQUARE EDGES", when = LabWhen.Now, pcOnly = true,
+                def = () => Halation.RoundDefault,
+                look = "Night, looking at the moon or at a lamp: the smeared light around it is round and fades out. OLD: from 720 lines up it ends in a faint square box, up to 48 pixels out.",
+                env = new[] { "PSX_GLOWROUND" }, members = new[] { "Halation.Round" },
+            });
             // eyes 12-21: the same rule in Charlotte (FoliageLook.InCity)
             Register(new LabRow
             {
@@ -1401,6 +1409,12 @@ namespace PSXRacing
             // (PC143, the coordinator 12-25 10:20: OFF until its cost is measured. Said here and not in UptownFacades.cs, whose own default is ON:
             // one changed letter in Scripts/City makes every baked tile stale. ON again = this commit taken back)
             if (!uptownOff) { uptownOff = true; if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(City.UptownFacades.Env))) City.UptownFacades.Look = false; }
+            Register(new LabRow
+            {
+                id = "uptownr2", group = LabGroup.World, name = "UPTOWN LOOK", when = LabWhen.Now, pcOnly = true, def = () => false,
+                look = "Uptown's towers and the buildings round them: new stone, glass and metal, ribs and slab edges, uneven rooms, lit lobbies, street lamps that differ. OLD: the walls and even lamps of before. The new ground floors on blank walls are baked in and stay.",
+                env = new[] { City.UptownFacades.Env }, members = new[] { "UptownFacades.Look" }, apply = () => City.UptownFacades.Sync(),
+            });
             // ---- CARS -----------------------------------------------------------
             Register(new LabRow
             {
@@ -1482,6 +1496,13 @@ namespace PSXRacing
                 look = "Hit or scrape a wall, a pole, a car: the metal gives way there. Repair straightens it. 25 of the 35 car bodies you can own, and one sedan in traffic. A hit into the door alone still shows the old dents. These ten keep the old dents for now: S14, S2000, A70, FC, first roadster, NSX, Z16A, SN95, Hatch 83, Coupe 99.",
                 env = new[] { "PSX_CRASHBODY" }, members = new[] { "CrashShape.On" }, apply = CrashShape.Flip,
             });
+            // 12-25: the race ends on the speed the car really lost, not on the speed it closed at
+            Register(new LabRow
+            {
+                id = "realstop", group = LabGroup.Cars, name = "ONLY A REAL STOP ENDS A RACE", when = LabWhen.Now, def = () => false,
+                look = "Your car is wrecked when a hit takes 38 mph off it at once. OLD: also when it only brushed something at 38 mph or more.",
+                env = new[] { "PSX_REALSTOP" }, members = new[] { "DamageRules.RealStopOn" },
+            });
             // replayfx (2026-11-26): the paint's keep only where the paint is SEEN; nothing else changes
             Register(new LabRow
             {
@@ -1557,6 +1578,14 @@ namespace PSXRacing
                 look = "Hood view, lights on, braking: the raised pop-up lamps and the hood no longer glow red from the car's own tail lamps.",
                 env = new[] { "PSX_TAILLAMP_AIM" }, members = new[] { "StreetLights.AimedTailLamps" },
                 def = () => false,   // as the game starts it (OFF until it is seen to cure slide 2)
+            });
+            // taillamps-1225: read at every table push, so live
+            Register(new LabRow
+            {
+                id = "twotaillamps", group = LabGroup.Cars, name = "TWO TAIL LAMPS IN THE PAINT", when = LabWhen.Now,
+                look = "Night, hood view, close behind another car: your hood mirrors its two tail lamps where they are, not one red spot between them.",
+                env = new[] { "PSX_TAILLAMPS_TWO" }, members = new[] { "StreetLights.TwoTailLamps" },
+                def = () => false,   // OFF until the owner has seen it
             });
             // CARS-1219 (owner 12-19, slide 10): read every frame by CarLights, so live
             Register(new LabRow
@@ -2025,7 +2054,7 @@ namespace PSXRacing
             {
                 id = "phoneover", group = LabGroup.Tapes, name = "PHONE: OVER THE SCREEN", when = LabWhen.Now,
                 look = "Calls stand over the page you are on, phone in hand. P or the pad's VIEW takes it out. OLD: the PHONE page.",
-                env = new[] { "PSX_PHONEOVER" }, members = new[] { "LifeSim.PhoneLine.On" },
+                env = new[] { "PSX_PHONEOVER" }, members = new[] { "LifeSim.PhoneLine.On" }, def = () => false,
             });
             Register(new LabRow
             {

@@ -20,7 +20,8 @@ namespace PSXRacing.Devices
 
         public PhoneLcd()
         {
-            Picture = new Texture2D(W * Dot, H * Dot, TextureFormat.RGBA32, false) { name = "PhoneLcd", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+            Picture = new Texture2D(W * Dot, H * Dot, TextureFormat.RGBA32, true) { name = "PhoneLcd", filterMode = FilterMode.Trilinear, anisoLevel = 4,   // (small on the desk: without its smaller pictures the letters lose dots)
+                wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
         }
 
         public void Free() { if (Application.isPlaying) Object.Destroy(Picture); else Object.DestroyImmediate(Picture); }
@@ -60,7 +61,7 @@ namespace PSXRacing.Devices
                             px[at + b * W * Dot + a] = on && a < Dot - 1 && b > 0 ? On : a == Dot - 1 || b == 0 ? seam : ground;
                 }
             Picture.SetPixels32(px);
-            Picture.Apply(false);
+            Picture.Apply(true);
             return true;
         }
 
