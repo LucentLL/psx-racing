@@ -64,7 +64,7 @@ namespace PSXRacing
         /// <summary>By day PSX/Lit takes this off a leaf's colour (LEAF_ALBEDO_CUT, TREE_CALM_K: 0.30 both).</summary>
         const float DayCut = 0.30f;
         /// <summary>What a stage's far evergreen card needs over its near needles to be as light (measured).</summary>
-        public static float FarNeedle = EnvF("PSX_WINTERFARNEEDLE", 1.5f);
+        public static float FarNeedle = EnvF("PSX_WINTERFARNEEDLE", 1.9f);
         /// <summary>The leaf gains of the builder start here (LeafBrightness 1.6); a sheet drawn at its own light is left alone.</summary>
         const float Lifted = 1.3f;
 
