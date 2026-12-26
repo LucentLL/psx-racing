@@ -212,7 +212,9 @@ namespace PSXRacing.EditorTools
             yield return Type(Key.Escape);
             Check(!PauseMenu.IsOpen && Over != null && At(PhoneStep.Talk), "ESC goes on: the talk is still there", PhoneLine.Now);
             yield return Type(Key.Digit0);
-            Check(Over == null && Walk.enabled, "0: hung up, he walks on");
+            Check(Over != null && At(PhoneStep.PickUp) && !Walk.enabled, "0: hung up, the numbers again, as he came from them", PhoneLine.Now);
+            yield return Type(Key.Digit0);
+            Check(Over == null && Walk.enabled, "0 again: put away, he walks on");
 
             // ---- 3. it rings ----
             yield return Until(() => !PhoneLine.Busy, 2f);
@@ -261,7 +263,8 @@ namespace PSXRacing.EditorTools
             yield return Frames(4);
             Check(Over != null && At(PhoneStep.Talk) && Get<string>("tab") != "market", "what leads home has to wait, the talk goes on");
             yield return Type(Key.Digit0);
-            Check(Over == null && Walk.enabled, "hung up in the shop, he walks on");
+            yield return Type(Key.Digit0);
+            Check(Over == null && Walk.enabled, "hung up and put away in the shop, he walks on");
             Done();
         }
 
