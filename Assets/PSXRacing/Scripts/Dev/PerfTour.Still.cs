@@ -31,6 +31,9 @@ namespace PSXRacing
     ///  focus:0|1        the window loses / gets the focus
     ///  hit:ZONE:SIDE:MPS   the player's car is struck (DamageLedger.PlantHit: 1 front, 2 rear, 3 side, 5 roof), then what its glass shows
     ///  wall:MPH:YAW:OFF    the car driven into a concrete block, really (PerfTour.Crash.cs)
+    ///  loose:MPH:YAW:OFF:KG   the same into a loose block of a car's size, KG heavy (1400), which gives way (PerfTour.Crash.cs)
+    ///  ask:1               the reset control pressed: on a car that is out the pause menu comes, as on R (PerfTour.Crash.cs)
+    ///  menu:NAME           a picture with every overlay canvas in it (the pause menu, the notice), and its rows as text
     /// </summary>
     public partial class PerfTour
     {
@@ -247,6 +250,9 @@ namespace PSXRacing
                     case "cmp": StillCompare(A(1), A(2)); break;
                     case "stand": yield return StillStand(F(1, 0f), F(2, 0f), F(3, 0f)); break;
                     case "wall": yield return StillWall(F(1, 45f), F(2, 0f), F(3, 0f)); break;   // (PerfTour.Crash.cs)
+                    case "loose": yield return StillWall(F(1, 45f), F(2, 0f), F(3, 0f), Mathf.Max(1f, F(4, 1400f))); break;
+                    case "ask": StillSay("ASK: " + (CarOut.Ask(car) ? "the car is out, the menu comes" : "not out, an ordinary reset") + "; " + StillState()); break;
+                    case "menu": yield return StillMenu(A(1), off); break;   // (PerfTour.Crash.cs)
                     case "hit":   // (REVIEW 12-25: the crack in the windshield from the seat, in a finished exe)
                     {
                         var cr = car != null ? car.GetComponent<CollisionResponder>() : null; var led = cr != null ? cr.Damage : null;
