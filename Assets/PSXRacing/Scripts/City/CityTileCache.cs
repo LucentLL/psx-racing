@@ -698,6 +698,10 @@ namespace PSXRacing.City
 
         [System.ThreadStatic] static ushort[] u16Scratch;
 
+        /// <summary>(dragstrip-1225) A read tile's plain arrays, before any mesh is made of them: DragStrip/DragStripCut clears the strip's
+        /// ground here. Called on whatever thread reads, several at once. Null: nobody listens.</summary>
+        public static System.Action<Decoded> Edit;
+
         /// <summary>Read a tile's file (any thread). Never throws: a failure
         /// comes back as <see cref="Decoded.error"/> (the tile is then built
         /// live). <paramref name="withTrees"/>: its tree frame decoded too (and
@@ -814,6 +818,7 @@ namespace PSXRacing.City
                 d.error = e.GetType().Name + ": " + e.Message;
             }
             d.readMs = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            Edit?.Invoke(d);
             return d;
         }
 
