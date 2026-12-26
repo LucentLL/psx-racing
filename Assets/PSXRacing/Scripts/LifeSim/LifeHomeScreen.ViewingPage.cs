@@ -159,9 +159,10 @@ namespace PSXRacing.LifeSim
             }, null, 24);
             ry -= bh + G;
             bool today = Viewings.DriveRefusedToday(S, v) != null, fuel = v.car.fuel > 5f;
-            CdAction("Btn_VIEW_DRIVE", v.driveRefused ? "NO TEST DRIVE" : today ? "DRIVEN TODAY" : v.testDrove ? "TEST DRIVE AGAIN" : "TEST DRIVE IT",
-                v.driveRefused ? "THEY SAID NO: WORTH MONEY IN THE HAGGLE" : today ? "AGAIN TOMORROW" : !fuel ? "NOT ENOUGH FUEL IN IT" : lot ? "THE SALESMAN RIDES ALONG" : "SOME THINGS SHOW ONLY AT SPEED",
-                rx, ry, hw, bh, CdPressBg, v.driveRefused || today || !fuel ? null : (UnityEngine.Events.UnityAction)(() =>
+            string tow = Viewings.TowOnly(v.car);
+            CdAction("Btn_VIEW_DRIVE", v.driveRefused || tow != null ? "NO TEST DRIVE" : today ? "DRIVEN TODAY" : v.testDrove ? "TEST DRIVE AGAIN" : "TEST DRIVE IT",
+                tow ?? (v.driveRefused ? "THEY SAID NO: WORTH MONEY IN THE HAGGLE" : today ? "AGAIN TOMORROW" : !fuel ? "NOT ENOUGH FUEL IN IT" : lot ? "THE SALESMAN RIDES ALONG" : "SOME THINGS SHOW ONLY AT SPEED"),
+                rx, ry, hw, bh, CdPressBg, tow != null || v.driveRefused || today || !fuel ? null : (UnityEngine.Events.UnityAction)(() =>
                 {
                     if (!Viewings.AskTestDrive(S, v))
                     {

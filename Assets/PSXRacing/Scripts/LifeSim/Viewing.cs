@@ -357,6 +357,23 @@ namespace PSXRacing.LifeSim
 
         // ---- R0b: one drive a visit-day, and NAME WHAT YOU FELT ----
 
+        /// <summary>Less of its engine's push than this left by its faults, and a car does not pull away from a kerb.</summary>
+        public const float PullsAwayFrom = 0.25f;
+
+        /// <summary>
+        /// A car for sale that cannot be driven off the spot, in its seller's words (null: it can). The two worst rows
+        /// together, a slipping gearbox and a worn-out engine, on a car that has more besides; about one tired car in a
+        /// hundred. It is not offered for a drive: he says so, and the tow home is in the price.
+        /// </summary>
+        public static string TowOnly(OwnedCar car)
+        {
+            if (car == null) return null;
+            bool stands = car.engineBlown || CrashFates.Undrivable(car);
+            if (!stands && FaultCatalog.Aggregate_(car).accelMult >= PullsAwayFrom) return null;
+            bool clutch = !stands && car.faults.Exists(f => f != null && f.id == "trans_slip");
+            return (clutch ? "CLUTCH" : "ENGINE") + " IS GONE: IT LEAVES ON A TOW TRUCK";
+        }
+
         /// <summary>Why the keys cannot go out again today, or null. One test
         /// drive per visit-day (PSX_FAULT_FELT=0: as many as you like).</summary>
         public static string DriveRefusedToday(LifeState s, Viewing v)
@@ -465,6 +482,7 @@ namespace PSXRacing.LifeSim
         public static bool AskTestDrive(LifeState s, Viewing v)
         {
             if (v == null) return false;
+            if (TowOnly(v.car) != null) return false;   // (no favour refused: no leverage)
             if (v.source == "lot") { v.driveAsked = true; return true; }
             if (v.driveAsked) return !v.driveRefused;
             v.driveAsked = true;

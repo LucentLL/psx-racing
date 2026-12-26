@@ -6516,7 +6516,17 @@ namespace PSXRacing.LifeSim
             // because a car you were not allowed to drive is a car priced on
             // trust — 21 of the 36 used-car faults only show up at speed.
             bool canDrive = v.car.fuel > 5f;
-            if (v.driveRefused)
+            string tow = Viewings.TowOnly(v.car);
+            if (tow != null)
+            {
+                MenuKit.Button(body, "NO TEST DRIVE",
+                    new Vector2(0.5f, 1f), new Vector2(bx, y), new Vector2(bw, 46f),
+                    null, 16, MenuKit.BtnBgDisabled);
+                y -= 52f;
+                MenuKit.Label(body, tow, 14, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Bad, 820f);
+                y -= 30f;
+            }
+            else if (v.driveRefused)
             {
                 MenuKit.Button(body, "NO TEST DRIVE — THEY SAID SO",
                     new Vector2(0.5f, 1f), new Vector2(bx, y), new Vector2(bw, 46f),

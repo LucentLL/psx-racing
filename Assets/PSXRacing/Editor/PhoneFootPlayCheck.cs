@@ -198,7 +198,8 @@ namespace PSXRacing.EditorTools
         IEnumerator Until(Func<bool> ok, float seconds)
         {
             float end = Time.realtimeSinceStartup + seconds;
-            while (!ok() && Time.realtimeSinceStartup < end) yield return null;
+            int last = Time.frameCount + Mathf.CeilToInt(seconds * 15f);   // (a PC with other work: the game is given its frames, not only its seconds)
+            while (!ok() && (Time.realtimeSinceStartup < end || Time.frameCount < last)) yield return null;
             yield return Frames(3);
         }
         static bool At(PhoneStep s) => PhoneLine.Now != null && PhoneLine.Now.step == s;
