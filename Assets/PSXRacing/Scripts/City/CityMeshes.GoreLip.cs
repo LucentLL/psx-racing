@@ -14,6 +14,8 @@ namespace PSXRacing.City
         public static int GoreLipStrips;
         /// <summary>One to one with goreQuads: the strip's points on the two edges (host's before and here, branch's here and before). World space.</summary>
         static readonly System.Collections.Generic.List<(UnityEngine.Vector3 a, UnityEngine.Vector3 b, UnityEngine.Vector3 c, UnityEngine.Vector3 d)> goreLips = new System.Collections.Generic.List<(UnityEngine.Vector3, UnityEngine.Vector3, UnityEngine.Vector3, UnityEngine.Vector3)>(64);
+        /// <summary>One to one with them: the freeway and the ramp the strip lies between.</summary>
+        static readonly System.Collections.Generic.List<(int host, int branch)> goreOf = new System.Collections.Generic.List<(int host, int branch)>(64);
         /// <summary>The six triangles a strip is drawn in: under the host's pavement, across the gore, under the branch's.</summary>
         static void GoreLipTri(int g, int tri, out UnityEngine.Vector3 A, out UnityEngine.Vector3 B, out UnityEngine.Vector3 C)
         {

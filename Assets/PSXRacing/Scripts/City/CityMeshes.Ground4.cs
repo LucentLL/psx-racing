@@ -46,7 +46,7 @@ namespace PSXRacing.City
         {
             Vector3 a = profPrev[q], b = profPrev[q + 1], c = prof[q + 1], d = prof[q]; var m = (a + b + c + d) * 0.25f;
             // (only that quad: a planted slope along the walk, as deep at both its ends, stays the lawn it is)
-            float r0 = new Vector2(profPrev[2].x - profPrev[0].x, profPrev[2].z - profPrev[0].z).magnitude, r1 = new Vector2(prof[2].x - prof[0].x, prof[2].z - prof[0].z).magnitude; if (Mathf.Abs(r0 - r1) < 1f) return false;
+            float r0 = new Vector2(profPrev[2].x - profPrev[0].x, profPrev[2].z - profPrev[0].z).magnitude, r1 = new Vector2(prof[2].x - prof[0].x, prof[2].z - prof[0].z).magnitude; if (Mathf.Abs(r0 - r1) < 1f || (SlopeEntOn && !NearLotEntrance(map, m.x, m.z))) return false;
             int k = StripLotAt(map, new Vector2(m.x, m.z)); if (k == 0) return false;
             var bk = k == 1 ? buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)] : GroundBucket(true); int at = bk.v.Count;
             foreach (var p in new[] { a, b, c, d }) { bk.v.Add(p - o); bk.uv.Add(k == 1 ? new Vector2(p.x / 12f, p.z / 12f) : GroundUV(true, p.x, p.z)); }
@@ -57,10 +57,25 @@ namespace PSXRacing.City
         /// asphalt it runs out as asphalt, one in four and two metres at most, on to the lot; the face stays behind it and closes its ends.</summary>
         static bool SkirtLotSlope(CityMap map, Vector3 o, Vector3 P, Vector3 Q, Vector2 nrm, float hP, float hQ)
         {
-            if (Mathf.Max(hP, hQ) > 0.8f) return false; var m = 0.5f * (P + Q) + o; if (StripLotAt(map, new Vector2(m.x + nrm.x * 0.4f, m.z + nrm.y * 0.4f)) != 1) return false;
+            if (Mathf.Max(hP, hQ) > 0.8f) return false; var m = 0.5f * (P + Q) + o; if (SlopeEntOn && !NearLotEntrance(map, m.x, m.z)) return false; if (StripLotAt(map, new Vector2(m.x + nrm.x * 0.4f, m.z + nrm.y * 0.4f)) != 1) return false;
             Vector3 Foot(Vector3 p, float h) { float run = Mathf.Clamp(4f * h, 0.05f, 2f); float x = p.x + nrm.x * run, z = p.z + nrm.y * run; return new Vector3(x, Mathf.Min(p.y, LatticeY(map, x + o.x, z + o.z) - 0.01f), z); }
             Vector3 P2 = Foot(P, hP), Q2 = Foot(Q, hQ); Vector2 U(Vector3 p) => new Vector2((p.x + o.x) / 12f, (p.z + o.z) / 12f);
             buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)].Up(P, Q, Q2, P2, U(P), U(Q), U(Q2), U(P2)); return true;
+        }
+
+        /// <summary>(CROSSING 144; PSX_CITY_SLOPEENT=0: as before) Both slopes above belong to an entrance. At a corner far from any (Thrift Road at -4825,5242) one section in three was longer than its neighbor
+        /// and turned to asphalt: black spikes in the lawn.</summary>
+        public static readonly bool SlopeEntOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SLOPEENT") != "0";
+        const float SlopeEntSideM = 3.5f, SlopeEntDeepM = 17f;
+        static bool NearLotEntrance(CityMap map, float x, float z)
+        {
+            if (!LotEntOn || !LotsOn || map.lotEntrances == null || map.lotEntrances.Length == 0) return false; EnsureLotEntRamps(map);
+            if (!lotEntRampByTile.TryGetValue(LotTileKey(Mathf.FloorToInt(x / TileSize), Mathf.FloorToInt(z / TileSize)), out var l)) return false;
+            foreach (int i in l)
+            {
+                var a = lotEntRampA[i]; var b = lotEntRampB[i]; float dx = x - a.x, dz = z - a.y, dep = dx * b.x + dz * b.y; if (dep > -1f && dep < SlopeEntDeepM && Mathf.Abs(dx * a.z + dz * a.w) <= b.z + SlopeEntSideM) return true;
+            }
+            return false;
         }
 
         /// <summary>Does a filler lie along this piece of a lot's edge, on its land side?</summary>
