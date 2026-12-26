@@ -706,7 +706,8 @@ namespace PSXRacing.City
         void PineCardLook(int d)
         {
             var m = wallMats[d]; var c0 = wallBase[d];
-            m.color = new Color(c0.r * PineCardGain * PineCardTint.r, c0.g * PineCardGain * PineCardTint.g, c0.b * PineCardGain * PineCardTint.b, c0.a);
+            float wk = PineCardGain * (gPineReal != null && gPineReal.Length > 0 ? WinterLook.CardGain(kit.variants[gPineReal[0]], d) : 1f);   // (winter145)
+            m.color = new Color(c0.r * wk * PineCardTint.r, c0.g * wk * PineCardTint.g, c0.b * wk * PineCardTint.b, c0.a);
             // (the atlas holds the whole albedo where the match sheet holds half: brightness 1, not 2; the foliage light on)
             m.SetVector("_LeafVivid", new Vector4(PineCardSat, 1f, 1f, 0f));
             // (x > 0 turns the tile card's crown light on; by night the vertex light and the lamps take this normal: a share toward the eye, and up)

@@ -174,32 +174,7 @@ namespace PSXRacing.EditorTools
                     if (!sheetOf.TryGetValue(sk, out string path) || path == null) continue;
                     if (!matOf.TryGetValue(sk, out var mat))
                     {
-                        var leaf = pl.leaf[d];
-                        // lit as the mesh's leaves are where it is in leaf (wrap, translucency, the crown's own
-                        // shade, each tree its own shade and fall colour); as bark where it is bare
-                        bool leafy = leaf != null && leaf.HasProperty("_LeafVivid") && leaf.GetVector("_LeafVivid").z > 0.5f;
-                        float gain = leafy ? TMLeafGain : TMBareGain;
-                        // (a gain measured for this very card - TreeMatchAudit's PSX_TM_CALIB - before the general one)
-                        if (TMGains().TryGetValue("TM_" + sk, out float measured)) gain = measured;
-                        mat = MakeMat("TM_" + sk, path, cutoff: LeafCutoff, tint: new Color(gain, gain, gain), affine: 0f, twoSided: true);
-                        mat.enableInstancing = true;
-                        mat.SetVector("_LeafVivid", new Vector4(1f, 2f, leafy ? 1f : 0f, 0f));   // (the sheet holds half the albedo)
-                        mat.SetColor("_LeafTarget", Color.white);
-                        mat.SetColor("_LeafTulip", leafy && leaf.HasProperty("_LeafTulip") ? leaf.GetColor("_LeafTulip") : new Color(0f, 0f, 0f, 0f));
-                        // FALL 2: the season's phase moves the card as it moves its tree
-                        // (its brightness y is in the sheet already: 1 here)
-                        if (leafy && leaf.HasProperty("_LeafFall") && leaf.GetVector("_LeafFall").x > 0.5f) mat.SetVector("_LeafFall", new Vector4(1f, 1f, 0f, 0f));
-                        // (trees 12-01) a conifer's snow dress: the card whitens as the eye looks down on it (PSX/Lit)
-                        mat.SetVector("_LeafSnow", d == Seasons.DressSnow && leafy && leaf.HasProperty("_LeafSnow") ? leaf.GetVector("_LeafSnow") : Vector4.zero);
-                        mat.SetVector("_NeedleShade", leafy && leaf.HasProperty("_NeedleShade") ? leaf.GetVector("_NeedleShade") : Vector4.zero);
-                        mat.SetVector("_PSXGrowFoot", new Vector4(-pl.t.x, -pl.t.y, -pl.t.z, 0f));
-                        // lit as a crown, not as a board (PSX/Lit _PSXCrownCard)
-                        mat.SetVector("_PSXCrownCard", leafy ? new Vector4(TMLeafN, TMLeafUp, TMViews, TMViewFade) : new Vector4(TMBareN, TMBareUp, TMViews, TMViewFade));
-                        // (PSX/Lit turns the card to the eye in its PSX_LODFADE path: on for the mirrors' draws too, which wear this material as it is)
-                        mat.EnableKeyword("PSX_LODFADE");
-                        mat.DisableKeyword("PSX_HD");
-                        FarGrow(mat);
-                        EditorUtility.SetDirty(mat);
+                        mat = TMMaterial(sk, path, pl.leaf[d], d, pl.t);
                         matOf[sk] = mat;
                     }
                     dress[d] = mat;
@@ -215,6 +190,37 @@ namespace PSXRacing.EditorTools
             Log($"Tree match ({kit}): {made} species' far cards made from their own LOW meshes, {sheets} sheets ({TMViews} views a sheet, a texel {TMHandOverPixelM:0.00} m of the tree: {texels / 1e6:0.00} M texels in all) ({reused} shared), {clock.Elapsed.TotalSeconds:0.0} s; " +
                 $"albedo gain leaf x{TMLeafGain:0.00}, bare x{TMBareGain:0.00}{lines}");
             return made;
+        }
+
+        /// <summary>A far card's material: lit as its tree is (<paramref name="leaf"/>: what the mesh's leaves wear in dress <paramref name="d"/>), about its tree's foot (<paramref name="t"/>).</summary>
+        static Material TMMaterial(string sk, string path, Material leaf, int d, Vector3 t)
+        {
+            // lit as the mesh's leaves are where it is in leaf (wrap, translucency, the crown's own
+            // shade, each tree its own shade and fall colour); as bark where it is bare
+            bool leafy = leaf != null && leaf.HasProperty("_LeafVivid") && leaf.GetVector("_LeafVivid").z > 0.5f;
+            float gain = leafy ? TMLeafGain : TMBareGain;
+            // (a gain measured for this very card - TreeMatchAudit's PSX_TM_CALIB - before the general one)
+            if (TMGains().TryGetValue("TM_" + sk, out float measured)) gain = measured;
+            var mat = MakeMat("TM_" + sk, path, cutoff: LeafCutoff, tint: new Color(gain, gain, gain), affine: 0f, twoSided: true);
+            mat.enableInstancing = true;
+            mat.SetVector("_LeafVivid", new Vector4(1f, 2f, leafy ? 1f : 0f, 0f));   // (the sheet holds half the albedo)
+            mat.SetColor("_LeafTarget", Color.white);
+            mat.SetColor("_LeafTulip", leafy && leaf.HasProperty("_LeafTulip") ? leaf.GetColor("_LeafTulip") : new Color(0f, 0f, 0f, 0f));
+            // FALL 2: the season's phase moves the card as it moves its tree
+            // (its brightness y is in the sheet already: 1 here)
+            if (leafy && leaf.HasProperty("_LeafFall") && leaf.GetVector("_LeafFall").x > 0.5f) mat.SetVector("_LeafFall", new Vector4(1f, 1f, 0f, 0f));
+            // (trees 12-01) a conifer's snow dress: the card whitens as the eye looks down on it (PSX/Lit)
+            mat.SetVector("_LeafSnow", d == Seasons.DressSnow && leafy && leaf.HasProperty("_LeafSnow") ? leaf.GetVector("_LeafSnow") : Vector4.zero);
+            mat.SetVector("_NeedleShade", leafy && leaf.HasProperty("_NeedleShade") ? leaf.GetVector("_NeedleShade") : Vector4.zero);
+            mat.SetVector("_PSXGrowFoot", new Vector4(-t.x, -t.y, -t.z, 0f));
+            // lit as a crown, not as a board (PSX/Lit _PSXCrownCard)
+            mat.SetVector("_PSXCrownCard", leafy ? new Vector4(TMLeafN, TMLeafUp, TMViews, TMViewFade) : new Vector4(TMBareN, TMBareUp, TMViews, TMViewFade));
+            // (PSX/Lit turns the card to the eye in its PSX_LODFADE path: on for the mirrors' draws too, which wear this material as it is)
+            mat.EnableKeyword("PSX_LODFADE");
+            mat.DisableKeyword("PSX_HD");
+            FarGrow(mat);
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         const int TMLayer = 31;

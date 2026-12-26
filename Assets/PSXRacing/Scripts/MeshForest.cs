@@ -535,6 +535,7 @@ namespace PSXRacing
             int dress = DressNow();
             DressMaterials(dress);
             lastDress = DressKey(dress);
+            WinterReach(dress);
             // (a shot's camera takes its aspect from the texture it is about
             // to be drawn into: the chunk pass's wide cone for the plants too,
             // unless the caller has set the camera's aspect and asks for the
@@ -607,6 +608,8 @@ namespace PSXRacing
             // (the B cards' tree-match copies are this forest's own: gone with it)
             foreach (var m in bCardCopy.Values) if (m != null) { if (Application.isPlaying) Destroy(m); else DestroyImmediate(m); }
             bCardCopy.Clear();
+            foreach (var m in winterMade.Values) if (m != null) { if (Application.isPlaying) Destroy(m); else DestroyImmediate(m); }
+            winterMade.Clear();
             if (chunks != null)
                 foreach (var c in chunks)
                     if (c.cards != null)
@@ -669,7 +672,7 @@ namespace PSXRacing
             }
             int dress = DressNow();
             int key = DressKey(dress);
-            if (key != lastDress) { DressMaterials(dress); lastDress = key; GpuDressChanged(); }
+            if (key != lastDress) { DressMaterials(dress); lastDress = key; GpuDressChanged(); WinterReach(dress); }
             return cam;
         }
 
@@ -817,6 +820,7 @@ namespace PSXRacing
         {
             int di = dress >= 0 && dress < 5 ? dress : 2;
             MatchBCards(di);
+            bool winter = WinterLook.Worn(di);
             int bare = 0, leafy = 0;
             for (int v = 0; v < variants.Length; v++)
             {
@@ -829,16 +833,45 @@ namespace PSXRacing
                 // (winter 12-03) the LAB row "beechpainted" OLD: the painted beeches in the kit's own dress
                 if (!beechPaintedLive && leaf != null && leaf.name.StartsWith("NM_beech_leaves_painted") && di < leafByDress.Length)
                     leaf = leafByDress[di];
+                var far = vr.impostorDress != null && vr.impostorDress.Length == 5 ? vr.impostorDress[laden ? Seasons.DressSnow : di] : null;
+                if (winter) WinterLook.Dress(vr, di, leafByDress, winterMade, ref leaf, ref far);   // (winter145)
                 var m = new Material[vr.mats.Length];
                 for (int s = 0; s < m.Length; s++)
                     m[s] = vr.leafSub[s] ? leaf : vr.mats[s];
                 matsNow[v] = m;
-                impNow[v] = vr.impostorDress != null && vr.impostorDress.Length == 5 ? vr.impostorDress[laden ? Seasons.DressSnow : di] : null;
+                impNow[v] = far;
                 if (leaf == null) bare++; else leafy++;
             }
             // (leaflight round 3) a dress whose broadleaves are bare (winter, snow): PSX/Lit's bark under its crown
             // takes no crown shade then (a leafless tree's trunk is in the open)
             Shader.SetGlobalFloat("_PSXBareDress", bare > leafy ? 1f : 0f);
+        }
+
+        // ---- (winter145) THE WINTER LOOK (WinterLook.cs, LAB "winterlook") ----
+        /// <summary>This forest's leaf materials as they are worn in winter: gone with it.</summary>
+        readonly System.Collections.Generic.Dictionary<Material, Material> winterMade = new System.Collections.Generic.Dictionary<Material, Material>();
+        float[] fringeD2;
+        /// <summary>The pavement's fringe: in winter only the first of its four forms is drawn, one tuft in about five metres.</summary>
+        void WinterReach(int dress)
+        {
+            if (pooled || maxD2 == null || variants == null) return;
+            bool thin = WinterLook.Worn(dress);
+            if (!thin && fringeD2 == null) return;
+            fringeD2 ??= (float[])maxD2.Clone();
+            int k = 0; bool changed = false;
+            for (int v = 0; v < variants.Length; v++)
+            {
+                if (!WinterLook.IsFringe(variants[v])) continue;
+                float to = thin && k++ > 0 ? 0f : fringeD2[v];
+                if (maxD2[v] != to) { maxD2[v] = to; changed = true; }
+            }
+            if (changed) GpuConiferReach();
+        }
+        /// <summary>Every forest puts its dress on again before it next draws (a live row changed what the dress means).</summary>
+        public static void RedressAll()
+        {
+            foreach (var f in live) if (f != null) f.lastDress = -3;
+            foreach (var f in hookedForests) if (f != null) f.lastDress = -3;
         }
 
         Vector3 bucketCam;   // the eye the lists were last made for
