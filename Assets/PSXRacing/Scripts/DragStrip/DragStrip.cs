@@ -159,9 +159,9 @@ namespace PSXRacing
             Dress(); worn = SeasonDress.Worn;
             var P = site.Pieces; stood = new GameObject[P.Length]; under = new int[P.Length]; shown = 0;
             for (int i = 0; i < P.Length; i++) { stood[i] = StandPiece(P[i], meshes[i], i); under[i] = TilesUnder(P[i].at, meshes[i].bounds); }
-            StandBoxes(); StandLamps();
+            StandBoxes(); StandLamps(); StandGate();
             SunShadows.Register(root);   // (it takes what is switched on)
-            foreach (var go in stood) go.SetActive(false);
+            foreach (var go in stood) go.SetActive(false); if (gate != null) gate.SetActive(false);
             Show(w);
             DragRun.Begin(site, root.transform, mats[(int)DragSite.Mat.Lens], mats[(int)DragSite.Mat.Black]);
             Debug.Log($"[DragStrip] stands: {P.Length} pieces, {site.Lamps.Length} lamps in {clock.Elapsed.TotalMilliseconds:0.0} ms ({madeMs:0} ms of meshes made ahead, {P.Length - made} of them only now, {late:0.0} ms); "
@@ -227,6 +227,7 @@ namespace PSXRacing
                 if ((now & ~shown & (1 << i)) != 0 && !DragCut.IsCut(T[i].x, T[i].y)) { Close($"tile {T[i].x},{T[i].y} stands uncleared"); return; }
             shown = now;
             for (int i = 0; i < stood.Length; i++) { bool up = (under[i] & now) != 0; if (stood[i].activeSelf != up) stood[i].SetActive(up); }
+            if (gate != null) { bool up = (gateUnder & now) != 0; if (gate.activeSelf != up) gate.SetActive(up); }
         }
 
         /// <summary>The strip cannot stand: away with it, and the city's own tiles back.</summary>
@@ -236,7 +237,7 @@ namespace PSXRacing
             Debug.LogError("[DragStrip] closed: " + why);
             bool cut = DragCut.AnyCut;
             if (root != null) Destroy(root);
-            root = null; stood = null;
+            root = null; stood = null; gate = null;
             if (armed) Disarm();
             if (cut && CityWorld.Active != null) CityWorld.Active.DropAll();
         }
