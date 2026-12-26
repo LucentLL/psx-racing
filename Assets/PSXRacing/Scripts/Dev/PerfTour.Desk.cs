@@ -443,7 +443,7 @@ namespace PSXRacing
                 // its front door from outside, the old and the new
                 var leaf = look2.NewDoors[0].bounds;
                 Vector3 off = leaf.size.x < leaf.size.z ? Vector3.right : Vector3.forward;
-                if (Vector3.Dot(off, leaf.center - look2.NewDoors[0].transform.root.position) < 0f) off = -off;
+                if (Vector3.Dot(off, leaf.center - mast.transform.position) < 0f) off = -off;
                 for (int side = 0; side < 2; side++, off = -off)
                     for (int i = 1; i >= 0; i--)
                     {

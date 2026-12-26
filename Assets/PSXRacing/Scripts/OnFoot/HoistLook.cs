@@ -65,10 +65,12 @@ namespace PSXRacing.OnFoot
         void Doors(Transform under, Texture2D door, Texture2D frame)
         {
             const float Far = 16f;
+            var mast = transform.Find("HoistMast");   // (the hoist's own point is the lot's)
+            Vector3 here = mast != null ? mast.position : transform.position;
             var copies = new Dictionary<Material, Material>();
             foreach (var r in under.GetComponentsInChildren<MeshRenderer>(true))
             {
-                Vector3 off = r.bounds.center - transform.position;
+                Vector3 off = r.bounds.center - here;
                 if (off.x * off.x + off.z * off.z > Far * Far) continue;
                 var was = r.sharedMaterials;
                 Material[] now = null;
