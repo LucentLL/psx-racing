@@ -13,7 +13,7 @@ namespace PSXRacing
     /// is turned over the same way. A real car meets a wall with its bumper beam, and folds.
     /// So a level push that is a crash acts no higher than LeverM above the centre of mass (the higher one of two racers).
     /// Its place across and its strength stay the engine's own; a lower one stays where it is, and so does every push that
-    /// is not level: a car that comes down on another, a road, a ramp, a landing. A scrape along a wall is no crash and keeps its place.
+    /// is not level: a car that comes down on another, a road, a ramp, a landing, and every push of a front that meets the wall as a whole. A scrape along a wall is no crash and keeps its place.
     /// </summary>
     public static partial class GhostContactFilter
     {
@@ -37,6 +37,10 @@ namespace PSXRacing
                 for (int k = 0; k < n; k++) if (reg[k].id == ia || reg[k].id == ib) { top = Mathf.Max(top, reg[k].comY + LeverM); slot |= reg[k].step < reg[k].slotTo; }
                 if (float.IsNegativeInfinity(top) || slot && (pair.bodyEntityId == EntityId.None || pair.otherBodyEntityId == EntityId.None)) continue;   // (between two barriers: the engine's own, as with step one)
                 Vector3 v = (pair.bodyEntityId != EntityId.None ? pair.bodyVelocity : Vector3.zero) - (pair.otherBodyEntityId != EntityId.None ? pair.otherBodyVelocity : Vector3.zero);
+                // The whole front against it, a point under his centre of mass as well: the engine balances the two itself, and the upper one is what
+                // stops a tail that a curb has just thrown up (100 mph, a curb 4 m before a parked car: 6 of 64 over 3 ft without this line, none with it).
+                bool whole = false; for (int i = 0, cc = pair.contactCount; i < cc && !whole; i++) whole = pair.GetPoint(i).y < top - 2f * LeverM && Mathf.Abs(pair.GetNormal(i).y) < LevelN;
+                if (whole) continue;
                 for (int i = 0, cc = pair.contactCount; i < cc; i++)
                 {
                     Vector3 toA = ccd ? -pair.GetNormal(i) : pair.GetNormal(i), at = pair.GetPoint(i);
