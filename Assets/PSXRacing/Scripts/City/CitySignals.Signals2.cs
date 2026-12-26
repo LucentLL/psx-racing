@@ -281,6 +281,7 @@ namespace PSXRacing.City
             }
             if (map.nodeControl != null)
                 for (int i = 0; i < nn; i++) if (map.nodeControl[i] == 4 && !special[i]) sig[i] = true;
+            NamedSignals(map, sig);   // (MEDIANS-145)
             for (int i = 0; i < nn; i++) if (sig[i] && Degree(map, i) < 3 && !IsMidSignalNode(i)) sig[i] = false;
             var old = new bool[nn];
             MarkSignalsOld(map, old);

@@ -53,7 +53,7 @@ namespace PSXRacing.City
             int n = 0, bad = 0; var who = new System.Text.StringBuilder();
             foreach (var e in map.edges)
             {
-                if (!e.link || e.cls > 3 || e.bridge || e.tunnel || e.a == e.b || e.length > 80f) continue; CityMap.Edge host = null;
+                if (!e.link || e.cls > 3 || e.bridge || e.tunnel || e.a == e.b || e.length > 80f && !IpTurnBay(map, e)) continue; CityMap.Edge host = null;
                 foreach (int i in map.nodeEdges[e.a]) { var h = map.edges[i]; if (h.link || h.bridge || string.IsNullOrEmpty(h.name) || host != null && h.length <= host.length) continue; foreach (int k in map.nodeEdges[e.b]) if (!map.edges[k].link && map.edges[k].name == h.name) { host = h; break; } }
                 // (LANES-144, South Boulevard at Woodlawn: a black wedge between gray lanes) a right-turn slip lane from one street to another has the asphalt of the street it leaves
                 if (host == null && e.oneway) { bool to = false; foreach (int k in map.nodeEdges[e.b]) to |= !map.edges[k].link && !string.IsNullOrEmpty(map.edges[k].name); if (to) foreach (int i in map.nodeEdges[e.a]) { var h = map.edges[i]; if (!h.link && !h.bridge && !string.IsNullOrEmpty(h.name) && (host == null || h.length > host.length)) host = h; } }

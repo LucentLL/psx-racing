@@ -1240,7 +1240,7 @@ namespace PSXRacing.City
                 foreach (var a in j.approaches)
                 {
                     if (a.ctl != 2) continue;
-                    if (PlaceStop(a, out var s)) { st.stops.Add(s); EmitStopSign(s, a); if (dot && !measured) { StopBar(a); st.stopBars++; Dot.bars++; } }
+                    if (!CityMeshes.IpTurnBay(mapNow, mapNow.edges[a.edge]) && PlaceStop(a, out var s)) { st.stops.Add(s); EmitStopSign(s, a); if (dot && !measured) { StopBar(a); st.stopBars++; Dot.bars++; } }
                     else { st.refused++; if (dot) Dot.barsNoSign++; }
                 }
                 return;
