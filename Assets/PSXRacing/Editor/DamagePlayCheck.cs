@@ -504,8 +504,9 @@ namespace PSXRacing.EditorTools
             Destroy(rail);
         }
 
-        /// <summary>The floor lies on an edge, and the edge throws the car up in one step (what the physics does on some curbs): nobody drove
-        /// into anything, nothing may come into the book.</summary>
+        /// <summary>The floor lies on an edge, and in one step a push goes through it that nobody drove into (on some curbs the physics makes
+        /// one): the car's own speed toward the thing is nothing, so nothing may come into the book. (Lifting the edge into the car gives no
+        /// such push: the engine moves the car out without speed.)</summary>
         IEnumerator KickRun()
         {
             AsNew();
@@ -517,21 +518,17 @@ namespace PSXRacing.EditorTools
             float belly = bodyBox.transform.TransformPoint(bodyBox.center - Vector3.up * bodyBox.size.y * 0.5f).y;
             var edge = Box("Edge", new Vector3(rb.position.x, belly - 0.245f, rb.position.z), new Vector3(1.2f, 0.5f, 0.5f), Quaternion.identity);
             edge.layer = TreeTrunks.SolidLayer;
+            var felt = edge.AddComponent<PushFelt>();
             yield return Fixed(0.6f);
             var L = Fresh();
             yield return Fixed(0.1f);
-            edge.transform.position += Vector3.up * 0.35f; Physics.SyncTransforms();
-            float up = 0f; int k = 0;
-            var ec = edge.GetComponent<BoxCollider>(); string how = "";
-            for (float t = 0f; t < 1.0f; t += Time.fixedDeltaTime, k++)
-            {
-                if (k < 6 || k == 30) how += " | " + k + ": y " + rb.position.y.ToString("F3") + " up " + rb.linearVelocity.y.ToString("0.00") + (Physics.ComputePenetration(bodyBox, bodyBox.transform.position, bodyBox.transform.rotation, ec, edge.transform.position, edge.transform.rotation, out Vector3 way, out float deep) ? " in it " + deep.ToString("F3") + " out by " + way.ToString("F2") : " clear");
-                yield return new WaitForFixedUpdate(); up = Mathf.Max(up, rb.linearVelocity.y);
-            }
-            Note("kick: belly " + belly.ToString("F3") + ", edge " + ec.bounds.min.ToString("F3") + " to " + ec.bounds.max.ToString("F3") + how);
-            var inc = L != null ? L.incidents.Where(i => i.kind == DamageModel.KHit && i.outcome.Any).ToList() : null;
-            // (what he falls on afterwards is a fall: only what came while he still rose counts here)
-            Check(L != null && inc.Count == 0 && up > 4f, "the floor on an edge, thrown up by the physics: nothing in the book", "up at " + up.ToString("0.0") + " m/s; " + (L == null ? "no ledger" : string.Join(" | ", L.incidents.Select(Show))));
+            felt.most = 0f;
+            float v = Mathf.Abs(rb.linearVelocity.y);
+            rb.AddForce(Vector3.down * (rb.mass * 9f), ForceMode.Impulse);     // (goes in after the car's speed of this step was read, as the physics' own pushes do)
+            yield return Fixed(1.0f);
+            var inc = L != null ? L.incidents.Where(i => i.kind == DamageModel.KHit).ToList() : null;
+            Check(L != null && inc.Count == 0 && felt.most > 6f && v < 0.5f, "the floor on an edge and a push nobody drove into: nothing in the book",
+                  "a push of " + felt.most.ToString("0.0") + " m/s on a car that moved " + v.ToString("0.0") + "; " + (L == null ? "no ledger" : string.Join(" | ", L.incidents.Select(Show))));
             Destroy(edge);
         }
 
@@ -1107,6 +1104,15 @@ namespace PSXRacing.EditorTools
                   L.incidents.Count(i => i.kind == DamageModel.KBottom) + " corner strike(s))",
                   string.Join(" | ", L.incidents.Select(Show)));
         }
+    }
+
+    /// <summary>The hardest push the car got from this thing in one step, m/s.</summary>
+    public class PushFelt : MonoBehaviour
+    {
+        public float most;
+        void Felt(Collision c) { if (c.rigidbody != null) most = Mathf.Max(most, c.impulse.magnitude / Mathf.Max(1f, c.rigidbody.mass)); }
+        void OnCollisionEnter(Collision c) => Felt(c);
+        void OnCollisionStay(Collision c) => Felt(c);
     }
 
     /// <summary>R1a part 2: a barrier section that knows the car touched it.</summary>
