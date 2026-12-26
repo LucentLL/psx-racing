@@ -1005,6 +1005,9 @@ namespace PSXRacing.EditorTools
                               " | road at " + surfaceY.ToString("F3") + " | " + what + ": bounds " + c.bounds.min.ToString("F3") + " to " + c.bounds.max.ToString("F3") + (it != null ? ", " + it.mass.ToString("0") + " kg, gravity " + it.useGravity + ", " + it.collisionDetectionMode : ", fixed"));
                     steps.Add("step;car y;up m/s;ahead m/s;nose deg (up +);spin about x rad/s;roof (1 = upright);lowest corner over the road;throttle;brake;thing y;thing up m/s;thing ahead m/s;thing nose deg;thing lowest corner over the road");
                 }
+                // (every contact point of the first steps: where the push of the step sat that threw the car up)
+                TouchLog touch = null;
+                if (steps != null) { touch = rb.gameObject.AddComponent<TouchLog>(); touch.step = () => steps.Count - 2; }
                 float Low(Transform b, Vector3 mid, Vector3 size)
                 {
                     float lo = float.MaxValue;
@@ -1021,7 +1024,11 @@ namespace PSXRacing.EditorTools
                     top = Mathf.Max(top, rb.position.y - rest - up);
                     if (it != null && it.transform.up.y < 0.3f) wreckOver = true;
                 }
-                if (steps != null) System.IO.File.WriteAllLines(System.IO.Path.Combine(traceDir, new string(name.Where(char.IsLetterOrDigit).ToArray()) + "_start" + k + ".csv"), steps);
+                if (steps != null)
+                {
+                    string file = System.IO.Path.Combine(traceDir, new string(name.Where(char.IsLetterOrDigit).ToArray()) + "_start" + k);
+                    System.IO.File.WriteAllLines(file + ".csv", steps); System.IO.File.WriteAllLines(file + "_contacts.csv", touch.lines); Destroy(touch);
+                }
                 if (rb.transform.up.y < 0.3f) roofs++;
                 if (wreckOver) over++;
                 if (what == "barrier" && rb.position.z > z + 1.5f) through++;
@@ -1104,6 +1111,28 @@ namespace PSXRacing.EditorTools
                   L.incidents.Count(i => i.kind == DamageModel.KBottom) + " corner strike(s))",
                   string.Join(" | ", L.incidents.Select(Show)));
         }
+    }
+
+    /// <summary>The car's contacts, point by point, for the step file (PSX_FAST_TRACE), 40 steps from the start.</summary>
+    public class TouchLog : MonoBehaviour
+    {
+        public System.Func<int> step;
+        public readonly List<string> lines = new List<string> { "step;kind;with;push of the whole contact N s (x y z);point x;point y;point z;point over the centre of mass m;point ahead of it m;normal (x y z);gap m;push here N s (x y z)" };
+        Rigidbody rb;
+        void Awake() { rb = GetComponent<Rigidbody>(); }
+        void Log(Collision c, string kind)
+        {
+            int n = step(); if (n > 40) return;
+            var com = rb.worldCenterOfMass;
+            for (int i = 0; i < c.contactCount; i++)
+            {
+                var p = c.GetContact(i);
+                lines.Add(string.Join(";", new[] { n.ToString(), kind, c.collider.name, c.impulse.ToString("F0"), p.point.x.ToString("F3"), p.point.y.ToString("F3"), p.point.z.ToString("F3"), (p.point.y - com.y).ToString("F3"), (p.point.z - com.z).ToString("F3"),
+                    p.normal.ToString("F3"), p.separation.ToString("F4"), p.impulse.ToString("F0") }));
+            }
+        }
+        void OnCollisionEnter(Collision c) => Log(c, "enter");
+        void OnCollisionStay(Collision c) => Log(c, "stay");
     }
 
     /// <summary>The hardest push the car got from this thing in one step, m/s.</summary>
