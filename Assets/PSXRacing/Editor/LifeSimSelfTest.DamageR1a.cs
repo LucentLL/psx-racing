@@ -451,7 +451,10 @@ namespace PSXRacing.EditorTools
 
                 // 2. beside the game, waited for by who needs it
                 var slow = new System.Threading.ManualResetEventSlim(false);
-                DamageBank.BeforeReplace = t => slow.Wait(700);
+                // (whether they wait is asked here, not how fast the PC is: at 100 % load a wait of 700 ms once took over 3 s)
+                DamageBank.LimitForTest = 30000;
+                long longest = 0;
+                DamageBank.BeforeReplace = t => { var w = System.Diagnostics.Stopwatch.StartNew(); slow.Wait(700); longest = System.Math.Max(longest, w.ElapsedMilliseconds); };
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 var live = With(1, 2, 3);
                 DamageBank.Write(live, true);
@@ -472,6 +475,7 @@ namespace PSXRacing.EditorTools
                 for (int i = 6; i <= 12; i++) DamageBank.Write(With(i), true);
                 bool ok = DamageBank.Write(With(13));
                 Check(ok && Now().Contains("\"hitId\":13,"), "many on end: the newest is the one that stays");
+                Line("    the slow disk's 700 ms took " + longest + " ms at most");
                 // never without end
                 DamageBank.BeforeReplace = t => slow.Wait(5000);
                 DamageBank.LimitForTest = 150;
