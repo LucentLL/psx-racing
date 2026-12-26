@@ -132,16 +132,16 @@ namespace PSXRacing
         /// their arrays is printed: the same number in both runs is the same city under a strip that is off.</summary>
         IEnumerator DragOff()
         {
-            int same = 0, cut = 0, lost = 0; ulong whole = 14695981039346656037UL; string dir = CityTileCache.Dir;
+            var edit = CityTileCache.Edit; int same = 0, cut = 0, lost = 0; ulong whole = 14695981039346656037UL; string dir = CityTileCache.Dir;
             foreach (var t in dragSite.Tiles)
             {
-                var a = CityTileCache.Read(dir, t.x, t.y); var b = DragCut.Armed ? DragCut.Read(dir, t.x, t.y, true) : CityTileCache.Read(dir, t.x, t.y);
-                if (a.error != null || b == null || b.error != null) lost++; else { ulong x = DragSum(a), y = DragSum(b); whole = (whole ^ x) * 1099511628211UL; if (x == y) same++; else cut++; }
-                a.Release(); b?.Release(); yield return null;
+                CityTileCache.Edit = null; var a = CityTileCache.Read(dir, t.x, t.y); CityTileCache.Edit = edit; var b = CityTileCache.Read(dir, t.x, t.y);
+                if (a.error != null || b.error != null) lost++; else { ulong x = DragSum(a), y = DragSum(b); whole = (whole ^ x) * 1099511628211UL; if (x == y) same++; else cut++; }
+                a.Release(); b.Release(); yield return null;
             }
             int things = 0; string names = ""; foreach (var g in FindObjectsByType<Transform>(FindObjectsInactive.Include)) if (g.name.StartsWith("Drag") || g.name.StartsWith("drag_")) { things++; if (things <= 5) names += " " + g.name; }
             bool on = DragStrip.Open; DragSay($"tiles under the strip: {dragSite.Tiles.Length}, as the file has them {same}, changed {cut}, unreadable {lost}; their sum without anybody's hand {whole:x16}");
-            if (on) DragSay("OFF left out: the row is on"); else DragPass("off is the city without it", !DragCut.Armed && DragStrip.TilesOurs == 0 && CityWorld.OwnSwaps == 0 && cut == 0 && lost == 0 && things == 0 && DragStrip.Root == null && DragRun.Active == null && DragLine.Active == null && DragRun.Prompt == null, $"{things} things of it in the scene{names}; the clearing is {(DragCut.Armed ? "ARMED" : "not armed")}, {cut} tiles changed, {CityWorld.OwnSwaps} changed places");
+            if (on) DragSay("OFF left out: the row is on"); else DragPass("off is the city without it", edit == null && cut == 0 && lost == 0 && things == 0 && DragStrip.Root == null && DragRun.Active == null && DragLine.Active == null && DragRun.Prompt == null, $"{things} things of it in the scene{names}; tiles edited by {(edit == null ? "nobody" : "SOMEBODY")}, {cut} changed");
         }
         static ulong DragSum(CityTileCache.Decoded d)
         {
@@ -167,7 +167,7 @@ namespace PSXRacing
         /// <summary>The lanes, every way and the pits from above: the site's own paving where the map of heights has it, and nothing of the city on it.</summary>
         bool DragGround(CityWorld world, out string said)
         {
-            int n = 0, up = 0, holes = 0, steps = 0, over = 0; float worst = 0f; string first = ""; var root = DragStrip.Root.transform;
+            int n = 0, up = 0, holes = 0, steps = 0, over = 0, parked = 0; float worst = 0f; string first = ""; var root = DragStrip.Root.transform;
             void Look(float s, float t)
             {
                 if (dragSite.Dist(s, t) > -0.6f) return; float want = DragTree.Foot(dragSite, s, t); var at = dragSite.World(s, t, want + 14f); n++; if (world.TileLive(new Vector2(at.x, at.z))) up++;
@@ -175,7 +175,7 @@ namespace PSXRacing
                 for (int i = 0; i < hits; i++)
                 {
                     var h = dragRay[i]; if (h.collider.attachedRigidbody != null) continue; bool own = h.collider.transform.IsChildOf(root);
-                    if (own) { float e = h.point.y - want; if (Mathf.Abs(e) < 0.5f && (float.IsNaN(near) || Mathf.Abs(e) < Mathf.Abs(near))) near = e; } else if (h.point.y > want - 0.01f) city = h.collider.name;
+                    if (own) { float e = h.point.y - want; if (Mathf.Abs(e) < 0.5f && (float.IsNaN(near) || Mathf.Abs(e) < Mathf.Abs(near))) near = e; } else if (h.point.y > want - 0.01f) { if (h.collider.name == "car" && DragCut.ParkRow(s, t)) parked++; else city = h.collider.name; }
                 }
                 string where = $" at s {DN(s, "0")} t {DN(t, "0")}";
                 if (float.IsNaN(near)) { holes++; if (holes == 1) first += "; first hole" + where; }
@@ -185,7 +185,7 @@ namespace PSXRacing
             foreach (float t in DragSite.Lanes) for (float s = -40f; s < 815f; s += 8f) Look(s, t);
             foreach (var p in dragSite.Paths) for (int i = 0; i + 1 < p.stY.Length; i++) { Vector2 a = new Vector2(p.stY[i].x, p.stY[i].y), b = new Vector2(p.stY[i + 1].x, p.stY[i + 1].y); int k = Mathf.Max(1, (int)((b - a).magnitude / 6f)); for (int j = 0; j < k; j++) { var q = Vector2.Lerp(a, b, j / (float)k); Look(q.x, q.y); } }
             for (float s = 20f; s < 580f; s += 28f) for (float t = -205f; t < -110f; t += 15f) Look(s, t);
-            said = $"{n} places on the paving, {up} of them with the city standing round: {holes} without ground, {steps} more than 6 cm off (worst {DN(worst * 100f)} cm), {over} with something of the city on them{first}";
+            said = $"{n} places on the paving, {up} of them with the city standing round: {holes} without ground, {steps} more than 6 cm off (worst {DN(worst * 100f)} cm), {over} with something of the city on them, {parked} under a car parked in the pits{first}";
             return n > 400 && holes == 0 && steps == 0 && over == 0;
         }
     }

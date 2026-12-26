@@ -18,8 +18,7 @@ namespace PSXRacing
     ///  - houses, drives, parked cars, lamps and trees standing on it go, with their colliders.
     ///  - two poles of the boulevard's line step out of the mouths of the drives, their wires with them.
     ///
-    /// <see cref="Read"/> takes the place of CityTileCache.Read for these tiles (CityWorld.DragStrip.cs asks for them; the city's own reader
-    /// and files stay as they are). On any thread, several at once. It works on new arrays and hands them over at
+    /// <see cref="Hook"/> is CityTileCache.Edit: called on any thread, several at once. It works on new arrays and hands them over at
     /// the end, so an exception leaves the tile as it was read (logged once; the strip then stays closed: <see cref="Failed"/>).
     /// </summary>
     public static class DragCut
@@ -42,15 +41,14 @@ namespace PSXRacing
         static readonly object said = new object();
         static readonly HashSet<long> done = new HashSet<long>();
 
-        /// <summary>From now on the site's tiles can be read cleared (null: not). Called while no city stands (DragStrip).</summary>
+        /// <summary>From now on read tiles are cut (null: not). Called while no city stands (DragStrip).</summary>
         public static void Arm(DragSite site)
         {
             lock (said) { done.Clear(); failWhy = null; }
             Volatile.Write(ref failed, 0);
             plan = site == null ? null : new Plan { site = site, gen = ++gens, built = new Lazy<List<Vector2[]>>(() => Standing(site), LazyThreadSafetyMode.ExecutionAndPublication) };
+            CityTileCache.Edit = site == null ? null : (Action<CityTileCache.Decoded>)Hook;
         }
-        /// <summary>Another number for every <see cref="Arm"/>: what was read for the one before is thrown away.</summary>
-        public static int Generation => plan?.gen ?? 0;
         public static bool Armed => plan != null;
         /// <summary>The list of what stands on the site is made now, from the map as it is (DragStrip then thins the map's lists).</summary>
         internal static void Settle() { var p = plan; if (p != null) _ = p.built.Value; }
@@ -58,14 +56,12 @@ namespace PSXRacing
         public static bool AnyCut { get { lock (said) return done.Count > 0; } }
         public static bool IsCut(int tx, int tz) { lock (said) return done.Contains(((long)tx << 24) ^ (tz & 0xFFFFFF)); }
 
-        /// <summary>A tile of the site off its file, cleared for the strip. Null: it could not be (<see cref="Failed"/> says so).</summary>
-        public static CityTileCache.Decoded Read(string folder, int tx, int tz, bool trees)
+        static void Hook(CityTileCache.Decoded d)
         {
-            var p = plan; if (p == null || Failed) return null;
-            var d = CityTileCache.Read(folder, tx, tz, trees);
-            if (d.error != null || d.tm == null || d.meshes[0] == null) Fail($"tile {tx},{tz} could not be read", null);
-            else if (Cut(d, p)) return d;
-            d.Release(); return null;
+            var p = plan;
+            if (p == null || !p.site.Touches(d.tx, d.tz) || Failed) return;
+            if (d.error != null || d.tm == null || d.meshes[0] == null) { Fail($"tile {d.tx},{d.tz} could not be read", null); return; }   // (the city builds it live, houses and all)
+            Cut(d, p);
         }
 
         /// <summary>A tile of the site stands (or will stand) as the city has it: nothing more is cut, and DragStrip closes the strip.</summary>
@@ -151,6 +147,8 @@ namespace PSXRacing
         const float Reach = 34f, HardUp = 0.045f;
         static float Sm(float a, float b, float x) { float u = Mathf.Clamp01((x - a) / (b - a)); return u * u * (3f - 2f * u); }
 
+        /// <summary>Is this one of the pits' rows of parked cars?</summary>
+        public static bool ParkRow(float s, float t) => Work.InRow(s, t);
         sealed class Work
         {
             readonly CityTileCache.Decoded d; readonly DragSite g; readonly Vector3 o;
@@ -528,6 +526,7 @@ namespace PSXRacing
                 tm.houseSeats.RemoveAll(h => { var c = new Vector3(h.c.x - o.x, 0f, h.c.y - o.z); return Built(c); });
                 tm.houseBoxes.RemoveAll(h => { var c = new Vector3(h.c.x - o.x, 0f, h.c.y - o.z); return Built(c); });
                 Things(tm.props);
+                Park(tm.props);
                 var tt = d.trees != null ? d.trees.tt : null; if (tt == null) return;
                 if (trees != null)
                 {
@@ -547,6 +546,40 @@ namespace PSXRacing
                     Things(tt.poles.props);
                 }
             }
+            // ---- the pits: cars of the evening's other drivers -----------------------------------------------------------
+            // (rows nose to nose with an aisle between them: t of the row, which way the noses point, from s to s, how full it is at its near end)
+            static readonly (float t, int nose, float a, float b, float full)[] Rows =
+            {
+                (-133.2f, -1, 22f, 640f, 0.72f), (-138.7f, 1, 22f, 640f, 0.60f), (-155.2f, -1, 22f, 600f, 0.66f), (-160.7f, 1, 22f, 600f, 0.52f),
+                (-173.2f, -1, 30f, 470f, 0.42f), (-178.7f, 1, 30f, 470f, 0.34f), (-76.2f, -1, 300f, 560f, 0.24f), (-81.7f, 1, 300f, 560f, 0.20f),
+            };
+            const float StallM = 3.15f;
+            internal static bool InRow(float s, float t) { foreach (var r in Rows) if (s > r.a - 1f && s < r.b + 1f && Mathf.Abs(t - r.t) < 3.4f) return true; return false; }
+            /// <summary>Parked cars like those of the city's lots (CityPropKit draws them and gives each a box; nothing of it is baked). The ways through
+            /// the pits, the masts and the place he is set down on stay free.</summary>
+            void Park(List<CityPropKit.Placement> l)
+            {
+                float ts = CityMeshes.TileSize; var right = new Vector2(g.Right.x, g.Right.z);
+                for (int r = 0; r < Rows.Length; r++)
+                {
+                    var q = Rows[r]; int n = (int)((q.b - q.a) / StallM);
+                    for (int i = 0; i < n; i++)
+                    {
+                        float s = q.a + (i + 0.5f) * StallM; uint h = Mix((uint)(r * 7919 + i)), club = Mix((uint)(r * 104729 + i / 6 + 77));
+                        if (s > 258f && s < 280f) continue;                                          // the way back to the line crosses here
+                        if ((new Vector2(s, q.t) - new Vector2(150f, -158f)).sqrMagnitude < 121f) continue;   // his own place
+                        float full = q.full * Mathf.Lerp(1f, 0.18f, Mathf.Clamp01((s - 180f) / 330f)) * (0.35f + 1.3f * (club & 255) / 255f);
+                        if ((h & 1023) / 1023f > full) continue;
+                        float along = s + ((h >> 10 & 63) / 63f - 0.5f) * 0.34f, across = q.t + ((h >> 16 & 63) / 63f - 0.5f) * 0.5f;
+                        var w = g.World(along, across, 0f); if (Mathf.FloorToInt(w.x / ts) != d.tx || Mathf.FloorToInt(w.z / ts) != d.tz) continue;
+                        w.y = DragTree.Foot(g, along, across); var dir = right * q.nose; float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg + ((h >> 22 & 63) / 63f - 0.5f) * 3.4f;
+                        uint pick = Mix(h) % 48u;   // (as CityPropKit.ParkCar writes it, twelve cars in four paints, level; written here because that class starts up with calls no worker should make)
+                        l.Add(new CityPropKit.Placement { kind = (byte)(CityPropKit.ParkedFirst + pick % 12u), pos = w - o, yaw = yaw, length = 0f, tint = new Color32(128, 128, (byte)(pick / 12u), 255) });
+                    }
+                }
+            }
+            static uint Mix(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; return x ^ x >> 16; }
+
             void Things(List<CityPropKit.Placement> l)
             {
                 l.RemoveAll(p => { var st = At(p.pos); return st.x > g.RoadEdge(st.y) && (g.Dist(st.x, st.y) < 2.2f || Built(p.pos)); });

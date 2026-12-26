@@ -14,7 +14,7 @@ namespace PSXRacing
     /// offline) over the ground <see cref="DragCut"/> cleared for them.
     ///
     /// WHEN. LAB "dragstrip" (PSX_DRAGSTRIP), default OFF; a flip takes effect with the next load of the city, never in a standing
-    /// one. While no city stands (behind the loading screen) the clearing of the tiles is armed, the few buildings of the map that stand
+    /// one. While no city stands (behind the loading screen) the hook on the tiles is armed, the few buildings of the map that stand
     /// on the site are taken out of the far city's lists, and the meshes are made and their colliders cooked, a few ms a frame. When
     /// the city is there everything is at hand: a piece is drawn while one of the city tiles under it stands.
     ///
@@ -22,7 +22,6 @@ namespace PSXRacing
     /// from its files), the strip is not opened: every tile is read again uncut, the city stands as it always did, and the log says
     /// why (<see cref="Why"/>). It stays closed until the game is started again.
     /// </summary>
-    [DefaultExecutionOrder(-20000)]   // before the city: its tiles are in the city's list before the city asks for them
     public sealed partial class DragStrip : MonoBehaviour
     {
         /// <summary>LAB "dragstrip": the choice as of the last load.</summary>
@@ -69,7 +68,7 @@ namespace PSXRacing
             var w = CityWorld.Active;
             try
             {
-                if (w != null) { if (armed && root == null) Stand(w); if (root != null) w.HandTiles(ground); return; }
+                if (w != null) { if (armed && root == null) Stand(w); return; }
                 if (SceneGate.Waiting || CityMap.Loaded != null) Sync();
                 if (armed && SceneGate.Waiting) Make(6.0);
             }
@@ -94,7 +93,7 @@ namespace PSXRacing
             if (map != null && lots != null) TakeOut(map, lots);
         }
 
-        static void Disarm() { PutBack(); DragCut.Arm(null); CityWorld.ForgetTiles(ground); ground = null; armed = false; clearedMap = null; clearedLots = null; }
+        static void Disarm() { PutBack(); DragCut.Arm(null); armed = false; clearedMap = null; clearedLots = null; }
 
         // the far city draws its buildings from these two lists (CityProxies, CityFar): what stands on the site leaves them
         static readonly List<CityMap.Footprint> hid = new List<CityMap.Footprint>();
@@ -147,9 +146,6 @@ namespace PSXRacing
         static GameObject[] stood; static int[] under;      // each piece, and the site's tiles beneath it (a bit each)
         static int shown;
         static int worn;
-        static CityWorld.OwnTile[] ground;                    // the site's tiles, cleared, on their way into the city
-        /// <summary>The site's tiles that stand cleared (the tools).</summary>
-        public static int TilesOurs { get { int n = 0; if (ground != null) foreach (var t in ground) if (t.ours) n++; return n; } }
 
         static void Stand(CityWorld w)
         {
@@ -166,11 +162,6 @@ namespace PSXRacing
             StandBoxes(); StandLamps();
             SunShadows.Register(root);   // (it takes what is switched on)
             foreach (var go in stood) go.SetActive(false);
-            CityWorld.ForgetTiles(ground); ground = CityWorld.OwnTiles(site.Tiles);
-            // the start ring stood up a moment ago, uncleared: when he starts at the strip, its tiles change places now, behind the loading picture
-            w.HandTiles(ground);
-            var wait = Stopwatch.StartNew();
-            while (!w.SettleTiles(ground, 0f) && !DragCut.Failed && wait.ElapsedMilliseconds < 6000) { System.Threading.Thread.Sleep(1); CityWorker.Pump(); }
             Show(w);
             DragRun.Begin(site, root.transform, mats[(int)DragSite.Mat.Lens], mats[(int)DragSite.Mat.Black]);
             Debug.Log($"[DragStrip] stands: {P.Length} pieces, {site.Lamps.Length} lamps in {clock.Elapsed.TotalMilliseconds:0.0} ms ({madeMs:0} ms of meshes made ahead, {P.Length - made} of them only now, {late:0.0} ms); "
@@ -221,17 +212,19 @@ namespace PSXRacing
         {
             if (root == null) return;
             var w = CityWorld.Active; if (w == null) return;
-            try { w.SettleTiles(ground, Time.unscaledDeltaTime); Show(w); } catch (Exception e) { Fell(e); }
+            try { Show(w); } catch (Exception e) { Fell(e); }
         }
 
         /// <summary>The pieces over standing tiles. Every frame: a table lookup a tile.</summary>
         static void Show(CityWorld w)
         {
             if (DragCut.Failed) { Close(DragCut.FailWhy); return; }
-            int now = 0; var T = site.Tiles;
-            for (int i = 0; i < T.Length; i++) { if (ground[i].ours) now |= 1 << i; else if (ground[i].wrong > 8f) { Close($"tile {T[i].x},{T[i].y} stands uncleared"); return; } }
+            float ts = CityMeshes.TileSize; int now = 0; var T = site.Tiles;
+            for (int i = 0; i < T.Length; i++) if (w.TileLive(new Vector2((T[i].x + 0.5f) * ts, (T[i].y + 0.5f) * ts))) now |= 1 << i;
             if (worn != SeasonDress.Worn) { worn = SeasonDress.Worn; Dress(); for (int i = 0; i < stood.Length; i++) { var r = stood[i].GetComponent<MeshRenderer>(); if (r != null) r.sharedMaterials = MaterialsOf(site.Pieces[i]); } }
             if (now == shown) return;
+            for (int i = 0; i < T.Length; i++)
+                if ((now & ~shown & (1 << i)) != 0 && !DragCut.IsCut(T[i].x, T[i].y)) { Close($"tile {T[i].x},{T[i].y} stands uncleared"); return; }
             shown = now;
             for (int i = 0; i < stood.Length; i++) { bool up = (under[i] & now) != 0; if (stood[i].activeSelf != up) stood[i].SetActive(up); }
         }
