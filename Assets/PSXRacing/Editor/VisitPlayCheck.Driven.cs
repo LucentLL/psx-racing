@@ -429,6 +429,17 @@ namespace PSXRacing.EditorTools
             yield return Press(GamepadButton.South);
             yield return Until(() => !ForecourtMode.OnFoot, 8f);
             Check(!ForecourtMode.OnFoot, "in it, by the pad", CityVisit.Prompt);
+            // (PSX_VISIT_PLACES=1: the places at the other houses and lots, without going there)
+            if (Env("PSX_VISIT_PLACES", 0) == 1)
+                foreach (var sp in CitySpots.All)
+                {
+                    world.EnsureRing(new Vector3(sp.car.x, 0f, sp.car.y), 1); Physics.SyncTransforms();
+                    yield return null;
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    bool ok = CityVisit.FindPlace(world, sp, out var at, out _, out string how); float ms = (float)sw.Elapsed.TotalMilliseconds;
+                    Check(ok, sp.Address + ": a place for the car", how + ", " + ms.ToString("0.0") + " ms");
+                    yield return null;
+                }
             yield return Home("driven all the way");
             Check(S.cars.Count == cars + 1 && S.cars.Any(c => c.specId == ad.specId) && S.FindCar(ownId) != null, "both cars are his", string.Join(", ", S.cars.Select(c => c.displayName)));
             Check(Blocks == blocks + 1, "one block of the day (no inspection this time)", Blocks - blocks);
