@@ -64,7 +64,7 @@ namespace PSXRacing
             try { Directory.CreateDirectory(tapes); } catch (Exception e) { deskBad.Add("no folder for the footage: " + e.Message); }
             Tapes.DirOverride = tapes;   // (never the player's own footage)
             float t0 = Time.realtimeSinceStartup;
-            yield return DeskGuard(id == "desk" ? DeskDay() : id == "ring" ? DeskRing() : id == "footphone" ? DeskFoot(hour, weather) : DeskFootage(hour, weather), id == "footage" ? 900f : 420f);
+            yield return DeskGuard(id == "desk" ? DeskDay() : id == "ring" ? DeskRing() : id == "footphone" ? DeskFoot(hour, weather) : DeskFootage(hour, weather), id == "footage" ? 1500f : 900f);
             // whatever happened: nothing of this place stays
             DeskViewOff();
             if (PhoneLine.Now != null) PhoneLine.HangUp();
@@ -403,8 +403,7 @@ namespace PSXRacing
             var auto = mine.gameObject.AddComponent<AIDriver>();
             auto.path = rm.path; auto.skill = 0.95f;
             mine.allowReverse = false;
-            float g0 = Time.time;
-            yield return DeskUntil(() => Time.time - g0 >= 18f, 240f, "18 seconds of the race");
+            yield return DeskUnseen(18f, 420f, "18 seconds of the race");
             // (the recorder stops here, as it does past the flag; then the player's own key for it)
             var rec = typeof(RaceReplay).GetField("recording", DeskAny);
             if (rec == null) throw new DeskStop("the recorder has no switch");
@@ -429,13 +428,13 @@ namespace PSXRacing
             // ---- and it plays ----
             DeskPress("Btn_foot_watch");
             yield return DeskUntil(() => TapePlayback.Active && RaceReplay.Playing && Camera.main != null, 300f, "the file plays");
+            yield return DeskUnseen(7f, 240f, "seven seconds of it");
             DeskViewOn();
-            float p0 = Time.time;
-            yield return DeskUntil(() => Time.time - p0 >= 7f, 120f, "seven seconds of it");
+            yield return DeskFrames(3);
             float ta = RaceReplay.Instance.ReplayTime;
             var a = DeskShot("footage_2_plays");
-            p0 = Time.time;
-            yield return DeskUntil(() => Time.time - p0 >= 1.5f, 60f, "a moment more of it");
+            float p0 = Time.time;
+            yield return DeskUntil(() => Time.time - p0 >= 1.5f, 120f, "a moment more of it");
             float tb = RaceReplay.Instance != null ? RaceReplay.Instance.ReplayTime : ta;
             var b = DeskShot("footage_3_plays_on");
             int other = 0;
@@ -443,6 +442,22 @@ namespace PSXRacing
             float share = other * 300f / a.Length;
             DeskCheck(share > 2f && tb > ta, "it plays on", ta.ToString("0.0", SCI) + " to " + tb.ToString("0.0", SCI) + " s, " + share.ToString("0", SCI) + " % of the picture has changed");
             DeskViewOff();
+        }
+
+        /// <summary>So many seconds of the game with nothing drawn: the software renderer takes seconds for one frame of a mountain,
+        /// and nobody looks. The cameras stay on (the game asks for them), they only see nothing.</summary>
+        IEnumerator DeskUnseen(float game, float limit, string what)
+        {
+            var masks = new Dictionary<Camera, int>();
+            void Blind() { foreach (var c in FindObjectsByType<Camera>()) if (c.enabled && c.cullingMask != 0) { masks[c] = c.cullingMask; c.cullingMask = 0; } }
+            float t0 = Time.time, r0 = Time.realtimeSinceStartup;
+            int f0 = Time.frameCount;
+            while (Time.time - t0 < game && Time.realtimeSinceStartup - r0 < limit) { Blind(); yield return null; }
+            foreach (var m in masks) if (m.Key != null && m.Key.cullingMask == 0) m.Key.cullingMask = m.Value;
+            yield return DeskFrames(2);
+            float took = Time.realtimeSinceStartup - r0;
+            if (Time.time - t0 < game) throw new DeskStop("only " + (Time.time - t0).ToString("0.0", SCI) + " of " + what + " in " + took.ToString("0", SCI) + " s, " + (Time.frameCount - f0) + " frames");
+            deskGood.Add(what + " in " + took.ToString("0", SCI) + " s");
         }
 
         // ---------------- the pictures ----------------
