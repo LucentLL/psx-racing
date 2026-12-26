@@ -853,13 +853,20 @@ namespace PSXRacing.EditorTools
                 if (now) Check(known == 0 && rows == 0 && owned.carHP > 98f && owned.paint > 95f, "hit twice, CLEAR ALL FAULTS, QUIT: no hit, no row, and the body and the paint as before the hits", got);
                 else Check(known == 0 && rows == 0, "the same until 12-26 (the score stayed): no hit and no row either", got);
             }
-            // 3: the game is killed 2.5 s after the hit (nothing gets a last word)
+            // 3: the game is killed 2.5 s after the hit (nothing gets a last word), and every shared thread of the program is busy elsewhere
             yield return Enter();
+            bool free = false;
+            for (int i = 0; i < 400; i++) System.Threading.ThreadPool.QueueUserWorkItem(_ => { while (!System.Threading.Volatile.Read(ref free)) System.Threading.Thread.Sleep(20); });
             yield return IntoWall(50f, 2.5f);
             ids = Ids(resp.Damage);
+            string onDisk = "";
+            foreach (var p in LifeSimManager.DamageFiles()) onDisk += File.ReadAllText(p);     // (as the disk stands, nobody waited for)
+            Check(ids.Count > 0 && ids.All(id => onDisk.Contains(id.ToString())), "hit, the shared threads all busy: 2.5 s later it is on the disk", DamageBank.Files().Length + " file(s)");
             got = OnDisk(ids, out known, out rows);
-            Check(ids.Count > 0 && known == ids.Count && rows > 0, "hit, the game KILLED 2.5 s later: the next start books it", got);
-            // 4: the window closed in the moment of the hit
+            System.Threading.Volatile.Write(ref free, true);
+            Check(ids.Count > 0 && known == ids.Count && rows > 0, "  and the game KILLED then: the next start books it", got);
+            // 4: the window closed in the moment of the hit (nothing left over from the case before: its row on the same panel would stand for this one's)
+            foreach (var p in DamageBank.Files()) File.Delete(p);
             yield return Enter();
             yield return IntoWall(50f, 0.1f);
             ids = Ids(resp.Damage);
