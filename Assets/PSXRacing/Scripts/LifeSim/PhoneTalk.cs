@@ -253,6 +253,7 @@ namespace PSXRacing.LifeSim
                 if (a < 0 || b < 0) { sb.Append(words, i, words.Length - i); break; }
                 sb.Append(words, i, a - i).Append(Word(t, words.Substring(a + 1, b - a - 1)));
                 i = b + 1;
+                if (sb.Length > 0 && sb[sb.Length - 1] == '.' && i < words.Length && words[i] == '.') i++;   // ("It's Night Owl Cab Co.": the name's own period ends the sentence)
             }
             return Capitals(sb.ToString().Replace("  ", " ").Trim());
         }
@@ -266,7 +267,7 @@ namespace PSXRacing.LifeSim
             {
                 char c = sb[i];
                 if (char.IsLetterOrDigit(c)) { if (start) sb[i] = char.ToUpperInvariant(c); start = false; }
-                else if ((c == '.' || c == '?' || c == '!') && i + 1 < sb.Length && sb[i + 1] == ' ') start = true;
+                else if ((c == '.' || c == '?' || c == '!') && i + 1 < sb.Length && sb[i + 1] == ' ') start = !(c == '.' && i > 1 && sb[i - 1] == 'o' && sb[i - 2] == 'C');   // ("Night Owl Cab Co. here")
             }
             return sb.ToString();
         }

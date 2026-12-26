@@ -105,8 +105,9 @@ namespace PSXRacing.LifeSim
         /// <summary>The phone is away: he walks on. If the truck has been, the street is loaded again, so that what stands in it is so.</summary>
         void GroundClose(bool led, string say)
         {
+            if (lineGone) return;   // (the street is being unloaded, he with it: the pause menu's way out, in the middle of a call)
             ground.Hands(false);
-            if (led || lineGone) return;
+            if (led) return;
             if (groundCars != GroundCars())
             {
                 groundCarry = say ?? "THE TRUCK HAS BEEN AND GONE";
