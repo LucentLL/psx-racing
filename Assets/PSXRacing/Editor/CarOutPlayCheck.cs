@@ -35,6 +35,8 @@ namespace PSXRacing.EditorTools
         /// <summary>The FAILs that hang on a die (the subframe, the knuckle) stay out: only the line itself is judged.</summary>
         static float[] High() { var d = new float[DamageModel.Dice]; for (int i = 0; i < d.Length; i++) d[i] = 0.95f; return d; }
 
+        void Update() => CrashPlayCheck.Unseen();
+
         void FixedUpdate()
         {
             if (car == null || rb == null) return;
@@ -311,6 +313,7 @@ namespace PSXRacing.EditorTools
             DamageRules.RealStopOn = false; r.before = hits.Any(i => DamageRules.FailOf(i) == DamageRules.FailHit) ? "ENDS" : "goes on"; Odds(hits, out r.sub0, out r.knu0);
             DamageRules.RealStopOn = true; r.after = hits.Any(i => DamageRules.FailOf(i) == DamageRules.FailHit) ? "ENDS" : "goes on"; Odds(hits, out r.sub1, out r.knu1);
             table.Add(r);
+            Debug.Log("[StopTable] " + Line(r));      // (at once: a run that is cut short still leaves its rows)
             for (int i = n0; i < props.Count; i++) if (props[i] != null) Destroy(props[i]);
             yield return null;
         }
@@ -347,6 +350,8 @@ namespace PSXRacing.EditorTools
             return m;
         }
 
+        static string Line(Row r) => $"{r.what,-41} | {r.mph,3:0} | {r.deg,3:0} | {r.lost,4:0.0} ({r.lost / Mph,3:0}) | {r.dv,7:0.0} | {r.closing,7:0.0} | {r.v1 / Mph,11:0} | {r.before,-12} | {r.after,-7} | {r.sub0,24:0} | {r.sub1,5:0} | {r.knu0,23:0} | {r.knu1,5:0}";
+
         IEnumerator StopTable()
         {
             foreach (var sr in car.GetComponentsInChildren<StuckRecovery>(true)) sr.enabled = false;
@@ -381,8 +386,7 @@ namespace PSXRacing.EditorTools
                                 }
                         }, T);
             Note("hit                                       | mph | deg | lost (mph) | delta-V | closing | after (mph) | stop: before | after   | subframe per 100: before | after | knuckle per 100: before | after");
-            foreach (var r in T)
-                Note($"{r.what,-41} | {r.mph,3:0} | {r.deg,3:0} | {r.lost,4:0.0} ({r.lost / Mph,3:0}) | {r.dv,7:0.0} | {r.closing,7:0.0} | {r.v1 / Mph,11:0} | {r.before,-12} | {r.after,-7} | {r.sub0,24:0} | {r.sub1,5:0} | {r.knu0,23:0} | {r.knu1,5:0}");
+            foreach (var r in T) Note(Line(r));
             Check(T.Where(r => (r.what == "square, wall" || r.what == "square, tree") && r.mph >= 40f).All(r => r.after == "ENDS"), "no square hit into a wall or a tree at 40 mph or more slips through");
             Check(T.Where(r => r.what.StartsWith("head-on") && r.mph >= 40f).All(r => r.after == "ENDS"), "nor another car coming at us, both at 40 mph or more");
             Check(T.All(r => r.after == "goes on" || r.before == "ENDS"), "the new rule ends no race that the old one did not");

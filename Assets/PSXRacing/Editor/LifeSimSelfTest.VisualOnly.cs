@@ -72,6 +72,26 @@ namespace PSXRacing.EditorTools
             L.Wheel(0, 2, 5f, "Curb", at + 220f);
         }
 
+        /// <summary>PriceOff on one row at a time: a small dent takes its share, a big one on a dear car no more than its repair, a really
+        /// damaged place is dented once, and with the rows gone the price is back.</summary>
+        static void VoPrices(LifeState s, OwnedCar like)
+        {
+            var c = JsonUtility.FromJson<OwnedCar>(JsonUtility.ToJson(like));
+            string family = FaultCatalog.FamilyOf(c);
+            CarFault One(string id, float mag, float stage) { var f = FaultCatalog.MakeById(id, family); f.mag = mag; f.stage = stage; f.zone1 = DamageModel.ZFront; f.cause = FaultCause.Impact; return f; }
+            int With(params CarFault[] rows) { c.faults = rows.ToList(); return CarMarket.CarValue(c); }
+            int Ask(CarFault f) => FaultCatalog.GetQuote(s, c, f, FaultCatalog.Venue.Mechanic).price;
+            int none = With();
+            var small = One(VisualOnly.PanelId, 1f, 1f);
+            Check(Mathf.Abs(none - With(small) - 0.01f * none) <= 1.5f, "a small dent takes its 1%", none + " -> " + With(small));
+            c.catalogPrice = 120000; none = With();
+            var glass = One(VisualOnly.GlassId, 40f, 3f);
+            Check(Mathf.Abs(none - With(glass) - Mathf.Min(Ask(glass), VisualOnly.MostOff * none)) <= 1.5f && Ask(glass) < 0.4f * none, "a crushed roof on a dear car takes no more than its repair, not its 40%", $"{none} -> {With(glass)}, the shop asks {Ask(glass)}");
+            var real = One(DamageModel.PanelId, 8f, 4f); var same = One(VisualOnly.PanelId, 8f, 4f);
+            Check(With(real, same) == With(real), "a place that is really damaged is dented once", none + " -> " + With(real));
+            Check(With() == none, "with the rows gone the price is back");
+        }
+
         static bool VoLookOnly(IEnumerable<Row> rows) => rows.All(r => VisualOnly.Is(r.id) || WheelScuff.Is(r.id));
         static bool VoNothing(Outcome o) => o.bodyLoss == 0f && o.radiatorLoss == 0f && o.leakPctMin == 0f && o.alignSeverity == 0 && !o.flood && !o.hydrolock;
         static string VoRows(OwnedCar c) => string.Join(",", c.faults.Select(f => f.id + (f.hidden ? "(hidden)" : "")));
@@ -151,9 +171,15 @@ namespace PSXRacing.EditorTools
                         Check(!s.fate.dead && JsonUtility.ToJson(s.fate) == JsonUtility.ToJson(new CrashFate()), say + "no hospital, no write-off, no death");
                         int est = CrashFates.RepairEstimate(s, owned);
                         var all = owned.faults; owned.faults = all.Where(f => !VisualOnly.Is(f.id)).ToList();
-                        int scuffs = CrashFates.RepairEstimate(s, owned); owned.faults = all;
-                        Check(v1 < v0 && v1 >= priceFull && est == scuffs && !CrashFates.IsWriteOff(est, v0), say + "the dents lower the price, no further than FULL does, and never total the car (its estimate knows the scuffed rims alone, as ever)",
+                        int scuffs = CrashFates.RepairEstimate(s, owned), bare = CarMarket.CarValue(owned); owned.faults = all;
+                        int shop = all.Where(f => VisualOnly.Is(f.id)).Sum(f => FaultCatalog.GetQuote(s, owned, f, FaultCatalog.Venue.Mechanic).price);
+                        Check(v1 >= priceFull && est == scuffs && !CrashFates.IsWriteOff(est, v0), say + "no further down than FULL, and never a total loss (its estimate knows the scuffed rims alone, as ever)",
                               v0 + " -> " + v1 + ", FULL " + priceFull + ", estimate " + est);
+                        Check(v1 < bare && bare - v1 <= shop && bare - v1 <= VisualOnly.MostOff * bare + 1f, say + "all its dents and glass take no more off the price than the shop asks for them, and no more than 15%",
+                              $"{bare} without them, {v1} with them: {bare - v1} off, the shop asks {shop}");
+                        float scraped = L.incidents.Where(i => !i.outcome.rows.Any(r => VisualOnly.Is(r.id))).Sum(i => i.outcome.paintLoss);
+                        Check(Mathf.Abs(80f - scraped - owned.paint) < 0.01f && L.incidents.All(i => i.outcome.paintLoss == 0f || !i.outcome.rows.Any(r => VisualOnly.Is(r.id))), say + "a dented place wears no paint beside its row", $"paint 80 -> {owned.paint:0.0}");
+                        VoPrices(s, owned);
                         var e = VisualOnly.RowIds.Select(FaultCatalog.Effect).ToList();
                         Check(e.All(x => x.accelMult == 1f && x.gripMult == 1f && x.brakeMult == 1f && x.steerPull == 0f && x.engineWearMult == 1f && x.shiftMult == 1f), say + "its rows do nothing on the road");
                         // the scuffs of the leg: paint, not the body (which would throw hidden faults on later drives)

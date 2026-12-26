@@ -16,8 +16,8 @@ namespace PSXRacing
     /// WHAT IS LEFT GOES ON ROWS OF THEIR OWN (<see cref="RowIds"/>), never on the real damage rows: a car that came out of a
     /// FULL crash keeps those as they are, a repair of one never does the other, and going back to FULL turns no old dent into
     /// a fault. They are known at once (nothing to find), have no effect on the road in either mode, cost what the bodywork
-    /// costs and lower the price as a dent does. The pictures read them as the row they look like (<see cref="BaseOf"/>);
-    /// only a broken lamp stays LIT behind its broken glass (DamageLook.Look.lampGlass).
+    /// costs and lower the price a little (<see cref="PriceOff"/>). The pictures read them as the row they look like
+    /// (<see cref="BaseOf"/>); only a broken lamp stays LIT behind its broken glass (DamageLook.Look.lampGlass).
     /// </summary>
     public static class VisualOnly
     {
@@ -26,7 +26,7 @@ namespace PSXRacing
 
         /// <summary>The row in the menu: FULL, VISUAL ONLY.</summary>
         public static readonly string[] Names = { "FULL", "VISUAL ONLY" };
-        public const string Blurb = "FULL: crashes break the car and can hurt you. VISUAL ONLY: it looks damaged but drives as before. Next drive.";
+        public const string Blurb = "VISUAL ONLY: dents and broken glass show, but a crash never slows the car, ends the drive or hurts you. Next drive.";
 
         public static bool Is(string id) => id == PanelId || id == LampId || id == GlassId;
 
@@ -65,7 +65,7 @@ namespace PSXRacing
             o.bodyLoss = o.radiatorLoss = o.leakPctMin = 0f;
             o.alignSide = o.alignSeverity = 0;
             o.flood = o.hydrolock = false;
-            int front = 0, rear = 0;
+            int front = 0, rear = 0; bool rows = false;
             foreach (var r in o.rows)
                 if (r.id == DamageModel.BarId) { if (r.zone == DamageModel.ZFront) front = Mathf.Max(front, r.stage); else if (r.zone == DamageModel.ZRear) rear = Mathf.Max(rear, r.stage); }
             bool f = front == 0, b = rear == 0;
@@ -74,7 +74,7 @@ namespace PSXRacing
                 var r = o.rows[i];
                 string id = LookOf(r.id);
                 if (id == null) { if (!WheelScuff.Is(r.id)) o.rows.RemoveAt(i); continue; }
-                r.id = id;
+                r.id = id; rows = true;
                 // (the bar behind it is no part here, but how far it went is in the picture: the sunken cover, the glass)
                 if (id == PanelId && r.zone == DamageModel.ZFront) { r.bar = front; f = true; }
                 if (id == PanelId && r.zone == DamageModel.ZRear) { r.bar = rear; b = true; }
@@ -83,6 +83,8 @@ namespace PSXRacing
             // a dent stands while its place has a row: where only the bar had one, the cover gets it
             if (!f) o.rows.Add(new Row { id = PanelId, stage = 1, mag = 1.5f, zone = DamageModel.ZFront, side = inc.side, corner = -1, bar = front });
             if (!b) o.rows.Add(new Row { id = PanelId, stage = 1, mag = 1.5f, zone = DamageModel.ZRear, side = inc.side, corner = -1, bar = rear });
+            // the paint of a dented place belongs to its row and comes back with it; only a graze without a dent wears the paint
+            if (rows || !f || !b) o.paintLoss = 0f;
         }
 
         // ================= the car =================
@@ -95,6 +97,30 @@ namespace PSXRacing
                 if (f != null && f.id == id && f.zone1 == look.zone1 && (look.zone1 != DamageModel.ZCorner || f.corner1 == look.corner1) &&
                     (look.zone1 != DamageModel.ZSide || f.hitSide == 0 || look.hitSide == 0 || f.hitSide == look.hitSide)) mag = Mathf.Max(mag, f.mag);
             return mag;
+        }
+
+        /// <summary>No more than this share of the price for all of it together.</summary>
+        public const float MostOff = 0.15f;
+
+        /// <summary>
+        /// What the look rows take off the price (coordinator, 12-25: "at most what the body shop charges to take those dents out,
+        /// and never more than about 15 %"; before, twelve hard hits took 62 %). Each row its share of <paramref name="whole"/>, the
+        /// price of the undamaged car, but no more than its own repair at the mechanic's; all together no more than
+        /// <see cref="MostOff"/> of what the car is worth without them. A place that is really damaged is dented once.
+        /// </summary>
+        public static float PriceOff(OwnedCar car, float whole)
+        {
+            if (!DamageHomes.On || car == null || car.faults == null || whole <= 0f) return 0f;
+            float off = 0f;
+            foreach (var f in car.faults)
+            {
+                if (f == null || !Is(f.id)) continue;
+                float share = Mathf.Max(0f, f.mag - RealMag(car, f)) / 100f;
+                if (share > 0f) off += Mathf.Min(whole * share, FaultCatalog.GetQuote(null, car, f, FaultCatalog.Venue.Mechanic).price);
+            }
+            if (off <= 0f) return 0f;
+            float worth = whole * DamageHomes.ValueMult(car);
+            return Mathf.Min(off, MostOff * worth, Mathf.Max(0f, worth - (1f - DamageHomes.ValueCap) * whole));
         }
 
         /// <summary>A look row is nothing to find: whoever stands by the car sees it.</summary>
