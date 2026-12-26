@@ -20,8 +20,8 @@ namespace PSXRacing.Devices
         /// <summary>Over every menu (10) and the screens on foot (90 to 150), under the pause menu (200).</summary>
         public const int Order = 160;
         const int Layer = DeviceStage.Layer;
-        /// <summary>24 m under the computer's stage: neither camera sees the other's set.</summary>
-        static readonly Vector3 Set = new Vector3(0f, 40f, 0f);
+        /// <summary>Far under the computer's stage and under any street: no camera sees the set of another.</summary>
+        static readonly Vector3 Set = new Vector3(0f, -400f, 0f);
         const float Fov = 17f, SlideSeconds = 0.26f;
         /// <summary>The picture's height by the handset's, and its shape: room to turn it a little.</summary>
         const float Room = 1.13f, Shape = 0.60f;
