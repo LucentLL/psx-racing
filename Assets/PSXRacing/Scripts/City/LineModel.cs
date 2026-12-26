@@ -2631,8 +2631,8 @@ namespace PSXRacing.City
             }
         }
         public static int NarrowLaid, NarrowJoint, NarrowNoRoom, NarrowOwn;
-        /// <summary>(LANES 145) a road that starts narrower than it goes on keeps its own start at a joint with a road of that same width. PSX_CITY_NARROWJOINT=0: the joint's ease, as before.</summary>
-        public static bool NarrowJointOn = System.Environment.GetEnvironmentVariable("PSX_CITY_NARROWJOINT") != "0";
+        /// <summary>(LANES 145) a road that starts narrower than it goes on keeps its own start at a joint with a road of that same width. PSX_CITY_NARROWJOINT=1; off: the joint's ease, as before (not yet seen as a picture).</summary>
+        public static bool NarrowJointOn = System.Environment.GetEnvironmentVariable("PSX_CITY_NARROWJOINT") == "1";
 
         static float LengthByRule(CityMap.Edge w, int node, int side, float dw, out bool fromTapr)
         {

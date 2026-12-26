@@ -488,6 +488,10 @@ namespace PSXRacing.City
         /// the file proves it: the hash of its first <see cref="ListsEdges"/> edges is still that export's. Then these three are that export's; for any
         /// other map they are the map's own.</summary>
         public uint listHash; public int listEdges, listNodes;
+        /// <summary>SECTION BEND (12-26): the file was made from another one by moving the lines of some streets onto the road (tools of LANES 145; numbers, ends' owners and
+        /// order untouched). Whole graph's hash of that file and of this one, then the same for the first <see cref="ListsEdges"/> streets. GHSH keeps the old number, so
+        /// everything made for the streets' numbers still holds; what is measured in meters along a moved street is up to a few meters off there.</summary>
+        uint[] bend;
         const uint ListsHash = 0xb2aa3453u; const int ListsEdges = 25560, ListsNodes = 20567;
         /// <summary>The same first 25,560 streets in the file with 25,574 (12-25): each has its own number and its own two nodes, but eight dead ends that go on now
         /// (25121, 25204, 25279, 25402, 25411, 25421, 25422, 25454) end up to 0.85 m elsewhere, and the hash counts their lengths. One list names one of them (the strip on 25421, 24 m along it, which checks its own place).
@@ -1011,6 +1015,8 @@ namespace PSXRacing.City
                 Open("GHSH");
                 map.graphHash = r.ReadUInt32();
                 Close("GHSH");
+                map.bend = null;
+                if (Has("BEND")) { Open("BEND"); map.bend = new[] { r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt32() }; Close("BEND"); }
                 ListsOf(map);   // (LANES-144) here and not at the end: the line model (LineModel.Init below) already asks its lists. At the end, Beatties Ford Road's 18 pieces had been drawn without theirs
 
                 // TAPR (WP-10; read by the line model, WP-11b): every lane-count
@@ -1293,7 +1299,7 @@ namespace PSXRacing.City
                 }
             }
             uint computed = GraphHashOf(map.edges);
-            map.GraphHashMatches = computed == map.graphHash;
+            map.GraphHashMatches = computed == map.graphHash || map.bend != null && map.bend[0] == map.graphHash && map.bend[1] == computed;
             if (!map.GraphHashMatches)
                 Debug.LogError($"[City] charlotte_city.bytes: GHSH says {map.graphHash:x8}, the graph hashes to {computed:x8} - the file is damaged or was written by a different exporter");
             { uint h0 = map.listHash; ListsOf(map); if (h0 != map.listHash) Debug.LogError($"[City] the lists' hash was {h0:x8} while the line model was built and is {map.listHash:x8} now"); }
@@ -1304,6 +1310,7 @@ namespace PSXRacing.City
         {
             map.listHash = map.graphHash; map.listEdges = map.edges.Length; map.listNodes = map.nodes.Length;
             if (map.edges.Length <= ListsEdges || map.nodes.Length < ListsNodes) return; uint h = GraphHashOf(map.edges, ListsEdges);
+            if (map.bend != null && map.bend[3] == h) h = map.bend[2];   // the same streets with the same numbers, only their lines were moved onto the road
             if (h != ListsHash && h != ListsHashOn) Debug.LogError($"[City] the first {ListsEdges} streets of this file hash to {h:x8}: NO list with street or node numbers holds for it (refuges, medians, mouths, forks, race tracks)");
             else { map.listHash = ListsHash; map.listEdges = ListsEdges; map.listNodes = ListsNodes; }
         }
