@@ -843,7 +843,25 @@ namespace PSXRacing.City
         static bool SpSignalNode(int n) => spSigNodes.Contains(n);
         /// <summary>Is this road the way across inside one signal's junction (no stop bar, no crosswalk on it)?</summary>
         static bool SpInsideSignal(CityMap map, Trims t, CityMap.Edge e) { if (e.length > 60f || e.link || !SpSeamOn || !SpGen8On || !SurveyPatchOn || !SurveyLanesOn) return false; SpSeamAt(map, t, e, out _); return spSeamIn.ContainsKey(e.index) && !spSeamFar.ContainsKey((long)e.index << 1) && !spSeamFar.ContainsKey(((long)e.index << 1) | 1L); }
+        static Trims ttFor; static readonly Dictionary<int, Surface> ttWhole = new Dictionary<int, Surface>();
         static bool SpSeamAt(CityMap map, Trims t, CityMap.Edge e, out SpSeam q)
+        {
+            if (!ThruToneOn) return SpSeamAt0(map, t, e, out q);
+            // (GROUND 145: ThruSeen reads these lines, they never read it)
+            bool was = ttIn, y; ttIn = true; try { y = SpSeamAt0(map, t, e, out q); } finally { ttIn = was; }
+            if (!y || was || e.link || e.name == null || RoadKey(e.name).Length == 0) return y;
+            if (!ReferenceEquals(ttFor, t)) { ttFor = t; ttWhole.Clear(); }
+            if (!ttWhole.TryGetValue(e.index, out var s))
+            {
+                // a few steps of the road's own asphalt between two pieces of one other tone: all of it goes with them
+                var own = SurfaceOf(e, false); s = own; float lo = q.a >= 0f ? q.a : t.atA[e.index], hi = q.b < 1e9f ? q.b : e.length - t.atB[e.index];
+                if (hi > lo && hi - lo < TtShortM) { var l = q.a >= 0f ? q.sa : FanSurface(map, t, e.a); var r = q.b < 1e9f ? q.sb : FanSurface(map, t, e.b); if (l == r && l != own && (l == Surface.AsphaltNew || l == Surface.AsphaltOld)) s = l; }
+                ttWhole[e.index] = s;
+            }
+            if (s != SurfaceOf(e, false)) q = new SpSeam { a = e.length + 1f, sa = s, b = float.MaxValue };
+            return true;
+        }
+        static bool SpSeamAt0(CityMap map, Trims t, CityMap.Edge e, out SpSeam q)
         {
             q = default; if (!SpSeamOn || !SpGen8On || !SurveyPatchOn || !SurveyLanesOn || t == null || e.link && !OneAsphaltOn) return false;
             if (!ReferenceEquals(spSeamFor, t))
