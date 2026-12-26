@@ -173,7 +173,7 @@ namespace PSXRacing.City
                         if (p.x < o.x || p.x >= o.x + TileSize || p.y < o.z || p.y >= o.z + TileSize) continue;
                         var along = e.TangentAt(s);
                         if (!FurnitureFits(map, trims, e, s, p, along, 1.3f)) { FurnitureStats.refused++; continue; }
-                        float y = e.YAt(s) + CurbH + 0.02f;
+                        float y = e.YAt(s) + MtDy(map, trims, e, s, side > 0 ? 1f : 0f) + CurbH + 0.02f;
                         bool runOff = RaceRunOff.Inside(map, trims, p);
                         Bucket.NoCollide = runOff;
                         if (runOff) FurnitureStats.drawnOnly++;

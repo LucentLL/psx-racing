@@ -32,7 +32,7 @@ namespace PSXRacing.City
         {
             ciNow.Clear(); if (!KerbReturnOn || !MedianSolidOn) return; var clock = System.Diagnostics.Stopwatch.StartNew(); if (!ReferenceEquals(ciFor, trims)) { ciDone.Clear(); ciOf.Clear(); ciFor = trims; }
             int ox = Mathf.FloorToInt((min.x - CiPadM) / CiCoarse), oz = Mathf.FloorToInt((min.y - CiPadM) / CiCoarse), N = Mathf.CeilToInt((Mathf.Max(max.x - min.x, max.y - min.y) + 2f * CiPadM) / CiCoarse); var lo = new Vector2(ox, oz) * CiCoarse; var hi = lo + Vector2.one * (N * CiCoarse);
-            if (ciRoad == null || ciRoad.Length < N * N) { ciRoad = new bool[N * N]; ciComp = new int[N * N]; ciQ = new int[N * N]; } if (CiRaster(map, trims, ciRoad, N, ox, oz, CiCoarse) == 0) return;
+            if (ciRoad == null || ciRoad.Length < N * N) { ciRoad = new bool[N * N]; ciComp = new int[N * N]; ciQ = new int[N * N]; } if (CiRaster(map, trims, ciRoad, N, ox, oz, CiCoarse) == 0) return; MtGather(map, trims, min, max);
             CityRail.TracksNear(min - Vector2.one * (CiPadM + 40f), max + Vector2.one * (CiPadM + 40f), ciTracks); var have = new HashSet<long>(); var toRoad = CiDist(ciRoad, N); float r = CiNoseM / CiCoarse; var shut = new HashSet<int>();
             for (int pass = 0; pass < 2; pass++)
             {
@@ -45,9 +45,9 @@ namespace PSXRacing.City
                     while (h < n) { int k = ciQ[h++], i = k % N, j = k / N; if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j; if (i == 0 || j == 0 || i == N - 1 || j == N - 1) { open = true; continue; } for (int d = 0; d < 4; d++) { int m = d == 0 ? k - 1 : d == 1 ? k + 1 : d == 2 ? k - N : k + N; if (ciRoad[m] || ciComp[m] != 0 || (pass == 1 && toRoad[m] < r)) continue; ciComp[m] = cid; ciQ[n++] = m; } }
                     if (open || n * CiCoarse * CiCoarse > CiMaxM2 * 1.1f || (i1 - i0) * CiCoarse > CiLongM || (j1 - j0) * CiCoarse > CiLongM) continue; if (pass == 0) shut.Add(cid);
                     if (MsTrace != null) MsTrace(string.Format(System.Globalization.CultureInfo.InvariantCulture, "land pass {0} : {1} cells, x {2:0.0}..{3:0.0} z {4:0.0}..{5:0.0}", pass, n, (ox + i0) * CiCoarse, (ox + i1 + 1) * CiCoarse, (oz + j0) * CiCoarse, (oz + j1 + 1) * CiCoarse));
-                    Vector2 a = new Vector2(ox + i0, oz + j0) * CiCoarse, b = new Vector2(ox + i1 + 1, oz + j1 + 1) * CiCoarse; if (b.x < min.x - 2f || a.x > max.x + 2f || b.y < min.y - 2f || a.y > max.y + 2f) continue;
+                    Vector2 a = new Vector2(ox + i0, oz + j0) * CiCoarse, b = new Vector2(ox + i1 + 1, oz + j1 + 1) * CiCoarse; float reach = MtReach(a, b); if (b.x < min.x - reach || a.x > max.x + reach || b.y < min.y - reach || a.y > max.y + reach) continue;
                     long ck = ((long)(ox + first % N) << 33) ^ ((long)(uint)(oz + first / N) << 1) ^ pass; if (!ciOf.TryGetValue(ck, out var keys)) ciOf[ck] = keys = CiFine(map, trims, a, b);
-                    foreach (long k in keys) if (have.Add(k)) { var I = ciDone[k]; if (I != null && I.hi.x > min.x - 2f && I.lo.x < max.x + 2f && I.hi.y > min.y - 2f && I.lo.y < max.y + 2f && !CiInMedian(I, min, max)) ciNow.Add(I); }
+                    foreach (long k in keys) if (have.Add(k)) { var I = ciDone[k]; if (I == null) continue; float mr = MtReach(I.lo, I.hi); if (I.hi.x > min.x - mr && I.lo.x < max.x + mr && I.hi.y > min.y - mr && I.lo.y < max.y + mr && !CiInMedian(I, min, max)) ciNow.Add(I); }
                 }
             }
             if (NoPatchOn) NpSolve(map, trims, min, max);

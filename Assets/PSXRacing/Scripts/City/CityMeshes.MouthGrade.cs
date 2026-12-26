@@ -151,7 +151,7 @@ namespace PSXRacing.City
                 {
                     var e = map.edges[r.edge]; var m = new MouthGrade.Mouth { F = r.F - o2, n = r.n, t = r.t, hw = r.hw, lotBackSlot = (int)Slot.Pavement, firstRoadSlot = (int)Slot.RoadFirst };
                     m.walkBack = Mathf.Max(PlannedWalkW(map, e, r.side, r.s), TodayWalkW(map, e, r.side));
-                    MouthEdge(e, r, m, o2);
+                    MouthEdge(map, trims, e, r, m, o2);
                     m.land = (a, v) => { var q = r.F + r.n * v + r.t * a; return LatticeY(map, q.x, q.y); };
                     // a building in the way: the grade ends short of it
                     float md = MouthMaxM;
@@ -210,7 +210,7 @@ namespace PSXRacing.City
         }
 
         /// <summary>The road's edge by the line model round a mouth, in its frame (along increasing).</summary>
-        static void MouthEdge(CityMap.Edge e, in MouthRec r, MouthGrade.Mouth m, Vector2 o2)
+        static void MouthEdge(CityMap map, Trims trims, CityMap.Edge e, in MouthRec r, MouthGrade.Mouth m, Vector2 o2)
         {
             int na = Mathf.CeilToInt((r.hw + MouthGrade.WingM + 1f) / 0.25f); var tan = e.TangentAt(r.s); float dir = Vector2.Dot(tan, r.t) >= 0f ? 1f : -1f;
             var ea = new List<float>(2 * na + 1); var ev = new List<float>(2 * na + 1); var ey = new List<float>(2 * na + 1);
@@ -219,7 +219,7 @@ namespace PSXRacing.City
                 float s = r.s + dir * i * 0.25f; if (s < 0f || s > e.length) continue;
                 LineModel.Extents(e, s, out float eM, out float eP); var q = e.PointAt(s) + LineModel.SectionLeft(e, s) * (r.side > 0 ? eP : -eM) - r.F;
                 float a = Vector2.Dot(q, r.t), v = Vector2.Dot(q, r.n); if (ea.Count > 0 && a <= ea[ea.Count - 1] + 0.02f) continue;
-                ea.Add(a); ev.Add(v); ey.Add(e.YAt(s));
+                ea.Add(a); ev.Add(v); ey.Add(e.YAt(s) + MtDy(map, trims, e, s, r.side > 0 ? 1f : 0f));
             }
             m.ea = ea.ToArray(); m.ev = ev.ToArray(); m.ey = ey.ToArray();
         }

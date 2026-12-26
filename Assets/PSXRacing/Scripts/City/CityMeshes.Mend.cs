@@ -148,7 +148,7 @@ namespace PSXRacing.City
             foreach (var it in l)
             {
                 if (it.kind == 2) { MendDrop(it, ox, oz); continue; }
-                bool road = it.kind == 0; float[] seat = null; if (road && MendSeatOn && !MendSeat(it, ox, oz, o.y, out seat)) { MendGone++; continue; }
+                bool road = it.kind == 0; float[] seat = null; if (road && (MendSeatOn || MtMendNear(it, tx, tz)) && !MendSeat(it, ox, oz, o.y, out seat)) { MendGone++; continue; }
                 var bk = road ? buckets[(int)SlotOf(JunctionProfile, (Surface)it.surf)] : GroundBucket(false); int v0 = bk.v.Count, vi = 0;
                 foreach (var q in it.p)
                 {

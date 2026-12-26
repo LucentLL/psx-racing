@@ -8597,6 +8597,7 @@ namespace PSXRacing.City
             else SamplePositions(map, e, trims, sMin, sMax);
             SpSeamStations(map, trims, e, sMin, sMax, sampleS);   // (ROADSALL)
             if (AppStripOn) AsStations(map, trims, e, sMin, sMax, sampleS);   // (MEDIANS-143) CityMeshes.ApproachStrip.cs
+            if (MouthSeatOn) MtStations(map, trims, e, sMin, sMax, sampleS);   // (GROUND 145) CityMeshes.MouthSeat.cs
             for (int k = 0; k < sampleS.Count; k++)
             {
                 list.Add(SectionAt(map, trims, e, sampleS[k], true));
@@ -8657,6 +8658,7 @@ namespace PSXRacing.City
                 // (the L vertex), 0 at its left. Anything narrower is drawn in
                 // paint columns at fixed U, never a squeezed or cropped texture.
                 sec.uL = 1f; sec.uR = 0f;
+                if (MouthSeatOn) MtSection(map, trims, e, s, ref sec);   // (GROUND 145) a mouth on a through road's edge: CityMeshes.MouthSeat.cs
                 return sec;
             }
         }
@@ -11518,6 +11520,11 @@ namespace PSXRacing.City
                     // (round 9, FANS) a shared median carried on past this fan lies over its median
                     // side: no kerb, verge or corner fill there (the verge's grass stood over the strip)
                     if (!onStructure && MedianChordUnion(map, trims, n, k0.edge, k0.side, k0.node, k1.edge, k1.side, k1.node)) continue;
+                    // (GROUND 145) a corner taken down to the road it stands beside: no face and no verge where pavement lies past the chord
+                    float bt0 = 0f, bt1 = 1f; bool seated = !onStructure && MtSeated(map, trims, k0, k1) && !MedianChordJersey(map, trims, n, k0.edge, k0.side, k0.node, k1.edge, k1.side, k1.node);
+                    if (seated && !ChordBareSpan(map, trims, n, k0, k1, tm.origin, out bt0, out bt1)) { chordPavedSkipped++; continue; }
+                    if (bt0 > 0f || bt1 < 1f) { Vector3 f0 = Vector3.Lerp(k0.pos, k1.pos, bt0), f1 = Vector3.Lerp(k0.pos, k1.pos, bt1); kerbBucket.WallSloped(f0, f1, f0.y - KerbFaceM, f0.y, f1.y - KerbFaceM, f1.y, nrm, 0f, 0.6f, 0f, 0.05f); }
+                    else
                     kerbBucket.WallSloped(k0.pos, k1.pos, k0.pos.y - KerbFaceM, k0.pos.y, k1.pos.y - KerbFaceM, k1.pos.y,
                                           nrm, 0f, 0.6f, 0f, 0.05f);
                     // (round 9, FANS) the median side of a divided road's fan with nothing leaving
@@ -11533,8 +11540,7 @@ namespace PSXRacing.City
                     // next fan or a ribbon carried on past it - is no free edge: its
                     // verge stood a fan's FanProudM over that road, a light broken
                     // line along BF's median-side edge across the W 5th opening
-                    float bt0 = 0f, bt1 = 1f;
-                    if (!onStructure && ChordPavedOn && InR23Scope(map.nodes[n]))
+                    if (!onStructure && !seated && ChordPavedOn && InR23Scope(map.nodes[n]))
                     {
                         if (!ChordBareSpan(map, trims, n, k0, k1, tm.origin, out bt0, out bt1)) { chordPavedSkipped++; continue; }
                         if (bt0 > 0f || bt1 < 1f) chordPavedCut++;
@@ -11996,6 +12002,7 @@ namespace PSXRacing.City
                     }
                 }
             if (CornerLevelOn || clShow.Count > 0) ClLevel(map, trims, n, arms, origin, corners);   // (CROSSING 144) a corner on another road's edge has that road's height (CityMeshes.CornerLevel.cs)
+            if (MouthSeatOn) MtRing(map, trims, arms, origin, corners);   // (GROUND 145) a side street's mouth on the edge of the road it meets (CityMeshes.MouthSeat.cs)
         }
 
         /// <summary>Carries a ring out to a point beyond one of its free

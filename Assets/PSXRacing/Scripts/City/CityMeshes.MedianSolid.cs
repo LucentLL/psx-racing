@@ -235,7 +235,7 @@ namespace PSXRacing.City
                 for (int k = 0; k <= n && ok; k++)
                 {
                     float S = Mathf.Lerp(S0, S1, k / (float)n); var e = MsEdgeAt(map, c, S, out float s); if (e.ElevatedAt(s)) { ok = false; break; } var ea = MsEdgeAt(map, c, Mathf.Max(0f, S - 1.5f), out float sa); var eb = MsEdgeAt(map, c, Mathf.Min(c.len, S + 1.5f), out float sb); var T = (eb.PointAt(sb) - ea.PointAt(sa)).normalized;
-                    LineModel.Extents(e, s, out _, out float ep); var N = new Vector2(-T.y, T.x); var q = e.PointAt(s) + N * (ep + MsKeepBack(map, e.index)); float y = e.YAt(s); if (k == 0) yA = A.y - y; if (k == n) yB = B.y - y; cap.p[k] = new Vector3(q.x, y, q.y); cap.n[k] = N; cap.S[k] = S;
+                    LineModel.Extents(e, s, out _, out float ep); var N = new Vector2(-T.y, T.x); var q = e.PointAt(s) + N * (ep + MsKeepBack(map, e.index)); float y = e.YAt(s) + MtDy(map, trims, e, s, 1f); if (k == 0) yA = A.y - y; if (k == n) yB = B.y - y; cap.p[k] = new Vector3(q.x, y, q.y); cap.n[k] = N; cap.S[k] = S;
                 }
                 if (!ok) continue; cap.p[0] = new Vector3(A.x, A.y - yA, A.z); cap.p[n] = new Vector3(B.x, B.y - yB, B.z); for (int k = 0; k <= n; k++) { cap.p[k].y += Mathf.Lerp(yA, yB, k / (float)n) - RoadsideRules.EdgeDropM; mid += cap.p[k] / (n + 1); }
                 // every piece of the fan the same way round (the bend is one bend), and no kerb folded on itself
@@ -256,7 +256,7 @@ namespace PSXRacing.City
             {
                 if (R.st[i] != MsOpen || R.tw[i] < 0 || (i + d >= 0 && i + d < R.n && R.st[i + d] != MsNone)) continue; var e = map.edges[R.e[i]]; var w = map.edges[R.tw[i]]; if (e.index == w.index) continue;
                 float se = d > 0 ? e.length - R.s[i] : R.s[i]; int node = d > 0 ? e.b : e.a; if (se > MsGoreM || se < 0.5f) continue; bool wA = w.a == node; if (!wA && w.b != node) continue; float sw = wA ? R.ts[i] : w.length - R.ts[i]; if (sw > MsGoreM || sw < 0.5f) continue;
-                Vector3 Edge(CityMap.Edge q, float back, bool atA) { float s = Mathf.Clamp(atA ? back : q.length - back, 0f, q.length); var T = q.TangentAt(s); LineModel.Extents(q, s, out _, out float ep); var v = q.PointAt(s) + new Vector2(-T.y, T.x) * (ep - 1.2f); return new Vector3(v.x, q.YAt(s) - RoadsideRules.EdgeDropM, v.y); }
+                Vector3 Edge(CityMap.Edge q, float back, bool atA) { float s = Mathf.Clamp(atA ? back : q.length - back, 0f, q.length); var T = q.TangentAt(s); LineModel.Extents(q, s, out _, out float ep); var v = q.PointAt(s) + new Vector2(-T.y, T.x) * (ep - 1.2f); return new Vector3(v.x, q.YAt(s) + MtDy(map, surfTrims, q, s, 1f) - RoadsideRules.EdgeDropM, v.y); }
                 const int K = 8; Vector3 a0 = R.V(i, R.ra[i], 0f), b0 = R.V(i, R.rb[i], 0f); a0.y -= RoadsideRules.EdgeDropM; b0.y -= RoadsideRules.EdgeDropM; { var x = new Vector3(R.N[i].x, 0f, R.N[i].y); a0 -= x * 1.2f; b0 += x * 1.2f; } var ab = new Vector2(b0.x - a0.x, b0.z - a0.z);
                 for (int k = 1; k <= K; k++)
                 {
@@ -277,7 +277,7 @@ namespace PSXRacing.City
             for (int k = 0; k <= n; k++)
             {
                 float S = c.len * k / n; var e = MsEdgeAt(map, c, S, out float s); if (e.ElevatedAt(s)) return; var ea = MsEdgeAt(map, c, Mathf.Max(0f, S - 1.5f), out float sa); var eb = MsEdgeAt(map, c, Mathf.Min(c.len, S + 1.5f), out float sb); var T = (eb.PointAt(sb) - ea.PointAt(sa)).normalized;
-                LineModel.Extents(e, s, out _, out float ep); N[k] = new Vector2(-T.y, T.x); var q = e.PointAt(s) + N[k] * ep; p[k] = new Vector3(q.x, e.YAt(s) - RoadsideRules.EdgeDropM, q.y);
+                LineModel.Extents(e, s, out _, out float ep); N[k] = new Vector2(-T.y, T.x); var q = e.PointAt(s) + N[k] * ep; p[k] = new Vector3(q.x, e.YAt(s) + MtDy(map, trims, e, s, 1f) - RoadsideRules.EdgeDropM, q.y);
             }
             while (a < b && MsInOpen(own, c.len * a / n)) a++; while (b > a && MsInOpen(own, c.len * b / n)) b--;
             // in from the mouth until the island is wide enough there, and the way across faces out of it
@@ -444,7 +444,7 @@ namespace PSXRacing.City
                 if (e.ElevatedAt(s) || !MsTwinAt(map, c, S, e, R.P[i], T, R.N[i], out var tw, out float sTw, out float D)) { if (why != null) why[i] = "no twin"; swWhy[i] = 1; continue; }
                 var tc = msOf[tw.index]; if (tc.id < c.id || (tc == c && msAt[tw.index] + sTw < S)) { if (why != null) why[i] = "the twin's"; continue; }   // one owner a pair
                 if (tw.ElevatedAt(sTw)) { if (why != null) why[i] = "deck"; continue; } if (RingSplitter(map, e, tw)) { if (why != null) why[i] = "a ring's splitter island"; continue; }   // (CityMeshes.RingSplit.cs)
-                R.tw[i] = tw.index; R.ts[i] = sTw; R.D[i] = D; R.yP[i] = e.YAt(s); R.yQ[i] = tw.YAt(sTw); if (Mathf.Abs(R.yP[i] - R.yQ[i]) > 5f) { R.tw[i] = -1; continue; }
+                R.tw[i] = tw.index; R.ts[i] = sTw; R.D[i] = D; R.yP[i] = e.YAt(s) + MtDy(map, trims, e, s, 1f); R.yQ[i] = tw.YAt(sTw) + MtDy(map, trims, tw, sTw, 1f); if (Mathf.Abs(R.yP[i] - R.yQ[i]) > 5f) { R.tw[i] = -1; continue; }
                 var Q = R.P[i] + R.N[i] * D; if ((i & 7) == 0 || i == 0 || R.tw[i - 1] < 0) { var q0 = R.P[i]; var q1 = R.P[i] + T * 8f; var q2 = Q + T * 8f; MsGather(map, trims, Vector2.Min(Vector2.Min(q0, q1), Vector2.Min(Q, q2)) - Vector2.one * 2f, Vector2.Max(Vector2.Max(q0, q1), Vector2.Max(Q, q2)) + Vector2.one * 2f); }
                 LineModel.Extents(e, s, out float em, out float ep); LineModel.Extents(tw, sTw, out float tm, out float tp); float cA = 0.5f * (ep - em), cB = D - 0.5f * (tp - tm);
                 MsCut(R.P[i], R.N[i], D, R.yP[i], R.yQ[i]);

@@ -846,7 +846,7 @@ namespace PSXRacing.City
                         float s = e.a == m ? d : e.length - d;
                         var p = e.PointAt(s);
                         if (minor && InMajor(p)) continue;
-                        Put(p, e.YAt(s));
+                        Put(p, e.YAt(s) + MtDyAt(map, t, e, s, 0f));
                     }
                 }
             }
@@ -1694,7 +1694,7 @@ namespace PSXRacing.City
                 LineModel.Extents(e, s, out _, out float eP);
                 var left = LineModel.SectionLeft(e, s);
                 var p = e.PointAt(s) + left * (eP - NoseFillUnderM);
-                return new Vector3(p.x, e.YAt(s), p.y);
+                return new Vector3(p.x, e.YAt(s) + MtDyAt(map, trims, e, s, eP), p.y);
             }
             for (float d = upM; d > 0.05f; d -= NoseFillStepM) poly.Add(EdgeAt(A, Mathf.Max(0f, sA - d)));
             poly.AddRange(noseRing);
@@ -1858,7 +1858,7 @@ namespace PSXRacing.City
                     LineModel.Extents(e, s, out float eM, out float eP);
                     var left = LineModel.SectionLeft(e, s);
                     var p = e.PointAt(s) + left * (side > 0 ? eP - NoseFillUnderM : -(eM - NoseFillUnderM));
-                    return new Vector3(p.x, e.YAt(s) + yOff, p.y);
+                    return new Vector3(p.x, e.YAt(s) + yOff + MtDyAt(map, trims, e, s, side > 0 ? eP : -eM), p.y);
                 }
                 // the gore's point: the first distance out at which each facing edge
                 // leaves the other arm's pavement (at an acute corner the two ribbons

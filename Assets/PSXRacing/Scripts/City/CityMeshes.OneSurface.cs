@@ -91,6 +91,7 @@ namespace PSXRacing.City
                         if (L > 3f) { float px = (cx + 0.5f) * Cell - a.x, pz = (cz + 0.5f) * Cell - a.z; if (Mathf.Abs(d.x * pz - d.y * px) > Cell) continue; }
                         if (!grid.TryGetValue(LKey(cx, cz), out var l)) continue; foreach (var w in l) { float px = w.x - a.x, pz = w.z - a.z, t = px * d.x + pz * d.y; if (t < 0.003f || t > L - 0.003f || Mathf.Abs(d.x * pz - d.y * px) > 0.0015f || Mathf.Abs(w.y - Mathf.Lerp(a.y, b.y, t / L)) > 0.3f) continue; on.Add((t, w)); }
                     }
+                    if (L > 1.5f && MtRunsBy(a, b)) MtOnRoad(a, b, L, on);   // (GROUND 145) beside a street that runs out in a curve
                     if (on.Count == 0) continue; on.Sort((x, y) => x.t.CompareTo(y.t)); float last = 0f; foreach (var (t, w) in on) { if (t - last < 0.002f) continue; ring.Add(w); last = t; more = true; }
                 }
                 if (!more) { for (int q = 1; q + 1 < ring.Count; q++) Tri(m.bk, ring[0], ring[q], ring[q + 1]); continue; }

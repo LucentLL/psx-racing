@@ -167,7 +167,7 @@ namespace PSXRacing.City
                 float L2 = ab.sqrMagnitude;
                 float t = L2 > 1e-6f ? Mathf.Clamp01(Vector2.Dot(q - a, ab) / L2) : 0f;
                 if (Vector2.Distance(a + ab * t, q) > h.PaveEdgeM(h.s[seg] + t * Mathf.Sqrt(L2), h.SideOf(seg, q))) continue;
-                float yy = h.YAt(h.s[seg] + t * Mathf.Sqrt(L2));
+                float sq = h.s[seg] + t * Mathf.Sqrt(L2), yy = h.YAt(sq); if (CityMeshes.MouthSeatOn && L2 > 1e-6f) yy += CityMeshes.MtDyAt(map, trimsNow, h, sq, (ab.x * (q.y - a.y) - ab.y * (q.x - a.x)) / Mathf.Sqrt(L2));   // (GROUND 145)
                 if (Mathf.Abs(yy - y) < 1.0f) best = Mathf.Max(best, yy);
             }
             return best + 0.02f;
@@ -379,7 +379,8 @@ namespace PSXRacing.City
                     Vector2 a = p0 + r0 * x0, b = p0 + r0 * x1, c = p1 + r1 * x1, d = p1 + r1 * x0;
                     if (cw.k != 0f) { a -= t0 * (cw.k * x0); b -= t0 * (cw.k * x1); c -= t1 * (cw.k * x1); d -= t1 * (cw.k * x0); }   // (slanted: x is to the right of a->b, k per metre to the left)
                     int i0 = vs.Count;
-                    vs.Add(new Vector3(a.x, y0, a.y)); vs.Add(new Vector3(b.x, y0, b.y)); vs.Add(new Vector3(c.x, y1, c.y)); vs.Add(new Vector3(d.x, y1, d.y));
+                    float D(float s, float x) => CityMeshes.MtDyAt(map, trimsNow, e, s, -x);   // (GROUND 145)
+                    vs.Add(new Vector3(a.x, y0 + D(sLo, x0), a.y)); vs.Add(new Vector3(b.x, y0 + D(sLo, x1), b.y)); vs.Add(new Vector3(c.x, y1 + D(sHi, x1), c.y)); vs.Add(new Vector3(d.x, y1 + D(sHi, x0), d.y));
                     for (int k = 0; k < 4; k++) { ns.Add(Vector3.up); cols.Add(CellPaint); wire.Add(Vector2.zero); }
                     uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(bar, 0f)); uvs.Add(new Vector2(bar, sHi - sLo)); uvs.Add(new Vector2(0f, sHi - sLo));
                     if (Vector3.Dot(Vector3.Cross(vs[i0 + 1] - vs[i0], vs[i0 + 2] - vs[i0]), Vector3.up) > 0f)

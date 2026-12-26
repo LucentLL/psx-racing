@@ -778,7 +778,7 @@ namespace PSXRacing.City
                 var right = RightAt(map, trims, e, s, out float widen); var t = e.TangentAt(s); if (!a.fromA) t = -t;
                 var want = left ? new Vector2(-t.y, t.x) : new Vector2(t.y, -t.x); int side = Vector2.Dot(want, right) > 0f ? 1 : -1;
                 LineModel.Extents(e, s, out float eM, out float eP); float hw = 0.5f * (eM + eP) * widen, c = 0.5f * (eP - eM);
-                var q = e.PointAt(s) + right * (c + side * hw); var w = new Vector3(q.x - o.x, e.YAt(s), q.y - o.z); if ((w - P[k]).sqrMagnitude > 0.06f * 0.06f) return VergeShoulderM;
+                var q = e.PointAt(s) + right * (c + side * hw); var w = new Vector3(q.x - o.x, e.YAt(s) + MtDy(map, trims, e, s, side > 0 ? 1f : 0f), q.y - o.z); if ((w - P[k]).sqrMagnitude > 0.06f * 0.06f) return VergeShoulderM;
                 P[k] = w; N[k] = right * side; float sv = Mathf.Clamp(a.fromA ? s + 1f : s - 1f, 0f, e.length); return SurveyNoShoulder(map, e, side, sv) ? 0f : ShoulderOf(e, side);
             }
             float shA = End(ia, true, 0), shB = End(ib, false, m - 1), all = L[m - 1];

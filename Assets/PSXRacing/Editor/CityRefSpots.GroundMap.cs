@@ -88,6 +88,7 @@ namespace PSXRacing.EditorTools
                     tiles.AddRange(set.OrderBy(t => t.Item2).ThenBy(t => t.Item1));
                 }
                 log.AppendLine($"{tiles.Count} tiles, part {k}/{n}; ready after {clock.Elapsed.TotalSeconds:0} s; survey lots {CityMeshes.SurveyLotsOn}, graph {map.graphHash:x8}");
+                { string f = RaEnv("PSX_GM_MOUTHSEAT"); if (f != null) File.WriteAllLines(f, CityMeshes.MtTell(map, CityMeshes.SurfaceTrims(map, trims))); }   // (GROUND 145) every mouth on a greater road's edge: moved, or why not
                 var cls = new byte[W * W]; var top = new float[W * W]; var cm = new byte[W * W * 2]; int done = 0;
                 using (var w = new BinaryWriter(File.Create(Path.Combine(dir, $"gm_{tag}_{k}.bin"))))
                 {

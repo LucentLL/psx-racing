@@ -370,7 +370,7 @@ namespace PSXRacing.City
                 {
                     var c = e.PointAt(Mathf.Clamp(s, 0f, e.length)); var t = e.TangentAt(Mathf.Clamp(s, 0f, e.length)); if (bent) { t = bendT; c = bendC + bendT * (s - sOut); } var q = c + new Vector2(-t.y, t.x) * lat; bool on = CityMeshes.MpFanY(map, trims, cw.node, q, out float y); if (!on && !ribbon) { y = CityMeshes.OutlineHeight(map, trims, e.index, q.x, q.y); on = !float.IsNaN(y); }
                     if (!on && CwAtPhotoOn && lat > -eM - 0.05f && lat < eP + 0.05f && (atA ? s : e.length - s) < m - 0.05f) on = CityMeshes.CpPavedAt(map, trims, j.nodes, e.index, q, out y); bool own = !on && CwAtPhotoOn && lat > -eM - 0.05f && lat < eP + 0.05f && (atA ? s : e.length - s) >= m - 0.05f;   // (LANES-144) past the mouth the arm's own road is the pavement, before it whatever the junction is paved with
-                    v = new Vector3(q.x, (on ? y : e.YAt(Mathf.Clamp(s, 0f, e.length))) + 0.03f, q.y); return on || own;
+                    v = new Vector3(q.x, (on ? y : e.YAt(Mathf.Clamp(s, 0f, e.length)) + CityMeshes.MtDyAt(map, trims, e, Mathf.Clamp(s, 0f, e.length), lat)) + 0.03f, q.y); return on || own;
                 }
                 bool Bar(float x0, bool must)
                 {
