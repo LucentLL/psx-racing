@@ -751,9 +751,12 @@ namespace PSXRacing
                 bool narrow = orb == null && DamageModel.IsNarrow(c.collider);
                 if (zone == DamageModel.ZUnder && (airborne || now <= dropUntil))
                     p.inc = Land(now);                                // the landing of a DROP takes its belly pulse
+                // a rub along something that stands: whatever is still pushed, it cannot become more than a scuff
+                bool rub = orb == null && !narrow && (zone == DamageModel.ZSide || zone == DamageModel.ZCorner || glancing) &&
+                           DamageModel.Band(zone, closing * ratio * DamageModel.CapFactor, bumper, false, false, false) <= 1;
                 if (p.inc == null)
                     p.inc = JoinOrOpen(DamageModel.KHit, zone, side, corner, now, narrow, glancing,
-                                       c.collider != null ? c.collider.name : "?");
+                                       c.collider != null ? c.collider.name : "?", rub);
                 p.narrow = narrow; p.glancing = glancing;
                 if (CrashShape.On && zone != DamageModel.ZUnder) p.blow = CrashShape.Read(c, frame, centre, nL, narrow);   // DAMAGE-1224: where, which way, how wide
                 if (p.inc != null) p.inc.frontCos = Mathf.Max(p.inc.frontCos, SrsBag.FrontCos(nL));   // R1a part 2a
@@ -844,20 +847,25 @@ namespace PSXRacing
             return o.z - cz > half * 0.33f;
         }
 
-        Incident JoinOrOpen(int kind, int zone, int side, int corner, float now, bool narrow, bool glancing, string what)
+        Incident JoinOrOpen(int kind, int zone, int side, int corner, float now, bool narrow, bool glancing, string what, bool rub = false)
         {
+            Incident scrape = null;
             Vector3 at = car != null ? car.transform.position : Vector3.zero;
             for (int i = incidents.Count - 1; i >= 0; i--)
             {
                 var o = incidents[i];
-                if (o.kind != kind || o.zone != zone || o.corner != corner) continue;
+                if (o.kind != kind) continue;
+                bool here = o.zone == zone && o.corner == corner;
+                if (!here && !(rub && scrape == null && OneScrape(o, zone, side))) continue;
                 if (DamageSides.On && o.side * side < 0) continue;   // DAMAGE-1219: the other flank is its own hit
                 if (now - o.tLast > DamageModel.MergeSeconds || (o.pos - at).magnitude > DamageModel.MergeMetres) continue;
+                if (!here) { scrape = o; continue; }
                 o.pos = at;
                 o.narrow |= narrow;
                 o.glancing &= glancing;
                 return o;
             }
+            if (scrape != null) { scrape.pos = at; return scrape; }
             var inc = new Incident
             {
                 hitId = NewHitId(), kind = kind, zone = zone, side = side, corner = corner, t0 = now, tLast = now,
@@ -867,6 +875,13 @@ namespace PSXRacing
             incidents.Add(inc);
             return inc;
         }
+
+        /// <summary>12-26: one running scrape is one hit. Along a barrier made of pieces the side, a corner and an end of the car touch the
+        /// next piece in turn, and each was counted by itself (80 mph, pieces of 4 m: 15 hits). A rub joins the scuff that runs on the same
+        /// flank; anything that hits harder, and any hit of band 2 and up, stays by itself.</summary>
+        static bool OneScrape(Incident o, int zone, int side) =>
+            o.band <= 1 && o.side * side > 0 && Flank(o.zone) && Flank(zone);
+        static bool Flank(int zone) => zone == DamageModel.ZSide || zone == DamageModel.ZCorner || zone == DamageModel.ZFront || zone == DamageModel.ZRear;
 
         int NewHitId()
         {
