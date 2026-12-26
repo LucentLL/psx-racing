@@ -35,15 +35,15 @@ namespace PSXRacing.Devices
             System.Array.Clear(dots, 0, dots.Length);
             if (bars)
             {   // signal at the left, charge at the right
-                for (int i = 0; i < 4; i++) { Fill(1, 60 - i * 8, 2 + i, 6); Fill(W - 3 - i, 60 - i * 8, 2 + i, 6); }
+                for (int i = 0; i < 4; i++) { Fill(3, 57 - i * 8, 2 + i, 6); Fill(W - 5 - i, 57 - i * 8, 2 + i, 6); }
             }
             int l = bars ? 9 : 1, w = W - 2 * l;
-            Line(top, l, 2, w, 1);
+            Line(top, l, 7, w, 1);   // (some dots off the edges: a housing's round window covers them)
             int n = 0;
             foreach (var m in middle) if (!string.IsNullOrEmpty(m)) n++;
             bool large = n < 3;
             foreach (var m in middle) if (!string.IsNullOrEmpty(m) && m.Length * 12 > w + 2) large = false;   // (a name in two lines: both of one size)
-            int y = n <= 1 ? 26 : n == 2 ? large ? 18 : 23 : 13;
+            int y = n <= 1 ? 29 : n == 2 ? large ? 21 : 26 : 18;
             foreach (var m in middle)
             {
                 if (string.IsNullOrEmpty(m)) continue;
@@ -51,7 +51,7 @@ namespace PSXRacing.Devices
                 Line(m, l, y, w, size);
                 y += size == 2 ? 18 : 12;
             }
-            Line(foot, l, H - 10, w, 1);
+            Line(foot, l, H - 14, w, 1);
             var ground = lit ? Off : Dark; var seam = lit ? Seam : Dark;
             for (int j = 0; j < H; j++)
                 for (int i = 0; i < W; i++)
