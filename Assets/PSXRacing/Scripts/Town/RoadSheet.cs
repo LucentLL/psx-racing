@@ -476,41 +476,54 @@ namespace PSXRacing.Town
                 return t;
             }
             var cut = (p.title ?? "").Split(new[] { "  -  " }, 2, System.StringSplitOptions.None);
-            T(cut.Length > 1 ? cut[1] : cut[0], 26, m, y, iw, 34f, ink, bold: true); y -= 34f;
-            // the facts, two to a line
+            // the name and the number; on a small sheet they take a row each
+            string title = cut.Length > 1 ? cut[1] : cut[0];
+            var head = new List<List<string>>();
+            Rows(sheet, new List<string> { title }, 24, iw * 0.94f, head);   // (0.94: these letters are bold)
+            foreach (string row in head[0]) { T(row, 26, m, y, iw, 34f, ink, bold: true); y -= 34f; }
+            // the facts, two to a line; on a small sheet the price and the promise have one of their own
+            bool slim = iw < 440f, across = w > h * 1.25f;
             var facts = p.lines ?? new List<string>();
             for (int i = 0; i < facts.Count; i++)
             {
                 bool wide = i >= 3;
-                if (!wide) T(facts[i], 20, m + iw * (i == 0 ? 0f : i == 1 ? 0.36f : 0.63f), y, iw * (i == 0 ? 0.35f : i == 1 ? 0.26f : 0.37f), 26f, i == 0 ? ink : soft);
+                if (!wide && slim)
+                {
+                    T(facts[i], 20, m + (i == 2 ? iw * 0.5f : 0f), y, i == 0 ? iw : iw * 0.49f, 26f, i == 0 ? ink : soft);
+                    if (i == 0 && facts.Count > 1) y -= 28f;
+                }
+                else if (!wide) T(facts[i], 20, m + iw * (i == 0 ? 0f : i == 1 ? 0.36f : 0.63f), y, iw * (i == 0 ? 0.35f : i == 1 ? 0.26f : 0.37f), 26f, i == 0 ? ink : soft);
                 if (i == 2 || i == facts.Count - 1 && i < 2) y -= 28f;
                 if (wide) { T(facts[i], 20, m, y, iw, 26f, ink, bold: true); y -= 28f; }
             }
             // The way in words, in the largest letters the map leaves room for (a line may take two rows for it), then the map in the rest.
             var words = p.words ?? new List<string>();
             var plan = p.way != null && p.way.Count > 1 ? new RoadPlan { points = p.roads.ToArray(), runs = p.runs.ToArray(), names = p.names.ToArray(), houses = p.houses.ToArray() } : null;
-            float left = h + y - 20f, map = plan != null ? RoadMap.Tall(plan, p.way, p.from, p.to, iw) : 0f, below = 0f;
+            // (A low, wide sheet - before a driver's eyes on a phone - has the map at the left and the words beside it.)
+            across &= plan != null;
+            float mapW = across ? Mathf.Min(iw * 0.44f, 360f) : iw, wx = across ? m + mapW + 14f : m, ww = across ? iw - mapW - 14f : iw;
+            float left = h + y - (across ? 14f : 20f), map = plan != null && !across ? RoadMap.Tall(plan, p.way, p.from, p.to, iw) : 0f, below = 0f;
             var rows = new List<List<string>>();
             int letter = Largest;
             for (; ; letter -= 2)
             {
-                Rows(sheet, words, letter, iw - Hang(letter), rows);
+                Rows(sheet, words, letter, ww - Hang(letter), rows);
                 int n = 0;
                 foreach (var r in rows) n += r.Count;
                 below = n * RowH(letter) + Mathf.Max(0, rows.Count - 1) * (letter - Least) * 0.75f;
                 if (letter <= Least || below + map <= left) break;
             }
-            float mapH = left - below;
+            float mapH = across ? left : left - below;
             y -= 4f;
             if (plan != null && mapH > 90f)
             {
-                RoadMap.Build(sheet, plan, p.way, p.from, p.to, p.mark, m, y, iw, mapH);
-                y -= mapH + 8f;
+                RoadMap.Build(sheet, plan, p.way, p.from, p.to, p.mark, m, y, mapW, mapH);
+                if (!across) y -= mapH + 8f;
             }
             for (int i = 0; i < rows.Count; i++)
             {
-                T((i + 1) + ".", letter, m, y, Hang(letter), RowH(letter), ink);
-                foreach (string row in rows[i]) { T(row, letter, m + Hang(letter), y, iw - Hang(letter), RowH(letter), ink); y -= RowH(letter); }
+                T((i + 1) + ".", letter, wx, y, Hang(letter), RowH(letter), ink);
+                foreach (string row in rows[i]) { T(row, letter, wx + Hang(letter), y, ww - Hang(letter), RowH(letter), ink); y -= RowH(letter); }
                 y -= (letter - Least) * 0.75f;
             }
             return fits && -y <= h + 1f;

@@ -232,6 +232,7 @@ namespace PSXRacing.Devices
                 }
                 if (x + pw <= x0 || x >= x1 || y + ph <= y0 || y >= y1) continue;
                 x = (x0 + x1) * 0.5f < W * 0.5f ? Mathf.Max(6f, x0 - pw - 6f) : Mathf.Min(W - pw - 6f, x1 + 6f);
+                if (x + pw > x0 && x < x1) y = Mathf.Max(6f, y0 - ph - 4f);   // (no room beside it: under it, on the head of the phone itself)
             }
             s.plate.anchoredPosition = new Vector2(x, y);
         }

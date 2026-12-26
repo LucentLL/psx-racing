@@ -107,10 +107,10 @@ namespace PSXRacing.LifeSim
                     key = "work",
                     tag = "YOUR SHIFT IS ON NOW",
                     title = S.playerJob + "  ·  TONY'S",
-                    line = "UNTIL " + until + "  ·  CLOCK ON AT THE COUNTER",
+                    line = "UNTIL " + until + (atCounter && Town.ShopScreen.On ? "  ·  ORDERS AT THE COMPUTER" : "  ·  CLOCK ON AT THE COUNTER"),
                     refusal = c => CarStays(c), fits = "READY",
                     // straight to the counter (owner, 2026-12-25), or down the street as before
-                    goLabel = "GO TO WORK", goUnder = "YOU START AT THE COUNTER", go = atCounter ? StartWork : (System.Action)null,
+                    goLabel = "GO TO WORK", goUnder = Town.ShopScreen.On ? "YOU START AT THE COMPUTER" : "YOU START AT THE COUNTER", go = atCounter ? StartWork : (System.Action)null,
                     driveLabel = atCounter ? "DRIVE THERE" : "GO TO WORK", driveUnder = "THE ARROW POINTS TO TONY'S",
                     drive = StartTown,
                 }, x, ref y, w);

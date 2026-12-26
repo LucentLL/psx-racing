@@ -36,7 +36,7 @@ namespace PSXRacing.Town
         public bool Fits { get; private set; } = true;
 
         void Awake() => Instance = this;
-        void OnDestroy() { if (Instance == this) Instance = null; }
+        void OnDestroy() { if (Instance == this) Instance = null; OnFoot.FootScreen.Reading = false; }
 
         /// <summary>The sheet of the order on the seat, when it was printed.</summary>
         static Printout Find()
@@ -76,10 +76,11 @@ namespace PSXRacing.Town
             var now = ShopScreen.On ? Find() : null;
             if (now != page) { page = now; held = false; drawn = ""; }
             bool show = page != null && Free();
+            OnFoot.FootScreen.Reading = show && held && OnFoot.ForecourtMode.OnFoot;
             if (canvas == null) { if (!show) return; Build(); }
             if (canvas.enabled != show) canvas.enabled = show;
             if (!show) return;
-            if (Pressed()) Toggle();
+            if (Pressed()) { Toggle(); OnFoot.FootScreen.Reading = held && OnFoot.ForecourtMode.OnFoot; }
             string want = Layout();
             if (want != drawn) { drawn = want; Draw(); }
         }
@@ -107,7 +108,7 @@ namespace PSXRacing.Town
         string Layout()
         {
             var size = Size();
-            return (held ? "H" : "-") + (Thumbs ? "t" : Gamepad.current != null ? "p" : "k") + (TouchControls.Showing ? "w" : "-") + "|" + Mathf.RoundToInt(size.x) + "x" + Mathf.RoundToInt(size.y) + "|" + page.title;
+            return (held ? "H" : "-") + (Thumbs ? "t" : Gamepad.current != null ? "p" : "k") + (TouchControls.Showing ? "w" + Mathf.RoundToInt(GaugeCluster.RightCornerTop) : OnFoot.ForecourtMode.OnFoot ? "f" : "-") + "|" + Mathf.RoundToInt(size.x) + "x" + Mathf.RoundToInt(size.y) + "|" + page.title;
         }
 
         /// <summary>The window in the canvas's units.</summary>
@@ -149,26 +150,35 @@ namespace PSXRacing.Town
             string k = Thumbs ? "" : Gamepad.current != null ? "D-PAD LEFT  " : "T  ";
             float kw = Thumbs ? 150f : Gamepad.current != null ? 268f : 176f, kh = Thumbs ? menu.y : KeyH;
             var anchor = wheel ? new Vector2(0f, 0f) : new Vector2(0f, 1f);
-            var at = wheel ? new Vector2(Edge + menu.x + Gap, PauseMenu.MenuButtonPos(true, out _).y) : new Vector2(Edge, -Edge - menu.y - Gap);
+            float under = Edge + menu.y + Gap + (size.x < 1200f && !OnFoot.ForecourtMode.OnFoot ? 14f : 0f);   // (on a 4:3 window the line in the middle reaches this far left)
+            var at = wheel ? new Vector2(Edge + menu.x + Gap, PauseMenu.MenuButtonPos(true, out _).y) : new Vector2(Edge, -under);
             var b = MenuKit.Button(root, k + words, anchor, at, new Vector2(kw, kh), Toggle, 20, new Color(0.08f, 0.08f, 0.10f, 0.72f));
             b.gameObject.name = "Btn_page";
             b.navigation = new Navigation { mode = Navigation.Mode.None };   // (the drive's sticks are not a menu's)
             key = (RectTransform)b.transform;
             if (!held) return;
-            // ---- the sheet: from the button down to the lower edge; on a driver's phone between the wheel and the pedals ----
+            // ---- the sheet: from the button down to the lower edge. On a driver's phone over the dials, between the wheel and the picture
+            // of the pizzas, under the lines at the top. On foot in the middle, the whole height. ----
             float w = Mathf.Min(430f, size.x * 0.40f), h, x, top;
             if (wheel)
             {
-                float from = Mathf.Max(TouchControls.WheelInset, Edge + menu.x + Gap + kw) + Gap, to = size.x - TouchControls.PedalsInset - Gap;
-                w = Mathf.Clamp(to - from, 300f, 430f);
+                float from = Mathf.Max(TouchControls.WheelInset, Edge + menu.x + Gap + kw) + Gap, to = size.x - PizzaCam.TouchInset - Gap;
+                w = Mathf.Clamp(to - from, 300f, 760f);
                 x = from + Mathf.Max(0f, (to - from - w) * 0.5f);
+                top = 92f;
+                h = size.y - top - GaugeCluster.RightCornerTop - Gap;
+            }
+            else if (OnFoot.ForecourtMode.OnFoot)
+            {
+                w = Mathf.Min(480f, size.x - 2f * (Edge + kw + Gap));
+                x = (size.x - w) * 0.5f;
                 top = Edge;
                 h = size.y - 2f * Edge;
             }
             else
             {
                 x = Edge;
-                top = Edge + menu.y + Gap + kh + Gap;
+                top = under + kh + Gap;
                 h = size.y - top - Edge;
             }
             var shade = MenuKit.Rect(root, "PageShade", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x, -top), new Vector2(w, h), new Color(0f, 0f, 0f, 0.35f));

@@ -145,7 +145,11 @@ namespace PSXRacing.LifeSim
                 if (talk == null) { PhoneLine.HangUp(); return; }   // (settled since)
                 phonePlace = talk.place.id;
             }
-            else talk = PhoneTalk.Open(S, c);
+            else
+            {
+                talk = PhoneTalk.Open(S, c);
+                if (talk != null) phonePlace = talk.place.id;   // (on Tony's line, but the towing company is hungry: it is their call, not his)
+            }
             if (c.matter == PhoneLine.AboutCar && towStep == 0 && S.FindCar(c.id) != null) { towCarId = c.id; towStep = 1; }
             LifeSimManager.Save();
         }

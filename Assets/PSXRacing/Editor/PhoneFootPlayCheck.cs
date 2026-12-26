@@ -667,6 +667,7 @@ namespace PSXRacing.EditorTools
         /// after it, over it, as the game draws an overlay: by a camera of their own far from everything, on black and on white, which
         /// gives how much of the world shows through. (A canvas hung before the world's own camera is cut by a wall nearer than it.)
         /// </summary>
+        float settle;
         IEnumerator Shot(string name, int w, int h, params Canvas[] ui)
         {
             var sizeWas = MenuKit.ScreenSizeOverride;
@@ -696,6 +697,15 @@ namespace PSXRacing.EditorTools
                 scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
                 scaler.scaleFactor = c.name == "PhoneOverCanvas" ? h / MenuKit.DesignHeight : Mathf.Sqrt(w / 1280f * (h / 720f));
                 undo.Add(() => { canvas.renderMode = mode; canvas.worldCamera = null; scaler.uiScaleMode = modeS; scaler.scaleFactor = f; });
+            }
+            if (settle > 0f)   // (the instruments lay themselves out for this window first)
+            {
+                var glass = new RenderTexture(w, h, 24);
+                own.targetTexture = glass;
+                yield return new WaitForSecondsRealtime(settle);
+                yield return Frames(4);
+                own.targetTexture = null;
+                glass.Release();
             }
             if (o != null) o.RenderNow();
             Color32[] Over2(Color back) { own.backgroundColor = back; own.targetTexture = null; return Draw(own, w, h); }

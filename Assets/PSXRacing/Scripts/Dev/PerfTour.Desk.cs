@@ -307,7 +307,7 @@ namespace PSXRacing
                 var e = ev[round];
                 string n = (round + 1) + " ";
                 yield return Step(n + "event page", () => deskMenu.TourGo("computer", "site", "event:" + e.id), () => DeskFind("Btn_SIGNUP " + e.id) != null);
-                yield return Step(n + "phone up", () => DeskPress("Btn_SIGNUP " + e.id), () => PhoneLine.Now != null && PhoneLine.Now.step == PhoneStep.Dial);
+                yield return Step(n + "phone up", () => DeskPress("Btn_SIGNUP " + e.id), () => PhoneLine.Now != null && PhoneLine.Now.step >= PhoneStep.Dial);
                 yield return Step(n + "first page", () => PhoneLine.To(PhoneStep.Talk), () => DeskTalking && deskMenu.TourTalk != null);
                 for (int i = 0; i < 6 && DeskTalking && DeskFind("Btn_talk_1") != null; i++)
                 {

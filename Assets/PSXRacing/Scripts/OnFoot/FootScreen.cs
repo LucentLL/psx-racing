@@ -35,6 +35,8 @@ namespace PSXRacing.OnFoot
         /// blanks it rather than rebuilding a canvas every time somebody opens
         /// a car door.</summary>
         public bool show = true;
+        /// <summary>He holds a sheet of paper before his eyes (Town.PageInCar): no line of this screen lies over its words.</summary>
+        public static bool Reading;
         /// <summary>The thumb panel, when this device has one. Resolved once —
         /// asking the scene graph for it every frame to decide what a hint line
         /// says is a search per frame for an answer that cannot change.</summary>
@@ -202,7 +204,7 @@ namespace PSXRacing.OnFoot
 
         void Update()
         {
-            if (!show)
+            if (!show || Reading)
             {
                 Set(titleText, ""); Set(detailText, ""); Set(actionText, "");
                 Set(action2Text, "");

@@ -1,5 +1,6 @@
 using System.Collections;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -26,6 +27,21 @@ namespace PSXRacing.EditorTools
             yield return Frames(40);
             Hands();
             yield return Frames(5);
+            // ---- at home: which car, and to work ----
+            menu = FindFirstObjectByType<LifeHomeScreen>();
+            string first = S.activeCar;
+            MenuKit.ScreenSizeOverride = new Vector2(1920, 1080);
+            Call("Rebuild");
+            yield return Frames(5);
+            var other = Find("Btn_nowcar_work_next");
+            Check(other != null, "THE JOB page offers his cars");
+            if (other != null) { EventSystem.current.SetSelectedGameObject(other); yield return Press(GamepadButton.South); }
+            string chosen = S.activeCar;
+            Check(chosen != first, "A on the arrow: another car", S.ActiveCar?.displayName);
+            yield return Shot("work_home_car", 1920, 1080, Get<Canvas>("canvas"));
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+            Call("Rebuild");
+            yield return Frames(5);
             var go = Find("Btn_now_go_work");
             Check(go != null, "THE JOB page: straight to work");
             if (go == null) { Done(); yield break; }
@@ -40,6 +56,7 @@ namespace PSXRacing.EditorTools
             var town = FindFirstObjectByType<TownWorld>();
             var walk = FindFirstObjectByType<FirstPersonWalk>(FindObjectsInactive.Include);
             Check(town.player != null && Vector3.Distance(town.player.transform.position, town.pizzaKerb.position) < 3f, "his car at the curb");
+            Check(S.activeCar == chosen, "the one he chose at home", S.ActiveCar?.displayName);
             Check(!walk.enabled && !PizzaRun.ShiftOn && !PizzaRun.AtWork, "he sits; nothing is spent yet");
             Check(up.Stage != null && up.Stage.Room != null && up.Stage.Room.Shop, "the machine, in Tony's room");
             // (the machine at the size of a real window for the whole time: its room and where the phone rings go by it)
@@ -100,8 +117,9 @@ namespace PSXRacing.EditorTools
             yield return Window("work_desk_after", 1920, 1080);
             yield return Type(Key.T);
             yield return Frames(3);
-            Check(sheet.Held && sheet.Fits && walk.enabled, "T on foot: it is before his eyes, every word on it");
+            Check(sheet.Held && sheet.Fits && walk.enabled, "T on foot: it is before his eyes, every word on it", sheet.Held + " " + sheet.Fits);
             yield return Window("work_page_foot", 1920, 1080);
+            yield return Window("work_page_foot_43", 1440, 1080);
             yield return Type(Key.T);
             Check(!sheet.Held, "T again: put away");
 
@@ -147,7 +165,10 @@ namespace PSXRacing.EditorTools
             hud?.SetVisible(false);
             InputSystem.RemoveDevice(glass);
             yield return Frames(3);
-            Check(ForecourtMode.RequestGetOut(), "out of the car again");
+            float brake = Time.time + 8f;
+            while (Time.time < brake && !ForecourtMode.OfferGetOut) { InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 1f }); yield return null; }
+            InputSystem.QueueStateEvent(pad, new GamepadState());
+            Check(ForecourtMode.RequestGetOut(), "out of the car again", mode.playerCar.speedKmh.ToString("0.0") + " km/h");
             yield return Until(() => ForecourtMode.OnFoot && walk.isActiveAndEnabled, 30f);
 
             // ---- the drop, and back at the counter ----
@@ -167,7 +188,27 @@ namespace PSXRacing.EditorTools
             yield return Frames(4);
             Check(up != null && PizzaRun.Orders.Count == 2 && PizzaRun.Orders[0].state == PizzaRun.OrderState.Done && up.Shown == PizzaRun.Waiting, "the drop is in the list, the next order on the screen", PizzaRun.Orders.Count);
             yield return DeskShot("work_desk_second", 1920, 1080);
-            yield return Until(() => PhoneLine.Now == null, 25f);
+            // a business is hungry: the call is theirs, on Tony's line (12-26: the page threw it away and Tony answered instead)
+            var firm = PizzaRun.Waiting;
+            firm.place = "tow"; firm.club = ""; firm.special = false; firm.name = HomeCalls.TowName; firm.address = "";
+            var phone = FindFirstObjectByType<PhoneInHand>();
+            typeof(PhoneInHand).GetField("heard", Any).SetValue(phone, firm);
+            typeof(PhoneInHand).GetField("willRing", Any).SetValue(phone, true);
+            StartCoroutine(HoldBell());
+            quiet = false;
+            HoldRing(false);
+            yield return Until(() => At(PhoneStep.Bell), 15f);
+            holdBell = false;
+            yield return Type(Key.P);
+            yield return Until(() => At(PhoneStep.Talk), 6f);
+            yield return Frames(3);
+            var says = Get<Talk>("talk");
+            Check(says != null && says.order == firm && says.node == "order.hello" && says.place.id == "tow", "the towing company orders on Tony's line, in its own name", says?.Said);
+            yield return DeskShot("work_desk_business", 1920, 1080);
+            yield return Type(Key.Digit1);
+            Check(firm.byPhone, "and that order is his too");
+            yield return Type(Key.Escape);
+            yield return Until(() => PhoneLine.Now == null, 5f);
             yield return Type(Key.Escape);
             Check(ShopScreen.Up == null && walk.enabled && !PauseMenu.IsOpen, "ESC: up again, nothing is paused");
             yield return Type(Key.Escape);
@@ -188,7 +229,17 @@ namespace PSXRacing.EditorTools
             var on = new System.Collections.Generic.List<Canvas>();
             foreach (var c in FindObjectsByType<Canvas>()) if (c.isRootCanvas && c.enabled && c.gameObject.activeInHierarchy && c.renderMode == RenderMode.ScreenSpaceOverlay && c.GetComponent<CanvasScaler>() != null) on.Add(c);
             on.Sort((a, b) => a.sortingOrder.CompareTo(b.sortingOrder));
+            // (the world is drawn at the window's size below: the small picture of it that this run shows gives way, its lines keep the window's shape)
+            var small = FindObjectsByType<RawImage>().Where(r => r.name == "PSXDisplay").ToArray();
+            var fit = small.Select(r => r.GetComponent<AspectRatioFitter>()).ToArray();
+            float was = fit.Length > 0 && fit[0] != null ? fit[0].aspectRatio : 1f;
+            foreach (var r in small) r.enabled = false;
+            foreach (var f in fit) if (f != null) f.aspectRatio = w / (float)h;
+            settle = 0.6f;
             yield return Shot(name, w, h, on.ToArray());
+            settle = 0f;
+            foreach (var r in small) if (r != null) r.enabled = true;
+            foreach (var f in fit) if (f != null) f.aspectRatio = was;
         }
 
         IEnumerator Tap(Touchscreen glass, RectTransform on)
