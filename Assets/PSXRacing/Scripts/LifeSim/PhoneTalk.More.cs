@@ -839,7 +839,7 @@ namespace PSXRacing.LifeSim
                     for (int i = first; i < t.s.cars.Count && l.Count < fit; i++)
                     {
                         var car = t.s.cars[i];
-                        l.Add(new TalkAnswer { key = "ins.about", words = tt => PhoneTexts.Get(tt.place, "ask.ins.about", 0).Replace("{car}", CarWord(car)), under = tt => Insurance.CoverOf(tt.s, car) == Insurance.Full ? "FULL COVERAGE" : "LIABILITY ONLY", go = tt => { tt.car = car; return "ins.car"; } });
+                        l.Add(new TalkAnswer { key = "ins.about", words = tt => PhoneTexts.Get(tt.place, "ask.ins.about", 0).Replace("{car}", CarTold(tt.s.cars, car)), under = tt => Insurance.CoverOf(tt.s, car) == Insurance.Full ? "FULL COVERAGE" : "LIABILITY ONLY", go = tt => { tt.car = car; return "ins.car"; } });
                     }
                     if (pages > 1) l.Add(new TalkAnswer { key = "ins.more", go = tt => { tt.page++; return tt.node; } });
                     return l;

@@ -234,6 +234,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestMenuOpen), () => { HomeMenu.On = true; try { TestMenuOpen(); } finally { HomeMenu.On = false; } });   // round MENU-OPEN: LifeSimSelfTest.MenuOpen.cs
             Guard(nameof(TestPhoneTalk), () => { HomeMenu.On = true; try { TestPhoneTalk(); } finally { HomeMenu.On = false; } });   // the phone as conversations (v36): LifeSimSelfTest.PhoneTalk.cs
             Guard(nameof(TestOnePhone), TestOnePhone);   // in its base or in the hand: LifeSimSelfTest.PhoneEvents.cs
+            Guard(nameof(TestCarsTold), TestCarsTold);   // two cars of one name, told apart on the phone
             Guard(nameof(TestPhoneMore), () => { HomeMenu.On = true; try { TestPhoneMore(); } finally { HomeMenu.On = false; } });   // the other people on the phone (PC143): LifeSimSelfTest.PhoneMore.cs
             Guard(nameof(TestPcModel), TestPcModel);   // round PCMODEL-1215, the computer on the modelled PC: LifeSimSelfTest.PcModel.cs
             Guard(nameof(TestCamcorder), TestCamcorder);   // the camcorder: LifeSimSelfTest.Camcorder.cs

@@ -1250,20 +1250,8 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
-        /// <summary>A car's name on the tow call: with its year when another car of the player's has the same name.</summary>
-        string TowName(OwnedCar car)
-        {
-            string n = ShortCarName(car);
-            foreach (var c in S.cars)
-                if (c != car && ShortCarName(c) == n)
-                {
-                    var spec = CarCatalog.Get(car.specId);
-                    int tick = spec != null && spec.name != null ? spec.name.LastIndexOf('`') : -1;
-                    if (tick >= 0 && tick + 3 <= spec.name.Length) return n + " '" + spec.name.Substring(tick + 1, 2);
-                    break;
-                }
-            return n;
-        }
+        /// <summary>A car's name on the tow call: with what tells it from another car of the player's that has the same name.</summary>
+        string TowName(OwnedCar car) => PhoneTalk.CarTold(S.cars, car);
 
         void TowOptions(List<PhoneOption> o, bool insured)
         {
