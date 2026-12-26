@@ -231,6 +231,7 @@ namespace PSXRacing.Town
             Cue = null;
             mapTargetOn = false;
             HudMinimap.SetLocalRoads(null, null);
+            PizzaRun.LeftTown();
         }
 
         void Update()
@@ -696,6 +697,13 @@ namespace PSXRacing.Town
                                        : "The counter is up. Take the run and drive it.";
                     if (nextRun) t.action = "NEXT RUN — TAKE THE ORDER";
                     t.onUse = CollectOrder;
+                    if (ShopScreen.On && LocalDropsHere)
+                    {
+                        t.detail = nextRun ? "You are on shift. The next order is on the computer." : "The orders are on the computer.";
+                        t.action = "TODAY'S ORDERS";
+                        t.verb = "LOOK";
+                        t.onUse = OpenOrderDesk;
+                    }
                     t.onUse2 = OpenPizzaCounter;
                 }
                 else
@@ -779,6 +787,48 @@ namespace PSXRacing.Town
             string no = TakeRefusal();
             if (no == null) no = Take(NextOrder());
             if (no != null && no.Length > 0) FindFirstObjectByType<FootScreen>()?.Toast(no);
+        }
+
+        // ------------------------------------------------------------------
+        //  the shop's computer (LAB "shoppc", 2026-12-25; ShopScreen)
+        // ------------------------------------------------------------------
+        /// <summary>Where the shop is, for a map: its car's place at the kerb.</summary>
+        public Vector2 ShopAt => pizzaKerb != null ? new Vector2(pizzaKerb.position.x, pizzaKerb.position.z)
+                               : player != null ? new Vector2(player.transform.position.x, player.transform.position.z) : Vector2.zero;
+
+        RoadPlan roads;
+        /// <summary>This map's roads and houses, for the delivery's sheet.</summary>
+        public RoadPlan Roads()
+        {
+            if (roads != null) return roads;
+            roads = new RoadPlan { points = roadPoints, runs = roadRuns, names = new string[roadRuns.Length] };
+            for (int i = 0; i < roadRuns.Length; i++) roads.names[i] = i == 0 ? "MAIN STREET" : TownLayout.StreetName;   // (PSXRacingBuilder.HomeEndRoads: the main street first, then his street)
+            var doors = new System.Collections.Generic.List<Vector2>();
+            foreach (var d in dropDoors) if (d != null) doors.Add(new Vector2(d.position.x, d.position.z));
+            roads.houses = doors.ToArray();
+            return roads;
+        }
+
+        ShopScreen desk;
+
+        /// <summary>Sit down at it: he stands still, the street goes on.</summary>
+        public void OpenOrderDesk()
+        {
+            if (ShopScreen.Up != null) return;
+            if (desk == null) desk = new GameObject("ShopComputer").AddComponent<ShopScreen>();
+            desk.world = this;
+            var walk = OnFoot.FirstPersonWalk.Current;
+            var foot = FindFirstObjectByType<FootScreen>();
+            bool shown = foot != null && foot.show;
+            if (walk != null) walk.enabled = false;
+            if (foot != null) foot.show = false;
+            desk.onClosed = () =>
+            {
+                if (walk != null) walk.enabled = true;
+                if (foot != null) { foot.show = shown; foot.Invalidate(); }
+                RefreshPizzaDoor();
+            };
+            desk.Open();
         }
 
         /// <summary>Why no order can go out now, or null.</summary>
@@ -878,7 +928,7 @@ namespace PSXRacing.Town
             PizzaRun.DropPlace = o.place;
             PizzaRun.Special = o.special;
             o.state = PizzaRun.OrderState.Out;
-            o.byPhone = byPhone;
+            o.byPhone |= byPhone;   // (the talk has marked it when he said yes on the phone)
             // Already standing at the shop. SpawnAtShop is for a scene load
             // that is no longer happening, and leaving it set would teleport
             // the car onto the kerb the next time the town loaded.

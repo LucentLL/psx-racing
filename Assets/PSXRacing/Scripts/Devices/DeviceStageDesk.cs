@@ -43,7 +43,7 @@ namespace PSXRacing.Devices
         /// <summary>He leans back: the whole desk is in the picture.</summary>
         public bool Leaned => desk && up;
         /// <summary>There is a desk to lean back to.</summary>
-        public bool CanLean => roomOn && room != null && room.Set;
+        public bool CanLean => roomOn && room != null && room.Set && !room.Shop;
         public PcRoom Room => room;
 
         /// <summary>Back in the chair, or bent to the screen again.</summary>
@@ -158,7 +158,7 @@ namespace PSXRacing.Devices
         void PlaceSpots()
         {
             if (chrome == null) return;
-            if (!CanLean) { if (spots.Count > 0) ClearSpots(); return; }
+            if (!roomOn || room == null || !room.Set) { if (spots.Count > 0) ClearSpots(); return; }   // (at the shop: his phone is there to be picked, nobody leans back)
             MakeSpots();
             int w = Mathf.Max(1, cam.pixelWidth), h = Mathf.Max(1, cam.pixelHeight);
             float px = h / MenuKit.DesignHeight, W = w / px, H = h / px;
@@ -190,7 +190,7 @@ namespace PSXRacing.Devices
             bool small = !desk && !Moving && !room.PhoneWhole;
             if (phoneKey != null)
             {
-                phoneKey.gameObject.SetActive(small); mailKey.gameObject.SetActive(small);
+                phoneKey.gameObject.SetActive(small); mailKey.gameObject.SetActive(small && !room.Shop);
                 ((RectTransform)phoneKey.transform).anchoredPosition = new Vector2(-10f, 72f);
                 ((RectTransform)mailKey.transform).anchoredPosition = new Vector2(-10f, 14f);
             }
@@ -225,7 +225,7 @@ namespace PSXRacing.Devices
 
         void TickSpots()
         {
-            if (!CanLean || chrome == null) return;
+            if (!roomOn || room == null || !room.Set || chrome == null) return;
             if (Moving) { captionFrame = 0; return; }
             if (captionFrame-- <= 0) { captionFrame = 20; PlaceSpots(); }   // (a letter came, a disc was sold)
             bool ring = PhoneLine.Ringing;

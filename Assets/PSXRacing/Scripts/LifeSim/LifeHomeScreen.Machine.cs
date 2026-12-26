@@ -20,7 +20,7 @@ namespace PSXRacing.LifeSim
         {
             string s = p.title ?? "";
             int cut = s.IndexOf("  -  WEEK OF", System.StringComparison.Ordinal);
-            return (p.kind == "map" ? "MAP: " : "") + (cut > 0 ? s.Substring(0, cut) : s).Replace("  -  ", ", ");
+            return (p.kind == "map" ? "MAP: " : p.kind == "order" ? "DIRECTIONS: " : "") + (cut > 0 ? s.Substring(0, cut) : s).Replace("  -  ", ", ");
         }
 
         static string PcDayWord(int day)
@@ -43,11 +43,13 @@ namespace PSXRacing.LifeSim
             LifeSimManager.Save();
         }
 
-        void PcToBin(Printout p)
+        void PcToBin(Printout p) => PcToBin(S, p);
+
+        static void PcToBin(LifeState s, Printout p)
         {
-            if (S.binned == null) S.binned = new List<Printout>();
-            S.binned.Add(p);
-            while (S.binned.Count > BinKept) S.binned.RemoveAt(0);
+            if (s.binned == null) s.binned = new List<Printout>();
+            s.binned.Add(p);
+            while (s.binned.Count > BinKept) s.binned.RemoveAt(0);
         }
 
         void PcPutBack(Printout p)

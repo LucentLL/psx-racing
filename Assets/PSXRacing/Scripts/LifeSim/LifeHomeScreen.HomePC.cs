@@ -366,9 +366,12 @@ namespace PSXRacing.LifeSim
         /// <summary>Type on the desktop: the menu's font without its black
         /// outline (black type in a black outline fills in).</summary>
         Text PcText(string s, int size, float left, float top, float w, float h, Color ink,
-                    TextAnchor align = TextAnchor.MiddleLeft, bool bold = false, Transform parent = null)
+                    TextAnchor align = TextAnchor.MiddleLeft, bool bold = false, Transform parent = null) =>
+            PcTextOn(parent != null ? parent : body, s, size, left, top, w, h, ink, align, bold);
+
+        static Text PcTextOn(Transform on, string s, int size, float left, float top, float w, float h, Color ink, TextAnchor align, bool bold)
         {
-            var t = MenuKit.Label(parent != null ? parent : body, s, size, new Vector2(0.5f, 1f),
+            var t = MenuKit.Label(on, s, size, new Vector2(0.5f, 1f),
                 new Vector2(align == TextAnchor.MiddleRight ? left + w : align == TextAnchor.MiddleCenter ? left + w * 0.5f : left, top),
                 align, ink, w, h, bold);
             var ol = t.GetComponent<Outline>();
@@ -388,9 +391,13 @@ namespace PSXRacing.LifeSim
 
         /// <summary>A grey bevelled button, by its left edge and top.</summary>
         Button PcButton(string label, float left, float top, float w, float h,
-                        UnityEngine.Events.UnityAction act, int size = 20, Color? face = null, Color? ink = null)
+                        UnityEngine.Events.UnityAction act, int size = 20, Color? face = null, Color? ink = null) =>
+            PcButtonOn(body, label, left, top, w, h, act, size, face, ink);
+
+        static Button PcButtonOn(Transform on, string label, float left, float top, float w, float h,
+                                 UnityEngine.Events.UnityAction act, int size, Color? face, Color? ink)
         {
-            var b = MenuKit.Button(body, label, new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(left, w), top),
+            var b = MenuKit.Button(on, label, new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(left, w), top),
                 new Vector2(w, h), act, size, face ?? PcFace);
             var t = b.GetComponentInChildren<Text>();
             if (t != null)
@@ -405,6 +412,25 @@ namespace PSXRacing.LifeSim
             if (edge != null) edge.gameObject.SetActive(false);
             PcBevel((RectTransform)b.transform, true);
             return b;
+        }
+
+        /// <summary>The same kit for a machine that stands somewhere else (the computer at Tony's, ShopScreen): one look, one
+        /// set of colors, light and dark as the player has them.</summary>
+        internal static class PcKit
+        {
+            public static Color Face => PcFace;
+            public static Color Navy => PcNavy;
+            public static Color Ink => PcInk;
+            public static Color Dim => PcDim;
+            public static Color Field => PcField;
+            public static Color RowAlt => PcRowAlt;
+            public static Color OnBright => PcOnBright;
+            public static RectTransform Rect(Transform on, string name, float left, float top, float w, float h, Color bg) => PcRect(on, name, left, top, w, h, bg);
+            public static void Bevel(RectTransform rt, bool raised, float t = 2f) => PcBevel(rt, raised, t);
+            public static Text Word(Transform on, string s, int size, float left, float top, float w, float h, Color ink, TextAnchor align = TextAnchor.MiddleLeft, bool bold = false) =>
+                PcTextOn(on, s, size, left, top, w, h, ink, align, bold);
+            public static Button Press(Transform on, string label, float left, float top, float w, float h, UnityEngine.Events.UnityAction act, int size = 20, Color? face = null, Color? ink = null) =>
+                PcButtonOn(on, label, left, top, w, h, act, size, face, ink);
         }
 
         /// <summary>The logo: a door, not a window. A leaf in its frame, two
