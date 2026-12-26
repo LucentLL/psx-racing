@@ -51,9 +51,9 @@ namespace PSXRacing.LifeSim
     {
         /// <summary>
         /// LAB "phoneover" (PSX_PHONEOVER=0 / 1): a call stands over the page it is made from, with the handset in the hand, and the
-        /// house has no PHONE page any more. OFF: the PHONE page, as in PC143.
+        /// house has no PHONE page any more. ON since PC144. OFF: the PHONE page, as in PC143.
         /// </summary>
-        public static bool On = Environment.GetEnvironmentVariable("PSX_PHONEOVER") == "1";
+        public static bool On = Environment.GetEnvironmentVariable("PSX_PHONEOVER") != "0";
 
         // ---- what a call is about ----
         /// <summary>id = the car's id. The shops, the truck.</summary>

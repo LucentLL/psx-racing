@@ -2047,7 +2047,7 @@ namespace PSXRacing
             {
                 id = "phoneover", group = LabGroup.Tapes, name = "PHONE: OVER THE SCREEN", when = LabWhen.Now,
                 look = "Calls stand over the page you are on, phone in hand. P or the pad's VIEW takes it out. OLD: the PHONE page.",
-                env = new[] { "PSX_PHONEOVER" }, members = new[] { "LifeSim.PhoneLine.On" }, def = () => false,
+                env = new[] { "PSX_PHONEOVER" }, members = new[] { "LifeSim.PhoneLine.On" },
             });
             Register(new LabRow
             {

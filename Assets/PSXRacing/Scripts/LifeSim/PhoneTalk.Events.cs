@@ -78,7 +78,7 @@ namespace PSXRacing.LifeSim
                     for (int i = 0; i < cars.Count && l.Count < 4; i++)
                     {
                         var car = cars[i];
-                        l.Add(new TalkAnswer { key = "ev.car", words = tt => PhoneTexts.Get(tt.place, "ask.ev.car", 0).Replace("{car}", CarWord(car)), go = tt => { tt.car = car; return "ev.fee"; } });
+                        l.Add(new TalkAnswer { key = "ev.car", words = tt => PhoneTexts.Get(tt.place, "ask.ev.car", 0).Replace("{car}", CarTold(cars, car)), go = tt => { tt.car = car; return "ev.fee"; } });
                     }
                     return l;
                 },
