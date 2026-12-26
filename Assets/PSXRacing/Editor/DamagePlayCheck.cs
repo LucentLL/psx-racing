@@ -67,7 +67,12 @@ namespace PSXRacing.EditorTools
         IEnumerator Start()
         {
             DontDestroyOnLoad(gameObject);
+            // The car is judged here, not the driver: hurt at 40 mph he is taken home after 5 s, and the car under test goes with the
+            // scene - every check after the 65 km/h wall threw (12-26). The driver has a check of his own (InjuryPlayCheck).
+            bool hurtWas = CrashFates.InjuryOn;
+            CrashFates.InjuryOn = false;
             yield return Guarded(Body());
+            CrashFates.InjuryOn = hurtWas;
             foreach (var p in props) if (p != null) Destroy(p);
             RaceHandoff.ClearAll();
             CrashPlayCheck.Finish();
