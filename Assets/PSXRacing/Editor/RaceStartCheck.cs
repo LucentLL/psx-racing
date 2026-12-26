@@ -24,6 +24,8 @@ namespace PSXRacing.EditorTools
     ///   PSX_RACESTART_FAR=1: after each start the eye goes along the whole course, 128 m at a time, the far buildings filled at
     ///   each stop: how often their buffers grew on the way, and the drawn mesh byte by byte as one number (equal legs = the
     ///   same far city all along the road)
+    ///   PSX_RACESTART_FAR=only (with PSX_RACEFLOW=0): only that, as soon as the far city stands: it needs no tiles, and a slow machine
+    ///   runs into the screen's own 300 s with them (12-25: the far buildings were not begun at the lift)
     ///   PSX_RACESTART_SLOW=ms added to every frame behind the screen (a slow start's frames: his took 90 ms)
     ///   Unity -batchmode -nographics -projectPath P -executeMethod PSXRacing.EditorTools.RaceStartCheck.Run   (no -quit)
     /// -> PSXRacing_racestart_check.txt
@@ -88,7 +90,7 @@ namespace PSXRacing.EditorTools
 
     public class RaceStartRunner : MonoBehaviour
     {
-        int slow, thrown, rooms;
+        int slow, thrown, rooms; bool over;
         void OnEnable()
         {
             Application.logMessageReceived += Heard;
@@ -102,6 +104,8 @@ namespace PSXRacing.EditorTools
                 RaceStartCheck.log.AppendLine("    " + what);
             if (what.StartsWith("[CityProxies] CityProxies")) rooms++;
             if (type == LogType.Exception && !(stack ?? "").Contains("UnityEditor.Search") && thrown++ < 5) RaceStartCheck.log.AppendLine("  thrown: " + what + " " + (stack ?? "").Split('\n')[0]);
+            // (the check itself threw: its coroutine is dead, nothing would ever end the run)
+            if (type == LogType.Exception && (stack ?? "").Contains("RaceStartRunner") && !over) { over = true; RaceStartCheck.failures++; RaceStartCheck.log.AppendLine("  FAIL the check itself threw, over here: " + stack); RaceStartCheck.Finish(); }
         }
         // (without a card no camera draws, so nothing calls the shadows' governor: once a frame from here)
         readonly Action govern = (Action)Delegate.CreateDelegate(typeof(Action), typeof(SunShadows).GetMethod("Govern", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static));
@@ -131,7 +135,7 @@ namespace PSXRacing.EditorTools
             }
             // (the corners' places summed: the same buildings in another order are the same picture)
             ulong far = 0; int verts = 0;
-            if (w.Proxies != null && typeof(CityProxies).GetField("front", Inst).GetValue(w.Proxies) is Mesh fm)
+            if (w.Proxies != null && typeof(CityProxies).GetField("front", Inst).GetValue(w.Proxies) is Mesh fm && fm.vertexCount > 0)
                 using (var data = Mesh.AcquireReadOnlyMeshData(fm))
                 {
                     verts = w.Proxies.ShownVerts; var at = new Unity.Collections.NativeArray<Vector3>(data[0].vertexCount, Unity.Collections.Allocator.Temp); data[0].GetVertices(at);
@@ -193,15 +197,15 @@ namespace PSXRacing.EditorTools
             if (far == null || path == null || path.Count < 10) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine("  FAIL no far buildings or no course"); return; }
             var front = typeof(CityProxies).GetField("front", Inst);
             var cam = new GameObject("FarDriveEye").AddComponent<Camera>(); cam.enabled = false; cam.farClipPlane = 3000f;
-            int before = rooms, stops = 0, most = 0; ulong sum = 14695981039346656037UL; double worst = 0; Vector3 last = Vector3.one * 1e9f;
+            int before = rooms, atStart = 0, stops = 0, most = 0; ulong sum = 14695981039346656037UL; double worst = 0; Vector3 last = Vector3.one * 1e9f;
             for (int i = 0; i < path.Count; i++)
             {
                 var p = path.GetPoint(i); if ((p - last).sqrMagnitude < 128f * 128f) continue; last = p;
-                cam.transform.position = p + Vector3.up * 1.6f; var c0 = System.Diagnostics.Stopwatch.StartNew(); far.Refresh(cam); far.FillNow(); worst = Math.Max(worst, c0.Elapsed.TotalMilliseconds); stops++; most = Mathf.Max(most, far.ShownVerts);
+                cam.transform.position = p + Vector3.up * 1.6f; var c0 = System.Diagnostics.Stopwatch.StartNew(); far.Refresh(cam); far.FillNow(); worst = Math.Max(worst, c0.Elapsed.TotalMilliseconds); if (stops++ == 0) { atStart = rooms - before; before = rooms; } most = Mathf.Max(most, far.ShownVerts);
                 sum = Bytes((Mesh)front.GetValue(far), far.ShownVerts, sum);
             }
             Destroy(cam.gameObject);
-            RaceStartCheck.log.AppendLine($"  far city along the course: {stops} stops, bytes {sum:x16}, at most {most} vertices, buffers grown {rooms - before} times on the way, the longest stop {worst:0} ms; main memory {UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong((Mesh)front.GetValue(far)) / 1048576.0:0.0} MB the drawn one");
+            RaceStartCheck.log.AppendLine($"  far city along the course: {stops} stops, bytes {sum:x16}, at most {most} vertices, buffers grown {atStart} times filling the start's view and {rooms - before} times on the way, the longest stop {worst:0} ms; main memory {UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong((Mesh)front.GetValue(far)) / 1048576.0:0.0} MB the drawn one");
         }
         /// <summary>A mesh as it is drawn, as one number: its used vertices' bytes, and every submesh's triangles.</summary>
         static ulong Bytes(Mesh m, int verts, ulong h)
@@ -269,6 +273,22 @@ namespace PSXRacing.EditorTools
                 CityStandUp.CookOnce = once; LabSwitches.Set(LabSwitches.Find("cookonce"), once, false); CityStandUp.ReadOnce = read; LabSwitches.Set(LabSwitches.Find("roofreadonce"), read, false); CityStandUp.FarRoom = room; LabSwitches.Set(LabSwitches.Find("farroom"), room, false); rooms = 0;   // (perf3-1225: +twice, a tile's colliders cooked as before)
                 RaceStartCheck.log.AppendLine($"== {++n} {leg} (colliders on the workers {(cook ? "on" : "off")}, far buildings in full {(ends ? "on" : "off")}, colliders cooked once {(once ? "on" : "off")}, roofs read once {(read ? "on" : "off")}, far room {(room ? "on" : "off")}, {slow} ms added to a frame)");
                 if (!CityFrontEnd.FillRace(track, car, 14, 0, out int s) || !TrackCatalog.TryLoadScene(s, "race start check")) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine("  FAIL the race did not open"); break; }
+                if (RaceStartCheck.Env("PSX_RACESTART_FAR") == "only")
+                {
+                    float since = Time.realtimeSinceStartup; bool stands = false;
+                    while (!stands && Time.realtimeSinceStartup - since < 600f)
+                    {
+                        yield return null; if (CityWorld.Active == null || CityWorld.Active.Proxies == null) continue;
+                        foreach (var t in UnityEngine.Object.FindObjectsByType<TrackPath>(FindObjectsSortMode.None)) if (t.Count > 9) stands = true;
+                    }
+                    if (!stands) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine("  FAIL no far city and road in 600 s"); break; }
+                    if (CityStandUp.FarRoom != room) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine("  FAIL this start did not run as " + leg); }
+                    RaceStartCheck.log.AppendLine($"  the far city stood {Time.realtimeSinceStartup - since:0.0} s after the order, {rooms} buffers made at the load");
+                    FarDrive(CityWorld.Active);
+                    File.WriteAllText(RaceStartCheck.ReportFile, "NOT FINISHED, " + n + " starts so far\n" + RaceStartCheck.log);
+                    RaceHandoff.ClearAll(); SceneManager.LoadScene(0); for (int i = 0; i < 30; i++) yield return null;
+                    continue;
+                }
                 float t0 = Time.realtimeSinceStartup, up = -1f, lift = -1f, worst = 0f; int frames = 0; Now begun = default, before = default;
                 while (Time.realtimeSinceStartup - t0 < 420f)
                 {
