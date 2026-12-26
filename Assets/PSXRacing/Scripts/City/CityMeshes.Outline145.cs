@@ -23,7 +23,7 @@ namespace PSXRacing.City
     {
         public static bool Outline145On = System.Environment.GetEnvironmentVariable("PSX_CITY_OUTLINE145") == "1";
         const string OlFile = "charlotte_outlines.bytes"; const float OlMostM = 6f;
-        sealed class OlRec { public JunctionSurfaces.Built b; public Vector2[] R, L; public List<Vector2> ring; public List<List<Vector2>> holes; public List<int> kind; public long[] open; public List<(Vector2 a, Vector2 b)> mouths = new List<(Vector2, Vector2)>(); }
+        sealed class OlRec { public JunctionSurfaces.Built b; public Vector2[] R, L; public List<Vector2> ring; public List<List<Vector2>> holes; public List<int> kind; public long[] open; public List<Vector2> line; public List<(Vector2 a, Vector2 b)> mouths = new List<(Vector2, Vector2)>(); }
         static List<OlRec> olAll; static bool olTried; static readonly Dictionary<int, OlRec> olOf = new Dictionary<int, OlRec>(); static readonly List<JunctionSurfaces.Built> olGone = new List<JunctionSurfaces.Built>(); static readonly List<int> olPut = new List<int>();
         /// <summary>Since the junctions were solved: taken, refused; every row's corners against the road's own edge there (tools: PSX_OL_ROWS=file).</summary>
         public static int OlTaken, OlRefused; public static readonly List<string> OlRows = new List<string>(), OlWhy = new List<string>();
@@ -37,21 +37,21 @@ namespace PSXRacing.City
                 var l = new List<OlRec>();
                 using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(by)))
                 {
-                    if (new string(r.ReadChars(4)) != "JOUT" || r.ReadInt32() != 2) throw new System.Exception("not JOUT v2"); int ne = r.ReadInt32(), nn = r.ReadInt32(), count = r.ReadInt32();
+                    if (new string(r.ReadChars(4)) != "JOUT" || r.ReadInt32() != 3) throw new System.Exception("not JOUT v3"); int ne = r.ReadInt32(), nn = r.ReadInt32(), count = r.ReadInt32();
                     if (ne != map.edges.Length || nn != map.nodes.Length) throw new System.Exception($"made for another map ({ne} edges, {nn} nodes; the map {map.edges.Length}, {map.nodes.Length})");
                     for (int j = 0; j < count; j++)
                     {
                         int own = r.ReadInt32(); var org = R2(r); var res = new JunctionOutline.Result { arms = new List<JunctionOutline.Arm>(), provider = "survey plan" };
                         var b = new JunctionSurfaces.Built { name = "outline n" + own, rule = true, survey = true, ownerNode = own, origin = org, res = res };
                         int m = r.ReadInt32(); for (int q = 0; q < m; q++) b.nodes.Add(r.ReadInt32()); m = r.ReadInt32(); for (int q = 0; q < m; q++) b.inside.Add(r.ReadInt32());
-                        int na = r.ReadInt32(); res.rowR = new Vector2[na]; res.rowL = new Vector2[na]; res.sR = new float[na]; res.sL = new float[na]; res.yR = new float[na]; res.yL = new float[na]; res.grade = new float[na]; res.cut = new float[na]; var half = new bool[na]; float widest = 0f;
+                        int na = r.ReadInt32(); res.rowR = new Vector2[na]; res.rowL = new Vector2[na]; res.sR = new float[na]; res.sL = new float[na]; res.yR = new float[na]; res.yL = new float[na]; res.grade = new float[na]; res.cut = new float[na]; var half = new bool[na]; var onLine = new List<Vector2>(na); float widest = 0f;
                         for (int i = 0; i < na; i++)
                         {
                             int id = r.ReadInt32(); bool fromA = r.ReadInt32() != 0; float row = r.ReadSingle(); res.arms.Add(new JunctionOutline.Arm { id = id, fromA = fromA, edgeLength = map.edges[id].length, name = map.edges[id].name ?? "", oneway = map.edges[id].oneway });
-                            b.rowOf[id] = row; res.sR[i] = res.sL[i] = res.cut[i] = row; res.rowR[i] = R2(r); res.rowL[i] = R2(r); half[i] = r.ReadInt32() != 0; float w = (res.rowL[i] - res.rowR[i]).magnitude; if (w > widest) { widest = w; b.mainEdge = id; }
+                            b.rowOf[id] = row; res.sR[i] = res.sL[i] = res.cut[i] = row; res.rowR[i] = R2(r); res.rowL[i] = R2(r); half[i] = r.ReadInt32() != 0; onLine.Add(R2(r)); float w = (res.rowL[i] - res.rowR[i]).magnitude; if (w > widest) { widest = w; b.mainEdge = id; }
                         }
                         var o = new List<long>(); for (int i = 0; i < na; i++) if (half[i]) o.Add(((long)res.arms[i].id << 32) | (uint)res.arms[(i + 1) % na].id);
-                        res.outline = RL(r); var rec = new OlRec { b = b, open = o.ToArray() }; int no = res.outline.Count;
+                        res.outline = RL(r); var rec = new OlRec { b = b, open = o.ToArray(), line = onLine }; int no = res.outline.Count;
                         for (int q = 0; q < no; q++) if (r.ReadInt32() != 0) rec.mouths.Add((res.outline[q] + org, res.outline[(q + 1) % no] + org));
                         int nh = r.ReadInt32(); for (int h = 0; h < nh; h++) { res.holeKind.Add(r.ReadInt32()); res.holeKerb.Add(0.15f); res.holes.Add(RL(r)); }
                         // what kind of place it is: a street that splits in its two halves, a T, a crossing; the main node is the one with the most streets
@@ -92,7 +92,9 @@ namespace PSXRacing.City
             why = null; var b = x.b; var r = b.res; r.rowR = x.R; r.rowL = x.L; r.outline = x.ring; r.holes = x.holes; r.holeKind = x.kind; r.refused = null; int na = r.arms.Count; var nR = new Vector2[na]; var nL = new Vector2[na]; var ic = System.Globalization.CultureInfo.InvariantCulture;
             for (int i = 0; i < na; i++)
             {
-                var a = r.arms[i]; var e = map.edges[a.id]; float row = b.rowOf[a.id], s = Mathf.Clamp(a.fromA ? row : e.length - row, 0f, e.length); var t = e.TangentAt(s); if (!a.fromA) t = -t; var left = new Vector2(-t.y, t.x); LineModel.Extents(e, s, out float eM, out float eP); var p = e.PointAt(s) - b.origin;
+                var a = r.arms[i]; var e = map.edges[a.id]; float row = b.rowOf[a.id], s = Mathf.Clamp(a.fromA ? row : e.length - row, 0f, e.length); var left = LineModel.SectionLeft(e, s); if (!a.fromA) left = -left;   // (the ribbon's own cross section: a split's branch end is turned on to the road's end line)
+                LineModel.Extents(e, s, out float eM, out float eP); var p = e.PointAt(s) - b.origin;
+                if ((p - x.line[i]).sqrMagnitude > 0.01f) { why = $"solved on another map: street e{a.id} runs {(p - x.line[i]).magnitude:0.00} m from where it ran"; return false; }
                 nL[i] = p + left * (a.fromA ? eP : eM); nR[i] = p - left * (a.fromA ? eM : eP); float s2 = Mathf.Clamp(a.fromA ? s + 2f : s - 2f, 0f, e.length), run = Mathf.Abs(s2 - s); r.yR[i] = r.yL[i] = e.YAt(s); r.grade[i] = run > 0.5f ? (e.YAt(s2) - r.yR[i]) / run : 0f;
                 var u = (r.rowL[i] - r.rowR[i]).normalized; float dl = Vector2.Dot(nL[i] - r.rowL[i], u), dr = Vector2.Dot(r.rowR[i] - nR[i], u); OlRows.Add(string.Format(ic, "{0}\t{1}\t{2}\t{3:0.00}\t{4:0.0}\t{5:0.0}\t{6:0.0}", b.ownerNode, a.id, a.fromA ? "a" : "b", s, dl / 0.3048f, dr / 0.3048f, (r.rowL[i] - r.rowR[i]).magnitude / 0.3048f));
                 bool inL = System.Array.IndexOf(x.open, ((long)a.id << 32) | (uint)r.arms[(i + 1) % na].id) >= 0, inR = System.Array.IndexOf(x.open, ((long)r.arms[(i + na - 1) % na].id << 32) | (uint)a.id) >= 0;
@@ -143,6 +145,19 @@ namespace PSXRacing.City
             {
                 if (!olOf.TryGetValue(x.b.ownerNode, out var y) || y != x) continue; var q = p - x.b.origin; if (q.x < x.b.min.x - 12f || q.y < x.b.min.y - 12f || q.x > x.b.max.x + 12f || q.y > x.b.max.y + 12f) continue; var o = x.b.res.outline; if (JunctionOutline.InPoly(o, q)) return true;
                 for (int i = 0; i < o.Count; i++) if (PvSeg(q, o[i], o[(i + 1) % o.Count]) < 12f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Beside a junction the survey's walk was not trusted and the walk had the city's width there (2.4 m); beside a junction on its surveyed outline the street's own surveyed width goes on to the corner
+        /// (Little Rock Road east: 1.5 m along the street and 2.4 m over the last few steps to the junction). Only a width: where the survey has no walk beyond, as before.</summary>
+        static bool OlWalkOn(CityMap map, CityMap.Edge e, int side, float s, out float w)
+        {
+            w = 0f; bool a = olOf.ContainsKey(e.a), b = olOf.ContainsKey(e.b); if (!a && !b) return false; bool toA = a && (!b || s < e.length - s);
+            for (float d = 1f; d <= 30f; d += 1f)
+            {
+                float t = toA ? s + d : s - d; if (t < 0f || t > e.length) return false; if (SurveyNearJunction(map, e, side, t)) continue;
+                w = SurveyWalkAt(map, e, side, t); if (w < WalkMinM) return false; w = Mathf.Min(w, 4f); return true;
             }
             return false;
         }
