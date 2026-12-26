@@ -883,8 +883,13 @@ namespace PSXRacing.LifeSim
             int thrown = S.binned != null ? S.binned.Count : 0;
             pcIconsRight = pcDeskR.x + 2f + ((progs.Count - 1) / rows) * (cellW + 6f) + cellW;
             pcBinLeft = pcDeskR.x + pcDeskR.width - cellW - 2f;
-            PcDeskIcon(new PcProgram { id = "bin", label = PcBinName, run = () => PcOpenOwn("bin") },
-                pcDeskR.x + pcDeskR.width - cellW - 2f, -(H - cellH - 8f), cellW, cellH, icon, thrown > 0 ? "bin" : "bin0");
+            float binLeft = pcDeskR.x + pcDeskR.width - cellW - 2f, binTop = -(H - cellH - 8f);
+            if (PcSetOn && progs.Count < rows)   // under the others, where no window lies over it (its corner is the windows' own)
+            {
+                binLeft = pcDeskR.x + 2f; binTop = -8f - progs.Count * (cellH + 8f);
+                pcBinLeft = pcDeskR.x + pcDeskR.width;
+            }
+            PcDeskIcon(new PcProgram { id = "bin", label = PcBinName, run = () => PcOpenOwn("bin") }, binLeft, binTop, cellW, cellH, icon, thrown > 0 ? "bin" : "bin0");
         }
 
         void PcDeskIcon(PcProgram pr, float left, float top, float cellW, float cellH, float icon, string pic = null)
