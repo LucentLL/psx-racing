@@ -73,7 +73,7 @@ namespace PSXRacing.EditorTools
         }
     }
 
-    public class DeskPlayRunner : MonoBehaviour
+    public partial class DeskPlayRunner : MonoBehaviour
     {
         const BindingFlags Inst = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
         static LifeState S => LifeSimManager.State;
@@ -673,6 +673,7 @@ namespace PSXRacing.EditorTools
             mouse = InputSystem.AddDevice<Mouse>();
             touch = InputSystem.AddDevice<Touchscreen>();
             yield return Frames(5);
+            if (RaceFootage.Up && DeskShots.Env("PSX_DESKSHOTS_PLAYONLY", "") == "footage") { yield return Footage(); yield break; }   // DeskPlayCheck.Footage.cs
             int index0 = S.trackIndex;
 
             DeskShots.Say("-- a pad: Track Files");

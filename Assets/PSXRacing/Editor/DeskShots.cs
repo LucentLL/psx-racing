@@ -571,7 +571,7 @@ namespace PSXRacing.EditorTools
                         if (!box.Overlaps(m)) continue;
                         if (!Inside(box, m, 1.5f)) Fault(where + " " + root.name + ": \"" + s + "\" is cut by its page's edge");
                     }
-                    if (!Inside(box, frame, 1f)) Fault(where + " " + root.name + ": \"" + s + "\" " + R(box) + " leaves its window " + R(frame));
+                    if (!Inside(box, frame, root.name.StartsWith("PcWin_trk:") ? -3f : 1f)) Fault(where + " " + root.name + ": \"" + s + "\" " + R(box) + " leaves its window " + R(frame));   // (nor does it touch the frame)
                     for (var up = t.transform.parent; up != null && up != root; up = up.parent)   // print stays on its paper
                         if (up.name == "PrintSheet" && !Inside(box, In(body, (RectTransform)up), 1f)) Fault(where + " " + root.name + ": \"" + s + "\" runs off the printed sheet");
                     string plain = System.Text.RegularExpressions.Regex.Replace(t.text, "<[^>]+>", "").Replace("\n", "");
