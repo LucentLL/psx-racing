@@ -21,6 +21,8 @@ namespace PSXRacing.City
         public struct MtSeat { public float row, far, dm, dp, run; public int by; }
         static readonly Dictionary<long, MtSeat> mtSeats = new Dictionary<long, MtSeat>(); static float[] mtFor;   // (under a lock; by edge and end; anew when the map's heights are)
 
+        /// <summary>Streets whose mouth stays as it was: moved, the check over the whole city found one step more or a higher one beside it (North Sutton Road, South McDowell Street, Statesville Avenue, Brook Road).</summary>
+        static readonly HashSet<int> MtKept = new HashSet<int> { 5165, 5985, 6411, 21493 };
         static float MtRow(Trims trims, CityMap.Edge e, bool atA)
         {
             var b = JunctionSurfaces.AtNode(atA ? e.a : e.b); if (b != null && b.rowOf.TryGetValue(e.index, out float r)) return r; return atA ? trims.atA[e.index] : trims.atB[e.index];
@@ -41,6 +43,7 @@ namespace PSXRacing.City
         {
             var z = new MtSeat { row = row, far = far, by = -1 }; why = "no street";
             if (e.a == e.b || e.link || e.bridge || e.tunnel || e.cls >= 5 || e.stY == null || e.stY.Length == 0 || e.length < 12f || row < 0.5f || row >= e.length) return z;
+            why = "kept: the check found it worse moved"; if (MtKept.Contains(e.index)) return z;
             int n = atA ? e.a : e.b; var built = JunctionSurfaces.AtNode(n); var cl = built == null ? trims.ClusterOfNode(n) : null; IEnumerable<int> nodes = built != null ? (IEnumerable<int>)built.nodes : cl != null ? cl.nodes : new[] { n };
             why = "no crossing"; if (trims.Internal(e.index) || (built != null && built.inside.Contains(e.index)) || trims.BranchAt(e, n) >= 0 || ClHere(map, n)) return z;
             var inSet = new HashSet<int>(nodes); var arms = new List<(CityMap.Edge e, bool a, Vector2 d)>(6);
