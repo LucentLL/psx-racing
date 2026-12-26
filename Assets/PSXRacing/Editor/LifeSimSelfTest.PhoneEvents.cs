@@ -96,6 +96,38 @@ namespace PSXRacing.EditorTools
             Say(t, "ev.pay");
             Check(Events.ActiveEntry(s, street) != null && s.money == cash - street.fee, "in, for the fee");
 
+            // ---- word of mouth: the first event on the lists, for somebody who is not on them yet ----
+            bool overWas = PhoneLine.On;
+            PhoneLine.On = true;
+            try
+            {
+                var first = Events.ById("fridaynight");
+                PtCareer(3000);
+                s = ptS; s.streetRep = 0f; s.racingRep = 0f;
+                t = PvCall(first);
+                Check(!Events.Visible(s, first) && t.node == "ev.no" && !t.Note.Any(char.IsDigit) && t.Note.Contains("name"), "nobody knows him: no, and the reason in words", t.Said + " / " + t.Note);
+                Relations.Knock(s, "mechanic", 1000);
+                t = PvCall(first);
+                Check(Events.Visible(s, first) && t.node == "ev.who" && Offered(t, "ev.who.sent") && !Offered(t, "ev.who.cash") && !t.Note.Any(char.IsDigit), "[PIZZA] a business that likes him", Offers(t) + " / " + t.Note);
+                Check(!Events.All.Any(x => x.street && x != first && Events.Visible(s, x)), "the bigger ones stay where they were");
+                Say(t, "ev.who.sent");
+                t.Choose(t.Answers()[0]);
+                cash = s.money;
+                Say(t, "ev.pay");
+                Check(Events.ActiveEntry(s, first) != null && s.money == cash - first.fee, "in, for the fee", t.Said);
+                PtCareer(3000);
+                s = ptS; s.streetRep = s.racingRep = 95f;
+                var club = Clubs.All.First();
+                Clubs.Invite(s, club, "test");
+                string into = Clubs.Join(s, club);
+                s.streetRep = s.racingRep = 0f;
+                t = PvCall(first);
+                Check(t.node == "ev.who" && Offered(t, "ev.who.club") && !Offered(t, "ev.who.sent"), "[STREET] a club he runs with", into ?? Offers(t));
+                PhoneLine.On = false;
+                Check(!Events.Visible(s, first), "the row OFF: the lists as they were");
+            }
+            finally { PhoneLine.On = overWas; }
+
             // ---- the reasons it cannot be ----
             PtCareer(0);
             s = ptS;

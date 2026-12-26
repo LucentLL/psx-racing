@@ -816,7 +816,7 @@ namespace PSXRacing.LifeSim
             N(new TalkNode
             {
                 id = "club.event", line = t => "club.event",
-                note = t => Events.SignUpRefusal(t.s, t.ev) != null ? "note.event.no" : Events.NoEligibleCarLine(t.s, t.ev) != null ? "note.event.nocar" : "note.event",
+                note = t => Events.SignUpRefusal(t.s, t.ev) != null ? EventNoNote(t) : Events.NoEligibleCarLine(t.s, t.ev) != null ? "note.event.nocar" : "note.event",
                 answers = new[]
                 {
                     new TalkAnswer
