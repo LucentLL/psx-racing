@@ -1954,6 +1954,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "nocatapult", group = LabGroup.Cars, name = "CRASHES: NO CATAPULT", when = LabWhen.Now, def = () => false,
+                look = "A car that comes down in front of another car or a barrier crashes into it, or scrapes over it; it is no longer thrown 40 feet up.",
+                env = new[] { "PSX_NO_CATAPULT" }, members = new[] { "CarController.NoCatapultOn" },
+            });
+            Register(new LabRow
+            {
                 id = "carrub", group = LabGroup.Traffic, name = "DOOR TO DOOR IS NO CRASH", when = LabWhen.Now, def = () => true,
                 look = "Leaning on another car at the same speed costs what the two slide on each other, not what a wall would at that speed.",
                 env = new[] { "PSX_CAR_RUB" }, members = new[] { "CollisionResponder.RubOn" },

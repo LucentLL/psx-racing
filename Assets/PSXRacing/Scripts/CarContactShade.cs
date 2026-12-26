@@ -193,7 +193,7 @@ namespace PSXRacing
                 var p = near[k];
                 if (k >= EveryFrame && p.known && ((frame ^ p.phase) & 3) != 0 && frame - p.castFrame < 8) continue;   // (a quarter of them a frame)
                 var t = p.lights.transform;
-                Vector3 at = t.position; var turn = t.rotation;
+                Vector3 at = t.position + CrashEase.Of(t); var turn = t.rotation;
                 // (a car that stands: what is under it is known)
                 if (p.known && frame - p.castFrame < 60 && (at - p.castAt).sqrMagnitude < 4e-6f && Quaternion.Angle(turn, p.castTurn) < 0.05f) continue;
                 Vector3 r = turn * Vector3.right, f = turn * Vector3.forward, o = at + f * p.z + Vector3.up * FromM;

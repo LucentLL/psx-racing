@@ -2515,6 +2515,7 @@ namespace PSXRacing
             AeroForces();
             WaterBodies.Apply(this, Body, dt);   // (water-1221) the same water physics in every lake, river, creek and sea
             UpdateWheelVisuals(dt);
+            MeetFirst();   // last: CarController.Catapult.cs
         }
 
         /// <summary>
@@ -4766,7 +4767,7 @@ namespace PSXRacing
         /// </summary>
         public void TeleportTo(Vector3 position, Quaternion rotation)
         {
-            TeleportCount++;
+            TeleportCount++; DropEase();
             ForgetGround(rotation);
 #if UNITY_EDITOR
             Teleported?.Invoke(this, transform.position, position);
