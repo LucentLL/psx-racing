@@ -175,6 +175,7 @@ namespace PSXRacing.EditorTools
             if (On("rear")) yield return RearEndRun();
             if (On("radiator")) yield return RadiatorRun();
             if (On("bank")) yield return BankRun(s);
+            if (want.Contains("once")) yield return OnceRuns();      // (by name only: a table, not a rule)
             if (On("leave")) yield return LeaveRuns();
         }
 
@@ -774,6 +775,8 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < 60; i++) yield return null;
             if (!Bind()) yield break;
             if (resp.Damage != null) resp.Damage.DrawOverride = Low;
+            // (12-26: the drives of the part "once" leave their files; the next front end booked them onto this car)
+            foreach (var p in DamageBank.Files()) File.Delete(p);
             AsNew();
             LifeSimManager.Save();
         }
@@ -832,12 +835,14 @@ namespace PSXRacing.EditorTools
             yield return IntoWall(35f, 1.5f); yield return IntoWall(50f, 1.5f);
             var L = resp.Damage; var ids = Ids(L);
             float score = resp.DamageScore, bodyRows = L.incidents.Sum(i => i.outcome.bodyLoss);
+            L.Carried(out float carriedB, out _);
             Note("hit twice: " + string.Join(" | ", L.incidents.Select(Show)) + "; damage score " + score.ToString("0.0"));
             yield return LeaveByMenu();
             string got = OnDisk(ids, out int known, out int rows);
             Check(ids.Count >= 2 && known == ids.Count && rows > 0 && DamageBank.Files().Length == 0, "hit twice, QUIT from the pause menu: the car on the disk knows every hit once", got);
-            Note("  the body lost " + (100f - owned.carHP).ToString("0.0") + ": the hits' own rows ask " + bodyRows.ToString("0.0") + ", the leg's damage score " +
-                 (score * LifeRules.BodyDamagePerHit).ToString("0.0"));
+            float rest = Mathf.Max(0f, score - carriedB) * LifeRules.BodyDamagePerHit;
+            Check(Mathf.Abs(100f - owned.carHP - bodyRows - rest) < 0.5f && carriedB > 0f, "  a hit counts once: the body lost what the hits' own losses ask and what of the drive's score no hit carries",
+                  "lost " + (100f - owned.carHP).ToString("0.0") + ", the hits ask " + bodyRows.ToString("0.0") + ", the whole score " + (score * LifeRules.BodyDamagePerHit).ToString("0.0") + ", the rest of it " + rest.ToString("0.0"));
             // 2: the same, CLEAR ALL FAULTS on the bench before he quits - as it was until today, and as it is
             foreach (bool now in new[] { false, true })
             {
@@ -874,6 +879,81 @@ namespace PSXRacing.EditorTools
             yield return null; yield return null;
             got = OnDisk(ids, out known, out rows);
             Check(ids.Count > 0 && known == ids.Count && rows > 0, "hit, the window CLOSED a tenth of a second later: the next start books it", got);
+        }
+
+        // ---- 12-26: a hit counts once: five drives, before and after ----
+
+        IEnumerator OnceRuns()
+        {
+            yield return Enter();
+            var L = Fresh(); yield return IntoWall(48.3f, 1.5f); Price("one hit at 30 mph", L); float body30 = tookBody, paint30 = tookPaint;
+            L = Fresh(); yield return IntoWall(35f, 1.5f); yield return IntoWall(50f, 1.5f); Price("two hits as in his race", L);
+            L = Fresh(); yield return IntoWall(96.6f, 2f); Price("one hit at 60 mph", L);
+            Check(tookBody > body30 * 1.2f && tookPaint > paint30 * 1.2f, "a hit at 60 mph takes clearly more than one at 30: body and paint", "body " + body30.ToString("0.0") + " and " + tookBody.ToString("0.0") + ", paint " + paint30.ToString("0.0") + " and " + tookPaint.ToString("0.0"));
+            yield return RollRun(); L = resp.Damage; Price("a roll at 37 mph", L);
+            L = Fresh();
+            var bodyBox = car.GetComponent<CarBody>() != null ? car.GetComponent<CarBody>().box : null;
+            float half = bodyBox != null ? bodyBox.size.x * 0.5f * bodyBox.transform.lossyScale.x : 0.86f;
+            for (int n = 0; n < 20; n++)
+            {
+                var at = NextStart();
+                Box("Scrape" + n, at + new Vector3(half + 0.05f + 0.2f, 0.4f, 60f), new Vector3(0.4f, 1.2f, 120f), Quaternion.identity);
+                car.TeleportTo(at, Quaternion.identity);
+                yield return Fixed(0.1f);
+                float v = 50f / 3.6f;
+                car.SetRolling(v); hold = true; holdMps = v;
+                yield return Fixed(0.2f);
+                rb.linearVelocity += car.transform.right * 1.5f;
+                pushRight = 2f;
+                yield return Fixed(0.8f);
+                pushRight = 0f; hold = false;
+                car.TeleportTo(at + new Vector3(-6f, 0f, 0f), Quaternion.identity);
+                yield return Fixed(1.2f);
+            }
+            Price("twenty small scrapes", L);
+        }
+
+        float tookBody, tookPaint;
+        /// <summary>What that drive takes off a sound car, and what it costs to put right, with the score on top of the hits (before) and
+        /// without counting them twice (after); for a cheap car, his Skyline and a dear one.</summary>
+        void Price(string what, DamageLedger L)
+        {
+            if (L == null) { Check(false, what + ": no ledger"); return; }
+            float score = resp.DamageScore; L.Carried(out float cb, out float cp);
+            Note("DRIVE " + what + ": " + L.incidents.Count + " hit(s), score " + score.ToString("0.0") + ", carried by hits: body " + cb.ToString("0.0") + ", paint " + cp.ToString("0.0") +
+                 " | " + string.Join(" | ", L.incidents.Take(4).Select(Show)));
+            var s = LifeSimManager.State;
+            foreach (string id in new[] { "honda_civic_1500_3door_cx__79", "nissan_skyline_gts25_type_s__r32___91", "dodge_viper_gts__99" })
+            {
+                var spec = CarCatalog.Get(id);
+                if (spec == null) { Note("  no car " + id); continue; }
+                foreach (bool once in new[] { false, true })
+                {
+                    var c = CarMarket.MakeOwnedCar(s, spec, 90, 60000f, Mathf.RoundToInt(spec.price * 0.6f));
+                    c.id = "once#" + what.GetHashCode() + once; c.faults.Clear(); c.carHP = c.paint = c.radiator = c.engine = c.tires = 90f;
+                    int worth = CarMarket.CarValue(c);
+                    foreach (var i in L.incidents)
+                    {
+                        if (!i.outcome.Any) continue;
+                        var rec = DamageBank.Record(i);
+                        if (!once && i.kind == DamageModel.KHit) rec.body /= DamageModel.OverTop(i.zone, i.band, i.dv);      // (before: the table ended at its top band)
+                        DamageBank.ApplyIncident(s, c, rec);
+                    }
+                    LifeRules.ChargeScore(c, score, 0f, once ? cb : 0f, once ? cp : 0f);
+                    float body = 90f - c.carHP, paint = 90f - c.paint;
+                    if (once) { tookBody = body; tookPaint = paint; }
+                    int lost = worth - CarMarket.CarValue(c), rows = 0; float b = body, p = paint;
+                    foreach (var f in c.faults)
+                    {
+                        var q = FaultCatalog.GetQuote(s, c, f, FaultCatalog.Venue.Mechanic);
+                        if (!q.available) q = FaultCatalog.GetQuote(s, c, f, FaultCatalog.Venue.Dealer);
+                        rows += q.price; if (f.stat == "hp") b -= f.add; else if (f.stat == "paint") p -= f.add;
+                    }
+                    int work = Mathf.CeilToInt(Mathf.Max(0f, b - 0.5f) / 20f) * LifeRules.ServiceCost(c, 80) + Mathf.CeilToInt(Mathf.Max(0f, p - 0.5f) / 30f) * LifeRules.ServiceCost(c, 60);
+                    Note("TABLE|" + what + "|" + spec.name + "|" + (once ? "after" : "before") + "|body -" + body.ToString("0.0") + "|paint -" + paint.ToString("0.0") + "|worth " + worth + " to " + (worth - lost) +
+                         "|loses " + lost + "|repair " + (rows + work) + " (" + c.faults.Count + " rows " + rows + ", body and paint work " + work + ")" + (lost < rows + work ? "|LOSES LESS THAN ITS REPAIR" : ""));
+                }
+            }
         }
 
         IEnumerator DropRun()

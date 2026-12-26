@@ -309,6 +309,22 @@ namespace PSXRacing
         /// </summary>
         public static void Resolve(Incident inc, CrashStopGap.Bumper bumper)
         {
+            Tables(inc, bumper);
+            if (DamageLedger.OnceOn && inc.kind == KHit) inc.outcome.bodyLoss *= OverTop(inc.zone, inc.band, inc.dv);
+        }
+
+        /// <summary>12-26 (a hit counts once): a table ends at its top band, 22 mph for a nose and 18 for a side, and only the drive's
+        /// score, which came on top of it, told 30 mph from 60. So the body's loss goes on above that edge by the speed: half as much
+        /// again 38 mph over it, and no further.</summary>
+        public static float OverTop(int zone, int band, float dv)
+        {
+            bool end = zone == ZFront || zone == ZRear;
+            if (!end && zone != ZSide && zone != ZCorner || band < (end ? 5 : 4)) return 1f;
+            return 1f + 0.5f * Mathf.Clamp01((dv - (end ? 10f : 8f)) / 17f);
+        }
+
+        static void Tables(Incident inc, CrashStopGap.Bumper bumper)
+        {
             var o = inc.outcome;
             o.Clear();
             var d = inc.draws ?? new float[Dice];
@@ -528,6 +544,8 @@ namespace PSXRacing
         public List<Dent> dents;
         /// <summary>DAMAGE-1224 (the same row): its metal was dragged along something, long and hard enough to have to be put right.</summary>
         public bool rubbed;
+        /// <summary>12-26: what the contacts of this hit put into the drive's damage score (DamageLedger.Carried).</summary>
+        public float knock;
     }
 
     /// <summary>
@@ -722,6 +740,7 @@ namespace PSXRacing
         /// <see cref="DamageModel.PulseSeconds"/>; after that it is a scrape).</summary>
         public void OnContact(Collision c, bool enter, float now)
         {
+            fed = null;
             if (car == null && !stands || rb == null || c == null) return;
             int n = c.contactCount;
             if (n == 0) return;
@@ -818,6 +837,7 @@ namespace PSXRacing
                                         c.collider != null ? c.collider.name : "?");
             }
             lastContact = now;
+            fed = p.inc ?? p.inc2;
             Lost(p.inc); Lost(p.inc2);
             Grow(p, now);
             Real(p.inc); Real(p.inc2);
@@ -896,8 +916,36 @@ namespace PSXRacing
                     var cp = c.GetContact(k);
                     if (Mathf.Abs(cp.normal.y) > DamageModel.VerticalDot || (frame.InverseTransformPoint(cp.point) - centre).x * o.side <= 0f) continue;      // (the road; the other flank)
                     Hold(o, now);
+                    fed = o;
                     return;
                 }
+            }
+        }
+
+        // ---- 12-26 (owner's coordinator): a hit counts once ----
+        /// <summary>PSX_DAMAGE_ONCE=0: a hit takes body and paint off twice, by what was booked for it and by the drive's score, as before.</summary>
+        public static bool OnceOn = System.Environment.GetEnvironmentVariable("PSX_DAMAGE_ONCE") != "0";
+        Incident fed;         // the hit the newest contact went to
+        float rollKnock;      // ... of a roll that is still going on
+
+        /// <summary>The drive's damage score grew by this much with the contact just read (CollisionResponder): it is that hit's.</summary>
+        public void Knock(float score)
+        {
+            if (fed != null) fed.knock += score;
+            else if (rolling) rollKnock += score;
+        }
+
+        /// <summary>The share of the drive's damage score that its hits' own losses of body (and of paint) stand for already. The score takes
+        /// only the rest off the car: scraping along something, knocks too small for a hit, and what a hit put into the score beyond its
+        /// own loss. So a hit counts once, by the larger of the two.</summary>
+        public void Carried(out float body, out float paint)
+        {
+            body = paint = 0f;
+            if (!OnceOn) return;
+            foreach (var i in incidents)
+            {
+                body += Mathf.Min(i.knock, i.outcome.bodyLoss / LifeSim.LifeRules.BodyDamagePerHit);
+                paint += Mathf.Min(i.knock, i.outcome.paintLoss / LifeSim.LifeRules.PaintDamagePerHit);
             }
         }
 
@@ -1140,6 +1188,7 @@ namespace PSXRacing
         {
             var inc = JoinOrOpen(DamageModel.KRoll, DamageModel.ZRoof, 0, -1, now, false, false, "roll");
             inc.quarters = Mathf.Max(inc.quarters, quarters);
+            inc.knock += rollKnock; rollKnock = 0f;
             inc.tLast = now;
             inc.dv = Mathf.Max(inc.dv, roofDv);
             Reresolve(inc);
@@ -1249,7 +1298,8 @@ namespace PSXRacing
             // (12-26: the drive's damage score went on to the end and still took body and paint off the cleared car, with no row to show for it)
             if (ForgetsScore && resp != null) resp.ResetDamage();
             pulses.Clear();
-            dropInc = null;
+            dropInc = fed = null;
+            rollKnock = 0f;
             Failed = FailHitId = 0;
             radiatorApplied = 0f;
             dirty = false;

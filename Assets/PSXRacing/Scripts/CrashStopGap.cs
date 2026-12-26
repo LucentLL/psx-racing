@@ -564,6 +564,9 @@ namespace PSXRacing
             RaceHandoff.BottomWorstWheel = r != null ? r.WorstBottomWheel + 1 : 0;
             RaceHandoff.DamageLookOnly = r != null && r.LookAllAlong;
             RaceHandoff.DamageLookScore = r != null ? r.LookScore : 0f;
+            float carriedBody = 0f, carriedPaint = 0f;
+            if (r != null && r.Damage != null && r.Damage.Banks) r.Damage.Carried(out carriedBody, out carriedPaint);
+            RaceHandoff.CarriedBody = carriedBody; RaceHandoff.CarriedPaint = carriedPaint;
             var ledger = r != null ? r.Ledger : null;
             StampOutcome(ledger != null, ledger != null ? ledger.Total : new Outcome());
             // R1a: every exit stamp (the finish line, QUIT / the tow, the city

@@ -464,6 +464,8 @@
         public static bool DamageLookOnly;
         /// <summary>...and where the switch was turned on the way: this much of <see cref="DamageScore"/> was driven so.</summary>
         public static float DamageLookScore;
+        /// <summary>12-26: the share of <see cref="DamageScore"/> that came with hits whose own loss of body (paint) is booked: not charged again.</summary>
+        public static float CarriedBody, CarriedPaint;
         /// <summary>Discrete heavy impacts. Feeds the driving record (at-fault
         /// incidents) rather than the repair bill, which DamageScore covers.</summary>
         public static int HardHits;
@@ -553,6 +555,7 @@
             DamageScore = 0f;
             DamageLookOnly = false;
             DamageLookScore = 0f;
+            CarriedBody = CarriedPaint = 0f;
             HardHits = 0;
             BottomScore = 0f;
             BottomWorst = 0f;

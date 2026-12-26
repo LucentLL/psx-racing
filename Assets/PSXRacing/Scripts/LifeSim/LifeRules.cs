@@ -1470,8 +1470,7 @@ namespace PSXRacing.LifeSim
                 if (damage > 0f)
                 {
                     // (VISUAL ONLY: not the body - a low body lane throws hidden faults on later drives)
-                    if (!RaceHandoff.DamageLookOnly) car.carHP = Mathf.Max(0f, car.carHP - Mathf.Max(0f, damage - RaceHandoff.DamageLookScore) * BodyDamagePerHit);
-                    car.paint = Mathf.Max(0f, car.paint - damage * PaintDamagePerHit);
+                    ChargeScore(car, damage, RaceHandoff.DamageLookOnly ? damage : RaceHandoff.DamageLookScore, RaceHandoff.CarriedBody, RaceHandoff.CarriedPaint);
                     // Today's roll, with today's pool: "jpn" as it always was,
                     // so PSX_FAULT_CRASH=0 alone puts the old crash back even
                     // with the origin families on (impact rolls never read a
@@ -2000,6 +1999,13 @@ namespace PSXRacing.LifeSim
         // crashing should sting, not end a career in one mistake.
         public const float BodyDamagePerHit = 0.65f;
         public const float PaintDamagePerHit = 0.4f;
+        /// <summary>The drive's damage score onto the car. <paramref name="look"/>: the share driven with DAMAGE: VISUAL ONLY, nothing off
+        /// the body for it. The carried shares came with hits whose own loss is booked (DamageLedger.Carried): a hit counts once.</summary>
+        public static void ChargeScore(OwnedCar car, float score, float look, float carriedBody, float carriedPaint)
+        {
+            car.carHP = Mathf.Max(0f, car.carHP - Mathf.Max(0f, score - look - carriedBody) * BodyDamagePerHit);
+            car.paint = Mathf.Max(0f, car.paint - Mathf.Max(0f, score - carriedPaint) * PaintDamagePerHit);
+        }
         public const float ImpactFaultThreshold = 22f;
         /// <summary>A bump-stop strike this hard (m/s at the stop) bends the
         /// suspension: a 15 cm kerb taken square at ~45 km/h, a 10 cm city kerb
