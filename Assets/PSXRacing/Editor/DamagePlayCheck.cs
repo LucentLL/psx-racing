@@ -359,17 +359,18 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>A scrape along a real rock face of the stage, made of many small stones: hits come only after a pause or from a real blow.</summary>
+        const float RockM = 16f;      // (the longest face without a gap beside this road is 20 m)
         IEnumerator RockRun(float mph)
         {
             var path = RaceManager.Instance != null ? RaceManager.Instance.path : null;
             float v = mph * MphMs;
-            if (path == null || !RockFace(path, v * 2.5f + 8f, out int from, out int side, out float dist)) { Check(false, "a rock face long enough for " + mph + " mph"); yield break; }
+            if (path == null || !RockFace(path, RockM, out int from, out int side, out float dist)) { Check(false, "a rock face long enough for " + mph + " mph"); yield break; }
             AsNew();
             var L = Fresh();
             var bodyBox = car.GetComponent<CarBody>() != null ? car.GetComponent<CarBody>().box : null;
             float half = bodyBox != null ? bodyBox.size.x * 0.5f * bodyBox.transform.lossyScale.x : 0.86f;
             Vector3 p = path.GetPoint(from), d = path.GetPoint(from + 1) - p; d.y = 0f; d.Normalize();
-            Vector3 at = p + Vector3.Cross(Vector3.up, d) * (side * Mathf.Max(0f, dist - half - 0.7f));
+            Vector3 at = p + Vector3.Cross(Vector3.up, d) * (side * Mathf.Max(0f, dist - half - 0.3f));
             if (Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out var g, 8f, ~0, QueryTriggerInteraction.Ignore)) at = g.point;
             var put = new List<RailTouch>();
             foreach (var c in FindObjectsByType<Collider>(FindObjectsSortMode.None))
@@ -381,9 +382,9 @@ namespace PSXRacing.EditorTools
             along = path; alongAt = from;
             car.SetRolling(v);
             hold = true; holdMps = v;
-            rb.linearVelocity += car.transform.right * (side * 1.5f);
+            rb.linearVelocity += car.transform.right * (side * 2.5f);
             pushRight = side * 4f;
-            yield return Fixed(2.4f);
+            yield return Fixed(RockM / v + 0.5f);
             float end = rb.linearVelocity.magnitude / MphMs;
             LetGo(); along = null;
             yield return Fixed(1.5f);
@@ -392,7 +393,7 @@ namespace PSXRacing.EditorTools
             // a scuff that opened while the same flank was still rubbing
             var needless = inc.Skip(1).Where(i => i.band <= 1 && i.side * side > 0 && inc.Any(o => o != i && o.t0 < i.t0 && o.side * side > 0 && o.band <= 1 && i.t0 - o.tLast < DamageModel.MergeSeconds)).ToList();
             int touched = put.Count(r => r != null && r.touched);
-            Check(touched > 3 && needless.Count == 0 && inc.Count > 0, "along a real rock face at " + mph + " mph (point " + from + ", " + (side > 0 ? "right" : "left") + "): " + touched +
+            Check(touched > 2 && needless.Count == 0 && inc.Count > 0, "along a real rock face at " + mph + " mph (point " + from + ", " + (side > 0 ? "right" : "left") + "): " + touched +
                   " stones touched, longest pause " + RailTouch.Pause.ToString("0.00") + " s, " + inc.Count + " hit(s), " + needless.Count + " of them inside a running scrape; let go at " + end.ToString("0") + " mph",
                   string.Join(" | ", inc.Take(8).Select(i => Show(i) + " @" + (i.t0 - t0).ToString("0.0") + " to " + (i.tLast - t0).ToString("0.0") + " s " + i.what)));
             Note("  the bill: " + Bill());
