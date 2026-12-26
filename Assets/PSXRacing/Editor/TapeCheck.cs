@@ -70,11 +70,51 @@ namespace PSXRacing.EditorTools
             log.AppendLine("venue " + TrackCatalog.At(venue).id + " scene " + s + " " + scenes[s].path);
 
             EditorSceneManager.OpenScene(scenes[s].path);
+            string held = Inside("opened");
+            Line(held);
+            if (held.EndsWith(" none"))   // a box whose library lost its scripts (12-26, carsbox): read them in again
+            {
+                const string file = "Assets/PSXRacing/Scripts/RaceManager.cs";
+                Line(Known(file));
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+                AssetDatabase.ImportAsset("Assets/PSXRacing/Scripts", ImportAssetOptions.ForceUpdate | ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceSynchronousImport);
+                Line(Known(file));
+                EditorSceneManager.OpenScene(scenes[s].path);
+                held = Inside("opened again");
+                Line(held);
+                if (held.EndsWith(" none")) { Check(false, "the scene has no race manager in this project"); Finish(); EditorApplication.Exit(1); return; }
+            }
             Prime(TimeOfDay.Sunset);
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             EditorApplication.playModeStateChanged += OnState;
             EditorApplication.EnterPlaymode();
+        }
+
+        static string Known(string file)
+        {
+            var ms = AssetDatabase.LoadAssetAtPath<MonoScript>(file);
+            return "  " + file + ": id " + AssetDatabase.AssetPathToGUID(file) + ", script " + (ms != null) + ", class " + (ms != null && ms.GetClass() != null ? ms.GetClass().FullName + " of " + ms.GetClass().Assembly.GetName().Name : "none");
+        }
+
+        /// <summary>What the open scene holds: its objects, its components, those whose script is missing.</summary>
+        internal static string Inside(string when)
+        {
+            int objects = 0, good = 0, lost = 0;
+            string first = "", managers = "";
+            var sc = SceneManager.GetActiveScene();
+            foreach (var root in sc.GetRootGameObjects())
+                foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                {
+                    objects++;
+                    foreach (var c in t.GetComponents<MonoBehaviour>())
+                    {
+                        if (c != null) { good++; if (c is RaceManager) managers += " " + t.name; continue; }
+                        lost++;
+                        if (lost <= 6) first += " " + t.name;
+                    }
+                }
+            return "  " + when + ": " + sc.path + ", " + objects + " objects, " + good + " components, " + lost + " with no script" + first + "; race manager:" + (managers == "" ? " none" : managers);
         }
 
         /// <summary>A career race at the check's venue: four cars, the AI driving.</summary>
@@ -99,6 +139,7 @@ namespace PSXRacing.EditorTools
         {
             if (st != PlayModeStateChange.EnteredPlayMode) return;
             EditorApplication.playModeStateChanged -= OnState;
+            Line(Inside("in play"));
             new GameObject("TapeCheckRunner").AddComponent<TapeCheckRunner>();
         }
 
@@ -285,8 +326,22 @@ namespace PSXRacing.EditorTools
         {
             TapeCheck.Line(label + " race:");
             float t0 = Time.realtimeSinceStartup;
+            float said = Time.realtimeSinceStartup + 10f;
+            int frames = 0;
             while ((RaceManager.Instance == null || RaceReplay.Instance == null) && Time.realtimeSinceStartup - t0 < LoadSeconds)
+            {
+                if (Time.realtimeSinceStartup > said)   // what is there, while it waits
+                {
+                    said = Time.realtimeSinceStartup + 30f;
+                    var all = Object.FindObjectsByType<RaceManager>(FindObjectsInactive.Include);
+                    string where = "";
+                    foreach (var r in all) where += " " + r.name + (r.isActiveAndEnabled ? "" : " (off)") + " in " + r.gameObject.scene.name;
+                    TapeCheck.Line("  waiting, frame " + frames + ": scene " + SceneManager.GetActiveScene().name + ", time scale " + Time.timeScale + ", manager " +
+                                   (RaceManager.Instance != null) + ", recorder " + (RaceReplay.Instance != null) + ", in the scene:" + (where == "" ? " none" : where));
+                }
+                frames++;
                 yield return null;
+            }
             var rm = RaceManager.Instance;
             var rp = RaceReplay.Instance;
             Check(rm != null && rp != null, "the race and its recorder are up");
