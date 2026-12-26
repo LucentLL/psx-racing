@@ -9,12 +9,14 @@ namespace PSXRacing
 {
     /// <summary>
     /// The strip's second set of measuring parts (dragstrip-1226; PerfTour.Drag.cs has the list and the way they are asked for):
-    ///   set     the owner's pictures by day and night: the sign from the boulevard, the way in, the lanes, the pits, then four runs; and one parked car
-    ///           with and without the dull rubber
+    ///   set     the owner's pictures by day and night: the sign from the boulevard, the way in, the lanes, four runs
+    ///   yard    the pits by day and night, and one parked car with and without the dull rubber
     ///   pop     drives down the way in, the track and the return road, keeps what the driver's eye saw, stands at the same places again and compares:
     ///           whatever is only there the second time came in late
     ///   plate   the back of his car at eleven places, once for every way of keeping the license plate off its panel (PlateLamps.SetPull, where
     ///           the code under test has it: PSX_PLATE_TELL=1 writes how far off it is)
+    ///   slip    the time slip over the game from the seat and from outside, and a minute on brake and gas at the line
+    ///   still   no card needed: brake and gas at the line and in the water box, a wait in the line, a stand in the pits; nobody calls him stuck
     ///   wheels  no card needed: every parked car and every car of the line has four wheels, and they stand on the ground
     /// </summary>
     public partial class PerfTour
@@ -32,14 +34,14 @@ namespace PSXRacing
         }
         Vector3 DragAt(float s, float t, float up) => dragSite.World(s, t, dragSite.Lawn(s, t) + up);
 
-        IEnumerator DragSet(CityWorld world, OffscreenView off, PopRig rig)
+        IEnumerator DragSet(CityWorld world, OffscreenView off, PopRig rig, bool yard)
         {
             if (GetComponent<DragShadowKeeper>() == null) gameObject.AddComponent<DragShadowKeeper>();
             var was = ChaseCamera.Current; var line = DragLine.Active; var stalls = DragStrip.PitStalls(dragSite);
             foreach (var (hn, hi) in new[] { ("noon", 2), ("night", 6) })
             {
                 DebugWorldOps.SetHour(hi); for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 4f;) yield return null;
-                foreach (var (name, s, t, yaw, seat) in new[] { ("1_sign", -586.5f, -84f, -84f, true), ("2_turn_in", -586.5f, -124f, -90f, false), ("3_drive_in", -500f, DragStrip.DriveMid(-500f) + 1.8f, 3.8f, false), ("4_lanes", -53.25f, -97f, 90f, true), ("8_pits", 150f, -158f, 150f, true), ("8_pits_aisle", 96f, -147f, 0f, false) })
+                foreach (var (name, s, t, yaw, seat) in yard ? new[] { ("8_pits", 150f, -158f, 150f, true), ("8_pits_aisle", 96f, -147f, 0f, false) } : new[] { ("1_sign", -586.5f, -84f, -84f, true), ("2_turn_in", -586.5f, -124f, -90f, false), ("3_drive_in", -500f, DragStrip.DriveMid(-500f) + 1.8f, 3.8f, false), ("4_lanes", -53.25f, -97f, 90f, true) })
                 {
                     ChaseCamera.PreviewView(ChaseCamera.View.Chase); yield return DragStand(world, s, t, yaw, 2f);
                     if (name == "4_lanes" && line != null) for (float w0 = Time.time; Time.time - w0 < 60f && (line.Cars.Count < DragLine.Pairs || line.Ahead < 1);) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; }
@@ -50,11 +52,47 @@ namespace PSXRacing
                     if (name == "8_pits")
                         for (int i = 0; i < 2 && i < stalls.Count; i++) { var p = stalls[i * 3 < stalls.Count ? i * 3 : i]; float o = p.t < -147f ? 1f : -1f; yield return DragEye(rig, off, "set_" + hn + "_8_pit_things_" + (i + 1), DragAt(p.s - 1.5f * p.to, p.t + o * 7.5f, 1.75f), DragAt(p.s + 1.2f * p.to, p.t, 0.6f), 50f); }
                 }
-                if (hn == "noon") yield return DragRubber(world, off, rig);
+                if (yard) { if (hn == "noon") yield return DragRubber(world, off, rig); } else foreach (int k in hn == "noon" ? new[] { 4 } : new[] { 1, 2 }) yield return DragRace(world, off, true, true, k, rig);
             }
-            DragSay("SET pit places dressed: " + DragStrip.PitPlaces + " of " + stalls.Count);
-            for (int k = 1; k <= 4; k++) yield return DragRace(world, off, true, true, k, rig);
+            if (yard) DragSay("SET pit places dressed: " + DragStrip.PitPlaces + " of " + stalls.Count); else yield return DragRace(world, off, true, true, 3, rig);
             ChaseCamera.PreviewView(was); DebugWorldOps.SetHour(2);
+        }
+
+        IEnumerator DragSlips(CityWorld world, OffscreenView off, PopRig rig)
+        {
+            yield return DragRace(world, off, true, true, 4, rig); var run = DragRun.Active; if (run == null || run.Last == null) yield break;
+            foreach (var view in new[] { ChaseCamera.View.Cockpit, ChaseCamera.View.Chase })
+            {
+                ChaseCamera.PreviewView(view); DebugWorldOps.SetHour(2); for (float t0 = Time.time; Time.time - t0 < 1.5f;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; }
+                run.OpenSlip(); yield return null; DragPage(off, "DragSlipCanvas"); for (int i = 0; i < 12; i++) yield return null; DragShot(off, "slip_" + (view == ChaseCamera.View.Chase ? "chase" : "seat")); run.GetComponent<DragSlip>()?.ToolClose(); yield return null;
+            }
+        }
+
+        IEnumerator DragStill(CityWorld world, OffscreenView off)
+        {
+            var run = DragRun.Active; var watch = car.GetComponent<StuckRecovery>(); if (run == null || watch == null) { DragSay("STILL no tree or no watch on the car"); yield break; }
+            bool rev = car.allowReverse; float gas = 0f, brk = 0f; bool lever = false; int right = 0, wrong = 0; void Foot() { car.throttleInput = gas; car.brakeInput = brk; car.steerInput = 0f; car.handbrakeInput = lever; } void Feet() { if (run.Tool == null) Foot(); }   // (on the track the run asks for his foot itself, ahead of the staging aid)
+            // (ten seconds each: the watch speaks after four. The brake does not turn into reverse here, so he really stands on it)
+            IEnumerator Hold(string name, float g, float b, bool l, bool called, float secs = 10f, string shot = null)
+            {
+                gas = g; brk = b; lever = l; car.allowReverse = false; string seen = null; float w0 = Time.time; var hands = car.GetComponent<PlayerCarInput>(); while (!Awake() && Time.time - w0 < 30f) { Feet(); yield return null; }
+                var from = car.Body.position; float t0 = Time.time, far = 0f, top = 0f; int frames = 0, awake = 0; bool Awake() => DriveSession.Live && (hands == null || hands.inputEnabled) && !PauseMenu.IsOpen;   // (the watch's own condition: while it sleeps its silence proves nothing)
+                while (Time.time - t0 < secs) { Feet(); yield return null; frames++; if (Awake()) awake++; far = Mathf.Max(far, (car.Body.position - from).magnitude); top = Mathf.Max(top, Mathf.Abs(car.speedKmh)); if (seen == null && watch.Prompt != null) seen = watch.Prompt.Replace("\n", " / ") + " after " + DN(Time.time - t0) + " s"; }
+                if (shot != null && off != null) DragShot(off, shot);
+                bool ok = seen != null == called && awake == frames && frames > 0; if (ok) right++; else wrong++;
+                DragSay($"STILL {(ok ? "ok   " : "FAULT")} {name}, {DN(secs, "0")} s: {(seen ?? "nothing said")}; the watch awake in {awake} of {frames} frames; moved {DN(far, "0.00")} m, {DN(top)} km/h at most, line {DragLine.InLine}, phase {run.phase}, on the mark {car.OnMark}, the strip says \"{(DragRun.Prompt ?? "").Replace("\n", " / ")}\"");
+                gas = 0f; brk = 1f; lever = false; for (t0 = Time.time; Time.time - t0 < 0.5f;) { Feet(); yield return null; }
+            }
+            ChaseCamera.PreviewView(ChaseCamera.View.Chase);
+            yield return DragStand(world, -586.5f, -84f, -84f, 2f); yield return Hold("the boulevard, brake and gas (here it must speak)", 0.6f, 1f, false, true);
+            yield return DragStand(world, -53.25f, -97f, 90f, 2f); yield return Hold("in the line, brake", 0f, 1f, false, false); yield return Hold("in the line, no pedal", 0f, 0f, false, false); yield return Hold("in the line, brake and gas", 0.6f, 1f, false, false);
+            yield return DragStand(world, 150f, -158f, 150f, 2f); yield return Hold("the pits, no pedal", 0f, 0f, false, false); yield return Hold("the pits, brake", 0f, 1f, false, false); yield return Hold("the pits, brake and gas", 0.6f, 1f, false, false); yield return Hold("the pits, parking brake", 0f, 0f, true, false);
+            run.Tool = Foot; gas = 0f; brk = 1f; run.ToolRun(1); yield return null; while (run.Cutting) yield return null; yield return Hold("the water box, brake and gas", 1f, 1f, false, false);
+            brk = 0f; for (float t0 = Time.time; Time.time - t0 < 40f && !(car.OnMark && car.GridNoBurn);) { gas = car.forwardSpeed < 4f ? 0.5f : 0f; yield return null; }
+            { var l = run.clock.lane[run.lane & 1]; bool on = run.lane >= 0 && car.OnMark && l.Staged; if (on) right++; else wrong++; DragSay($"STILL {(on ? "ok   " : "FAULT")} he stands in the beams: lane {run.lane}, phase {run.phase}, on the mark {car.OnMark}, staged {l.Staged}, front axle {DN((float)DragRival.FrontAxle(dragSite, car), "0.00")} m"); }
+            yield return Hold("the line, brake and gas, the tree comes and he stays", 0.7f, 1f, false, false, 60f, "line_60s"); yield return Hold("the line, brake only, after the green", 0f, 1f, false, false);
+            run.Tool = null; yield return DragStand(world, -586.5f, -84f, -84f, 2f); yield return Hold("the boulevard again (it must speak)", 0.6f, 1f, false, true);
+            car.allowReverse = rev; yield return DragStand(world, 150f, -158f, 150f, 0.5f); DragSay($"STILL {(wrong == 0 ? "PASS" : "FAIL")}, {right} right, {wrong} wrong");
         }
 
         IEnumerator DragPlate(CityWorld world, OffscreenView off)
@@ -79,7 +117,7 @@ namespace PSXRacing
             if (Physics.Raycast(root.transform.position + Vector3.up * 3f, Vector3.down, out var hit, 8f, 1 << CityWorld.RoadLayer)) root.transform.position = hit.point;
             var shell = OnFoot.CarShell.Spawn(root.transform, def, 0, out _, solid: false); yield return null;
             var from = root.transform.position + root.transform.right * 3.6f + root.transform.forward * 2.2f + Vector3.up * 1.1f; var to = root.transform.position + root.transform.forward * 0.5f + Vector3.up * 0.55f;
-            yield return DragEye(rig, off, "set_rubber_after", from, to, 48f);
+            yield return DragCalm(2f); yield return DragEye(rig, off, "set_rubber_after", from, to, 48f);   // (its shadow comes a second or two after the car)
             var blocks = new List<(MeshRenderer r, MaterialPropertyBlock b)>(); if (shell != null) foreach (var r in shell.GetComponentsInChildren<MeshRenderer>(true)) if (r.name.StartsWith("Wheel")) { var b = new MaterialPropertyBlock(); r.GetPropertyBlock(b); blocks.Add((r, b)); r.SetPropertyBlock(null); }
             yield return DragEye(rig, off, "set_rubber_before", from, to, 48f); DragSay($"SET rubber: {blocks.Count} wheels, before and after"); Destroy(root);
         }

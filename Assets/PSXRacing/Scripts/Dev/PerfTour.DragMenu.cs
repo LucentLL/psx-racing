@@ -64,6 +64,12 @@ namespace PSXRacing
             var a = dragSite.Strip(first.x, first.z); deskGood.Add(how + ": " + DN(Time.realtimeSinceStartup - t0, "0") + " s after the press (no card), the city was read from s " + DN(a.x, "0") + " t " + DN(a.y, "0"));
             if (seated) DeskCheck(a.x > -700f && a.x < -500f, how + ": the city was not read Uptown first");
         }
+        /// <summary>The drive loaded once more during the visit, as RESTART and the LAB's reload do it.</summary>
+        IEnumerator DragAgain(string how)
+        {
+            var menu = FindAnyObjectByType<PauseMenu>(); if (menu == null) throw new DeskStop("no pause menu for " + how); var old = car; menu.RestartForLab();
+            yield return DeskUntil(() => old == null, 60f, how + ": the old drive is gone"); yield return DragArrive(how, true);
+        }
         Vector2 DragHere() => dragSite.Strip(car.transform.position.x, car.transform.position.z);
         string DragSeatSaid(out Vector2 q, out float yaw)
         {
@@ -96,6 +102,7 @@ namespace PSXRacing
             int day = s.day, slot = s.slotIndex; yield return DeskHome(); deskMenu.TourStrip(); yield return DeskFrames(10);
             yield return DragPress("Btn_strip_line", false); yield return DragArrive("career, in line", true);
             at = DragSeatSaid(out q, out yaw); DeskCheck(q.x < -48f && q.x > -58f && q.y < -66f && q.y > -90f && Mathf.Abs(yaw - 90f) < 6f && DragLine.InLine && DragLine.Active.Ahead >= 1 && DragLine.Active.Ahead <= 2, "in the line, one or two pairs before him", at); DragHands(true);
+            yield return DragAgain("the LAB's reload in the line"); at = DragSeatSaid(out q, out yaw); DeskCheck(q.x < -48f && q.x > -58f && q.y < -66f && q.y > -90f && Mathf.Abs(yaw - 90f) < 6f && DragLine.InLine, "after a reload he is in the line again", at); DragHands(true);
             Time.captureDeltaTime = 0.02f;
             yield return DragQuarter(); yield return DragCutTo("Btn_RUN AGAIN", false); at = DragSeatSaid(out q, out yaw); DeskCheck(q.x > -34f && q.x < -20f && Mathf.Abs(yaw) < 5f, "RUN AGAIN: before the water box", at);
             yield return DragCutTo("Btn_BACK IN LINE", true); at = DragSeatSaid(out q, out yaw); DeskCheck(q.x < -48f && q.y < -62f && q.y > -85f && Mathf.Abs(yaw - 90f) < 6f, "BACK IN LINE: behind a pair", at);
@@ -109,6 +116,7 @@ namespace PSXRacing
             ArcadeMode.Simulate(true); ArcadeFrontEnd.PendingPage = "course:" + TrackCatalog.StripId + ":race"; RaceHandoff.ClearAll(); RaceHandoff.ClearResult(); SceneManager.LoadScene(0); yield return null; yield return null;
             yield return DragPress("Btn_start_tree", true); yield return DragArrive("arcade, to the tree", true);
             at = DragSeatSaid(out q, out yaw); DeskCheck(q.x > -34f && q.x < -20f && Mathf.Abs(yaw) < 5f && DragRun.Active.lane >= 0, "straight before the water box", at); DragHands(true);
+            yield return DragAgain("RESTART at the tree"); at = DragSeatSaid(out q, out yaw); DeskCheck(q.x > -34f && q.x < -20f && Mathf.Abs(yaw) < 5f && DragRun.Active.lane >= 0, "after a restart he is before the water box again", at); DragHands(true);
             Time.captureDeltaTime = 0.02f; yield return DragQuarter(); Time.captureDeltaTime = 0f; DragRun.Active.OpenSlip(); yield return DeskFrames(6); yield return DragPress("Btn_LEAVE", true);
             yield return DeskUntil(() => SceneManager.GetActiveScene().buildIndex == 0 && FindFirstObjectByType<ArcadeFrontEnd>() != null, 120f, "the arcade again after LEAVE"); yield return DeskSecs(0.5f, 30);
             float b = ArcadeMode.Best(TrackCatalog.StripId); bool told = false; foreach (var t in FindObjectsByType<Text>()) if (t.isActiveAndEnabled && t.text != null && t.text.Contains(DragRun.Place)) told = true; DeskCheck(b > 5f && told, "the result names the strip and the time", DN(b, "0.000"));
