@@ -254,7 +254,12 @@ namespace PSXRacing.EditorTools
                 {
                     int f = Time.frameCount;
                     float t = Time.unscaledTime;
-                    yield return Press(by);
+                    // (let go as soon as it moved: held longer than the menu's repeat delay, which three frames can be on a full PC, it moves twice)
+                    string stood = Sel();
+                    InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(by));
+                    for (int held = 0; held < 3 && (held == 0 || Sel() == stood); held++) yield return null;
+                    InputSystem.QueueStateEvent(pad, new GamepadState());
+                    yield return Frames(4);
                     n++;
                     went.Add(by + " (" + ((Time.unscaledTime - t) * 1000f / Mathf.Max(1, Time.frameCount - f)).ToString("0") + " ms a frame) " + Sel());
                 }
