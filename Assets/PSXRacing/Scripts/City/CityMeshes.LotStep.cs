@@ -22,6 +22,12 @@ namespace PSXRacing.City
         static void LotSteps(CityMap map, TileMeshes tm, Vector2 min)
         {
             GatherMouths(map, min); var P = new List<(Vector2 F, Vector2 n, Vector2 t, float w, float far)>(); foreach (var m in mouthRecs) P.Add((m.F - min, m.n, m.t, m.hw + 5f, 22f));
+            // the openings in the curb read from the photos
+            foreach (var Q in copnQuads)
+            {
+                Vector2 c = (Q[0] + Q[1] + Q[2] + Q[3]) * 0.25f - min; if (c.x < -25f || c.y < -25f || c.x > TileSize + 25f || c.y > TileSize + 25f) continue; Vector2 d = (Q[2] + Q[3] - Q[0] - Q[1]) * 0.5f, s = (Q[1] + Q[2] - Q[0] - Q[3]) * 0.5f; float l = d.magnitude; if (l < 0.5f) continue; var n = d / l;
+                P.Add((c - n * (l * 0.5f + 1.5f), n, new Vector2(-n.y, n.x), s.magnitude * 0.5f + 1.5f, l + 3f));
+            }
             // a street that ends in a lot: the ground round its end
             for (int k = 0; k < map.nodes.Length; k++)
             {

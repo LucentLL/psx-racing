@@ -684,13 +684,29 @@ namespace PSXRacing.City
         }
         /// <summary>(GROUND 145, with PSX_CITY_THRUTONE) The same by what is SEEN on both sides of the node: a road's own asphalt may end at a stop line further on, the junction's reaching back to here (Little Rock Road at the
         /// I-85 ramps: a gray strip of 11 ft across the black road). Never asked while those lines themselves are laid out.</summary>
-        static bool ttIn;
+        static bool ttIn; const float TtShortM = 15f;
+        /// <summary>(GROUND 145, with PSX_CITY_THRUTONE) A street that ends within 110 ft of the road it leaves (the way into a shopping center, a mapped stub) was paved with that road and wears its asphalt.</summary>
+        static void StubAges(CityMap map)
+        {
+            for (int k = 0; k < map.nodes.Length; k++)
+            {
+                if (map.nodeEdges[k].Count != 1) continue; var e = map.edges[map.nodeEdges[k][0]]; if (e.link || e.a == e.b || e.length > 33f) continue; int o = e.a == k ? e.b : e.a; if (map.nodeEdges[o].Count < 3) continue; CityMap.Edge host = null; float best = ArmRank(e);
+                foreach (int i in map.nodeEdges[o]) { var h = map.edges[i]; if (h == e || h.link) continue; float r = ArmRank(h); if (r > best) { best = r; host = h; } }
+                if (host != null) mergeAgeHost[e.index] = host;
+            }
+        }
         static bool ThruSeen(CityMap map, Trims t, int n, Surface now, out Surface s)
         {
             s = default; if (t == null || t.atA == null || now != Surface.AsphaltNew && now != Surface.AsphaltOld) return false; float best = -1f; var L = map.nodeEdges[n]; ttIn = true;
             try
             {
-                Surface Near(CityMap.Edge e) { float d = Mathf.Min((e.a == n ? t.atA[e.index] : t.atB[e.index]) + 0.4f, 0.5f * e.length); return SpSurfaceAt(map, t, e, e.a == n ? d : e.length - d); }
+                Surface Near(CityMap.Edge e)
+                {
+                    float d = Mathf.Min((e.a == n ? t.atA[e.index] : t.atB[e.index]) + 0.4f, 0.5f * e.length); var v = SpSurfaceAt(map, t, e, e.a == n ? d : e.length - d); if (v != SurfaceOf(e, false)) return v;
+                    // its own asphalt for a few steps only, up to the next junction's stop line: that junction's counts (SpSeamAt then lays the short piece in it too)
+                    float end = Mathf.Min(d + TtShortM, e.length - (e.a == n ? t.atB[e.index] : t.atA[e.index])); for (float x = d + 1f; x <= end; x += 1f) { var w = SpSurfaceAt(map, t, e, e.a == n ? x : e.length - x); if (w != v) return w; }
+                    return v;
+                }
                 for (int i = 0; i < L.Count; i++) for (int j = i + 1; j < L.Count; j++)
                 {
                     var a = map.edges[L[i]]; var b = map.edges[L[j]]; if (a == b || a.a == a.b || b.a == b.b || a.link || b.link) continue; string ka = RoadKey(a.name); if (ka.Length == 0 || ka != RoadKey(b.name)) continue;
