@@ -834,7 +834,7 @@ namespace PSXRacing
                 if (!beechPaintedLive && leaf != null && leaf.name.StartsWith("NM_beech_leaves_painted") && di < leafByDress.Length)
                     leaf = leafByDress[di];
                 var far = vr.impostorDress != null && vr.impostorDress.Length == 5 ? vr.impostorDress[laden ? Seasons.DressSnow : di] : null;
-                if (winter) WinterLook.Dress(vr, di, leafByDress, winterMade, ref leaf, ref far);   // (winter145)
+                if (winter) WinterLook.Dress(vr, laden ? Seasons.DressSnow : di, leafByDress, winterMade, ref leaf, ref far);   // (winter145)
                 var m = new Material[vr.mats.Length];
                 for (int s = 0; s < m.Length; s++)
                     m[s] = vr.leafSub[s] ? leaf : vr.mats[s];
