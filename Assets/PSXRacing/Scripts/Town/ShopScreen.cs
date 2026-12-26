@@ -23,7 +23,7 @@ namespace PSXRacing.Town
     public sealed class ShopScreen : MonoBehaviour
     {
         /// <summary>LAB row "shoppc" (live): OFF = the counter hands the order over as before.</summary>
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_SHOPPC") == "1";
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_SHOPPC") != "0";
         /// <summary>Over everything the town draws, under a call (PhoneOver) and the pause menu.</summary>
         public const int Order = 145;
 
@@ -63,6 +63,7 @@ namespace PSXRacing.Town
             Cursor.visible = true;
             MenuKit.EnsureEventSystem();
             world.NextOrder();
+            said = "";   // (what was done when he last sat here is not what is on the screen now)
             shown = PizzaRun.Aboard ?? PizzaRun.Waiting ?? (PizzaRun.Orders.Count > 0 ? PizzaRun.Orders[PizzaRun.Orders.Count - 1] : null);
             openedAt = Time.frameCount;
             HideStreet();
@@ -251,7 +252,7 @@ namespace PSXRacing.Town
                 PcKit.Press(page, "OLDER >", x + bw + 8f, y, bw, BH - 6f, listPage < pages - 1 ? () => { listPage++; Draw(); } : (UnityEngine.Events.UnityAction)null).gameObject.name = "Btn_shop_older";
             }
             // one line of what was just done, over the button
-            string line = said.Length > 0 ? said : PizzaRun.Aboard != null ? "The boxes are yours. The map shows the way." : "";
+            string line = said.Length > 0 ? said : PizzaRun.Aboard != null && shown == PizzaRun.Aboard ? "The boxes are yours. The map shows the way." : "";
             if (line.Length > 0) Say(line, x, foot + BH + 10f + 54f, w, PcKit.Ink);
             PcKit.Press(page, "STAND UP", x, foot + BH, w, BH, Close, 20).gameObject.name = "Btn_shop_leave";
         }

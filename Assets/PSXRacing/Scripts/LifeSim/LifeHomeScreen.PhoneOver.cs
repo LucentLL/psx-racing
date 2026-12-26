@@ -53,10 +53,19 @@ namespace PSXRacing.LifeSim
             OverForget();
             var on = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
             overFocus = on != null && on.name.StartsWith("Btn_", System.StringComparison.Ordinal) ? on.name.Substring(4) : null;
-            if (over == null) { using var _ = OverMade.Auto(); over = PhoneOver.Make(transform); over.Tapped = OverTap; over.OnDesk = at => OverDeskSeen && OverDesk.PhoneAt(at); }
+            OverMake();
             if (ground != null) GroundOpen();
             over.Show();
             OverEnter(call.step);
+        }
+
+        void OverMake()
+        {
+            if (over != null) return;
+            using var _ = OverMade.Auto();
+            over = PhoneOver.Make(transform);
+            over.Tapped = OverTap;
+            over.OnDesk = at => OverDeskSeen && OverDesk.PhoneAt(at);
         }
 
         /// <summary>Nothing of the last talk stays.</summary>
@@ -220,13 +229,17 @@ namespace PSXRacing.LifeSim
         /// <summary>Every frame from Update. True: the phone has the keys, the pad and the pointer (also in the frame it is put away in).</summary>
         bool OverTick()
         {
-            if (!OverUp) return OverOn && PhoneLine.Busy;
+            if (!OverUp)
+            {
+                if (OverOn && !PhoneLine.Busy) { if (++overRest > 20) OverWarm(); } else overRest = 0;
+                return OverOn && PhoneLine.Busy;
+            }
             var c = PhoneLine.Now;
             if (c == null) return true;
             if (c.step != overStep) { OverEnter(c.step); return true; }   // (picked up on the desk, or no waiting)
             // (a frame that takes long, the phone drawn for the first time, a street loading, is not ringing time: the four rings are there to be heard)
             if (overStep == PhoneStep.Bell && Time.unscaledDeltaTime > 0.25f) overAt += Time.unscaledDeltaTime - 0.25f;
-            if (overStep != PhoneStep.Talk) OverWarm();
+            if (overStep != PhoneStep.Talk) OverWarm();   // (a call that comes before the page had its rest)
             float t = Time.unscaledTime - overAt;
             var pad = Gamepad.current;
             var kb = Keyboard.current;
@@ -282,17 +295,30 @@ namespace PSXRacing.LifeSim
         }
 
         static int overWarm;
+        int overRest;
+        bool overReady;
         /// <summary>For the measuring run: what each piece took, in ms.</summary>
         internal static string OverWarmed = "";
         RectTransform overTrial;
 
         /// <summary>
         /// The first talk of a session stood still for 60 to 70 ms while its words, its answers, its letters and its icons were made
-        /// (measured 12-26). They are made while it rings or is dialed, one piece every third frame; the last piece is a page nobody sees.
+        /// (measured 12-26), and the phone itself for 30. They are made a third of a second after a page or a room is up, one piece every
+        /// third frame; the last piece is a page nobody sees.
         /// </summary>
         void OverWarm()
         {
             const int Pieces = 11, Apart = 3;
+            if (!overReady && !OverUp)
+            {
+                // (the handset is this scene's: made, then drawn once)
+                if (overRest % Apart != 0) return;
+                float t1 = Time.realtimeSinceStartup;
+                bool there = over != null;
+                if (!there) OverMake(); else { over.Warm(); overReady = true; }
+                OverWarmed += (there ? " drawn:" : " phone:") + ((Time.realtimeSinceStartup - t1) * 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                return;
+            }
             if (overWarm > Pieces * Apart) return;
             int at = overWarm++;
             if (at % Apart != 0) return;
@@ -320,10 +346,7 @@ namespace PSXRacing.LifeSim
         {
             if (overTrial == null)
             {
-                overTrial = new GameObject("Trial", typeof(RectTransform)).GetComponent<RectTransform>();
-                overTrial.SetParent(over.Canvas.transform, false);
-                overTrial.anchorMin = Vector2.zero; overTrial.anchorMax = Vector2.one;
-                overTrial.offsetMin = overTrial.offsetMax = Vector2.zero;
+                overTrial = (RectTransform)MenuKit.Canvas(transform, "PhoneTrial", -100).transform;
                 var g = overTrial.gameObject.AddComponent<CanvasGroup>();
                 g.alpha = 0f; g.interactable = g.blocksRaycasts = false;
             }

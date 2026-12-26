@@ -266,7 +266,7 @@ namespace PSXRacing
             var names = new List<string>();
             var all = new List<Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle>();
             Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetAvailable(all);
-            foreach (string want in new[] { "Phone.Page", "Home.Page", "Desk.Paper", "Desk.Chrome", "Desk.Floor", "Desk.Window", "Page.Kill", "Page.Head", "Page.Body", "Page.Cut", "Page.Nav", "Phone.Make", "Phone.Open", "Life.Save", "Life.Json", "Life.Disk", "Canvas.SendWillRenderCanvases", "UGUI.Rendering.UpdateBatches", "Canvas.BuildBatch", "GC.Collect", "Font.CacheFontForText", "TextGenerator.Generate", "Camera.Render", "Inl_UniversalRenderPipeline.RenderSingleCameraInternal: Main Camera", "GC Allocated In Frame" })
+            foreach (string want in new[] { "Phone.Page", "Home.Page", "Desk.Paper", "Kit.Label", "Kit.Measure", "Desk.Chrome", "Desk.Floor", "Desk.Window", "Page.Kill", "Page.Head", "Page.Body", "Page.Cut", "Page.Nav", "Phone.Make", "Phone.Open", "Life.Save", "Life.Json", "Life.Disk", "Canvas.SendWillRenderCanvases", "UGUI.Rendering.UpdateBatches", "Canvas.BuildBatch", "GC.Collect", "Font.CacheFontForText", "TextGenerator.Generate", "Camera.Render", "Inl_UniversalRenderPipeline.RenderSingleCameraInternal: Main Camera", "GC Allocated In Frame" })
                 foreach (var h in all)
                 {
                     if (Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetDescription(h).Name != want) continue;
@@ -409,6 +409,31 @@ namespace PSXRacing
             DeskNames("the right edge", 0.96f, 0.6f);
             DeskNames("the red post", 0.085f, 0.3f);
             DeskNames("the red plate", 0.085f, 0.62f);
+            // the engine hoist (LAB "hoistlook"), from the same place and from in front of it, as it is and as it was
+            var mast = GameObject.Find("HoistMast");
+            if (mast == null) { DeskCheck(false, "a hoist stands in the garage"); yield break; }
+            bool was = HoistLook.On;
+            Vector3 foot = mast.transform.position; foot.y = walk.transform.position.y;
+            Vector3 back = walk.transform.position, facing = walk.transform.forward;
+            var views = new[] { ("back", back, facing), ("front", foot + new Vector3(-1.15f, 0f, -1.75f), new Vector3(1.0f, 0f, 1.35f)), ("near", foot + new Vector3(-0.75f, 0f, -0.35f), new Vector3(0.75f, 0f, 0.12f)) };
+            foreach (var (name, from, look) in views)
+                for (int i = 1; i >= 0; i--)
+                {
+                    HoistLook.On = i == 1;
+                    walk.enabled = false;
+                    DeskStand(walk, from, look);
+                    yield return DeskSecs(0.4f, 12);
+                    DeskShot("hoist_" + name + (i == 1 ? "_on" : "_off"));
+                }
+            HoistLook.On = true;
+            yield return DeskSecs(0.2f, 6);
+            var crane = GameObject.Find("HoistCrane");
+            DeskCheck(crane != null && !mast.GetComponent<Renderer>().enabled, "the hoist is a crane", crane != null ? crane.GetComponent<MeshFilter>().sharedMesh.vertexCount + " points" : "none");
+            HoistLook.On = false;
+            yield return DeskSecs(0.2f, 6);
+            DeskCheck(mast.GetComponent<Renderer>().enabled && !crane.activeSelf, "and the boxes again with the row off");
+            HoistLook.On = was;
+            walk.enabled = true;
         }
 
         /// <summary>What stands at a point of the picture: every drawn thing whose box the eye's ray meets, nearest first.</summary>

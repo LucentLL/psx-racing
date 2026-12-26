@@ -469,10 +469,13 @@ namespace PSXRacing.LifeSim
             content.sizeDelta = new Vector2(0f, Mathf.Max(-lowest + padding, viewportHeight));
         }
 
+        static readonly Unity.Profiling.ProfilerMarker LabelMade = new Unity.Profiling.ProfilerMarker("Kit.Label");
+
         public static Text Label(Transform parent, string text, int size,
             Vector2 anchor, Vector2 pos, TextAnchor align = TextAnchor.MiddleLeft,
             Color? color = null, float width = 560f, float height = 40f, bool bold = false)
         {
+            using var _ = LabelMade.Auto();
             var go = new GameObject("Label");
             go.transform.SetParent(parent, false);
             var t = go.AddComponent<SafeText>();

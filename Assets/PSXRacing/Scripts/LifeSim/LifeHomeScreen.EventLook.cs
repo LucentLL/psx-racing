@@ -126,7 +126,21 @@ namespace PSXRacing.LifeSim
             return string.Join("\n", outLines);
         }
 
+        static readonly Dictionary<(string, int, bool), float> evWide = new Dictionary<(string, int, bool), float>();
+
         static float EvTextW(string s, int size, bool bold)
+        {
+            // (a page asks for the same words' width many times, and again every time it is drawn)
+            var key = (s ?? "", Mathf.Max(size, MenuKit.MinLabelSize), bold);
+            if (evWide.TryGetValue(key, out float known)) return known;
+            if (evWide.Count > 6000) evWide.Clear();
+            using var _ = KitMeasure.Auto();
+            return evWide[key] = EvTextMeasured(s, size, bold);
+        }
+
+        static readonly Unity.Profiling.ProfilerMarker KitMeasure = new Unity.Profiling.ProfilerMarker("Kit.Measure");
+
+        static float EvTextMeasured(string s, int size, bool bold)
         {
             if (evGen == null) evGen = new TextGenerator();
             var st = new TextGenerationSettings

@@ -257,7 +257,8 @@ namespace PSXRacing
                   ?? DryTankPrompt()
                   ?? City.FirstDrive.Prompt
                   ?? "";
-            if (center != lastCenter) { lastCenter = center; Set(centerText, center); }
+            var glass = centerText != null && centerText.canvas != null ? ((RectTransform)centerText.canvas.transform).rect.size : Vector2.zero;
+            if (center != lastCenter || glass != centerGlass) { lastCenter = center; centerGlass = glass; Set(centerText, center); BesideMenu(centerText, glass); }
 
             // ONE DECISION PER FRAME FOR THE ONE CONTEXTUAL BUTTON A PHONE HAS.
             //
@@ -676,7 +677,7 @@ namespace PSXRacing
             PlaceBanner(false);
         }
 
-        Vector2 midAnchor, midPivot, midPos, midSize;
+        Vector2 midAnchor, midPivot, midPos, midSize, centerGlass;
         TextAnchor midAlign;
         int midFont;
         bool bannerPlaced, bannerMid;
@@ -715,6 +716,17 @@ namespace PSXRacing
             if (touch) return NameTouchX;
             float s = Mathf.Sqrt(frame.x / 1280f * (frame.y / 720f));   // (PauseMenu's CanvasScaler, match 0.5)
             return PauseMenu.BesideButton * s;
+        }
+
+        /// <summary>Two offers in one line ("... · SQUARE / X - GET OUT") reach under the MENU button on a 4:3 screen (12-26): there
+        /// they stand on two lines.</summary>
+        static void BesideMenu(Text t, Vector2 frame)
+        {
+            if (t == null || !PauseMenu.InCorner || frame.x < 1f) return;
+            var at = t.text.IndexOf(" · ", System.StringComparison.Ordinal);
+            if (at < 0 || t.text.IndexOf('\n') >= 0) return;
+            if (frame.x * 0.5f - t.preferredWidth * 0.5f > NameLeft(false, frame)) return;
+            t.text = t.text.Substring(0, at).TrimEnd() + "\n" + t.text.Substring(at + 3).TrimStart();
         }
 
         /// <summary>

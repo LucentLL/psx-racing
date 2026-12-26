@@ -2030,12 +2030,12 @@ namespace PSXRacing
                 look = "My Computer, Recycle Bin; every site in KOL's address bar, last used first; boot screen once a day; no skip on the dial-up. OFF: an icon a site.",
                 env = new[] { "PSX_DESKSET" }, members = new[] { "LifeSim.DeskSet.On" },
             });
-            // THE COMPUTER AT TONY'S (owner, 2026-12-25; shop145-1225): OFF until its pictures were looked at.
+            // THE COMPUTER AT TONY'S (owner, 2026-12-25; shop145-1225): ON since PC145.
             Register(new LabRow
             {
                 id = "shoppc", group = LabGroup.Tapes, name = "WORK: TONY'S COMPUTER", when = LabWhen.Now, option = true,
                 look = "At Tony's the orders are on a computer: today's list, a map with the way, PRINT, then take it out. OFF: the counter hands it over.",
-                env = new[] { "PSX_SHOPPC" }, members = new[] { "Town.ShopScreen.On" }, def = () => false,
+                env = new[] { "PSX_SHOPPC" }, members = new[] { "Town.ShopScreen.On" },
             });
             // THE ENGINE HOIST (the coordinator, 2026-12-26; desk145-1226): OFF until its pictures were looked at.
             Register(new LabRow

@@ -529,6 +529,7 @@ namespace PSXRacing.LifeSim
         internal static bool FitNoCut(Text t, float w)
         {
             if (t == null) return true;
+            using var _ = KitMeasure.Auto();
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
             while (t.preferredWidth > w && t.fontSize > 17) t.fontSize--;
             return t.preferredWidth <= w;

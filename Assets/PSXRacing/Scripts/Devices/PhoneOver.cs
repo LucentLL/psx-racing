@@ -35,6 +35,8 @@ namespace PSXRacing.Devices
         public Action<char> Tapped;
 
         Image dim;
+        RawImage behind;
+        static Texture2D fall;
         RawImage picture;
         PhoneLcd lcd;
         GameObject set;
@@ -69,6 +71,11 @@ namespace PSXRacing.Devices
             dim = d.GetComponent<Image>();
             dim.raycastTarget = true;   // the page under it hears nothing
             d.gameObject.AddComponent<PhoneTap>().act = e => Tapped?.Invoke(ringing && inBase && OnDesk != null && OnDesk(e.position) ? 'T' : ' ');   // (the phone that rings on the desk is picked up there)
+            // (while the phone rings in its base the whole picture cannot be dark: the page behind the panel is, up to the phone)
+            behind = new GameObject("PageDim", typeof(RectTransform)).AddComponent<RawImage>();
+            behind.transform.SetParent(d, false);
+            behind.raycastTarget = false;
+            behind.enabled = false;
             var pic = new GameObject("PhonePicture", typeof(RectTransform));
             pic.transform.SetParent(Canvas.transform, false);
             picture = pic.AddComponent<RawImage>();
@@ -234,6 +241,34 @@ namespace PSXRacing.Devices
             float shake = ringing && Time.unscaledTime % PhoneSounds.BellSeconds < 1.1f ? Mathf.Sin(Time.unscaledTime * 75f) * 2.2f : 0f;
             picture.rectTransform.anchoredPosition = new Vector2(p.center.x + shake, p.y - (1f - up) * (p.height + 40f));
             dim.color = new Color(0f, 0f, 0f, dimTo * k);
+            if (behind.enabled) behind.color = new Color(0f, 0f, 0f, k);
+        }
+
+        /// <summary>From the window's left edge to a little past the panel, where the dark runs out.</summary>
+        void PlaceBehind()
+        {
+            const int N = 64;
+            if (fall == null)
+            {
+                fall = new Texture2D(N, 1, TextureFormat.RGBA32, false) { name = "PageDim", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+                for (int i = 0; i < N; i++) fall.SetPixel(i, 0, new Color(1f, 1f, 1f, 0.40f * Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.90f, 1f, i / (N - 1f)))));
+                fall.Apply();
+            }
+            behind.texture = fall;
+            Frame(out var words, out _);
+            var t = behind.rectTransform;
+            t.anchorMin = Vector2.zero; t.anchorMax = new Vector2(Mathf.Clamp01((words.xMax + 60f + MenuKit.HalfWidth) / (2f * MenuKit.HalfWidth)), 1f);
+            t.offsetMin = t.offsetMax = Vector2.zero;
+        }
+
+        /// <summary>Made ready where nobody waits for it: its picture once, unseen.</summary>
+        public void Warm()
+        {
+            if (Up || leaving || rt != null) return;
+            set.SetActive(true);
+            Place();
+            cam.Render();
+            Gone();
         }
 
         void Update()
@@ -295,7 +330,9 @@ namespace PSXRacing.Devices
         {
             ringing = on;
             Hold(!(on && onDesk));
-            dimTo = !on ? 0.46f : onDesk ? 0.12f : 0.30f;
+            dimTo = on && onDesk ? 0.12f : 0.46f;
+            behind.enabled = on && onDesk;
+            if (behind.enabled) PlaceBehind();
             Handset.Lamp(on);
             Touch();
             Pose();

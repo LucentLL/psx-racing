@@ -242,6 +242,8 @@ namespace PSXRacing.Town
                     foreach (var line in g.roads)
                         for (int i = 1; i < line.Length; i++)
                             if (Hits(r, line[i - 1], line[i])) return false;
+                // (and off the two thin lines, from the road to the door and to the shop)
+                if (g.way.Count > 0 && (Hits(r, g.way[g.way.Count - 1], g.door) || Hits(r, g.way[0], g.shop))) return false;
                 foreach (var q in g.houses) if (r.Overlaps(Around(q, 14f, 14f))) return false;
                 return true;
             }
