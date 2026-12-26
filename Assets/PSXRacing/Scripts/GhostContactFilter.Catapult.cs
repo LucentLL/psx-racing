@@ -38,12 +38,12 @@ namespace PSXRacing
             if (e.step - e.thingStep > ThingSteps) e.thingCount = 0;
         }
 
-        /// <summary>MAIN THREAD: he is between two barriers that oppose each other, or was a moment ago: for SlotSteps after the last time (he may be lifted out of
-        /// their sight by then) nothing here touches what stands.</summary>
-        public static bool InSlot(BoxCollider box, bool now)
+        /// <summary>MAIN THREAD: he is between two barriers that oppose each other, or was and is <paramref name="still"/> at one of them or hardly moves, or was
+        /// SlotSteps ago (he may be lifted out of their sight): nothing here touches what stands.</summary>
+        public static bool InSlot(BoxCollider box, bool now, bool still)
         {
             int k = IndexOf(box); if (k < 0) return false;
-            ref Entry e = ref entries[k]; if (now) e.slotTo = e.step + SlotSteps;
+            ref Entry e = ref entries[k]; if (now || still && e.step < e.slotTo) e.slotTo = e.step + SlotSteps;
             if (e.step >= e.slotTo) return false; SlotCount++; return true;
         }
 

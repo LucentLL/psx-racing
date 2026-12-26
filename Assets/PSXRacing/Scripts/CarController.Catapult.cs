@@ -30,7 +30,7 @@ namespace PSXRacing
         /// overlap in height than this is a scrape over the top, no crash. LevelY: more upright than this is a face. SweptAlone: two
         /// bodies that close more than this share of their least half sizes in a step are swept by the engine, at the first touch.
         /// RideShare: less of the height than this met, and he rides over another racer.</summary>
-        const float MeetMps = 5f, SkimM = 0.10f, LevelY = 0.5f, MeetSkinM = 0.02f, TouchM = 0.01f, OthersMps = 60f, SweptAlone = 0.75f, RideShare = 1f / 3f, UnderEdgeM = 0.05f, FaceReachM = 4f, RunHalfM = 0.5f, SlotM = 0.6f;
+        const float MeetMps = 5f, SkimM = 0.10f, LevelY = 0.5f, MeetSkinM = 0.02f, TouchM = 0.01f, OthersMps = 60f, SweptAlone = 0.75f, RideShare = 1f / 3f, UnderEdgeM = 0.05f, FaceReachM = 4f, RunHalfM = 0.5f, SlotM = 2f;
         /// <summary>How many crashes began at the place of first touch since the program began (the checks read it).</summary>
         public static int MeetCount, NoRoomCount;
         static readonly RaycastHit[] meetHits = new RaycastHit[16];
@@ -42,14 +42,14 @@ namespace PSXRacing
             if (!NoCatapultOn || ghostBox == null || Body.isKinematic) return;
             Vector3 v = Body.linearVelocity; float speed = v.magnitude, dt = Time.fixedDeltaTime;
             GhostContactFilter.Things(ghostBox, AllWheelsGrounded);
-            if (speed < MeetMps) return;
+            if (speed < MeetMps) { GhostContactFilter.InSlot(ghostBox, false, true); return; }
             Quaternion q = Body.rotation; Vector3 half = ghostBox.size * 0.5f, c = Body.position + q * ghostBox.center, way = Vector3.zero, dir = v / speed;
             float first = 1f, cos = 1f; bool act = false; Collider met = null;
 
             // what stands: barriers, rails, walls, posts, trunks
             var skin = new Vector3(MeetSkinM, MeetSkinM, MeetSkinM);
             int n = Physics.BoxCastNonAlloc(c, half + skin, dir, meetHits, q, speed * dt * 1.5f + 0.05f, 1 << TreeTrunks.SolidLayer, QueryTriggerInteraction.Ignore);
-            if (GhostContactFilter.InSlot(ghostBox, n > 0 && Between(c, half, q, v))) n = 0;   // (between two barriers what stands is the engine's own, as without this rule)
+            if (GhostContactFilter.InSlot(ghostBox, n > 0 && Between(c, half, q, v), n > 0)) n = 0;   // (between two barriers what stands is the engine's own, as without this rule)
             Vector3 side = Vector3.zero; float sideY = 0f; bool beside = n > 0 && GhostContactFilter.Beside(ghostBox, out side, out sideY);
             for (int i = 0; i < n; i++)
             {
@@ -111,15 +111,16 @@ namespace PSXRacing
         }
 
         /// <summary>
-        /// BETWEEN TWO THINGS THAT STAND: a funnel of two barriers, a slot narrower than he is wide and SlotM to each side. They squeeze him at two heights,
+        /// BETWEEN TWO THINGS THAT STAND: a funnel of two barriers, a slot narrower than he is wide and SlotM (3.8 m between the two,
+        /// narrower than any lane between barriers). They squeeze him at two heights,
         /// and with every push level nothing but that turns him (12 degrees, 50 mph: on the roof 4 of 100 without the rule, 16 with it). Looked for from the
         /// end that goes first, at the height where a barrier and a rail have their face.
         /// </summary>
         bool Between(Vector3 c, Vector3 half, Quaternion q, Vector3 v)
         {
             Vector3 f = q * Vector3.forward, r = q * Vector3.right; f.y = r.y = 0f; if (f.sqrMagnitude < 0.25f || r.sqrMagnitude < 0.25f) return false; f.Normalize(); r.Normalize();
-            Vector3 from = c + f * (half.z * 0.9f * Mathf.Sign(Vector3.Dot(v, f))); from.y = Body.worldCenterOfMass.y + SkimM; float reach = half.x + SlotM; const int solid = 1 << TreeTrunks.SolidLayer;
-            return Physics.Raycast(from, r, out RaycastHit a, reach, solid, QueryTriggerInteraction.Ignore) && Physics.Raycast(from, -r, out RaycastHit b, reach, solid, QueryTriggerInteraction.Ignore)
+            Vector3 from = c + f * (half.z * 0.9f * Mathf.Sign(Vector3.Dot(v, f))); from.y = Body.worldCenterOfMass.y + SkimM; float wide = 2f * half.x + SlotM; const int solid = 1 << TreeTrunks.SolidLayer;
+            return Physics.Raycast(from, r, out RaycastHit a, wide, solid, QueryTriggerInteraction.Ignore) && Physics.Raycast(from, -r, out RaycastHit b, wide - a.distance, solid, QueryTriggerInteraction.Ignore)
                 && Vector3.Dot(a.normal, b.normal) < -0.5f;
         }
 
