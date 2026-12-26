@@ -53,7 +53,7 @@ namespace PSXRacing.LifeSim
             OverForget();
             var on = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
             overFocus = on != null && on.name.StartsWith("Btn_", System.StringComparison.Ordinal) ? on.name.Substring(4) : null;
-            if (over == null) { over = PhoneOver.Make(transform); over.Tapped = OverTap; }
+            if (over == null) { over = PhoneOver.Make(transform); over.Tapped = OverTap; over.OnDesk = at => deviceUp && deviceStage != null && deviceStage.PhoneInSight && deviceStage.PhoneAt(at); }
             if (ground != null) GroundOpen();
             over.Show();
             OverEnter(call.step);
@@ -109,7 +109,7 @@ namespace PSXRacing.LifeSim
         {
             overStep = step;
             overAt = Time.unscaledTime;
-            over.Ring(step == PhoneStep.Bell);
+            over.Ring(step == PhoneStep.Bell, deviceUp && deviceStage != null && deviceStage.PhoneInSight);   // (one phone: in its base while it rings there in sight)
             switch (step)
             {
                 case PhoneStep.Bell: PhoneSounds.Loop(PhoneSounds.Cue.Bell); break;

@@ -45,6 +45,14 @@ namespace PSXRacing.Devices
         /// <summary>There is a desk to lean back to.</summary>
         public bool CanLean => roomOn && room != null && room.Set;
         public PcRoom Room => room;
+        /// <summary>The phone in its base can be seen in the view he has.</summary>
+        public bool PhoneInSight => up && roomOn && room != null && room.Set && (desk || room.PhoneWhole);
+        /// <summary>That place of the window is on the phone on the desk.</summary>
+        public bool PhoneAt(Vector2 pixel)
+        {
+            foreach (var s in spots) if (s.id == "phone" && s.look.on && RectTransformUtility.RectangleContainsScreenPoint(s.rt, pixel, null)) return true;
+            return false;
+        }
 
         /// <summary>Back in the chair, or bent to the screen again.</summary>
         public void Lean(bool back)
