@@ -10,8 +10,8 @@ namespace PSXRacing.OnFoot
     /// handle, a chain of links, a hook, casters, and its plates. Same place, same height, same reach: the engine hangs where it hung.
     /// Live: the boxes come back when the row is switched off. No scene is built again for it.
     /// And THE BLACK SURFACE beside the shelf: it is the frame of the door into the house, in the pack's dark wood, one centimetre a
-    /// point; painted timber in its place, under a millimetre a point (tools/garage/frame_art.py). The black front door had 97 x 256
-    /// points: the same door drawn anew at 1024 x 2048 (door_art.py).
+    /// point; painted timber in its place, under a millimetre a point (tools/garage/frame_art.py). The front door wears the gas
+    /// station's steel door (four packs name a picture "Door", one material scenery_Door_Door): the house's own black one, drawn anew (door_art.py).
     /// </summary>
     public sealed class HoistLook : MonoBehaviour
     {

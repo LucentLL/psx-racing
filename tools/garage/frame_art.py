@@ -31,11 +31,12 @@ def mix(a, b, t):
 
 N = 1024
 # brushed paint over timber: soft strokes, orange peel, a dent here and there
-h = 0.9 * noise(N, N, 14, 60, 1.2) + 0.7 * noise(N, N, 70, 70, 1.4) + 0.35 * noise(N, N, 3, 3, 1.0)
+# (no grain: the frames' u runs along some pieces and across others)
+h = 0.55 * noise(N, N, 16, 16, 1.6) + 0.9 * noise(N, N, 70, 70, 1.8) + 0.16 * noise(N, N, 3, 3, 1.0)
 dent = step(2.6, 3.4, noise(N, N, 26, 26, 1.8))
 h -= 3.0 * dent
 gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
-light = 1 + 0.36 * np.tanh(1.1 * (-0.5 * gx - 0.8 * gy))
+light = 1 + 0.24 * np.tanh(1.1 * (-0.5 * gx - 0.8 * gy))
 col = np.ones((N, N, 3)) * np.array([46.0, 46.5, 47.5]) * (light * (1 + 0.05 * noise(N, N, 320, 320)))[..., None]
 dust = step(0.4, 2.4, noise(N, N, 120, 120) + 0.4 * noise(N, N, 6, 6))
 col = mix(col, [72, 68, 62], 0.18 * dust)
