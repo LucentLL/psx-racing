@@ -29,6 +29,8 @@ namespace PSXRacing.Devices
 
         /// <summary>The house: a thing was picked ("pc", "printer", "mail", "phone", "cds").</summary>
         public Action<string> Picked;
+        /// <summary>The house: the camera has come to rest (what stands on the desk can be picked only now).</summary>
+        public Action Arrived;
         /// <summary>The house's words for a thing.</summary>
         public Func<string, string> Caption;
 
