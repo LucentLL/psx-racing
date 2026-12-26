@@ -222,7 +222,9 @@ namespace PSXRacing
             // (HISROWS 12-21) IN SNOW THE PACK'S HD SNOW IS THE FLOOR, whatever "snowfloor" says: its own snow variant is mostly brown litter
             // with thin white patches, and with the row on it took the place of SNOW GROUND: PACK HD on every stage's floor and verge. The
             // row is then the clear winter day's patches alone (without the HD snow: both, as before).
-            bool flat = !winterGroundLive || (dress == Seasons.DressSnow && SnowHD.Live && SnowHD.Built == null);
+            // (winter145) and with WINTER: BARE TREES, NATURAL GREEN a clear winter day has no snow of its own: what lies follows the
+            // GROUND layer alone (PatchySnow, the snow dress), never the date
+            bool flat = !winterGroundLive || (WinterLook.On && dress == (int)Season.Winter) || (dress == Seasons.DressSnow && SnowHD.Live && SnowHD.Built == null);
             if (flat && e.oldVariants != null && dress < e.oldVariants.Length && e.oldVariants[dress] != null)
                 return e.oldVariants[dress];
             if (e.variants != null && dress < e.variants.Length && e.variants[dress] != null)

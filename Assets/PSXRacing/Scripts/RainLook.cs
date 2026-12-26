@@ -73,8 +73,8 @@ namespace PSXRacing
         public static void Push()
         {
             Shader.SetGlobalVector(OffId, new Vector4(softRuns ? 0f : 1f, trueGlow ? 0f : 1f, cabinMask ? 0f : 1f, roadLeaves ? (leafCut ? -1f : 0f) : 1f));
-            Shader.SetGlobalVector(Off2Id, new Vector4(duskLeaves ? 0f : 1f, treeCalm ? 0f : 1f, Mathf.Max(TreeCalmK, 0f), leafLight || FoliageLook.Active ? 0f : 1f));   // (foliage-look 12-17: the one light for all leaves)
-            Shader.SetGlobalFloat(LeafFillId, leafLight && !FoliageLook.Active ? Mathf.Clamp01(LeafFill) : 0f);
+            Shader.SetGlobalVector(Off2Id, new Vector4(duskLeaves ? 0f : 1f, treeCalm ? 0f : 1f, Mathf.Max(TreeCalmK, 0f), leafLight || FoliageLook.Active || WinterLook.StageLight ? 0f : 1f));   // (foliage-look 12-17: the one light for all leaves)
+            Shader.SetGlobalFloat(LeafFillId, WinterLook.StageLight ? 1f : leafLight && !FoliageLook.Active ? Mathf.Clamp01(LeafFill) : 0f);   // (winter145: a stage's winter as its fall)
 #if !UNITY_EDITOR
             // the tools-only globals (PSX/Lit's id pass, the SSR's cabin split) are set only by Editor code, which a
             // player does not contain; held at 0 here as well, at boot and on every flip

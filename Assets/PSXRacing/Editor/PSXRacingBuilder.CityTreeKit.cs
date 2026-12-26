@@ -413,6 +413,7 @@ namespace PSXRacing.EditorTools
         internal static CityTreeKit EnsureCityTreeKit(bool force = false)
         {
             EnsureStageBeechLimbs(force);
+            EnsureWinterTrees(force);
             if (!PCContent || AssetDatabase.LoadAssetAtPath<GameObject>(NMTreeDir + "/" + NMTrees[0].tree + ".FBX") == null)
             {
                 if (AssetDatabase.LoadAssetAtPath<CityTreeKit>(CityTreeKitPath) != null)

@@ -276,6 +276,13 @@ namespace PSXRacing.EditorTools
                 {
                     dressNow = d;
                     string dn = Seasons.DressNames[d];
+                    // (winter145) PSX_TM_APPLY=1: the scene in this dress too, so the rules that ask for it (FoliageLook, WinterLook) act as in the game
+                    if (Env("PSX_TM_APPLY", "0") == "1" && Object.FindAnyObjectByType<SeasonDress>(FindObjectsInactive.Include) is SeasonDress sd)
+                    {
+                        typeof(SeasonDress).GetMethod("Register", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.Invoke(sd, null);
+                        sd.Apply(d, d, false); PSXTexDecode.StampAll();
+                        log.Append($"  the scene dressed {dn}: winterlook {(WinterLook.On ? "ON" : "OFF")}, worn {WinterLook.Worn(d)}, {WinterLook.Built ?? "bare twigs in"}\n");
+                    }
                     for (int i = 0; i < pick.Count; i++)
                     {
                         int v = pick[i];

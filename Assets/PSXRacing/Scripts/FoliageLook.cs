@@ -168,7 +168,7 @@ namespace PSXRacing
 
         /// <summary>The mean (linear) of a sheet's LEAF texels: opaque, and coloured as a leaf is (its twigs, bark and
         /// trunk are grey: PSX/Lit's own test, the same numbers). w 0 = not measured.</summary>
-        static Vector4 MeanOf(Texture tex)
+        internal static Vector4 MeanOf(Texture tex)
         {
             if (meanOf.TryGetValue(tex, out var m)) return m;
             m = Vector4.zero;

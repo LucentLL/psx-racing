@@ -42,6 +42,11 @@ namespace PSXRacing.EditorTools
             ("after", "SPRING, CLEAR, CLEAR AIR, ROAD WET, GROUND WET", new WeatherPicks(1, 0, 0, 2, 1)),
             ("octsnow", "FALL, CLEAR, LIGHT SNOW, ROAD WET, GROUND SNOW", new WeatherPicks(3, 0, 5, 2, 3)),
             ("dry", "FALL, CLEAR, CLEAR AIR, ROAD DRY, GROUND DRY", new WeatherPicks(3, 0, 0, 0, 0)),
+            // (winter145: the career's February; and July, where the winter row may change nothing)
+            ("winter", "WINTER, CLEAR, CLEAR AIR, ROAD DRY, GROUND DRY", new WeatherPicks(0, 0, 0, 0, 0)),
+            ("winterpatchy", "WINTER, CLEAR, CLEAR AIR, ROAD WET, GROUND PATCHY SNOW", new WeatherPicks(0, 0, 0, 2, 2)),
+            ("wintersnow", "WINTER, CLEAR, CLEAR AIR, ROAD WET, GROUND SNOW", new WeatherPicks(0, 0, 0, 2, 3)),
+            ("july", "SUMMER, CLEAR, CLEAR AIR, ROAD DRY, GROUND DRY", new WeatherPicks(2, 0, 0, 0, 0)),
         };
 
         internal static bool done;
@@ -252,7 +257,7 @@ namespace PSXRacing.EditorTools
             SkyModePrefs.ToolSky = WeatherLayerShots.Env("PSX_WLSHOTS_SKY", "dynamic") == "photo" ? 0 : 1;
             // (while a city loads and stands for the first time, every compiler works at once: after a change to a shared include one
             // alone needs a quarter of an hour; Warm() waits for the last of them and turns it off before the first picture)
-            bool async0 = ShaderUtil.allowAsyncCompilation; ShaderUtil.allowAsyncCompilation = WeatherLayerShots.Ids[0].Trim() == "Charlotte";
+            bool async0 = ShaderUtil.allowAsyncCompilation; ShaderUtil.allowAsyncCompilation = WeatherLayerShots.Ids[0].Trim() == "Charlotte" || WeatherLayerShots.Env("PSX_WLSHOTS_WARM", "") == "1";
             var ids = WeatherLayerShots.Ids; WeatherLayerShots.HideCars();
             for (int k = 0; k < ids.Length; k++)
             {
@@ -310,8 +315,24 @@ namespace PSXRacing.EditorTools
                 WetRoads(id);
                 foreach (var f in WeatherLayerShots.Env("PSX_WLSHOTS_AT_" + id, WeatherLayerShots.Env("PSX_WLSHOTS_AT", "0.5")).Split(','))
                 {
-                    int i = path.Wrap(Mathf.RoundToInt(float.Parse(f, I) * path.Count));
-                    yield return Stand(path.GetPoint(i), path.GetTangent(i), path.roadWidth * 0.25f);
+                    // ("0.5" = half way; "x246.4z-2980.2h344" = where a frame of a drive was taken, world metres and the car's heading)
+                    int i = 0; Vector3 face;
+                    if (Place(f, out var px, out float head))
+                    {
+                        float best = float.MaxValue;
+                        for (int k = 0; k < path.Count; k++) { var q = path.GetPoint(k); float d = (new Vector2(q.x, q.z) - px).sqrMagnitude; if (d < best) { best = d; i = k; } }
+                        face = path.GetTangent(i); if (Vector3.Dot(face, Quaternion.Euler(0f, head, 0f) * Vector3.forward) < 0f) face = -face;
+                        Say($"  {f}: waypoint {i} of {path.Count}, {Mathf.Sqrt(best):0.0} m from the point asked for");
+                    }
+                    else { i = path.Wrap(Mathf.RoundToInt(float.Parse(f, I) * path.Count)); face = path.GetTangent(i); }
+                    yield return Stand(path.GetPoint(i), face, path.roadWidth * 0.25f);
+                    // (PSX_WLSHOTS_WARM=1: after a change to the big shader every compiler works at once here too, not one alone)
+                    if (WeatherLayerShots.Env("PSX_WLSHOTS_WARM", "") == "1")
+                    {
+                        RaceHandoff.Picks = WeatherLayerShots.States[Array.FindIndex(WeatherLayerShots.States, x => x.id == "winter")].picks; RaceHandoffApplier.RefreshWorld();
+                        foreach (bool on in new[] { false, true }) { WinterLook.On = on; ShaderUtil.allowAsyncCompilation = true; yield return null; yield return null; PSXTexDecode.StampAll(); yield return Warm(); }
+                        WinterLook.On = false;
+                    }
                     yield return States(id + "_" + f.Replace(".", ""));
                 }
                 yield break;
@@ -357,8 +378,9 @@ namespace PSXRacing.EditorTools
                     Vector2 w = map.edges[ei].TangentAt(s).normalized;
                     Say($"  {n}: I-77, {best:0} m from the point asked for, heading {(Mathf.Atan2(w.x, w.y) * Mathf.Rad2Deg + 360f) % 360f:0} degrees");
                 }
-                else if (!map.NearestRoadPoint(at, 120f, true, out ei, out s, out _)) { Say("  " + n + ": no road"); continue; }
+                else if (!map.NearestRoadPoint(Place(n, out var px, out float head) ? px : at, 120f, true, out ei, out s, out _)) { Say("  " + n + ": no road"); continue; }
                 var e = map.edges[ei]; Vector2 q = e.PointAt(s), t = e.TangentAt(s).normalized;
+                if (Place(n, out _, out float h1) && Vector2.Dot(t, new Vector2(Mathf.Sin(h1 * Mathf.Deg2Rad), Mathf.Cos(h1 * Mathf.Deg2Rad))) < 0f) t = -t;
                 var fwd = new Vector3(t.x, 0f, t.y); var pos = new Vector3(q.x, e.YAt(s), q.y) + Vector3.Cross(Vector3.up, fwd) * (e.oneway ? 0f : e.width * 0.25f);
                 float t0 = Time.realtimeSinceStartup;
                 car.TeleportTo(pos + Vector3.up * 0.6f, Quaternion.LookRotation(fwd));
@@ -373,6 +395,14 @@ namespace PSXRacing.EditorTools
                 Say($"  {n}: {e.name}, ready after {Time.realtimeSinceStartup - t0:0} s");
                 yield return States("Charlotte_" + n);
             }
+        }
+
+        static bool Place(string f, out Vector2 at, out float heading)
+        {
+            at = default; heading = 0f;
+            var m = System.Text.RegularExpressions.Regex.Match(f, @"^x(-?[\d.]+)z(-?[\d.]+)h([\d.]+)$"); if (!m.Success) return false;
+            at = new Vector2(float.Parse(m.Groups[1].Value, I), float.Parse(m.Groups[2].Value, I)); heading = float.Parse(m.Groups[3].Value, I);
+            return true;
         }
 
         /// <summary>A sandbox may carry a stage's road materials as they lie in the repository, written before the builder gave
@@ -441,6 +471,9 @@ namespace PSXRacing.EditorTools
             foreach (var raw in WeatherLayerShots.Env("PSX_WLSHOTS_STATES_" + venue, every0).Split(','))
             {
                 string id = raw.Trim(); bool old = id.EndsWith("+old"); if (old) id = id.Substring(0, id.Length - 4);
+                // (winter145: "+rows" = the state with the LAB row winterlook off, then turned on live, as he will; the four numbers are
+                // the forests' share of the main thread, ms a frame, and what is drawn)
+                if (id.EndsWith("+rows")) { id = id.Substring(0, id.Length - 5); yield return WinterRows(place, id); continue; }
                 if (id == "strip") { yield return Strip(place); continue; }
                 if (id == "far") { yield return Far(place); continue; }
                 if (id == "clouds") { yield return Clouds(place); continue; }
@@ -493,6 +526,134 @@ namespace PSXRacing.EditorTools
             }
             WeatherLayers.Separate = true;
             rig.on = false;
+        }
+
+        IEnumerator WinterRows(string place, string id)
+        {
+            int si = Array.FindIndex(WeatherLayerShots.States, x => x.id == id); if (si < 0) { Say("no state " + id); yield break; }
+            bool was = WinterLook.On; WinterLook.On = false; WeatherLayers.Separate = true;
+            RaceHandoff.Picks = WeatherLayerShots.States[si].picks; RaceHandoff.ShowerSeed = 1224; RaceHandoffApplier.RefreshWorld();
+            for (int k = 0; k < 130; k++) yield return null;
+            // (OFF twice with nothing touched between: what moves by itself, water, wind and grain, is the measure for the third OFF)
+            int turn = -1; string[] names = { "_OLD", "_OLD_CONTROL", "_NEW", "_OLD_AGAIN" };
+            foreach (bool on in new[] { false, false, true, false })
+            {
+                turn++;
+                float t0 = Time.realtimeSinceStartup;
+                WinterLook.On = on;
+                float flip = (Time.realtimeSinceStartup - t0) * 1000f;
+                yield return null; yield return null;
+                PSXTexDecode.StampAll();
+                for (int k = 0; k < 30; k++) yield return null;
+                var w = Seasons.Now; string tag = place + "_" + id + names[turn];
+                var watch = System.Diagnostics.Stopwatch.StartNew(); int n = 0;
+                while (n < 60) { n++; yield return null; }
+                Say($"  {tag}: {WeatherLayerShots.States[si].words}; drawn {Seasons.FiveLine(w, Seasons.Current)}; dress {Seasons.DressNames[SeasonDress.AppliedDress]}, ground {Seasons.DressNames[SeasonDress.AppliedGround]}{(SeasonDress.AppliedPatchy ? " + PATCHES" : "")}; " +
+                    $"the flip itself {flip:0.00} ms, {WinterLook.Built ?? "far twigs in"}; 60 frames {watch.Elapsed.TotalMilliseconds / 60.0:0.00} ms each (editor)");
+                foreach (var v in WeatherLayerShots.Env("PSX_WLSHOTS_VIEWS", "chase,driver").Split(','))
+                {
+                    // (a third time OFF: the picture has to come back as it was)
+                    string file = tag + "_" + v.Trim();
+                    bool chase = v.Trim() == "chase";
+                    Vector3 f = car.transform.forward; f.y = 0f; f.Normalize(); if (v.Trim() == "back") f = -f; Vector3 r = Vector3.Cross(Vector3.up, f);
+                    Vector3 eye = car.transform.position + Vector3.up * 1.0f - r * 0.37f + f * 0.2f, look = f * 20f + r * 3f - Vector3.up * 1.0f;
+                    if (v.Trim() == "verge") { eye = car.transform.position + Vector3.up * 1.0f + r * 1.0f; look = f * 8f + r * 7f - Vector3.up * 1.6f; }
+                    if (v.Trim() == "wood") { eye = car.transform.position + Vector3.up * 1.6f; look = f * 10f + r * 14f + Vector3.up * 3f; }
+                    var hidden = new List<Renderer>();
+                    yield return At(eye, Quaternion.LookRotation(look), chase ? 0f : 62f, !chase, () =>
+                    {
+                        if (!chase) foreach (var x in car.GetComponentsInChildren<Renderer>()) if (x.enabled) { x.enabled = false; hidden.Add(x); }
+                        Shot(file);
+                        foreach (var x in hidden) if (x != null) x.enabled = true;
+                    }, 6);
+                }
+            }
+            if (WeatherLayerShots.Env("PSX_WLSHOTS_TREE", "") == "1") yield return WinterTree(place + "_" + id);
+            if (int.TryParse(WeatherLayerShots.Env("PSX_WLSHOTS_DRIVE", ""), out int frames) && frames > 2) yield return WinterDrive(place + "_" + id, frames);
+            if (WeatherLayerShots.Env("PSX_WLSHOTS_COST", "") == "1") yield return WinterCost(place + "_" + id);
+            WinterLook.On = was; rig.on = false;
+        }
+
+        /// <summary>One beech of the wood from 15, 60 and 200 ft and from both sides of its change to the far card, row off and on: the
+        /// nearest whose trunk the road's own height sees free at 60 ft (the near wood hides most).</summary>
+        IEnumerator WinterTree(string tag)
+        {
+            Vector3 c = car.transform.position, best = Vector3.zero, from = Vector3.zero; float bestD = 1e9f, high = 0f; string what = null; MeshForest wood = null;
+            foreach (var f in FindObjectsByType<MeshForest>(FindObjectsSortMode.None))
+            {
+                if (f.inst == null || f.instScaleVar == null || f.variants == null) continue;
+                for (int i = 0; i < f.inst.Length; i++)
+                {
+                    var v = f.variants[(int)f.instScaleVar[i].y];
+                    if (v == null || v.matchLod == null || v.leafDress == null || v.leafDress.Length == 0 || v.leafDress[0] == null || !v.leafDress[0].name.StartsWith("NM_beech")) continue;
+                    var p = f.transform.TransformPoint(new Vector3(f.inst[i].x, f.inst[i].y, f.inst[i].z)); float d = (p - c).magnitude;
+                    if (d > bestD || d < 12f || d > 120f || v.height * f.instScaleVar[i].x < 9f) continue;
+                    var way = c - p; way.y = 0f; way.Normalize();
+                    if (Physics.Linecast(p + Vector3.up * 2f + way * 1.5f, p + Vector3.up * 1.7f + way * 18f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                    best = p; bestD = d; high = v.height * f.instScaleVar[i].x; from = way; what = v.matchLod.name; wood = f;
+                }
+            }
+            if (what == null) { Say("  no beech to look at here"); yield break; }
+            float change = wood.meshRange;
+            Say($"  TREE {tag}: {what}, {high:0.0} m high, {bestD:0} m from the car; far card from {change:0} m on");
+            foreach (var (name, dist) in new[] { ("t015ft", 4.6f), ("t060ft", 18.3f), ("t200ft", 61f), ("tbefore", change - 12f), ("tafter", change + 12f) })
+                foreach (bool on in new[] { false, true })
+                {
+                    WinterLook.On = on; yield return null; yield return null; PSXTexDecode.StampAll();
+                    // (from 15 ft the crown's own twigs, over the eye's height; far off the lens is a long one, the levels follow the eye)
+                    bool close = dist < 10f; Vector3 at = best + Vector3.up * high * (close ? 0.62f : 0.55f), eye = best + from * (dist + (close ? high * 0.22f : 0f)); eye.y = close ? at.y - 0.6f : best.y + 2.2f;
+                    if (dist > 30f) eye.y = Mathf.Max(eye.y, at.y);
+                    float fov = close ? 50f : Mathf.Clamp(2f * Mathf.Atan(high * 0.62f / dist) * Mathf.Rad2Deg, 4f, 62f);
+                    yield return At(eye, Quaternion.LookRotation(at - eye), fov, true, () => Shot(tag + (on ? "_NEW_" : "_OLD_") + name), 8);
+                }
+        }
+
+        /// <summary>The road ahead driven at 60 mph, 60 frames a second, row off and on over the same metres: every frame a picture
+        /// (wldrive_*), for the flicker of the twigs and the change to the far cards.</summary>
+        IEnumerator WinterDrive(string tag, int frames)
+        {
+            Vector3 f = car.transform.forward; f.y = 0f; f.Normalize(); Vector3 at = car.transform.position + Vector3.up * 1.6f;
+            var hidden = new List<Renderer>(); foreach (var x in car.GetComponentsInChildren<Renderer>()) if (x.enabled) { x.enabled = false; hidden.Add(x); }
+            foreach (bool on in new[] { false, true })
+            {
+                WinterLook.On = on; yield return null; yield return null; PSXTexDecode.StampAll();
+                float y = at.y;
+                for (int k = 0; k < frames; k++)
+                {
+                    Vector3 p = at + f * (k * 26.82f / 60f);
+                    if (Physics.Raycast(p + Vector3.up * 3f, Vector3.down, out var hit, 12f, ~0, QueryTriggerInteraction.Ignore)) y = k == 0 ? hit.point.y + 1.3f : Mathf.Lerp(y, hit.point.y + 1.3f, 0.2f);
+                    p.y = y;
+                    yield return At(p, Quaternion.LookRotation(f * 20f + Vector3.up * 0.6f), 62f, true, () => Shot("drive_" + tag + (on ? "_NEW_" : "_OLD_") + k.ToString("000")), k == 0 ? 8 : 1);
+                }
+            }
+            foreach (var x in hidden) if (x != null) x.enabled = true;
+        }
+
+        /// <summary>What the row costs: the chase view drawn and read back (so the card has finished it), 12 pictures a turn, off and on
+        /// six turns about; the medians, processor and card together.</summary>
+        IEnumerator WinterCost(string tag)
+        {
+            rig.on = false; for (int k = 0; k < 10; k++) yield return null;
+            var ms = new[] { new List<double>(), new List<double>() };
+            int w0 = CarDotsShots.W, h0 = CarDotsShots.H; CarDotsShots.W = 1920; CarDotsShots.H = 1080;
+            for (int turn = 0; turn < 12; turn++)
+            {
+                WinterLook.On = turn % 2 == 1;
+                for (int k = 0; k < 8; k++) yield return null;
+                yield return null;
+                for (int k = 0; k < 14; k++)
+                {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    CarDotsShots.BeforeRender = LightLookShots.QueueForest;
+                    var tex = CarDotsShots.Render(Camera.main, FindAnyObjectByType<PSXCameraOutput>(), false); CarDotsShots.BeforeRender = null;
+                    if (tex != null) Destroy(tex);
+                    if (k >= 2) ms[turn % 2].Add(watch.Elapsed.TotalMilliseconds / 2.0);   // (Render draws the view twice)
+                }
+            }
+            CarDotsShots.W = w0; CarDotsShots.H = h0;
+            foreach (var l in ms) l.Sort();
+            double M(List<double> l, double q) => l[(int)(q * (l.Count - 1))];
+            Say($"  COST {tag}: one view drawn and finished, row OFF {M(ms[0], 0.5):0.00} ms (quarter to three quarters {M(ms[0], 0.25):0.00} to {M(ms[0], 0.75):0.00}), ON {M(ms[1], 0.5):0.00} ms ({M(ms[1], 0.25):0.00} to {M(ms[1], 0.75):0.00}), {ms[0].Count} views each");
         }
 
         /// <summary>The same place in the same light rain with more or fewer drops: from the driver's eye, and as the game's own
