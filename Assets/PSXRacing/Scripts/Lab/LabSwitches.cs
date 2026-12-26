@@ -1497,6 +1497,13 @@ namespace PSXRacing
                 apply = DamageSides.PushGlobal,
             });
             // DAMAGE-1224 (owner, 12-24: damage "including getting crushed"): a prototype on two bodies, default OFF
+            // knock-1226 (owner 12-26: "street signs, stop signs, mailboxes should be able to hit and drive through/over ... it slowed you down ... slide across the road")
+            Register(new LabRow
+            {
+                id = "knockover", group = LabGroup.Cars, name = "SIGNS AND MAILBOXES GIVE WAY", when = LabWhen.Now, option = true, def = () => false,
+                look = "Drive into a stop sign, a road sign, a mailbox: it breaks off and slides down the road, you lose a little speed and some paint. Signals, lamp posts and trees stay solid.",
+                env = new[] { "PSX_KNOCKOVER" }, members = new[] { "KnockWorld.On" },
+            });
             Register(new LabRow
             {
                 id = "crashbody", group = LabGroup.Cars, name = "BODY BENDS WHERE HIT", when = LabWhen.Now, option = true, def = () => true,
