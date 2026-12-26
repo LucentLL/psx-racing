@@ -204,7 +204,7 @@ namespace PSXRacing.EditorTools
             if (HomeMail.All(s).FindIndex(m => HomeMail.KindOf(m) == HomeMail.Kind.Bill) < 0) L(0, "BILL: RENT, January", "Rent for the house, January.\n\nAmount due: $450\nDue date: Sat Jan 1\n\nIt is taken from your money on that day with the other bills.");
         }
 
-        static readonly string[] Everywhere = { "desk", "lean", "close_ring", "two", "many", "tracks_mountain", "addr", "boot_door" }, Often = { "lean_ring", "lean_away", "web", "boot_check", "herald", "site_junkyard", "dealer", "map" };
+        static readonly string[] Everywhere = { "desk", "lean", "close_ring", "two", "many", "tracks_mountain", "addr", "boot_door" }, Often = { "lean_ring", "lean_away", "web", "boot_check", "foot_folder", "foot_cds", "herald", "site_junkyard", "dealer", "map" };
 
         /// <summary>The pictures looked at first are taken first (a run can be cut short).</summary>
         static List<Page> FirstThings(List<Page> all)

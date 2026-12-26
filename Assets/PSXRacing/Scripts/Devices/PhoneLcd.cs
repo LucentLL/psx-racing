@@ -10,7 +10,7 @@ namespace PSXRacing.Devices
     public sealed class PhoneLcd
     {
         public const int W = 96, H = 72, Dot = 4;
-        static readonly Color32 On = new Color32(26, 34, 22, 255), Off = new Color32(142, 164, 104, 255), Seam = new Color32(137, 158, 100, 255), Dark = new Color32(62, 72, 46, 255);
+        static readonly Color32 On = new Color32(26, 34, 22, 255), Off = new Color32(142, 164, 104, 255), Seam = new Color32(137, 158, 100, 255), Dark = new Color32(116, 134, 86, 255);
 
         readonly bool[] dots = new bool[W * H];
         readonly Color32[] px = new Color32[W * Dot * H * Dot];
