@@ -160,6 +160,8 @@ namespace PSXRacing
             public bool IsRoam => city && string.IsNullOrEmpty(cityRoute);
             /// <summary>A race venue whose scene is the streamed city.</summary>
             public bool IsCityRace => city && !string.IsNullOrEmpty(cityRoute);
+            /// <summary>The drag strip in Concord (<see cref="Strip"/>): a course for the menus, driven in the open city.</summary>
+            public bool strip;
 
             /// <summary>
             /// A DECK RUN (parking decks part 2, 2026-10-05): a drivable
@@ -1312,7 +1314,19 @@ namespace PSXRacing
 
         public static int Count => All.Length;
 
-        public static TrackDef At(int index) => All[Mathf.Clamp(index, 0, All.Length - 1)];
+        public static TrackDef At(int index) => index == StripIndex ? Strip : All[Mathf.Clamp(index, 0, All.Length - 1)];
+
+        // THE DRAG STRIP (dragvisit-1226). A course the track lists show and the open city holds: no race scene, no route of the city's, no
+        // field. It stands BESIDE the list, under a number of its own, so every saved index, every loop over All and every check of the
+        // catalog is as it was; who wants it asks DragVisit.InMenu and names this number.
+        public const int StripIndex = 9999;
+        public const string StripId = "DragStrip";
+        public static readonly TrackDef Strip = new TrackDef
+        {
+            id = StripId, name = DragRun.Place, strip = true, city = true, cityRoute = "dragstrip", dragEvent = true, hostScene = "Charlotte",
+            dragMeters = 402.336f, dragShutdown = 420f, dragLabel = "1/4 MILE", laps = 1, roadWidth = 18.6f, speedLimitKmh = 0f,
+            blurb = "Four lanes in Concord, a tree to each pair, a slip after every run. Nothing at stake but your best time.",
+        };
 
         /// <summary>
         /// The index of a venue by id — or the FIRST OFFERED venue when there
@@ -1753,7 +1767,7 @@ namespace PSXRacing
         /// sprint cut from one. Resolved by id, so the lists cannot drift.</summary>
         public static string SceneIdOf(int trackIndex)
         {
-            var def = All[Mathf.Clamp(trackIndex, 0, All.Length - 1)];
+            var def = At(trackIndex);
             // a Charlotte track and its twin race in their host's scene (CityTracks)
             if (!string.IsNullOrEmpty(def.hostScene)) return def.hostScene;
             if (def.Reversed) return def.reverseOf;
@@ -1966,6 +1980,7 @@ namespace PSXRacing
             if (!Edition.Ships(def)) return;
             def.routeLoaded = true;
             if (def.IsDeckRun) { DeckRouteFacts(def); return; }
+            if (def.strip) { DragVisit.RouteFacts(def); return; }
             if (routesJson == null)
             {
                 var ta = Resources.Load<TextAsset>("charlotte_routes");

@@ -314,6 +314,8 @@ namespace PSXRacing
             // No signpost to a counter that does not serve (the CITY edition:
             // DriveThru.Serves). The slot stays empty after the attribution.
             bool guided = City.FirstDrive.Active;
+            // ON THE WAY TO THE DRAG STRIP (DRIVE THERE on its page): its gate is the destination.
+            if (!guided && world != null && DragVisit.Cue(car, out string stripName, out Vector2 stripAt)) return Toward(stripName, stripAt);
             // THE TOWN'S DROP: the house the order on the seat is for, marked
             // on the map. The signpost line itself is TownWorld.Cue's.
             if (world == null && Town.TownWorld.MapTarget(out Vector2 townDrop))
@@ -348,7 +350,22 @@ namespace PSXRacing
             // ... and where it has a route, the distance here is the ROAD
             // distance it prints under its arrow: one number, not two.
             if (minimap != null && minimap.GpsRemaining(out float road)) dist = road;
+            return foodLine = Arrowed(label, at, dist);
+        }
 
+        /// <summary>The line and the route to a place he chose himself.</summary>
+        string Toward(string label, Vector2 at)
+        {
+            if (Time.unscaledTime < foodNext) return foodLine;
+            foodNext = Time.unscaledTime + 0.4f;
+            float dist = Vector2.Distance(at, new Vector2(car.transform.position.x, car.transform.position.z));
+            if (minimap != null) { minimap.SetDestination(at, true); if (minimap.GpsRemaining(out float road)) dist = road; }
+            return foodLine = Arrowed(label, at, dist);
+        }
+
+        /// <summary>Which way it is from his nose, its name and how far.</summary>
+        string Arrowed(string label, Vector2 at, float dist)
+        {
             Vector3 to = new Vector3(at.x - car.transform.position.x, 0f,
                                      at.y - car.transform.position.z);
             float rel = Vector3.SignedAngle(
@@ -356,8 +373,7 @@ namespace PSXRacing
             int oct = Mathf.RoundToInt(Mathf.Repeat(rel, 360f) / 45f) % 8;
 
             string range = SpeedUnits.Range(dist);
-            foodLine = FoodArrows[oct] + "  " + label + "  " + range;
-            return foodLine;
+            return FoodArrows[oct] + "  " + label + "  " + range;
         }
 
         /// <summary>The city world, for the attribution gate above. Wired by

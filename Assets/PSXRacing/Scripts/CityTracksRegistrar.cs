@@ -24,6 +24,13 @@ namespace PSXRacing
 
             var mode = GetComponent<CityMode>();
             if (mode == null) mode = Object.FindAnyObjectByType<CityMode>(FindObjectsInactive.Include);
+            // A visit to the drag strip (DragVisit): the scene's own spot is Uptown. Moved to the boulevard before the strip, before the city
+            // asks where he is, so that nothing of the way there is loaded. CityMode seats him on that street, DragRun behind black at his place.
+            if (mode != null && string.IsNullOrEmpty(mode.routeId) && RaceHandoff.DragSeat != 0 && mode.player != null && DragVisit.InMenu)
+            {
+                var b = DragVisit.Plan(-591f, -60f);
+                mode.player.transform.position = new Vector3(b.x, mode.player.transform.position.y, b.y);
+            }
             if (mode == null || string.IsNullOrEmpty(mode.routeId)) return;   // free roam: the routes only
             var venue = TrackCatalog.At(RaceHandoff.TrackIndex);
             if (venue == null || !venue.IsCityRace || venue.IsDeckRun) return;  // a deck run builds its own lap

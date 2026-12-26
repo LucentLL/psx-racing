@@ -42,7 +42,9 @@ namespace PSXRacing
         }
 
         // ---- the page -------------------------------------------------------------------------------------------------------
-        public Action onClosed, again, toLine;
+        public Action onClosed, again, toLine, toPits;
+        /// <summary>He came by the menu: LEAVE ends the drive. null = he drove here, and drives on.</summary>
+        public Action leave;
         public bool IsOpen { get; private set; }
         Canvas canvas;
         static readonly Color Paper = new Color(0.93f, 0.92f, 0.86f, 1f), Ink = new Color(0.13f, 0.13f, 0.16f), Pale = new Color(0.42f, 0.42f, 0.44f), RedInk = new Color(0.70f, 0.10f, 0.08f);
@@ -53,16 +55,20 @@ namespace PSXRacing
             IsOpen = true; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; MenuKit.EnsureEventSystem();
             canvas = MenuKit.Canvas(transform, "DragSlipCanvas", 140);
             MenuKit.Panel(canvas.transform, "Backdrop", new Color(0.05f, 0.05f, 0.05f, 0.72f));
-            float wide = Mathf.Min(760f, MenuKit.HalfWidth * 2f - 60f), tall = 520f;
-            var sheet = MenuKit.Rect(canvas.transform, "Slip", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 44f), new Vector2(wide, tall), Paper);
+            float wide = Mathf.Min(760f, MenuKit.HalfWidth * 2f - 60f), tall = 536f;
+            // (the paper and the buttons under it share the screen's height: on a phone the paper is a little smaller)
+            float high = MenuKit.DesignHeight, k0 = Mathf.Min(1f, (high - 56f - 40f) / tall), gap = Mathf.Max(12f, (high - tall * k0 - 56f - 14f) * 0.5f);
+            var sheet = MenuKit.Rect(canvas.transform, "Slip", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, high * 0.5f - gap - tall * k0 * 0.5f), new Vector2(wide, tall), Paper);
+            sheet.localScale = new Vector3(k0, k0, 1f);
             var top = new Vector2(0.5f, 1f); float y = -30f, col = wide * 0.36f, c0 = -wide * 0.5f + wide * 0.28f + col * 0.5f, c1 = c0 + col;
             MenuKit.Label(sheet, DragRun.Place, 28, top, new Vector2(0f, y), TextAnchor.MiddleCenter, Ink, wide - 40f, 36f, true); y -= 34f;
             MenuKit.Label(sheet, "QUARTER MILE", 20, top, new Vector2(0f, y), TextAnchor.MiddleCenter, Pale, wide - 40f, 26f); y -= 40f;
             for (int i = 0; i < 2; i++)
                 MenuKit.Label(sheet, (i == 0 ? "LEFT" : "RIGHT") + (i == s.mine ? " - YOU" : ""), 22, top, new Vector2(i == 0 ? c0 : c1, y), TextAnchor.MiddleCenter, Ink, col - 12f, 28f, true);
             y -= 28f;
-            for (int i = 0; i < 2; i++) MenuKit.FitOneLine(MenuKit.Label(sheet, s.car[i], 20, top, new Vector2(i == 0 ? c0 : c1, y), TextAnchor.MiddleCenter, Pale, col - 12f, 26f), col - 12f);
-            y -= 34f;
+            // (a long name goes on a second line, it is never cut)
+            float names = 0f; for (int i = 0; i < 2; i++) { MenuKit.Para(sheet, s.car[i], 19, top, new Vector2(i == 0 ? c0 : c1, y + 3f), out float nh, TextAnchor.UpperCenter, Pale, col - 12f); names = Mathf.Max(names, nh); }
+            y -= Mathf.Max(34f, names + 14f);
             for (int k = 0; k < Rows.Length; k++)
             {
                 bool big = k == 6;
@@ -72,10 +78,12 @@ namespace PSXRacing
             }
             y -= 4f; string verdict = s.Verdict; int cut = verdict.IndexOf('\n'); if (cut >= 0) verdict = verdict.Substring(cut + 1);
             MenuKit.Para(sheet, verdict, 24, top, new Vector2(0f, y), out _, TextAnchor.UpperCenter, s.won ? new Color(0.06f, 0.36f, 0.14f) : Ink, wide - 40f, true);
-            float bw = Mathf.Min(250f, (wide - 20f) / 3f); var bottom = new Vector2(0.5f, 0.5f); float by = 44f - tall * 0.5f - 44f;
-            MenuKit.Button(canvas.transform, "RUN AGAIN", bottom, new Vector2(-bw - 10f, by), new Vector2(bw, 56f), () => Leave(again), 21, new Color(0.20f, 0.30f, 0.24f, 1f));
-            MenuKit.Button(canvas.transform, "BACK TO THE LINE", bottom, new Vector2(0f, by), new Vector2(bw, 56f), () => Leave(toLine), 21);
-            MenuKit.Button(canvas.transform, "DRIVE ON", bottom, new Vector2(bw + 10f, by), new Vector2(bw, 56f), () => Leave(null), 21);
+            foreach (var o in sheet.GetComponentsInChildren<UnityEngine.UI.Outline>(true)) o.enabled = false;   // (print on paper has no dark edge)
+            float bw = Mathf.Min(230f, (MenuKit.HalfWidth * 2f - 60f) / 4f - 10f), bx = bw + 10f; var bottom = new Vector2(0.5f, 0.5f); float by = high * 0.5f - gap - tall * k0 - 14f - 28f;
+            MenuKit.Button(canvas.transform, "RUN AGAIN", bottom, new Vector2(-1.5f * bx, by), new Vector2(bw, 56f), () => Leave(again), 21, new Color(0.20f, 0.30f, 0.24f, 1f));
+            MenuKit.Button(canvas.transform, "BACK IN LINE", bottom, new Vector2(-0.5f * bx, by), new Vector2(bw, 56f), () => Leave(toLine), 21);
+            MenuKit.Button(canvas.transform, "PITS", bottom, new Vector2(0.5f * bx, by), new Vector2(bw, 56f), () => Leave(toPits), 21);
+            MenuKit.Button(canvas.transform, leave != null ? "LEAVE" : "DRIVE ON", bottom, new Vector2(1.5f * bx, by), new Vector2(bw, 56f), () => Leave(leave), 21);
             var rows = MenuNav.Collect(canvas.transform as RectTransform); MenuNav.Row(rows);
             if (rows.Count > 0) { MenuNav.Select(rows[0]); MenuNav.Watch(gameObject, rows[0]); }
         }

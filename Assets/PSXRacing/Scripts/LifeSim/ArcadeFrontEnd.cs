@@ -45,6 +45,7 @@ namespace PSXRacing.LifeSim
         static ArcadeMode.Kind kind = ArcadeMode.Kind.Race;
         static int course = -1;          // catalog index of the course's forward entry
         static bool reverse;             // drive its twin (Name II)
+        static int seat = DragVisit.InLine;   // the drag strip: where the visit begins
         static string carBack = "mode";  // where the car pages go back to
         static string optBack = "mode";  // where OPTIONS goes back to
         static int eraPick = -1, drivePick = -1;   // the car list's filters, -1 = ALL
@@ -105,7 +106,7 @@ namespace PSXRacing.LifeSim
                 string mode = parts.Length > 1 ? parts[1] : null;
                 if (page == "course")
                 {
-                    course = parts.Length > 1 && TrackCatalog.TryIndexOf(parts[1], out int c) ? c : -1;
+                    course = parts.Length < 2 ? -1 : parts[1] == TrackCatalog.StripId ? TrackCatalog.StripIndex : TrackCatalog.TryIndexOf(parts[1], out int c) ? c : -1;
                     reverse = false;
                     // A twin named outright is its road with REVERSE picked.
                     if (course >= 0 && TrackCatalog.At(course).Reversed &&
@@ -233,6 +234,7 @@ namespace PSXRacing.LifeSim
         /// reaches for them. A course belongs to the first that takes it.</summary>
         static readonly (string head, System.Func<TrackCatalog.TrackDef, bool> takes)[] Kinds =
         {
+            ("DRAG STRIP", t => t.strip),   // one row, first: twenty rows down nobody found it
             ("MOUNTAIN ROADS", t => t.stage && !t.IsDragEvent && !t.IsSprintVariant),
             ("MOUNTAIN SPRINTS", t => t.stage && t.IsSprintVariant),
             ("THE COAST", t => t.IsDragEvent),
@@ -244,6 +246,7 @@ namespace PSXRacing.LifeSim
         /// city, and its FORWARD entry - a reverse twin is the card's REVERSE.</summary>
         static bool Listed(int i)
         {
+            if (i == TrackCatalog.StripIndex) return DragVisit.InMenu;
             if (!TrackCatalog.Offered(i)) return false;
             var t = TrackCatalog.At(i);
             return !t.IsRoam && !t.Reversed;
@@ -259,8 +262,9 @@ namespace PSXRacing.LifeSim
             foreach (var k in Kinds)
             {
                 bool head = false;
-                for (int i = 0; i < TrackCatalog.Count; i++)
+                for (int n = 0; n <= TrackCatalog.Count; n++)
                 {
+                    int i = n < TrackCatalog.Count ? n : TrackCatalog.StripIndex;   // (the drag strip stands beside the catalog)
                     if (!Listed(i)) continue;
                     var t = TrackCatalog.At(i);
                     bool earlier = false;
@@ -303,7 +307,9 @@ namespace PSXRacing.LifeSim
             y -= 56f;
         }
 
-        static string Km(TrackCatalog.TrackDef t) =>
+        /// <summary>A quarter mile as the strip's boards write it.</summary>
+        static string Quarter(float s) => s.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+        static string Km(TrackCatalog.TrackDef t) => t.strip ? t.dragLabel :
             SpeedUnits.Distance(t.RaceMeters).ToUpperInvariant() + (t.loop && t.laps > 1 ? "  ·  " + t.laps + " LAPS" : "");
 
         // =================== CARD ===================
@@ -311,6 +317,7 @@ namespace PSXRacing.LifeSim
         /// twin when REVERSE is picked and there is one.</summary>
         static int Venue()
         {
+            if (course == TrackCatalog.StripIndex) return DragVisit.InMenu ? course : -1;
             if (course < 0 || course >= TrackCatalog.Count) return -1;
             if (!reverse) return course;
             int twin = Blacklist.TwinOf(course);
@@ -320,7 +327,7 @@ namespace PSXRacing.LifeSim
         void BuildCard()
         {
             int venue = Venue();
-            if (venue < 0 || !TrackCatalog.Offered(venue)) { page = "courses"; BuildCourses(); return; }
+            if (venue < 0 || !Listed(venue) && !TrackCatalog.Offered(venue)) { page = "courses"; BuildCourses(); return; }
             var t = TrackCatalog.At(venue);
             float y = -14f;
             PageHeader(ref y, t.name, () => Go("courses"));
@@ -337,16 +344,16 @@ namespace PSXRacing.LifeSim
 
             // ---- right: the card ----
             float ry = y;
-            Section(ref ry, rx, w, RouteGeo.KindOf(t) + "  ·  " + KindName(kind));
+            Section(ref ry, rx, w, RouteGeo.KindOf(t) + "  ·  " + (t.strip ? "TEST AND TUNE" : KindName(kind)));
             float climb = ClimbM(venue);
             string facts = Km(t) + (climb >= 0f ? "  ·  CLIMB " + Mathf.RoundToInt(climb) + " M" : "") +
-                           "  ·  " + (t.loop && !t.IsSprintVariant ? (t.laps == 1 ? "1 LAP" : t.laps + " LAPS") : "POINT TO POINT") +
+                           "  ·  " + (t.strip ? "FOUR LANES" : t.loop && !t.IsSprintVariant ? (t.laps == 1 ? "1 LAP" : t.laps + " LAPS") : "POINT TO POINT") +
                            CheckpointFile.CardFacts(t);
             var f = MenuKit.Label(body, facts, MenuKit.Small, new Vector2(0.5f, 1f), new Vector2(rx, ry),
                 TextAnchor.MiddleLeft, Color.white, w, height: 28f, bold: true);
             MenuKit.FitOneLine(f, w);
             ry -= 34f;
-            if (kind == ArcadeMode.Kind.TimeTrial)
+            if (kind == ArcadeMode.Kind.TimeTrial && !t.strip)
             {
                 float best = ArcadeMode.Best(t.id);
                 string car = ArcadeMode.BestCar(t.id);
@@ -358,7 +365,7 @@ namespace PSXRacing.LifeSim
             }
             else
             {
-                var rl = MenuKit.Label(body, ArcadeMode.RivalsAt(t) + (ArcadeMode.RivalsAt(t) == 1 ? " RIVAL" : " RIVALS") +
+                var rl = MenuKit.Label(body, t.strip ? (ArcadeMode.Best(t.id) > 0f ? "YOUR BEST  " + Quarter(ArcadeMode.Best(t.id)) : "NO TIME YET") : ArcadeMode.RivalsAt(t) + (ArcadeMode.RivalsAt(t) == 1 ? " RIVAL" : " RIVALS") +
                                              " IN CARS LIKE YOURS", MenuKit.Tiny, new Vector2(0.5f, 1f),
                     new Vector2(rx, ry), TextAnchor.MiddleLeft, MenuKit.Dim, w, height: 26f, bold: true);
                 MenuKit.FitOneLine(rl, w);
@@ -377,6 +384,15 @@ namespace PSXRacing.LifeSim
                 ry -= 54f;
             }
 
+            if (t.strip)   // two ways in: with a pair or two before him, or straight at the tree
+            {
+                float half = (w - 8f) * 0.5f;
+                Named(MenuKit.Button(body, "GET IN LINE  >>", new Vector2(0.5f, 1f), new Vector2(rx + half * 0.5f, ry), new Vector2(half, 56f),
+                    () => { seat = DragVisit.InLine; Launch(); }, 22, GoBg), "start");
+                Named(MenuKit.Button(body, "TO THE TREE  >>", new Vector2(0.5f, 1f), new Vector2(rx + half * 1.5f + 8f, ry), new Vector2(half, 56f),
+                    () => { seat = DragVisit.AtTree; Launch(); }, 22, GoBg), "start_tree");
+            }
+            else
             Named(MenuKit.Button(body, kind == ArcadeMode.Kind.TimeTrial ? "START TIME TRIAL  >>" : "START RACE  >>",
                 new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(rx, w), ry), new Vector2(w, 56f),
                 Launch, 22, GoBg), "start");
@@ -397,8 +413,8 @@ namespace PSXRacing.LifeSim
                     out float bh, TextAnchor.UpperLeft, MenuKit.Dim, w);
                 ry -= bh + 8f;
             }
-            // The map is OpenStreetMap's where a city course is shown on it.
-            if (t.IsCityRace)
+            // The map is OpenStreetMap's where a city course is shown on it (the drag strip's is its own straight line).
+            if (t.IsCityRace && !t.strip)
                 MenuKit.Para(body, CreditsPanel.Line(EditionKind.City), MenuKit.Tiny, new Vector2(0.5f, 1f),
                     new Vector2(rx, ry), out _, TextAnchor.UpperLeft, MenuKit.Dim, w);
         }
@@ -714,9 +730,17 @@ namespace PSXRacing.LifeSim
         {
             resultLines.Clear();
             resultBest = false;
-            resultRoam = RaceHandoff.FreeRoam;
+            resultRoam = RaceHandoff.FreeRoam && RaceHandoff.DragSeat == 0;
             int venue = RaceHandoff.TrackIndex;
-            if (resultRoam)
+            if (RaceHandoff.DragSeat != 0)
+            {
+                resultSub = DragRun.Place;
+                resultHead = string.IsNullOrEmpty(RaceHandoff.DragBest) ? "NO TIME" : RaceHandoff.DragBest;
+                float best = ArcadeMode.Best(TrackCatalog.StripId);
+                resultBest = best > 0f && RaceHandoff.DragBestEt > 0f && RaceHandoff.DragBestEt <= best + 0.0005f;
+                if (best > 0f) resultLines.Add(resultBest ? "YOUR BEST QUARTER MILE HERE" : "BEST  " + Quarter(best));
+            }
+            else if (resultRoam)
             {
                 resultHead = "CRUISE";
                 resultSub = "CHARLOTTE";
@@ -801,20 +825,9 @@ namespace PSXRacing.LifeSim
         {
             var spec = Car();
             if (spec == null) { Toast("PICK A CAR"); return; }
-            if (kind == ArcadeMode.Kind.Cruise)
-            {
-                if (!TrackCatalog.TryIndexOfShipped("Charlotte", out int roam)) { Toast("THE CITY IS NOT IN THIS BUILD"); return; }
-                int rs = TrackCatalog.SceneIndex(roam);
-                if (!TrackCatalog.SceneShipped(rs)) { Toast("THE CITY IS NOT IN THIS BUILD"); return; }
-                FillCar(spec);
-                RaceHandoff.FreeRoam = true;
-                RaceHandoff.TrackIndex = roam;
-                RaceHandoff.TrafficLevel = Traffic;
-                // Charlotte's data is its own download: SceneGate waits for it.
-                SceneGate.Load(rs);
-                return;
-            }
+            if (kind == ArcadeMode.Kind.Cruise) { Roam(spec, null); return; }
             int venue = Venue();
+            if (venue == TrackCatalog.StripIndex) { Roam(spec, () => DragVisit.Ask(seat, false)); return; }
             if (venue < 0 || !TrackCatalog.Offered(venue)) { Toast("PICK A COURSE"); Go("courses"); return; }
             int scene = TrackCatalog.SceneIndex(venue);
             if (!TrackCatalog.SceneShipped(scene)) { Toast("THAT COURSE IS NOT IN THIS BUILD"); return; }
@@ -827,6 +840,21 @@ namespace PSXRacing.LifeSim
             // worse race, never a broken one.
             else ArcadeMode.FillField(spec, ArcadeMode.RivalsAt(TrackCatalog.At(venue)));
             SceneGate.Load(scene);
+        }
+
+        /// <summary>Out into the open city: a cruise, or a night at the drag strip.</summary>
+        void Roam(CarSpec spec, System.Action ask)
+        {
+            if (!TrackCatalog.TryIndexOfShipped("Charlotte", out int roam)) { Toast("THE CITY IS NOT IN THIS BUILD"); return; }
+            int rs = TrackCatalog.SceneIndex(roam);
+            if (!TrackCatalog.SceneShipped(rs)) { Toast("THE CITY IS NOT IN THIS BUILD"); return; }
+            FillCar(spec);
+            RaceHandoff.FreeRoam = true;
+            RaceHandoff.TrackIndex = roam;
+            RaceHandoff.TrafficLevel = Traffic;
+            ask?.Invoke();
+            // Charlotte's data is its own download: SceneGate waits for it.
+            SceneGate.Load(rs);
         }
 
         /// <summary>A LOANER: the catalog car in the colour picked, factory

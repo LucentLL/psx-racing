@@ -2170,7 +2170,8 @@ namespace PSXRacing.LifeSim
         /// otherwise.
         /// </summary>
         static string VenueNumbers(TrackCatalog.TrackDef t) =>
-            t.IsDragEvent
+            t.strip ? t.dragLabel + "  ·  TEST AND TUNE"
+            : t.IsDragEvent
                 ? SpeedUnits.Distance(t.RaceMeters, "0.00")
                   + "  ·  " + t.dragLabel
             : (t.stage || t.IsCityRace)
@@ -8301,7 +8302,8 @@ namespace PSXRacing.LifeSim
         /// <returns>False when nothing was loaded (the car is not here, or
         /// this edition has no Charlotte): the player has been told, and the
         /// caller must draw a page.</returns>
-        bool StartFreeRoam()
+        /// <param name="ask">What else the drive is asked for, over the filled request (the drag strip).</param>
+        bool StartFreeRoam(System.Action ask = null)
         {
             // MAIN ships no Charlotte (see Edition). The line at the end of the
             // street never offers it there; this is for anything that asks
@@ -8330,6 +8332,7 @@ namespace PSXRacing.LifeSim
             }
 
             FillCarRequest();
+            ask?.Invoke();
 
             LifeSimManager.Save();
             SceneGate.Load(TrackCatalog.SceneIndex(RaceHandoff.TrackIndex));

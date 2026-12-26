@@ -11,7 +11,7 @@ namespace PSXRacing
     /// <summary>
     /// A RUN AT THE STRIP (dragtree-1225; the owner, 2026-12-25: "driving to the facility, waiting in line to race, then drag
     /// racing"). Nothing is started from a menu: the player drives into a lane, the car in the other lane comes along, both warm
-    /// their tires, roll into the beams, the tree comes down, and whoever gets there first wins. LAB "dragtree", default OFF.
+    /// their tires, roll into the beams, the tree comes down, and whoever gets there first wins. LAB "dragtree", default ON: it acts only where the strip stands ("dragstrip").
     ///
     /// STAGING. In the last 4 m before the beam the car only creeps, whatever the pedal says, and it stops in the beam by itself:
     /// a foot of light is too fine a place for a key. Staged, the brake is his clutch: held, the gas only brings up the revs; let
@@ -23,9 +23,11 @@ namespace PSXRacing
     {
         /// <summary>LAB "dragtree": the choice as of the last load.</summary>
         [UnityEngine.Scripting.Preserve]
-        public static bool On = Environment.GetEnvironmentVariable("PSX_DRAGTREE") == "1";
+        public static bool On = Environment.GetEnvironmentVariable("PSX_DRAGTREE") != "0";
         public const string RowId = "dragtree";
         static bool Wanted { get { var r = LabSwitches.Find(RowId); return r != null && r.Present ? r.Chosen : On; } }
+        /// <summary>The row as it is chosen now (menus).</summary>
+        public static bool Chosen => Wanted;
         /// <summary>LAB "dragstage", live, default OFF: no help in the last metres. The car rolls as his foot lets it, the lamps are all he has,
         /// and past the beam he backs up; nothing is lost by it.</summary>
         [UnityEngine.Scripting.Preserve]
@@ -156,7 +158,7 @@ namespace PSXRacing
 
         void Finish()
         {
-            Post(); int w = clock.Winner; Last = DragSlip.Print(clock, Mine, car.activeSpec, rival != null ? rival.spec : null, lane); unread = true; told = false; { var l = clock.lane[Mine]; if (l.Finished && !(l.Et(DragClock.B1320) >= best)) best = (float)l.Et(DragClock.B1320); }
+            Post(); int w = clock.Winner; Last = DragSlip.Print(clock, Mine, car.activeSpec, rival != null ? rival.spec : null, lane); unread = true; told = false; { var l = clock.lane[Mine]; if (l.Finished && !(l.Et(DragClock.B1320) >= best)) best = (float)l.Et(DragClock.B1320); if (l.Finished && l.Out == null) DragVisit.Offer(l.Et(DragClock.B1320), l.QuarterMph, car.activeSpec != null ? car.activeSpec.name : ""); }
             Debug.Log("[DragRun] " + Last.OneLine);
             Say(Last.Verdict, 6f);
         }
@@ -176,7 +178,9 @@ namespace PSXRacing
         [NonSerialized] public CarSpec ToolSpec;
         void Update()
         {
+            if (cutting && input != null) input.inputEnabled = false;   // (the city hands him the wheel 1.6 s after its start, black or not)
             if (!Rival() || cutting) return;
+            int seat = DragVisit.TakeSeat(); if (seat != 0) { StartCoroutine(seat == DragVisit.AtTree ? Cut(To.Tree, arrive: true) : Cut(To.Line, arrive: true)); return; }   // (chosen in a menu: he begins here)
             Tool?.Invoke();
             var q = Here(car); Sleep(q);
             float x = (float)DragRival.FrontAxle(site, car), dt = Time.deltaTime;
@@ -316,7 +320,7 @@ namespace PSXRacing
                     if (wait != null)
                     {
                         line = wait; if (!skip || !standing || rival == null) return;
-                        offer = true; action = "SKIP"; line += "\n" + (Hands == 2 ? "TAP SKIP" : Hands == 1 ? "PRESS X / A" : "PRESS F") + " - GO STRAIGHT TO THE START"; if (Used()) StartCoroutine(Cut(true));
+                        offer = true; action = "SKIP"; line += "\n" + (Hands == 2 ? "TAP SKIP" : Hands == 1 ? "PRESS X / A" : "PRESS F") + " - GO STRAIGHT TO THE START"; if (Used()) StartCoroutine(Cut(To.Tree));
                         return;
                     }
                     if (unread && !told && Mathf.Abs(q.y) > 19.5f) { told = true; Say("TIME SLIP: STOP AT THE BOOTH ON THE RETURN ROAD", 5f); }
@@ -344,22 +348,29 @@ namespace PSXRacing
             if (page.IsOpen) return;
             unread = false; offer = false; if (input != null) input.inputEnabled = false; car.handbrakeInput = true;
             page.onClosed = () => { if (input != null) input.inputEnabled = true; car.handbrakeInput = false; };
-            page.again = () => StartCoroutine(Cut(true)); page.toLine = () => StartCoroutine(Cut(false));
+            page.again = () => StartCoroutine(Cut(To.Tree)); page.toLine = () => StartCoroutine(Cut(To.Line)); page.toPits = () => StartCoroutine(Cut(To.Pits)); page.leave = DragVisit.Visiting ? PauseMenu.EndDrive : (Action)null;
             page.Open(Last);
         }
 
-        /// <summary>Behind a black screen: to the lane again, or to the front of the line; the other car with him, and now and then another one.</summary>
-        IEnumerator Cut(bool toRun, bool here = false)
+        enum To { Line, Tree, Pits }
+        const float PitsS = 150f, PitsT = -158f, PitsYaw = 150f;   // (his own place between the parked cars, DragCut.KeptFree)
+        /// <summary>Behind a black screen: to the lane again, into the line or to his place in the pits; the other car with him, and now and then another
+        /// one. arrive: the drive begins here; it is black at once, until the ground round him and the cars of the line are there.</summary>
+        IEnumerator Cut(To to, bool here = false, bool arrive = false)
         {
+            bool toRun = to == To.Tree;
             if (cutting) yield break; cutting = true; line = null; if (input != null) input.inputEnabled = false;
             var c = LifeSim.MenuKit.Canvas(transform, "Drag cut", 200); var black = LifeSim.MenuKit.Panel(c.transform, "Black", Color.black).GetComponent<Image>();
-            for (float t = 0f; t < 0.2f; t += Time.unscaledDeltaTime) { black.color = new Color(0f, 0f, 0f, t / 0.2f); yield return null; }
+            for (float t = 0f; t < 0.2f && !arrive; t += Time.unscaledDeltaTime) { black.color = new Color(0f, 0f, 0f, t / 0.2f); yield return null; }
             black.color = Color.black; yield return null;
             int into = Last != null ? Last.lane : 1; Free(); if (toRun) into = DragLine.MakeRoom(into, here);
             // (from the far end the start may have left the city's ring: its ground first)
             var w = CityWorld.Active; if (w != null) w.EnsureRing(site.World(-40f, 0f, 0f), 1); for (int i = 0; i < 3; i++) yield return null;
+            float inT = -100f, inS = -52f;
+            if (arrive) for (float w0 = Time.unscaledTime; Time.unscaledTime - w0 < 6f && DragLine.Filling;) yield return null;
+            if (to == To.Line && DragLine.Seat(arrive ? 1 + (seed & 1) : 1, out float free)) { inT = free; inS = -53.25f; }
             rival.gameObject.SetActive(true); rival.Wear(ToolSpec ?? DragRival.Pick(car, ++seed));
-            float s = toRun ? -28f : -52f, across = toRun ? DragSite.Lanes[into] : -100f, yaw = toRun ? 0f : 90f;
+            float s = toRun ? -28f : to == To.Pits ? PitsS : inS, across = toRun ? DragSite.Lanes[into] : to == To.Pits ? PitsT : inT, yaw = toRun ? 0f : to == To.Pits ? PitsYaw : 90f;
             car.TeleportTo(DragRival.Ground(site, s, across) + Vector3.up * 0.12f, Quaternion.LookRotation(Quaternion.Euler(0f, yaw, 0f) * site.Down));
             // (a manual box keeps the gear he crossed the line in: he would leave the tree in third)
             car.currentGear = 1; car.currentRPM = car.idleRPM; if (car.Body != null) { car.Body.linearVelocity = Vector3.zero; car.Body.angularVelocity = Vector3.zero; }
@@ -370,11 +381,20 @@ namespace PSXRacing
                 rival.Put(-24f, DragSite.Lanes[into ^ 1], 0f, into ^ 1); Next(Phase.Called);
             }
             for (int i = 0; i < 20; i++) yield return null;
+            // (he came from a street five hundred yards off: what stands round him first, then the picture)
+            if (arrive) for (float w0 = Time.unscaledTime; Time.unscaledTime - w0 < 8f && !Round(w);) yield return null;
             for (float t = 0f; t < 0.25f; t += Time.unscaledDeltaTime) { black.color = new Color(0f, 0f, 0f, 1f - t / 0.25f); yield return null; }
             Destroy(c.gameObject); if (input != null) input.inputEnabled = true; cutting = false;
         }
+        /// <summary>The city's tiles, their trees and their buildings round him are all up.</summary>
+        bool Round(CityWorld w)
+        {
+            if (w == null) return true; if (w.TreesPending != 0 || w.TreeJobOpen || w.BakedPending != 0 || w.StationsPending != 0) return false; float ts = CityMeshes.TileSize; var p = car.transform.position;
+            for (int z = -w.ring; z <= w.ring; z++) for (int x = -w.ring; x <= w.ring; x++) if (!w.TileLive(new Vector2(p.x + x * ts, p.z + z * ts))) return false;
+            return true;
+        }
         /// <summary>The measuring run: straight into a lane.</summary>
-        public void ToolRun(int into) { if (Last == null) Last = new DragSlip.Sheet(); Last.lane = into; StartCoroutine(Cut(true, true)); }
+        public void ToolRun(int into) { if (Last == null) Last = new DragSlip.Sheet(); Last.lane = into; StartCoroutine(Cut(To.Tree, true)); }
         public bool Cutting => cutting;
     }
 }

@@ -10,7 +10,7 @@ namespace PSXRacing
     /// THE LINE AT THE DRAG STRIP (dragline-1225; the owner, 2026-12-25: "waiting in line to race, then drag racing"). Four pairs of
     /// cars that never stop going round: up the line, tires, tree, a quarter mile, the return road, the back of the line. Never more
     /// than three pairs are ahead of the player, somebody runs about every twenty seconds, and he may skip all of it. LAB
-    /// "dragline", default OFF; it needs the tree ("dragtree").
+    /// "dragline", default ON; it acts only where the strip stands and the tree with it ("dragstrip", "dragtree").
     ///
     /// Nothing is locked: a player who drives past the line into a free lane is raced as before. In the line he counts as a pair with
     /// the car that waits for him (<see cref="DragRival"/>), and the sign ahead of the line says which lanes are his.
@@ -23,7 +23,7 @@ namespace PSXRacing
     {
         /// <summary>LAB "dragline": the choice as of the last load.</summary>
         [UnityEngine.Scripting.Preserve]
-        public static bool On = Environment.GetEnvironmentVariable("PSX_DRAGLINE") == "1";
+        public static bool On = Environment.GetEnvironmentVariable("PSX_DRAGLINE") != "0";
         public const string RowId = "dragline";
         static bool Wanted { get { var r = LabSwitches.Find(RowId); return r != null && r.Present ? r.Chosen : On; } }
         public static DragLine Active { get; private set; }
@@ -246,7 +246,7 @@ namespace PSXRacing
                 specs.Sort((a, b) => (a.hp / (float)a.kg).CompareTo(b.hp / (float)b.kg));   // (neighbours race each other)
                 if (specs.Count < 2) { Debug.LogWarning("[DragLine] no cars for the line"); enabled = false; return false; }
             }
-            if (!SceneGate.Waiting) { if (Time.unscaledTime < nextMake) return false; nextMake = Time.unscaledTime + 0.4f; }
+            if (!SceneGate.Waiting && !(run.Cutting && RaceHandoff.DragSeat != 0)) { if (Time.unscaledTime < nextMake) return false; nextMake = Time.unscaledTime + 0.4f; }
             int k = made; var duo = k % 2 == 0 ? new Duo() : duos[duos.Count - 1]; if (k % 2 == 0) duos.Add(duo);
             var spec = specs[Mathf.Min(specs.Count - 1, (int)((k + 0.5f) * specs.Count / (Pairs * 2f)))]; var c = Shown.Make(spec, k * 7 + 3, transform);
             if (c == null) { specs.Remove(spec); if (k % 2 == 0) duos.RemoveAt(duos.Count - 1); if (specs.Count < 2) enabled = false; return false; }
@@ -290,6 +290,21 @@ namespace PSXRacing
             var l = Active; if (l == null) return lane; int side = lane >> 1; if (!here && l.Box(side) && !l.Box(1 - side) && !l.Track(1 - side, null)) return lane ^ 2;
             foreach (var d in l.duos) if (d.side == side && d.step >= Step.ToBox && d.step <= Step.Race) l.Send(d, 500f);
             l.order.Remove(l.his); return lane;
+        }
+        /// <summary>Its cars are still being made.</summary>
+        public static bool Filling => Active != null && Active.isActiveAndEnabled && Active.made < Pairs * 2;
+        /// <summary>He is set down in the line: this many pairs stay in front of him, whoever else waits goes round and comes up behind. t = his place
+        /// in the row. False: no line (he stands at its end as before).</summary>
+        public static bool Seat(int ahead, out float t)
+        {
+            t = Front; var l = Active; if (l == null || !l.isActiveAndEnabled || Filling || l.asleep) return false; int n = 0, back = 0; l.order.Clear();
+            foreach (var d in l.duos)
+            {
+                if (d.step != Step.Line && d.step != Step.Home) { if (d.step != Step.Race) { l.Send(d, 330f + 200f * back++); } continue; }
+                if (d.step == Step.Line && n < ahead) { for (int i = 0; i < 2; i++) { var w = l.home[i]; d.car[i].Put(l.site, w, w.Length - 1 - n * Gap); } l.order.Add(d); n++; }
+                else { if (d.side < 0) d.side = 0; l.Send(d, 330f + 200f * back++); }
+            }
+            t = Front - Gap * n; l.sinceCall = 0f; return true;
         }
         /// <summary>Out of the way, onto the return road.</summary>
         void Send(Duo d, float from)

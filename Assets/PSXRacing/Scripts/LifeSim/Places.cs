@@ -21,7 +21,7 @@ namespace PSXRacing.LifeSim
     }
 
     /// <summary>What a place IS decides its web page and its phone options.</summary>
-    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden, Tow, Taxi, EventBoard, Insurer, Magazine, Boss, Rival, Seller, Buyer }
+    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden, Tow, Taxi, EventBoard, Insurer, Magazine, Strip, Boss, Rival, Seller, Buyer }
 
     /// <summary>
     /// THE TOW TRUCK AND THE TAXI ON THE PHONE (owner, 2026-12-13: "Useful
@@ -408,7 +408,7 @@ namespace PSXRacing.LifeSim
         public bool offMap;
         /// <summary>Has a number to call. An event has none: it is signed up for
         /// on its own page, the entry paid on line (owner, 2026-12-13).</summary>
-        public bool HasPhone => kind != PlaceKind.Event && kind != PlaceKind.EventBoard && kind != PlaceKind.Magazine;
+        public bool HasPhone => kind != PlaceKind.Event && kind != PlaceKind.EventBoard && kind != PlaceKind.Magazine && kind != PlaceKind.Strip;
         public ClubDef club;
         public EventDef ev;
     }
@@ -523,6 +523,9 @@ namespace PSXRacing.LifeSim
                     blurb = "Street racing in the Carolinas, by the people who were there." });
                 list.Add(new Place { id = RaceFootage.LegalMagId, kind = PlaceKind.Magazine, name = "LAP CHART", site = "lap-chart", isPublic = true, offMap = true,
                     blurb = "Club and track racing in the Carolinas. Results, reports, pictures." });
+                // THE DRAG STRIP (2026-12-26, DragVisit): the one place here that stands in the city itself. After the magazines, for the same numbers.
+                list.Add(new Place { id = DragVisit.PlaceId, kind = PlaceKind.Strip, name = DragRun.Place, site = DragRun.Place.ToLowerInvariant().Replace(' ', '-'), isPublic = true, at = DragVisit.OnMap,
+                    blurb = "Quarter mile drag strip in Concord. Four lanes, open to anybody with a car that runs." });
                 // 555-01xx: the block of numbers kept for fiction.
                 for (int i = 0; i < list.Count; i++) list[i].phone = "555-01" + ((12 + i * 3) % 100).ToString("00");
                 all = list.ToArray();
@@ -603,6 +606,7 @@ namespace PSXRacing.LifeSim
             // LAB "relations" OFF: the hidden shops stay hidden, learned or not.
             if (!Relations.On && Relations.IsHiddenShop(p.id)) return false;
             if (p.kind == PlaceKind.Magazine) return RaceFootage.Up;   // LAB "footage"
+            if (p.kind == PlaceKind.Strip) return DragVisit.InMenu;   // LAB "dragstrip"
             if (p.isPublic) return (p.kind != PlaceKind.Event && p.kind != PlaceKind.EventBoard) || Events.On;
             if (Learned(s, p.id)) return true;
             if (p.kind == PlaceKind.Club) return Clubs.StandingOf(s, p.club) != null;
