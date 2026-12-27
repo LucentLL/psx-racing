@@ -497,6 +497,8 @@ namespace PSXRacing
         /// camera's view (Recycle). PSX_TRAFFIC_ONEWAY=0: both ways everywhere, as before. Null on other venues.
         /// </summary>
         bool[] oneWayWp;
+        /// <summary>A stage's wide stretch in a reverse race: no car going with the race is born here (null: anywhere).</summary>
+        bool[] noWithWp;
         public int OneWayWaypoints { get; private set; }
         static readonly bool OneWayOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_ONEWAY") != "0";
         void MapOneWay(TrackCatalog.TrackDef def)
@@ -508,6 +510,11 @@ namespace PSXRacing
                 var no = new bool[path.Count];
                 for (int i = 0; i < no.Length; i++) if ((path.WideFlags(i) & 2) != 0) { no[i] = true; OneWayWaypoints++; }
                 if (OneWayWaypoints > 0) oneWayWp = no;
+                // turned round, the lane with the race has no way of its own across the stretch's end (flag 8): no car is born in the 600 m
+                // before it, the racers have passed the others by then
+                noWithWp = null; int before = Mathf.RoundToInt(600f / path.spacing);
+                for (int i = 0; i < no.Length; i++)
+                    if ((path.WideFlags(i) & 8) != 0) { if (noWithWp == null) noWithWp = new bool[path.Count]; for (int q = 0; q <= before; q++) noWithWp[path.Wrap(i - q)] = true; }
                 return;
             }
             if (!OneWayOn || def == null || !def.IsCityRace) return;
@@ -1144,6 +1151,7 @@ namespace PSXRacing
             if (path.HasEnds && (s < 8f || s > total - 8f)) return false;
             // no oncoming car on a one-way street (MapOneWay)
             if (dir < 0 && OneWayAt(s)) return false;
+            if (dir > 0 && noWithWp != null && noWithWp[path.Wrap(Mathf.RoundToInt(Wrap(s) / path.spacing))]) return false;
             // (round 4) never born in a lane the pavement does not hold there (a ramp's narrow end)
             if (!LaneFits(s, lat, 1.0f)) return false;
             // (round 5) nor in one that ends within 70 m ahead (it was born in the outer lane short of the bridge and had to merge)

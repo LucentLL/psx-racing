@@ -192,7 +192,7 @@ namespace PSXRacing
                 {
                     int src = HasEnds ? (n - 1 - i) : (i == 0 ? 0 : n - i);
                     l[i] = wideR[src]; r[i] = wideL[src]; f[i] = -laneB[src]; b[i] = -laneF[src]; g[i] = wideFlag[src];
-                    bool div = (g[i] & 4) != 0; if (g[i] != 0) g[i] = (byte)(div ? 1 | 2 | 4 : 1);
+                    bool div = (g[i] & 4) != 0, gap = (g[i] & 2) != 0; if (g[i] != 0) g[i] = (byte)((div ? 1 | 2 | 4 : 1) | (gap ? 8 : 0));   // 8: the lane with the race has no pavement of its own here
                     m[i] = div ? -roadWidth * 0.25f : Mathf.Clamp(f[i], -4f, 4f);
                 }
                 wideL = l; wideR = r; laneF = f; laneB = b; ownMid = m; wideFlag = g;

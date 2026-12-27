@@ -12,7 +12,7 @@ namespace PSXRacing.EditorTools
     }
     public class MtnDriveWatch : MonoBehaviour
     {
-        const int A = 1939, B = 2359;      // the piece's two rings
+        int A = 1939, B = 2359;      // the piece's two rings
         static readonly CultureInfo IC = CultureInfo.InvariantCulture;
         RaceManager rm; TrackPath path; int mask; readonly StringBuilder o = new StringBuilder(); System.IO.StreamWriter tr;
         string Dir => System.IO.Path.GetDirectoryName(Application.dataPath);
@@ -54,7 +54,7 @@ namespace PSXRacing.EditorTools
             DontDestroyOnLoad(gameObject); solo = System.Environment.GetEnvironmentVariable("PSX_MTN_SOLO") == "1";
             for (int k = 0; k < 5; k++) yield return new WaitForFixedUpdate();
             rm = RaceManager.Instance; path = rm != null ? rm.path : null; if (path == null) { L("no race"); yield break; }
-            mask = rm.playerCar.SuspensionMask; tr = new System.IO.StreamWriter(Dir + "/PSXRacing_mtn_trace" + (solo ? "_solo" : "") + ".csv"); tr.WriteLine("t,car,s,lat,kmh,wheels,overroad");
+            if (path.reversed) { int a0 = A; A = path.Count - 1 - B; B = path.Count - 1 - a0; } mask = rm.playerCar.SuspensionMask; tr = new System.IO.StreamWriter(Dir + "/PSXRacing_mtn_trace" + (solo ? "_solo" : "") + ".csv"); tr.WriteLine("t,car,s,lat,kmh,wheels,overroad");
             L($"path {path.Count} points of {F(path.spacing)} m, wide data {path.HasWide}, reversed {path.reversed}, gates {(path.gates != null ? path.gates.Length : 0)}, car {rm.playerCar.name} {RaceHandoff.CarSpecId}, solo {solo}");
             float s0 = (A - 12) * path.spacing, s1 = (B + 12) * path.spacing;
             for (float v = -9f; v <= 9.01f; v += 0.5f)
@@ -156,7 +156,7 @@ namespace PSXRacing.EditorTools
                     FrameTimingManager.CaptureFrameTimings(); if (FrameTimingManager.GetLatestTimings(1, ft) > 0 && ft[0].gpuFrameTime > 0) gpu.Add((float)ft[0].gpuFrameTime);
                 }
                 ms.Sort(); gpu.Sort(); int n = ms.Count; var ex = new StringBuilder(); foreach (var kv in sum) ex.Append(kv.Key.Replace(" Count", "").Replace(" Frame Time", " ms")).Append(' ').Append(F((float)(kv.Key.EndsWith("Time") ? kv.Value / n / 1e6 : kv.Value / n), kv.Key.EndsWith("Time") ? "0.00" : "0")).Append("; ");
-                L($"FRAME round {round + 1} at {F(at, "0")} m: {n} frames, middle {F(ms[n / 2])} ms, slowest 5 % over {F(ms[(int)(n * 0.95f)])} ms, card {(gpu.Count > 0 ? F(gpu[gpu.Count / 2]) : "-")} ms | {ex}"); Report();
+                L($"FRAME round {round + 1} at {F(at, "0")} m: {n} frames, middle {F(ms[n / 2])} ms, fastest 10 % under {F(ms[n / 10])} ms, slowest 5 % over {F(ms[(int)(n * 0.95f)])} ms, card {(gpu.Count > 0 ? F(gpu[gpu.Count / 2]) : "-")} ms | {ex}"); Report();
             }
             L("FRAMES done"); Report(); EditorApplication.Exit(0);
         }
