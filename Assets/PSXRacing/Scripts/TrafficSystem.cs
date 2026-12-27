@@ -1966,7 +1966,7 @@ namespace PSXRacing
             lanes.Append("| back ");
             foreach (float l in lanesBack) lanes.Append(l.ToString("+0.0;-0.0")).Append(' ');
             string road = "";
-            var map = City.CityMap.Get();
+            var map = City.CityMap.Loaded;   // (12-27) never Get(): on a mountain stage a traffic car against a tree read all of Charlotte in for this line, 4.6 s of standstill
             if (map != null && map.NearestRoadPoint(new Vector2(pt.x, pt.z), 40f, false, out int ei, out float es, out float ed) && ei >= 0)
             {
                 var e = map.edges[ei];
