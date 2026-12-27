@@ -651,6 +651,7 @@ namespace PSXRacing
                     // (night5) on a LOOP the grid stands behind the line, at the path's END: the road end counts
                     // only once the car has been on the lap itself (it fired on the first frame)
                     if (ai.PathIndex < path.Count - 14) onLap = true;
+                    if (onLap && every146 > 0f && !path.pointToPoint && ai.PathIndex >= path.Count - 14) onLap = false;   // (the traffic is counted lap after lap, to the end of &secs)
                     if (onLap && ai.PathIndex >= path.Count - 14) { end = "road end"; break; }
                     // (cityai round 5) in batch mode the run ends on its seconds: an editor that ran unthrottled (1030 fps, h6fix_2)
                     // hit the cap at 70 s of a 150 s tour
