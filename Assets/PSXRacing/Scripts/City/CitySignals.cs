@@ -1773,6 +1773,7 @@ namespace PSXRacing.City
             if (CityMeshes.FurnitureOffFans && CityMeshes.JunctionPavementDistance(map, trimsNow, f, offM + r) < offM + r) return false;
             // (MEDIANS-1225) ... and off the asphalt in front of a median's end, which neither of the two knows: CityMeshes.PoleFoot.cs
             if (CityMeshes.PoleFootOn && !OldFeet(furnishJ) && CityMeshes.FootOnRoad(map, trimsNow, f, r)) return false;
+            if (CityMeshes.WsOnWalk(map, f, r)) return false;   // (12-26) nor on a sidewalk behind its planting strip
             // the ground not too far off the road's (no pole down a bank)
             return true;
         }
@@ -1840,10 +1841,12 @@ namespace PSXRacing.City
         {
             s = default;
             var r = a.Right;
+            for (int lawn = CityMeshes.WalkStripOn ? 1 : 0; lawn >= 0; lawn--)   // (12-26) first in the planting strip
             foreach (float o in StopOut)
                 foreach (float t in StopAlong)
                 {
                     var f = a.at + r * (a.inR + a.extraR + 0.3f + o) + a.u * t;
+                    if (lawn == 1 && !CityMeshes.LawnAt(f.x, f.y)) continue;
                     if (!FootOk(f, 0.6f, 0.3f)) continue;
                     float g = Ground(f);
                     if (Mathf.Abs(g - a.roadY) > 2.5f) continue;

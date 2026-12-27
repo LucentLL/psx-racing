@@ -1,0 +1,150 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    // ======================================================================
+    //  CURB RAMPS (GROUND, 12-26). Every crosswalk ended at a full-height curb. Now the curb goes down to a lip where a crosswalk lands, 5 ft
+    //  wide with a flare of 3 ft on both sides, and the concrete climbs from the lip to the walk behind it over up to 5 ft; a corner between two
+    //  streets with sidewalks and no crosswalk has one such ramp in the middle of its curve. A brick-red plate lies at its foot.
+    //
+    //  It is the walk's own cross-section with two of its four points moved (the face's top down, the nose back), so a car's wheel climbs a
+    //  slope there, and the face it drives on has only the few triangles of the ramp's four extra sections. How far a section is a ramp is a
+    //  number read from where it lies (CrAt), so the two pieces that meet in a joint agree.
+    //  PSX_CITY_CURBRAMP=1 (off: the curbs as they were).
+    // ======================================================================
+    public static partial class CityMeshes
+    {
+        public static readonly bool CurbRampOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CURBRAMP") == "1";
+        const float CrHalfM = 0.75f, CrFlareM = 0.9f, CrDeepM = 1.6f, CrLipM = 0.015f, CrPlateM = 0.6f;
+        public static int CrRamps, CrMids;
+        /// <summary>(tools, PSX_CITY_CURBRAMP_TELL=1) every ramp's plate and every crosswalk's two ends of a tile go to the log, for the count.</summary>
+        static readonly bool CrTell = System.Environment.GetEnvironmentVariable("PSX_CITY_CURBRAMP_TELL") == "1"; static readonly System.Text.StringBuilder crTold = new System.Text.StringBuilder();
+        public static void CrSay(CityMap map, Trims trims, int tx, int tz)
+        {
+            if (!CrTell || !CurbRampOn) return; var inv = System.Globalization.CultureInfo.InvariantCulture; var sb = new System.Text.StringBuilder(); int n = 0;
+            foreach (var cw in CitySignals.Crosswalks(map, trims))
+            {
+                var e = map.edges[cw.edge]; float m = 0.5f * (cw.sNear + cw.sFar); var at = WsBar(e, m, cw.k, 0f); if (Mathf.FloorToInt(at.x / TileSize) != tx || Mathf.FloorToInt(at.y / TileSize) != tz) continue; n++; LineModel.Extents(e, Mathf.Clamp(m, 0f, e.length), out float eM, out float eP);
+                for (int side = -1; side <= 1; side += 2) { float x = side > 0 ? eP : eM; Vector2 a = WsBar(e, m, cw.k, side * x), d = (WsBar(e, m, cw.k, side * (x + 1f)) - a).normalized; sb.Append(string.Format(inv, " {0},{1},{2:0.00},{3:0.00},{4:0.000},{5:0.000},{6:0.0},{7}", cw.edge, side, a.x, a.y, d.x, d.y, PlannedWalkW(map, e, side, Mathf.Clamp(m, 0f, e.length)), PpZoneAt(at) ? 1 : 0)); }
+            }
+            Debug.Log($"[CurbRamp] tile {tx}_{tz}: {n} crosswalks | plates{crTold} | ends{sb}"); Debug.Log($"[CurbMeet] tile {tx}_{tz}:{crMet}"); crTold.Clear(); crMet.Clear();
+        }
+        /// <summary>Beside cutT: how much of a ramp each section is (0 the curb, 1 the lip).</summary>
+        static readonly List<float> cutR = new List<float>(64);
+        /// <summary>A corner's own ramp (no crosswalk lands there), while the corner is laid.</summary>
+        static bool crMidOn; static Vector2 crMidC, crMidT, crMidN;
+
+        /// <summary>How much of a ramp the curb is at a point of its edge, the way out there being outw (wsLand gathered: WsLandingsNear).</summary>
+        static float CrAt(Vector2 p, Vector2 outw)
+        {
+            float r = 0f;
+            foreach (var c in wsLand) if (CrOn(c, p, outw, out float al)) { float k = CrSlant(outw, c), q = 1f - (Mathf.Abs(al) - Mathf.Min(CrHalfM, c.half) * k) / (CrFlareM * k); r = Mathf.Max(r, q > 0.94f ? 1f : q); }
+            if (crMidOn) { var d = p - crMidC; if (Mathf.Abs(Vector2.Dot(d, crMidN)) < 2.5f && Vector2.Dot(outw, crMidN) > 0.5f) r = Mathf.Max(r, 1f - (Mathf.Abs(Vector2.Dot(d, crMidT)) - CrHalfM) / CrFlareM); }
+            return Mathf.Clamp01(r);
+        }
+        /// <summary>A crosswalk may meet its curb at a slant; under this share (75 degrees off) the curb runs along it.</summary>
+        const float CrGraze = 0.25f;
+        /// <summary>Where it meets the curb at more than 60 degrees off, the ramp is measured shorter across the crosswalk's line, so it does not get longer along the curb than there.</summary>
+        static float CrSlant(Vector2 outw, in WsLandRec c) => Mathf.Clamp(2f * Vector2.Dot(outw, c.d), 0.1f, 1f);
+        /// <summary>Does this step of a crosswalk's line reach the curb at this point, and how far beside its middle? Not where the curb runs along the crosswalk.</summary>
+        static bool CrOn(in WsLandRec c, Vector2 p, Vector2 outw, out float al)
+        {
+            var d = p - c.a; al = d.x * c.d.y - d.y * c.d.x; float along = Vector2.Dot(d, c.d); return along > -0.05f && along < c.len + 0.05f && Vector2.Dot(outw, c.d) > CrGraze;
+        }
+
+        /// <summary>(tools) every crosswalk's line that crosses this piece of curb: where, how slanted, how wide the walk is, how much of its height the curb has, how much of a ramp comes of it.</summary>
+        static readonly System.Text.StringBuilder crMet = new System.Text.StringBuilder();
+        static void CrMeet(CityMap map, Trims trims, Vector2 a, Vector2 b, Vector2 oA, Vector2 oB, float wA, float wB, float len)
+        {
+            WsLandingsNear(map, trims, 0.5f * (a + b), 0.5f * len + 4f); var ab = b - a;
+            foreach (var c in wsLand)
+            {
+                float den = Cross2(c.d, ab); if (Mathf.Abs(den) < 1e-6f) continue; float s = Cross2(a - c.a, ab) / den, t = Cross2(a - c.a, c.d) / den; if (t < 0f || t > 1f || s < 0f || s > c.len) continue;
+                var p = a + ab * t; var ow = Vector2.Lerp(oA, oB, t).normalized; if (Vector2.Dot(ow, c.d) < 0.05f) continue; int j = 1; while (j < cutT.Count - 1 && cutT[j] < t) j++; float cc = cutT.Count > 1 ? Mathf.Lerp(cutC[j - 1], cutC[j], Mathf.InverseLerp(cutT[j - 1], cutT[j], t)) : 1f;
+                crMet.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture, " {0:0.0},{1:0.0},{2:0.00},{3:0.00},{4:0.00},{5:0.00}", p.x, p.y, Vector2.Dot(ow, c.d), Mathf.Lerp(wA, wB, t), cc, CrAt(p, ow)));
+            }
+        }
+
+        /// <summary>The sections a ramp needs on a piece of curb go into the cut lists (cutT, cutC, cutA), and cutR is filled beside them. False: no ramp here.</summary>
+        static bool CrSplit(CityMap map, Trims trims, Vector3 o, Vector3 eA, Vector3 eB, Vector2 outA, Vector2 outB, float wA, float wB, float len)
+        {
+            cutR.Clear(); if (!CurbRampOn || len < 1e-3f) return false; var a = new Vector2(eA.x + o.x, eA.z + o.z); var b = new Vector2(eB.x + o.x, eB.z + o.z); if (CrTell) CrMeet(map, trims, a, b, outA, outB, wA, wB, len); if (Mathf.Min(wA, wB) < WalkMinM) return false;
+            WsLandingsNear(map, trims, 0.5f * (a + b), 0.5f * len + 4f); if (wsLand.Count == 0 && !crMidOn) return false;
+            void Put(float t)
+            {
+                if (t <= 0.002f || t >= 0.998f) return; int j = 1; while (j < cutT.Count && cutT[j] < t) j++; if (j >= cutT.Count || t - cutT[j - 1] < 0.002f || cutT[j] - t < 0.002f) return;
+                float f = (t - cutT[j - 1]) / (cutT[j] - cutT[j - 1]); float c = Mathf.Lerp(cutC[j - 1], cutC[j], f), ca = Mathf.Lerp(cutA[j - 1], cutA[j], f); cutT.Insert(j, t); cutC.Insert(j, c); cutA.Insert(j, ca);
+            }
+            // (how far beside the ramp's middle a point of the piece lies goes evenly along it: its four sections solved)
+            var oa = outA; var ob = outB; var om = (oa + ob).normalized;
+            void Four(float la, float lb, float hw, WsLandRec? of)
+            {
+                float dl = lb - la; if (Mathf.Abs(dl) < 1e-3f) return;
+                float k = of == null ? 1f : CrSlant(om, of.Value); for (int q = 0; q < 4; q++) { float v = ((q & 1) == 0 ? hw : hw + CrFlareM) * k; if (q > 1) v = -v; float t = (v - la) / dl; if (of != null) { float along = Vector2.Dot(Vector2.LerpUnclamped(a, b, t) - of.Value.a, of.Value.d); if (along < -0.05f || along > of.Value.len + 0.05f) continue; } Put(t); }
+            }
+            foreach (var c in wsLand) { if (Vector2.Dot(om, c.d) <= CrGraze) continue; CrOn(c, a, oa, out float la); CrOn(c, b, ob, out float lb); Four(la, lb, Mathf.Min(CrHalfM, c.half), c); }
+            if (crMidOn) Four(Vector2.Dot(a - crMidC, crMidT), Vector2.Dot(b - crMidC, crMidT), CrHalfM, null);
+            bool any = false;
+            for (int j = 0; j < cutT.Count; j++) { float t = cutT[j], r = CrAt(Vector2.Lerp(a, b, t), Vector2.Lerp(oa, ob, t).normalized) * Mathf.InverseLerp(0.5f, 0.9f, cutC[j]); cutR.Add(r); any |= r > 0f; }
+            if (!any) cutR.Clear(); return any;
+        }
+
+        /// <summary>A walk's section as a ramp by the share r: the face's top goes down to the lip, the nose back to the ramp's head; the back stays.</summary>
+        static void CrProfile(Vector3 e, Vector2 outw, float w, Vector3[] p, float r)
+        {
+            if (r <= 0f || w <= 0f) return; float deep = Mathf.Min(CrDeepM, w - 0.35f), nose = Flat(p[2] - e); if (deep <= nose + 0.05f) return; var o3 = new Vector3(outw.x, 0f, outw.y);
+            var head = e + o3 * deep; head.y = Mathf.Lerp(p[2].y, p[3].y, (deep - nose) / Mathf.Max(0.05f, w - nose)); var lip = p[1]; lip.y = Mathf.Min(p[1].y, e.y + CrLipM); p[1] = Vector3.Lerp(p[1], lip, r); p[2] = Vector3.Lerp(p[2], head, r);
+        }
+
+        static readonly Vector3[] crA = new Vector3[4], crB = new Vector3[4];
+        /// <summary>The drawn curb over a ramp's flare (it runs down with it), and the plate at the ramp's foot. ra, rb: the shares at the two ends; sr: the rolled share.</summary>
+        static void CrDress(Vector3 eA, Vector3 eB, Vector2 oA, Vector2 oB, float wA, float wB, Vector3[] pa, Vector3[] pb, float ca, float cb, float ra, float rb, float sr, float uA, float uB, Vector3 o)
+        {
+            if (sr < 0.5f && (ra < 0.999f || rb < 0.999f)) { float was = cs2FaceR; cs2FaceR = sr; WalkProfile(eA, oA, wA, crA, ca * (1f - ra), sr); WalkProfile(eB, oB, wB, crB, cb * (1f - rb), sr); Cs2RenderFace(crA, crB, uA, uB); cs2FaceR = was; }
+            if (ra < 0.999f || rb < 0.999f) return; CrRamps++;
+            Vector3 At(Vector3[] p, float x) { float n0 = Flat(p[1] - p[0]), n1 = Flat(p[2] - p[0]); var q = Vector3.Lerp(p[1], p[2], (x - n0) / Mathf.Max(0.05f, n1 - n0)); q.y += 0.006f; return q; }
+            if (CrTell) crTold.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture, " {0:0.00},{1:0.00}", 0.5f * (eA.x + eB.x) + o.x, 0.5f * (eA.z + eB.z) + o.z));
+            float x0 = Flat(pa[1] - pa[0]) + 0.05f; var bk = PaverBucket; bool nc = Bucket.NoCollide; Bucket.NoCollide = true; Vector2 U(Vector3 p) => new Vector2((p.x + o.x) / PaverTexM, (p.z + o.z) / PaverTexM);
+            Vector3 a0 = At(pa, x0), a1 = At(pa, x0 + CrPlateM), b1 = At(pb, x0 + CrPlateM), b0 = At(pb, x0); bk.Up(a0, a1, b1, b0, U(a0), U(a1), U(b1), U(b0)); Bucket.NoCollide = nc;
+        }
+
+        /// <summary>A corner's side (pos in tile space, the way out at each point): its own ramp in the middle where both its streets have a sidewalk and no crosswalk lands on it.</summary>
+        static void CrCorner(CityMap map, Trims trims, List<Vector3> pos, List<Vector2> outw, float w0, float w1, Vector3 o)
+        {
+            crMidOn = false; if (!CurbRampOn || pos.Count < 2 || w0 < WalkMinM || w1 < WalkMinM) return; float all = 0f; for (int q = 1; q < pos.Count; q++) all += Flat(pos[q] - pos[q - 1]); if (all < 3f) return;
+            var m = 0.5f * (pos[0] + pos[pos.Count - 1]); WsLandingsNear(map, trims, new Vector2(m.x + o.x, m.z + o.z), all + 4f); float at = 0f; bool got = false; Vector2 c = default, t = default, n = default; bool have = false;
+            for (int q = 1; q < pos.Count && !got; q++)
+            {
+                float l = Flat(pos[q] - pos[q - 1]); if (l < 1e-3f) continue; int k = Mathf.Max(1, Mathf.CeilToInt(l / 0.3f));
+                for (int j = 0; j <= k && !got; j++) { float f = (float)j / k; var p = Vector3.Lerp(pos[q - 1], pos[q], f); got = CrAt(new Vector2(p.x + o.x, p.z + o.z), Vector2.Lerp(outw[q - 1], outw[q], f).normalized) > 0.9f; }
+                if (!have && at + l >= 0.5f * all) { float f = (0.5f * all - at) / l; var p = Vector3.Lerp(pos[q - 1], pos[q], f); c = new Vector2(p.x + o.x, p.z + o.z); n = Vector2.Lerp(outw[q - 1], outw[q], f).normalized; t = new Vector2(-n.y, n.x); have = true; }
+                at += l;
+            }
+            if (got || !have) return; crMidC = c; crMidT = t; crMidN = n; crMidOn = true; CrMids++;
+        }
+        static readonly List<Vector3> crPos = new List<Vector3>(24); static readonly List<Vector2> crOut = new List<Vector2>(24);
+        /// <summary>The curb and the slab of a corner paved to its point P (EmitCornerWalkCore, kind 1) with its ramps: the same faces, cut at a ramp's sections.</summary>
+        static bool CrFan(CityMap map, Trims trims, List<FanCorner> ring, in CornerWalk cw, float cr, Vector3 P, Bucket slab, float texM, Bucket bk, Vector3 o)
+        {
+            int nR = ring.Count; crPos.Clear(); crOut.Clear(); for (int j = cw.g0; ; j = (j + 1) % nR) { crPos.Add(ring[j].pos); crOut.Add(GroupOut(ring, cw, j)); if (j == cw.g1) break; }
+            CrCorner(map, trims, crPos, crOut, cw.w0, cw.w1, o); float w = Mathf.Min(cw.w0, cw.w1), u = 0f, faceWas = cs2FaceR; Vector2 UV(Vector3 p) => new Vector2((p.x + o.x) / texM, (p.z + o.z) / texM);
+            for (int q = 1; q < crPos.Count; q++)
+            {
+                var a = crPos[q - 1]; var b = crPos[q]; var oa = crOut[q - 1]; var ob = crOut[q]; float len = Flat(b - a); cutT.Clear(); cutC.Clear(); cutA.Clear(); for (int k = 0; k < 2; k++) { cutT.Add(k); cutC.Add(1f); cutA.Add(1f); }
+                bool ramp = CrSplit(map, trims, o, a, b, oa, ob, w, w, len);
+                for (int m = 1; m < cutT.Count; m++)
+                {
+                    float t0 = cutT[m - 1], t1 = cutT[m], r0 = ramp ? cutR[m - 1] : 0f, r1 = ramp ? cutR[m] : 0f, uA = (u + len * t0) / WalkTexM, uB = (u + len * t1) / WalkTexM; Vector3 pA = Vector3.Lerp(a, b, t0), pB = Vector3.Lerp(a, b, t1); Vector2 qA = Vector2.Lerp(oa, ob, t0).normalized, qB = Vector2.Lerp(oa, ob, t1).normalized;
+                    WalkProfile(pA, qA, w, walkProfA, 1f, cr); WalkProfile(pB, qB, w, walkProfB, 1f, cr); bool rp = r0 > 0f || r1 > 0f; if (rp) { CrProfile(pA, qA, w, walkProfA, r0); CrProfile(pB, qB, w, walkProfB, r1); }
+                    for (int k = 0; k < 2; k++) { bk.Up(walkProfA[k], walkProfA[k + 1], walkProfB[k + 1], walkProfB[k], new Vector2(uA, walkBandV[k]), new Vector2(uA, walkBandV[k + 1]), new Vector2(uB, walkBandV[k + 1]), new Vector2(uB, walkBandV[k])); LogWalkQuad(" curb band" + k, walkProfA[k], walkProfA[k + 1], walkProfB[k + 1], walkProfB[k]); }
+                    if (rp) CrDress(pA, pB, qA, qB, w, w, walkProfA, walkProfB, 1f, 1f, r0, r1, cr, uA, uB, o); else if (Curbs2On) Cs2RenderFace(walkProfA, walkProfB, uA, uB);
+                    UpTri(slab, P, walkProfA[2], walkProfB[2], UV(P), UV(walkProfA[2]), UV(walkProfB[2]));
+                }
+                if (Curbs2On) Cs2CornerPan(a, b, oa, ob, u / WalkTexM, (u + len) / WalkTexM, cr);
+                u += len;
+            }
+            cs2FaceR = faceWas; crMidOn = false; return true;
+        }
+    }
+}

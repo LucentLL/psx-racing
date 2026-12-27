@@ -148,7 +148,7 @@ namespace PSXRacing.City
                 var side = left * en.side;
                 // the road edge (+ wings) to 2.5 m out, where the verge has met the lot
                 // (lot entrances, second pass: the cut is the throat's width, out to the back of the walk as the walk code has it)
-                float wing = LotEntOn ? 0f : 1.5f, reach = LotEntOn ? Mathf.Max(2.5f, Cs3WalkW(map, e) + 0.1f) : 2.5f;
+                float wing = LotEntOn ? 0f : 1.5f, reach = LotEntOn ? Mathf.Max(2.5f, (WalkStripOn ? Mathf.Max(Cs3WalkW(map, e), PlannedWalkW(map, e, en.side, s)) : Cs3WalkW(map, e)) + 0.1f) : 2.5f;
                 a = p + side * edgeOff - t * (en.half + wing);
                 b = p + side * edgeOff + t * (en.half + wing);
                 c = p + side * (edgeOff + reach) + t * en.half;

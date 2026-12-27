@@ -304,7 +304,8 @@ namespace PSXRacing.City
 
         /// <summary>The walk's width on this side at arc s (PrepareWalks): the survey's, the curb alone where a known
         /// side has no walk there, else <paramref name="dflt"/>.</summary>
-        static float SurveyWalkW(CityMap map, CityMap.Edge e, int side, float s, float dflt)
+        static float SurveyWalkW(CityMap map, CityMap.Edge e, int side, float s, float dflt) => WsTotalW(map, e, side, s, SurveyWalkOnlyW(map, e, side, s, dflt));   // (12-26) and the planting strip before it (CityMeshes.WalkStrip.cs)
+        static float SurveyWalkOnlyW(CityMap map, CityMap.Edge e, int side, float s, float dflt)
         {
             if (CurbOnly(map, e)) return dflt;
             if (SurveyNearJunction(map, e, side, s)) return Outline145On && OlWalkOn(map, e, side, s, out float wo) ? wo : dflt;

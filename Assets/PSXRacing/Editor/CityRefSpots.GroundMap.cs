@@ -50,7 +50,14 @@ namespace PSXRacing.EditorTools
             {
                 foreach (var l in tm.lamps) Row("lamp", l.foot, 0.13f); var tt = CityTrees.Build(map, trims, bld, tm, tx, tz);
                 foreach (var t in tt.trees) Row("tree", t.foot, t.r); if (tt.signals != null) foreach (var p in tt.signals.poles) Row("signal pole", p.foot, 0.18f);
-                if (tt.poles != null) foreach (var p in tt.poles.poles) Row("utility pole", p.foot, 0.16f); if (tt.signs != null) foreach (var p in tt.signs.posts) Row("sign post", p.centre, 0.1f);
+                if (tt.poles != null) foreach (var p in tt.poles.poles) Row("utility pole", p.foot, 0.16f); if (tt.signs != null) { foreach (var p in tt.signs.posts) Row("sign post", p.centre, 0.1f); foreach (var p in tt.signs.signs) if (p.legA == p.legB) Row("sign", new Vector3(p.pos.x, p.ground, p.pos.y), 0.1f); }
+                if (tt.signals != null) foreach (var p in tt.signals.stops) Row("stop sign", p.foot, 0.05f); foreach (var p in tm.props) if (p.kind == CityPropKit.Mailbox || p.kind < CityPropKit.BldgFirst) Row(p.kind == CityPropKit.Mailbox ? "mailbox" : "prop " + p.kind, p.pos, 0.2f);
+                if (tt.under != null && tt.under.mesh != null)
+                {   // every plant: the triangles that hang together, its lowest point
+                    var V = tt.under.mesh.vertices; var T = tt.under.mesh.triangles; var up = new int[V.Length]; for (int i = 0; i < up.Length; i++) up[i] = i; int Of(int i) { while (up[i] != i) i = up[i] = up[up[i]]; return i; }
+                    for (int i = 0; i + 2 < T.Length; i += 3) { up[Of(T[i + 1])] = Of(T[i]); up[Of(T[i + 2])] = Of(T[i]); }
+                    foreach (var g in Enumerable.Range(0, V.Length).GroupBy(Of)) { Vector3 lo = V[g.Key], hi = lo; foreach (int i in g) { lo = Vector3.Min(lo, V[i]); hi = Vector3.Max(hi, V[i]); } if (hi.y - lo.y < 0.02f) continue; Row("plant", new Vector3(0.5f * (lo.x + hi.x), lo.y, 0.5f * (lo.z + hi.z)), 0.5f * Mathf.Max(hi.x - lo.x, hi.z - lo.z)); }
+                }
             }
             catch (Exception ex) { log.AppendLine($"feet {tx},{tz} FAILED {ex.GetType().Name} {ex.Message} " + (ex.StackTrace ?? "").Split((char)10)[0]); }
             File.WriteAllText(path, sb.ToString()); log.AppendLine($"feet {tx},{tz}: {n}");
@@ -113,7 +120,8 @@ namespace PSXRacing.EditorTools
                         var (tx, tz) = tiles[i]; CityMeshes.TileMeshes tm = null;
                         CityMeshes.MouthLog = RaEnv("PSX_GM_MOUTHS") != null ? log : null;
                         GmWho(RaEnv("PSX_GM_WHO"), tx, tz, log);
-                        CityMeshes.KrTrace = RaEnv("PSX_GM_KR") != "1" ? null : k => { if (CityMeshes.PvPatched(k.node)) log.AppendLine(string.Format(inv, "corner n{0} e{1}/{2} to e{3}/{4} kind {5} why {6}: {7} | {8}", k.node, k.e0, k.s0, k.e1, k.s1, k.kind, k.why, k.note, string.Join(" ", k.pts.Select(p => string.Format(inv, "{0:0.0},{1:0.0}", p.x, p.z))))); };
+                        if (RaEnv("PSX_GM_MAIL") == "1") CityPropKit.BldgAssume = true;   // (no prefab here: the mailboxes' places are wanted)
+                        CityMeshes.KrTrace = RaEnv("PSX_GM_KR") != "1" && RaEnv("PSX_GM_KR") != "2" ? null : k => { if (RaEnv("PSX_GM_KR") == "2" || CityMeshes.PvPatched(k.node)) log.AppendLine(string.Format(inv, "corner n{0} e{1}/{2} to e{3}/{4} kind {5} why {6}: {7} | {8}", k.node, k.e0, k.s0, k.e1, k.s1, k.kind, k.why, k.note, string.Join(" ", k.pts.Select(p => string.Format(inv, "{0:0.0},{1:0.0}", p.x, p.z))))); };
                         try { tm = CityMeshes.Build(map, trims, noBld, tx, tz); } catch (Exception ex) { log.AppendLine($"tile {tx},{tz} FAILED {ex.Message} " + (ex.StackTrace ?? "").Split((char)10)[0]); }
                         if (tm == null) continue;
                         if (bins != null && RaEnv("PSX_GM_TREES") == "1") GmFeet(map, trims, bld, tm, tx, tz, Path.Combine(bins, $"f{tx}_{tz}.tsv"), log);
