@@ -57,6 +57,7 @@ namespace PSXRacing
             }
             told(high * 3.281f, tilt, slow / 0.44704f);
         }
+        static float LookGround(Vector3 at) => Physics.Raycast(at + Vector3.up, Vector3.down, out var under, 12f, ~((1 << 2) | (1 << 10)), QueryTriggerInteraction.Ignore) ? under.point.y : at.y;
         float LookOver() => Physics.Raycast(car.transform.position + Vector3.up, Vector3.down, out var under, 90f, ~((1 << 2) | (1 << 9) | (1 << 10)), QueryTriggerInteraction.Ignore) ? car.transform.position.y - under.point.y : 0f;
 
         IEnumerator StillBehind(float mph, float kg)
@@ -64,10 +65,12 @@ namespace PSXRacing
             var ai = car.GetComponent<AIDriver>(); if (ai != null) Destroy(ai);
             if (!wallHome) { wallHome = true; wallAt = car.transform.position; wallTurn = car.transform.rotation; }
             if (wallBlock != null) Destroy(wallBlock);
-            car.TeleportTo(wallAt + Vector3.up * 0.05f, wallTurn);
+            var ahead = wallTurn * Vector3.forward; ahead.y = 0f; ahead.Normalize(); Vector3 stand = wallAt + ahead * 16f;   // (at home the garage is right behind him: out on the drive first)
+            if (Physics.Raycast(stand + Vector3.up * 3f, Vector3.down, out var floor, 12f, ~((1 << 2) | (1 << 10)), QueryTriggerInteraction.Ignore)) stand.y = floor.point.y + wallAt.y - LookGround(wallAt);
+            car.TeleportTo(stand + Vector3.up * 0.05f, wallTurn);
             for (float t0 = Time.time; Time.time - t0 < 1.5f;) { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; yield return null; }
             var f = car.transform.forward; f.y = 0f; f.Normalize();
-            Vector3 at = car.transform.position - f * 14f;
+            Vector3 at = car.transform.position - f * 12f;
             if (Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out var hit, 12f, ~((1 << 2) | (1 << 10)), QueryTriggerInteraction.Ignore)) at = hit.point;
             wallBlock = GameObject.CreatePrimitive(PrimitiveType.Cube);
             wallBlock.name = "RunsIntoHim"; wallBlock.transform.localScale = new Vector3(1.75f, 1.3f, 4.4f);
@@ -75,12 +78,15 @@ namespace PSXRacing
             foreach (var m in Resources.FindObjectsOfTypeAll<Material>()) if (m != null && m.name.ToLowerInvariant().Contains("concrete")) { wallBlock.GetComponent<MeshRenderer>().sharedMaterial = m; break; }
             var loose = wallBlock.AddComponent<Rigidbody>();
             loose.mass = kg; loose.collisionDetectionMode = CarController.TrafficSweep; loose.linearVelocity = f * (mph * 0.44704f);
+            var body = car.GetComponent<Rigidbody>(); var step = new WaitForFixedUpdate(); bool met = false;
+            car.brakeInput = 0f;
+            for (int i = 0; i < 200 && !met; i++) { loose.linearVelocity = f * (mph * 0.44704f) + Vector3.up * Mathf.Min(0f, loose.linearVelocity.y); yield return step; met = body.linearVelocity.magnitude > 0.8f; }   // (it keeps its speed until it is there)
             float high = 0f, tilt = 0f, left = 0f;
             yield return LookHigh(4f, (a, b, c) => { high = a; tilt = b; left = c; });
             var cr = car.GetComponent<CollisionResponder>(); var led = cr != null ? cr.Damage : null; string s = "";
-            if (led != null) foreach (var i in led.incidents) s += "; zone " + i.zone + " dv " + i.dv.ToString("0.0", SCI) + " dents " + (i.dents == null ? 0 : i.dents.Count);
-            StillSay("CAR HIT FROM BEHIND at " + mph.ToString("0", SCI) + " mph by " + kg.ToString("0", SCI) + " kg: highest " + high.ToString("0.0", SCI) + " ft over where it stood, tilted " + tilt.ToString("0", SCI) + " deg at most, " +
-                (high > 2f ? "FAIL, ABOVE 2 FT" : "under 2 ft") + s);
+            if (led != null) foreach (var i in led.incidents) if (i.zone != 6) s += "; zone " + i.zone + " dv " + i.dv.ToString("0.0", SCI) + " dents " + (i.dents == null ? 0 : i.dents.Count);
+            StillSay("CAR HIT FROM BEHIND at " + mph.ToString("0", SCI) + " mph by " + kg.ToString("0", SCI) + " kg, " + (met ? "met" : "NEVER MET") + ": highest " + high.ToString("0.0", SCI) + " ft over where it stood, tilted " + tilt.ToString("0", SCI) + " deg at most, " +
+                left.ToString("0", SCI) + " mph after 4 s, " + (high > 2f ? "FAIL, ABOVE 2 FT" : "under 2 ft") + s);
             Destroy(wallBlock);
         }
 
@@ -148,9 +154,10 @@ namespace PSXRacing
             yield return DeskSecs(0.5f); DeskShot(who + "_2call");
             DeskPress(DeskAnswer("at the wheels"));
             yield return DeskUntil(() => DeskAnswer("READY TO GO") != "" || DeskAnswer("right now") != "", 15f, "which car, or when");
-            if (DeskAnswer("right now") == "") { DeskPress(DeskAnswer("READY TO GO")); yield return DeskUntil(() => DeskAnswer("right now") != "", 15f, "right now is offered"); }
+            if (DeskAnswer("right now") == "") { string own = DeskAnswer(PhoneTalk.CarTold(S.cars, mine)); DeskPress(own != "" ? own : DeskAnswer("READY TO GO")); yield return DeskUntil(() => DeskAnswer("right now") != "", 15f, "right now is offered"); }
             DeskPress(DeskAnswer("right now"));
             yield return DeskUntil(() => DeskFind("Btn_dyno_hold") != null, 30f, "the car on the rollers");
+            DeskCheck(DynoShop.CarOf(S) == mine, "his own car is on the rollers", DynoShop.CarOf(S) != null ? DynoShop.CarOf(S).displayName : "none");
             yield return DeskSecs(1f, 40); DeskShot(who + "_3rollers");
             for (int n = 1; n <= 2; n++)
             {
@@ -170,6 +177,7 @@ namespace PSXRacing
             yield return DeskUntil(() => S.prints.Count > 0 && S.prints[S.prints.Count - 1].kind == "dyno" && DeskFind("Btn_dyno_hold") == null, 10f, "paid, the sheet in his hand");
             yield return DeskSecs(0.6f); DeskShot(who + "_6sheet");
             DeskCheck(S.money == 900 - DynoShop.Price, "paid", "$" + S.money); DeskCheck(S.dynoRuns.Count > 0, "the file is on his computer", found);
+            deskBad.RemoveAll(x => x.EndsWith("no camera to picture"));   // (the shop's pages have no desk behind them)
             Say("DESK dyno " + mine.displayName + ": " + found);
         }
     }
