@@ -45,7 +45,7 @@ namespace PSXRacing.EditorTools
         IEnumerator DriveAlong(CarController car, List<Vector3> way, float kmh, float limit, float stopIn = 1.2f)
         {
             laneOff = laneSpeed = 0f; laneEnd = "ran out of time";
-            float t0 = Time.time, held = 0f, foot = 0.55f, told = Time.time, dead = 0f; int k = 0;
+            float t0 = Time.time, held = 0f, foot = 0.55f, told = Time.time, dead = 0f; int k = 0, backs = 0;
             while (Time.time - t0 < limit)
             {
                 Vector3 at = car.transform.position; float v = car.speedKmh / 3.6f;
@@ -73,10 +73,12 @@ namespace PSXRacing.EditorTools
                 if (bend > 40f) want = Mathf.Min(want, 11f);
                 want = Mathf.Min(want, Mathf.Sqrt(2f * 1.8f * Mathf.Max(0f, left - stopIn * 0.5f)) * 3.6f + 2.5f);
                 // somebody in the lane before him
-                float look = 5f + v * 0.6f + v * v / 6f; string who = null;
+                float look = 5f + v * 0.6f + v * v / 6f; string who = null; bool still = false;
                 foreach (var hit in Physics.BoxCastAll(at + Vector3.up * 0.9f, new Vector3(0.9f, 0.35f, 0.2f), car.transform.forward, car.transform.rotation, look, ~(1 << 2), QueryTriggerInteraction.Ignore))
-                    if (hit.collider.transform.root != car.transform.root && !hit.collider.name.StartsWith("Ground") && hit.collider.gameObject.layer != CityWorld.RoadLayer && (bend < 14f || hit.rigidbody != null || hit.distance < 1.5f)) { who = hit.collider.name; break; }
+                    if (hit.collider.transform.root != car.transform.root && !hit.collider.name.StartsWith("Ground") && hit.collider.gameObject.layer != CityWorld.RoadLayer && (bend < 14f || hit.rigidbody != null || hit.distance < 1.5f)) { who = hit.collider.name; still = hit.rigidbody == null; break; }
                 if (who != null) { want = 0f; held += Time.deltaTime; if (held > 90f) { laneEnd = "held up by " + who; break; } }
+                // (nose-on to something that will not move, with the way going off to one side: back a little on the other lock, as anybody would)
+                if (still && held > 2.5f && v < 0.3f && bend > 14f && backs < 4) { backs++; held = 0f; yield return BackOff(car, turn); continue; }
                 float now = v * 3.6f;
                 // (a man whose car does not gather speed presses further)
                 dead = now < 0.5f && foot > 0.85f && who == null ? dead + Time.deltaTime : 0f;
@@ -96,6 +98,22 @@ namespace PSXRacing.EditorTools
             while (Mathf.Abs(car.speedKmh) > 0.6f && Time.time - t1 < 5f) yield return null;
             InputSystem.QueueStateEvent(pad, new GamepadState());
             yield return new WaitForSeconds(0.6f);
+        }
+
+        /// <summary>Two meters back, the nose coming round to where he wants to go; not into what stands behind.</summary>
+        IEnumerator BackOff(CarController car, float turn)
+        {
+            Vector3 from = car.transform.position; float t0 = Time.time; string what = "";
+            while (Time.time - t0 < 7f && Vector3.Distance(from, car.transform.position) < 2.2f)
+            {
+                if (Physics.BoxCast(car.transform.position + Vector3.up * 0.9f, new Vector3(0.9f, 0.35f, 0.2f), -car.transform.forward, out var hit, car.transform.rotation, 3.1f, ~((1 << 2) | (1 << CityWorld.RoadLayer)), QueryTriggerInteraction.Ignore)
+                    && hit.collider.transform.root != car.transform.root && !hit.collider.name.StartsWith("Ground")) { what = ", " + hit.collider.name + " behind"; break; }
+                InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(turn > 0f ? -1f : 1f, 0f), leftTrigger = car.speedKmh < 4f ? 0.5f : 0f });
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(pad, new GamepadState());
+            Debug.Log("[drive] backed off " + Vector3.Distance(from, car.transform.position).ToString("0.0") + " m" + what);
+            yield return new WaitForSeconds(0.4f);
         }
 
         /// <summary>Round the block from this lane and back to it: the shortest way over the street net with no turn on the spot, right turns
@@ -168,7 +186,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>From the street through the entrance and the aisles: only over what is paved, round what stands there, over no island.</summary>
-        static List<Vector3> AisleWay(CityWorld world, Vector2 from, Vector2 to, Vector2 nose = default)
+        static List<Vector3> AisleWay(CityWorld world, Vector2 from, Vector2 to, Vector2 nose = default, Vector2? shun = null)
         {
             CityVisit.FindPlace(world, new CitySpot { number = 1, car = to, mouth = from }, out _, out _, out _);   // (names the city's materials for Hard)
             var hard = typeof(CityVisit).GetMethod("Hard", BindingFlags.NonPublic | BindingFlags.Static);
@@ -182,6 +200,7 @@ namespace PSXRacing.EditorTools
                 var p = lo + new Vector2(c % W + 0.5f, c / W + 0.5f);
                 sbyte k = -1;
                 if (nose != default && (p - to).magnitude < 7f && Vector2.Dot(p - to, nose) < -0.8f) return kind[c] = k;   // (behind it: it goes on forwards)
+                if (shun.HasValue && (p - shun.Value).magnitude < 3f) return kind[c] = k;   // (his own car, parked)
                 if (Physics.Raycast(new Vector3(p.x, 600f, p.y), Vector3.down, out var hit, 900f, (1 << 0) | (1 << CityWorld.RoadLayer), QueryTriggerInteraction.Ignore))
                 {
                     high[c] = hit.point.y;
@@ -370,9 +389,11 @@ namespace PSXRacing.EditorTools
             {
                 foreach (float deep in new[] { 6.5f, 8f, 5.5f })
                 {
-                    foreach (float by in new[] { 8f, -8f, 10f, -10f, 13f, -13f })
+                    // (past the seller's car, where there is an aisle there: not between it and the way out)
+                    foreach (float by in new[] { 8f, 10f, 13f })
                     {
-                        inn = AisleWay(world, mouth, Flat(seller.position + seller.forward * deep + seller.right * by));
+                        List<Vector3> r = AisleWay(world, mouth, Flat(seller.position + seller.forward * deep + seller.right * by)), l = AisleWay(world, mouth, Flat(seller.position + seller.forward * deep - seller.right * by));
+                        inn = r == null || l != null && l.Count > r.Count ? l : r;
                         if (inn != null) break;
                     }
                     if (inn != null) break;
@@ -387,7 +408,7 @@ namespace PSXRacing.EditorTools
             Check(ForecourtMode.OfferGetOut, "parked off the street: he may get out", ForecourtMode.Prompt + ", " + Vector3.Distance(car.transform.position, seller.position).ToString("0.00") + " m from the seller's car");
             if (!ForecourtMode.OfferGetOut) { Done(); yield break; }
             // ---- the whole visit without buying, by each device; then once more, and he buys ----
-            foreach (var with in (System.Environment.GetEnvironmentVariable("PSX_VISIT_HANDS") ?? "keys,finger,pad").Split(','))
+            foreach (var with in (System.Environment.GetEnvironmentVariable("PSX_VISIT_HANDS") ?? "keys,finger,pad").Split(',').Where(h => h != "none"))
             {
                 yield return VisitBy(with, here, car, seller);
                 if (ForecourtMode.OnFoot || Of(here, "page") as LifeHomeScreen != null) { Check(false, "the visit by the " + with + " did not come back to the seat"); Done(); yield break; }
@@ -439,9 +460,11 @@ namespace PSXRacing.EditorTools
                         // (it stands in its stall, a neighbour at each side: straight out into the aisle first, then round)
                         Vector3 aisle = from;
                         List<Vector3> leave = null;
-                        foreach (float m in new[] { 6f, 5f, 7f, 4f, 3f }) { aisle = from + car.transform.forward * m; leave = AisleWay(world, mouth, Flat(aisle), nose) ?? AisleWay(world, mouth, Flat(aisle)); if (leave != null) break; }
+                        var own = Of(here, "ownSpot") as Transform; Vector2? parked = own != null ? Flat(own.position) : (Vector2?)null;
+                        // (it turns as soon as its doors are past the neighbours' noses: 6 m out it stood before the row across)
+                        foreach (float m in new[] { 4.5f, 5f, 4f, 5.5f, 6f, 3f }) { aisle = from + car.transform.forward * m; leave = AisleWay(world, mouth, Flat(aisle), nose, parked) ?? AisleWay(world, mouth, Flat(aisle), default, parked); if (leave != null) break; }
                         if (leave == null) { round = "no way out of the lot"; loop = null; trip = null; }
-                        else { leave.Reverse(); trip.Add((from + aisle) * 0.5f); trip.Add(aisle); trip.AddRange(leave.Skip(2)); trip.AddRange(loop); trip.AddRange(inn.Skip(1)); }
+                        else { leave.Reverse(); trip.Add((from + aisle) * 0.5f); trip.Add(aisle); trip.AddRange(leave.Skip(2)); trip.AddRange(loop); trip.AddRange(inn.Skip(1).TakeWhile(p => !parked.HasValue || Vector2.Distance(Flat(p), parked.Value) > 7f)); }
                     }
                     else trip.AddRange(loop.Skip(1));
                 }
@@ -451,7 +474,7 @@ namespace PSXRacing.EditorTools
             t0 = Time.time;
             yield return DriveAlong(car, trip, 32f, 420f, 1.5f);
             Check(laneEnd == "there", "once round the block in the seller's car", (mode.MetersDriven - m0).ToString("0") + " m in " + (Time.time - t0).ToString("0") + " s, up to " + laneSpeed.ToString("0") + " km/h, at most " + laneOff.ToString("0.0") + " m off the way; " + laneEnd + "; " + round);
-            Check(resp == null || resp.DamageScore <= score, "and touched nothing on the way", resp != null ? (resp.DamageScore - score).ToString("0.0") : "");
+            Check(resp == null || resp.DamageScore <= score, "and touched nothing on the way", resp != null ? (resp.DamageScore - score).ToString("0.000") + (resp.DamageScore > score ? ", " + resp.LastContactName : "") : "");
             yield return new WaitForSeconds(0.8f);
             Check(ForecourtMode.OfferGetOut && (ForecourtMode.Prompt ?? "").Contains("KEYS"), "back at the seller's: the keys", ForecourtMode.Prompt + "  " + Vector3.Distance(car.transform.position, seller.position).ToString("0") + " m from its place");
             yield return Press(GamepadButton.West);
