@@ -1055,6 +1055,7 @@ namespace PSXRacing.City
             StepNow = "mesh";
             // THE UNDERSTORY (2026-11-02) last: the low grass and shrubs on what is left
             if (under) { clock.Stop(); yield return 0; clock.Start(); tt.under = CityUnderstory.Build(map, occ, tx, tz); StepNow = "under"; }
+            CityMeshes.LawnPlantsSay(tx, tz);
             tt.ms = (float)clock.Elapsed.TotalMilliseconds;
         }
 
@@ -1325,7 +1326,7 @@ namespace PSXRacing.City
             // (round 3) THE EVEN TOP: a tall-row or backdrop tree of an edge stands as tall as the edge asks (his wall's top is nearly level)
             else if (fixH > 0f) h = fixH;
             else if (!young && tallK != 1f) h *= Conifer(sp) ? 1f + (tallK - 1f) * 0.4f : tallK;
-            float ground = CityMeshes.LatticeAt(map, p.x, p.y) - SinkM;
+            float ground = CityMeshes.OnLawn(p.x, p.y, CityMeshes.LatticeAt(map, p.x, p.y)) - SinkM;
 
             // A CARD OVER THE TARMAC ONLY HIGH UP. A card is a flat plane as
             // wide as the tree, and a third of the billboards paint leaves

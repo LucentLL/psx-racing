@@ -385,7 +385,7 @@ namespace PSXRacing.City
         /// <summary>The plan's value at arc s: knot 0 at s = 0, knots 1..n at s0 + (k - 1) * 10, knot n + 1 at the length.</summary>
         static float SlAt(short[] v, int ei, float s, float len)
         {
-            int n = slN[ei], o = slOff[ei];
+            int n = slN[ei], o = slOff[ei]; if (n < 0) return float.NaN;   // (GROUND 145: only its curbs are traced, CtHas)
             float s0 = slS0[ei], step = SlRule.Contains(ei) ? 5f : SlStep;   // (LANES 145: where the survey rules a knot stands every 5 m; the map line may swing 10 m aside within 25 at a split)
             float Pos(int k) => k == 0 ? 0f : k == n + 1 ? len : s0 + (k - 1) * step;
             // (a knot may be the game's own edge - at a bridge, a split's taper, a road the plan does not cover: NaN up to the next known knot)
@@ -496,14 +496,14 @@ namespace PSXRacing.City
             {
                 if (slice.ElapsedMilliseconds > 150) { yield return null; slice.Restart(); }
                 int ei = e.index;
-                if (slN[ei] < 0 || e.a == e.b || e.length < 1f || (e.lmPlus == 0f && e.lmMinus == 0f)) continue;
+                if (slN[ei] < 0 && !CtHas(ei) || e.a == e.b || e.length < 1f || (e.lmPlus == 0f && e.lmMinus == 0f)) continue;
                 int n = Mathf.CeilToInt(e.length / SlDs) + 1;
                 var pl = new EdgePlan { len = e.length, p = new float[n], m = new float[n], sh = new float[n], tp = new float[n], tm = new float[n] };
                 float lanesP = e.lmPlus - e.shl, lanesM = e.lmMinus - e.shr;   // the lanes' outer edges, unshifted
                 for (int i = 0; i < n; i++)
                 {
                     float s = Mathf.Min(i * SlDs, e.length);
-                    float sh = SlAt(slSh, ei, s, e.length) - e.lmOff;   // the plan holds the lanes' centre off the OSM line
+                    float sh = slN[ei] < 0 ? 0f : SlAt(slSh, ei, s, e.length) - e.lmOff;   // the plan holds the lanes' centre off the OSM line
                     if (Mathf.Abs(sh) < 0.02f) sh = 0f;
                     float tP = SlAt(slL, ei, s, e.length), tM = SlAt(slR, ei, s, e.length); bool ctP = CtCurbAt(ei, s, true, ref tP), ctM = CtCurbAt(ei, s, false, ref tM); OlCurbAt(map, ei, s, true, ref tP); OlCurbAt(map, ei, s, false, ref tM);
                     pl.sh[i] = sh; pl.tp[i] = tP; pl.tm[i] = tM;

@@ -220,7 +220,7 @@ namespace PSXRacing.City
         static readonly HashSet<int> sb4Segs = new HashSet<int>();
         /// <summary>Is this point on the pavement or the sidewalk of ANY street, or within <paramref name="gap"/> m behind it? (Until 12-23 only the
         /// driveway's own street was asked for its walk: at a corner a box could stand on the side street's.)</summary>
-        static bool Sb4OnStreet(CityMap map, Vector2 p, float gap)
+        static bool Sb4OnStreet(CityMap map, Vector2 p, float gap, bool walks = true)
         {
             sb4Segs.Clear(); map.EdgeSegsInRect(p - Vector2.one * 24f, p + Vector2.one * 24f, sb4Segs);
             foreach (int packed in sb4Segs)
@@ -228,7 +228,7 @@ namespace PSXRacing.City
                 var e = map.edges[packed >> 12]; int si = packed & 0xFFF; Vector2 a = e.pts[si], d = e.pts[si + 1] - a; float l2 = d.sqrMagnitude;
                 if (l2 < 1e-6f) continue;
                 Vector2 r = p - (a + d * Mathf.Clamp01(Vector2.Dot(p - a, d) / l2)); float half = e.width * 0.5f + gap + (e.link || e.cls >= 4 ? 3f : 0f), m = r.magnitude;   // (a ramp's or a freeway's shoulder)
-                if (m < half || (m < half + 4f && m < half + WalkWidthForTools(map, e, d.x * r.y - d.y * r.x > 0f ? 1 : -1))) return true;
+                if (m < half || (walks && m < half + 4f && m < half + WalkWidthForTools(map, e, d.x * r.y - d.y * r.x > 0f ? 1 : -1))) return true;
             }
             return false;
         }
@@ -245,8 +245,10 @@ namespace PSXRacing.City
 
         /// <summary>The mailboxes of a tile: one at the street end of a home's driveway, a step to the side of it, 0.5 m behind the
         /// edge, its door to the street (the old streets have theirs at the door: one in four there).</summary>
+        static readonly bool MailTell = System.Environment.GetEnvironmentVariable("PSX_GM_MAIL") == "1";   // (tools)
         static void Sb4Mailboxes(CityMap map, TileMeshes tm, Vector2 min, Vector2 max)
         {
+            if (MailTell) Debug.Log($"[MailTell] at ({min.x:0},{min.y:0}): kit {Sb4Has(CityPropKit.Mailbox)}, map {hwMap != null}, drives {tileDrives.Count}");
             sb4WinAt = new Vector2(float.NaN, 0f);   // (the tile's houses are done: the next build of any tile starts clean)
             if (!Sb4Has(CityPropKit.Mailbox) || hwMap == null) return;
             foreach (var d in tileDrives)
@@ -256,21 +258,23 @@ namespace PSXRacing.City
                 if (e.cls > 2) continue;                     // no box on an arterial's kerb
                 uint h = Sb4Hash(d.foot, 347u);
                 int era = HouseEraOf(d.target);
+                if (MailTell) Debug.Log($"[MailTell] drive ({d.foot.x:0.0},{d.foot.y:0.0}) e{d.edge} era {era} walk {WalkWidthForTools(map, e, 1):0.0}/{WalkWidthForTools(map, e, -1):0.0}");
                 if (era == EraPrewar && (h & 3u) != 0u) continue;
                 Vector2 to = (d.target - d.foot).normalized, nr = d.nrm.normalized;
                 if (Vector2.Dot(nr, to) < 0f) nr = -nr;       // away from the street
                 float s0 = ((h >> 2) & 1u) == 0u ? 1f : -1f;
                 // (round 9: where a sidewalk lies along the kerb the post stood in the middle of it. An old street has its boxes at the
                 // doors; a newer one has them at the back of the walk)
-                float back = 0.5f;
+                float back = 0.5f; bool atCurb = false;
                 Vector2 t1 = e.PointAt(d.s + 1f) - e.PointAt(d.s - 1f);
                 float wk = WalkWidthForTools(map, e, t1.x * nr.y - t1.y * nr.x > 0f ? 1 : -1);
-                if (wk > 0.3f) { if (era != EraModern) continue; back = wk + 0.3f; }
-                for (int t = 0; t < 2; t++)
+                if (wk > 0.3f) { if (era != EraModern) continue; back = wk + 0.3f; if (WalkBandNear(map, e, t1.x * nr.y - t1.y * nr.x > 0f ? 1 : -1, d.s, out float inS, out _, out float inB)) back = (atCurb = inS >= 0.9f) ? Mathf.Min(0.5f, inS - 0.35f) : inB + 0.3f; }   // (12-26: at the curb, in the planting strip, where there is one)
+                for (int t = 0; t < (atCurb ? 10 : 2); t++)   // (at the curb a wide driveway's mouth is wider than the usual one: a little farther each time)
                 {
-                    Vector2 p = d.foot + d.along.normalized * ((t == 0 ? s0 : -s0) * (CityHouses.DriveW * 0.5f + CityHouses.FlareM + 0.55f)) + nr * back;
-                    if (OnDriveway(p, 0.3f)) continue;
-                    if (Sb4OnStreet(map, p, 0.3f) || Sb4OnAsphalt(map, p, 0.25f)) continue;
+                    Vector2 p = d.foot + d.along.normalized * (((t & 1) == 0 ? s0 : -s0) * (CityHouses.DriveW * 0.5f + CityHouses.FlareM + 0.55f + 0.7f * (t >> 1))) + nr * back;
+                    if (MailTell) Debug.Log($"[MailTell]   ({p.x:0.0},{p.y:0.0}) back {back:0.0} at the curb {atCurb}: driveway {OnDriveway(p, 0.3f)}, street {Sb4OnStreet(map, p, 0.3f, !atCurb)}, asphalt {Sb4OnAsphalt(map, p, 0.25f)}");
+                    if (OnDriveway(p, atCurb ? 0.6f : 0.3f) || atCurb && WsOnWalk(map, p, 0.1f, true)) continue;
+                    if (Sb4OnStreet(map, p, 0.3f, !atCurb) || Sb4OnAsphalt(map, p, 0.25f)) continue;
                     CityPropKit.Piece(tm.props, CityPropKit.Mailbox, L(p, PlinthGround(map, p) - 0.02f, tm), -nr, 0f, 0, true);
                     Sb4Mail++;
                     break;

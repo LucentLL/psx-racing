@@ -778,9 +778,9 @@ namespace PSXRacing.City
                 SpClearBucket(kerbBucket, "median kerbs"); SpClearBucket(bankBucket, "median banks"); MsClearPlants(o); GmClear();
             }
             // 2. the islands, and the asphalt round them
-            foreach (var R in msRuns) { MsLay(map, trims, tm, R, min, max); MsTroughs(R, o, min, max); }
+            IwMark(); foreach (var R in msRuns) { MsLay(map, trims, tm, R, min, max); MsTroughs(R, o, min, max); }
             AsHoles(map, trims, tm, min, max, false);
-            if (KerbReturnOn) CiSweep(map, trims, o, min, max); CiLay(map, trims, o, min, max); IpLay(o, min); DjClearDecks(map); MsWeldLay(o); MsTrees(tm, o);
+            if (KerbReturnOn) CiSweep(map, trims, o, min, max); CiLay(map, trims, o, min, max); IpLay(o, min); DjClearDecks(map); MsWeldLay(o); MsTrees(tm, o); IslePaths(map, trims, tm, min, max);   // (12-26) a crosswalk's way through them (CityMeshes.IslePaths.cs)
             MsMs += clock.Elapsed.TotalMilliseconds;
         }
 

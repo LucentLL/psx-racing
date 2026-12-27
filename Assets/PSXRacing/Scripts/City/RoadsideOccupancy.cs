@@ -447,7 +447,7 @@ namespace PSXRacing.City
                         o.pieces.Add(new Piece { a = a, b = p1, sa = s0p, sb = s1, hw = hw, clear = clear, y = e.YAt(sm), deck = deck, edge = ei });
                         o.Bucket(idx, a, p1, hw);
                         if (deck) o.MarkCapsule(a, p1, hw + DeckMarginM + CellPadM, Deck);
-                        else o.MarkRoad(a, p1, hw + CellPadM, hw + clear + CellPadM);
+                        else { o.MarkRoad(a, p1, hw + CellPadM, hw + clear + CellPadM); if (CityMeshes.WalkStripOn) CityMeshes.WsMark(o, map, e, s0p, s1); }   // (12-26) a sidewalk behind its planting strip
                     }
                 }
             }

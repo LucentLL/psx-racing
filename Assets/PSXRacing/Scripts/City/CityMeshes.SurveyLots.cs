@@ -448,7 +448,7 @@ namespace PSXRacing.City
                         float s0 = Mathf.Lerp(r.x, r.y, (float)k / n), s1 = Mathf.Lerp(r.x, r.y, (float)(k + 1) / n), sm = 0.5f * (s0 + s1);
                         if (e.ElevatedAt(sm)) continue;
                         float corner = (ja && sm < StripCornerRunM) || (jb && e.length - sm < StripCornerRunM) ? StripCornerM : 0f;
-                        float wP = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, 1, sm) + StripPastWalkM)), wM = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, -1, sm) + StripPastWalkM));
+                        float wP = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, 1, sm) + StripPast(map, e, 1, sm))), wM = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, -1, sm) + StripPast(map, e, -1, sm)));
                         float wP0 = wP, wP1 = wP, wM0 = wM, wM1 = wM;
                         if (SoftEdgeOn) { wP0 = SoftStripW(map, e, 1, s0, ja, jb); wP1 = SoftStripW(map, e, 1, s1, ja, jb); wM0 = SoftStripW(map, e, -1, s0, ja, jb); wM1 = SoftStripW(map, e, -1, s1, ja, jb); }   // (GROUND-143) no step in the lot's edge
                         Vector2 p0 = e.PointAt(s0), p1 = e.PointAt(s1), l0 = LineModel.SectionLeft(e, s0), l1 = LineModel.SectionLeft(e, s1);

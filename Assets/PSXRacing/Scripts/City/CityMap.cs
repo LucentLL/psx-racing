@@ -763,12 +763,18 @@ namespace PSXRacing.City
         public static bool Step()
         {
             if (loaded != null) return true;
+            // (12-26) asked for from inside its own load: null, as before, but the load goes on. (Until then the call ended the
+            // running load and the next one began it anew, within the first: a bake loaded the city 84 times and never ended.)
+            if (stepping) { if (!steppingSaid) { steppingSaid = true; Debug.LogWarning("[City] the map was asked for while it is being loaded, the caller gets none: " + System.Environment.StackTrace); } return true; }
             if (loading == null) loading = LoadSteps();
-            bool more = false;
+            bool more = false; stepping = true;
             try { more = loading.MoveNext(); }
-            finally { if (!more) loading = null; }
+            finally { stepping = false; if (!more) loading = null; }
             return !more;
         }
+        static bool stepping, steppingSaid;
+        /// <summary>The map whose heights are being worked out (its graph is whole), for a rule that needs its map and is called from there; null otherwise.</summary>
+        internal static CityMap InWork { get; private set; }
         static System.Collections.IEnumerator loading;
         static System.Collections.IEnumerator LoadSteps()
         {
@@ -1363,7 +1369,7 @@ namespace PSXRacing.City
             // solve, so the plan's first build after it carries no JIT (Mono only)
             CityMeshes.PrewarmDividers();
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var solve = CityElevation.SolveSteps(map);
+            InWork = map; var solve = CityElevation.SolveSteps(map);
             while (solve.MoveNext()) { clock.Stop(); yield return null; clock.Start(); }
             LastSolveMs = (float)clock.Elapsed.TotalMilliseconds;
             CityHeights.Stage?.Invoke(map, "solved");
@@ -1373,7 +1379,7 @@ namespace PSXRacing.City
             // (DRIVES-1221, PSX_CITY_SURVEYLOTS=1) the county's surveyed driveways and commercial paving join the lots
             CityMeshes.InstallSurveyLots(map);
             CityHeights.Stage?.Invoke(map, "lots");
-            done(map);
+            done(map); InWork = null;
         }
 
         // ---- the graph hash --------------------------------------------

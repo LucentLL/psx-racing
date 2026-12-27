@@ -1122,6 +1122,7 @@ namespace PSXRacing.City
             /// <see cref="poles"/> with an entry here gets these instead of the pole's box.</summary>
             public readonly List<(Vector3 centre, Vector3 size, float yaw)> postBoxes = new List<(Vector3, Vector3, float)>();
             public readonly HashSet<int> postPoles = new HashSet<int>();
+            public readonly List<Stop> yields = new List<Stop>();
             public readonly List<Head> heads = new List<Head>();
             public readonly List<Stop> stops = new List<Stop>();
             public int junctions, signalJunctions, mastArms, spanWires, stopBars, refused;
@@ -1196,7 +1197,7 @@ namespace PSXRacing.City
             var st = new SignalTile { tx = tx, tz = tz };
             if (!Enabled || map == null) return st;
             Ensure(map, trims);
-            if (!byTile.TryGetValue(Key(tx, tz), out var list)) return st;
+            if (!byTile.TryGetValue(Key(tx, tz), out var list)) { if (!CityMeshes.RoundaboutOn) return st; list = new List<Junction>(); }
             mapNow = map; trimsNow = trims; buildingsNow = buildings; occNow = occ;
             float ts = CityMeshes.TileSize;
             tileMin = new Vector2(tx * ts, tz * ts); tileMax = tileMin + Vector2.one * ts;
@@ -1210,6 +1211,7 @@ namespace PSXRacing.City
                 // stands on (14 approaches showed fewer heads than before round 3)
                 if (HeadsEvery) foreach (var j in list) if (furnished.ContainsKey(j.id)) FurnishMore(j, st);
                 furnished.Clear();
+                RingYields(st);
             }
             finally { occNow = null; }
             var origin = tm != null ? tm.origin : new Vector3(tileMin.x, 0f, tileMin.y);
@@ -1239,7 +1241,7 @@ namespace PSXRacing.City
             {
                 foreach (var a in j.approaches)
                 {
-                    if (a.ctl != 2) continue;
+                    if (a.ctl != 2 || RingArm(j, a)) continue;
                     if (!CityMeshes.IpTurnBay(mapNow, mapNow.edges[a.edge]) && PlaceStop(a, out var s)) { st.stops.Add(s); EmitStopSign(s, a); if (dot && !measured) { StopBar(a); st.stopBars++; Dot.bars++; } }
                     else { st.refused++; if (dot) Dot.barsNoSign++; }
                 }
@@ -1773,6 +1775,7 @@ namespace PSXRacing.City
             if (CityMeshes.FurnitureOffFans && CityMeshes.JunctionPavementDistance(map, trimsNow, f, offM + r) < offM + r) return false;
             // (MEDIANS-1225) ... and off the asphalt in front of a median's end, which neither of the two knows: CityMeshes.PoleFoot.cs
             if (CityMeshes.PoleFootOn && !OldFeet(furnishJ) && CityMeshes.FootOnRoad(map, trimsNow, f, r)) return false;
+            if (CityMeshes.WsOnWalk(map, f, r)) return false;   // (12-26) nor on a sidewalk behind its planting strip
             // the ground not too far off the road's (no pole down a bank)
             return true;
         }
@@ -1840,10 +1843,12 @@ namespace PSXRacing.City
         {
             s = default;
             var r = a.Right;
+            for (int lawn = CityMeshes.WalkStripOn ? 1 : 0; lawn >= 0; lawn--)   // (12-26) first in the planting strip
             foreach (float o in StopOut)
                 foreach (float t in StopAlong)
                 {
                     var f = a.at + r * (a.inR + a.extraR + 0.3f + o) + a.u * t;
+                    if (lawn == 1 && !CityMeshes.LawnAt(f.x, f.y)) continue;
                     if (!FootOk(f, 0.6f, 0.3f)) continue;
                     float g = Ground(f);
                     if (Mathf.Abs(g - a.roadY) > 2.5f) continue;
