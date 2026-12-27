@@ -14,6 +14,7 @@ def inside(q,P,tol):   # P (...,2) inside the convex polygon q
 for fn in sys.argv[2:]:
     z=os.path.basename(fn)[:-4]; zp,_=B.areas(z)
     for it in pp.load(fn):
+        it=B.to_rim(it,zp)   # led on to the rim as in the plan: a line is counted in pieces of 4 m from its first point
         for c,q,at,dr,h,v0 in B.items(it):
             q,A=B.ccw(q); got=B.union_part(q,zp)
             if got<=.02*A: far+=1; continue
