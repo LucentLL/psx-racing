@@ -39,7 +39,8 @@ def convex(z):
     return o
 def ring(g):
     c=np.array(g['center']); S=[]; rel=lambda p:c+np.asarray(p,float); Zr=unary_union([Polygon(np.asarray(g['zone'])-c).buffer(0)]+[Polygon(z).buffer(.05) for z in g.get('more',[])]); Zr=Zr if Zr.geom_type=='Polygon' else max(Zr.geoms,key=lambda a:a.area)
-    def add(L):
+    Zg=Zr.buffer(-.5,join_style='mitre')     # the gutter carries no crosswalk bar
+    def add(L,Zr=Zr):
         for col,q,at,d,h,s in L:
             m=Polygon(q).buffer(0).intersection(Zr)
             for k in getattr(m,'geoms',[m]):
@@ -60,7 +61,7 @@ def ring(g):
     for l in g['teeth']:
         a,b=np.array(l['a'],float),np.array(l['b'],float); n=l['n']; d=(b-a)/np.hypot(*(b-a)); up=np.array(l['up'],float); up-=d*(up@d); up/=np.hypot(*up)
         for i in range(n): q=a+(b-a)*i/(n-1); w=l.get('w',.30); L=l.get('len',.85)/2; add([shape(0,[q-up*L-d*w,q-up*L+d*w,q+up*L])])
-    for l in g['poly']: add([shape(int(l['c']=='y'),ccw(l['p']))])
+    for l in g['poly']: add([shape(int(l['c']=='y'),ccw(l['p']))],Zg)
     return convex(np.array(Zr.exterior.coords)+c),S,LN,[simplify(rel(smooth(p)),.02) for p in g.get('lanes',[])]
 def read(b):
     assert b[:8]==struct.pack('<Ii',0x4E4C5050,1); at=8; out=[]
