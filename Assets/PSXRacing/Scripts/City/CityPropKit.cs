@@ -158,7 +158,9 @@ namespace PSXRacing.City
         }
 
         /// <summary>The kit has a model for this kind: the generator writes no boxes for it. Thread-safe after Prime.</summary>
-        public static bool Has(byte kind) => (On && primed && kits != null && kind < kits.Length && kits[kind] != null) || (BldgAssume && kind >= BldgFirst);
+        public static bool Has(byte kind) => (On && primed && kits != null && kind < kits.Length && kits[kind] != null) || (BldgAssume && kind >= BldgFirst) || (ToolsKit && kind < SignalHead3 && kind != CanopyMetal);
+        /// <summary>Tools (tools/citysim, which loads no model): the bake writes its sockets as the editor does, with every street prop's model there.</summary>
+        static readonly bool ToolsKit = System.Environment.GetEnvironmentVariable("PSX_TOOLS_KIT") == "1";
 
         /// <summary>VERGE-1217: an ornamental lamp post the kit draws (Attach): the street's own post must not stand there too.</summary>
         public static bool DrawsLamp(in Placement q) => (q.kind == LampTwin || q.kind == LampAcorn) && (q.flags & Boxed) == 0 && kits != null && kits[q.kind] != null;

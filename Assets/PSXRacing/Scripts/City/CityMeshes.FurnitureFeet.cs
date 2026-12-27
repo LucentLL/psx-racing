@@ -12,55 +12,52 @@ namespace PSXRacing.City
     //              and leaning with it; and never where another thing, a street tree or a lamp stands, over the roads and the tile borders.
     //  HOW         the stations are the old ones. Read off the FINISHED ground of the tile, just before its mesh is made. A station that does
     //              not fit is tried up to 3 m either way along the walk, then left out.
+    //              The posts of the ornamental lamps, the street trees and the Square's four statues are set to the same ground: the lamps stood
+    //              a foot and more down in the walk (the height was the verge's, under the walk), so their bases were never seen.
     //  PSX_CITY_FURNFEET=1: on. Anything else: off, the tiles as before.
     // ======================================================================
     public static partial class CityMeshes
     {
         public static readonly bool FurnFeetOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FURNFEET") == "1";
         /// <summary>Tools: stations asked, stood, moved along to fit, left out for no walk, left out for something in the way.</summary>
-        public static int FfAsked, FfStood, FfMoved, FfNoWalk, FfTaken, FfOther;
+        public static int FfAsked, FfStood, FfMoved, FfNoWalk, FfTaken, FfOther, FfLamps, FfTrees, FfTreesOut;
 
         const float FfUnevenM = 0.012f, FfSteep = 0.12f, FfSeamM = 0.8f, FfCell = 4f, FfApartM = 1.5f;
         static readonly float[] FfNudges = { 0f, 0.5f, -0.5f, 1f, -1f, 1.5f, -1.5f, 2f, -2f, 2.5f, -2.5f, 3f, -3f };
-        static readonly List<Vector3> ffTri = new List<Vector3>(4096); static readonly List<bool> ffWalk = new List<bool>(1024);
+        static readonly List<Vector3> ffTri = new List<Vector3>(4096); static readonly List<Slot> ffSlot = new List<Slot>(1024);
         static readonly Dictionary<int, List<int>> ffAt = new Dictionary<int, List<int>>();
-        static readonly List<(Vector2 at, float r)> ffTaken = new List<(Vector2, float)>(64); static readonly List<Vector2> ffMid = new List<Vector2>(64); static readonly List<int> ffEdges = new List<int>();
+        static readonly List<(Vector2 at, float r)> ffTaken = new List<(Vector2, float)>(64); static readonly List<Vector2> ffMid = new List<Vector2>(64); static readonly List<int> ffEdges = new List<int>(), ffOver = new List<int>(); static readonly List<Vector3> ffUp = new List<Vector3>(64);
+        static readonly Slot[] FfSlots = { Slot.WalkPaver, Slot.Sidewalk, Slot.Ground, Slot.Pavement, Slot.MedianBed };
         static int FfKey(float x, float z) => (Mathf.FloorToInt(x / FfCell) + 256) * 1024 + Mathf.FloorToInt(z / FfCell) + 256;
 
-        /// <summary>The finished ground of the tile near its brick walks: the walk itself, and whatever else lies in the same cells.</summary>
-        static bool FfGather()
+        static void FfWant(float x, float z, float reach) { for (float a = x - reach; ; a = Mathf.Min(a + FfCell, x + reach)) { for (float b = z - reach; ; b = Mathf.Min(b + FfCell, z + reach)) { int k = FfKey(a, b); if (!ffAt.ContainsKey(k)) ffAt[k] = new List<int>(16); if (b >= z + reach) break; } if (a >= x + reach) break; } }
+        /// <summary>The tile's finished ground in the cells asked for.</summary>
+        static void FfGather()
         {
-            ffTri.Clear(); ffWalk.Clear(); ffAt.Clear();
-            for (int pass = 0; pass < 2; pass++)
-                foreach (var sl in new[] { Slot.WalkPaver, Slot.Sidewalk, Slot.Ground, Slot.Pavement, Slot.MedianBed })
+            foreach (var sl in FfSlots)
+            {
+                var b = buckets[(int)sl];
+                for (int i = 0; i + 2 < b.t.Count; i += 3)
                 {
-                    if ((sl == Slot.WalkPaver) != (pass == 0)) continue; var b = buckets[(int)sl];
-                    for (int i = 0; i + 2 < b.t.Count; i += 3)
-                    {
-                        Vector3 p = b.v[b.t[i]], q = b.v[b.t[i + 1]], r = b.v[b.t[i + 2]]; var n = Vector3.Cross(q - p, r - p); if (n.y <= 0.2f * n.magnitude) continue;
-                        int x0 = Mathf.FloorToInt(Mathf.Min(p.x, Mathf.Min(q.x, r.x)) / FfCell), x1 = Mathf.FloorToInt(Mathf.Max(p.x, Mathf.Max(q.x, r.x)) / FfCell), z0 = Mathf.FloorToInt(Mathf.Min(p.z, Mathf.Min(q.z, r.z)) / FfCell), z1 = Mathf.FloorToInt(Mathf.Max(p.z, Mathf.Max(q.z, r.z)) / FfCell); int f = -1;
-                        for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++)
-                        {
-                            int k = (x + 256) * 1024 + z + 256; if (!ffAt.TryGetValue(k, out var l)) { if (pass != 0) continue; ffAt[k] = l = new List<int>(16); }
-                            if (f < 0) { f = ffWalk.Count; ffWalk.Add(pass == 0); ffTri.Add(p); ffTri.Add(q); ffTri.Add(r); } l.Add(f);
-                        }
-                    }
-                    if (pass == 0 && ffWalk.Count == 0) return false;
+                    Vector3 p = b.v[b.t[i]], q = b.v[b.t[i + 1]], r = b.v[b.t[i + 2]]; var n = Vector3.Cross(q - p, r - p); if (n.y <= 0.2f * n.magnitude) continue; int f = -1;
+                    int x0 = Mathf.FloorToInt(Mathf.Min(p.x, Mathf.Min(q.x, r.x)) / FfCell), x1 = Mathf.FloorToInt(Mathf.Max(p.x, Mathf.Max(q.x, r.x)) / FfCell), z0 = Mathf.FloorToInt(Mathf.Min(p.z, Mathf.Min(q.z, r.z)) / FfCell), z1 = Mathf.FloorToInt(Mathf.Max(p.z, Mathf.Max(q.z, r.z)) / FfCell);
+                    for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) if (ffAt.TryGetValue((x + 256) * 1024 + z + 256, out var l)) { if (f < 0) { f = ffSlot.Count; ffSlot.Add(sl); ffTri.Add(p); ffTri.Add(q); ffTri.Add(r); } l.Add(f); }
                 }
-            return true;
+            }
         }
 
         /// <summary>The top of the finished ground under a tile-local place near height y; false where that is not the brick walk.</summary>
-        static bool FfTop(float x, float z, float y, out float top)
+        static bool FfTop(float x, float z, float y, out float top) => FfTop(x, z, y, out top, out var sl) && sl == Slot.WalkPaver;
+        static bool FfTop(float x, float z, float y, out float top, out Slot what)
         {
-            top = float.NaN; bool walk = false; if (!ffAt.TryGetValue(FfKey(x, z), out var l)) return false;
+            top = float.NaN; what = Slot.Water; if (!ffAt.TryGetValue(FfKey(x, z), out var l)) return false;
             foreach (int f in l)
             {
                 Vector3 a = ffTri[3 * f], b = ffTri[3 * f + 1], c = ffTri[3 * f + 2]; float d = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Mathf.Abs(d) < 1e-7f) continue;
                 float u = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / d, w = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / d; if (u < -1e-4f || w < -1e-4f || u + w > 1.0001f) continue;
-                float h = a.y + u * (b.y - a.y) + w * (c.y - a.y); if (Mathf.Abs(h - y) > 0.9f || (!float.IsNaN(top) && h <= top)) continue; top = h; walk = ffWalk[f];
+                float h = a.y + u * (b.y - a.y) + w * (c.y - a.y); if (Mathf.Abs(h - y) > 0.9f || (!float.IsNaN(top) && h <= top)) continue; top = h; what = ffSlot[f];
             }
-            return walk;
+            return !float.IsNaN(top);
         }
 
         /// <summary>Four feet at p (tile-local), hx along the model's own x and hz along its z: the height and the lean that put all four on the walk (none in the air).</summary>
@@ -90,9 +87,32 @@ namespace PSXRacing.City
         /// <summary>The benches, bins and planters of this tile's main streets on its finished walks.</summary>
         static void FurnitureStands(CityMap map, Trims trims, TileMeshes tm)
         {
-            if (!FurnFeetOn || !StreetFurnitureOn || !StreetDressOn || skylineBuild || proxyBuild || !FfGather()) return;
+            if (!FurnFeetOn || !StreetFurnitureOn || !StreetDressOn || skylineBuild || proxyBuild) return;
             var o = new Vector2(tm.origin.x, tm.origin.z); ffEdges.Clear(); ffTaken.Clear(); ffMid.Clear(); dressSegs.Clear();
             map.EdgeSegsInRect(o - Vector2.one * 8f, o + Vector2.one * (TileSize + 8f), dressSegs); foreach (int pk in dressSegs) if (!ffEdges.Contains(pk >> 12) && StreetDressOf(map, map.edges[pk >> 12]) == DressMain) ffEdges.Add(pk >> 12); ffEdges.Sort();
+            ffTri.Clear(); ffSlot.Clear(); ffAt.Clear(); foreach (var t in tm.streetTrees) FfWant(t.foot.x, t.foot.z, 0f); foreach (var l in tm.lamps) if (IsAcornKind(l.kind)) FfWant(l.foot.x, l.foot.z, 0f); foreach (var q in tm.props) if (q.kind >= CityPropKit.StatueA && q.kind < CityPropKit.StatueA + 4) FfWant(q.pos.x, q.pos.z, 2f);
+            foreach (int ei in ffEdges) { var e = map.edges[ei]; for (float s = 0f; ; s += FfCell) { var c = e.PointAt(Mathf.Min(s, e.length)) - o; float w = e.HalfMax + 9f; if (c.x > -w && c.x < TileSize + w && c.y > -w && c.y < TileSize + w) FfWant(c.x, c.y, w); if (s >= e.length) break; } }
+            if (ffAt.Count == 0) return; FfGather();
+            // the lamps, the trees and the statues on it
+            // (a post over the tile's border stands on the next tile's ground: it is raised as much as the nearest post of this tile)
+            ffUp.Clear(); ffOver.Clear();
+            for (int i = 0; i < tm.lamps.Count; i++)
+            {
+                var l = tm.lamps[i]; if (!IsAcornKind(l.kind)) continue; if (!FfTop(l.foot.x, l.foot.z, l.foot.y + 0.3f, out float g, out _)) { if (l.foot.x < 0f || l.foot.z < 0f || l.foot.x >= TileSize || l.foot.z >= TileSize) ffOver.Add(i); continue; } byte k = l.kind == LampTwin ? CityPropKit.LampTwin : CityPropKit.LampAcorn; float up = (CityPropKit.Has(k) ? g : g - LampSinkM) - l.foot.y; l.foot.y += up; l.head.y += up; tm.lamps[i] = l; FfLamps++; ffUp.Add(new Vector3(l.foot.x, up, l.foot.z));
+            }
+            foreach (int i in ffOver)
+            {
+                var l = tm.lamps[i]; float best = 80f * 80f, up = 0f; foreach (var u in ffUp) { float d = (u.x - l.foot.x) * (u.x - l.foot.x) + (u.z - l.foot.z) * (u.z - l.foot.z); if (d < best) { best = d; up = u.y; } }
+                if (up != 0f) { l.foot.y += up; l.head.y += up; tm.lamps[i] = l; FfLamps++; }
+            }
+            for (int i = tm.streetTrees.Count - 1; i >= 0; i--)
+            {
+                var t = tm.streetTrees[i]; if (FfTop(t.foot.x, t.foot.z, t.foot.y, out float g, out var sl) && (sl == Slot.Sidewalk || sl == Slot.WalkPaver)) { if (Mathf.Abs(g - t.foot.y) > 0.005f) { t.foot.y = g; tm.streetTrees[i] = t; FfTrees++; } } else { tm.streetTrees.RemoveAt(i); FfTreesOut++; }
+            }
+            for (int i = 0; i < tm.props.Count; i++)
+            {
+                var q = tm.props[i]; if (q.kind < CityPropKit.StatueA || q.kind >= CityPropKit.StatueA + 4) continue; float lo = float.MaxValue, lo2 = float.MaxValue; for (int k = 0; k < 4; k++) { float w = (q.yaw + 45f + 90f * k) * Mathf.Deg2Rad; if (FfTop(q.pos.x + 1.27f * Mathf.Sin(w), q.pos.z + 1.27f * Mathf.Cos(w), q.pos.y, out float g, out _)) { if (g < lo) { lo2 = lo; lo = g; } else lo2 = Mathf.Min(lo2, g); } } if (lo2 < float.MaxValue && lo2 - lo > 0.12f) lo = lo2; /* one corner over the curb's edge */ if (lo < float.MaxValue) { q.pos.y = lo; tm.props[i] = q; }
+            }
             foreach (var t in tm.streetTrees) ffTaken.Add((new Vector2(t.foot.x, t.foot.z), 0.6f)); foreach (var l in tm.lamps) ffTaken.Add((new Vector2(l.foot.x, l.foot.z), 0.35f)); foreach (var q in tm.props) if (q.kind >= CityPropKit.StatueA && q.kind < CityPropKit.StatueA + 4) ffTaken.Add((new Vector2(q.pos.x, q.pos.z), 1.2f));
             var keep = Bucket.Tint; bool keepOn = Bucket.FacOn, keepNc = Bucket.NoCollide; gfMap = map; gfTrims = trims; gfTm = tm;
             foreach (int ei in ffEdges)
@@ -124,7 +144,7 @@ namespace PSXRacing.City
                     if (!stood) { FurnitureStats.refused++; if (why == 2) FfTaken++; else if (why == 3) FfOther++; else FfNoWalk++; }
                 }
             }
-            Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; gfDarkUv = false; ffTri.Clear(); ffWalk.Clear(); ffAt.Clear();
+            Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; gfDarkUv = false; ffTri.Clear(); ffSlot.Clear(); ffAt.Clear();
         }
     }
 }
