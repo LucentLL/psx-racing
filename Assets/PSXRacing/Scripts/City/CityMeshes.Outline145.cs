@@ -22,7 +22,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool Outline145On = System.Environment.GetEnvironmentVariable("PSX_CITY_OUTLINE145") == "1";
-        const string OlFile = "charlotte_outlines.bytes"; const float OlMostM = 6f;
+        const string OlFile = "charlotte_outlines.bytes"; const float OlMostM = 6f, OlOverM = 1f;
         sealed class OlRec { public JunctionSurfaces.Built b; public Vector2[] R, L; public List<Vector2> ring; public List<List<Vector2>> holes; public List<int> kind; public long[] open; public List<Vector2> line; public List<(Vector2 a, Vector2 b)> mouths = new List<(Vector2, Vector2)>(); }
         static List<OlRec> olAll; static bool olTried; static readonly Dictionary<int, OlRec> olOf = new Dictionary<int, OlRec>(); static readonly List<JunctionSurfaces.Built> olGone = new List<JunctionSurfaces.Built>(); static readonly List<int> olPut = new List<int>();
         /// <summary>Since the junctions were solved: taken, refused; every row's corners against the road's own edge there (tools: PSX_OL_ROWS=file).</summary>
@@ -113,6 +113,12 @@ namespace PSXRacing.City
                 var u = (r.rowL[i] - r.rowR[i]).normalized; float dl = Vector2.Dot(nL[i] - r.rowL[i], u), dr = Vector2.Dot(r.rowR[i] - nR[i], u); OlRows.Add(string.Format(ic, "{0}\t{1}\t{2}\t{3:0.00}\t{4:0.0}\t{5:0.0}\t{6:0.0}", b.ownerNode, a.id, a.fromA ? "a" : "b", s, dl / 0.3048f, dr / 0.3048f, (r.rowL[i] - r.rowR[i]).magnitude / 0.3048f));
                 bool inL = System.Array.IndexOf(x.open, ((long)a.id << 32) | (uint)r.arms[(i + 1) % na].id) >= 0, inR = System.Array.IndexOf(x.open, ((long)r.arms[(i + na - 1) % na].id << 32) | (uint)a.id) >= 0;
                 if ((!inL && Mathf.Abs(dl) > OlMostM) || (!inR && Mathf.Abs(dr) > OlMostM)) { why = $"the street e{a.id} lies {Mathf.Max(Mathf.Abs(dl), Mathf.Abs(dr)):0.0} m off the survey at its row"; return false; }
+            }
+            // two halves of a street with no median between them at the row: each road measures itself across to the far curb, and the two rows would lie over each other (node 9143, Eastway Drive: the outline crossed itself and was refused). They meet where the survey has them meet
+            for (int i = 0; i < na; i++)
+            {
+                int j = (i + 1) % na; if (System.Array.IndexOf(x.open, ((long)r.arms[i].id << 32) | (uint)r.arms[j].id) < 0) continue;
+                var u = (r.rowL[i] - r.rowR[i]).normalized; if (Vector2.Dot(nL[i] - nR[j], u) > OlOverM) { nL[i] = r.rowL[i]; nR[j] = r.rowR[j]; }
             }
             var o = r.outline; int mo = o.Count; int At(Vector2 q) { for (int k = 0; k < mo; k++) if ((o[k] - q).sqrMagnitude < 1e-4f) return k; return -1; }
             var ring = new List<Vector2>(mo + 8);
