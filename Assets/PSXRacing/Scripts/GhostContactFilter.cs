@@ -453,6 +453,7 @@ namespace PSXRacing
             int len = pairs.Length;
             if (CarController.NoLaunchOn) SlopedFaces(pairs, reg, n, ccd);
             if (CarController.NoCatapultOn) NoCatapult(pairs, reg, n, ccd);
+            if (CarController.LowPushOn && CarController.NoCatapultOn) LowPush(pairs, reg, n, ccd);
 
             // PASS 1 — sliding evidence. A normal within 37 degrees of the
             // car's right axis, met within 30 cm of that side face, is the
