@@ -609,6 +609,7 @@ namespace PSXRacing.LifeSim
                 // LifeRules.DrainResultNote.
                 string note = LifeRules.DrainResultNote();
                 if (soloRun) { if (note != null) Toast(note); }   // the page behind is the result (v35)
+                else if (raceSummary.StartsWith("free roam") || raceSummary.StartsWith("on the road")) Toast(note ?? raceSummary);   // a drive has no race result (12-26)
                 else Toast("RACE RESULT: " + raceSummary + (note != null ? "  ·  " + note : ""));
             }
             else if (driveSummary != null) Toast(driveSummary);
