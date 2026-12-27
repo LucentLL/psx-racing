@@ -56,7 +56,7 @@ namespace PSXRacing.City
             (typeof(CitySignals.SignalTile),
                 new[] { "tx", "tz", "mesh", "lamps", "halos", "poles", "postBoxes", "postPoles", "junctions", "signalJunctions", "mastArms", "spanWires", "stopBars", "refused",
                         "leftArms", "poleHeads", "postHeads", "backSpans", "nearSupps", "haloLens" },
-                new[] { "heads", "stops", "approachHeads", "diag", "ms" }),
+                new[] { "heads", "stops", "yields", "approachHeads", "diag", "ms" }),
             (typeof(CitySigns.SignTile),
                 new[] { "tx", "tz", "signs", "mesh", "guideMesh", "bulletins", "posters", "poleSigns", "gantries", "osm", "guides", "refusedBoards", "refusedPoleSigns",
                         "refusedGantries", "poleLost", "poleNoStore", "poleAtKerb", "poleNoDriver", "poleNoGround", "poleBend", "poleWireSteps", "boardWireSteps", "storeFrontM",
