@@ -118,7 +118,7 @@ namespace PSXRacing.EditorTools
             rm.enabled = false; var car = rm.playerCar; var ai = car.GetComponent<AIDriver>(); if (ai != null) ai.enabled = false; car.enabled = false; var rb = car.GetComponent<Rigidbody>(); rb.isKinematic = true; live = false;
             var sw = typeof(TrafficSystem).GetField("LongGapsOn", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic); if (sw == null) { L("no LongGapsOn"); Report(); EditorApplication.Exit(1); yield break; }
             var beg = typeof(TrafficSystem).GetMethod("Begin"); Time.maximumDeltaTime = 0.34f; float T = 900f, vP = 27f; float total = path.TotalLength;
-            foreach (int lev in new[] { 1, 2 }) foreach (int seed in new[] { 1, 2, 3 }) foreach (bool neu in new[] { false, true })
+            bool medOnly = System.Environment.GetEnvironmentVariable("PSX_MTN_MEDIUM") == "1"; foreach (int lev in medOnly ? new[] { 2 } : new[] { 1, 2 }) foreach (int seed in medOnly ? new[] { 2, 3 } : new[] { 1, 2, 3 }) foreach (bool neu in new[] { false, true })
             {
                 if (TrafficSystem.Instance != null) DestroyImmediate(TrafficSystem.Instance.gameObject);
                 sw.SetValue(null, neu); RaceHandoff.TrafficLevel = lev; float s = 60f; At(s, 0f, out var p, out _, out _); rb.position = p + Vector3.up * 40f; car.transform.position = rb.position; Random.InitState(seed); TrafficSystem.Begin(rm);
