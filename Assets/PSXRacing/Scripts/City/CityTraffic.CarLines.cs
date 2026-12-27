@@ -72,6 +72,19 @@ namespace PSXRacing.City
             return a > 150f || (a > 110f && !string.IsNullOrEmpty(e.name) && e.name == o.name) || (e.link && a > 90f && Vector2.Angle(TravelTan(e, dir, dir > 0 ? 0f : e.length), tOut) > 150f);
         }
 
+        static HashSet<(int, int, int)> noTurn;
+        /// <summary>A turn the photo has no room for: the way from the one street into the other runs over a raised island (tools/city/noturn.py finds them on the traced places: node, from, to).</summary>
+        static bool NoTurn(int node, int from, int to)
+        {
+            if (!CityMeshes.PaintPlanOn) return false;
+            if (noTurn == null)
+            {
+                noTurn = new HashSet<(int, int, int)>(); var ta = Resources.Load<TextAsset>("charlotte_noturn");
+                if (ta != null && ta.bytes.Length >= 12) { var b = ta.bytes; int n = System.BitConverter.ToInt32(b, 8); for (int i = 0; i < n && 24 + 12 * i <= b.Length; i++) noTurn.Add((System.BitConverter.ToInt32(b, 12 + 12 * i), System.BitConverter.ToInt32(b, 16 + 12 * i), System.BitConverter.ToInt32(b, 20 + 12 * i))); }
+            }
+            return noTurn.Contains((node, from, to));
+        }
+
         /// <summary>A wide right turn (over 12 m radius) in a place whose lanes are the photo's holds out toward the corner of its two lanes: the plain
         /// arc begins and ends where the lanes leave the junction and ran 0.35 m from the curb out of Medical Plaza Drive.</summary>
         void WideRight(ref Leg T, Vector2 t0, Vector2 t3)

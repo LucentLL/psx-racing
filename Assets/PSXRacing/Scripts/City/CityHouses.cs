@@ -904,6 +904,7 @@ namespace PSXRacing.City
         /// <summary>What the driveway would run through, or null.</summary>
         static string Conflict(CityMap map, CityMeshes.Trims trims, House h, Driveway d)
         {
+            if (CityMeshes.RoundaboutOn && CityMeshes.RbNoDrive(d.foot)) return "a roundabout";   // (GROUND 145, PSX_CITY_ROUNDABOUT) no driveway ends on a ring
             // other buildings and their lots (two neighbours' driveways may
             // meet: concrete beside concrete, cut into the ground once)
             CollectBox(d.min - Vector2.one * 2f, d.max + Vector2.one * 2f, nearQ);

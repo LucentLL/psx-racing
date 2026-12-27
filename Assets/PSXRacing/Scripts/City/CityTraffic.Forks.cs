@@ -679,7 +679,7 @@ namespace PSXRacing.City
                 var e = map.edges[ei]; if (e.a == e.b || !routable[ei]) continue; int dir = e.b == n ? 1 : -1; if (dir < 0 && e.oneway) continue;
                 MovesOf(e, dir, list);
                 Vector2 tIn = TravelTan(e, dir, dir > 0 ? e.length : 0f);
-                foreach (var m in list) { var o = map.edges[m.e2]; if (TurnsRound(e, dir, o, tIn, TravelTan(o, m.dir2, m.dir2 > 0 ? 0f : o.length), map.nodes[n])) continue; pts.Clear(); int k = Mathf.Clamp(Mathf.CeilToInt(m.T.len), 2, 80); for (int i = 0; i <= k; i++) pts.Add(Bez(m.T, (float)i / k, out _)); way(ei, dir, m.e2, m.dir2, m.req, m.outLane, pts); }
+                foreach (var m in list) { var o = map.edges[m.e2]; if (TurnsRound(e, dir, o, tIn, TravelTan(o, m.dir2, m.dir2 > 0 ? 0f : o.length), map.nodes[n]) || NoTurn(n, ei, m.e2)) continue; pts.Clear(); int k = Mathf.Clamp(Mathf.CeilToInt(m.T.len), 2, 80); for (int i = 0; i <= k; i++) pts.Add(Bez(m.T, (float)i / k, out _)); way(ei, dir, m.e2, m.dir2, m.req, m.outLane, pts); }
             }
         }
         /// <summary>(tools) Every lane of a street, the car's middle each so many metres: direction, lane, places.</summary>

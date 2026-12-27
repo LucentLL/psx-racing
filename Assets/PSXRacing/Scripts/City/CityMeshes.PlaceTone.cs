@@ -19,12 +19,13 @@ namespace PSXRacing.City
             for (int i = 0; i < n; i++) for (int k = i + 1; k < n; k++)
                 { var a = ppZones[i]; var b = ppZones[k]; if (a.x0 < b.x1 + 20f && b.x0 < a.x1 + 20f && a.z0 < b.z1 + 20f && b.z0 < a.z1 + 20f) { int p = Find(i), q = Find(k); if (p != q) g[Mathf.Max(p, q)] = Mathf.Min(p, q); } }
             var places = new SortedDictionary<int, List<PpShape>>(); for (int i = 0; i < n; i++) { int p = Find(i); if (!places.TryGetValue(p, out var l)) places[p] = l = new List<PpShape>(); l.Add(ppZones[i]); }
+            var ramps = RoundaboutOn ? RingRamps(map) : null;   // (GROUND 145) a ramp that ends at a ring is of the ring's asphalt: the photo shows one gray up to the freeway
             // the streets of every place: at least 25 ft of them, a point every 2 m, in its areas
             var at = new List<(float x0, float z0, float x1, float z1, List<(CityMap.Edge e, float m)> es)>();
             foreach (var l in places.Values) { float x0 = float.MaxValue, z0 = x0, x1 = float.MinValue, z1 = x1; foreach (var z in l) { x0 = Mathf.Min(x0, z.x0); z0 = Mathf.Min(z0, z.z0); x1 = Mathf.Max(x1, z.x1); z1 = Mathf.Max(z1, z.z1); } at.Add((x0, z0, x1, z1, new List<(CityMap.Edge, float)>())); }
             foreach (var e in map.edges)
             {
-                if (e.cls >= 5 || e.tunnel || e.bridge || e.a == e.b || e.pts == null || e.pts.Length < 2) continue; float ex0 = float.MaxValue, ez0 = ex0, ex1 = float.MinValue, ez1 = ex1; foreach (var p in e.pts) { ex0 = Mathf.Min(ex0, p.x); ex1 = Mathf.Max(ex1, p.x); ez0 = Mathf.Min(ez0, p.y); ez1 = Mathf.Max(ez1, p.y); }
+                if (e.cls >= 5 && !(ramps != null && ramps.Contains(e.index)) || e.tunnel || e.bridge || e.a == e.b || e.pts == null || e.pts.Length < 2) continue; float ex0 = float.MaxValue, ez0 = ex0, ex1 = float.MinValue, ez1 = ex1; foreach (var p in e.pts) { ex0 = Mathf.Min(ex0, p.x); ex1 = Mathf.Max(ex1, p.x); ez0 = Mathf.Min(ez0, p.y); ez1 = Mathf.Max(ez1, p.y); }
                 foreach (var q in at) { if (ex0 > q.x1 || ex1 < q.x0 || ez0 > q.z1 || ez1 < q.z0) continue; float m = 0f; for (float s = 1f; s < e.length; s += 2f) if (PpZoneAt(e.PointAt(s))) m += 2f; if (m >= 8f) q.es.Add((e, m)); }
             }
             float Rank((CityMap.Edge e, float m) v) => (v.e.link ? -1e4f : 0f) + ArmRank(v.e) * 10f + Mathf.Min(v.m, 200f) * 0.01f;

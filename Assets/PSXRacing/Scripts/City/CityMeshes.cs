@@ -2609,6 +2609,7 @@ namespace PSXRacing.City
             FloorDrawnFlushPads(map, tm);   // (city faults B2) the strip centres' raised walks, after every pass that reads the ground (CityMeshes.FloorDrawn.cs)
             SpClearPatches(map);   // (PATCH-7) nothing of the map stands or lies in a survey patch's pavement: one mask over all of it (JunctionOutline.SurveyPatch7.cs)
             if (MedianSolidOn) { MedianSolids(map, trims, buildings, tm, min, max); yield return 0; }   // (MEDIANS-1222) each median one closed solid, the asphalt round it whole (CityMeshes.MedianSolid.cs)
+            if (RoundaboutOn) Roundabouts(map, trims, tm, min);   // (GROUND 145) a ring's truck apron and grass middle (CityMeshes.Roundabout.cs)
             if (AppStripOn) ApproachStrips(map, trims, tm, min, max);   // (MEDIANS-143) the median runs on to the crosswalk (CityMeshes.ApproachStrip.cs)
             if (CityRail.Round3) BuildRail(map, trims, buildings, tm, min, max);   // (RAIL-1215 round 3) the track LAST: it cuts the finished ground, kerbs, walks and islands to its formation and lays its earthwork into the ground, so every pass above has drawn what it draws
             if (Outline145On) OlJoinLots(tm, min, max);   // (OUTLINE 145) a mouth that ends at a lot's asphalt runs on into it (CityMeshes.Outline145.cs)
@@ -2662,6 +2663,7 @@ namespace PSXRacing.City
             stepPart = 1;   // city-build-hitches
             foreach (var _ in FinishMeshSteps(tm.buildings)) yield return 0;
             stepPart = 0;
+            if (ThinSheetOn) { yield return 0; ThinSheets(tm); yield return 0; }   // (GROUND 145) no corners in the middle of a flat piece (CityMeshes.ThinSheet.cs)
             // city-build-hitches: every mesh CityWorld.Attach gives a MeshCollider,
             // cooked now a step each (Physics.BakeMesh), so standing the tile up
             // assigns cooked meshes instead of cooking them all in its one frame

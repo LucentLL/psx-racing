@@ -113,7 +113,7 @@ export const CITY_SECTIONS = ['META', 'NODE', 'NAME', 'EDGE', 'PNTS', 'WATR', 'W
 /// measured road profiles, leftover item 1, lib/roadprofile.mjs; FRNT: the
 /// frontier, where the data stops and the road goes on, lib/frontier.mjs; ADVS:
 /// the OSM-posted advisory speeds (road-logic-bends, export_osm.mjs)).
-export const CITY_OPTIONAL = new Set(['WBED', 'LANW', 'TAPR', 'PARA', 'TAGN', 'SPLT', 'BRST', 'CULV', 'LSET', 'TURN', 'LOTS', 'LENT', 'FRNT', 'ADVS', 'RPRF']);
+export const CITY_OPTIONAL = new Set(['WBED', 'LANW', 'TAPR', 'PARA', 'TAGN', 'SPLT', 'BRST', 'CULV', 'LSET', 'TURN', 'LOTS', 'LENT', 'FRNT', 'ADVS', 'RPRF', 'BEND']);
 
 /// THE ROADS PASS'S TIERS (plan P0/B1), by the shipped rank (0 local ..
 /// 5 motorway; a link keeps its base): 1 motorway/trunk/primary and links,
@@ -286,7 +286,9 @@ export function parseCity(buf) {
     open('GHSH');
     storedHash = r.u32();
     close('GHSH');
-    if (storedHash !== hash) throw new Error(`charlotte_city.bytes: GHSH says ${hashHex(storedHash)}, the graph hashes to ${hashHex(hash)}`);
+    // BEND: a file whose street lines were moved in place (same streets, same numbers): the stored hash, the hash its lines have now, and the same two of the lists (CityMap.cs)
+    let bent = false; if (table.has('BEND')) { open('BEND'); const h = [r.u32(), r.u32(), r.u32(), r.u32()]; close('BEND'); bent = h[0] === storedHash && h[1] === hash; }
+    if (storedHash !== hash && !bent) throw new Error(`charlotte_city.bytes: GHSH says ${hashHex(storedHash)}, the graph hashes to ${hashHex(hash)}`);
     // nothing may hide between the sections but alignment padding
     const spans = [...table.values()].sort((p, q) => p.offset - q.offset);
     let at = sections.HEAD[1];
