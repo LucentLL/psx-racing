@@ -111,6 +111,17 @@ namespace PSXRacing.City
             Debug.Log($"[Islands] {n} turn lanes through a median lie in the plane between its halves (moved up to {worst:0.00} m)");
         }
         const float IpBayM = 200f; static readonly Dictionary<int, bool> ipBay = new Dictionary<int, bool>();
+        /// <summary>Is there a junction with a surveyed outline here: the point on its pavement, or within 12 m of the pavement's edge?</summary>
+        static bool OlNear(Vector2 p)
+        {
+            if (olAll == null) return false; if (OlPaved(p)) return true;
+            foreach (var x in olAll)
+            {
+                if (!olOf.TryGetValue(x.b.ownerNode, out var y) || y != x) continue; var q = p - x.b.origin; if (q.x < x.b.min.x - 12f || q.y < x.b.min.y - 12f || q.x > x.b.max.x + 12f || q.y > x.b.max.y + 12f) continue; var o = x.b.res.outline;
+                for (int i = 0; i < o.Count; i++) if (PvSeg(q, o[i], o[(i + 1) % o.Count]) < 12f) return true;
+            }
+            return false;
+        }
         /// <summary>A strip the plan speaks for is asphalt from one carriageway to the other; its islands stand on it.</summary>
         static void IpOpen(MsRun R, byte[] rail, ref List<Vector4>[] gp, string[] why)
         {
@@ -119,6 +130,13 @@ namespace PSXRacing.City
             {
                 bool mine = R.tw[i] >= 0 && (rail == null || rail[i] == 0) && (R.ra[i] != 0f || R.rb[i] != 0f) && IpRules(R.P[i] + R.N[i] * (0.5f * R.D[i]), new Vector2(R.N[i].y, -R.N[i].x));
                 if (mine && MsRail(R.P[i] + R.N[i] * R.ra[i], R.P[i] + R.N[i] * R.rb[i], new Vector2(R.N[i].y, -R.N[i].x)) == 2) mine = false;   // (a track on the ground along it: its own bed)
+                // (12-26) the light rail on its viaduct in it: the land under it, with a curb, and up to the outline's own edge where the junction has one (University City at North Tryon was paved to 50 ft behind the nose)
+                var mid = R.P[i] + R.N[i] * (0.5f * (R.ra[i] + R.rb[i]));
+                if (R.tw[i] >= 0 && MsRailIn(mid, 0.5f * Mathf.Max(0f, R.rb[i] - R.ra[i])))
+                {
+                    mine = false; bool bed = rail != null && rail[i] == MsOpen;   // (bed: paved beside a track, kept apart from the strip itself)
+                    if ((R.st[i] == MsOpen || bed) && Outline145On && OlNear(mid) && !OlPaved(mid)) { R.st[i] = MsNone; R.wide[i] = true; if (bed) rail[i] = 0; if (R.meet != null) R.meet[i] = false; if (gp != null) gp[i] = null; if (why != null) why[i] += " land under the viaduct"; }
+                }
                 if (!mine) { left |= gp != null && gp[i] != null; continue; }
                 if (R.rb[i] - R.ra[i] >= 0.02f) R.st[i] = MsOpen; else R.st[i] = MsShut; R.wide[i] = false; if (R.meet != null) R.meet[i] = false; if (R.seam != null) R.seam[i] = false; if (gp != null) gp[i] = null; if (why != null) why[i] += " island plan";
             }

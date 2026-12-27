@@ -211,7 +211,8 @@ namespace PSXRacing.City
         /// <summary>The width the arm's own walk has at the junction's row.</summary>
         static float KrArmW(CityMap map, Trims trims, CityMap.Edge e, in FanCorner k)
         {
-            float s = e.a == k.node ? trims.atA[e.index] : e.length - trims.atB[e.index]; float w = PlannedWalkW(map, e, k.side, Mathf.Clamp(s, 0f, e.length)); return w >= CurbOnlyMinM ? w : 0f;
+            float s = e.a == k.node ? trims.atA[e.index] : e.length - trims.atB[e.index]; float w = PlannedWalkW(map, e, k.side, Mathf.Clamp(s, 0f, e.length)); if (w >= CurbOnlyMinM) return w;
+            return MsInnerW(map, e, k.side, s + (e.a == k.node ? 1f : -1f));
         }
 
         const float KrSlipMaxM = 130f, KrSlipMinM = 8f;
