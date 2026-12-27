@@ -36,7 +36,7 @@ namespace PSXRacing.EditorTools
             public float from, to, cl, band, half0; public WidePart[] parts;
             public int[] gx, gz; public float[] sd, ry, gy;
             public int i0; public float[] wl, wr, lf, lb, own, noBack, divided, drop;
-            public SideRoadRec[] roads; public WideFence[] fences; public WideMast[] masts; public WideLine[] map, pave;
+            public SideRoadRec[] roads; public WideFence[] fences; public WideMast[] masts; public WideLine[] map, pave, clear;
         }
         static WideFile wide; static Dictionary<long, int> wideAt; static int wideI0, wideI1;
         static bool MtnRoadOn => Environment.GetEnvironmentVariable("PSX_MTNROAD") == "1";
@@ -145,7 +145,21 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>From StageKeepOut: nothing stands on it.</summary>
-        static bool WideKeepOut(float x, float z) => WideAt(x, z, out float sd, out _, out _) && sd < 1.6f;
+        static bool WideKeepOut(float x, float z) => (WideAt(x, z, out float sd, out _, out _) && sd < 1.6f) || WideClear(x, z);
+
+        /// <summary>Open ground on the photo along the stretch (meadow, lawn, parking, buildings; the file's outlines): nothing is planted there.</summary>
+        static bool WideClear(float x, float z)
+        {
+            if (wide.clear == null) return false;
+            foreach (var ring in wide.clear)
+            {
+                int n = ring.p.Length / 2; bool inside = false;
+                for (int i = 0, j = n - 1; i < n; j = i++)
+                    if ((ring.p[2 * i + 1] > z) != (ring.p[2 * j + 1] > z) && x < (ring.p[2 * j] - ring.p[2 * i]) * (z - ring.p[2 * i + 1]) / (ring.p[2 * j + 1] - ring.p[2 * i + 1]) + ring.p[2 * i]) inside = !inside;
+                if (inside) return true;
+            }
+            return false;
+        }
 
         /// <summary>From StageSideRoadsLoad: the file's side roads without the ones the wide stretch replaces, and with its own.</summary>
         static SideRoadRec[] WideSideRoads(SideRoadRec[] roads)

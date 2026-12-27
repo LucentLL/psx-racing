@@ -1,0 +1,139 @@
+using System.Collections; using System.Collections.Generic; using System.Globalization; using System.Text;
+using UnityEditor; using UnityEngine;
+namespace PSXRacing.EditorTools
+{
+    /// <summary>MTNROADS, box only (never committed): the race check with a watch on the wide mile of Blowing Rock.
+    /// PSX_MTN_SOLO=1: his car alone through the mile in each lane, then his reset at several places.</summary>
+    public static class MtnDrive
+    {
+        public static void Run() { EditorApplication.playModeStateChanged += On; RacePlayCheck.Run(); }
+        static void On(PlayModeStateChange st) { if (st != PlayModeStateChange.EnteredPlayMode) return; EditorApplication.playModeStateChanged -= On; new GameObject("MtnDriveWatch").AddComponent<MtnDriveWatch>(); }
+    }
+    public class MtnDriveWatch : MonoBehaviour
+    {
+        const int A = 1939, B = 2359;      // the piece's two rings
+        static readonly CultureInfo IC = CultureInfo.InvariantCulture;
+        RaceManager rm; TrackPath path; int mask; readonly StringBuilder o = new StringBuilder(); System.IO.StreamWriter tr;
+        string Dir => System.IO.Path.GetDirectoryName(Application.dataPath);
+        bool solo, live; float t0, next, nextTraffic; int tick;
+        class Pass { public string name; public float vMin = 1e9f, vMax, latMin = 1e9f, latMax = -1e9f, air4, air1, low, endAir, worstLow, offRoad, t; public int n; public bool seen; public HashSet<string> under = new HashSet<string>(); }
+        readonly Dictionary<string, Pass> cars = new Dictionary<string, Pass>(), traffic = new Dictionary<string, Pass>();
+        void L(string s) { o.AppendLine(s); Debug.Log("[MtnDrive] " + s); System.IO.File.WriteAllText(Dir + "/PSXRacing_mtn_drive.txt", o.ToString()); }
+        static string F(float v, string f = "0.00") => v.ToString(f, IC);
+        void At(float s, float lat, out Vector3 p, out Vector3 tan, out Vector3 right)
+        {
+            float u = s / path.spacing; int i = Mathf.FloorToInt(u); float k = u - i; p = Vector3.Lerp(path.GetPoint(i), path.GetPoint(i + 1), k);
+            tan = Vector3.Slerp(path.GetTangent(i), path.GetTangent(i + 1), k); tan.y = 0f; tan.Normalize(); right = Vector3.Cross(Vector3.up, tan).normalized; p += right * lat;
+        }
+        static readonly RaycastHit[] hits = new RaycastHit[32];
+        /// <summary>The highest thing the wheels could stand on under a point, cars left out.</summary>
+        bool Top(Vector3 p, float up, out RaycastHit best)
+        {
+            int n = Physics.RaycastNonAlloc(new Vector3(p.x, p.y + up, p.z), Vector3.down, hits, up + 12f, mask, QueryTriggerInteraction.Ignore); best = default; float y = -1e9f; bool ok = false;
+            for (int i = 0; i < n; i++) if (hits[i].rigidbody == null && hits[i].point.y > y) { y = hits[i].point.y; best = hits[i]; ok = true; }
+            return ok;
+        }
+        void Scan(string name, System.Func<float, float> lat, float s0, float s1)
+        {
+            int n = (int)((s1 - s0) / 0.1f); var y = new float[n]; var who = new string[n]; int holes = 0; float at = -1f;
+            for (int k = 0; k < n; k++) { float s = s0 + k * 0.1f, v = lat(s); if (float.IsNaN(v)) { y[k] = float.NaN; continue; } At(s, v, out var p, out _, out _); if (Top(p, 3.5f, out var h)) { y[k] = h.point.y; who[k] = h.collider.name; } else { y[k] = float.NaN; holes++; at = s; } }
+            int steps = 0, humps = 0; float worst = 0f, ws = 0f, wh = 0f, whs = 0f; var where = new StringBuilder(); var names = new Dictionary<string, int>();
+            for (int k = 0; k < n; k++) if (who[k] != null) names[who[k]] = names.TryGetValue(who[k], out int q) ? q + 1 : 1;
+            for (int k = 1; k < n - 2; k++)
+            {
+                float d = y[k + 1] - y[k] - 0.5f * ((y[k] - y[k - 1]) + (y[k + 2] - y[k + 1])); if (float.IsNaN(d)) continue; d = Mathf.Abs(d);
+                if (d > worst) { worst = d; ws = s0 + k * 0.1f; } if (d > 0.0254f) { steps++; if (steps <= 12) where.Append(F(s0 + k * 0.1f, "0.0")).Append(" (").Append(F(d / 0.0254f, "0.0")).Append(" in, ").Append(who[k]).Append(") "); }
+            }
+            for (int k = 10; k < n - 10; k++) { float d = y[k] - 0.5f * (y[k - 10] + y[k + 10]); if (float.IsNaN(d)) continue; if (Mathf.Abs(d) > Mathf.Abs(wh)) { wh = d; whs = s0 + k * 0.1f; } if (Mathf.Abs(d) > 0.0254f) humps++; }
+            var nm = new StringBuilder(); foreach (var kv in names) nm.Append(kv.Key).Append(' ').Append(kv.Value).Append("; ");
+            L($"SCAN {name}: {n} points 4 in apart, holes {holes}{(holes > 0 ? " (last at " + F(at, "0") + " m)" : "")}, steps over 1 in {steps}, largest step {F(worst / 0.0254f)} in at {F(ws, "0.0")} m; bump over 1 in within 3 ft either side: {humps} points, most {F(wh / 0.0254f)} in at {F(whs, "0.0")} m  {where}| {nm}");
+        }
+        IEnumerator Start()
+        {
+            DontDestroyOnLoad(gameObject); solo = System.Environment.GetEnvironmentVariable("PSX_MTN_SOLO") == "1";
+            for (int k = 0; k < 5; k++) yield return new WaitForFixedUpdate();
+            rm = RaceManager.Instance; path = rm != null ? rm.path : null; if (path == null) { L("no race"); yield break; }
+            mask = rm.playerCar.SuspensionMask; tr = new System.IO.StreamWriter(Dir + "/PSXRacing_mtn_trace" + (solo ? "_solo" : "") + ".csv"); tr.WriteLine("t,car,s,lat,kmh,wheels,overroad");
+            L($"path {path.Count} points of {F(path.spacing)} m, wide data {path.HasWide}, reversed {path.reversed}, gates {(path.gates != null ? path.gates.Length : 0)}, car {rm.playerCar.name} {RaceHandoff.CarSpecId}, solo {solo}");
+            float s0 = (A - 12) * path.spacing, s1 = (B + 12) * path.spacing;
+            for (float v = -9f; v <= 9.01f; v += 0.5f)
+            {
+                float w = v; Scan("lengthwise " + F(w, "+0.0;-0.0") + " m", s => { int i = Mathf.RoundToInt(s / path.spacing); return Mathf.Abs(w) <= path.HalfAt(i, w) - 0.4f ? w : float.NaN; }, s0, s1);
+                if ((int)((v + 9f) * 2f) % 8 == 7) yield return null;
+            }
+            foreach (float d in new[] { -0.8f, 0.8f }) { float e = d; Scan("oncoming traffic's lane " + F(e, "+0.0;-0.0"), s => (path.WideFlags(Mathf.RoundToInt(s / path.spacing)) & 3) == 1 ? -path.roadWidth * 0.25f + path.LaneShift(s, -1) + e : float.NaN, s0, s1); }
+            while (rm.State == RaceManager.RaceState.Countdown) yield return null;
+            t0 = Time.time; live = true; if (solo) { yield return new WaitForSeconds(2f); yield return Solo(); }
+        }
+        void FixedUpdate()
+        {
+            if (!live || rm == null || path == null) return; tick++;
+            foreach (var c in rm.allCars)
+            {
+                if (c == null || !c.gameObject.activeInHierarchy) continue; int i = path.NearestIndex(c.transform.position, -1, path.Count); if (i < A - 10 || i > B + 10) continue;
+                if (!cars.TryGetValue(c.name, out var p)) cars[c.name] = p = new Pass { name = c.name };
+                Vector3 r = Vector3.Cross(Vector3.up, path.GetTangent(i)).normalized; float lat = Vector3.Dot(c.transform.position - path.GetPoint(i), r), v = Mathf.Abs(c.forwardSpeed) * 3.6f; int g = 0; float over = 0f; float dt = Time.fixedDeltaTime;
+                for (int w = 0; w < 4; w++) { var k = c.wheelContacts[w]; if (!k.grounded) continue; g++; if (!k.onRoad) p.offRoad += dt * 0.25f; if (tick % 4 == 0 && Top(k.point, 1.2f, out var h)) { float below = h.point.y - k.point.y; if (below > 0.03f) { p.low += dt; p.worstLow = Mathf.Max(p.worstLow, below); p.under.Add(h.collider.name); } } }
+                bool end = Mathf.Abs(i - A) <= 4 || Mathf.Abs(i - B) <= 4; if (g == 0) p.air4 += dt; if (g < 4) { p.air1 += dt; if (end) p.endAir += dt; }
+                p.n++; p.t += dt; p.vMin = Mathf.Min(p.vMin, v); p.vMax = Mathf.Max(p.vMax, v); p.latMin = Mathf.Min(p.latMin, lat); p.latMax = Mathf.Max(p.latMax, lat);
+                if (tick % 10 == 0) { if (Top(c.transform.position, 1.2f, out var h)) over = c.transform.position.y - h.point.y; tr.WriteLine($"{F(Time.time - t0)},{c.name.Replace(',', ' ')},{i * path.spacing},{F(lat)},{F(v, "0")},{g},{F(over)}"); }
+            }
+            if (Time.time >= nextTraffic && TrafficSystem.Instance != null)
+            {
+                nextTraffic = Time.time + 0.5f;
+                foreach (var b in TrafficSystem.Instance.Obstacles)
+                {
+                    if (b == null || !b.gameObject.activeInHierarchy) continue; int i = path.NearestIndex(b.position, -1, path.Count); if (i < A - 5 || i > B + 5) continue; Vector3 t = path.GetTangent(i); float along = Vector3.Dot(b.rotation * Vector3.forward, t);
+                    float lat = Vector3.Dot(b.position - path.GetPoint(i), Vector3.Cross(Vector3.up, t).normalized); string key = (along > 0f ? "with the race" : "against it") + " " + b.GetHashCode(); if (!traffic.TryGetValue(key, out var p)) traffic[key] = p = new Pass { name = b.name };
+                    float want = (along > 0f ? 1f : -1f) * path.roadWidth * 0.25f + path.LaneShift(i * path.spacing, along > 0f ? 1 : -1), off = lat - want; float v = b.linearVelocity.magnitude * 3.6f; p.n++; p.vMin = Mathf.Min(p.vMin, v); p.vMax = Mathf.Max(p.vMax, v); p.latMin = Mathf.Min(p.latMin, off); p.latMax = Mathf.Max(p.latMax, off);
+                    if (Top(b.position, 1.2f, out var h)) { p.under.Add(h.collider.name); float up = b.position.y - h.point.y; p.worstLow = Mathf.Max(p.worstLow, Mathf.Abs(up)); } else p.low++;
+                    tr.WriteLine($"{F(Time.time - t0)},TRAFFIC {(along > 0f ? "with" : "against")} {b.GetHashCode()},{i * path.spacing},{F(lat)},{F(v, "0")},{(b.useGravity ? -1 : 4)},{F(off)}");
+                }
+            }
+            if (Time.time >= next) { next = Time.time + 15f; tr.Flush(); Report(); }
+        }
+        void Report()
+        {
+            var s = new StringBuilder(o.ToString()); s.AppendLine($"\nAT {F(Time.time - t0, "0")} s OF THE RACE"); var ts = TrafficSystem.Instance; s.AppendLine(ts == null ? "  no traffic system" : $"  traffic: level {ts.Level}, two-way {ts.TwoWay}, cars on the road now {ts.Obstacles.Count}, waypoints without oncoming cars {ts.OneWayWaypoints}");
+            foreach (var p in cars.Values) s.AppendLine($"  CAR {p.name}: {F(p.t, "0.0")} s on the mile, {F(p.vMin / 1.609f, "0")} to {F(p.vMax / 1.609f, "0")} mph, across {F(p.latMin, "+0.0;-0.0")} to {F(p.latMax, "+0.0;-0.0")} m; all four wheels up {F(p.air4)} s, any wheel up {F(p.air1)} s, within 50 ft of an end {F(p.endAir)} s; a wheel under a surface {F(p.low)} s (most {F(p.worstLow)} m {string.Join(" ", p.under)}); off the road layer {F(p.offRoad)} s");
+            foreach (var kv in traffic) s.AppendLine($"  TRAFFIC {kv.Key} {kv.Value.name}: {kv.Value.n} looks, {F(kv.Value.vMin / 1.609f, "0")} to {F(kv.Value.vMax / 1.609f, "0")} mph, off its lane {F(kv.Value.latMin, "+0.0;-0.0")} to {F(kv.Value.latMax, "+0.0;-0.0")} m, nothing under it {kv.Value.low}, most over the surface {F(kv.Value.worstLow)} m, on {string.Join(" ", kv.Value.under)}");
+            foreach (var c in rm.allCars) { var p = c != null ? rm.GetProgress(c) : null; if (p != null) s.AppendLine($"  RACE {c.name}: lap {p.lap}, gate {p.gate}, progress {F(p.progress, "0")}, finished {p.finished}, retired {p.retired}, time {F(p.raceTime, "0")}"); }
+            System.IO.File.WriteAllText(Dir + "/PSXRacing_mtn_drive.txt", s.ToString());
+        }
+        void OnDestroy() { if (tr != null) { tr.Dispose(); tr = null; } if (rm != null && path != null && live) Report(); }
+        // ---- his car alone
+        float LaneLat(float s, bool left)
+        {
+            float r = path.roadWidth * 0.25f + path.LaneShift(s, 1); int i = Mathf.RoundToInt(s / path.spacing); bool room = true;
+            for (int k = -12; k <= 12; k += 2) { int j = i + k; if ((path.WideFlags(j) & 1) == 0 || path.roadWidth * 0.25f + path.LaneShift(j * path.spacing, 1) - 3.5f - 1.2f < -path.HalfAt(j, -1f)) room = false; }
+            return left && room ? r - 3.5f : r;
+        }
+        IEnumerator Solo()
+        {
+            var car = rm.playerCar; var ai = car.GetComponent<AIDriver>(); if (ai != null) ai.enabled = false; float mph = 62f; float.TryParse(System.Environment.GetEnvironmentVariable("PSX_MTN_MPH") ?? "62", NumberStyles.Float, IC, out mph); float vT = mph * 0.44704f;
+            foreach (bool left in new[] { false, true })
+            {
+                float s = 7600f; At(s, LaneLat(s, left), out var p, out var t, out _); if (Top(p, 2f, out var h)) p = h.point; car.TeleportTo(p + Vector3.up * 0.45f, Quaternion.LookRotation(t, Vector3.up)); yield return new WaitForFixedUpdate(); car.Body.linearVelocity = t * 18f;
+                cars.Clear(); float begin = Time.time, lat = LaneLat(s, left), err = 0f, errAt = 0f; int hint = path.NearestIndex(car.transform.position, -1, path.Count);
+                while (Time.time - begin < 150f)
+                {
+                    hint = path.NearestIndex(car.transform.position, -1, path.Count); Vector3 tn = path.GetTangent(hint); s = hint * path.spacing + Vector3.Dot(car.transform.position - path.GetPoint(hint), tn); if (s > 9560f) break;
+                    float v = Mathf.Max(1f, car.forwardSpeed), la = 6f + 0.55f * v; float want = LaneLat(s + la, left); lat = want; At(s + la, lat, out var q, out _, out _); Vector3 lo = car.transform.InverseTransformPoint(q); float al = Mathf.Atan2(lo.x, lo.z), delta = Mathf.Atan(2f * car.wheelbase * Mathf.Sin(al) / la) * Mathf.Rad2Deg;
+                    car.steerInput = Mathf.Clamp(delta * 1.25f / Mathf.Max(4f, car.CurrentMaxSteerDeg), -1f, 1f); float cap = vT; for (float m = 0f; m < 90f; m += 6f) { At(s + m, 0f, out _, out var ta, out _); At(s + m + 8f, 0f, out _, out var tb, out _); float k = Vector3.Angle(ta, tb) * Mathf.Deg2Rad / 8f; if (k > 1e-4f) { float vb = Mathf.Sqrt(6.5f / k); cap = Mathf.Min(cap, Mathf.Sqrt(vb * vb + 2f * 5f * m)); } }
+                    car.throttleInput = v < cap ? Mathf.Clamp01((cap - v) * 0.4f) : 0f; car.brakeInput = v > cap + 1f ? Mathf.Clamp01((v - cap) * 0.2f) : 0f; car.handbrakeInput = false;
+                    float now = Vector3.Dot(car.transform.position - path.GetPoint(hint), Vector3.Cross(Vector3.up, tn).normalized); float e = Mathf.Abs(now - LaneLat(s, left)); if (s > 7760f && s < 9400f && e > err) { err = e; errAt = s; }
+                    yield return new WaitForFixedUpdate();
+                }
+                Report(); foreach (var c in cars.Values) if (c.name == car.name) L($"SOLO {(left ? "left" : "right")} lane: to {F(s, "0")} m in {F(Time.time - begin, "0")} s, {F(c.vMin / 1.609f, "0")} to {F(c.vMax / 1.609f, "0")} mph, across {F(c.latMin, "+0.0;-0.0")} to {F(c.latMax, "+0.0;-0.0")} m, most {F(err)} m off its lane at {F(errAt, "0")} m; all four wheels up {F(c.air4)} s, any wheel up {F(c.air1)} s, near an end {F(c.endAir)} s; a wheel under a surface {F(c.low)} s (most {F(c.worstLow)} m {string.Join(" ", c.under)}); off the road layer {F(c.offRoad)} s");
+            }
+            car.steerInput = 0f; car.throttleInput = 0f; car.brakeInput = 0f;
+            foreach (var st in new[] { (7770f, 6f), (7880f, -7f), (7965f, 0f), (8010f, 9f), (8100f, -7f), (8270f, 2f), (8420f, 10f), (8700f, -11f), (8980f, 8f), (9150f, -9f), (9320f, 9f), (9395f, -10f), (9430f, 5f), (9445f, -5f) })
+            {
+                At(st.Item1, st.Item2, out var p, out var t, out _); if (Top(p, 3f, out var h)) p = h.point; car.TeleportTo(p + Vector3.up * 0.6f, Quaternion.LookRotation(Vector3.Cross(Vector3.up, t), Vector3.up)); yield return new WaitForSeconds(0.6f);
+                var pg = rm.GetProgress(car); if (pg != null) pg.nearestIdx = path.NearestIndex(car.transform.position, -1, path.Count); rm.RespawnCar(car, true); yield return new WaitForSeconds(1.5f); int i = path.NearestIndex(car.transform.position, -1, path.Count); Vector3 r = Vector3.Cross(Vector3.up, path.GetTangent(i)).normalized; float lat = Vector3.Dot(car.transform.position - path.GetPoint(i), r); int g = 0; for (int w = 0; w < 4; w++) if (car.wheelContacts[w].grounded && car.wheelContacts[w].onRoad) g++;
+                Top(car.transform.position, 1.2f, out var hh); L($"RESET from {F(st.Item1, "0")} m, {F(st.Item2, "+0;-0")} m across: stands at {i * path.spacing} m, {F(lat, "+0.0;-0.0")} m across (pavement {F(-path.HalfAt(i, -1f), "0.0")} to {F(path.HalfAt(i, 1f), "0.0")}), wheels on the road {g} of 4, tilt {F(Vector3.Angle(car.transform.up, Vector3.up), "0")} deg, heading {F(Vector3.SignedAngle(path.GetTangent(i), car.transform.forward, Vector3.up), "0")} deg off the race, on {(hh.collider != null ? hh.collider.name : "nothing")}");
+            }
+            L("SOLO done"); Report(); tr.Flush(); EditorApplication.Exit(0);
+        }
+    }
+}
