@@ -740,6 +740,9 @@ namespace PSXRacing.Town
             RaceHandoff.StartFuelPct = car.fuel;
             LifeHomeScreen.FillCarRequestFor(S, car);
             Applier().SwapCar();
+            // (the seller's car has its own plate; the player's is found by its record among his cars, and that one is not among them)
+            string plate = S.FindCar(car.id) == null ? PlateLamps.PlateOf(car) : "";
+            foreach (var l in player.GetComponentsInChildren<CarLights>(true)) l.plateText = plate;
         }
 
         /// <summary>From a lot it leaves from its own place, or from the aisle beside his own car when that stands before it. From a

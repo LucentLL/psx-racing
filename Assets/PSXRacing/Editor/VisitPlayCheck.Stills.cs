@@ -138,7 +138,7 @@ namespace PSXRacing.EditorTools
             if (menu != null && bought != null)
             {
                 MenuKit.ScreenSizeOverride = new Vector2(PW, PH);
-                typeof(LifeHomeScreen).GetField("garageCarId", Any)?.SetValue(menu, bought.id);
+                typeof(LifeHomeScreen).GetField("garageShowId", Any).SetValue(menu, bought.id);
                 typeof(LifeHomeScreen).GetField("tab", Any).SetValue(menu, "garage"); Call("Rebuild");
                 yield return new WaitForSeconds(2f);
                 yield return Shot("still8_garage_new_car", PW, PH, Get<Canvas>("canvas"));

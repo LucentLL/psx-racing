@@ -74,8 +74,8 @@ namespace PSXRacing.EditorTools
                 want = Mathf.Min(want, Mathf.Sqrt(2f * 1.8f * Mathf.Max(0f, left - stopIn * 0.5f)) * 3.6f + 2.5f);
                 // somebody in the lane before him
                 float look = 5f + v * 0.6f + v * v / 6f; string who = null; bool still = false;
-                foreach (var hit in Physics.BoxCastAll(at + Vector3.up * 0.9f, new Vector3(0.9f, 0.35f, 0.2f), car.transform.forward, car.transform.rotation, look, ~(1 << 2), QueryTriggerInteraction.Ignore))
-                    if (hit.collider.transform.root != car.transform.root && !hit.collider.name.StartsWith("Ground") && hit.collider.gameObject.layer != CityWorld.RoadLayer && (bend < 14f || hit.rigidbody != null || hit.distance < 1.5f)) { who = hit.collider.name; still = hit.rigidbody == null; break; }
+                foreach (var hit in Physics.BoxCastAll(at + Vector3.up * 0.9f, new Vector3(0.9f, 0.35f, 0.2f), car.transform.forward, car.transform.rotation, look, ~0, QueryTriggerInteraction.Ignore))   // (the traffic is on layer 2)
+                    if (!hit.collider.transform.IsChildOf(car.transform) && (hit.collider.gameObject.layer != 2 || hit.collider.GetComponentInParent<CityTrafficContact>() != null || hit.collider.name.StartsWith("CityTraffic")) && !hit.collider.name.StartsWith("Ground") && hit.collider.gameObject.layer != CityWorld.RoadLayer && (bend < 14f || hit.rigidbody != null || hit.distance < 1.5f)) { who = hit.collider.name; still = hit.rigidbody == null; break; }
                 if (who != null) { want = 0f; held += Time.deltaTime; if (held > 90f) { laneEnd = "held up by " + who; break; } }
                 // (nose-on to something that will not move, with the way going off to one side: back a little on the other lock, as anybody would)
                 if (still && held > 2.5f && v < 0.3f && bend > 14f && backs < 4) { backs++; held = 0f; yield return BackOff(car, turn); continue; }
@@ -539,6 +539,8 @@ namespace PSXRacing.EditorTools
             yield return Until(() => CityVisit.Driving && !(bool)Of(here, "busy"), 20f);
             Check(CityVisit.Driving, "the seller's keys", RaceHandoff.CarSpecId + ", " + (v.car.faults.Count == 0 ? "no faults" : string.Join(", ", v.car.faults.Select(f => f.id))) + ", pull x" + car.faultAccelMult.ToString("0.00"));
             if (!CityVisit.Driving) { Done(); yield break; }
+            var plate = car.GetComponentInChildren<CarLights>(true); string ownPlate = PlateLamps.PlateOf(S.FindCar(ownId));
+            Check(plate != null && plate.plateText.Length > 0 && plate.plateText != ownPlate, "on it the seller's plate, not his own", (plate != null ? plate.plateText : "no lamps") + " / " + ownPlate);
             Vector3 from = car.transform.position; var turned = car.transform.rotation; float m0 = mode.MetersDriven; score = resp != null ? resp.DamageScore : 0f;
             // out onto the street, once round the block, and back to the seller's
             Vector2 gate = spot.IsLot ? mouth : Flat(from); List<Vector3> trip = null; string round = "no street";
@@ -552,13 +554,19 @@ namespace PSXRacing.EditorTools
                     trip = new List<Vector3> { from };
                     if (spot.IsLot)
                     {
-                        Vector3 aisle = from;
                         List<Vector3> leave = null; List<(Vector3 p, bool back)> outOf = null; int moves = 0;
                         var own = Of(here, "ownSpot") as Transform; Vector2? parked = own != null ? Flat(own.position) : (Vector2?)null;
+                        // (the way with the fewest moves of all of them, not the first that goes)
                         foreach (float m in new[] { 5f, 6f, 4.5f, 5.5f, 4f, 3f, -5f, -6f })
                         {
-                            aisle = from + car.transform.forward * m; leave = AisleWay(world, mouth, Flat(aisle), default, parked); if (leave == null) continue;
-                            leave.Reverse(); outOf = PullOut(from, car.transform.forward, leave, car.transform, 1.25f, out moves) ?? PullOut(from, car.transform.forward, leave, car.transform, 1.05f, out moves); if (outOf != null) break;
+                            var l = AisleWay(world, mouth, Flat(from + car.transform.forward * m), default, parked); if (l == null) continue;
+                            l.Reverse();
+                            foreach (float wide in new[] { 1.25f, 1.05f })
+                            {
+                                var o = PullOut(from, car.transform.forward, l, car.transform, wide, out int n);
+                                if (o != null && (outOf == null || n < moves)) { outOf = o; moves = n; leave = l; }
+                            }
+                            if (outOf != null && moves == 1) break;
                         }
                         Check(outOf != null && moves <= 2, "out of the space in one or two moves", outOf != null ? moves + (moves == 1 ? " move, " : " moves, ") + (outOf[0].back ? "backwards first, " : "forwards, ") + outOf.Count(o => o.back) * 0.8f + " m of it back" : "none");
                         if (outOf == null) { PhoneFootPlayCheck.log.Append(Plan(world, Flat(from), 16f, 0.8f)); trip = null; round = "no way out of the lot"; }
@@ -594,6 +602,7 @@ namespace PSXRacing.EditorTools
             yield return Press(GamepadButton.West);
             yield return Until(() => !CityVisit.Driving && !(bool)Of(here, "busy"), 20f);
             Check(!CityVisit.Driving && RaceHandoff.CarId == ownId && ForecourtMode.OnFoot, "his own car is under him again, he stands at the seller's");
+            Check(plate == null || plate.plateText.Length == 0, "with his own plate", plate != null ? plate.plateText : "");
             menu = Of(here, "page") as LifeHomeScreen;
             if (menu == null) { Check(false, "the talk is open again"); Done(); yield break; }
 
