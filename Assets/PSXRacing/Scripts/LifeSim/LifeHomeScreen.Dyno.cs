@@ -73,6 +73,7 @@ namespace PSXRacing.LifeSim
             {
                 PcPara("No runs on the computer yet.", 20, x, ref y, cw, PcInk, bold: true);
                 PcPara("The dyno shop puts a file of every run here. Lay two runs of a car over each other, print them, or burn them to a CD.", 20, x, ref y, cw, PcInk);
+                if (ShopTalk.On) DynoHowTo(ref y, x, cw);   // LifeHomeScreen.DynoShop.cs
                 if (S.dynoDiscs != null && S.dynoDiscs.Count > 0)
                 {
                     PcButton("CDS (" + S.dynoDiscs.Count + ")", x, y - 4f, 190f, 38f, () => PcOpenOwn("cds")).gameObject.name = "Btn_dyno_cds";

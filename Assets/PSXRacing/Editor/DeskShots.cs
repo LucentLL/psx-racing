@@ -543,7 +543,7 @@ namespace PSXRacing.EditorTools
             var off = new Vector2(body.rect.center.x, body.rect.yMax);
             deskBox.position += off;
             var layers = new List<(RectTransform root, Rect frame)>();
-            bool house = (string)typeof(LifeHomeScreen).GetField("tab", Inst).GetValue(screen) is "mail" or "videostore" or "prints" or "print";   // (a page of the house: one sheet, no windows)
+            bool house = (string)typeof(LifeHomeScreen).GetField("tab", Inst).GetValue(screen) is "mail" or "videostore" or "prints" or "print" or "dyno" or "main" or "drive";   // (a page of the house: one sheet, no windows)
             var whole = (RectTransform)body.GetComponentInParent<Canvas>().rootCanvas.transform;
             if (house) layers.Add((whole, In(body, whole)));
             else foreach (Transform t in body)

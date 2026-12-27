@@ -524,6 +524,8 @@ namespace PSXRacing.LifeSim
         public List<DynoRun> dynoRuns = new List<DynoRun>();
         public List<DynoDisc> dynoDiscs = new List<DynoDisc>();
         public int dynoSheets;
+        /// <summary>The appointment, or the visit under way (DynoShop).</summary>
+        public DynoVisit dynoVisit = new DynoVisit();
 
         // === The phone (v36, see ShopTalk) ===
         /// <summary>The cars at the shops and their bills, the jobs done and paid per place, and the answering machine.</summary>

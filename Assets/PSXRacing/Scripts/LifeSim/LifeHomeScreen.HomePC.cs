@@ -673,6 +673,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.EventBoard: return new Color(1f, 0.90f, 0.30f, 1f);
                 case PlaceKind.Strip: return new Color(1f, 0.72f, 0.20f, 1f);
                 case PlaceKind.Insurer: return new Color(0.70f, 0.82f, 1f, 1f);
+                case PlaceKind.Dyno: return new Color(1f, 0.66f, 0.14f, 1f);
                 default: return new Color(0.70f, 0.70f, 0.70f, 1f);
             }
         }

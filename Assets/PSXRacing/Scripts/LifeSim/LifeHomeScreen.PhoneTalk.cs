@@ -140,9 +140,10 @@ namespace PSXRacing.LifeSim
             if (phonePlace != t.place.id) { phonePlace = t.place.id; phoneFrom = ""; }   // the paper gave him the seller's number; the insurer put him through
             if (door == "maps") { PrintEventMaps(t.ev); LifeSimManager.Save(); }   // signed up: the roads' maps come off the printer
             if (ground != null && door == "seller" && !OverOut) { buyTarget = t.ad; tab = "buy"; Rebuild(); return; }   // (from the street: the ad's own page has the way there)
-            if ((door == "market" || door == "club" || door == "seller" || door == "cab") && OverOutSays()) { Rebuild(); return; }
+            if ((door == "market" || door == "dyno" || door == "club" || door == "seller" || door == "cab") && OverOutSays()) { Rebuild(); return; }
             if (door == "market") { buyTarget = null; PhoneDoor("market"); return; }
             if (door == "club") { clubView = t.place.club.id; confirmLeaveClub = false; PhoneDoor("club"); return; }
+            if (door == "dyno") { TalkDrop(); phonePlace = ""; if (OverUp) PhoneLine.HangUp(); DynoGo(); return; }
             if (door == "seller") { var ad = t.ad; TalkDrop(); phonePlace = ""; DriveToSeller(ad); if (OverUp && tab == lineTab) PhoneLine.HangUp(); return; }
             if (door == "cab") { TalkCab(t.place, t.place.kind == PlaceKind.Junkyard ? "junkyard" : CarWhere.PageOf(t.place)); return; }
             if (door != null && door.StartsWith("tow", System.StringComparison.Ordinal))
@@ -690,6 +691,10 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Dealer: k.line = "SALES AND SERVICE"; break;
                 case PlaceKind.Mechanic: k.line = "REPAIRS"; break;
                 case PlaceKind.Paint: k.line = "REPAINTS"; break;
+                case PlaceKind.Dyno:
+                    if (DynoShop.Booked(S)) { var dv = DynoShop.Of(S); k.rank = DynoShop.DueNow(S) ? 86 : 45; k.line = "YOU ARE BOOKED: " + (dv.day == S.day ? "TODAY" : Day(dv.day)) + ", " + LifeRules.SlotNames[dv.slot]; return k; }
+                    k.line = "HORSEPOWER ON PAPER, " + MenuKit.Money(DynoShop.Price);
+                    break;
                 case PlaceKind.Club:
                 {
                     var st = Clubs.StandingOf(S, p.club);

@@ -38,6 +38,8 @@ namespace PSXRacing.LifeSim
                 case "partfit":
                 case "plate": return RoomOf(GarageCar);
                 case "main": return RoomOf(S.ActiveCar);
+                // the dyno: a shop floor like the mechanic's; before he goes there the car is where it is
+                case "dyno": return DynoShop.There(S) ? "Service" : RoomOf(DynoShop.CarOf(S) ?? S.ActiveCar);
                 // MY CARS and a car's own page: at home, or on the mechanic's floor while it is there
                 case "garage":
                 case "carmenu":

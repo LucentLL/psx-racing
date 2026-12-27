@@ -79,7 +79,9 @@ namespace PSXRacing.LifeSim
             CdPanel("Out", x, y, w, H);
             CdIcon(null, "road", x + 14f, y - 10f, 52f, MenuKit.Accent, EvInk);
             string count = here + " OF " + S.cars.Count + " AT HOME";
-            float pw = CdPill(null, count, x + w - 16f, y - 22f, here > 0 ? StGoodBg : StBadBg);
+            bool dyno = DynoShop.DueNow(S);
+            float pw = dyno ? 250f : CdPill(null, count, x + w - 16f, y - 22f, here > 0 ? StGoodBg : StBadBg);
+            if (dyno) CdAction("Btn_DYNO_PAGE", "GO TO THE DYNO", null, x + w - 10f - pw, y - 8f, pw, H - 16f, MenuKit.Accent, () => { tab = "dyno"; Rebuild(); }, null, 24);   // LifeHomeScreen.DynoShop.cs
             EvLine("DRIVE: PRESS A CAR AND GO", 28, x + 82f, y - 6f, w - 110f - pw, 36f, MenuKit.Accent);
             EvLine(DriveLine(), 20, x + 82f, y - 41f, w - 110f - pw, 24f, DriveLineInk(), TextAnchor.MiddleLeft, false, null, 0.90f);
             y -= H + CdGap;

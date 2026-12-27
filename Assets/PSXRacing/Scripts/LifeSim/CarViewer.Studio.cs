@@ -117,6 +117,7 @@ namespace PSXRacing.LifeSim
         {
             clock = now;
             dt = Mathf.Clamp(dt, 0f, 0.1f);
+            if (rolling) { yaw = rollYaw; dragYaw = turnVel = 0f; return; }   // strapped down (CarViewer.Rollers.cs)
             if (TickTail()) return;   // CHANGE PLATE: at rest, its tail to the camera
             if (!turning && turnVel != 0f)
             {

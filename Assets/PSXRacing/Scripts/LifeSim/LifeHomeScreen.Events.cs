@@ -86,9 +86,8 @@ namespace PSXRacing.LifeSim
         bool EventBlockLines(int day, int slot, bool past, out (string, Color, string, Color) lines)
         {
             lines = default;
-            if (!Events.On) return false;
-            var d = Events.RaceAt(S, day, slot);
-            if (!d.Valid) return false;
+            var d = Events.On ? Events.RaceAt(S, day, slot) : default;
+            if (!d.Valid) return DynoBlockLines(day, slot, out lines);   // LifeHomeScreen.DynoShop.cs
             int p = Events.PlaceOf(d.entry, d.race);
             string l1 = "EVENT · " + d.ev.shortName;
             if (p >= 1)
@@ -117,6 +116,7 @@ namespace PSXRacing.LifeSim
         string EventCellWord(string line)
         {
             if (line.StartsWith("EVENT · ")) return "EVENT";
+            if (line == "DYNO") return line;
             if (line.StartsWith("RACE ") && line.Contains(" OF "))
             {
                 var bits = line.Split(' ');

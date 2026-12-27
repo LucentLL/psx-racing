@@ -40,7 +40,7 @@ namespace PSXRacing.LifeSim
         /// The chart into <paramref name="frame"/>, a rect of w by h whose top left corner stands at x, y in the words' coordinates
         /// (y down is negative): its title over it, the scales, the key under it.
         /// </summary>
-        public static DynoChart Into(RectTransform frame, Word word, float x, float y, float w, float h, IList<DynoRun> runs, Look look)
+        public static DynoChart Into(RectTransform frame, Word word, float x, float y, float w, float h, IList<DynoRun> runs, Look look, DynoRun room = null)
         {
             var go = new GameObject("DynoChart", typeof(RectTransform), typeof(CanvasRenderer));
             go.transform.SetParent(frame, false);
@@ -59,6 +59,11 @@ namespace PSXRacing.LifeSim
                 lo = Mathf.Min(lo, r.from); hi = Mathf.Max(hi, r.from + r.step * (r.Count - 1));
                 most = Mathf.Max(most, Mathf.Max(r.hp10, r.tq10) * 0.1f);
             }
+            if (room != null)   // (a run still to come: the scales have room for it)
+            {
+                lo = Mathf.Min(lo, room.from); hi = Mathf.Max(hi, room.from + room.step * (room.Count - 1));
+                most = Mathf.Max(most, Mathf.Max(room.hp10, room.tq10) * 0.1f);
+            }
             float x0 = Mathf.Floor(lo / 500f) * 500f, x1 = Mathf.Ceil(hi / 500f) * 500f;
             bool many = runs.Count > 1;
             float pl = Left, pr = w - (many ? Side : 6f), pt = -Row - 4f, pb = -h + Under + Row;
@@ -68,6 +73,7 @@ namespace PSXRacing.LifeSim
             float X(float rpm) => Mathf.Lerp(pl, pr, (rpm - x0) / (x1 - x0));
             float Y(float v) => Mathf.Lerp(pb, pt, v / top);
 
+            g.liveX = X; g.liveY = Y; g.liveTop = pt; g.liveFoot = pb;
             word("HP AND LB-FT AT THE WHEELS", 20, x + pl, y, w - pl, Row, look.soft, TextAnchor.MiddleLeft, false);
             for (float v = 0f; v <= top + 0.5f; v += step)
             {
@@ -84,10 +90,11 @@ namespace PSXRacing.LifeSim
 
             // the key, and what the bottom scale counts
             float ky = pb - Under - Row * 0.5f;
-            g.Add(look.ink, 2.6f, false, new Vector2(pl, ky), new Vector2(pl + 44f, ky));
-            word("HP", 20, x + pl + 50f, y + ky + Row * 0.5f, 34f, Row, look.ink, TextAnchor.MiddleLeft, false);
-            g.Add(look.ink, 2.6f, true, new Vector2(pl + 96f, ky), new Vector2(pl + 144f, ky));
-            word("LB-FT", 20, x + pl + 150f, y + ky + Row * 0.5f, 62f, Row, look.ink, TextAnchor.MiddleLeft, false);
+            float ks = pr - pl < 350f ? 28f : 44f, k2 = pl + ks + 52f;   // (a narrow screen has shorter samples)
+            g.Add(look.ink, 2.6f, false, new Vector2(pl, ky), new Vector2(pl + ks, ky));
+            word("HP", 20, x + pl + ks + 6f, y + ky + Row * 0.5f, 34f, Row, look.ink, TextAnchor.MiddleLeft, false);
+            g.Add(look.ink, 2.6f, true, new Vector2(k2, ky), new Vector2(k2 + ks + 4f, ky));
+            word("LB-FT", 20, x + k2 + ks + 10f, y + ky + Row * 0.5f, 62f, Row, look.ink, TextAnchor.MiddleLeft, false);
             word("1,000 RPM", 20, x + pr - 110f, y + ky + Row * 0.5f, 110f, Row, look.soft, TextAnchor.MiddleRight, false);
 
             // torque first, so that horsepower lies on top of it; the last run over the ones before
@@ -123,12 +130,39 @@ namespace PSXRacing.LifeSim
 
         void Add(Color c, float w, bool dash, params Vector2[] p) => strokes.Add(new Stroke { p = p, c = c, w = w, dash = dash });
 
+        // ---- the run being made (the shop's screen) ----
+        System.Func<float, float> liveX, liveY;
+        float liveTop, liveFoot;
+        readonly List<Stroke> live = new List<Stroke>();
+
+        /// <summary>The curve as far as it has come, over the others, and the line it draws at. Nothing = it is taken off.</summary>
+        public void Live(IList<Dyno.Moment> m, Color c, bool cursor)
+        {
+            live.Clear();
+            if (m != null && m.Count > 1)
+            {
+                int every = 5, n = (m.Count - 1) / every + 2;
+                Vector2[] hp = new Vector2[n], tq = new Vector2[n];
+                for (int i = 0; i < n; i++)
+                {
+                    var at = m[Mathf.Min(i * every, m.Count - 1)];
+                    hp[i] = new Vector2(liveX(at.rpm), liveY(at.hp)); tq[i] = new Vector2(liveX(at.rpm), liveY(at.lbft));
+                }
+                live.Add(new Stroke { p = tq, c = c, w = 3f, dash = true });
+                live.Add(new Stroke { p = hp, c = c, w = 3f });
+                float x = liveX(m[m.Count - 1].rpm);
+                if (cursor) live.Add(new Stroke { p = new[] { new Vector2(x, liveTop), new Vector2(x, liveFoot) }, c = new Color(1f, 1f, 1f, 0.8f), w = 1.6f });
+            }
+            SetVerticesDirty();
+        }
+
         // ---- the drawing ----
 
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
             foreach (var s in strokes) if (!s.dash) Strip(vh, s.p, s.w, s.c); else Dashes(vh, s);
+            foreach (var s in live) if (!s.dash) Strip(vh, s.p, s.w, s.c); else Dashes(vh, s);
             foreach (var d in dots) { Disc(vh, d.at, d.r + 2f, ground); Disc(vh, d.at, d.r, d.c); }
         }
 
@@ -159,7 +193,7 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>A line of one width through the points, with a soft edge of a unit: a bare edge crawls in steps on a chart.</summary>
-        static void Strip(VertexHelper vh, IList<Vector2> p, float w, Color c)
+        internal static void Strip(VertexHelper vh, IList<Vector2> p, float w, Color c)
         {
             const float Soft = 0.9f;
             var clear = c;
@@ -184,9 +218,8 @@ namespace PSXRacing.LifeSim
             }
         }
 
-        static void Disc(VertexHelper vh, Vector2 c, float r, Color col)
+        internal static void Disc(VertexHelper vh, Vector2 c, float r, Color col, int K = 18)
         {
-            const int K = 18;
             var clear = col;
             clear.a = 0f;
             int m = vh.currentVertCount;

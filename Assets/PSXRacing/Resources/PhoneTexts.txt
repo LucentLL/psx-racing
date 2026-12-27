@@ -652,3 +652,19 @@ ask.order.street = Keep the good spot open. I'm driving mine.
 ask.order.sorry = Last time was my fault. This one gets there hot.
 ask.order.mycar = How's my {car} coming along?
 ask.order.go = See you soon.
+
+# ---------------------------------------------------------------- THE DYNO
+dyno.hello = {place}. What are we strapping down?
+dyno.hello = {place}. You've got to talk loud, there's a car on the rollers.
+dyno.what = Up to three pulls, a sheet with the curve on it, and the file for your computer. {dynoprice}, cash, at the counter.
+dyno.nocar = It has to get here under its own power and hold water. Call me when it does.
+dyno.when = The {car}. Okay. When do you want to bring it by?
+dyno.ok = You're down for {dynowhen}. Bring {dynoprice} in cash and enough gas to stand on it.
+dyno.bye = See you then.
+dyno.booked = I've got you down for {dynowhen}, the {car}. What's up?
+ask.dyno.book = I want to know what my car makes at the wheels.
+ask.dyno.what = What do I get, and what does it cost?
+ask.dyno.now = I can bring it right now.
+ask.dyno.move = I need another time.
+ask.dyno.cancel = I have to cancel.
+note.dyno.cash = It's {dynoprice} in cash at the counter. You don't have that on you.

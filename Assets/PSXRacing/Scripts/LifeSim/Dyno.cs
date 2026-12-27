@@ -22,6 +22,8 @@ namespace PSXRacing.LifeSim
         /// <summary>What the next pull's name is made from: the engine's parts, and what the car lost, in thousandths.</summary>
         public int stage, loss;
         public bool kit, blower;
+        /// <summary>The engine was too hot at the end to give all it has.</summary>
+        public bool heated;
 
         public int Count => lbft10 != null ? lbft10.Count : 0;
         public float RpmAt(int i) => from + step * i;
@@ -112,10 +114,37 @@ namespace PSXRacing.LifeSim
         /// </summary>
         public static List<Moment> Pull(in EngineCurve e, float drivetrain, float fault, Func<float, float, float, float> heat = null, float seconds = Seconds)
         {
-            float a = From(e), z = To(e), boost = e.HasTurbo ? 0f : 1f, hot = 1f;
-            int n = Mathf.CeilToInt(seconds / Tick);
-            var list = new List<Moment>(n + 1);
-            for (int i = 0; i <= n; i++)
+            var roll = new Roll(e, drivetrain, fault, heat, seconds);
+            while (!roll.Done) roll.Next();
+            return roll.made;
+        }
+
+        /// <summary>The same pull a step at a time: what the shop's page turns while the pedal is down.</summary>
+        public sealed class Roll
+        {
+            readonly EngineCurve e;
+            readonly float a, z, drivetrain, fault, seconds;
+            readonly Func<float, float, float, float> heat;
+            readonly int n;
+            int i;
+            float boost, hot = 1f;
+            public readonly List<Moment> made;
+
+            public Roll(in EngineCurve e, float drivetrain, float fault, Func<float, float, float, float> heat = null, float seconds = Seconds)
+            {
+                this.e = e; this.drivetrain = drivetrain; this.fault = fault; this.heat = heat; this.seconds = seconds;
+                a = From(e); z = To(e);
+                boost = e.HasTurbo ? 0f : 1f;
+                n = Mathf.CeilToInt(seconds / Tick);
+                made = new List<Moment>(n + 1);
+            }
+
+            public bool Done => i > n;
+            /// <summary>When the next step is due, seconds from the start of the pull.</summary>
+            public float Due => i * seconds / n;
+            public Moment Last => made[made.Count - 1];
+
+            public void Next()
             {
                 float rpm = Mathf.Lerp(a, z, i / (float)n), dt = i == 0 ? 0f : seconds / n;
                 boost = e.StepBoost(boost, rpm, 1f, 1f, dt);
@@ -125,9 +154,9 @@ namespace PSXRacing.LifeSim
                     hot = heat(dt, EngineTemp.Load(1f, revs), EngineTemp.OverRev(1f, revs));
                 }
                 float lbft = WheelLbft(e, rpm, 1f, boost, drivetrain, fault, hot);
-                list.Add(new Moment { t = i * seconds / n, rpm = rpm, boost = boost, heat = hot, lbft = lbft, hp = lbft * rpm / HpDivisor });
+                made.Add(new Moment { t = i * seconds / n, rpm = rpm, boost = boost, heat = hot, lbft = lbft, hp = lbft * rpm / HpDivisor });
+                i++;
             }
-            return list;
         }
 
         /// <summary>The engine of an owned car with everything that is on it, the same request the race is built from (LifeHomeScreen.FillCarRequestFor).</summary>
@@ -146,9 +175,14 @@ namespace PSXRacing.LifeSim
         {
             var spec = car != null ? CarCatalog.Get(car.specId) : null;
             if (s == null || spec == null) return null;
+            return Paper(s, car, spec, Pull(EngineOf(car, spec), CarController.DefaultDrivetrainEfficiency, FaultCatalog.Aggregate_(car).accelMult, heat), Last(s, car.id), shop);
+        }
+
+        /// <summary>A pull written down. <paramref name="last"/>: the car's pull before it, which gives this one its name.</summary>
+        public static DynoRun Paper(LifeState s, OwnedCar car, CarSpec spec, List<Moment> pull, DynoRun last, string shop = ShopName)
+        {
             var e = EngineOf(car, spec);
             float fault = FaultCatalog.Aggregate_(car).accelMult;
-            var pull = Pull(e, CarController.DefaultDrivetrainEfficiency, fault, heat);
             var run = new DynoRun
             {
                 id = Guid.NewGuid().ToString("N").Substring(0, 10), carId = car.id, car = CarWord(car), engine = EngineWord(spec, car.turbo, car.supercharged),
@@ -157,7 +191,8 @@ namespace PSXRacing.LifeSim
                 stage = e.stage, kit = spec.OnTurboPath(car.turbo) && !spec.IsTurbo, blower = e.blown, loss = Mathf.RoundToInt(fault * 1000f),
             };
             Write(run, pull);
-            run.name = NameOf(spec, car, run, Last(s, car.id));
+            run.heated = pull[pull.Count - 1].heat < 0.995f;
+            run.name = NameOf(spec, car, run, last);
             run.said = Says(pull, Pull(Sound(e), CarController.DefaultDrivetrainEfficiency, 1f));
             return run;
         }

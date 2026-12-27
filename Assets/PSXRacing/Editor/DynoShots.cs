@@ -16,10 +16,10 @@ namespace PSXRacing.EditorTools
         static CarSpec Named(Predicate<CarSpec> p) { foreach (var c in CarCatalog.All) if (p(c)) return c; return CarCatalog.All[0]; }
 
         /// <summary>A month of one car: worn plugs, new plugs, a stage of power. As the shop will write them (Dyno.Measure).</summary>
-        static OwnedCar Month(LifeState s)
+        static OwnedCar Month(LifeState s, string begins = "Nissan 240SX")
         {
             s.dynoRuns.Clear(); s.dynoDiscs.Clear(); s.dynoSheets = 0;
-            var spec = Named(c => c.name.StartsWith("Nissan 240SX"));
+            var spec = Named(c => c.name.StartsWith(begins));
             var car = new OwnedCar { id = "dyno_a", specId = spec.id, displayName = spec.name, odoMiles = 98214f };
             s.cars.Add(car);
             s.day = LifeRules.NewGameDay + 82;
@@ -104,6 +104,64 @@ namespace PSXRacing.EditorTools
             yield return ("dyno_page", FullPage, false, Printed(s => Month(s), 0, 2), true);
             yield return ("dyno_page_one", FullPage, false, Printed(s => Month(s), 2), true);
             yield return ("dyno_page_three", FullPage, false, Printed(Many, 3, 9, 23), true);
+
+            // ---- step C: the shop (PSX_DESKSHOTS_ONLY=dynoshop_) ----
+            object Call(LifeHomeScreen s, string n, params object[] a) => typeof(LifeHomeScreen).GetMethod(n, Inst).Invoke(s, a);
+            Action<LifeHomeScreen> Tab(string t) => s => Set(s, "tab", t);
+            var none = Tab("dyno");
+            // the car on the rollers, the pull so many seconds in (0: not started)
+            Action<LifeHomeScreen> At(float t) => s =>
+            {
+                Set(s, "tab", "dyno");
+                var car = DynoShop.CarOf(LifeSimManager.State);
+                var spec = CarCatalog.Get(car.specId);
+                Call(s, "DynoEngineOn", DynoShop.Of(LifeSimManager.State), car, spec);
+                if (t <= 0f) return;
+                var three = (DynoCar)typeof(LifeHomeScreen).GetField("dynoCar3", Inst).GetValue(s);
+                var e = Dyno.EngineOf(car, spec);
+                var roll = new Dyno.Roll(e, CarController.DefaultDrivetrainEfficiency, FaultCatalog.Aggregate_(car).accelMult, three.Heat);
+                while (!roll.Done && roll.Due <= t) roll.Next();
+                Set(s, "dynoRoll", roll); Set(s, "dynoRpm", roll.Last.rpm); Set(s, "dynoAuto", true); Set(s, "dynoSaid", "Keep your foot in it.");
+                Set(s, "dynoPhase", roll.Done ? 0 : 2);
+                if (!roll.Done) return;
+                var v = DynoShop.Of(LifeSimManager.State);
+                var was = v.pulls.Count > 0 ? v.pulls[v.pulls.Count - 1] : null;
+                var run = Dyno.Paper(LifeSimManager.State, car, spec, roll.made, DynoShop.Before(LifeSimManager.State));
+                v.pulls.Add(run);
+                Set(s, "dynoLast", run); Set(s, "dynoAuto", false); Set(s, "dynoSaid", DynoShop.Versus(was, run));
+            };
+            Action<LifeState> On(string begins, bool there, int pulls, bool hot = false) => s =>
+            {
+                s.money = 1240;
+                Month(s, "Toyota SUPRA RZ");
+                var car = s.FindCar("dyno_a");
+                if (begins != null)
+                {
+                    var spec = Named(c => c.name.StartsWith(begins));
+                    car = new OwnedCar { id = "dyno_c", specId = spec.id, displayName = spec.name, odoMiles = 61240f };
+                    s.cars.Add(car);
+                }
+                if (hot) { car.fan = 0f; car.radiator = 20f; }
+                DynoShop.Book(s, car, Duty.NowOrd(s) + (there ? 0 : 3));
+                if (there) DynoShop.Arrive(s);
+                for (int i = 0; i < pulls; i++) DynoShop.Of(s).pulls.Add(Dyno.Measure(s, car));
+            };
+            yield return ("dynoshop_nothing", none, false, s => { Month(s); s.activeCar = "dyno_a"; }, true);
+            yield return ("dynoshop_booked", none, false, On(null, false, 0), true);
+            yield return ("dynoshop_due", none, false, s => { On(null, false, 0)(s); DynoShop.Of(s).day = s.day; DynoShop.Of(s).slot = s.slotIndex; }, true);
+            yield return ("dynoshop_calendar", Tab("main"), false, s => { On(null, false, 0)(s); DynoShop.Of(s).day = s.day; DynoShop.Of(s).slot = s.slotIndex; }, true);
+            yield return ("dynoshop_ready", At(0f), false, On(null, true, 0), true);
+            yield return ("dynoshop_pull", At(5.6f), false, On(null, true, 0), true);
+            yield return ("dynoshop_pull_front", At(7.4f), false, On("Honda PRELUDE", true, 0), true);
+            yield return ("dynoshop_pull_all", At(4.2f), false, On("Mitsubishi Lancer Evolution", true, 1), true);
+            yield return ("dynoshop_made", At(99f), false, On(null, true, 0), true);
+            yield return ("dynoshop_last", At(99f), false, On("Mazda", true, 2), true);
+            yield return ("dynoshop_hot", At(0f), false, On(null, true, 1, true), true);
+            yield return ("dynoshop_drive", Tab("drive"), false, s => { On(null, false, 0)(s); DynoShop.Of(s).day = s.day; DynoShop.Of(s).slot = s.slotIndex; }, true);
+            yield return ("dynoshop_later", s => { Set(s, "tab", "main"); Set(s, "calSelDay", LifeSimManager.State.day); Set(s, "calSelSlot", DynoShop.Of(LifeSimManager.State).slot); }, false, On(null, false, 0), true);
+            yield return ("dynoshop_web", s => { var w = typeof(DeskShots).GetMethod("Window", BindingFlags.NonPublic | BindingFlags.Static); w.Invoke(null, new object[] { s, "site:" + Dyno.PlaceId, "site", Dyno.PlaceId, 1, true, -1 }); }, false, null, false);
+            yield return ("dynoshop_folder", Folder(""), false, null, false);
+            yield return ("dynoshop_folder_booked", Folder(""), false, s => { On(null, false, 0)(s); s.dynoRuns.Clear(); }, false);
         }
     }
 }
