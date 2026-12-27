@@ -29,6 +29,28 @@ namespace PSXRacing.EditorTools
             BankLab.BuildOnly(); PrintScene(); EditorApplication.Exit(0);
         }
         /// <summary>Everything the built scene holds, one line a component, without the numbers Unity makes anew for each build.</summary>
+        /// <summary>What the built scene draws under the points of PSX_MTN_PTS (lines "P x z"): the highest surfaces there, by name.</summary>
+        public static void Under()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/PSXRacing/Scenes/BlowingRock.unity");
+            var ls = System.IO.File.ReadAllLines(System.Environment.GetEnvironmentVariable("PSX_MTN_PTS")); var P = new System.Collections.Generic.List<Vector2>(); var F = new System.Globalization.CultureInfo("en-US");
+            foreach (var l in ls) if (l.StartsWith("P ")) { var q = l.Split(' '); P.Add(new Vector2(float.Parse(q[1], F), float.Parse(q[2], F))); }
+            var hit = new System.Collections.Generic.List<(float y, string n)>[P.Count]; for (int i = 0; i < P.Count; i++) hit[i] = new System.Collections.Generic.List<(float, string)>();
+            foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+            {
+                var r = mf.GetComponent<MeshRenderer>(); if (r == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue; var b = r.bounds; System.Collections.Generic.List<int> k = null;
+                for (int i = 0; i < P.Count; i++) if (P[i].x >= b.min.x && P[i].x <= b.max.x && P[i].y >= b.min.z && P[i].y <= b.max.z) (k = k ?? new System.Collections.Generic.List<int>()).Add(i);
+                if (k == null) continue; var v = mf.sharedMesh.vertices; var t = mf.sharedMesh.triangles; var m = mf.transform.localToWorldMatrix; for (int i = 0; i < v.Length; i++) v[i] = m.MultiplyPoint3x4(v[i]);
+                for (int j = 0; j + 2 < t.Length; j += 3)
+                {
+                    Vector3 A = v[t[j]], B = v[t[j + 1]], C = v[t[j + 2]]; float d = (B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z); if (d > -1e-8f && d < 1e-8f) continue;
+                    foreach (int i in k) { float X = P[i].x - A.x, Z = P[i].y - A.z, u = (X * (C.z - A.z) - (C.x - A.x) * Z) / d, w = ((B.x - A.x) * Z - X * (B.z - A.z)) / d; if (u >= -1e-5f && w >= -1e-5f && u + w <= 1.00001f) hit[i].Add((A.y + u * (B.y - A.y) + w * (C.y - A.y), mf.name + (d < 0f ? "" : " (from below)"))); }
+                }
+            }
+            var o = new System.Text.StringBuilder(); int at = 0;
+            foreach (var l in ls) { if (!l.StartsWith("P ")) { o.AppendLine(l); continue; } hit[at].Sort((x, y) => y.y.CompareTo(x.y)); o.Append("  ").Append(l).Append(": "); for (int i = 0; i < hit[at].Count && i < 5; i++) o.Append(hit[at][i].n).Append(' ').Append(hit[at][i].y.ToString("0.00", F)).Append("; "); o.AppendLine(hit[at].Count == 0 ? "NOTHING" : ""); at++; }
+            System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("PSX_MTN_PRINT"), o.ToString()); UnityEditor.EditorApplication.Exit(0);
+        }
         public static void PrintScene()
         {
             var sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/PSXRacing/Scenes/BlowingRock.unity"); var seen = new System.Collections.Generic.Dictionary<Mesh, string>(); int lines = 0;
