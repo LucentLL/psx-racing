@@ -1044,6 +1044,14 @@ namespace PSXRacing
                 look = "Charlotte, northeast: a quarter-mile strip off the boulevard, with its pits, stands, line and tree, and its entry in the track lists and on the city map. Changes with the next load of the city.",
                 env = new[] { "PSX_DRAGSTRIP" }, members = new[] { "DragStrip.On" },
             });
+            // dyno-1226 (owner 12-26: "The game needs a Dyno"): LifeSim/Dyno.cs, LifeHomeScreen.Dyno.cs
+            Register(new LabRow
+            {
+                id = "dyno", group = LabGroup.World, name = "DYNO SHOP", when = LabWhen.Now, option = true,
+                def = () => false,
+                look = "Your car on the rollers: horsepower and torque at the wheels, over the revs. The runs go into DYNO RUNS on the home computer: two over each other, on paper, on a CD.",
+                env = new[] { "PSX_DYNO" }, members = new[] { "LifeSim.Dyno.On" },
+            });
             Register(new LabRow
             {
                 id = "dragtree", group = LabGroup.World, name = "DRAG STRIP: THE TREE AND A RUN", when = LabWhen.NextLoad, pcOnly = true, option = true,

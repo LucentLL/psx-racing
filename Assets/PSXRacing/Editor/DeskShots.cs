@@ -161,6 +161,7 @@ namespace PSXRacing.EditorTools
                 foreach (int part in new[] { 0, 1 }) { int at = part; list.Add(new Page { label = part == 0 ? "boot_check" : "boot_door", set = s => Set(s, "pcBootPart", at), boots = true }); }
             }
             if (RaceFootage.Up) foreach (var f in FootageShots.Pages()) list.Add(new Page { label = f.label, set = f.set, night = f.night, before = f.before, house = f.label == "footstore" });   // footage144-1225
+            if (Dyno.Up) foreach (var f in DynoShots.Pages()) list.Add(new Page { label = f.label, set = f.set, night = f.night, before = f.before, house = f.house });   // dyno-1226
             P("map_full_size", s => { Window(s, "map", "map", "", 1, true); Set(s, "pcBorn", 1); Set(s, "pcView", "map"); });
             return list;
         }

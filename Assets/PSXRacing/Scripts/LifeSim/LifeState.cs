@@ -518,6 +518,13 @@ namespace PSXRacing.LifeSim
         public int dragBestMs, dragBestMph10, dragBestDay;
         public string dragBestCar = "";
 
+        // === The dyno (see Dyno) ===
+        /// <summary>The runs on the home computer, oldest first, the discs burned from them (never the video store's), and how many
+        /// sheets were printed. LISTS (JsonUtility); need no save step.</summary>
+        public List<DynoRun> dynoRuns = new List<DynoRun>();
+        public List<DynoDisc> dynoDiscs = new List<DynoDisc>();
+        public int dynoSheets;
+
         // === The phone (v36, see ShopTalk) ===
         /// <summary>The cars at the shops and their bills, the jobs done and paid per place, and the answering machine.</summary>
         public PhoneBook phone = new PhoneBook();

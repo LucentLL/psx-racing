@@ -8204,6 +8204,7 @@ namespace PSXRacing.LifeSim
             // Faults the car is carrying become the handicap it races under.
             var agg = FaultCatalog.Aggregate_(car);
             RaceHandoff.AccelMult = agg.accelMult;
+            RaceHandoff.AccelShape = FaultCatalog.ShapeOf(car);
             RaceHandoff.GripMult = agg.gripMult;
             RaceHandoff.BrakeMult = agg.brakeMult;
             RaceHandoff.DamperMult = agg.damperMult;   // worn struts: the body floats

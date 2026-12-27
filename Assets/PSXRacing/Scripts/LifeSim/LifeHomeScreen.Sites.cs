@@ -17,7 +17,7 @@ namespace PSXRacing.LifeSim
     [System.Serializable]
     public class Printout
     {
-        /// <summary>"rank", "map" (a race's route) or "order" (a delivery's sheet, OrderSheet).</summary>
+        /// <summary>"rank", "map" (a race's route), "order" (a delivery's sheet, OrderSheet) or "dyno" (up to three runs, Dyno.Sheet; edition = the sheet's number).</summary>
         public string kind = "";
         public string title = "";
         public int day;
@@ -616,7 +616,7 @@ namespace PSXRacing.LifeSim
                 if (i < 0) break;
                 var p = list[i];
                 int idx = i;
-                var b = MenuKit.Button(body, (p.kind == "map" ? "TRACK MAP:  " : p.kind == "order" ? "DIRECTIONS:  " : "RANKING:  ") + p.title + "   (" + LifeRules.DateLabel(p.day) + ")",
+                var b = MenuKit.Button(body, (p.kind == "map" ? "TRACK MAP:  " : p.kind == "order" ? "DIRECTIONS:  " : p.kind == "dyno" ? "DYNO:  " : "RANKING:  ") + p.title + "   (" + LifeRules.DateLabel(p.day) + ")",
                     new Vector2(0.5f, 1f), new Vector2(x, y), new Vector2(w, RowH), () => { printOpen = idx; invDoor = "print"; tab = "print"; Rebuild(); }, 18);
                 b.gameObject.name = "Btn_print_" + idx;
                 FitNoCut(b.GetComponentInChildren<Text>(), w - 20f);
@@ -657,6 +657,7 @@ namespace PSXRacing.LifeSim
         void PrintSheetInto(RectTransform sheet, Printout p, float w, float h)
         {
             if (p.kind == "order") { Town.OrderSheet.Into(sheet, p, w, h); return; }
+            if (p.kind == "dyno") { DynoPaper(sheet, p, w, h); return; }
             Color ink = new Color(0.08f, 0.08f, 0.10f, 1f), soft = new Color(0.35f, 0.35f, 0.38f, 1f);
             Text T(string s, int size, float lx, float ty, float tw, float th, Color c, TextAnchor a = TextAnchor.MiddleLeft, bool bold = false)
             {
