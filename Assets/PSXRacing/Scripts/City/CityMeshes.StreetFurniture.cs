@@ -157,6 +157,7 @@ namespace PSXRacing.City
             gfMap = map; gfTrims = trims; gfTm = tm;
             foreach (int ei in furnEdges)
             {
+                if (FurnFeetOn) break;   // (MEDIANS-145) stood on the finished walk instead (CityMeshes.FurnitureFeet.cs)
                 var e = map.edges[ei];
                 if (StreetDressOf(map, e) != DressMain) continue;
                 if (!StreetTreePlan(map, trims, e, out float lo, out float step, out int n) || n < 2) continue;

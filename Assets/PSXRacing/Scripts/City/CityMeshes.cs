@@ -2614,6 +2614,7 @@ namespace PSXRacing.City
             MendTile(tm, tx, tz);   // (ROADSALL, PSX_CITY_MEND) what the seat census still finds open is closed here (CityMeshes.Mend.cs)
             if (LotStepOn) LotSteps(map, tm, min);   // (GROUND 145) a step in a driveway's asphalt becomes a slope (CityMeshes.LotStep.cs)
             if (SealOn) { yield return 0; SealGround(); yield return 0; }   // (GROUND-143) no hairline between a cut sheet and an uncut one (CityMeshes.GroundSeal.cs)
+            if (FurnFeetOn && !ToolsGroundOnly) FurnitureStands(map, trims, tm);   // (MEDIANS-145) the main streets' benches, bins and planters, on the walk as it is drawn (CityMeshes.FurnitureFeet.cs)
             CurbOpenAsphalt(tm);   // (LANES 145) no concrete apron where the photo shows asphalt up to the walk (CityMeshes.CurbOpen.cs)
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);
             tm.groundSlots = gSlots;
