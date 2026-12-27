@@ -200,6 +200,21 @@ namespace PSXRacing.EditorTools
             KnockPlayCheck.Line("ON in the middle of the drive: " + Counts(kw) + ", not to be read " + kw.Unreadable);
             KnockPlayCheck.Check(kw.Standing > 0, "the place has things that give way");
             KnockPlayCheck.Check(own == kw.Standing, "on from the start finds the same as put on later", own + " | " + kw.Standing);
+            // what breaks off is drawn with the material it stood in (12-26: the road signs came off in the shops' atlas)
+            { int same = 0, other = 0; string names = "";
+              foreach (var t in kw.All())
+              {
+                  if (t.mesh == null || t.tileGo == null) continue;
+                  foreach (var f in t.tileGo.GetComponentsInChildren<MeshFilter>(true))
+                  {
+                      if (f.sharedMesh != t.mesh) continue;
+                      var m = f.GetComponent<MeshRenderer>().sharedMaterial; bool ok = m != null && t.mats != null && t.mats.Length > 0 && t.mats[0] == m;
+                      if (ok) same++; else other++;
+                      string n = t.kind + ": stands in " + (m != null ? m.name : "none") + ", loose in " + (t.mats != null && t.mats.Length > 0 && t.mats[0] != null ? t.mats[0].name : "none"); if (!names.Contains(n)) names += (names == "" ? "" : "; ") + n;
+                      break;
+                  }
+              }
+              KnockPlayCheck.Check(other == 0 && same > 0, "each comes off in the material it stands in", same + " the same, " + other + " not (" + names + ")"); }
 
             Book(); KnockClock.Start(); KnockWorld.ResetCosts(); KnockPiece.Watch = true;
             var kinds = new List<KnockKind>();

@@ -243,7 +243,7 @@ namespace PSXRacing
                 if (sgn != null && sgn.guideMesh != null && sgn.guideMesh.isReadable) { var ix = sgn.guideMesh.GetIndices(0); KnockFind.Signs(sgn.guideMesh.vertices, sgn.guideMesh.vertexCount, ix, ix.Length, sgn, go.transform.position, signs); }
             }
             if (sig != null && sig.mesh != null) foreach (var f in stops) Stand(set.signs, f, sig.mesh, go, CitySignals.StaticMaterial(), key);
-            if (sgn != null && sgn.guideMesh != null) foreach (var f in signs) Stand(set.signs, f, sgn.guideMesh, go, CitySigns.Material(), key);
+            if (sgn != null && sgn.guideMesh != null) foreach (var f in signs) Stand(set.signs, f, sgn.guideMesh, go, CitySigns.GuideMaterial(), key);
         }
 
         void Stand(List<KnockThing> into, in KnockFind.Found f, Mesh mesh, GameObject go, Material mat, long key)
