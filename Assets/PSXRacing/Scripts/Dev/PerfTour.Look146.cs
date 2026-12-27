@@ -14,7 +14,7 @@ namespace PSXRacing
     ///
     /// home=dyno          the dyno from the call to the printout, with the tour's car (PSX_TOUR_CAR): folder, call, rollers, the operator's pull, paid, the sheet
     /// home=garage&amp;yaws=150,210[&amp;paint=A41107]   the car's page turned to these angles, the car painted in a mixed colour before
-    /// PSX_TOUR_SAVE=file his save read from a COPY into the tour's own scratch career; PSX_TOUR_SHOW=car id: this car is the one he drives there
+    /// PSX_TOUR_SAVE=file his save read from a COPY into the tour's own scratch career (PerfTour.cs, TourSave); PSX_TOUR_SHOW=car id: this car is the one he drives there
     /// still= behind:MPH:KG  the car stands, a loose block of a car's size runs into its tail
     /// still= curb:MPH:DEG:CM  a stone edge of CM across the way at DEG (0 = square on)
     ///           both say how high the car came off the ground
@@ -22,25 +22,6 @@ namespace PSXRacing
     /// </summary>
     public partial class PerfTour
     {
-        // ---------------- his save, a copy ----------------
-        void TourSave()
-        {
-            string file = Environment.GetEnvironmentVariable("PSX_TOUR_SAVE");
-            if (string.IsNullOrEmpty(file)) return;
-            if (!LifeSimManager.SaveKey.EndsWith(".perftour")) { Say("FAIL his save: this is not the scratch career, nothing read"); return; }
-            int was = S.cars.Count;
-            PlayerPrefs.SetString(LifeSimManager.SaveKey, File.ReadAllText(file));
-            LifeSimManager.Reload();
-            string show = Environment.GetEnvironmentVariable("PSX_TOUR_SHOW");
-            if (!string.IsNullOrEmpty(show))
-            {
-                var c = S.cars.FirstOrDefault(x => x.id == show) ?? S.cars.FirstOrDefault(x => x.specId == show || x.displayName.IndexOf(show, StringComparison.OrdinalIgnoreCase) >= 0);
-                if (c == null) Say("FAIL his save: no car " + show); else S.activeCar = c.id;
-            }
-            LifeSimManager.Save();
-            Say("HIS SAVE (a copy): " + S.cars.Count + " cars (the tour had " + was + "), day " + S.day + ", $" + S.money + ", save version " + S.saveVersion + ", drives " + (S.ActiveCar != null ? S.ActiveCar.displayName + ", paint " + S.ActiveCar.paintSkin : "nothing"));
-        }
-
         // ---------------- turned, and painted ----------------
         void LookPaint()
         {

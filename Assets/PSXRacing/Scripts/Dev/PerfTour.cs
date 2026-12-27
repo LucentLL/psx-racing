@@ -226,6 +226,25 @@ namespace PSXRacing
             Say("save " + saveCost);
         }
 
+        /// <summary>PSX_TOUR_SAVE: his save, read from a COPY in a file into the tour's own scratch career (PerfTour.Look146.cs).</summary>
+        void TourSave()
+        {
+            string file = System.Environment.GetEnvironmentVariable("PSX_TOUR_SAVE");
+            if (string.IsNullOrEmpty(file)) return;
+            if (!LifeSimManager.SaveKey.EndsWith(".perftour")) { Say("FAIL his save: this is not the scratch career, nothing read"); return; }
+            int was = S.cars.Count;
+            PlayerPrefs.SetString(LifeSimManager.SaveKey, System.IO.File.ReadAllText(file));
+            LifeSimManager.Reload();
+            string show = System.Environment.GetEnvironmentVariable("PSX_TOUR_SHOW");
+            if (!string.IsNullOrEmpty(show))
+            {
+                var c = S.cars.Find(x => x.id == show) ?? S.cars.Find(x => x.specId == show);
+                if (c == null) Say("FAIL his save: no car " + show); else S.activeCar = c.id;
+            }
+            LifeSimManager.Save();
+            Say("HIS SAVE (a copy): " + S.cars.Count + " cars (the tour had " + was + "), day " + S.day + ", $" + S.money + ", save version " + S.saveVersion + ", drives " + (S.ActiveCar != null ? S.ActiveCar.displayName + ", paint " + S.ActiveCar.paintSkin : "nothing"));
+        }
+
         /// <summary>SeedCareer's save measurement, for env.txt.</summary>
         static string saveCost = "not measured";
 
