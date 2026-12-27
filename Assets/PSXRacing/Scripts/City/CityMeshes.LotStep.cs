@@ -170,6 +170,7 @@ namespace PSXRacing.City
             if (LawnIsleOn) foreach (var kv in up) if (S[kv.Key] == Grass) LawnTopPut(min.x + kv.Key % N * LsCell, min.y + kv.Key / N * LsCell, kv.Value.top + o.y);
             if (up.Count == 0) return;
             Debug.Log($"[LotStep] tile {Mathf.RoundToInt(min.x / TileSize)}_{Mathf.RoundToInt(min.y / TileSize)}: {up.Count} cells filled at the steps, {LsLawn(S, up, Grass)} of them lawn, up to {MostOf(up) / 0.0254f:0.0} in");
+            if (LotStepThinOn) LtSmooth(up, H, S, N, Grass); var thin = new Dictionary<int, LtSheet>(); var stay = new HashSet<int>(); void Stay(int m) { stay.Add(m); stay.Add(m + 1); stay.Add(m + N); stay.Add(m + N + 1); } int thin0 = LotThinFrom, thin1 = LotThinTo;
             // the slope: its rim under the asphalt that stays, under a curb or a walk that stands higher
             var at = new Dictionary<int, int>(); var done = new HashSet<int>();
             // where asphalt meets lawn the slope ends on the line on which they met before, not in steps of the grid: that line is read from the faces in those cells
@@ -204,7 +205,7 @@ namespace PSXRacing.City
                 if (up.TryGetValue(q, out var u)) return H[q] + u.e - (lawn && S[q] != Grass ? 2f * LsUnderM : 0f); if (S[q] < 0) return float.NaN; if (S[q] < Other || S[q] == Grass || S[q] == Pad) return H[q] - LsUnderM; return H[q] > level - 0.25f ? Mathf.Min(level, H[q] - LsUnderM) : float.NaN;
             }
             // where the slope is flat enough (1/6 in, a lawn 3/4 in) a square of up to 1.6 m takes two triangles, not two for every 0.2 m: the cars' collision runs on these faces too
-            foreach (int size in new[] { 8, 4, 2 }) foreach (int q in new List<int>(up.Keys))
+            if (!LotStepThinOn) foreach (int size in new[] { 8, 4, 2 }) foreach (int q in new List<int>(up.Keys))
                 {
                     int a = q % N, b = q / N; if (a % size != 0 || b % size != 0 || a + size > i1 || b + size > j1) continue; short kind = S[q]; bool lawn = kind == Grass, pad = kind == Pad, ok = true; if (kind == Other || kind == Walk) continue;
                     float At(int u, int v) { int p = (b + v) * N + a + u; return H[p] + up[p].e; }
@@ -226,8 +227,8 @@ namespace PSXRacing.City
                 for (int c = 0; c < 4; c++)
                 {
                     int a = i - (c & 1), b = j - (c >> 1); if (a < i0 || b < j0 || a + 1 > i1 || b + 1 > j1 || !done.Add(lawn ? -1 - (b * N + a) : b * N + a)) continue; int q00 = b * N + a, q10 = q00 + 1, q01 = q00 + N, q11 = q01 + 1; float lv = H[kv.Key] + kv.Value.e;
-                    float y00 = Y(q00, lv, lawn), y10 = Y(q10, lv, lawn), y01 = Y(q01, lv, lawn), y11 = Y(q11, lv, lawn); if (float.IsNaN(y00) || float.IsNaN(y10) || float.IsNaN(y01) || float.IsNaN(y11)) continue;
-                    if (Mathf.Max(Mathf.Max(y00, y10), Mathf.Max(y01, y11)) - Mathf.Min(Mathf.Min(y00, y10), Mathf.Min(y01, y11)) > 0.5f) continue;
+                    float y00 = Y(q00, lv, lawn), y10 = Y(q10, lv, lawn), y01 = Y(q01, lv, lawn), y11 = Y(q11, lv, lawn); if (float.IsNaN(y00) || float.IsNaN(y10) || float.IsNaN(y01) || float.IsNaN(y11)) { Stay(q00); continue; }
+                    if (Mathf.Max(Mathf.Max(y00, y10), Mathf.Max(y01, y11)) - Mathf.Min(Mathf.Min(y00, y10), Mathf.Min(y01, y11)) > 0.5f) { Stay(q00); continue; }
                     if (mix.ContainsKey(q00) && (!lawn || Meets(q00)))
                     {
                         // the part of the cell that was asphalt, up to the line where the lawn begins, and an edge down there; or the lawn's part, up to the same line
@@ -244,6 +245,14 @@ namespace PSXRacing.City
                         for (int k = 0; k < ring.Count; k++) if (cut[k]) { var P0 = ring[k]; var Q0 = ring[(k + 1) % ring.Count]; if ((P0 - Q0).sqrMagnitude < 1e-6f) continue; int s0 = bk.v.Count; Vr(P0, 0f); Vr(Q0, 0f); Vr(Q0, 0.25f); Vr(P0, 0.25f); bk.t.Add(s0); bk.t.Add(s0 + 1); bk.t.Add(s0 + 2); bk.t.Add(s0); bk.t.Add(s0 + 2); bk.t.Add(s0 + 3); }
                         continue;
                     }
+                    if (LotStepThinOn)
+                    {
+                        if (!thin.TryGetValue(sl, out var sh)) thin[sl] = sh = new LtSheet();
+                        bool Mix(int m) => mix.ContainsKey(m) && (!lawn || Meets(m));   // (a square cut along a lawn's edge has its own corners: those of this one beside it stay)
+                        bool Foot(int q) { if (S[q] != S[kv.Key] || up.ContainsKey(q)) return false; for (int v = -1; v <= 1; v++) for (int u = -1; u <= 1; u++) { int p = q + v * N + u; if (p >= 0 && p < S.Length && up.TryGetValue(p, out var x) && x.e > 0.045f) return false; } return true; }
+                        int Cn(int q, float y) { int a0 = q % N, b0 = q / N; return sh.Corner(q, new Vector3(a0 * LsCell - ox, y, b0 * LsCell - oz), a0 == 0 || b0 == 0 || a0 == N - 1 || b0 == N - 1 || Mix(q) || a0 > 0 && Mix(q - 1) || b0 > 0 && Mix(q - N) || a0 > 0 && b0 > 0 && Mix(q - N - 1), Foot(q)); }
+                        int c00 = Cn(q00, y00), c10 = Cn(q10, y10), c01 = Cn(q01, y01), c11 = Cn(q11, y11); sh.Tri(c00, c01, c11); sh.Tri(c00, c11, c10); continue;
+                    }
                     int Vx(int q, float y)
                     {
                         int key = q * 100 + sl; bool share = S[q] != Other && S[q] != Walk; if (share && at.TryGetValue(key, out int v)) return v; var p = new Vector3((q % N) * LsCell - ox, y, (q / N) * LsCell - oz); v = bk.v.Count; bk.v.Add(p); bk.uv.Add(lawn || pad ? GroundUV(pad, p.x + o.x, p.z + o.z) : new Vector2((p.x + o.x) / 12f, (p.z + o.z) / 12f));
@@ -253,6 +262,17 @@ namespace PSXRacing.City
                     bk.t.Add(v00); bk.t.Add(v01); bk.t.Add(v11); bk.t.Add(v00); bk.t.Add(v11); bk.t.Add(v10);
                 }
             }
+            if (thin.Count == 0) return; var clock = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var kv in thin)
+            {
+                int sl = kv.Key; bool lawn = sl == 99, pad = sl == 98; var sh = kv.Value; foreach (var c in sh.at) if (stay.Contains(c.Key)) sh.hold[c.Value] = true; LtThin(sh, lawn ? LtLawnTolM : LtTolM); var bk = lawn || pad ? GroundBucket(pad) : buckets[sl]; var id = new Dictionary<int, int>();
+                foreach (int k in sh.t)
+                {
+                    if (!id.TryGetValue(k, out int w)) { var p = sh.v[k]; id[k] = w = bk.v.Count; bk.v.Add(p); bk.uv.Add(lawn || pad ? GroundUV(pad, p.x + o.x, p.z + o.z) : new Vector2((p.x + o.x) / 12f, (p.z + o.z) / 12f)); if (bk.col != null) bk.col.Add(Bucket.Tint); if (bk.fac != null) bk.fac.Add(Vector4.zero); }
+                    bk.t.Add(w);
+                }
+            }
+            Debug.Log($"[LotStep] {LotThinFrom - thin0} triangles thinned to {LotThinTo - thin1}, {clock.Elapsed.TotalMilliseconds:0} ms");
         }
     }
 }

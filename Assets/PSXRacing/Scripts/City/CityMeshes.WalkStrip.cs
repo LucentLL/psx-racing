@@ -182,7 +182,7 @@ namespace PSXRacing.City
         /// <summary>The nodes one junction outline covers with this one (a set of the surveyed outlines, else the cluster), or null.</summary>
         static HashSet<int> WsNodesOf(Trims trims, int node)
         {
-            if (spExtOf != null && spExtOf.TryGetValue(node, out var x) && x.nodes.Count > 1) return x.nodes; var cl = trims.ClusterOfNode(node); return cl == null ? null : new HashSet<int>(cl.nodes);
+            if (Outline145On && olOf.TryGetValue(node, out var rec) && rec.b.nodes.Count > 1) return new HashSet<int>(rec.b.nodes); if (spExtOf != null && spExtOf.TryGetValue(node, out var x) && x.nodes.Count > 1) return x.nodes; var cl = trims.ClusterOfNode(node); return cl == null ? null : new HashSet<int>(cl.nodes);
         }
 
         /// <summary>How far from the pavement a corner's sidewalk may reach near a point: the widest strip and walk of the streets round it.</summary>

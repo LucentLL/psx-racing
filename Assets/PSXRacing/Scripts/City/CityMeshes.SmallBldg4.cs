@@ -273,7 +273,7 @@ namespace PSXRacing.City
                 {
                     Vector2 p = d.foot + d.along.normalized * (((t & 1) == 0 ? s0 : -s0) * (CityHouses.DriveW * 0.5f + CityHouses.FlareM + 0.55f + 0.7f * (t >> 1))) + nr * back;
                     if (MailTell) Debug.Log($"[MailTell]   ({p.x:0.0},{p.y:0.0}) back {back:0.0} at the curb {atCurb}: driveway {OnDriveway(p, 0.3f)}, street {Sb4OnStreet(map, p, 0.3f, !atCurb)}, asphalt {Sb4OnAsphalt(map, p, 0.25f)}");
-                    if (OnDriveway(p, 0.3f)) continue;
+                    if (OnDriveway(p, atCurb ? 0.6f : 0.3f) || atCurb && WsOnWalk(map, p, 0.1f, true)) continue;
                     if (Sb4OnStreet(map, p, 0.3f, !atCurb) || Sb4OnAsphalt(map, p, 0.25f)) continue;
                     CityPropKit.Piece(tm.props, CityPropKit.Mailbox, L(p, PlinthGround(map, p) - 0.02f, tm), -nr, 0f, 0, true);
                     Sb4Mail++;
