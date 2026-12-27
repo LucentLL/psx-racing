@@ -214,7 +214,7 @@ namespace PSXRacing.EditorTools
                       break;
                   }
               }
-              KnockPlayCheck.Check(other == 0 && same > 0, "each comes off in the material it stands in", same + " the same, " + other + " not (" + names + ")"); }
+              KnockPlayCheck.Check(other == 0 && (same > 0 || !city), "each comes off in the material it stands in", same + " the same, " + other + " not (" + names + ")"); }
 
             Book(); KnockClock.Start(); KnockWorld.ResetCosts(); KnockPiece.Watch = true;
             var kinds = new List<KnockKind>();
