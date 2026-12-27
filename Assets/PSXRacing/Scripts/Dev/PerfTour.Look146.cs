@@ -112,6 +112,68 @@ namespace PSXRacing
             Destroy(wallBlock);
         }
 
+        // ---------------- a road sign: standing, hit, lying, driven over ----------------
+        /// <summary>sign:MPH - the sign of this stage with the freest way to it, met from the road's own direction; then it is looked at where it lies and driven over at a walk.</summary>
+        IEnumerator StillSign(OffscreenView off, float mph)
+        {
+            var path = FindFirstObjectByType<TrackPath>(); var world = KnockWorld.Instance;
+            if (path == null || world == null) { StillSay("SIGN: FAIL, no path or nothing to knock down here"); yield break; }
+            var ai = car.GetComponent<AIDriver>(); if (ai != null) Destroy(ai);
+            int solid = ~((1 << 2) | (1 << 9) | (1 << 10)); KnockThing best = null; Vector3 way = Vector3.forward; float score = float.MaxValue; int seen = 0;
+            foreach (var s in world.All())
+            {
+                if (s.kind != KnockKind.StageSign || s.down) continue;
+                seen++; float near = float.MaxValue; Vector3 dir = Vector3.forward;
+                for (float m = 0f; m < path.TotalLength; m += 4f) { var a = PathAt(path, m); float q = (new Vector2(a.x, a.z) - new Vector2(s.foot.x, s.foot.z)).magnitude; if (q < near) { near = q; dir = PathAt(path, m + 2f) - a; } }
+                if (near > 14f) continue;
+                dir.y = 0f; dir.Normalize();
+                foreach (var h in Physics.SphereCastAll(s.foot + Vector3.up * 1.5f - dir * 18f, 1f, dir, 42f, solid, QueryTriggerInteraction.Ignore)) if (h.distance > 0f && new Vector2(h.point.x - s.foot.x, h.point.z - s.foot.z).magnitude > 1.2f) near += 20f;
+                for (int i = -16; i <= 20; i += 4) if (Mathf.Abs(LookGround(s.foot + Vector3.up * 2f + dir * i) - s.foot.y) > 0.6f + Mathf.Abs(i) * 0.08f) near += 10f;
+                if (near < score) { score = near; best = s; way = dir; }
+            }
+            if (best == null) { StillSay("SIGN: FAIL, none of " + seen + " stands near the road"); yield break; }
+            KnockPiece fell = null; float left = 0f; System.Action<KnockCar, KnockThing, KnockPiece, float, float> met = (k, what, piece, a, b) => { if (what == best) fell = piece; };
+            var body = car.GetComponent<Rigidbody>(); var step = new WaitForFixedUpdate(); var side = Vector3.Cross(Vector3.up, way);
+            StillSay("SIGN " + seen + " here; this one at " + best.foot.ToString("0.0", SCI) + ", " + best.height.ToString("0.0", SCI) + " m high, way score " + score.ToString("0", SCI));
+            void Eye(Vector3 from, Vector3 to) { if (stillEye == null) { stillEye = new GameObject("StillEye"); stillEye.AddComponent<PopRig>().cam = off.cam; } var r = stillEye.GetComponent<PopRig>(); r.pos = from; r.rot = Quaternion.LookRotation(to - from, Vector3.up); r.on = true; }
+            IEnumerator Put(Vector3 aim, float back)
+            {
+                var at = aim - way * back; at.y = LookGround(at + Vector3.up * 2f);
+                car.TeleportTo(at + Vector3.up * 0.25f, Quaternion.LookRotation(way, Vector3.up));
+                for (float t0 = Time.time; Time.time - t0 < 1.5f;) { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; yield return null; }
+            }
+            IEnumerator Snap(string name) { for (int i = 0; i < 4; i++) yield return null; var px = StillRead(off.rt); StillPng(name, px, off.rt.width, off.rt.height, true); }
+            IEnumerator Roll(float v, float metres, Vector3 from)
+            {
+                car.brakeInput = 0f;
+                for (int i = 0; i < 600 && Vector3.Dot(car.transform.position - from, way) < metres; i++) { body.linearVelocity = way * v + Vector3.up * Mathf.Min(0f, body.linearVelocity.y); yield return step; }
+            }
+            KnockWorld.Knocked += met;
+            yield return Put(best.foot, 15f);
+            var face = best.foot + Vector3.up * best.height * 0.75f;
+            Eye(face - way * 5f + side * 1.2f, face); yield return Snap("sign1_front"); Eye(face + way * 5f - side * 1.2f, face); yield return Snap("sign2_back");
+            Eye(best.foot + side * 6.5f - way * 5f + Vector3.up * 1.9f, best.foot + Vector3.up * 1f); yield return Snap("sign3_before");
+            yield return Roll(mph * 0.44704f, 0f, best.foot - way * 1.9f); yield return Snap("sign4_hit");
+            for (float t0 = Time.time; Time.time - t0 < 3.5f;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; }
+            left = car.transform.position.y - LookGround(car.transform.position + Vector3.up);
+            if (fell == null) { StillSay("SIGN: FAIL, it was not knocked down"); KnockWorld.Knocked -= met; yield break; }
+            yield return Put(best.foot, 15f);
+            for (int n = 0; n < 2; n++)
+            {
+                var lies = fell.p; float ground = LookGround(lies + Vector3.up * 2f);
+                StillSay("SIGN LIES " + (lies - best.foot).magnitude.ToString("0.0", SCI) + " m from its foot, " + (lies.y - ground).ToString("0.00", SCI) + " m over the ground, moving " + fell.moving);
+                Eye(lies - way * 2.2f + side * 0.8f + Vector3.up * 2.4f, lies); yield return Snap("sign5_lying_" + n);
+                if (n == 1) break;
+                yield return Put(lies, 8f);
+                Eye(lies + side * 5.5f - way * 1.5f + Vector3.up * 1.5f, lies + Vector3.up * 0.4f); float top = 0f, was = car.transform.position.y - LookGround(car.transform.position + Vector3.up);
+                yield return Roll(4.5f, 0f, lies); yield return Snap("sign6_over"); top = Mathf.Max(top, car.transform.position.y - LookGround(car.transform.position + Vector3.up) - was);
+                yield return Roll(4.5f, 6f, lies); yield return Snap("sign7_past");
+                StillSay("SIGN driven over at 10 mph: the car " + top.ToString("0.00", SCI) + " m higher than before over it; the sign now " + (fell.p - lies).magnitude.ToString("0.0", SCI) + " m further, " + (fell.p.y - car.transform.position.y > 0.5f ? "FAIL, IT IS OVER THE CAR" : "not over the car"));
+                for (float t0 = Time.time; Time.time - t0 < 2.5f;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; }
+            }
+            KnockWorld.Knocked -= met; StillEye(off, true, 0f, 0f, 0f, 0f);
+        }
+
         // ---------------- the traffic, minute by minute ----------------
         IEnumerator TrafficCount(string id, float every)
         {
