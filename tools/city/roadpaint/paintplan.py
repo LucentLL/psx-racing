@@ -101,7 +101,7 @@ def polys(it):
             for i in range(n): a=i*(D+g); o+=[(c,q) for q in strip(cut(P,a,a+D),h*(1.5 if k=='WD' else 1))]
             return o
         return [(c,q) for q in strip(P,h)]
-    if k=='SB': return [('W',q) for q in strip(X[:2],float(it.get('w',.6))/2)]
+    if k=='SB': return [('W',q) for q in strip(X,float(it.get('w',.6))/2)]
     if k=='CW':
         a,b,c,d=X[:4]; st=it.get('style','ladder'); w=.15*1.0; n=int(it.get('n',8))
         if st in('ladder','ladder2','lines'):
