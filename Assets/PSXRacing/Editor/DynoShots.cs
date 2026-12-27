@@ -19,7 +19,7 @@ namespace PSXRacing.EditorTools
         static OwnedCar Month(LifeState s)
         {
             s.dynoRuns.Clear(); s.dynoDiscs.Clear(); s.dynoSheets = 0;
-            var spec = Named(c => c.name.Contains("240SX") && !c.IsForcedInduction);
+            var spec = Named(c => c.name.StartsWith("Nissan 240SX"));
             var car = new OwnedCar { id = "dyno_a", specId = spec.id, displayName = spec.name, odoMiles = 98214f };
             s.cars.Add(car);
             s.day = LifeRules.NewGameDay + 82;
@@ -36,7 +36,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>A turbo kit going in on a second car, twenty runs of it, the longest names there are.</summary>
-        static void Many(LifeState s)
+        internal static void Many(LifeState s)
         {
             Month(s);
             CarSpec spec = null;
@@ -80,7 +80,9 @@ namespace PSXRacing.EditorTools
             yield return ("dyno_two", Folder("dyno_a", 0, 2), false, s => Month(s), false);
             yield return ("dyno_two_dark", Folder("dyno_a", 0, 1), true, s => Month(s), false);
             yield return ("dyno_one", Folder("dyno_a", 2), false, s => Month(s), false);
-            yield return ("dyno_many", Folder("dyno_b", 3, 23), false, Many, false);
+            yield return ("dyno_many", Folder("dyno_b", 3, 23), false, s => { Many(s); Dyno.Burn(s, Runs(s, 0, 2), out _); Dyno.Burn(s, Runs(s, 3, 23), out _); }, false);
+            yield return ("dyno_two_cds", Folder("dyno_a", 0, 2), false, s => { Month(s); Dyno.Burn(s, Runs(s, 0, 2), out _); }, false);
+            yield return ("dyno_none_cds", Folder(""), false, s => { Month(s); Dyno.Burn(s, Runs(s, 0, 2), out _); s.dynoRuns.Clear(); }, false);
             yield return ("dyno_desk", s => Set(s, "pcView", "desktop"), false, s => Month(s), false);
             yield return ("dyno_none", Folder(""), false, null, false);
             yield return ("dyno_disc", s =>

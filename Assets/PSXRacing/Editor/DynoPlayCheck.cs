@@ -86,6 +86,9 @@ namespace PSXRacing.EditorTools
         bool hold;
         float heat = 1f;
 
+        /// <summary>Nothing is looked at: without a card every camera writes a page of errors a frame.</summary>
+        void Update() { foreach (var c in Camera.allCameras) c.enabled = false; }
+
         void FixedUpdate()
         {
             if (!hold || car == null) return;
@@ -107,6 +110,7 @@ namespace PSXRacing.EditorTools
         IEnumerator Start()
         {
             DontDestroyOnLoad(gameObject);
+            foreach (LogType kind in System.Enum.GetValues(typeof(LogType))) Application.SetStackTraceLogType(kind, StackTraceLogType.None);
             for (int i = 0; i < 25; i++) yield return null;
             var rm = RaceManager.Instance;
             car = rm != null ? rm.playerCar : null;
@@ -125,16 +129,16 @@ namespace PSXRacing.EditorTools
 
             var runs = new[]
             {
-                new Go { why = "no turbo, stock", name = "240SX", heat = 1f },
-                new Go { why = "factory turbo, stage 1", name = "RX-7 Type RS", stage = 1, heat = 1f },
-                new Go { why = "turbo kit, stage 2", name = "CIVIC", stage = 2, kit = true, heat = 1f },
-                new Go { why = "Roots blower", name = "MUSTANG", blower = true, heat = 1f },
-                new Go { why = "worn plugs", name = "240SX", fault = "spark_plugs", heat = 1f },
-                new Go { why = "overheating, 87 % left", name = "IS300", heat = 0.871f },
+                new Go { why = "no turbo, stock", name = "Honda CIVIC SiR-II", heat = 1f },
+                new Go { why = "factory turbo, stage 1", name = "Mazda RX-7 Type RS (FD)", stage = 1, heat = 1f },
+                new Go { why = "turbo kit, stage 2", name = "Honda CIVIC TYPE R", stage = 2, kit = true, heat = 1f },
+                new Go { why = "Roots blower", name = "Shelby Mustang", blower = true, heat = 1f },
+                new Go { why = "worn plugs", name = "Nissan 240SX", fault = "spark_plugs", heat = 1f },
+                new Go { why = "overheating, 87 % left", name = "Nissan 240ZG", heat = 0.871f },
             };
             foreach (var run in runs)
             {
-                var spec = Find(run.name, c => run.kit ? c.CanFitTurboKit : run.blower ? !c.IsForcedInduction && !c.IsBuiltToTune : run.why.StartsWith("factory") ? c.IsTurbo : !c.IsForcedInduction);
+                var spec = Find(run.name, c => run.kit ? c.CanFitTurboKit : run.blower ? !c.IsForcedInduction && !c.IsBuiltToTune : run.why.StartsWith("factory") || run.fault != null ? c.IsTurbo : !c.IsForcedInduction);
                 // the car as the garage has it, on the rollers
                 var owned = new OwnedCar { id = "dyno", specId = spec.id, displayName = spec.name, turbo = run.kit, supercharged = run.blower };
                 Upgrades.SetStage(owned, Upgrades.Kind.Power, run.stage);
@@ -177,6 +181,7 @@ namespace PSXRacing.EditorTools
                 // rolling a little under the first point, then the pedal goes down
                 car.SetRolling(Speed(chart.from - 250f, gear));
                 car.currentGear = gear;
+                car.currentRPM = chart.from - 250f;   // (SetRolling picked a lower gear, and its revs)
                 hold = true;
                 var t = new List<float>(); var rpms = new List<float>(); var v1 = new List<float>(); var boosts = new List<float>();
                 float clock = 0f, step = Time.fixedDeltaTime;

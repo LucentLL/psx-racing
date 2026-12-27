@@ -218,7 +218,7 @@ namespace PSXRacing.EditorTools
             if (HomeMail.All(s).FindIndex(m => HomeMail.KindOf(m) == HomeMail.Kind.Bill) < 0) L(0, "BILL: RENT, January", "Rent for the house, January.\n\nAmount due: $450\nDue date: Sat Jan 1\n\nIt is taken from your money on that day with the other bills.");
         }
 
-        static readonly string[] Everywhere = { "desk", "lean", "close_ring", "two", "many", "tracks_mountain", "addr", "boot_door", "strip_tracks", "strip_tracks_best", "strip_tracks_booked", "strip_site", "strip_site_best" }, Often = { "lean_ring", "lean_away", "web", "boot_check", "foot_folder", "foot_cds", "herald", "site_junkyard", "dealer", "map" };
+        static readonly string[] Everywhere = { "desk", "lean", "close_ring", "two", "many", "tracks_mountain", "addr", "boot_door", "strip_tracks", "strip_tracks_best", "strip_tracks_booked", "strip_site", "strip_site_best", "dyno_two", "dyno_sheet" }, Often = { "lean_ring", "lean_away", "web", "boot_check", "foot_folder", "foot_cds", "herald", "site_junkyard", "dealer", "map" };
 
         /// <summary>The pictures looked at first are taken first (a run can be cut short).</summary>
         static List<Page> FirstThings(List<Page> all)
@@ -543,7 +543,7 @@ namespace PSXRacing.EditorTools
             var off = new Vector2(body.rect.center.x, body.rect.yMax);
             deskBox.position += off;
             var layers = new List<(RectTransform root, Rect frame)>();
-            bool house = (string)typeof(LifeHomeScreen).GetField("tab", Inst).GetValue(screen) is "mail" or "videostore";   // (a page of the house: one sheet, no windows)
+            bool house = (string)typeof(LifeHomeScreen).GetField("tab", Inst).GetValue(screen) is "mail" or "videostore" or "prints" or "print";   // (a page of the house: one sheet, no windows)
             var whole = (RectTransform)body.GetComponentInParent<Canvas>().rootCanvas.transform;
             if (house) layers.Add((whole, In(body, whole)));
             else foreach (Transform t in body)

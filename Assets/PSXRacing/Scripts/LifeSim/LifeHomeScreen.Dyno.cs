@@ -71,8 +71,14 @@ namespace PSXRacing.LifeSim
             float x = left + 12f, cw = w - 24f, foot = top - h + 12f;
             if (runs.Count == 0)
             {
-                PcPara("No runs yet.", 20, x, ref y, cw, PcInk, bold: true);
-                PcPara("The dyno puts the file of every pull here. Lay two runs of a car over each other, print them, or burn them to a CD.", 20, x, ref y, cw, PcInk);
+                PcPara("No runs on the computer yet.", 20, x, ref y, cw, PcInk, bold: true);
+                PcPara("The dyno shop puts a file of every run here. Lay two runs of a car over each other, print them, or burn them to a CD.", 20, x, ref y, cw, PcInk);
+                if (S.dynoDiscs != null && S.dynoDiscs.Count > 0)
+                {
+                    PcButton("CDS (" + S.dynoDiscs.Count + ")", x, y - 4f, 190f, 38f, () => PcOpenOwn("cds")).gameObject.name = "Btn_dyno_cds";
+                    y -= 46f;
+                }
+                PcFrameEnd(y - 10f);
                 return;
             }
 
@@ -80,12 +86,13 @@ namespace PSXRacing.LifeSim
             const float G = 12f;
             float lw = Mathf.Floor(Mathf.Clamp(cw * 0.35f, 300f, 400f)), rx = x + lw + G, rw = cw - lw - G;
             float bh = pcCompact ? 38f : 42f, rowH = pcCompact ? 46f : 50f, ly = y;
-            var car = runs[runs.Count - 1];
+            // the discs burned here (they lie on the desk as well, on the modelled PC)
+            int cds = disc == null && S.dynoDiscs != null ? S.dynoDiscs.Count : 0;
+            float cdW = cds > 0 ? 104f : 0f, headW = lw - (cds > 0 ? cdW + 6f : 0f);
+            if (cds > 0) PcButton("CDS (" + cds + ")", x + lw - cdW, ly, cdW, 34f, () => PcOpenOwn("cds")).gameObject.name = "Btn_dyno_cds";
             if (cars.Count > 1)
             {
-                float nb = 124f;
-                FitNoCut(PcText(car.car, 20, x, ly, lw - nb - 8f, 34f, PcInk, bold: true), lw - nb - 8f);
-                PcButton("NEXT CAR", x + lw - nb, ly, nb, 34f, () =>
+                PcButton("NEXT CAR, " + (cars.IndexOf(dynoCar) + 1) + " OF " + cars.Count, x, ly, headW, 34f, () =>
                 {
                     dynoCar = cars[(cars.IndexOf(dynoCar) + 1) % cars.Count];
                     dynoPage = 0; dynoBin = false; dynoPick.Clear();
@@ -94,7 +101,12 @@ namespace PSXRacing.LifeSim
                 }).gameObject.name = "Btn_dyno_car";
                 ly -= 40f;
             }
-            else { FitNoCut(PcText(runs.Count > 1 ? "Pick one or two runs" : "One run so far", 20, x, ly, lw, 28f, PcInk, bold: true), lw); ly -= 30f; }
+            else
+            {
+                float line = cds > 0 ? 34f : 28f;
+                FitNoCut(PcText(runs.Count < 2 ? "One run so far" : cds > 0 ? "Pick one or two" : "Pick one or two runs", 20, x, ly, headW, line, PcInk, bold: true), headW);
+                ly -= cds > 0 ? 40f : 30f;
+            }
 
             float buttons = foot + 2f * bh + 6f;
             float boxH = ly - buttons - 8f;
@@ -109,7 +121,7 @@ namespace PSXRacing.LifeSim
             PcBevel(box, false);
 
             // ---- what to do with them ----
-            float half = (lw - 6f) * 0.5f;
+            float half = (lw - 6f) * 0.5f, left40 = Mathf.Floor(lw * 0.36f);
             var two = shown;
             PcButton(two.Count > 1 ? "PRINT BOTH ON ONE SHEET" : "PRINT", x, buttons, lw, bh, () =>
             {
@@ -142,8 +154,8 @@ namespace PSXRacing.LifeSim
             }
             else
             {
-                PcButton("EJECT", x, foot + bh, half, bh, () => { DynoRead(""); Rebuild(); }).gameObject.name = "Btn_dyno_eject";
-                PcButton(dynoBin ? "SURE?" : "THROW AWAY", x + half + 6f, foot + bh, half, bh, () =>
+                PcButton("EJECT", x, foot + bh, left40, bh, () => { DynoRead(""); Rebuild(); }).gameObject.name = "Btn_dyno_eject";
+                PcButton(dynoBin ? "SURE?" : "THROW AWAY", x + left40 + 6f, foot + bh, lw - left40 - 6f, bh, () =>
                 {
                     if (!dynoBin) { dynoBin = true; focusAfterRebuild = "dyno_throw"; Rebuild(); return; }
                     S.dynoDiscs.Remove(disc);
@@ -247,11 +259,16 @@ namespace PSXRacing.LifeSim
         /// <summary>The dyno's own discs in the window of the CDs: under the films, without a price. A press puts one in the drive.</summary>
         List<DynoDisc> DynoCds => Dyno.Up && S.dynoDiscs != null ? S.dynoDiscs : null;
 
+        /// <summary>How many of them are in the pile on the desk (Devices.PcRoomSet).</summary>
+        internal static int DynoDiscsLying { get; private set; }
+
         void DynoOpenDisc(DynoDisc d)
         {
             DynoRead(d.id);
             PcOpenOwn("dyno");
         }
+
+        bool DynoSheetAt(string key) => int.TryParse(key.Substring(6), out int n) && n >= 0 && n < pcSheets.Count && pcSheets[n].kind == "dyno";
 
         // =================== the sheet of paper ===================
 
@@ -288,47 +305,41 @@ namespace PSXRacing.LifeSim
             y0 -= 31f;
             Box("Rule", m, y0, inner, 2f, look.ink);
             y0 -= 9f;
-            float foot = -h + 36f;
+            // the foot: what the operator said of the last run, and what the numbers are
+            float foot = -h + 2f * R + 10f;
             Box("Rule", m, foot + 4f, inner, 2f, look.ink);
-            T("Measured on the rollers" + (last.gear > 0 ? " in " + Ordinal(last.gear) + " gear" : "") + ", corrected for the weather. The engine itself makes more: some is lost in the drivetrain.",
-              20, m, foot - 1f, inner, R, look.soft);
+            T("\"" + last.said + "\"", 20, m, foot - 1f, inner, R, look.ink).fontStyle = FontStyle.Italic;
+            T("At the wheels" + (last.gear > 0 ? ", in " + Ordinal(last.gear) + " gear" : "") + ", corrected for the weather. The engine itself makes more.", 20, m, foot - 1f - R, inner, R, look.soft);
             foot += 14f;
 
             float colW = Mathf.Clamp(inner * 0.36f, 262f, 430f), chartW = inner - colW - 20f, room = y0 - foot;
             var plot = Box("Plot", m, y0, chartW, room, look.ground);
             DynoChart.Into(plot, (s, size, x, y, tw, th, c, a, bold) => T(s, size, x, y, tw, th, c, a, bold), m, y0, chartW, room, runs, look);
 
-            // ---- the runs ----
-            float cx = m + inner - colW, tx = cx + 28f, tw2 = colW - 28f, cy = y0;
-            string said = "\"" + last.said + "\"";
-            float per = Mathf.Max(18f, colW / 9.6f);   // letters to a line, for what the words need
-            float saidH = R * Mathf.Ceil((said.Length + 6f) / per) + (runs.Count == 2 ? 2f * R + 10f : 0f);
-            bool full = runs.Count * (5f * R + 10f) + saidH <= room;
+            // ---- the runs: as many lines each as there is room for ----
+            float cx = m + inner - colW, tx = cx + 28f, tw2 = colW - 28f, cy = y0, against = runs.Count == 2 ? 2f * R + 8f : 0f;
+            int lines = Mathf.Clamp(Mathf.FloorToInt((room - against + 10f) / runs.Count / R - 10f / R), 2, 5);
             for (int k = 0; k < runs.Count; k++)
             {
                 var r = runs[k];
                 Box("Swatch", cx, cy - 3f, 19f, 19f, look.run[Mathf.Min(k, look.run.Length - 1)]);
                 T(runs.Count > 1 ? (k + 1) + "  " + r.name : r.name, 22, tx, cy, tw2, R, look.ink, bold: true);
                 cy -= R;
-                if (full)
+                if (lines > 3) { T(Dyno.DayWord(r.day) + "   " + Dyno.Thousands(r.miles) + " MI   " + r.airF + " F", 20, tx, cy, tw2, R, look.soft); cy -= R; }
+                if (lines > 4) { T(r.parts, 20, tx, cy, tw2, R, look.soft); cy -= R; }
+                if (lines < 3)   // (a phone's sheet)
                 {
-                    T(Dyno.DayWord(r.day) + "   " + Dyno.Thousands(r.miles) + " MI   " + r.airF + " F", 20, tx, cy, tw2, R, look.soft); cy -= R;
-                    T(r.parts, 20, tx, cy, tw2, R, look.soft); cy -= R;
+                    T(r.Hp + " HP AT " + Dyno.Thousands(r.hpRpm) + "   " + r.Lbft + " LB-FT AT " + Dyno.Thousands(r.tqRpm), 20, tx, cy, tw2, R, look.ink, bold: true); cy -= R + 10f;
+                    continue;
                 }
                 T(r.Hp + " HP  AT " + Dyno.Thousands(r.hpRpm), 22, tx, cy, tw2, R, look.ink, bold: true); cy -= R;
                 T(r.Lbft + " LB-FT  AT " + Dyno.Thousands(r.tqRpm), 22, tx, cy, tw2, R, look.ink, bold: true); cy -= R + 10f;
             }
-            if (runs.Count == 2)
-            {
-                Box("Rule", cx, cy + 4f, colW, 2f, look.ink);
-                T("2 AGAINST 1", 20, cx, cy - 2f, colW, R, look.soft); cy -= R;
-                string D(int d) => d > 0 ? "+" + d : d.ToString();
-                T(D(runs[1].Hp - runs[0].Hp) + " HP,  " + D(runs[1].Lbft - runs[0].Lbft) + " LB-FT", 22, cx, cy, colW, R, look.ink, bold: true); cy -= R + 8f;
-            }
-            var para = MenuKit.Para(sheet, said, 20, new Vector2(0f, 1f), new Vector2(cx, cy), out _, TextAnchor.UpperLeft, look.ink, colW, false);
-            para.fontStyle = FontStyle.Italic;
-            var pol = para.GetComponent<Outline>();
-            if (pol != null) pol.enabled = false;
+            if (runs.Count != 2) return;
+            Box("Rule", cx, cy + 5f, colW, 2f, look.ink);
+            T("2 AGAINST 1", 20, cx, cy, colW, R, look.soft); cy -= R;
+            string D(int d) => d > 0 ? "+" + d : d.ToString();
+            T(D(runs[1].Hp - runs[0].Hp) + " HP,  " + D(runs[1].Lbft - runs[0].Lbft) + " LB-FT", 22, cx, cy, colW, R, look.ink, bold: true);
         }
 
         static string Ordinal(int n) => n + (n == 1 ? "st" : n == 2 ? "nd" : n == 3 ? "rd" : "th");

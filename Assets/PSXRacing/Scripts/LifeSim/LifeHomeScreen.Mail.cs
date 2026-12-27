@@ -61,6 +61,7 @@ namespace PSXRacing.LifeSim
             int n = 0;
             if (PcFootageUp) CdsWaiting(ref n);
             DiscsWaiting = n;
+            DynoDiscsLying = DynoCds != null ? DynoCds.Count : 0;
         }
 
         string DeskCaption(string id)
@@ -102,7 +103,7 @@ namespace PSXRacing.LifeSim
                     break;
                 case "cds":
                     if (PcBooting) { PcLean(false); break; }
-                    if (PcFootageUp) { PcLean(false); PcOpenOwn("cds"); }
+                    if (PcFootageUp || DynoCds != null && DynoCds.Count > 0) { PcLean(false); PcOpenOwn("cds"); }
                     else Toast("NO DISCS TO SELL");
                     break;
             }

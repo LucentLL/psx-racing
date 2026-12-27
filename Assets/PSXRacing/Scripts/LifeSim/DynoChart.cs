@@ -42,7 +42,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         public static DynoChart Into(RectTransform frame, Word word, float x, float y, float w, float h, IList<DynoRun> runs, Look look)
         {
-            var go = new GameObject("DynoChart", typeof(RectTransform));
+            var go = new GameObject("DynoChart", typeof(RectTransform), typeof(CanvasRenderer));
             go.transform.SetParent(frame, false);
             var g = go.AddComponent<DynoChart>();
             g.raycastTarget = false;
@@ -104,16 +104,17 @@ namespace PSXRacing.LifeSim
                 }
             if (many)
             {
-                // each run's number at the end of its horsepower line, pushed apart where two end together
-                var ends = new List<(int k, float at)>();
-                for (int k = 0; k < runs.Count; k++) ends.Add((k, Y(runs[k].HpAt(runs[k].Count - 1))));
-                ends.Sort((a, b) => b.at.CompareTo(a.at));
-                float last = float.MaxValue;
-                foreach (var (k, at) in ends)
+                // each run's number at the end of its horsepower line, on a clear spot; pushed apart where two end together
+                var ends = new List<(int k, float x, float y)>();
+                for (int k = 0; k < runs.Count; k++) ends.Add((k, X(runs[k].RpmAt(runs[k].Count - 1)) + 13f, Y(runs[k].HpAt(runs[k].Count - 1))));
+                ends.Sort((a, b) => b.y.CompareTo(a.y));
+                for (int i = 0; i < ends.Count; i++)
                 {
-                    float to = Mathf.Min(at, last - 22f);
-                    last = to;
-                    word((k + 1).ToString(), 20, x + pr + 3f, y + to + 12f, Side - 2f, 24f, look.ink, TextAnchor.MiddleCenter, true);
+                    var (k, ex, ey) = ends[i];
+                    for (int j = 0; j < i; j++) if (Mathf.Abs(ends[j].x - ex) < 22f) ey = Mathf.Min(ey, ends[j].y - 22f);
+                    ends[i] = (k, ex, ey);
+                    g.dots.Add(new Dot { at = new Vector2(ex, ey), r = 8f, c = look.ground });
+                    word((k + 1).ToString(), 20, x + ex - 11f, y + ey + 12f, 22f, 24f, look.ink, TextAnchor.MiddleCenter, true);
                 }
             }
             g.SetVerticesDirty();

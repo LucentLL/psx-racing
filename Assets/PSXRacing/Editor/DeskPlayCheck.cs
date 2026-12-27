@@ -683,8 +683,9 @@ namespace PSXRacing.EditorTools
             mouse = InputSystem.AddDevice<Mouse>();
             touch = InputSystem.AddDevice<Touchscreen>();
             yield return Frames(5);
-            string only = DeskShots.Env("PSX_DESKSHOTS_PLAYONLY", "");   // "footage", "desk" or both with a comma: only these parts
+            string only = DeskShots.Env("PSX_DESKSHOTS_PLAYONLY", "");   // "footage", "dyno", "desk", with a comma: only these parts
             if (RaceFootage.Up && only.Contains("footage")) yield return Footage();   // DeskPlayCheck.Footage.cs
+            if (Dyno.Up && only.Contains("dyno")) yield return DynoFolder();   // DeskPlayCheck.Dyno.cs
             if (DeskSet.On && only.Contains("desk"))
             {
                 Call("PcShutDown");

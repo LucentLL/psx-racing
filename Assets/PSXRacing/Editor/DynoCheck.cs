@@ -273,7 +273,7 @@ namespace PSXRacing.EditorTools
         static void Words()
         {
             var s = new LifeState { day = 24 };
-            var na = Named(c => c.name.Contains("240SX") && !c.IsForcedInduction);
+            var na = Named(c => c.name.StartsWith("Nissan 240SX"));
             var sound = Dyno.Measure(s, Car(na));
             log.AppendLine("  note " + sound.car + ", " + sound.engine + ": " + sound.Hp + " hp at " + sound.hpRpm + ", " + sound.Lbft + " lb-ft at " + sound.tqRpm + "   " + sound.said);
             Check(sound.name == "BASELINE" && sound.said.StartsWith("Pulls clean"), "a sound car's first run", sound.name + ": " + sound.said);
@@ -319,7 +319,7 @@ namespace PSXRacing.EditorTools
         static void Folder()
         {
             var s = new LifeState { day = 24 };
-            var na = Named(c => c.name.Contains("240SX") && !c.IsForcedInduction);
+            var na = Named(c => c.name.StartsWith("Nissan 240SX"));
             var car = Car(na, "spark_plugs");
             DynoRun Go() { var r = Dyno.Measure(s, car); Dyno.Keep(s, r); return r; }
             var one = Go();

@@ -579,6 +579,7 @@ namespace PSXRacing.LifeSim
             else if (k.key == "ranks") { k.title = "Rankings"; k.icon = "ranks16"; Put(crt ? 906f : 1010f, dh - 12f, 14f, 6f); }
             else if (k.key == "mine") { k.title = PcMineName; k.icon = "mine16"; Put(crt ? 760f : 900f, crt ? 470f : 440f, crt ? 30f : 120f, crt ? 74f : 30f); }
             else if (k.key == "bin") { k.title = PcBinName; k.icon = "bin16"; Put(620f, 400f, 60f, crt ? 200f : 70f); }
+            else if (k.key.StartsWith("sheet:") && DynoSheetAt(k.key)) { k.title = "Printed Page"; k.icon = "sheet16"; Put(crt ? 906f : 1010f, dh - 12f, 14f, 6f); }   // (a chart wants the room)
             else if (k.key.StartsWith("sheet:")) { k.title = "Printed Page"; k.icon = "sheet16"; Put(crt ? 800f : 900f, crt ? 560f : dh - 20f, 18f * n, 10f + 18f * n); }
             else
             {
