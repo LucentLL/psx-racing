@@ -40,7 +40,7 @@ namespace PSXRacing.EditorTools
             if (seller == null) { Check(false, "the car stands there"); yield break; }
             yield return Put(car, seller.position + seller.forward * 5.6f + Vector3.up * 0.3f, seller.rotation * Quaternion.Euler(0f, 180f, 0f), 2.5f);
             // (stopped as he would, on the brake: a car set down on the slope of a drive rolls back into the street)
-            InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 0.7f }); yield return new WaitForSeconds(1f);
+            for (float t = 0f; t < 2f && car.speedKmh > 0.8f; t += Time.deltaTime) { InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 0.7f }); yield return null; }   // (off it as it stands: held on, the box takes reverse)
             InputSystem.QueueStateEvent(pad, new GamepadState()); yield return Until(() => ForecourtMode.OfferGetOut, 4f);
             string door = (ForecourtMode.OfferGetOut ? "offered, " : "not offered, ") + ForecourtMode.Prompt;
             yield return Press(GamepadButton.West);
@@ -121,8 +121,7 @@ namespace PSXRacing.EditorTools
             InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 0.6f });
             yield return new WaitForSeconds(3f);
             yield return Shot("still5_test_drive", PW, PH, Glass().Concat(FindObjectsByType<Canvas>().Where(c => c.isRootCanvas && c.name == "HUDCanvas" && c.enabled)).ToArray());
-            InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 0.8f });
-            yield return Until(() => car.speedKmh < 1f, 4f);
+            for (float t = 0f; t < 5f && car.speedKmh > 0.8f; t += Time.deltaTime) { InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 0.8f }); yield return null; }
             InputSystem.QueueStateEvent(pad, new GamepadState());
             yield return new WaitForSeconds(0.8f);
             typeof(CityVisit).GetMethod("EndDrive", Any).Invoke(here, new object[] { null });

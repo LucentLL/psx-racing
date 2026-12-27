@@ -326,16 +326,44 @@ namespace PSXRacing.Town
                 }
             }
             tries.Sort((a, b) => a.d.CompareTo(b.d));
+            // he will drive it out of there himself: the nearest stall he can leave to either side in one sweep, else to one side, else the nearest
+            int best = -1; float bestD = 0f; Vector3 bestAt = default; Quaternion bestWay = Quaternion.identity; string bestHow = null;
             foreach (var (d, mid, deep) in tries)
-                for (int k = 0; k < 2; k++)
+                for (int k = 0; k < 2 && best < 2 && (best < 1 || d < bestD + 12f); k++)
                 {
                     var nose = k == 0 ? -deep : deep;
                     // four meters of free asphalt before it: that is the aisle's side
                     if (!Paved(world, mid + nose * 7f, y) || !Stands(world, spot, mid, Mathf.Atan2(nose.x, nose.y) * Mathf.Rad2Deg, y, true, out at, out way)) continue;
                     if (Physics.CheckBox(at + way * new Vector3(0f, 1f, 5.6f), new Vector3(1f, 0.6f, 2.4f), way, 1 << CityWorld.SolidLayer, QueryTriggerInteraction.Ignore)) continue;
-                    how = "a stall " + d.ToString("0.0") + " m from its point";
-                    return true;
+                    int outs = (SweepsOut(world, at, way, 1f) ? 1 : 0) + (SweepsOut(world, at, way, -1f) ? 1 : 0);
+                    if (outs <= best) continue;
+                    best = outs; bestD = d; bestAt = at; bestWay = way;
+                    bestHow = "a stall " + d.ToString("0.0") + " m from its point, " + (outs == 2 ? "out of it to either side" : outs == 1 ? "out of it to one side" : "NO WAY OUT IN ONE SWEEP");
                 }
+            at = bestAt; way = bestWay; how = bestHow;
+            return best >= 0;
+        }
+
+        /// <summary>Forwards out of the stall, round into the aisle on a 6 m circle and a car's length along it: nothing in the way, asphalt all the way.</summary>
+        static bool SweepsOut(CityWorld world, Vector3 at, Quaternion way, float side)
+        {
+            const float Radius = 6f, Axle = 1.25f, Step = 0.9f;
+            Vector3 nose = Vector3.ProjectOnPlane(way * Vector3.forward, Vector3.up).normalized;
+            for (float straight = 1f; straight <= 5f; straight += 1f)
+            {
+                Vector3 rear = at - nose * Axle; float turned = 0f, gone = 0f; bool free = true;
+                while (free && gone < straight + Radius * Mathf.PI * 0.5f + 5f)
+                {
+                    bool round = gone >= straight && turned < 90f;
+                    if (round) turned += Step / Radius * Mathf.Rad2Deg;
+                    var q = Quaternion.AngleAxis(side * turned, Vector3.up); Vector3 f = q * nose;
+                    rear += f * Step; gone += Step;
+                    Vector3 mid = rear + f * Axle, tip = mid + f * 2f;
+                    free = Paved(world, new Vector2(tip.x, tip.z), at.y) && Down(mid, at.y, out Vector3 on, out var hit) && hit.collider.gameObject.layer == CityWorld.RoadLayer &&
+                           !Physics.CheckBox(new Vector3(mid.x, on.y + 1f, mid.z), new Vector3(1.15f, 0.6f, 2.4f), Quaternion.LookRotation(f), 1 << CityWorld.SolidLayer, QueryTriggerInteraction.Ignore);
+                }
+                if (free) return true;
+            }
             return false;
         }
 

@@ -187,7 +187,7 @@ namespace PSXRacing.EditorTools
 
         /// <summary>Out of its space as a man would drive it: the car's own size, a turning circle of 6 m, forwards or back, until it goes along this
         /// way at 10 m from its beginning or further. The fewest changes of direction first. <paramref name="moves"/> 0: there is no way out.</summary>
-        static List<(Vector3 p, bool back)> PullOut(Vector3 at, Vector3 nose, List<Vector3> lane, Transform not, out int moves)
+        static List<(Vector3 p, bool back)> PullOut(Vector3 at, Vector3 nose, List<Vector3> lane, Transform not, float halfWide, out int moves)
         {
             const float Radius = 6f, Axle = 1.25f, Step = 0.8f; const int Turns = 36;
             moves = 0; nose.y = 0f; nose.Normalize();
@@ -205,7 +205,7 @@ namespace PSXRacing.EditorTools
                 var q = Quaternion.Euler(0f, deg, 0f); Vector3 f = q * Vector3.forward, side = q * Vector3.right; Vector2 mid = rear + Flat(f) * Axle; float y = Ground(mid);
                 if (float.IsNaN(y)) return false;
                 foreach (float a in new[] { 1.4f, -1.4f }) foreach (float b in new[] { 0.7f, -0.7f }) { float o = Ground(mid + Flat(f) * a + Flat(side) * b); if (float.IsNaN(o) || Mathf.Abs(o - y) > 0.5f) return false; }
-                foreach (var c in Physics.OverlapBox(new Vector3(mid.x, y + 0.95f, mid.y), new Vector3(1.02f, 0.5f, 2.3f), q, ~((1 << 2) | (1 << CityWorld.RoadLayer)), QueryTriggerInteraction.Ignore))
+                foreach (var c in Physics.OverlapBox(new Vector3(mid.x, y + 0.95f, mid.y), new Vector3(halfWide, 0.5f, 2.3f), q, ~((1 << 2) | (1 << CityWorld.RoadLayer)), QueryTriggerInteraction.Ignore))
                     if (!c.name.StartsWith("Ground") && (not == null || !c.transform.IsChildOf(not))) return false;
                 return true;
             }
@@ -417,7 +417,7 @@ namespace PSXRacing.EditorTools
                     foreach (float m in new[] { 5f, 6f, 4.5f, 5.5f, 4f, 3f, -5f, -6f })
                     {
                         var leave = AisleWay(world, CityVisit.MouthOf(world, sp), Flat(at + way * Vector3.forward * m)); if (leave == null) continue;
-                        leave.Reverse(); outOf = PullOut(at, way * Vector3.forward, leave, theirs, out moves); if (outOf != null) break;
+                        leave.Reverse(); outOf = PullOut(at, way * Vector3.forward, leave, theirs, 1.25f, out moves) ?? PullOut(at, way * Vector3.forward, leave, theirs, 1.05f, out moves); if (outOf != null) break;
                     }
                     Check(outOf != null && moves <= 2, sp.Address + ": he can pull out of the space in one or two moves", outOf != null ? moves + ", " + outOf.Count(o => o.back) * 0.8f + " m of it back" : "no way out");
                     PhoneFootPlayCheck.log.Append(Plan(world, Flat(at), 16f, 0.8f));
@@ -435,7 +435,8 @@ namespace PSXRacing.EditorTools
             var here = CityVisit.Here; var mode = CityMode.Instance; var car = mode.player; var world = mode.world; var map = world.Map;
             var resp = car.GetComponent<CollisionResponder>();
             yield return new WaitForSeconds(4f);
-            if (Env("PSX_VISIT_PLACES", 0) == 2) { yield return AllPlaces(world); Done(); yield break; }
+            if (Env("PSX_VISIT_PLACES", 0) >= 1) yield return AllPlaces(world);
+            if (Env("PSX_VISIT_PLACES", 0) == 2) { Done(); yield break; }
             // ---- the last 300 m of the map's route ----
             var mini = FindFirstObjectByType<HudMinimap>(); var gps = Of(mini, "gps") as MinimapGps;
             Check(gps != null && gps.Valid && gps.Total > 400f, "the map has the way there", gps != null ? (gps.Total / 1000f).ToString("0.0") + " km" : "none");
@@ -557,9 +558,9 @@ namespace PSXRacing.EditorTools
                         foreach (float m in new[] { 5f, 6f, 4.5f, 5.5f, 4f, 3f, -5f, -6f })
                         {
                             aisle = from + car.transform.forward * m; leave = AisleWay(world, mouth, Flat(aisle), default, parked); if (leave == null) continue;
-                            leave.Reverse(); outOf = PullOut(from, car.transform.forward, leave, car.transform, out moves); if (outOf != null) break;
+                            leave.Reverse(); outOf = PullOut(from, car.transform.forward, leave, car.transform, 1.25f, out moves) ?? PullOut(from, car.transform.forward, leave, car.transform, 1.05f, out moves); if (outOf != null) break;
                         }
-                        Check(outOf != null, "there is a way out of the space for a car of its size", outOf != null ? moves + (moves == 1 ? " move, " : " moves, ") + (outOf[0].back ? "backwards first, " : "forwards, ") + outOf.Count(o => o.back) * 0.8f + " m of it back" : "none");
+                        Check(outOf != null && moves <= 2, "out of the space in one or two moves", outOf != null ? moves + (moves == 1 ? " move, " : " moves, ") + (outOf[0].back ? "backwards first, " : "forwards, ") + outOf.Count(o => o.back) * 0.8f + " m of it back" : "none");
                         if (outOf == null) { PhoneFootPlayCheck.log.Append(Plan(world, Flat(from), 16f, 0.8f)); trip = null; round = "no way out of the lot"; }
                         else
                         {
@@ -609,7 +610,6 @@ namespace PSXRacing.EditorTools
             yield return Until(() => !ForecourtMode.OnFoot, 8f);
             Check(!ForecourtMode.OnFoot, "in it (" + hands + ")", CityVisit.Prompt);
             yield return Take("pad");
-            if (Env("PSX_VISIT_PLACES", 0) == 1) yield return AllPlaces(world);
             yield return Home("driven all the way");
             Check(S.cars.Count == cars + 1 && S.cars.Any(c => c.specId == ad.specId) && S.FindCar(ownId) != null, "both cars are his", string.Join(", ", S.cars.Select(c => c.displayName)));
             Check(Blocks == blocks + (Environment.GetEnvironmentVariable("PSX_VISIT_HANDS") == "none" ? 1 : 2), "two blocks of the day: the visit and the inspection, however often he looked", Blocks - blocks);
