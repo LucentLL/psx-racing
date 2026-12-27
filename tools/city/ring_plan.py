@@ -2,6 +2,9 @@
 #   RINGS.json  {name: {"id": n, "center": [x,z], "outline": [[x,z]..] (relative to "origin" or city), "origin": [x,z], "apron": [[x,z]..] or [], "grass_radius": r or "grass": [[x,z]..], "split": [[[x,z]..]..],
 #                "curbs": [[from x,z, to x,z]..] outer curb and gutter where the photo shows one, counterclockwise along the outline,
 #                "curbs_on": {"index in curbs": [[x,z]..]} where that curb runs on along an arm, from the outline's corner outwards, a point every 1 m,
+#                "lines": [{"lawn","walk","ends":[0|1,0|1] (the walk stops there: a slope of grass),"p":[[x,z,height 0..1,gap,snap]..]}..] outer curbs point by point, with or without a walk (gap = road's edge to walk, walk = its width or 0); height 0 = dropped at a crossing,
+#                "paths": [{"side","walk0","walk1","p":[[lx,lz,rx,rz]..]}..] walks that leave the curb for a crossing; walk0/walk1: that end meets a walk (else the street),
+#                "ident": added to the splitters' numbers (two rings that are one junction, Oakdale Road at I-485: same id, same outline, the second with ident 5),
 #                "signs": [[marker x,z, sign x,z, look x,z]..]}}  all in city meters, taken from the county survey (outline, grass) and from the photo (apron, splitters; shifted onto the survey)
 #   apron: a sloped curb SLOPE_H high over SLOPE_W, then concrete rising 2 % toward the grass; the grass behind its own curb. Baking only: never committed, never in a player.
 import sys,json,struct,math,numpy as np
@@ -104,14 +107,14 @@ def build(name,g):
         for t in T: M.tri(*[(V[i],h[i]) for i in t],1)
     w=mitre(gr); top=gr+w*NOSE; G=Polygon(top); V,T=fill(top,[],3.5,1.2); h=[base+CURB+DOME*G.exterior.distance(Point(p)) for p in V]
     for t in T: M.tri(*[(V[i],h[i]) for i in t],2)
-    P=tiles(M); U=runs(gr,w,base); return dict(id=g['id'],center=c,outline=ol,curbs=g.get('curbs',[]),curbs_on=g.get('curbs_on',{}),yields=g.get('yields',[])),P,U,sum([splitter(s,900000+g['id']*10+i) for i,s in enumerate(g.get('split',[]))],[]),g.get('signs',[])
+    P=tiles(M); U=runs(gr,w,base); return dict(id=g['id'],center=c,outline=ol,curbs=g.get('curbs',[]),curbs_on=g.get('curbs_on',{}),yields=g.get('yields',[]),lines=g.get('lines',[]),paths=g.get('paths',[])),P,U,sum([splitter(s,900000+g['id']*10+i+g.get('ident',0)) for i,s in enumerate(g.get('split',[]))],[]),g.get('signs',[])
 if __name__=='__main__':
     J=json.load(open(sys.argv[2])); R=[];PT=[];SP=[];SG=[]
     for name,g in J.items():
         r,P,U,S,Z=build(name,g); R.append(r); SP+=S; SG+=Z
         for k in sorted(set(P)|set(U)): PT.append((r['id'],k,P.get(k,Mesh()),U.get(k,[])))
         print(name,'triangles',sum(len(m.T) for m in P.values()),'curb %.0f m'%sum(np.hypot(*(x[1][i+1][0]-x[1][i][0])) for u in U.values() for x in u for i in range(len(x[1])-1)),'tiles',sorted(P),'splitters',len(S),'signs',len(Z))
-    f=lambda *v:struct.pack('<%df'%len(v),*[float(x) for x in v]); i4=lambda *v:struct.pack('<%di'%len(v),*[int(x) for x in v]); b=b'RBTS'+i4(4,len(R),len(PT),len(SP),len(SG))
+    f=lambda *v:struct.pack('<%df'%len(v),*[float(x) for x in v]); i4=lambda *v:struct.pack('<%di'%len(v),*[int(x) for x in v]); b=b'RBTS'+i4(5,len(R),len(PT),len(SP),len(SG))
     for r in R: b+=i4(r['id'])+f(*r['center'])+i4(len(r['outline']))+b''.join(f(*q) for q in r['outline'])
     for ident,(tx,tz),m,U in PT:
         b+=i4(ident,tx,tz,len(m.V),len(m.T),len(U))+b''.join(f(*v) for v in m.V)+b''.join(struct.pack('<HHHB',*t) for t in m.T)
@@ -122,4 +125,9 @@ if __name__=='__main__':
     for r in R: b+=i4(len(r['yields']))+b''.join(f(*q) for q in r['yields'])     # yield signs: foot x,z, the way the face looks x,z
     for r in R:     # and where an outer curb runs on along an arm, past the ring's own pavement: points along the arm's edge
         for k in range(len(r['curbs'])): o=r['curbs_on'].get(str(k),[]); b+=i4(len(o))+b''.join(f(*q) for q in o)
+    for r in R:     # outer curbs point by point (land on the right): lawn, walk; x, z, height 0..1, road's edge to walk, 1 = goes to the edge of the road as built. Then the walks that leave the curb for a crossing
+        b+=i4(len(r['lines']))
+        for q in r['lines']: b+=f(q['lawn'],q['walk'])+struct.pack('<BB',*q.get('ends',(0,0)))+i4(len(q['p']))+b''.join(f(*v[:4])+struct.pack('<B',int(v[4])) for v in q['p'])
+        b+=i4(len(r['paths']))
+        for q in r['paths']: b+=f(q['side'])+struct.pack('<BB',q['walk0'],q['walk1'])+i4(len(q['p']))+b''.join(f(*v) for v in q['p'])
     open(sys.argv[1],'wb').write(b); print(len(b),'bytes')

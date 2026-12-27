@@ -496,19 +496,19 @@ namespace PSXRacing.City
             {
                 if (slice.ElapsedMilliseconds > 150) { yield return null; slice.Restart(); }
                 int ei = e.index;
-                if (slN[ei] < 0 && !CtHas(ei) || e.a == e.b || e.length < 1f || (e.lmPlus == 0f && e.lmMinus == 0f)) continue;
+                bool rw = RwHas(ei); if (slN[ei] < 0 && !CtHas(ei) && !OlRowHas(map, ei) && !rw || e.a == e.b || e.length < 1f || (e.lmPlus == 0f && e.lmMinus == 0f)) continue;
                 int n = Mathf.CeilToInt(e.length / SlDs) + 1;
                 var pl = new EdgePlan { len = e.length, p = new float[n], m = new float[n], sh = new float[n], tp = new float[n], tm = new float[n] };
                 float lanesP = e.lmPlus - e.shl, lanesM = e.lmMinus - e.shr;   // the lanes' outer edges, unshifted
                 for (int i = 0; i < n; i++)
                 {
                     float s = Mathf.Min(i * SlDs, e.length);
-                    float sh = slN[ei] < 0 ? 0f : SlAt(slSh, ei, s, e.length) - e.lmOff;   // the plan holds the lanes' centre off the OSM line
+                    float mid = e.lmOff; if (rw && slN[ei] < 0) RwAt(ei, s, 2, ref mid); float sh = slN[ei] < 0 ? mid - e.lmOff : SlAt(slSh, ei, s, e.length) - e.lmOff;   // the plan holds the lanes' centre off the OSM line
                     if (Mathf.Abs(sh) < 0.02f) sh = 0f;
-                    float tP = SlAt(slL, ei, s, e.length), tM = SlAt(slR, ei, s, e.length); bool ctP = CtCurbAt(ei, s, true, ref tP), ctM = CtCurbAt(ei, s, false, ref tM); OlCurbAt(map, ei, s, true, ref tP); OlCurbAt(map, ei, s, false, ref tM);
+                    float tP = SlAt(slL, ei, s, e.length), tM = SlAt(slR, ei, s, e.length); if (rw) { RwAt(ei, s, 0, ref tP); RwAt(ei, s, 1, ref tM); } bool ctP = CtCurbAt(ei, s, true, ref tP), ctM = CtCurbAt(ei, s, false, ref tM); OlCurbAt(map, ei, s, true, ref tP); OlCurbAt(map, ei, s, false, ref tM);
                     pl.sh[i] = sh; pl.tp[i] = tP; pl.tm[i] = tM;
-                    pl.p[i] = float.IsNaN(tP) ? e.lmPlus + sh : Mathf.Clamp(tP, ctP ? 0.5f : lanesP + sh + SlMinShoulder, e.lmPlus + sh + (ctP || SlRule.Contains(ei) ? 25f : SlMaxWiden));
-                    pl.m[i] = float.IsNaN(tM) ? e.lmMinus - sh : Mathf.Clamp(tM, ctM ? 0.5f : lanesM - sh + SlMinShoulder, e.lmMinus - sh + (ctM || SlRule.Contains(ei) ? 25f : SlMaxWiden));
+                    pl.p[i] = float.IsNaN(tP) ? e.lmPlus + sh : Mathf.Clamp(tP, ctP ? 0.5f : lanesP + sh + SlMinShoulder, e.lmPlus + sh + (ctP || rw || SlRule.Contains(ei) ? 25f : SlMaxWiden));
+                    pl.m[i] = float.IsNaN(tM) ? e.lmMinus - sh : Mathf.Clamp(tM, ctM ? 0.5f : lanesM - sh + SlMinShoulder, e.lmMinus - sh + (ctM || rw || SlRule.Contains(ei) ? 25f : SlMaxWiden));
                     pl.max = Mathf.Max(pl.max, Mathf.Max(pl.p[i], pl.m[i]));
                 }
                 {
@@ -623,7 +623,7 @@ namespace PSXRacing.City
                     SlShifted++;
                 }
                 // the pavement edge per side, pavement only, never inside the lanes (the extents read once per sample)
-                bool cutKerb = ruled && !rule && !SurveyRealEdges(e);
+                bool rwE = RwHas(e.index), cutKerb = ruled && !rule && !rwE && !SurveyRealEdges(e);
                 int kpe = SurveyKeepEdge(e); bool keepP = (kpe & 1) != 0, keepM = (kpe & 2) != 0;
                 float[] wp = new float[n], wm = new float[n]; bool anyP = false, anyM = false, gapP = false, gapM = false, lastP = false, lastM = false;
                 for (int i = 0; i < n; i++)
@@ -632,18 +632,18 @@ namespace PSXRacing.City
                     LineModel.Extents(e, s, out cM, out cP);
                     if (ruled) LineModel.ExtentsBefore(e, s, out lM, out lP);   // the lanes' frame: lanes + shoulders, their tapers in
                     else { lM = cM; lP = cP; }
-                    float tP = i == n - 1 ? SlAt(slL, e.index, s, e.length) : pl.tp[i], tM = i == n - 1 ? SlAt(slR, e.index, s, e.length) : pl.tm[i]; float qP = tP, qM = tM; bool ctP = CtCurbAt(e.index, s, true, ref qP), ctM = CtCurbAt(e.index, s, false, ref qM); if (i == n - 1) { tP = qP; tM = qM; } float oP = tP, oM = tM; bool olP = OlCurbAt(map, e.index, s, true, ref oP), olM = OlCurbAt(map, e.index, s, false, ref oM); if (i == n - 1) { tP = oP; tM = oM; }
+                    float tP = i == n - 1 ? SlAt(slL, e.index, s, e.length) : pl.tp[i], tM = i == n - 1 ? SlAt(slR, e.index, s, e.length) : pl.tm[i]; if (rwE && i == n - 1) { RwAt(e.index, s, 0, ref tP); RwAt(e.index, s, 1, ref tM); } float qP = tP, qM = tM; bool ctP = CtCurbAt(e.index, s, true, ref qP), ctM = CtCurbAt(e.index, s, false, ref qM); if (i == n - 1) { tP = qP; tM = qM; } float oP = tP, oM = tM; bool olP = OlCurbAt(map, e.index, s, true, ref oP), olM = OlCurbAt(map, e.index, s, false, ref oM); if (i == n - 1) { tP = oP; tM = oM; }
                     gapP |= float.IsNaN(tP); gapM |= float.IsNaN(tM); if (i == n - 1) { lastP = !float.IsNaN(tP); lastM = !float.IsNaN(tM); }
                     if (!float.IsNaN(tP))
                     {
-                        float floor = ctP ? 0.5f : lP - e.shl + SlMinShoulder, want = Mathf.Min(tP, cP + (ctP || rule ? 25f : SlMaxWiden));
+                        float floor = ctP ? 0.5f : lP - e.shl + SlMinShoulder, want = Mathf.Min(tP, cP + (ctP || rule || rwE ? 25f : SlMaxWiden));
                         if (cutKerb && !olP && !ctP) want = Mathf.Min(want, lP - e.shl + Mathf.Max(keepP ? 3.6f : 1.4f, e.shl) + SlJointRoom(e, true, keepP, s));   // (a lane still opening on its taper, no edge line: the kerb opens with it)
                         if (want < floor) { want = floor; SlFloored++; }
                         wp[i] = want - cP; anyP |= Mathf.Abs(wp[i]) > 0.005f;
                     }
                     if (!float.IsNaN(tM))
                     {
-                        float floor = ctM ? 0.5f : lM - e.shr + SlMinShoulder, want = Mathf.Min(tM, cM + (ctM || rule ? 25f : SlMaxWiden));
+                        float floor = ctM ? 0.5f : lM - e.shr + SlMinShoulder, want = Mathf.Min(tM, cM + (ctM || rule || rwE ? 25f : SlMaxWiden));
                         if (cutKerb && !olM && !ctM) want = Mathf.Min(want, lM - e.shr + Mathf.Max(keepM ? 3.6f : 1.4f, e.shr) + SlJointRoom(e, false, keepM, s));
                         if (want < floor) { want = floor; SlFloored++; }
                         wm[i] = want - cM; anyM |= Mathf.Abs(wm[i]) > 0.005f;

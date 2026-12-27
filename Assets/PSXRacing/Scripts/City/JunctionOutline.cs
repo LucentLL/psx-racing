@@ -139,7 +139,32 @@ namespace PSXRacing.City
             /// <summary>The height at a point: the junction's quadratic (fitted to every row's heights and grades), plus each
             /// arm's remainder as a plane (its row's heights less the quadratic there; its grade less the quadratic's)
             /// blended by inverse squared distance to the rows. At a row: the arm's own heights and its own grade.</summary>
-            public float HeightAt(Vector2 p) => sides == null ? HeightRows(p) : HeightRows(p) + SideLift(p);
+            public float HeightAt(Vector2 p) => sides == null ? HeightOwn(p) : HeightOwn(p) + SideLift(p);
+            /// <summary>The rows' surface with the streets' own profiles on it, without the roads beside it.</summary>
+            public float HeightOwn(Vector2 p) => prof == null ? HeightRows(p) : HeightRows(p) + ProfLift(p);
+
+            /// <summary>(CityMeshes.Outline145.cs, PSX_CITY_OUTLINEPROFILE) The streets of this junction inside its outline: points of each line and how much higher that street runs there than the surface through
+            /// the rows. Null: the rows alone.</summary>
+            public List<(Vector2[] q, float[] dy)> prof;
+            public const float ProfNearM = 0.5f, ProfRowM = 4f;
+            /// <summary>What the streets' profiles add: each line's own difference, blended by the inverse square of the distance to the lines; nothing at a row (there the surface has the street's height).</summary>
+            float ProfLift(Vector2 p)
+            {
+                double ws = 0, hs = 0;
+                foreach (var (q, dy) in prof)
+                {
+                    float bd = float.MaxValue, by = 0f;
+                    for (int i = 0; i + 1 < q.Length; i++)
+                    {
+                        var ab = q[i + 1] - q[i]; float l2 = ab.sqrMagnitude, t = l2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - q[i], ab) / l2) : 0f, d = (q[i] + ab * t - p).sqrMagnitude;
+                        if (d < bd) { bd = d; by = dy[i] + (dy[i + 1] - dy[i]) * t; }
+                    }
+                    double w = 1.0 / (bd + ProfNearM * ProfNearM); ws += w; hs += w * by;
+                }
+                if (ws <= 0) return 0f; float dr = float.MaxValue;
+                for (int i = 0; i < rowR.Length; i++) { var ab = rowL[i] - rowR[i]; float l2 = ab.sqrMagnitude, t = l2 > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p - rowR[i], ab) / l2) : 0f; dr = Mathf.Min(dr, (rowR[i] + ab * t - p).sqrMagnitude); }
+                float u = Mathf.Clamp01(Mathf.Sqrt(dr) / ProfRowM); return (float)(hs / ws) * u * u * (3f - 2f * u);
+            }
 
             /// <summary>(CROSSING 144, CityMeshes.CornerLevel.cs) Roads that are no arm of this junction and whose pavement's edge lies on its outline: points of that edge and how much higher than the rows' surface
             /// the road is there. Null: none.</summary>

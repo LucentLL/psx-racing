@@ -22,6 +22,10 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool Outline145On = System.Environment.GetEnvironmentVariable("PSX_CITY_OUTLINE145") == "1";
+        /// <summary>PSX_CITY_OUTLINEPROFILE=1 (12-26, 23:3x; MEDIANS at University City): the pavement inside a surveyed outline keeps the height every street of it has along its own line. Off: only the rows' heights count, and where
+        /// a row lies far out (180 ft on the south leg of North Tryon Street) the pavement sank up to 17 in below the street and the lawns beside it stood over the curb.</summary>
+        public static bool OutlineProfileOn = System.Environment.GetEnvironmentVariable("PSX_CITY_OUTLINEPROFILE") == "1";
+        public static readonly List<string> OlProfiled = new List<string>();
         const string OlFile = "charlotte_outlines.bytes"; const float OlMostM = 6f, OlOverM = 1f;
         sealed class OlRec { public JunctionSurfaces.Built b; public Vector2[] R, L; public List<Vector2> ring; public List<List<Vector2>> holes; public List<int> kind; public long[] open; public List<Vector2> line; public List<(Vector2 a, Vector2 b)> mouths = new List<(Vector2, Vector2)>(); }
         static List<OlRec> olAll; static bool olTried; static readonly Dictionary<int, OlRec> olOf = new Dictionary<int, OlRec>(); static readonly List<JunctionSurfaces.Built> olGone = new List<JunctionSurfaces.Built>(); static readonly List<int> olPut = new List<int>();
@@ -80,6 +84,8 @@ namespace PSXRacing.City
             float x = v[5 * a + o + 2] <= 0f ? v[5 * b + o] : v[5 * b + o + 2] <= 0f ? v[5 * a + o] : Mathf.Lerp(v[5 * a + o], v[5 * b + o], u); t = float.IsNaN(t) ? x : Mathf.Lerp(t, x, w); return true;
         }
 
+        /// <summary>A street without a lane plan of its own (a ramp) whose curb at an outline's row is surveyed: its pavement goes to that row's width too.</summary>
+        static bool OlRowHas(CityMap map, int ei) => RoundaboutOn && Outline145On && OlLoad(map) != null && olCurb.ContainsKey(ei);
         /// <summary>Before the stored junctions: every outline of the plan that fits the roads is that junction.</summary>
         static void OlSolve(CityMap map, List<JunctionSurfaces.Built> got, Dictionary<int, JunctionSurfaces.Built> at)
         {
@@ -97,6 +103,7 @@ namespace PSXRacing.City
             }
             cpPatchedOf = null; if (RoundaboutOn) RbReady();   // (the rings' splitter islands stand in the island plan before a tile asks it)
             Debug.Log($"[Outline145] {OlTaken} junctions on their surveyed outline, {OlRefused} refused{(OlWhy.Count > 0 ? ": " + string.Join("; ", OlWhy) : "")}, {sw.Elapsed.TotalMilliseconds:0} ms");
+            if (OutlineProfileOn) Debug.Log("[Outline145] streets' own heights kept, largest difference from the rows' surface: " + string.Join("; ", OlProfiled));
             string f = System.Environment.GetEnvironmentVariable("PSX_OL_ROWS"); if (!string.IsNullOrEmpty(f)) System.IO.File.WriteAllText(f, "junction\tpiece\tend\ts\tleft_off_ft\tright_off_ft\twidth_ft\n" + string.Join("\n", OlRows) + "\n");
         }
 
@@ -132,7 +139,7 @@ namespace PSXRacing.City
                 if (di.magnitude > 0.02f) { Cut(0.5f * Li); Cut(Li); } if (dj.magnitude > 0.02f) { float tot = arc[cnt]; Cut(tot - Lj); Cut(tot - 0.5f * Lj); }
                 float at0 = 0f, all = arc[cnt]; for (int q = 1; q + 1 < S.Count; q++) { at0 += (S[q] - S[q - 1]).magnitude; ring.Add(S[q] + di * (1f - SpSm(at0 / Li)) + dj * (1f - SpSm((all - at0) / Lj))); }
             }
-            r.rowR = nR; r.rowL = nL; string fit = JunctionOutline.FitRows(r); if (fit != null) { why = fit; return false; }
+            r.rowR = nR; r.rowL = nL; string fit = JunctionOutline.FitRows(r); if (fit != null) { why = fit; return false; } r.prof = null; if (OutlineProfileOn) OlProfile(map, b);
             var holes = new List<List<Vector2>>(r.holes); int nh = holes.Count; var hk = new List<int>(r.holeKind); bool ok, lean = JunctionOutline.Lean; float floor = JunctionOutline.LeanFloorM; JunctionOutline.Lean = true; JunctionOutline.LeanFloorM = 2.5f;
             try { ok = JunctionOutline.Refill(r, ring, holes); } finally { JunctionOutline.Lean = lean; JunctionOutline.LeanFloorM = floor; }
             if (!ok) { why = "the outline crosses itself or does not fill (" + (JunctionOutline.SelfCross(ring) ?? "fill") + ")"; return false; } if (r.holes.Count != nh) { why = "an island the fill does not hold"; return false; } for (int h = 0; h < nh; h++) r.holeKind[h] = hk[h];
@@ -153,6 +160,20 @@ namespace PSXRacing.City
                 for (int k = 0; k <= 4; k++) { float s = Mathf.Lerp(u, v, k / 4f); h = Mathf.Min(h, e.plan.P(s)); l = Mathf.Max(l, -e.plan.M(s)); }
                 if (h - l < 1.2f) continue; Vector2 A = Vector2.Lerp(e.pts[seg], e.pts[seg + 1], (u - s0) / Mathf.Max(1e-3f, s1 - s0)), B = Vector2.Lerp(e.pts[seg], e.pts[seg + 1], (v - s0) / Mathf.Max(1e-3f, s1 - s0)); var m = lf * (0.5f * (h + l)); G2Add(A + m, B + m, 0.5f * (h - l) - 0.3f, 0f, 0f, 2);
             }
+        }
+        /// <summary>The streets inside the outline and the arms up to their rows, a point every 10 ft, and how much higher each runs there than the surface through the rows alone.</summary>
+        static void OlProfile(CityMap map, JunctionSurfaces.Built b)
+        {
+            var r = b.res; var L = new List<(Vector2[], float[])>(); float most = 0f; Vector2 at = default; int by = -1;
+            void Line(int ei, float s0, float s1)
+            {
+                var e = map.edges[ei]; if (s1 - s0 < 0.5f || e.tunnel) return; int n = Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / 3f)); var q = new Vector2[n + 1]; var dy = new float[n + 1];
+                for (int i = 0; i <= n; i++) { float s = Mathf.Lerp(s0, s1, i / (float)n); q[i] = e.PointAt(s) - b.origin; dy[i] = e.YAt(s) - r.HeightRows(q[i]); if (Mathf.Abs(dy[i]) > Mathf.Abs(most)) { most = dy[i]; at = q[i] + b.origin; by = ei; } }
+                L.Add((q, dy));
+            }
+            foreach (int ei in b.inside) Line(ei, 0f, map.edges[ei].length);
+            foreach (var a in r.arms) { if (b.inside.Contains(a.id) || !b.rowOf.TryGetValue(a.id, out float row)) continue; var e = map.edges[a.id]; if (a.fromA) Line(a.id, 0f, Mathf.Min(row, e.length)); else Line(a.id, Mathf.Max(0f, e.length - row), e.length); }
+            if (L.Count > 0) r.prof = L; OlProfiled.Add(System.FormattableString.Invariant($"{b.ownerNode} {most / 0.0254f:0} in at {at.x:0.0},{at.y:0.0} (piece {by})"));
         }
         static bool ArmAt(OlRec x, int e, bool atA) { foreach (var a in x.b.res.arms) if (a.id == e && a.fromA == atA) return true; return false; }
 
