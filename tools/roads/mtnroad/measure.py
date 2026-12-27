@@ -1,3 +1,4 @@
+import sys
 # what stands in the built scene (mtn_wide_mesh.txt) against the hand trace, before any smoothing
 import sys
 from regions import *
@@ -13,6 +14,9 @@ def union(T): p=shapely.polygons(T[:,:,[0,2]]); a=shapely.area(p); return unary_
 key=lambda s:[k for k in G if s in k]
 road=union(np.concatenate([G[k] for k in key('SideAsphalt')+key('WideGutter')]))
 raw=unary_union([PG(p) for p in polys]); isl=unary_union([PG(p) for k,p in ISL]); trace=raw.buffer(.05).buffer(-.05).difference(cutbox(S0,False)).difference(cutbox(S1,True)).difference(isl)
+from regions import PAST
+_all=trace; trace=trace.difference(PAST.buffer(9)) if '--raw' not in sys.argv else trace      # the lap's trace past the two ends, along its curve: nothing is built there
+print('trace left out past the ends: %.0f m2'%(_all.area-trace.area))
 trace=unary_union([Polygon(g.exterior,[i for i in g.interiors if Polygon(i).area>15]) for g in getattr(trace,'geoms',[trace])])
 print('area built %.0f m2, traced %.0f m2, built only %.0f, traced only %.0f'%(road.area,trace.area,road.difference(trace).area,trace.difference(road).area))
 from mesh import OPEN  # the open ends, no edge there
