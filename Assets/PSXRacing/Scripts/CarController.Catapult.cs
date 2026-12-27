@@ -24,9 +24,9 @@ namespace PSXRacing
     public partial class CarController
     {
         /// <summary>LAB row CRASHES: NO CATAPULT. For every racer, can be flipped in a race. PSX_NO_CATAPULT=1 / 0.</summary>
-        public static bool NoCatapultOn = System.Environment.GetEnvironmentVariable("PSX_NO_CATAPULT") == "1";
+        public static bool NoCatapultOn = System.Environment.GetEnvironmentVariable("PSX_NO_CATAPULT") != "0";
         /// <summary>LAB row CRASHES: PUSHED AT BUMPER HEIGHT (GhostContactFilter.Lever.cs). For every racer, can be flipped in a race. PSX_LOW_PUSH=1 / 0.</summary>
-        public static bool LowPushOn = System.Environment.GetEnvironmentVariable("PSX_LOW_PUSH") == "1";
+        public static bool LowPushOn = System.Environment.GetEnvironmentVariable("PSX_LOW_PUSH") != "0";
 
         /// <summary>MeetMps: slower than this along the face the nose gets 3 in deep at most, and nothing is done. SkimM: a lower
         /// overlap in height than this is a scrape over the top, no crash. LevelY: more upright than this is a face. SweptAlone: two

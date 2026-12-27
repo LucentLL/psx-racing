@@ -1048,7 +1048,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "dyno", group = LabGroup.World, name = "DYNO SHOP", when = LabWhen.Now, option = true,
-                def = () => false,
+                def = () => true,
                 look = "Your car on the rollers: horsepower and torque at the wheels, over the revs. The runs go into DYNO RUNS on the home computer: two over each other, on paper, on a CD.",
                 env = new[] { "PSX_DYNO" }, members = new[] { "LifeSim.Dyno.On" },
             });
@@ -1969,13 +1969,13 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "nocatapult", group = LabGroup.Cars, name = "CRASHES: NO CATAPULT", when = LabWhen.Now, def = () => false,
+                id = "nocatapult", group = LabGroup.Cars, name = "CRASHES: NO CATAPULT", when = LabWhen.Now, def = () => true,
                 look = "A car that comes down in front of another car or a barrier crashes into it, or scrapes over it; it is no longer thrown 40 feet up.",
                 env = new[] { "PSX_NO_CATAPULT" }, members = new[] { "CarController.NoCatapultOn" },
             });
             Register(new LabRow
             {
-                id = "lowpush", group = LabGroup.Cars, name = "CRASHES: PUSHED AT BUMPER HEIGHT", when = LabWhen.Now, def = () => false,
+                id = "lowpush", group = LabGroup.Cars, name = "CRASHES: PUSHED AT BUMPER HEIGHT", when = LabWhen.Now, def = () => true,
                 look = "A car that hits a wall or another car with its brakes on stops there; it no longer rears up or climbs it. Only together with NO CATAPULT.",
                 env = new[] { "PSX_LOW_PUSH" }, members = new[] { "CarController.LowPushOn" },
             });

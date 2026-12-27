@@ -360,10 +360,10 @@ namespace PSXRacing.EditorTools
         }
         [Serializable] class Box { public List<DynoRun> r; }
 
-        /// <summary>The row is OFF as delivered, and off nothing of the dyno is on the computer.</summary>
+        /// <summary>The row is ON since PC146, and off nothing of the dyno is on the computer.</summary>
         static void Off()
         {
-            Check(!LabDefault(), "the row DYNO SHOP is OFF as delivered");
+            Check(LabDefault(), "the row DYNO SHOP is ON as delivered");
             Dyno.On = false;
             Check(!Dyno.Up, "off: no folder on the computer");
         }

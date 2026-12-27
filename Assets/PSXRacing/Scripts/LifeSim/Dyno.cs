@@ -64,7 +64,7 @@ namespace PSXRacing.LifeSim
     /// Units are the American ones: horsepower of 745.7 W and pound-feet, both at the WHEELS (the catalog's figure is metric
     /// and at the crank).
     ///
-    /// LAB "dyno" (PSX_DYNO), OFF as delivered. Off: no folder, no discs, nothing is measured.
+    /// LAB "dyno" (PSX_DYNO=0: off), ON since PC146. Off: no folder, no discs, nothing is measured.
     /// </summary>
     public static class Dyno
     {
@@ -73,7 +73,7 @@ namespace PSXRacing.LifeSim
         {
             get
             {
-                if (on < 0) on = Environment.GetEnvironmentVariable("PSX_DYNO") == "1" ? 1 : 0;
+                if (on < 0) on = Environment.GetEnvironmentVariable("PSX_DYNO") != "0" ? 1 : 0;
                 return on == 1;
             }
             set => on = value ? 1 : 0;
