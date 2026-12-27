@@ -29,7 +29,7 @@ namespace PSXRacing.EditorTools
         [Serializable]
         class SideRoadRec
         {
-            public float st; public int side; public float angle; public string cls, name, @ref; public float w;
+            public float st; public int side; public float angle; public string cls, name, @ref; public float w, w0;
             public int gravel, centre, edge, stop, oneway, through, cont, meet; public float st2; public int side2; public float lenM;
             public float[] bridges;                            // pairs of metres along it: from bank to bank
             public float[] xz, y;
@@ -92,6 +92,7 @@ namespace PSXRacing.EditorTools
             if (!File.Exists(path)) return;
             var f = JsonUtility.FromJson<SideRoadFile>(File.ReadAllText(path));
             sideGone = f.gone;
+            if (wide != null) f.roads = WideSideRoads(f.roads);
             if (f.roads == null || f.roads.Length == 0) return;
             var list = new List<SideRoad>();
             var hash = new Dictionary<long, List<(int, int)>>();
@@ -123,7 +124,7 @@ namespace PSXRacing.EditorTools
                 }
                 // the road going on past the route's end starts square with the route's own last ring, whatever way it then
                 // bends: no wedge open between the two
-                if (r.cont != 0 && stageRight != null && sr.Count > 4)
+                if (r.cont != 0 && r.cont != 3 && stageRight != null && sr.Count > 4)
                 {
                     Vector3 own = r.cont == 2 ? stageRight[stageRight.Length - 1] : -stageRight[0]; own.y = 0f; own.Normalize();
                     sr.n[0] = own; sr.n[1] = Vector3.Lerp(own, sr.n[1], 0.35f).normalized; sr.n[2] = Vector3.Lerp(own, sr.n[2], 0.75f).normalized;
@@ -167,6 +168,7 @@ namespace PSXRacing.EditorTools
                     }
                 }
             }
+            WideMouths(sideMouth, sideGap);
             for (int s = 0; s < 2; s++)
                 for (int i = 0; i < n; i++)      // one station between two open ones is no roadside of its own
                 {
@@ -210,6 +212,7 @@ namespace PSXRacing.EditorTools
         static float SideHalfAt(SideRoad sr, float at, float sg)
         {
             float half = RoadWidth * 0.5f, hw = sr.r.w * 0.5f;
+            if (sr.r.cont == 3) return Mathf.Lerp(sr.r.w0 * 0.5f, hw, Mathf.SmoothStep(0f, 1f, at * SideStepM / 16f));   // from an arm of the wide stretch
             if (sr.r.cont != 0) return Mathf.Lerp(half, hw, at * SideStepM / 20f);
             float along = at * SideStepM; int end = sr.joined && along > sr.len * 0.5f ? 1 : 0, want = end == 0 ? sr.r.side : sr.r.side2;
             var k = SideCorner(sr, end, sg); float R = k.R;
@@ -365,6 +368,7 @@ namespace PSXRacing.EditorTools
             int i = Mathf.Clamp(Mathf.FloorToInt(at), 0, sr.Count - 2);
             float t = Mathf.Clamp01(at - i);
             float own = Mathf.Lerp(sr.c[i].y, sr.c[i + 1].y, t) + RoadLift + 0.012f - 0.015f * Mathf.Min(Mathf.Abs(lat), sr.r.w * 0.5f);
+            if (sr.r.cont == 3) return own;
             float half = RoadWidth * 0.5f;
             if (sr.r.cont != 0)
             {
@@ -521,6 +525,7 @@ namespace PSXRacing.EditorTools
             // the hillside's own floor and the cuts' own rock, as the ground and the banks made them (loaded, not made again)
             sideFloor = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + MeshPrefix + "Ground.mat"); if (sideFloor == null) sideFloor = edge;
             sideRock = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + MeshPrefix + "Bank.mat"); if (sideRock == null) sideRock = edge;
+            WideLandLater(sideFloor, sideRock);
             sideConcrete = MakeMat("StageSideConcrete", Root + "/Art/Buildings/Textures/ConcreteBare.png", affine: 0f, tint: new Color(0.80f, 0.79f, 0.76f));
             sideRockM = 0f; sideBridges = 0; sideFeather = 0; sideRunOuts = 0; sideAges.Clear();
             GroundUvOrigin(pts, out float uox, out float uoz);
@@ -543,6 +548,7 @@ namespace PSXRacing.EditorTools
                     for (int i = 0; i < sr.Count; i++) if (i == sr.Count - 1 || i % 8 == 0 && i < sr.Count - 4) mp.Add(new Vector2(sr.c[i].x, sr.c[i].z));
                     mr.Add(mp.Count - c0);
                 }
+                WideMinimap(mp, mr);
                 tp.sideRoadPts = mp.ToArray(); tp.sideRoadRuns = mr.ToArray();
                 EditorUtility.SetDirty(tp);
             }
@@ -685,13 +691,14 @@ namespace PSXRacing.EditorTools
         static SideSlope SideSlopeAt(Vector3 e0, Vector3 o, float half, int self, int row)
         {
             var q = new SideSlope { e0 = e0, o = o };
-            float Land(float m) => DrapeY(e0.x + o.x * m, e0.z + o.z * m);
+            bool wd = wide != null && WideAt(e0.x, e0.z, out float wdSd, out _, out _) && wdSd < 14f;      // beside the lap's wide stretch: down onto its own laid land, and steeper, or it lay over it as a slab
+            float Land(float m) => wd ? WideLandY(e0.x + o.x * m, e0.z + o.z * m) : DrapeY(e0.x + o.x * m, e0.z + o.z * m);
             float d0 = StageCorridor(e0.x, e0.z, 40f, out RoadFoot f0) ? f0.d : 99f;
             q.road = d0 - half;
-            bool close = d0 - half < 8f && e0.y - Land(0.1f) < 0.8f;
+            bool close = !wd && d0 - half < 8f && e0.y - Land(0.1f) < 0.8f;
             float stop = close ? half + 0.02f : half + (e0.y - Land(1.5f) < 1.7f ? 0.95f : Mathf.Max(0.95f, Mathf.Min(4.5f, (d0 - half) * 0.45f)));
             float s1 = close ? 1.6f : 0.7f, g1 = close ? 0.10f : 0.043f;
-            float Y(float m) => e0.y - (m <= s1 ? m * g1 : s1 * g1 + (m <= s1 + 4f ? (m - s1) * 0.25f : m <= s1 + 6f ? 1f + (m - s1 - 4f) * 0.42f : 1.84f + (m - s1 - 6f) * 0.9f));
+            float Y(float m) => wd ? e0.y - (m <= s1 ? m * g1 : s1 * g1 + (m - s1) * 0.75f) : e0.y - (m <= s1 ? m * g1 : s1 * g1 + (m <= s1 + 4f ? (m - s1) * 0.25f : m <= s1 + 6f ? 1f + (m - s1 - 4f) * 0.42f : 1.84f + (m - s1 - 6f) * 0.9f));
             q.poly.Add(new Vector2(0f, e0.y));
             float end = 0f; bool met = false;
             for (float m = 0.125f; m <= 16.01f; m += m < 3f ? 0.125f : 0.25f)
@@ -1129,7 +1136,7 @@ namespace PSXRacing.EditorTools
                 Strip(sideYellowU, -0.10f, 0.10f, from, paintTo); Strip(sideYellowU, 0.10f, 0.10f, from, paintTo);
             }
             // past a route's end the road keeps the race road's own paint
-            if (R.cont != 0 ? StageEdgeLinesAt(R.cont == 2 ? (stageWp.Count - 2) * Spacing : 0f) : R.gravel == 0 && R.edge == 1)
+            if (R.cont != 0 && R.cont != 3 ? StageEdgeLinesAt(R.cont == 2 ? (stageWp.Count - 2) * Spacing : 0f) : R.gravel == 0 && R.edge == 1)
             {
                 int from = R.cont != 0 ? firstRow : lineRow;
                 // one-way (a ramp, one side of a divided highway): yellow on its left, white on its right

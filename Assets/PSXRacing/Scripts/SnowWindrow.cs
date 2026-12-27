@@ -191,7 +191,7 @@ namespace PSXRacing
             var bk = sign > 0f ? path.bankR : path.bankL;
             float bank = bk != null && i < bk.Length ? bk[i] : -0.02f;
             st.edge = p + st.outw * half + Vector3.up * (bank * half);
-            if (NearSide(path.sideRoadPts, st.edge, 9f)) return st;
+            if (path.WideFlags(i) != 0 || NearSide(path.sideRoadPts, st.edge, 9f)) return st;
             st.g0 = Ground(st.edge + st.outw * 0.10f, st.edge.y);
             st.g1 = Ground(st.edge + st.outw * 0.80f, st.edge.y);
             st.g2 = Ground(st.edge + st.outw * WidthM, st.edge.y);

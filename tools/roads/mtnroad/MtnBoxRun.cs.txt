@@ -1,0 +1,179 @@
+using UnityEditor;
+using UnityEngine;
+namespace PSXRacing.EditorTools
+{
+    /// <summary>MTNROADS, box only (never committed): are the scripts alive, then one stage build.</summary>
+    public static class MtnBoxRun
+    {
+        public static int Alive()
+        {
+            int n = 0, all = 0;
+            foreach (var g in AssetDatabase.FindAssets("t:MonoScript", new[] { "Assets/PSXRacing/Scripts" }))
+            { all++; var m = AssetDatabase.LoadAssetAtPath<MonoScript>(AssetDatabase.GUIDToAssetPath(g)); if (m != null && m.GetClass() != null) n++; }
+            Debug.Log($"[MtnBox] scripts with a class: {n} of {all}");
+            return n;
+        }
+        public static void Build()
+        {
+            if (Alive() < 300)
+            {
+                AssetDatabase.ImportAsset("Assets/PSXRacing/Scripts", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate | ForceSync);
+                Debug.Log("[MtnBox] scripts imported again: start once more"); EditorApplication.Exit(7); return;
+            }
+            BankLab.BuildOnly();
+            Debug.Log("[MtnBox] build done"); EditorApplication.Exit(0);
+        }
+        public static void BuildPrint()
+        {
+            if (Alive() < 300) { AssetDatabase.ImportAsset("Assets/PSXRacing/Scripts", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate | ForceSync); EditorApplication.Exit(7); return; }
+            BankLab.BuildOnly(); PrintScene(); EditorApplication.Exit(0);
+        }
+        /// <summary>Everything the built scene holds, one line a component, without the numbers Unity makes anew for each build.</summary>
+        public static void PrintScene()
+        {
+            var sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/PSXRacing/Scenes/BlowingRock.unity"); var seen = new System.Collections.Generic.Dictionary<Mesh, string>(); int lines = 0;
+            var id = new System.Text.RegularExpressions.Regex("\"(instanceID|fileID)\":-?[0-9]+"); var wd = new System.Text.RegularExpressions.Regex("\"(wideL|wideR|laneF|laneB|ownMid|wideFlag)\":\\[\\],?"); var md = System.Security.Cryptography.MD5.Create();
+            string MeshId(Mesh m)
+            {
+                if (m == null) return "none"; if (seen.TryGetValue(m, out var h)) return h; var x = new Hash128();
+                x.Append(m.vertices); x.Append(m.normals); x.Append(m.tangents); x.Append(m.colors32); for (int c = 0; c < 4; c++) { var u = new System.Collections.Generic.List<Vector4>(); m.GetUVs(c, u); x.Append(u); }
+                for (int k = 0; k < m.subMeshCount; k++) x.Append(m.GetIndices(k)); return seen[m] = m.name + " v" + m.vertexCount + " " + x;
+            }
+            using (var w = new System.IO.StreamWriter(System.Environment.GetEnvironmentVariable("PSX_MTN_PRINT")))
+            {
+                void Go(Transform t, string path)
+                {
+                    var p = t.localPosition; var q = t.localRotation; var c = t.localScale; var g = t.gameObject;
+                    w.WriteLine($"{path} | GO {g.activeSelf} {g.layer} {g.tag} {(int)GameObjectUtility.GetStaticEditorFlags(g)} {p.x:R} {p.y:R} {p.z:R} {q.x:R} {q.y:R} {q.z:R} {q.w:R} {c.x:R} {c.y:R} {c.z:R}"); lines++;
+                    foreach (var k in g.GetComponents<Component>())
+                    {
+                        if (k == null || k is Transform) continue; string js = wd.Replace(id.Replace(EditorJsonUtility.ToJson(k), "#"), ""), more = "";
+                        if (k is MeshFilter mf) more = MeshId(mf.sharedMesh); else if (k is MeshCollider mc) more = MeshId(mc.sharedMesh); else if (k is Renderer r) { foreach (var mt in r.sharedMaterials) more += (mt != null ? mt.name : "none") + ","; }
+                        w.WriteLine($"{path} | {k.GetType().Name} {more} {js.Length} {System.BitConverter.ToString(md.ComputeHash(System.Text.Encoding.UTF8.GetBytes(js))).Replace("-", "")}"); lines++;
+                    }
+                    for (int i = 0; i < t.childCount; i++) Go(t.GetChild(i), path + "/" + t.GetChild(i).name + "#" + i);
+                }
+                foreach (var r in sc.GetRootGameObjects()) Go(r.transform, r.name);
+            }
+            Debug.Log("[MtnBox] printed " + lines + " lines, " + seen.Count + " meshes");
+        }
+        /// <summary>The places (PSX_SHOT_SPOTS), then tiles from straight above, north up (PSX_MTN_TILES: "x0,z0,size,ppm;...").</summary>
+        public static void Shots()
+        {
+            var t0 = System.DateTime.Now;
+            Views();
+            Debug.Log("[MtnBox] views after " + (System.DateTime.Now - t0).TotalSeconds.ToString("0") + " s");
+            string tiles = System.Environment.GetEnvironmentVariable("PSX_MTN_TILES") ?? "";
+            string dir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "Screenshots");
+            if (tiles.Length > 0)
+            {
+                var path = Object.FindFirstObjectByType<PSXRacing.TrackPath>();
+                bool fog = RenderSettings.fog; RenderSettings.fog = false;
+                Shader.SetGlobalFloat("_PSXFogOff", 1f);
+                foreach (var n in new[] { "Track/Forest", "Track/ForestNear", "Track/ForestFar" }) { var g = GameObject.Find(n); if (g != null) g.SetActive(false); }
+                var go = new GameObject("mtnTop"); var cam = go.AddComponent<Camera>(); cam.enabled = false; cam.orthographic = true; cam.nearClipPlane = 1f; cam.farClipPlane = 400f; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.magenta;
+                foreach (var part in tiles.Split(';'))
+                {
+                    var f = part.Split(','); if (f.Length < 4) continue;
+                    float P(int k) => float.Parse(f[k], System.Globalization.CultureInfo.InvariantCulture);
+                    float x0 = P(0), z0 = P(1), size = P(2), ppm = P(3); int px = Mathf.RoundToInt(size * ppm);
+                    float y = path.GetPoint(path.NearestIndex(new Vector3(x0 + size / 2, 0, z0 + size / 2))).y;
+                    cam.orthographicSize = size / 2; cam.aspect = 1f;
+                    go.transform.SetPositionAndRotation(new Vector3(x0 + size / 2, y + 200f, z0 + size / 2), Quaternion.LookRotation(Vector3.down, Vector3.forward));
+                    var rt = new RenderTexture(px, px, 32, RenderTextureFormat.ARGB32); rt.Create();
+                    var rq = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
+                    UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, rq);
+                    var was = RenderTexture.active; RenderTexture.active = rt; var tex = new Texture2D(px, px, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, px, px), 0, 0); tex.Apply(); RenderTexture.active = was;
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, $"mtn_top_{f[0]}_{f[1]}.jpg"), tex.EncodeToJPG(90));
+                    Object.DestroyImmediate(tex); rt.Release();
+                }
+                RenderSettings.fog = fog;
+            }
+            Dump(System.IO.Path.Combine(dir, "mtn_wide_mesh.txt"));
+            Debug.Log("[MtnBox] shots done after " + (System.DateTime.Now - t0).TotalSeconds.ToString("0") + " s"); EditorApplication.Exit(0);
+        }
+        /// <summary>The PC picture (PCLook) at PSX_SHOT_SPOTS "wp:name,...": the driver's eye and one from 14 m up behind it, the race cars away, noon.</summary>
+        static void Views()
+        {
+            var log = new System.Text.StringBuilder();
+            var def = System.Array.Find(TrackCatalog.All, x => x.id == "BlowingRock");
+            if (def == null || !PSXScreenshotTool.Open(def, out var cam, out var player)) { Debug.LogError("[MtnBox] no scene"); return; }
+            foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None)) c.enabled = false;
+            foreach (var cv in Object.FindObjectsByType<CockpitView>(FindObjectsSortMode.None)) cv.PreviewShow(false);
+            foreach (var cc in Object.FindObjectsByType<CarController>(FindObjectsSortMode.None)) cc.gameObject.SetActive(false);
+            Light sun = null; foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.type == LightType.Directional) { sun = l; break; }
+            if (sun != null) TimeOfDay.Apply(int.TryParse(System.Environment.GetEnvironmentVariable("PSX_MTN_HOUR"), out int hh) ? hh : TimeOfDay.Noon, sun);
+            var pg = Object.FindFirstObjectByType<PSXGlobals>(); if (pg != null) pg.Apply();
+            var keep = PSXQuality.Current; PSXQuality.Current = PSXPixels.HD;
+            PCLook.On(log); Debug.Log("[MtnBox] " + log);
+            var path = Object.FindFirstObjectByType<PSXRacing.TrackPath>();
+            string dir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "Screenshots", System.Environment.GetEnvironmentVariable("PSX_MTN_OUT") ?? "mtn"); System.IO.Directory.CreateDirectory(dir);
+            bool first = true;
+            foreach (var part in (System.Environment.GetEnvironmentVariable("PSX_SHOT_SPOTS") ?? "2025:v8100").Split(','))
+            {
+                var kv = part.Split(':'); int i = int.Parse(kv[0]);
+                Vector3 at = path.GetPoint(i), fwd = path.GetPoint(i + 1) - path.GetPoint(i - 1); fwd.y = 0f; fwd.Normalize();
+                Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+                Vector3 seat = at + right * 1.6f + Vector3.up * 1.25f - right * 0.35f;
+                var way = Quaternion.LookRotation(fwd + Vector3.down * 0.03f, Vector3.up);
+                foreach (var (nm, eye, rot, fov) in new[] { ("driver", seat, way, 50f), ("high", at - fwd * 22f + Vector3.up * 14f, Quaternion.LookRotation(fwd * 40f + Vector3.down * 12f, Vector3.up), 60f) })
+                {
+                    cam.transform.SetPositionAndRotation(eye, rot); cam.fieldOfView = fov;
+                    int n = PCLook.Trees(cam); if (first) { Debug.Log("[MtnBox] forests drawn " + n); var warm = PCLook.Shot(cam); Object.DestroyImmediate(warm); first = false; }
+                    var tex = PCLook.Shot(cam);
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, $"{kv[1]}_{nm}.png"), tex.EncodeToPNG()); Object.DestroyImmediate(tex);
+                }
+            }
+            string cf = "C:/Users/mcgee/PSXWork/mtnroads/cams.txt"; var ic = System.Globalization.CultureInfo.InvariantCulture;
+            if (System.IO.File.Exists(cf) && System.Environment.GetEnvironmentVariable("PSX_MTN_CAMS") == "1") foreach (var l in System.IO.File.ReadLines(cf))
+            {
+                // name, station, metres right of the line, metres up; the point looked at the same way; field of view
+                var f = l.Split(' '); if (f.Length < 8) continue; float N(int k) => float.Parse(f[k], ic);
+                Vector3 At(float st, float v, float h) { float u = st / path.spacing; int i = Mathf.FloorToInt(u); Vector3 a = path.GetPoint(i), b = path.GetPoint(i + 1), d = b - a; d.y = 0f; d.Normalize(); return Vector3.Lerp(a, b, u - i) + Vector3.Cross(Vector3.up, d) * v + Vector3.up * h; }
+                Vector3 e = At(N(1), N(2), N(3)); cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(At(N(4), N(5), N(6)) - e, Vector3.up)); cam.fieldOfView = N(7);
+                PCLook.Trees(cam); var tex = PCLook.Shot(cam); System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "cam_" + f[0] + ".png"), tex.EncodeToPNG()); Object.DestroyImmediate(tex);
+            }
+            PSXQuality.Current = keep;
+        }
+        /// <summary>No card needed: the pieces to a file, and what a ray from 40 m up meets over every square metre of the paved area (the file C:/.../need.txt: "x z y").</summary>
+        public static void Census()
+        {
+            var def = System.Array.Find(TrackCatalog.All, x => x.id == "BlowingRock");
+            if (!PSXScreenshotTool.Open(def, out _, out _)) { Debug.LogError("[MtnBox] no scene"); EditorApplication.Exit(5); return; }
+            var ic = System.Globalization.CultureInfo.InvariantCulture; string dir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "Screenshots"); System.IO.Directory.CreateDirectory(dir);
+            Dump(System.IO.Path.Combine(dir, "mtn_wide_mesh.txt")); Physics.SyncTransforms();
+            var hits = new RaycastHit[64];
+            using (var w = new System.IO.StreamWriter(System.IO.Path.Combine(dir, "mtn_census.txt")))
+                foreach (var l in System.IO.File.ReadLines("C:/Users/mcgee/PSXWork/mtnroads/census_pts.txt"))
+                {
+                    var f = l.Split(' '); float x = float.Parse(f[0], ic), z = float.Parse(f[1], ic), y = float.Parse(f[2], ic);
+                    int n = Physics.RaycastNonAlloc(new Vector3(x, y + 40f, z), Vector3.down, hits, 60f);
+                    System.Array.Sort(hits, 0, n, System.Collections.Generic.Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance)));
+                    w.Write(l); for (int k = 0; k < n; k++) w.Write(" | " + hits[k].collider.name + " " + (hits[k].point.y - y).ToString("0.00", ic)); w.WriteLine();
+                }
+            // every renderer whose box stands over the piece, with its name (what has no collider)
+            using (var w = new System.IO.StreamWriter(System.IO.Path.Combine(dir, "mtn_rend.txt")))
+                foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                { var b = r.bounds; w.WriteLine($"{r.name}|{(r.transform.parent != null ? r.transform.parent.name : "")}|{b.min.x.ToString("0.0", ic)}|{b.min.z.ToString("0.0", ic)}|{b.max.x.ToString("0.0", ic)}|{b.max.z.ToString("0.0", ic)}|{b.min.y.ToString("0.0", ic)}|{b.max.y.ToString("0.0", ic)}"); }
+            Debug.Log("[MtnBox] census done"); EditorApplication.Exit(0);
+        }
+        /// <summary>What stands in the scene: every piece of the wide road, material by material, in world metres.</summary>
+        static void Dump(string file)
+        {
+            var root = GameObject.Find("WideRoad"); if (root == null) { Debug.Log("[MtnBox] no WideRoad in the scene"); return; }
+            var ic = System.Globalization.CultureInfo.InvariantCulture;
+            using (var w = new System.IO.StreamWriter(file))
+                foreach (var mf in root.GetComponentsInChildren<MeshFilter>())
+                {
+                    var m = mf.sharedMesh; var mr = mf.GetComponent<MeshRenderer>(); if (m == null || mr == null) continue;
+                    var v = m.vertices; var tr = mf.transform;
+                    for (int s = 0; s < m.subMeshCount && s < mr.sharedMaterials.Length; s++)
+                    {
+                        var t = m.GetTriangles(s); w.WriteLine($"M {mf.name} | {(mr.sharedMaterials[s] != null ? mr.sharedMaterials[s].name : "none")} | {t.Length / 3}");
+                        for (int k = 0; k < t.Length; k++) { var q = tr.TransformPoint(v[t[k]]); w.Write(q.x.ToString("0.###", ic)); w.Write(' '); w.Write(q.y.ToString("0.###", ic)); w.Write(' '); w.Write(q.z.ToString("0.###", ic)); w.Write(k % 3 == 2 ? '\n' : ' '); }
+                    }
+                }
+        }
+        const ImportAssetOptions ForceSync = ImportAssetOptions.ForceSynchronousImport;
+    }
+}

@@ -497,11 +497,26 @@ namespace PSXRacing
         /// camera's view (Recycle). PSX_TRAFFIC_ONEWAY=0: both ways everywhere, as before. Null on other venues.
         /// </summary>
         bool[] oneWayWp;
+        /// <summary>A stage's wide stretch in a reverse race: no car going with the race is born here (null: anywhere).</summary>
+        bool[] noWithWp;
         public int OneWayWaypoints { get; private set; }
         static readonly bool OneWayOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_ONEWAY") != "0";
         void MapOneWay(TrackCatalog.TrackDef def)
         {
             oneWayWp = null; OneWayWaypoints = 0;
+            if (path.HasWide)
+            {
+                // a stage's divided stretch (TrackPath.wideFlag): where no oncoming car can be, none is born and none drives on
+                var no = new bool[path.Count];
+                for (int i = 0; i < no.Length; i++) if ((path.WideFlags(i) & 2) != 0) { no[i] = true; OneWayWaypoints++; }
+                if (OneWayWaypoints > 0) oneWayWp = no;
+                // turned round, the lane with the race has no way of its own across the stretch's end (flag 8): no car is born in the 600 m
+                // before it, the racers have passed the others by then
+                noWithWp = null; int before = Mathf.RoundToInt(600f / path.spacing);
+                for (int i = 0; i < no.Length; i++)
+                    if ((path.WideFlags(i) & 8) != 0) { if (noWithWp == null) noWithWp = new bool[path.Count]; for (int q = 0; q <= before; q++) noWithWp[path.Wrap(i - q)] = true; }
+                return;
+            }
             if (!OneWayOn || def == null || !def.IsCityRace) return;
             var map = City.CityMap.Get();
             var route = map != null ? map.RouteById(def.cityRoute) : null;
@@ -1157,6 +1172,7 @@ namespace PSXRacing
             if (path.HasEnds && (s < 8f || s > total - 8f)) return false;
             // no oncoming car on a one-way street (MapOneWay)
             if (dir < 0 && OneWayAt(s)) return false;
+            if (dir > 0 && noWithWp != null && noWithWp[path.Wrap(Mathf.RoundToInt(Wrap(s) / path.spacing))]) return false;
             // (round 4) never born in a lane the pavement does not hold there (a ramp's narrow end)
             if (!LaneFits(s, lat, 1.0f)) return false;
             // (round 5) nor in one that ends within 70 m ahead (it was born in the outer lane short of the bridge and had to merge)
@@ -1166,7 +1182,7 @@ namespace PSXRacing
             foreach (var c in live)
                 if (Mathf.Abs(Delta(s, c.s)) < BirthGap && Mathf.Abs(c.lat - lat) < 1.5f) return false;
             Sample(s, out Vector3 p0, out Vector3 t0);
-            Vector3 at = p0 + Vector3.Cross(Vector3.up, t0).normalized * lat;
+            Vector3 at = p0 + Vector3.Cross(Vector3.up, t0).normalized * (lat + path.LaneShift(s, dir));
             foreach (var f in field)
                 if ((f.pos - at).sqrMagnitude < MinGap * MinGap) return false;
             // NOT BORN IN FRONT OF A RACER (aipass 11-17): the window's far edge is 700 m ahead of the PLAYER, and a rival
@@ -1532,7 +1548,7 @@ namespace PSXRacing
             c.speed = Mathf.MoveTowards(c.speed, v, (v > c.speed ? 2.5f : decel) * dt);
 
             // (on its own line: as many race metres as its lane is long there, so the speed it shows is its speed)
-            c.s = Wrap(c.s + c.speed * dt * c.dir / (OnLine ? line.Rate(c.s, c.latNow) : 1f));
+            c.s = Wrap(c.s + c.speed * dt * c.dir / (OnLine ? line.Rate(c.s, c.latNow) : path.HasWide ? WideRate(c) : 1f));
             Place(c, false);
             SpinWheels(c, c.speed, dt);
         }
@@ -1579,14 +1595,32 @@ namespace PSXRacing
             return sum.sqrMagnitude > 1e-6f ? sum.normalized : tan;
         }
 
+        /// <summary>Metres a car's own way is long for a metre of the line, where its lane lies far beside it (a corner of a wide
+        /// stretch): the speed it shows is its speed.</summary>
+        float WideRate(Car c, float lat = float.NaN)
+        {
+            if (path.WideFlags(Mathf.RoundToInt(c.s / path.spacing)) == 0) return 1f;
+            float l = path.LaneShift(c.s, c.dir) + (float.IsNaN(lat) ? c.latNow : lat);
+            Sample(c.s - 3f, out Vector3 a, out Vector3 ta); Sample(c.s + 3f, out Vector3 b, out Vector3 tb); Sample(c.s, out _, out Vector3 tm);
+            Vector3 d = b + Vector3.Cross(Vector3.up, tb).normalized * l - a - Vector3.Cross(Vector3.up, ta).normalized * l;
+            return Mathf.Clamp(Vector3.Dot(d, tm) / 6f, 0.3f, 2.5f);
+        }
+
         /// <summary>The spin a touch left goes out of a driving car this long after the last touch (TrafficStance).</summary>
         const float SpinKeptS = 0.25f;
         void Place(Car c, bool teleport)
         {
             Sample(c.s, out Vector3 p, out Vector3 tan);
             if (LaneCornersOn && !OnLine && Mathf.Abs(c.latNow) > 0.5f) tan = LaneTangent(c.s, tan);
-            Vector3 fwd = tan * c.dir;
             Vector3 right = Vector3.Cross(Vector3.up, tan).normalized;
+            if (path.HasWide)
+            {
+                // the lane's own way where it leaves the line's (a median opens, a turn lane): the car points along it
+                float off = path.LaneShift(c.s, c.dir), k = (path.LaneShift(c.s + 3f, c.dir) - path.LaneShift(c.s - 3f, c.dir)) / 6f;
+                p += right * off;
+                if (Mathf.Abs(k) > 1e-4f) { float rate = WideRate(c, 0f); Vector3 q = tan * rate + right * k; if (q.sqrMagnitude > 1e-4f) tan = q.normalized; }
+            }
+            Vector3 fwd = tan * c.dir;
             Vector3 target = p + right * c.latNow;
             bool stands = TrafficStance.On && c.stance != null;
             if (!stands && c.stance != null) c.stance.Release();
@@ -1688,14 +1722,14 @@ namespace PSXRacing
                 {
                     float sw = SOf(o.go.transform.position, ref o.hint);
                     float dw = AheadM(c, sw);
-                    if (dw > 0f && dw < best && LateralNear(o.go.transform.position, sw, c.latNow))
+                    if (dw > 0f && dw < best && LateralNear(o.go.transform.position, sw, c.latNow + path.LaneShift(sw, c.dir)))
                     {
                         best = dw; leaderV = 0f;
                         // (round 3) met like a racer standing there: the edge-round below may take the car past it
                         if (RoundWreckOn)
                         {
                             Sample(sw, out Vector3 wp, out Vector3 wt);
-                            racerLat = Vector3.Dot(o.go.transform.position - wp, Vector3.Cross(Vector3.up, wt).normalized);
+                            racerLat = Vector3.Dot(o.go.transform.position - wp, Vector3.Cross(Vector3.up, wt).normalized) - path.LaneShift(sw, c.dir);
                         }
                         else racerLat = float.NaN;
                     }
@@ -1721,17 +1755,17 @@ namespace PSXRacing
                 if (SeeStandingOn && fi < fieldFwd.Count)
                 {
                     // (round 3) its footprint across the lane at its heading (2.3 m half length, 0.95 m half width)
-                    float l = Vector3.Dot(f.pos - fp, fr);
+                    float l = Vector3.Dot(f.pos - fp, fr) - path.LaneShift(f.s, c.dir);
                     float sinA = Mathf.Abs(Vector3.Dot(fieldFwd[fi], fr));
                     float half = 0.95f * Mathf.Sqrt(Mathf.Max(0f, 1f - sinA * sinA)) + 2.3f * sinA;
                     if (Mathf.Abs(l - c.latNow) > half + c.halfW + 0.3f) continue;
                     // coming this way: the gap closes at its speed too (a second of it)
                     if (along < -0.5f) d = Mathf.Max(0.5f, d + along * 1f);
                 }
-                else if (!LateralNear(f.pos, f.s, c.latNow)) continue;
+                else if (!LateralNear(f.pos, f.s, c.latNow + path.LaneShift(f.s, c.dir))) continue;
                 if (d >= best) continue;
                 best = d;
-                racerLat = Vector3.Dot(f.pos - fp, fr);
+                racerLat = Vector3.Dot(f.pos - fp, fr) - path.LaneShift(f.s, c.dir);
                 leaderV = Mathf.Max(0f, along);
             }
             // Bumper to bumper, roughly.
@@ -1793,12 +1827,12 @@ namespace PSXRacing
                     // Behind in this car's own lane at its speed: a racer that
                     // has caught it and cannot get by.
                     bool behindClose = d > -TailedNearM && vAlong > 3f &&
-                                       Mathf.Abs(Vector3.Dot(f.pos - p0, right) - c.latNow) < 2.2f;
+                                       Mathf.Abs(Vector3.Dot(f.pos - p0, right) - path.LaneShift(c.s, c.dir) - c.latNow) < 2.2f;
                     if (closing || behindClose)
                     {
                         if (closing) coming = true;
                         if (behindClose) sat = true;
-                        if (-d < nearest) { nearest = -d; racerLat = Vector3.Dot(f.pos - p0, right); }
+                        if (-d < nearest) { nearest = -d; racerLat = Vector3.Dot(f.pos - p0, right) - path.LaneShift(c.s, c.dir); }
                     }
                 }
                 if (d > 2f && d < NoticeAheadM && vAlong < -3f) coming = true;

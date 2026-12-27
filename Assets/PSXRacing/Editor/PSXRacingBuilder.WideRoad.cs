@@ -1,0 +1,437 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+using PSXRacing.City;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// A STRETCH OF THE RACE ROAD WITH ITS REAL CROSS-SECTION (mtnroads145-1226).
+    ///
+    /// A stage has ONE road width for its whole lap. Where the lap runs along a boulevard (Blowing Rock: Valley Boulevard and
+    /// US 321, 7,748 to 9,424 m: two lanes open to four with a median, two signalled junctions, a divided highway) that drew
+    /// a two-lane strip, and the boulevard's other half as a second road that "merged" into it.
+    ///
+    /// The stretch is traced by hand off the overhead photo and laid by tools/roads/mtnroad (Python) as one welded piece:
+    /// pavement, gutters, curbs, islands, walks, the strip of land beside them, every line, bar and arrow, on lidar heights
+    /// tied to the lap's own. This file reads that piece (Art/&lt;stage&gt;/&lt;pre&gt;_wide.json) and
+    ///   * leaves the stage's own ring, verge strip and shoulder out between its ends;
+    ///   * tells every question "how far from the road" (Refine) the distance to the piece's outline;
+    ///   * grades the ground under and beside it, and keeps plants and houses off it;
+    ///   * exchanges the side roads that were drawn over it for the ones that leave from its arms;
+    ///   * hands the race its room, its lanes and its oncoming side per waypoint (TrackPath.wideL ...).
+    /// Build-time switch PSX_MTNROAD=1; OFF by default, and then nothing here runs and no height, mesh or table changes.
+    /// </summary>
+    public static partial class PSXRacingBuilder
+    {
+        [Serializable] class WidePart { public int k; public string m; public float[] v, u, w; public int[] t; }
+        [Serializable] class WideFence { public string kind; public float[] p; }
+        [Serializable] class WideMast { public float[] foot, end, at; }
+        [Serializable] class WideLine { public float[] p; }
+        [Serializable]
+        class WideFile
+        {
+            public float from, to, cl, band, half0; public WidePart[] parts;
+            public int[] gx, gz; public float[] sd, ry, gy;
+            public int i0; public float[] wl, wr, lf, lb, own, noBack, divided, drop;
+            public SideRoadRec[] roads; public WideFence[] fences; public WideMast[] masts; public WideLine[] map, pave, clear;
+        }
+        static WideFile wide; static Dictionary<long, int> wideAt; static int wideI0, wideI1;
+        static bool MtnRoadOn => Environment.GetEnvironmentVariable("PSX_MTNROAD") == "1";
+
+        /// <summary>From StageLoadDem, before the side roads: the stage's wide stretch, if it has one.</summary>
+        static void WideLoad()
+        {
+            wide = null; wideAt = null; wideI0 = wideI1 = -1;
+            if (!MtnRoadOn || track == null || !track.stage) return;
+            string path = ProjectRootPath(StageArtDir + "/" + StagePrefix + "_wide.json");
+            if (!File.Exists(path)) return;
+            var f = JsonUtility.FromJson<WideFile>(File.ReadAllText(path));
+            wideAt = new Dictionary<long, int>(f.gx.Length);
+            for (int i = 0; i < f.gx.Length; i++) wideAt[SideKey(f.gx[i], f.gz[i])] = i;
+            wideI0 = Mathf.RoundToInt(f.from / Spacing); wideI1 = Mathf.RoundToInt(f.to / Spacing);
+            wide = f;
+            Log($"Wide road: {f.from:0} to {f.to:0} m of the lap laid from the photo (PSX_MTNROAD), {f.parts.Length} parts, {f.gx.Length} field nodes.");
+        }
+
+        /// <summary>Is this station between the ends of the wide stretch (the ends themselves are the lap's own rings)?</summary>
+        static bool WideStation(int i) => wide != null && i > wideI0 && i < wideI1;
+        /// <summary>Is the gap after this station laid by the wide stretch?</summary>
+        static bool WideGap(int gap) => wide != null && gap >= wideI0 && gap < wideI1;
+
+        /// <summary>At a point: metres to the outline of the pavement, its islands and its walks (negative inside), the road's
+        /// height there (waypoint height, without RoadLift) and the ground's. False further than 46 m off.</summary>
+        static bool WideAt(float x, float z, out float sd, out float ry, out float gy)
+        {
+            sd = ry = gy = 0f; if (wide == null) return false;
+            float fx = x * 0.5f, fz = z * 0.5f; int cx = Mathf.FloorToInt(fx), cz = Mathf.FloorToInt(fz); float u = fx - cx, w = fz - cz;
+            for (int k = 0; k < 4; k++)
+            {
+                if (!wideAt.TryGetValue(SideKey(cx + (k & 1), cz + (k >> 1)), out int i)) return false;
+                float q = ((k & 1) == 0 ? 1f - u : u) * ((k >> 1) == 0 ? 1f - w : w);
+                sd += wide.sd[i] * q; ry += wide.ry[i] * q; gy += wide.gy[i] * q;
+            }
+            return true;
+        }
+
+        /// <summary>From Refine: the distance to the road is the distance to the real road's edge.</summary>
+        static void WideFoot(float x, float z, ref RoadFoot foot)
+        {
+            if (wide == null || !WideAt(x, z, out float sd, out float ry, out _)) return;
+            float w = 1f - Mathf.InverseLerp(26f, 44f, sd), d = RoadWidth * 0.5f + sd;
+            if (w <= 0f) return;
+            if (WideStation(foot.s0) || WideStation(foot.s1)) { foot.d = Mathf.Lerp(foot.d, d, w); foot.roadY = Mathf.Lerp(foot.roadY, ry, w); }
+            else if (d < foot.d) { foot.d = d; foot.roadY = ry; }
+            if (foot.d < 0f) foot.d = 0f;
+        }
+
+        /// <summary>The land beside the wide stretch as it is drawn: the laid land, and past its outer rim the stage's own ground.</summary>
+        static float WideLandY(float x, float z)
+        {
+            float g = DrapeY(x, z); if (!WideAt(x, z, out float sd, out _, out float gy) || sd > 14f) return g;
+            return Mathf.Lerp(gy, g, Mathf.Clamp01((sd - 9.8f) / 4f));
+        }
+
+        /// <summary>From StageGroundHeightAt: the ground lies a hand under the laid land, and is itself again 20 m out.</summary>
+        static float WideGround(float x, float z, float g)
+        {
+            if (!WideAt(x, z, out float sd, out _, out float gy)) return g;
+            return Mathf.Lerp(g, gy - 0.30f, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(9f, 20f, sd)));
+        }
+
+        /// <summary>From ForEachStageLatticeSample: the lattice stays under all of it.</summary>
+        static void WideLatticeSamples(Action<float, float, float> visit)
+        {
+            if (wide == null) return;
+            for (int i = 0; i < wide.gx.Length; i++)
+                if (wide.sd[i] < 8f) visit(wide.gx[i] * 2f, wide.gz[i] * 2f, wide.gy[i] - 0.12f);
+        }
+
+        /// <summary>From BuildPiers: how far along the deck a pair of piers must stand from its place on the deck's own grid so that it
+        /// stands in open ground (the middle of the median) and not in the lanes, on an island or on a walk below. 0: it stands well.</summary>
+        static float WidePier(Vector3 foot, Vector3 fwd)
+        {
+            if (wide == null || wide.pave == null || !WideAt(foot.x, foot.z, out _, out _, out _)) return 0f;
+            float Sd(float a) => WidePaveSd(foot.x + fwd.x * a, foot.z + fwd.z * a);
+            const float clear = PierHalf + 2.5f;
+            if (Sd(0f) >= clear) return 0f;
+            for (float a = 0.5f; a <= 20f; a += 0.5f)
+                foreach (float s in new[] { 1f, -1f })
+                    if (Sd(a * s) >= clear)
+                    {
+                        float b = a * s; while (Mathf.Abs(b) < 20f && Sd(b + 0.5f * s) > Sd(b)) b += 0.5f * s;
+                        Log($"Wide road: two bridge piers at {foot.x:0},{foot.z:0} would stand in the lanes below, set {Mathf.Abs(b):0.0} m along the deck, {Sd(b):0.0} m from the pavement."); return b;
+                    }
+            return 0f;
+        }
+
+        /// <summary>Metres to the edge of the paved ground (lanes, walks; not the medians and islands inside them), negative on it.</summary>
+        static float WidePaveSd(float x, float z)
+        {
+            float best = float.MaxValue; bool inside = false;
+            foreach (var ring in wide.pave)
+            {
+                int n = ring.p.Length / 2;
+                for (int i = 0, j = n - 1; i < n; j = i++)
+                {
+                    float ax = ring.p[2 * j] - x, az = ring.p[2 * j + 1] - z, bx = ring.p[2 * i] - x, bz = ring.p[2 * i + 1] - z, dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz;
+                    float t = l > 1e-8f ? Mathf.Clamp01(-(ax * dx + az * dz) / l) : 0f, qx = ax + dx * t, qz = az + dz * t; best = Mathf.Min(best, qx * qx + qz * qz);
+                    if ((az > 0f) != (bz > 0f) && ax - az * dx / dz > 0f) inside = !inside;
+                }
+            }
+            return inside ? -Mathf.Sqrt(best) : Mathf.Sqrt(best);
+        }
+
+        /// <summary>From StageKeepOut: nothing stands on it.</summary>
+        static bool WideKeepOut(float x, float z) => (WideAt(x, z, out float sd, out _, out _) && sd < 1.6f) || WideClear(x, z);
+
+        /// <summary>Open ground on the photo along the stretch (meadow, lawn, parking, buildings; the file's outlines): nothing is planted there.</summary>
+        static bool WideClear(float x, float z)
+        {
+            if (wide.clear == null) return false;
+            foreach (var ring in wide.clear)
+            {
+                int n = ring.p.Length / 2; bool inside = false;
+                for (int i = 0, j = n - 1; i < n; j = i++)
+                    if ((ring.p[2 * i + 1] > z) != (ring.p[2 * j + 1] > z) && x < (ring.p[2 * j] - ring.p[2 * i]) * (z - ring.p[2 * i + 1]) / (ring.p[2 * j + 1] - ring.p[2 * i + 1]) + ring.p[2 * i]) inside = !inside;
+                if (inside) return true;
+            }
+            return false;
+        }
+
+        /// <summary>From StageSideRoadsLoad: the file's side roads without the ones the wide stretch replaces, and with its own.</summary>
+        static SideRoadRec[] WideSideRoads(SideRoadRec[] roads)
+        {
+            if (wide == null) return roads;
+            var o = new List<SideRoadRec>();
+            foreach (var r in roads) if (Array.FindIndex(wide.drop, d => Mathf.Abs(d - r.st) < 1f) < 0) o.Add(r);
+            int kept = o.Count; if (wide.roads != null) o.AddRange(wide.roads);
+            Log($"Wide road: {roads.Length - kept} side roads of the file replaced, {o.Count - kept} leave from its arms.");
+            return o.ToArray();
+        }
+
+        /// <summary>From StageSideRoadsLoad: no cut face, no rail and no fall warrant along the stretch.</summary>
+        static void WideMouths(bool[][] mouth, bool[][] gap)
+        {
+            if (wide == null) return;
+            for (int s = 0; s < 2; s++) for (int i = wideI0; i <= wideI1; i++) mouth[s][i] = gap[s][i] = true;
+        }
+
+        /// <summary>From BuildTrack: the race's room, lanes and oncoming side, one value a waypoint.</summary>
+        static void WideBakeInto(TrackPath path)
+        {
+            if (wide == null) return;
+            int n = path.waypoints.Length; path.wideL = new float[n]; path.wideR = new float[n]; path.laneF = new float[n]; path.laneB = new float[n]; path.ownMid = new float[n]; path.wideFlag = new byte[n];
+            for (int k = 0; k < wide.wl.Length; k++)
+            {
+                int i = wide.i0 + k; if (i < 0 || i >= n) continue;
+                path.wideL[i] = wide.wl[k]; path.wideR[i] = wide.wr[k]; path.laneF[i] = wide.lf[k]; path.laneB[i] = wide.lb[k]; path.ownMid[i] = wide.own[k];
+                float s = i * Spacing; byte f = 1;
+                if (s >= wide.noBack[0] && s <= wide.noBack[1]) f |= 2;
+                if (s >= wide.divided[0] && s <= wide.divided[1]) f |= 4;
+                path.wideFlag[i] = f;
+            }
+        }
+
+        static float WideMapY(float x, float z) => WideAt(x, z, out _, out _, out float gy) ? gy : DrapeY(x, z);
+
+        /// <summary>The land past the mown strip and the steep faces, kept until the stage's own floor and rock are made.</summary>
+        static readonly List<(int k, bool rock, SideBuf b)> wideLater = new List<(int, bool, SideBuf)>();
+        static SideBuf Pick(SideBuf from, List<int> tri)
+        {
+            var to = new SideBuf(); var map = new Dictionary<int, int>();
+            foreach (int i in tri) { if (!map.TryGetValue(i, out int j)) map[i] = j = to.Add(from.v[i], from.uv[i].x, from.uv[i].y); to.t.Add(j); }
+            return to;
+        }
+
+        /// <summary>From BuildStageSideRoads, once the hillside's floor and the cuts' rock are loaded.</summary>
+        static void WideLandLater(Material floor, Material rock)
+        {
+            if (wide == null || wideLater.Count == 0) return;
+            var root = GameObject.Find("WideRoad"); if (root == null) return;
+            var by = new SortedDictionary<int, (SideBuf floor, SideBuf rock)>(); float m2 = 0f;
+            foreach (var (k, isRock, b) in wideLater)
+            {
+                if (!by.TryGetValue(k, out var q)) by[k] = q = (new SideBuf(), new SideBuf());
+                Join(isRock ? q.rock : q.floor, b);
+                if (isRock) for (int i = 0; i + 2 < b.t.Count; i += 3) m2 += Vector3.Cross(b.v[b.t[i + 1]] - b.v[b.t[i]], b.v[b.t[i + 2]] - b.v[b.t[i]]).magnitude * 0.5f;
+            }
+            foreach (var kv in by)
+            {
+                var go = SideGO(root.transform, "SideRoad_W" + kv.Key + "_Floor", 0, (kv.Value.floor, floor), (kv.Value.rock, rock));
+                if (go == null) continue;
+                var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = go.GetComponent<MeshFilter>().sharedMesh; mc.sharedMaterial = SlidePhys();
+            }
+            Log($"Wide road land: {by.Count} pieces of hillside floor, {m2:0} m2 steeper than soil lies, as rock.");
+            wideLater.Clear();
+        }
+
+        /// <summary>After the verge strips: the piece itself.</summary>
+        static void BuildWideRoad(List<Vector3> pts, Transform parent)
+        {
+            if (wide == null) return;
+            var root = new GameObject("WideRoad"); root.transform.SetParent(parent, false);
+            bool fresh = pts.Count > 0 && StageFresh(pts);
+            string road = LurePaleRoad(EnsureTrackRoadTex(RoadWidth, false, fresh ? CityMeshes.Surface.AsphaltNew : CityMeshes.Surface.AsphaltOld, true));
+            var asphalt = MakeMat(MeshPrefix + "SideAsphalt", SidePlainTex(road, out sideYellowU, out sideWhiteU), affine: 0f, wet: WetAsphalt);
+            var paint = MakeMat(MeshPrefix + "SidePaint", road, affine: 0f, wet: WetAsphalt);
+            string bare = Root + "/Art/Buildings/Textures/ConcreteBare.png";
+            var curb = MakeMat("WideCurb", bare, affine: 0f, tint: new Color(0.86f, 0.84f, 0.79f), wet: WetAsphalt);
+            var gutter = MakeMat("WideGutter", bare, affine: 0f, tint: new Color(0.74f, 0.72f, 0.67f), wet: WetAsphalt);
+            var walk = MakeMat("WideWalk", bare, affine: 0f, tint: new Color(0.80f, 0.79f, 0.75f), wet: WetAsphalt);
+            var grass = MakeMat(MeshPrefix + "RoadEdge", theme.ground, affine: 0f, tint: theme.groundTint ?? Color.white);
+            NMGroundRetexture(grass, verge: true);
+            GroundUvOrigin(pts, out float uox, out float uoz); float tile = Mathf.Max(theme.groundTile, 0.01f);
+            // the photo shows mown grass on the medians, the islands and the strip beside the curb: the towns' lawn, not the forest's floor
+            var lawn = LwOn ? LwGrass("WideLawn", tile, false) : grass;
+            var byK = new SortedDictionary<int, List<WidePart>>();
+            foreach (var p in wide.parts) { if (!byK.TryGetValue(p.k, out var l)) byK[p.k] = l = new List<WidePart>(); l.Add(p); }
+            int tris = 0, tucked = 0; float worstTuck = 0f; wideLater.Clear();
+            foreach (var kv in byK)
+            {
+                var hard = new List<(SideBuf, Material)>(); var kerbs = new List<(SideBuf, Material)>(); var soft = new List<(SideBuf, Material)>(); var hardCol = new SideBuf();
+                foreach (var p in kv.Value)
+                {
+                    var b = new SideBuf(); int n = p.v.Length / 3; bool land = p.m == "verge" || p.m == "median" || p.m == "floor";
+                    float su = p.m == "asphalt" ? SidePlainW : 2.4f, sv = p.m == "asphalt" ? TrackRoadVTile : 2.4f;
+                    float paintU = p.m == "yellow" ? sideYellowU : sideWhiteU;
+                    for (int i = 0; i < n; i++)
+                    {
+                        var q = new Vector3(p.v[3 * i], p.v[3 * i + 1], p.v[3 * i + 2]);
+                        // the outer rim of the land goes down under (or up to) the stage's own ground: the two cross, no edge stands open
+                        if ((p.m == "verge" || p.m == "floor") && p.w[i] > 0f)
+                        {
+                            float y = StageLatticeY(q.x, q.z) - 0.07f; float ny = Mathf.Lerp(q.y, y, p.w[i]);
+                            worstTuck = Mathf.Max(worstTuck, Mathf.Abs(ny - q.y)); q.y = ny; tucked++;
+                        }
+                        if (land) b.Add(q, (q.x - uox) / tile, (q.z - uoz) / tile);
+                        else if (p.m == "white" || p.m == "yellow") b.Add(q, paintU + (p.u[2 * i] - 0.5f) * 0.004f, p.u[2 * i + 1] / TrackRoadVTile);
+                        else b.Add(q, p.u[2 * i] / su, p.u[2 * i + 1] / sv);
+                    }
+                    b.t.AddRange(p.t); tris += p.t.Length / 3;
+                    if (land)
+                    {
+                        // soil lies to 45 degrees or so; what stands steeper is rock, and past the mown strip the hillside's own floor
+                        // goes on (both materials are made after this: WideLandLater)
+                        var soil = new List<int>(p.t.Length); var steep = new List<int>();
+                        for (int k = 0; k + 2 < p.t.Length; k += 3)
+                        {
+                            Vector3 nn = Vector3.Cross(b.v[p.t[k + 1]] - b.v[p.t[k]], b.v[p.t[k + 2]] - b.v[p.t[k]]);
+                            (nn.sqrMagnitude > 1e-10f && Mathf.Abs(nn.normalized.y) < 0.66f && p.m != "median" ? steep : soil).AddRange(new[] { p.t[k], p.t[k + 1], p.t[k + 2] });
+                        }
+                        b.t.Clear();
+                        if (steep.Count > 0) wideLater.Add((kv.Key, true, Pick(b, steep)));
+                        b = Pick(b, soil);
+                        if (p.m == "floor") wideLater.Add((kv.Key, false, b)); else if (b.t.Count > 0) Gather(soft, b, lawn);
+                        continue;
+                    }
+                    if (p.m == "ramp") { Join(hardCol, b); tris -= p.t.Length / 3; continue; }
+                    Gather(p.m == "curb" || p.m == "curbface" ? kerbs : hard, b, p.m == "asphalt" ? asphalt : p.m == "gutter" ? gutter : p.m == "curb" || p.m == "curbface" ? curb : p.m == "white" || p.m == "yellow" ? paint : walk);
+                    if (p.m == "asphalt" || p.m == "gutter" || p.m == "walk" || p.m == "concrete") Join(hardCol, b);
+                }
+                string id = "SideRoad_W" + kv.Key;   // (the light bake and the plants know a side road by its name)
+                if (hard.Count > 0)
+                {
+                    var go = SideGO(root.transform, id, RoadLayer, hard.ToArray());
+                    go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // pavement, walks and paint lie flat: nothing to throw one
+                    go.AddComponent<MeshCollider>().sharedMesh = SideMesh(id + "Coll", hardCol);
+                }
+                if (kerbs.Count > 0) SideGO(root.transform, id + "_Curbs", RoadLayer, kerbs.ToArray());   // these throw theirs, and so do the medians and banks below
+                if (soft.Count > 0)
+                {
+                    var go = SideGO(root.transform, id + "_Land", 0, soft.ToArray());
+                    var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = go.GetComponent<MeshFilter>().sharedMesh; mc.sharedMaterial = SlidePhys();
+                }
+            }
+            BuildWideFences(root.transform); BuildWideSignals(root.transform, pts);
+            Log($"Wide road built: {byK.Count} pieces, {tris} triangles, {tucked} rim points of its land tucked into the ground (the largest move {worstTuck:0.00} m).");
+        }
+
+        /// <summary>One submesh a material: every one is a draw in each pass.</summary>
+        static void Gather(List<(SideBuf b, Material m)> to, SideBuf b, Material m)
+        {
+            int k = to.FindIndex(x => x.m == m);
+            if (k < 0) to.Add((b, m)); else Join(to[k].b, b);
+        }
+        static void Join(SideBuf a, SideBuf b) { int o = a.v.Count; a.v.AddRange(b.v); a.uv.AddRange(b.uv); foreach (int i in b.t) a.t.Add(i + o); }
+
+        static void WideBox(SideBuf b, Vector3 c, Vector3 x, Vector3 y, Vector3 z, float tileM)
+        {
+            // a box round c with half axes x, y, z: every face its own four corners
+            void F(Vector3 n, Vector3 a, Vector3 u)
+            {
+                float w = a.magnitude * 2f / tileM, h = u.magnitude * 2f / tileM;
+                int i = b.Add(c + n - a - u, 0f, 0f); b.Add(c + n + a - u, w, 0f); b.Add(c + n - a + u, 0f, h); b.Add(c + n + a + u, w, h);
+                bool flip = Vector3.Dot(Vector3.Cross(u, a), n) < 0f;
+                if (flip) b.t.AddRange(new[] { i, i + 1, i + 2, i + 1, i + 3, i + 2 }); else b.t.AddRange(new[] { i, i + 2, i + 1, i + 1, i + 2, i + 3 });
+            }
+            F(x, z, y); F(-x, z, y); F(z, x, y); F(-z, x, y); F(y, x, z); F(-y, x, z);
+        }
+
+        /// <summary>The rail along the drop and the railings of the walks, where the photo has them.</summary>
+        static void BuildWideFences(Transform root)
+        {
+            if (wide.fences == null) return;
+            var railMat = MakeMat(MeshPrefix + "WideRail", GuardrailTexPath, tint: new Color(1.1f, 1.08f, 1.05f), affine: 0f, twoSided: true);
+            var postMat = MakeMat("RailPost", GuardrailPostTexPath, affine: 0f);
+            var iron = MakeMat("WideIron", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(0.16f, 0.16f, 0.17f), affine: 0f);
+            var beam = new SideBuf(); var post = new SideBuf(); var bar = new SideBuf(); var col = new SideBuf(); float m = 0f;
+            foreach (var f in wide.fences)
+            {
+                int n = f.p.Length / 2; bool rail = f.kind == "rail"; float step = rail ? 1.905f : 2.4f; var at = new List<Vector3>();
+                float carry = 0f;
+                for (int i = 0; i + 1 < n; i++)
+                {
+                    Vector3 a = new Vector3(f.p[2 * i], 0f, f.p[2 * i + 1]), b = new Vector3(f.p[2 * i + 2], 0f, f.p[2 * i + 3]); float L = (b - a).magnitude, s = carry;
+                    for (; s < L; s += step) at.Add(Vector3.Lerp(a, b, s / L));
+                    carry = s - L;
+                }
+                for (int i = 0; i < at.Count; i++) { var p = at[i]; p.y = WideMapY(p.x, p.z); at[i] = p; }
+                for (int i = 0; i < at.Count; i++)
+                {
+                    Vector3 t = at[Mathf.Min(i + 1, at.Count - 1)] - at[Mathf.Max(i - 1, 0)]; t.y = 0f; t.Normalize(); Vector3 r = new Vector3(t.z, 0f, -t.x), p = at[i];
+                    if (rail) WideBox(post, p + Vector3.up * 0.05f, r * 0.08f, Vector3.up * 0.70f, t * 0.075f, 0.6f);
+                    else WideBox(bar, p + Vector3.up * 0.35f, r * 0.03f, Vector3.up * 0.75f, t * 0.03f, 1f);
+                    if (i + 1 >= at.Count) continue;
+                    Vector3 q = at[i + 1], d = q - p; m += d.magnitude; Vector3 mid = (p + q) * 0.5f, half = d * 0.5f, up = Vector3.up;
+                    if (rail)
+                    {
+                        // the W of the beam, on the road's side of the posts (the road is to the right of the way the line runs on the left side)
+                        float[] h = { 0.43f, 0.50f, 0.57f, 0.60f, 0.67f, 0.74f }, o = { 0.16f, 0.23f, 0.16f, 0.16f, 0.23f, 0.16f };
+                        int v0 = beam.v.Count;
+                        for (int k = 0; k < 6; k++) { beam.Add(p + up * h[k] + r * o[k], i * step / 2f, k / 5f); beam.Add(q + up * h[k] + r * o[k], (i + 1) * step / 2f, k / 5f); }
+                        for (int k = 0; k < 5; k++) beam.Quad(v0 + 2 * k, v0 + 2 * k + 1, v0 + 2 * k + 2, v0 + 2 * k + 3);
+                        WideBox(col, mid + up * 0.45f, r * 0.12f, up * 0.35f, half, 1f);
+                    }
+                    else
+                    {
+                        foreach (float hh in new[] { 0.18f, 0.62f, 1.06f }) WideBox(bar, mid + up * hh, r * 0.02f, up * 0.022f, half, 1f);
+                        int pick = Mathf.Max(1, Mathf.RoundToInt(d.magnitude / 0.4f));
+                        for (int k = 1; k < pick; k++) WideBox(bar, Vector3.Lerp(p, q, k / (float)pick) + up * 0.62f, r * 0.009f, up * 0.44f, d.normalized * 0.009f, 1f);
+                        WideBox(col, mid + up * 0.55f, r * 0.05f, up * 0.55f, half, 1f);
+                    }
+                }
+            }
+            var go = SideGO(root, "WideFences", 0, (beam, railMat), (post, postMat), (bar, iron));
+            var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = SideMesh("WideFencesColl", col); mc.sharedMaterial = SlidePhys();
+            Log($"Wide road: {m:0} m of rail and railing.");
+        }
+
+        /// <summary>The signals: mast arms as in the photo, three lamps a head (lamps, no LEDs). They hang; they are not wired.</summary>
+        static void BuildWideSignals(Transform root, List<Vector3> pts)
+        {
+            if (wide.masts == null) return;
+            var steel = MakeMat("WideMast", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(0.20f, 0.19f, 0.18f), affine: 0f);
+            var box = MakeMat("WideSignalBox", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(0.10f, 0.10f, 0.09f), affine: 0f);
+            // one lens of a head is lit: green for the way the lap comes in, red for the road it crosses; the others are dark glass
+            var onR = WideLamp("WideLampRed", new Color(1f, 0.16f, 0.07f), 1.7f); var onG = WideLamp("WideLampGreen", new Color(0.25f, 0.95f, 0.55f), 1.5f);
+            var offR = WideLamp("WideLampRedOff", new Color(0.20f, 0.03f, 0.02f), 0f); var offY = WideLamp("WideLampYellowOff", new Color(0.20f, 0.12f, 0.02f), 0f); var offG = WideLamp("WideLampGreenOff", new Color(0.03f, 0.14f, 0.09f), 0f);
+            var st = new SideBuf(); var bx = new SideBuf(); var litR = new SideBuf(); var litG = new SideBuf(); var r_ = new SideBuf(); var y_ = new SideBuf(); var g_ = new SideBuf(); var col = new SideBuf(); int heads = 0;
+            foreach (var m in wide.masts)
+            {
+                Vector3 a = new Vector3(m.foot[0], 0f, m.foot[1]), b = new Vector3(m.end[0], 0f, m.end[1]); a.y = WideMapY(a.x, a.z); float over = WideMapY(b.x, b.z); b.y = a.y;
+                Vector3 d = b - a; float L = d.magnitude; d /= L; Vector3 n = new Vector3(d.z, 0f, -d.x); float H = Mathf.Clamp(over + 6.3f - a.y, 5f, 16f);   // the arm hangs 6.3 m over the road under its end, wherever the foot stands
+                WideBox(st, a + Vector3.up * (H * 0.5f), d * 0.13f, Vector3.up * (H * 0.5f + 0.1f), n * 0.13f, 1f); WideBox(col, a + Vector3.up * 1.5f, d * 0.13f, Vector3.up * 1.6f, n * 0.13f, 1f);
+                if (L > 1.5f) WideBox(st, a + Vector3.up * (H - 0.1f) + d * (L * 0.5f), d * (L * 0.5f), Vector3.up * 0.08f, n * 0.08f, 1f);
+                if (m.at == null) continue;
+                int near = wideI0; float best = float.MaxValue; Vector3 mid = (a + b) * 0.5f;
+                for (int i = wideI0; i <= wideI1; i++) { float q = (pts[i].x - mid.x) * (pts[i].x - mid.x) + (pts[i].z - mid.z) * (pts[i].z - mid.z); if (q < best) { best = q; near = i; } }
+                int back = Mathf.Max(wideI0 + 1, near - 15); Vector3 way = pts[back + 1] - pts[back - 1]; way.y = 0f; way.Normalize(); bool green = Mathf.Abs(Vector3.Dot(n, way)) > 0.6f;
+                // a mast stands beyond the junction and faces the drivers coming at it: the side away from the arm's own corner
+                foreach (float s in m.at)
+                {
+                    if (s < 0.5f || s > L + 0.3f) continue; heads++;
+                    Vector3 c = a + d * s + Vector3.up * (H - 0.75f);
+                    WideBox(bx, c, d * 0.17f, Vector3.up * 0.53f, n * 0.10f, 1f); WideBox(bx, c, d * 0.29f, Vector3.up * 0.66f, n * 0.012f, 1f);
+                    for (int side = -1; side <= 1; side += 2)
+                        for (int k = 0; k < 3; k++)
+                        {
+                            var buf = k == 0 ? (green ? r_ : litR) : k == 1 ? y_ : green ? litG : g_; Vector3 o = c + Vector3.up * (0.34f - 0.34f * k) + n * (side * 0.113f); int i0 = buf.Add(o, 0.5f, 0.5f);
+                            for (int q = 0; q <= 12; q++) { float w = q * Mathf.PI / 6f; buf.Add(o + (d * Mathf.Cos(w) + Vector3.up * Mathf.Sin(w)) * 0.145f, 0.5f, 0.5f); }
+                            for (int q = 0; q < 12; q++) if (side < 0) buf.t.AddRange(new[] { i0, i0 + 1 + q, i0 + 2 + q }); else buf.t.AddRange(new[] { i0, i0 + 2 + q, i0 + 1 + q });
+                        }
+                }
+            }
+            var go = SideGO(root, "WideSignals", 0, (st, steel), (bx, box));
+            var lamps = SideGO(root, "WideLamps", 0, (litR, onR), (litG, onG), (r_, offR), (y_, offY), (g_, offG)); lamps.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = SideMesh("WideSignalsColl", col); mc.sharedMaterial = SlidePhys();
+            Log($"Wide road: {wide.masts.Length} signal masts, {heads} heads.");
+        }
+
+        static Material WideLamp(string name, Color c, float glow)
+        {
+            var m = MakeMat(name, null, affine: 0f, tint: glow > 0f ? c * Mathf.Min(1f, glow + 0.2f) : c);
+            if (glow > 0f && m.HasProperty("_EmissionColor")) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", c * glow); }
+            return m;
+        }
+
+        /// <summary>From BuildStageSideRoads: the stretch's other carriageways on the minimap.</summary>
+        static void WideMinimap(List<Vector2> pts, List<int> runs)
+        {
+            if (wide == null || wide.map == null) return;
+            foreach (var l in wide.map) { for (int i = 0; i + 1 < l.p.Length; i += 2) pts.Add(new Vector2(l.p[i], l.p[i + 1])); runs.Add(l.p.Length / 2); }
+        }
+    }
+}

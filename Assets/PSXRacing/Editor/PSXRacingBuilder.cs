@@ -840,6 +840,7 @@ namespace PSXRacing.EditorTools
             // The road's cross-section, for the AI's corner speeds
             // (PSXRacingBuilder.Bank; null on a flat road).
             BakeBankInto(path);
+            WideBakeInto(path);
 
             // Before anything that has to sit ON the ground, which is
             // everything below: the road is the only thing here whose height is
@@ -864,6 +865,7 @@ namespace PSXRacing.EditorTools
 
             BuildRoad(waypoints, pathGO.transform);
             BuildKerbs(waypoints, pathGO.transform);
+            if (def.stage) BuildWideRoad(waypoints, pathGO.transform);   // the lap's wide stretch (PSX_MTNROAD, off: nothing)
             if (def.stage) { BuildStageWalls(waypoints, pathGO.transform);
                              if (theme.stageBanks) BuildStageBanks(waypoints, pathGO.transform); }
             else BuildWalls(waypoints, pathGO.transform);
@@ -2179,7 +2181,7 @@ namespace PSXRacing.EditorTools
                 uvs[v0] = new Vector2(0f, ring.dist / TrackRoadVTile);
                 uvs[v0 + 1] = new Vector2(0.5f, ring.dist / TrackRoadVTile);
                 uvs[v0 + 2] = new Vector2(1f, ring.dist / TrackRoadVTile);
-                if (ri + 1 < ringCount)
+                if (ri + 1 < ringCount && !WideGap(ring.gap))
                 {
                     // L0 C0 R0 on this ring, L1 C1 R1 on the next. Each half
                     // is split on the diagonal the two-triangle quad used
@@ -4174,7 +4176,7 @@ namespace PSXRacing.EditorTools
                 // Repeat every 2 m of travel gives the classic red/white dashing.
                 uvs.Add(new Vector2(ring.dist / kerbUTileM, 0f));
                 uvs.Add(new Vector2(ring.dist / kerbUTileM, 1f));
-                if (ri + 1 < rings.Count) KerbQuad(tris, v, 2, side);
+                if (ri + 1 < rings.Count && !WideGap(ring.gap)) KerbQuad(tris, v, 2, side);
             }
             return new Mesh { vertices = verts.ToArray(), uv = uvs.ToArray(), triangles = tris.ToArray() };
         }
@@ -5462,18 +5464,19 @@ namespace PSXRacing.EditorTools
                     // lower carriageway: a concrete column on the racing line.
                     Vector3 foot = new Vector3(pts[i].x, 0f, pts[i].z) + right * side * (DeckHalfWidth * 0.55f);
                     if (NearOtherRoute(pts, i, foot, RoadWidth * 0.5f + KerbWidth + PierHalf + 1f)) continue;
+                    float along = WidePier(pts[i], fwd), under = along != 0f ? GroundHeightAt(foot.x + fwd.x * along, foot.z + fwd.z * along) : ground;   // (mtnroads: out of the wide road below)
                     var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     go.name = "Pier";
                     go.transform.SetParent(parent, false);
                     // Sunk a metre into the floor of the gorge: a column resting
                     // exactly on a mesh you can see under shows daylight beneath
                     // itself the moment the ground facet tilts.
-                    float baseY = ground - 1f;
+                    float baseY = under - 1f;
                     // Up to the banked soffit over it (PSXRacingBuilder.Bank):
                     // the soffit runs straight between its two edges.
                     float deckBottom = deckBottom0 + Mathf.Lerp(BankEdge(i, -1f), BankEdge(i, 1f), 0.5f + 0.5f * side * 0.55f);
                     go.transform.position = new Vector3(pts[i].x, (baseY + deckBottom) * 0.5f, pts[i].z)
-                                          + right * side * (DeckHalfWidth * 0.55f);
+                                          + right * side * (DeckHalfWidth * 0.55f) + fwd * along;
                     go.transform.rotation = Quaternion.LookRotation(fwd, Vector3.up);
                     go.transform.localScale = new Vector3(PierHalf * 2f, deckBottom - baseY, PierHalf * 2f);
                     go.GetComponent<MeshRenderer>().sharedMaterial = mat;

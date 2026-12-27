@@ -131,12 +131,12 @@ namespace PSXRacing
         // race-wide TrafficSystem.TwoWay / RaceLanesCentre / path.roadWidth goes through these three, which give the
         // race-wide answer exactly as before on any other path (fixed-line races are unchanged).
         bool TwoWayHere(TrafficSystem ts) => path != null && path.Routed ? !path.oneWayAt[path.Wrap(nearestIdx)] : ts != null && ts.TwoWay;
-        float LaneCentreHere(TrafficSystem ts) => path != null && path.Routed ? path.ownLaneOff[path.Wrap(nearestIdx)] : ts != null ? ts.RaceLanesCentre : 0f;
+        float LaneCentreHere(TrafficSystem ts) => path != null && path.Routed ? path.ownLaneOff[path.Wrap(nearestIdx)] : ts != null ? ts.RaceLanesCentre + path.OwnShift(nearestIdx) : 0f;
         /// <summary>The pavement either side of the line (side +1 right), symmetric (the narrower) when asked with 0.</summary>
         float RoadHalfHere(int side = 0)
         {
             if (path == null) return 6f;
-            if (!path.Routed) return path.roadWidth * 0.5f;
+            if (!path.Routed) return !path.HasWide ? path.roadWidth * 0.5f : side != 0 ? path.HalfAt(nearestIdx, side) : Mathf.Min(path.HalfAt(nearestIdx, -1f), path.HalfAt(nearestIdx, 1f));
             int i = path.Wrap(nearestIdx);
             return side > 0 ? path.halfR[i] : side < 0 ? path.halfL[i] : Mathf.Min(path.halfL[i], path.halfR[i]);
         }
@@ -740,7 +740,7 @@ namespace PSXRacing
                 return path.ownLaneOff[i] + (Mathf.Clamp(lateralOffset * 0.3f, -0.5f, 0.5f) + openLine) * fade;
             }
             if (ts == null || !ts.TwoWay) return lateralOffset;
-            return ts.RaceLanesCentre + Mathf.Clamp(lateralOffset * 0.3f, -0.5f, 0.5f) + openLine;
+            return ts.RaceLanesCentre + path.OwnShift(nearestIdx) + Mathf.Clamp(lateralOffset * 0.3f, -0.5f, 0.5f) + openLine;
         }
         float lineOffset;
 
