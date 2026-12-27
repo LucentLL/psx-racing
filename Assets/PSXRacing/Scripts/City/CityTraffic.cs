@@ -1044,7 +1044,7 @@ namespace PSXRacing.City
                 // the bar the only way on wants another lane, and the car was sent back across the oncoming lanes. (At nought it is still
                 // there for a road with no way on but back.)
                 if (reverse && c.keepLane && li == 0) w = 0f;
-                if (TurnsRound(e, dir, o, tIn, tOut, map.nodes[n])) w = 0f;   // (LANES 145) on the photo's lanes: no turning round at a median's nose
+                if (TurnsRound(e, dir, o, tIn, tOut, map.nodes[n]) || NoTurn(n, e.index, ei)) w = 0f;   // (LANES 145) on the photo's lanes: no turning round at a median's nose
                 options.Add((ei, d2, w, ang));
                 total += w;
             }
