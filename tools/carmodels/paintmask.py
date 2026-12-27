@@ -2,7 +2,7 @@
 """PAINT MIX (paint-1224): the finer paint mask a MIXED colour is drawn through, for the shells that need one.
 
     py tools/carmodels/paintmask.py --hd <folder of <shell>__<livery>_hd.png> --lamps <folder of <shell>_lightmask_hd.png>
-                                    [--exact <folder of <shell>_matmask_hd.png>] [--only shell,shell] [--sheet <png>]
+                                    --exact <folder of <shell>_matmask_hd.png> [--only shell,shell] [--sheet <folder for pictures>]
 
 The shipped material mask is 512x256 and its paint ends a texel or two short of every seam, window and lamp. Nobody sees
 that while the sheet's own colour stands on both sides. In a mix the rest stays in the OLD colour: a yellow line round
@@ -11,7 +11,14 @@ paint colour: step by step from the paint that is there (so it never jumps a dar
 a paint no lamp or trim has (blue, green, yellow) over whole patches the mask forgot. Lamps (the lamp control map,
 and every compact patch that is not the paint's colour), glass and metal are never entered.
 
-It writes Resources/CarMatMask/<shell>_paintmask.png, 1024x512 (the sheet's own size where a chrome strip runs along the paint): glass, metal and trim as in the shipped mask, the paint
+THE EDGE (carfix145, owner 12-26: "a white line of paint around the third brake light on the 180sx Type x after changing paint from white
+to red"). The masks were 512 or 1024 wide and soft, the sheet is 2048 and sharp: beside a lamp, a marker or a vent the last three or four
+texels of paint stood outside the mask by a part and kept that part of their OLD colour, on every car. Now EVERY shell that can wear a mix
+has a mask as large as its sheet (exact()): first the paint goes up to where the sheet itself changes colour, then the texels the artist drew
+half paint, half lamp get just that share. The paint shader splits such a texel into its two colours (PSXCarPaint.shader, PAINT MIX), and
+the mask has mips and the sheet's own filter, so that the split holds at every distance.
+
+It writes Resources/CarMatMask/<shell>_paintmask.png at the sheet's own size: glass, metal and trim as in the shipped mask, the paint
 channel finer. Only a car in a MIXED colour loads it (PaintMix.cs): every other car reads what it read before.
 Run it after paintref.py. --exact starts from the delivered 2048x1024 mask instead of the shipped 512x256 one (fastback_96, the
 Type X: tools/carmodels/converted/fastback_96_v20, its HD files as they stand in PSXHDStage/carhd or the CARS folder).
@@ -22,10 +29,9 @@ from PIL import Image
 from scipy import ndimage as nd
 from paintref import P, W, lin, surface, tap
 
-# The cars it is made for: those where the old colour showed at an edge, a rib or a sill (looked at one by one, 12-24), and
-# coupe_88, which has no shipped mask, and the white cars whose windows, bumper strips or sills kept a light line in black and
-# dark blue (hatch_83_popup, sedan_98; hatch_76 at its sill stripes and the vent before the windshield), and the Type X (fastback_96, white too: the body of pc140-build since 08f3fda5). Every other car mixes through its shipped mask: a finer one gained nothing to see there
-# and could take a turn signal or a side marker along (roadster_na_popup, longnose_71, rx7_fd_93 did).
+# The cars whose shipped mask leaves painted places out (looked at one by one, 12-24): one() grows their paint before its edge is made exact.
+# coupe_88 has no shipped mask at all. Every other shell's mask has all its paint and only its EDGES are made exact (plain()): grown freely, a
+# finer mask took a turn signal or a side marker along (roadster_na_popup, longnose_71, rx7_fd_93, 12-24).
 FINER = "midship_coupe flatsix_coupe flatsix_coupe_87 rotary_coupe_87 rally_coupe_98 coupe_99 pony_coupe_67 civic_eg coupe_88 hatch_83_popup hatch_76 sedan_98 fastback_96".split()
 # Painted parts a delivered mask leaves out, as boxes of the 2048x1024 sheet (x0 y0 x1 y1). By name only: on a white sheet a
 # plate or a lens has the paint's colour too. fastback_96 (Type X v20): the top of the rear bumper, a white line on a black car.
@@ -38,11 +44,10 @@ CUT = {'coupe_88': [(150, 250, 274, 260), (538, 250, 710, 260)]}
 # sheet and the line's own texels are held out of it.
 STRIPE = ('hatch_76',)
 # A black panel the shipped mask calls paint: it took a dark shade of every mixed colour (pony_fastback_69: the flat black hood was brown on a
-# yellow car, 12-25). The sheet itself says what it is, alpha one half = flat: there the mask is the shipped one with those texels moved from
-# paint to trim, nothing grown. `--black` writes these and needs no HD sheets.
+# yellow car, 12-25). The sheet itself says what it is, alpha one half = flat: those texels are moved from paint to trim, nothing is grown.
 BLACK = 'pony_fastback_69',
 STEPS = 9, 40      # HD texels the paint may grow at an edge: a white, grey or black sheet; a strong colour (its border is clear)
-SIZE = (1024, 512)
+REACH = 14         # exact(): so many texels beyond its base a mask may follow the paint's own colour up to a lamp, a marker, a vent
 
 
 def fixed_trim(k, refs, hd, size):
@@ -53,6 +58,49 @@ def fixed_trim(k, refs, hd, size):
     dp = p - p.mean(0); q = ((c - c.mean(0)) * dp[:, None, None]).sum((0, 3)) / (dp ** 2).sum()
     t = c[0] @ W; share = q * (p[0] @ W) / np.maximum(t, 1e-4)
     return (share < .35) & (t > .15 * (p[0] @ W))
+
+
+def exact(inside, c, own, shut, lamp, base):
+    """The paint channel, exact. inside: what is paint (bool); c: the sheet, linear; own: texels in the paint's colour; shut: never paint; lamp: the lamp map; base: the delivered mask. First the paint is followed, texel by
+    texel, over what has its colour just there; then every texel at its border is split into the paint beside it and what lies on the
+    other side: the share of paint in it is the mask."""
+    core = nd.binary_erosion(inside, iterations=4) & own; core = core if core.any() else inside
+    near = c[tuple(nd.distance_transform_edt(~core, return_distances=False, return_indices=True))]      # the paint's colour just there
+    like = (np.abs(c - near).max(2) < .10 * near.max(2) + .004) & ~shut
+    # beside a strong paint every grey thing can be told exactly: colour = share x paint + grey (chrome strips, handles, badges)
+    g1 = near.max(2); strong = near.min(2) < .5 * g1; d = near - near.mean(2, keepdims=True)
+    share = (c * d).sum(2) / np.maximum((d * d).sum(2), 1e-9); grey = (c - share[..., None] * near).mean(2)
+    clean = strong & (np.abs(c - share[..., None] * near - grey[..., None]).max(2) < .10 * np.maximum(g1, c.max(2))) & (grey > .06 * g1) & (share > -.35) & (share < 1.1) & (c @ W > near @ W) & ~shut
+    inside = inside & ~(clean & (share < .5)); like &= ~(clean & (share < .5))
+    lab, n = nd.label(inside, np.ones((3, 3)))                                                          # dashes the base left in a strip of chrome: not in the paint's colour
+    if n: size = nd.sum_labels(np.ones_like(lab), lab, np.arange(1, n + 1)); inside = inside & ~np.isin(lab, 1 + np.flatnonzero((size < 80) & (nd.sum_labels(like, lab, np.arange(1, n + 1)) < .5 * size)))
+    # In the lamp map only a solid piece of the paint's colour is paint: the ribs of a red lens on a red car have it too, texel by texel
+    # (coupe_99, 12-26: the lens came out in black flecks), and a clear one's on a white car.
+    solid = nd.binary_opening(inside | like, np.ones((7, 7))); like &= ~lamp | solid
+    paint = nd.binary_dilation(inside, iterations=REACH, mask=inside | like)
+    paint |= nd.binary_fill_holes(paint) & like & ~lamp
+    # small islands the delivered mask does not know are no paint (the same red lens beyond the edge of its lamp map)
+    lab, n = nd.label(paint, np.ones((3, 3)))
+    if n: size = nd.sum_labels(np.ones_like(lab), lab, np.arange(1, n + 1)); paint = paint & ~np.isin(lab, 1 + np.flatnonzero((size < 300) & (nd.sum_labels(base, lab, np.arange(1, n + 1)) < .3 * size)))
+    a = paint.astype(float); h, w = paint.shape
+    band = nd.binary_dilation(paint, iterations=2) & nd.binary_dilation(~paint, iterations=2)
+    sure = ~nd.binary_dilation(paint, iterations=1)                                                         # what is on the other side, unmixed
+    y, x = np.nonzero(band); P = near[y, x]; C = c[y, x]; was = a[y, x]; best = np.full(len(y), 1e9); q = was.copy()
+    for other in (sure, ~paint):                                                                            # (a strip two texels wide has nothing unmixed)
+        todo = best > .10
+        for dy in range(-4, 5):
+            for dx in range(-4, 5):
+                yy, xx = np.clip(y + dy, 0, h - 1), np.clip(x + dx, 0, w - 1); L = c[yy, xx]; ax = P - L; n = (ax ** 2).sum(1)
+                ok = todo & other[yy, xx] & (n > (.12 * P.max(1)) ** 2 + 1e-6)
+                t = np.clip(((C - L) * ax).sum(1) / np.maximum(n, 1e-9), 0, 1); r = np.abs(C - L - t[:, None] * ax).max(1) / np.maximum(P.max(1), .02) + .002 * (abs(dy) + abs(dx))
+                b = ok & (r < best); best[b] = r[b]; q[b] = t[b]
+    # a strong paint in its own shadow (red beside an amber marker, a shade darker) is paint and no mixture
+    k = (C * P).sum(1) / np.maximum((P * P).sum(1), 1e-9); q[(np.abs(C - k[:, None] * P).max(1) < .04 * P.max(1)) & (k > .4) & (k < 1.8) & (P.min(1) < .5 * P.max(1)) & ~shut[y, x] & ~lamp[y, x]] = 1
+    a[y, x] = np.where((best < .10) | (q == 1), q, was); a[band & clean] = np.clip(share, 0, 1)[band & clean]
+    # going away from the paint its share only falls: a bright strip behind a dark line (chrome beside a white car's seal) is no paint
+    one = nd.binary_dilation(paint, np.ones((3, 3))) & ~paint; two = band & ~paint & ~one
+    a[one] = np.minimum(a, nd.maximum_filter(np.where(paint, a, 0), 3))[one]; a[two] = np.minimum(a, nd.maximum_filter(np.where(paint | one, a, 0), 3))[two]
+    return a
 
 
 def one(k, ref, hd, lamps, rgb_from, more=()):
@@ -140,63 +188,66 @@ def one(k, ref, hd, lamps, rgb_from, more=()):
             out[nd.binary_dilation(np.isin(lab, 1 + np.flatnonzero((size > 20) & (size < 3000))), iterations=2)] = 0
     if trim is not None: out[trim] = 0
     if k in STRIPE: out[(c.max(2) - c.min(2) > .05) & (off > .40) & (shade > .04)] = 0
-    rgba = np.dstack([m[..., :3], out]); size_out = SIZE if trim is None and k not in STRIPE else (w, h)      # a chrome strip is three HD texels wide: half the size frays it
-    small = np.dstack([np.asarray(Image.fromarray(np.uint8(np.round(rgba[..., i] * 255))).resize(size_out, Image.BOX)) for i in range(4)])
+    lens = lamp & (off > .10)                                 # (the lamp map is wider than its lamp: a texel in the paint's own colour is paint)
+    out = exact(out > .5, c, (off < .30) & (shade > .35), lens | (m[..., 1] > .5) | ((m[..., 0] > .5) & ~clear) | (trim if trim is not None else False), lamp, m[..., 3] > .5)
+    small = np.uint8(np.round(np.dstack([m[..., :3], out]) * 255))
     # what is left on the body itself: points of its surface in the sheet's own paint colour that a mix would not reach
     uv, ny = surface(k, 200000); near = colour & (off < .30) & ~shut; hit = tap(near, uv)
     left = [100 * (hit & (tap(x, uv) < .5)).mean() for x in (a, np.asarray(Image.fromarray(small[..., 3]).resize((w, h), Image.BILINEAR)) / 255.)]
     return small, on.mean(), (new & ~on).mean(), far.mean(), sat, c, a, out, p, power, left
 
 
-def black_panel(k, d):
-    liv = next(q[1] for q in (l.split() for l in open(os.path.join(P, 'Resources', 'CarPaintRef.txt'))) if len(q) == 6 and q[0] == k)
-    sheet = Image.open(os.path.join(P, 'Art', 'Car', 'Models', k, 'textures', liv + '.png')).convert('RGBA'); m = np.asarray(Image.open(os.path.join(d, k + '_matmask.png')).convert('RGBA')).copy()
-    assert sheet.size == m.shape[1::-1]
-    flat = (np.abs(np.asarray(sheet.split()[3]).astype(int) - 128) < 26) & (m[..., 3] > 0); lab, n = nd.label(flat)
-    flat = np.isin(lab, 1 + np.flatnonzero(nd.sum_labels(np.ones_like(lab), lab, np.arange(1, n + 1)) > 60)) if n else flat   # panels, not single texels
-    m[flat] = np.where(np.arange(4) == 2, 255, 0); m[..., 3][nd.binary_dilation(flat) & (np.asarray(sheet.convert('L')) < 60)] = 0
-    dst = os.path.join(d, k + '_paintmask.png'); Image.fromarray(m, 'RGBA').save(dst, optimize=True)
-    if not os.path.exists(dst + '.meta'):
-        meta = open(os.path.join(d, 'coupe_88_paintmask.png.meta'), encoding='utf-8').read(); g = uuid.uuid5(uuid.NAMESPACE_URL, 'psx-racing/paintmask/' + k).hex
-        open(dst + '.meta', 'w', encoding='utf-8', newline='\n').write(re.sub(r'guid: \w+', 'guid: ' + g, meta, count=1))
-    print(f'{k}: {n} flat patches in the paint, {100 * flat.mean():.1f} % of the sheet moved to trim')
+def plain(k, refs, hd, lamps, src):
+    """A shell whose delivered mask has every painted part: only its edges are made exact."""
+    liv, p, power = refs[0]; im = Image.open(os.path.join(hd, f'{k}__{liv}_hd.png')); al = np.asarray(im.convert('RGBA').split()[3]); w, h = im.size
+    c = lin(np.asarray(im.convert('RGB'))); t = c @ W; pl = p @ W; shade = t / pl; nb = p / pl
+    off = np.abs(c / np.maximum(t[..., None], 1e-5) - nb).max(2) / max(1, nb.max() / 1.5)
+    m = np.dstack([np.asarray(x.resize((w, h), Image.BILINEAR)) for x in src.split()]).astype(float) / 255
+    lp = os.path.join(lamps, k + '_lightmask_hd.png'); lamp = np.zeros((h, w), bool)
+    if os.path.exists(lp): lamp = np.asarray(Image.open(lp).convert('RGB').resize((w, h), Image.BILINEAR)).max(2) > 24
+    trim = fixed_trim(k, refs, hd, (w, h)) if 1 - p.min() / max(p.max(), 1e-6) <= .6 and pl >= .05 else None
+    on = m[..., 3] > .5; black = 0
+    if k in BLACK:
+        flat = (np.abs(al.astype(int) - 128) < 26) & on; lab, n = nd.label(flat)
+        flat = np.isin(lab, 1 + np.flatnonzero(nd.sum_labels(np.ones_like(lab), lab, np.arange(1, n + 1)) > 960)) if n else flat   # panels, not single texels
+        m[flat] = 0, 0, 1, 0; on = on & ~flat & ~(nd.binary_dilation(flat, iterations=4) & (shade < .2)); black = flat.mean()
+    out = exact(on, c, (off < .30) & (shade > .35), (lamp & (off > .10)) | (m[..., 0] > .5) | (m[..., 1] > .5) | (trim if trim is not None else False) | ((m[..., 2] > .5) & (black > 0)), lamp, on)
+    small = np.uint8(np.round(np.dstack([m[..., :3], out]) * 255))
+    uv, ny = surface(k, 200000); near = (off < .20) & (shade > .45) & (shade < 1.8) & nd.binary_dilation(on, iterations=8); hit = tap(near, uv)
+    left = [100 * (hit & (tap(x, uv) < .9)).mean() for x in (m[..., 3], out)]
+    return small, on.mean(), ((out > .5) & ~on).mean(), black, 1 - p.min() / max(p.max(), 1e-6), left
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--black', action='store_true'); ap.add_argument('--hd', required='--black' not in sys.argv); ap.add_argument('--lamps', required='--black' not in sys.argv); ap.add_argument('--exact'); ap.add_argument('--only'); ap.add_argument('--sheet')
+    ap = argparse.ArgumentParser(); ap.add_argument('--hd', required=True); ap.add_argument('--lamps', required=True); ap.add_argument('--exact', required=True); ap.add_argument('--only'); ap.add_argument('--sheet')
     a = ap.parse_args(); d = os.path.join(P, 'Resources', 'CarMatMask')
-    if a.black:
-        for k in BLACK: black_panel(k, d)
-        return
     refs = {}
     for l in open(os.path.join(P, 'Resources', 'CarPaintRef.txt')):
         q = l.split()
         if len(q) == 6 and q[0] != '#': refs.setdefault(q[0], []).append((q[1], np.array([float(x) for x in q[2:5]]), float(q[5])))
     meta = open(os.path.join(d, 'coupe_88_paintmask.png.meta'), encoding='utf-8').read(); cells = []
-    for k in FINER:
+    for k in refs:
         if a.only and k not in a.only.split(','): continue
         mp = os.path.join(d, k + '_matmask.png'); own = os.path.exists(mp)
         src = Image.open(mp if own else os.path.join(os.path.dirname(os.path.abspath(__file__)), k + '_paint_src.png')).convert('RGBA')   # (coupe_88: paintref.py --s13mask)
-        if a.exact and os.path.exists(x := os.path.join(a.exact, k + '_matmask_hd.png')): src = Image.open(x).convert('RGBA')
-        small, was, more, far, sat, *_ = r = one(k, refs[k][0], a.hd, a.lamps, src, refs[k][1:])
+        if os.path.exists(x := os.path.join(a.exact, k + '_matmask_hd.png')):
+            fine = Image.open(x).convert('RGBA'); ch = list(fine.split())
+            if own:      # what was marked matte in the shipped mask afterwards (innermatte.py: the inside of an opening car)
+                late = (np.asarray(src.split()[2]) > 192) & (np.asarray(ch[2].resize(src.size, Image.BOX)) < 64)
+                ch[2] = Image.fromarray(np.maximum(np.asarray(ch[2]), np.asarray(Image.fromarray(np.uint8(late) * 255).resize(fine.size, Image.NEAREST)))); fine = Image.merge('RGBA', ch)
+            src = fine
+        if k in FINER: small, was, more, far, sat, *_, left = one(k, refs[k][0], a.hd, a.lamps, src, refs[k][1:])
+        else: small, was, more, far, sat, left = plain(k, refs[k], a.hd, a.lamps, src)
         dst = os.path.join(d, k + '_paintmask.png')
         Image.fromarray(small, 'RGBA').save(dst, optimize=True)
         want = np.dstack([np.asarray(x.resize(small.shape[1::-1], Image.BILINEAR)) for x in src.split()[:3]]).astype(int)
         gone = [100 * ((want[..., i] > 128) & (small[..., i] < 96)).sum() / max(1, (want[..., i] > 128).sum()) for i in range(3)]
         assert max(gone) < 1, f'{k}: glass, metal or trim lost against the shipped mask: {gone}'
-        if not os.path.exists(dst + '.meta'):   # a fixed id from the name: the file made again keeps it
-            g = uuid.uuid5(uuid.NAMESPACE_URL, 'psx-racing/paintmask/' + k).hex
-            open(dst + '.meta', 'w', encoding='utf-8', newline='\n').write(re.sub(r'guid: \w+', 'guid: ' + g, meta, count=1))
-        print(f'{k:18} paint {100 * was:5.1f} % of the sheet, grown by {100 * more:4.2f} % (whole patches {100 * far:4.2f} %), strength of its colour {sat:.2f}; old paint left on the body {r[10][0]:.2f} > {r[10][1]:.2f} %, {os.path.getsize(dst) // 1024} KB')
-        if a.sheet:
-            c, m0, m1, p, power = r[5:10]
-            black = np.array([.006, .0065, .0075]); lum = np.maximum(c @ W, 1e-5) / (p @ W)
-            pic = lambda m: Image.fromarray(np.uint8(255 * np.clip(np.where((x := c * (1 - m[..., None]) + black * (lum ** power)[..., None] * m[..., None]) < .0031308, 12.92 * x, 1.055 * np.maximum(x, 1e-9) ** (1 / 2.4) - .055), 0, 1)))
-            cells += [pic(m0).resize((1024, 512), Image.LANCZOS), pic(m1).resize((1024, 512), Image.LANCZOS)]
-    if a.sheet and cells:
-        s = Image.new('RGB', (2056, 516 * (len(cells) // 2)))
-        for i, x in enumerate(cells): s.paste(x, ((i % 2) * 1030, (i // 2) * 516))
-        s.save(a.sheet)
+        # (a fixed id from the name: the file made again keeps it)
+        g = re.search(r'guid: (\w+)', open(dst + '.meta', encoding='utf-8').read()).group(1) if os.path.exists(dst + '.meta') else uuid.uuid5(uuid.NAMESPACE_URL, 'psx-racing/paintmask/' + k).hex
+        open(dst + '.meta', 'w', encoding='utf-8', newline='\n').write(re.sub(r'guid: \w+', 'guid: ' + g, meta, count=1))
+        print(f'{k:18} {small.shape[1]}x{small.shape[0]} paint {100 * was:5.1f} % of the sheet, grown by {100 * more:4.2f} % (whole patches {100 * far:4.2f} %), strength of its colour {sat:.2f}; old paint left on the body {left[0]:.2f} > {left[1]:.2f} %, {os.path.getsize(dst) // 1024} KB', flush=True)
+        if a.sheet: Image.fromarray(small[..., 3]).save(os.path.join(a.sheet, k + '_paint.png'))
 
 
 if __name__ == '__main__': main()
