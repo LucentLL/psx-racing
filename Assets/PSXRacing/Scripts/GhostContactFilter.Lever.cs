@@ -33,13 +33,16 @@ namespace PSXRacing
             for (int p = 0, len = pairs.Length; p < len; p++)
             {
                 ModifiableContactPair pair = pairs[p]; EntityId ia = pair.colliderEntityId, ib = pair.otherColliderEntityId; float top = float.NegativeInfinity;
-                bool slot = false;
-                for (int k = 0; k < n; k++) if (reg[k].id == ia || reg[k].id == ib) { top = Mathf.Max(top, reg[k].comY + LeverM); slot |= reg[k].step < reg[k].slotTo; }
+                bool slot = false; int racers = 0;
+                for (int k = 0; k < n; k++) if (reg[k].id == ia || reg[k].id == ib) { racers++; top = Mathf.Max(top, reg[k].comY + LeverM); slot |= reg[k].step < reg[k].slotTo; }
                 if (float.IsNegativeInfinity(top) || slot && (pair.bodyEntityId == EntityId.None || pair.otherBodyEntityId == EntityId.None)) continue;   // (between two barriers: the engine's own, as with step one)
                 Vector3 v = (pair.bodyEntityId != EntityId.None ? pair.bodyVelocity : Vector3.zero) - (pair.otherBodyEntityId != EntityId.None ? pair.otherBodyVelocity : Vector3.zero);
                 // The whole front against it, a point under his centre of mass as well: the engine balances the two itself, and the upper one is what
                 // stops a tail that a curb has just thrown up (100 mph, a curb 4 m before a parked car: 6 of 64 over 3 ft without this line, none with it).
-                bool whole = false; for (int i = 0, cc = pair.contactCount; i < cc && !whole; i++) whole = pair.GetPoint(i).y < top - 2f * LeverM && Mathf.Abs(pair.GetNormal(i).y) < LevelN;
+                // A traffic car or a wreck has its middle far higher than he has (0.8 m): pushed at 0.5 m it is turned TOWARD him and climbs over his hood
+                // (he at 100 mph, a car across his way at 20: 28 of 144 on the roof, 1 since). So there any level point below his own line is enough.
+                bool body = racers == 1 && pair.bodyEntityId != EntityId.None && pair.otherBodyEntityId != EntityId.None; float under = body ? top : top - 2f * LeverM;
+                bool whole = false; for (int i = 0, cc = pair.contactCount; i < cc && !whole; i++) whole = pair.GetPoint(i).y < under && Mathf.Abs(pair.GetNormal(i).y) < LevelN;
                 if (whole) continue;
                 for (int i = 0, cc = pair.contactCount; i < cc; i++)
                 {
