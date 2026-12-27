@@ -245,7 +245,7 @@ namespace PSXRacing.City
                     if (near && !RaUnseen(A, B, C) && Mathf.Abs((B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z)) > 1e-4f)
                     {
                         foreach (var q in pieces) FreePoly(q.p); pieces.Clear();
-                        var f = NewPoly(); f.Add(A); f.Add(B); f.Add(C); if (PolyArea(f) < 0f) f.Reverse(); pieces.Add((f, 0f));
+                        var f = NewPoly(); f.Add(A); f.Add(B); f.Add(C); if (PpArea(f) < 0f) f.Reverse(); pieces.Add((f, 0f));
                         Vector2 ua = bk.uv[ia], ub = bk.uv[ib], uc = bk.uv[ic]; bool changed = false, cut = false;
                         // the generator's own paint out: each line column the triangle's U range meets becomes the asphalt beside it
                         if (lay != null)
@@ -276,7 +276,7 @@ namespace PSXRacing.City
                                 }
                                 pieces.Clear(); pieces.AddRange(next);
                             }
-                            if (!changed) { foreach (var q in pieces) FreePoly(q.p); pieces.Clear(); f = NewPoly(); f.Add(A); f.Add(B); f.Add(C); if (PolyArea(f) < 0f) f.Reverse(); pieces.Add((f, 0f)); }
+                            if (!changed) { foreach (var q in pieces) FreePoly(q.p); pieces.Clear(); f = NewPoly(); f.Add(A); f.Add(B); f.Add(C); if (PpArea(f) < 0f) f.Reverse(); pieces.Add((f, 0f)); }
                         }
                         foreach (var s in ppS)
                         {
@@ -301,7 +301,7 @@ namespace PSXRacing.City
                             pieces.Clear();
                             if (cut)
                             {
-                                var un = NewPoly(); un.Add(A); un.Add(B); un.Add(C); if (PolyArea(un) < 0f) un.Reverse(); for (int k = 0; k < 3; k++) un[k] += Vector3.down * PpUnderM;
+                                var un = NewPoly(); un.Add(A); un.Add(B); un.Add(C); if (PpArea(un) < 0f) un.Reverse(); for (int k = 0; k < 3; k++) un[k] += Vector3.down * PpUnderM;
                                 float ug = ua.x; if (lay != null) { GapOf(lay, lay.x0.Length > 1 ? 0 : -1, lay.x0.Length > 1 ? 1 : 0, out float gl, out float gr); ug = 0.5f * (gl + gr); }
                                 var uu = PpUv(un, A, B, C, ua, ub, uc, 0f); if (lay != null) for (int k = 0; k < 3; k++) uu[k] = new Vector2(ug, uu[k].y);
                                 add.Add(((int)sl, un, uu, (int)sl, ia, ib, ic));
@@ -358,14 +358,23 @@ namespace PSXRacing.City
             var r = new List<Vector2>(p.Count); foreach (var q in p) { PpBary(q, A, B, C, out float wa, out float wb, out float wc); r.Add(new Vector2(ua.x * wa + ub.x * wb + uc.x * wc + du, ua.y * wa + ub.y * wb + uc.y * wc)); } return r;
         }
 
+        /// <summary>A piece's area, measured from its own first corner. (PolyArea multiplies the tile's coordinates: 200 m from the corner of the tile its rounding is 20 cm2 and more, so thin pieces were
+        /// taken for nothing at random and kept the generator's paint: white hairlines in a cleared crossing.)</summary>
+        static float PpArea(List<Vector3> p)
+        {
+            float a = 0f, x0 = p.Count > 0 ? p[0].x : 0f, z0 = p.Count > 0 ? p[0].z : 0f;
+            for (int i = 1; i + 1 < p.Count; i++) a += (p[i].x - x0) * (p[i + 1].z - z0) - (p[i + 1].x - x0) * (p[i].z - z0);
+            return 0.5f * a;
+        }
+
         /// <summary>A piece of the triangle ABC split at the places where U is c0 and c1.</summary>
         static void PpBand(List<Vector3> p, Vector3 A, Vector3 B, Vector3 C, float ua, float ub, float uc, float c0, float c1, out List<Vector3> inBand, out List<Vector3> out0, out List<Vector3> out1)
         {
             inBand = out0 = out1 = null; float U(Vector3 q) { PpBary(q, A, B, C, out float wa, out float wb, out float wc); return ua * wa + ub * wb + uc * wc; }
-            var m = PpHalf(p, q => U(q) - c0, out var low); if (low.Count >= 3 && PolyArea(low) > PpMinArea) out0 = low; else FreePoly(low);
+            var m = PpHalf(p, q => U(q) - c0, out var low); if (low.Count >= 3 && PpArea(low) > PpMinArea) out0 = low; else FreePoly(low);
             if (m.Count < 3) { FreePoly(m); if (out0 != null) FreePoly(out0); out0 = null; return; }
-            var mid = PpHalf(m, q => c1 - U(q), out var high); FreePoly(m); if (high.Count >= 3 && PolyArea(high) > PpMinArea) out1 = high; else FreePoly(high);
-            if (mid.Count < 3 || PolyArea(mid) <= PpMinArea) { FreePoly(mid); if (out0 != null) FreePoly(out0); if (out1 != null) FreePoly(out1); out0 = out1 = null; return; }
+            var mid = PpHalf(m, q => c1 - U(q), out var high); FreePoly(m); if (high.Count >= 3 && PpArea(high) > PpMinArea) out1 = high; else FreePoly(high);
+            if (mid.Count < 3 || PpArea(mid) <= PpMinArea) { FreePoly(mid); if (out0 != null) FreePoly(out0); if (out1 != null) FreePoly(out1); out0 = out1 = null; return; }
             inBand = mid;
         }
         static List<Vector3> PpHalf(List<Vector3> p, System.Func<Vector3, float> side, out List<Vector3> other)
@@ -387,10 +396,10 @@ namespace PSXRacing.City
             {
                 Vector2 a = s[k] - o, d = s[(k + 1) % s.Length] - s[k]; d.Normalize();
                 var i = PpHalf(rem, q => d.x * (q.z - a.y) - d.y * (q.x - a.x), out var beyond); FreePoly(rem); rem = i;
-                if (beyond.Count >= 3 && PolyArea(beyond) > PpMinArea) rest.Add(beyond); else FreePoly(beyond);
+                if (beyond.Count >= 3 && PpArea(beyond) > PpMinArea) rest.Add(beyond); else FreePoly(beyond);
                 if (rem.Count < 3) break;
             }
-            if (rem.Count < 3 || PolyArea(rem) <= PpMinArea) { FreePoly(rem); for (int q = rest.Count - 1; q >= r0; q--) FreePoly(rest[q]); rest.RemoveRange(r0, rest.Count - r0); rest.Add(piece); return; }
+            if (rem.Count < 3 || PpArea(rem) <= PpMinArea) { FreePoly(rem); for (int q = rest.Count - 1; q >= r0; q--) FreePoly(rest[q]); rest.RemoveRange(r0, rest.Count - r0); rest.Add(piece); return; }
             FreePoly(piece); inside = rem;
         }
     }

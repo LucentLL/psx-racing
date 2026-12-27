@@ -11,7 +11,7 @@ namespace PSXRacing.City
     //              - the middle: a truck apron of light concrete behind a low sloped curb a wheel can climb (3 in high over 12 in), in the shape the photo shows (a circle, or a teardrop where
     //                no lane runs past on one side), and the grass circle behind a curb of its own on it;
     //              - the splitter islands in the arms, in the island plan's own format and by its own builder (CityMeshes.IslandPlan.cs); an old island of that plan inside a ring's outline goes, counted and named.
-    //  THE PLAN    <project>/CityPlan/charlotte_roundabouts.bytes ("RBTS" v2, tools/city/ring_plan.py). Baking only, never committed, never in a player.
+    //  THE PLAN    <project>/CityPlan/charlotte_roundabouts.bytes ("RBTS" v4, tools/city/ring_plan.py). Baking only, never committed, never in a player.
     //              - the curb and gutter on the outer edge, only on the stretches the photo shows one (named by two points; the curb follows the junction's own outline between them);
     //              - no driveway of a house ends on a ring (Moores Chapel Road had two: the houses stand behind the woods and their drives go elsewhere).
     //              A patch is a mesh in the plan's own triangles, each corner with its height over the pavement; it belongs to one tile, so a ring on a tile border is laid once.
@@ -24,7 +24,7 @@ namespace PSXRacing.City
         public static int RbLaid, RbTris, RbNoRoad, RbCurbM, RbNoDrives;
         struct RbRun { public bool closed; public Vector2[] p, w; public float[] s, h; }
         sealed class RbPatch { public int ring, tx, tz; public Vector2[] p; public float[] h; public int[] tri; public byte[] mat; public List<RbRun> runs = new List<RbRun>(); public Vector2 lo, hi; }
-        sealed class RbRing { public int id; public Vector2 c; public List<(Vector2 at, Vector2 up)> yields = new List<(Vector2, Vector2)>(); public List<Vector2> outline = new List<Vector2>(); public Vector2 lo, hi; public List<(Vector2 a, Vector2 b)> curbs = new List<(Vector2, Vector2)>(); }
+        sealed class RbRing { public int id; public Vector2 c; public List<(Vector2 at, Vector2 up)> yields = new List<(Vector2, Vector2)>(); public List<Vector2> outline = new List<Vector2>(); public Vector2 lo, hi; public List<(Vector2 a, Vector2 b)> curbs = new List<(Vector2, Vector2)>(); public List<Vector2[]> on = new List<Vector2[]>(); }
         static List<RbRing> rbRings; static readonly Dictionary<long, List<RbPatch>> rbAt = new Dictionary<long, List<RbPatch>>(); static bool rbTried; static readonly HashSet<long> rbDriveAt = new HashSet<long>();
 
         static bool RbReady()
@@ -35,7 +35,7 @@ namespace PSXRacing.City
             {
                 using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(by)))
                 {
-                    int ver = new string(r.ReadChars(4)) == "RBTS" ? r.ReadInt32() : 0; if (ver != 2 && ver != 3) throw new System.Exception("not RBTS v2 or v3"); int nr = r.ReadInt32(), np = r.ReadInt32(), ni = r.ReadInt32(), ns = r.ReadInt32(); Vector2 V2() => new Vector2(r.ReadSingle(), r.ReadSingle()); var rings = new List<RbRing>(nr);
+                    int ver = new string(r.ReadChars(4)) == "RBTS" ? r.ReadInt32() : 0; if (ver < 2 || ver > 4) throw new System.Exception("not RBTS v2 to v4"); int nr = r.ReadInt32(), np = r.ReadInt32(), ni = r.ReadInt32(), ns = r.ReadInt32(); Vector2 V2() => new Vector2(r.ReadSingle(), r.ReadSingle()); var rings = new List<RbRing>(nr);
                     for (int i = 0; i < nr; i++) { var g = new RbRing { id = r.ReadInt32(), c = V2(), lo = Vector2.one * 1e9f, hi = Vector2.one * -1e9f }; for (int k = r.ReadInt32(); k > 0; k--) { var q = V2(); g.outline.Add(q); g.lo = Vector2.Min(g.lo, q); g.hi = Vector2.Max(g.hi, q); } rings.Add(g); }
                     for (int i = 0; i < np; i++)
                     {
@@ -62,6 +62,7 @@ namespace PSXRacing.City
                     for (int i = 0; i < ns; i++) { var m = V2(); var q = V2(); var look = V2(); ipSigns.Add((m, q, look, r.ReadInt32())); }
                     foreach (var g in rings) for (int k = r.ReadInt32(); k > 0; k--) { var a = V2(); g.curbs.Add((a, V2())); }
                     if (ver >= 3) foreach (var g in rings) for (int k = r.ReadInt32(); k > 0; k--) { var a = V2(); g.yields.Add((a, V2())); }
+                    if (ver >= 4) foreach (var g in rings) for (int k = 0; k < g.curbs.Count; k++) { var q = new Vector2[r.ReadInt32()]; for (int i = 0; i < q.Length; i++) q[i] = V2(); g.on.Add(q); }   // a curb that runs on along an arm, past the ring's own pavement
                     rbRings = rings; Debug.Log($"[Roundabouts] {nr} rings, {np} patches, {ni} splitter pieces, {ns} signs loaded; {gone} pieces of old islands inside a ring gone{(gone > 0 ? ": " + string.Join("; ", names) : "")}");
                 }
             }
@@ -152,12 +153,27 @@ namespace PSXRacing.City
                 int n = L.Count; var at = new float[n + 1]; for (int i = 0; i < n; i++) at[i + 1] = at[i] + (L[(i + 1) % n] - L[i]).magnitude; float all = at[n];
                 float Near(Vector2 q) { float bd = 1e9f, bs = 0f; for (int i = 0; i < n; i++) { var d = L[(i + 1) % n] - L[i]; float l2 = d.sqrMagnitude; if (l2 < 1e-8f) continue; float t = Mathf.Clamp01(Vector2.Dot(q - L[i], d) / l2), e = (L[i] + d * t - q).sqrMagnitude; if (e < bd) { bd = e; bs = at[i] + Mathf.Sqrt(l2) * t; } } return bs; }
                 Vector2 At(float s) { s = Mathf.Repeat(s, all); int i = 0; while (i + 1 < n && at[i + 1] < s) i++; float l = at[i + 1] - at[i]; return Vector2.Lerp(L[i], L[(i + 1) % n], l < 1e-6f ? 0f : (s - at[i]) / l); }
-                foreach (var (a, b) in g.curbs)
+                for (int cu = 0; cu < g.curbs.Count; cu++)
                 {
+                    var (a, b) = g.curbs[cu]; var on = cu < g.on.Count ? g.on[cu] : null;
                     float s0 = Near(a), len = Mathf.Repeat(Near(b) - s0, all); if (len < 2f) continue; int m = Mathf.Max(3, Mathf.CeilToInt(len / 1.1f)); var S = new List<float>(m + 8); for (int i = 0; i <= m; i++) S.Add(len * i / m);
                     for (int i = 0; i < m; i++) { Vector2 u = At(s0 + S[i]), v = At(s0 + len * (i + 1) / m); for (int ax = 0; ax < 2; ax++) { float fu = u[ax] / TileSize, fv = v[ax] / TileSize; if (Mathf.FloorToInt(fu) != Mathf.FloorToInt(fv)) S.Add(len * (i + (Mathf.Max(Mathf.Floor(fu), Mathf.Floor(fv)) - fu) / (fv - fu)) / m); } }
                     S.Sort(); var P = new List<Vector2>(); foreach (float s in S) P.Add(At(s0 + s)); int c = P.Count; var W = new Vector2[c];
                     for (int i = 0; i < c; i++) { var d = (At(s0 + Mathf.Min(S[i] + 0.6f, len)) - At(s0 + Mathf.Max(S[i] - 0.6f, 0f))).normalized; W[i] = new Vector2(d.y, -d.x); }   // (counterclockwise: the land is on the right)
+                    if (on != null && on.Length > 1)
+                    {
+                        // on along the arm: each point goes to the edge of the road as it is built there
+                        Vector2 q0 = on[0], q1 = q0; foreach (var q in on) { q0 = Vector2.Min(q0, q); q1 = Vector2.Max(q1, q); } MsGather(map, trims, q0 - Vector2.one * 4f, q1 + Vector2.one * 4f); var P2 = new List<Vector2>();
+                        for (int i = 0; i < on.Length; i++)
+                        {
+                            var d = (on[Mathf.Min(i + 1, on.Length - 1)] - on[Mathf.Max(i - 1, 0)]).normalized; var w = new Vector2(d.y, -d.x);
+                            for (float off = 1.2f; off > -1.2f; off -= 0.02f) if (!float.IsNaN(CiRoadY(on[i] + w * off, 0.005f))) { if (off < 1.19f) P2.Add(on[i] + w * off); break; }
+                        }
+                        for (int i = 1; i + 1 < P2.Count; i++) P2[i] = Vector2.Lerp(P2[i], 0.5f * (P2[i - 1] + P2[i + 1]), 0.5f);
+                        var W2 = new List<Vector2>(W); foreach (var q in P2) { float l = (q - P[P.Count - 1]).magnitude; if (l < 0.05f || Vector2.Dot(q - P[P.Count - 1], P[P.Count - 1] - P[P.Count - 2]) <= 0f) continue; S.Add(S[S.Count - 1] + l); P.Add(q); }
+                        for (int i = c - 1; i < P.Count; i++) { var d = (P[Mathf.Min(i + 1, P.Count - 1)] - P[Mathf.Max(i - 1, 0)]).normalized; var w = new Vector2(d.y, -d.x); if (i < W2.Count) W2[i] = w; else W2.Add(w); }
+                        c = P.Count; W = W2.ToArray(); len = S[c - 1];
+                    }
                     for (int i = 0; i + 1 < c; )
                     {
                         bool In(int q) { var t = 0.5f * (P[q] + P[q + 1]); return t.x >= min.x && t.y >= min.y && t.x < max.x && t.y < max.y; }
