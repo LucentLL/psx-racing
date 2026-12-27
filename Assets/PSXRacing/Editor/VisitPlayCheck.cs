@@ -47,7 +47,8 @@ namespace PSXRacing.EditorTools
             return px;
         }
 
-        static Canvas[] Glass() => FindObjectsByType<Canvas>().Where(c => c.isRootCanvas && c.enabled && c.gameObject.activeInHierarchy && c.renderMode == RenderMode.ScreenSpaceOverlay &&
+        // (not the game's own small picture on its canvas, which would lie over the big one, and not the lines of figures at the edges)
+        static Canvas[] Glass() => FindObjectsByType<Canvas>().Where(c => c.isRootCanvas && c.enabled && c.gameObject.activeInHierarchy && c.renderMode == RenderMode.ScreenSpaceOverlay && c.name != "DisplayCanvas" && c.GetComponentInParent<FpsOverlay>() == null &&
                                                                           c.GetComponent<CanvasScaler>() != null).OrderBy(c => c.sortingOrder).ToArray();
 
         /// <summary>The city from here, without the instruments.</summary>

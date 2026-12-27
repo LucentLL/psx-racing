@@ -42,9 +42,11 @@ namespace PSXRacing.EditorTools
             // (stopped as he would, on the brake: a car set down on the slope of a drive rolls back into the street)
             InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 0.7f }); yield return new WaitForSeconds(1f);
             InputSystem.QueueStateEvent(pad, new GamepadState()); yield return Until(() => ForecourtMode.OfferGetOut, 4f);
+            string door = (ForecourtMode.OfferGetOut ? "offered, " : "not offered, ") + ForecourtMode.Prompt;
             yield return Press(GamepadButton.West);
             yield return Until(() => ForecourtMode.OnFoot, 6f);
-            Check(ForecourtMode.OnFoot, "out of the car at " + spot.Address);
+            Check(ForecourtMode.OnFoot, "out of the car at " + spot.Address, "before: " + door + "; now " + (ForecourtMode.OfferGetOut ? "offered, " : "not offered, ") + ForecourtMode.Prompt + ", " + Vector3.Distance(car.transform.position, seller.position).ToString("0.0") + " m from the seller's car, " + car.speedKmh.ToString("0.0") + " km/h, up " + car.transform.up.y.ToString("0.00") + ", " + Of(ForecourtMode.Instance, "phase") + ", input " + car.GetComponent<PlayerCarInput>().inputEnabled);
+            if (!ForecourtMode.OnFoot) yield break;
             yield return new WaitForSeconds(3f);
         }
 
@@ -76,7 +78,7 @@ namespace PSXRacing.EditorTools
                 var it = Of(here, "sellerSpot") as Transform;
                 if (it == null) { Done(); yield break; }
                 yield return Before(it, 8.5f, 3f);
-                yield return Shot("still7_" + spot.Address.Replace(' ', '_').ToLowerInvariant() + "_evening", PW, PH, Glass());
+                yield return Shot("still7_" + spot.Address.Replace(' ', '_').Replace(",", "").ToLowerInvariant() + "_evening", PW, PH, Glass());
                 Done(); yield break;
             }
             // the store's lot first, he is driving past
@@ -91,7 +93,7 @@ namespace PSXRacing.EditorTools
             yield return Move(here, spot);
             yield return ParkAndOut(here, spot);
             var seller = Of(here, "sellerSpot") as Transform;
-            if (seller == null) { Done(); yield break; }
+            if (seller == null || !ForecourtMode.OnFoot) { Done(); yield break; }
             yield return Before(seller, 14f, 5f);
             yield return Shot("still1_house", PW, PH, Glass());
             yield return Stand(seller.position + seller.forward * 4.4f - seller.right * 1.5f, seller.position + Vector3.up * 0.3f);
@@ -118,7 +120,7 @@ namespace PSXRacing.EditorTools
             if (!CityVisit.Driving) { Done(); yield break; }
             InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 0.6f });
             yield return new WaitForSeconds(3f);
-            yield return Shot("still5_test_drive", PW, PH, Glass());
+            yield return Shot("still5_test_drive", PW, PH, Glass().Concat(FindObjectsByType<Canvas>().Where(c => c.isRootCanvas && c.name == "HUDCanvas" && c.enabled)).ToArray());
             InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 0.8f });
             yield return Until(() => car.speedKmh < 1f, 4f);
             InputSystem.QueueStateEvent(pad, new GamepadState());

@@ -185,6 +185,89 @@ namespace PSXRacing.EditorTools
             return way;
         }
 
+        /// <summary>Out of its space as a man would drive it: the car's own size, a turning circle of 6 m, forwards or back, until it goes along this
+        /// way at 10 m from its beginning or further. The fewest changes of direction first. <paramref name="moves"/> 0: there is no way out.</summary>
+        static List<(Vector3 p, bool back)> PullOut(Vector3 at, Vector3 nose, List<Vector3> lane, Transform not, out int moves)
+        {
+            const float Radius = 6f, Axle = 1.25f, Step = 0.8f; const int Turns = 36;
+            moves = 0; nose.y = 0f; nose.Normalize();
+            var hard = typeof(CityVisit).GetMethod("Hard", BindingFlags.NonPublic | BindingFlags.Static);
+            var paved = new Dictionary<(int, int), float>();   // (its height; NaN: grass, a curb's island)
+            float Ground(Vector2 p)
+            {
+                var c = (Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y)); if (paved.TryGetValue(c, out float y)) return y;
+                y = Physics.Raycast(new Vector3(c.Item1 + 0.5f, 600f, c.Item2 + 0.5f), Vector3.down, out var hit, 900f, (1 << 0) | (1 << CityWorld.RoadLayer), QueryTriggerInteraction.Ignore)
+                    && (hit.collider.gameObject.layer == CityWorld.RoadLayer || (bool)hard.Invoke(null, new object[] { hit })) ? hit.point.y : float.NaN;
+                return paved[c] = y;
+            }
+            bool Free(Vector2 rear, float deg)
+            {
+                var q = Quaternion.Euler(0f, deg, 0f); Vector3 f = q * Vector3.forward, side = q * Vector3.right; Vector2 mid = rear + Flat(f) * Axle; float y = Ground(mid);
+                if (float.IsNaN(y)) return false;
+                foreach (float a in new[] { 1.4f, -1.4f }) foreach (float b in new[] { 0.7f, -0.7f }) { float o = Ground(mid + Flat(f) * a + Flat(side) * b); if (float.IsNaN(o) || Mathf.Abs(o - y) > 0.5f) return false; }
+                foreach (var c in Physics.OverlapBox(new Vector3(mid.x, y + 0.95f, mid.y), new Vector3(1.02f, 0.5f, 2.3f), q, ~((1 << 2) | (1 << CityWorld.RoadLayer)), QueryTriggerInteraction.Ignore))
+                    if (!c.name.StartsWith("Ground") && (not == null || !c.transform.IsChildOf(not))) return false;
+                return true;
+            }
+            var far = new List<(Vector2 p, Vector2 d)>(); float run = 0f;
+            for (int i = 1; i < lane.Count; i++) { var d = Flat(lane[i]) - Flat(lane[i - 1]); run += d.magnitude; if (run > 10f && run < 30f && d.sqrMagnitude > 0.01f) far.Add((Flat(lane[i]), d.normalized)); }
+            int Head(float deg) => ((Mathf.RoundToInt(deg / (360f / Turns)) % Turns) + Turns) % Turns;
+            (int, int, int, bool) Key(Vector2 p, float deg, bool back) => (Mathf.RoundToInt(p.x / 0.6f), Mathf.RoundToInt(p.y / 0.6f), Head(deg), back);
+            var nodes = new List<(Vector2 p, float deg, bool back, int from, float g)> { (Flat(at) - Flat(nose) * Axle, Mathf.Atan2(nose.x, nose.z) * Mathf.Rad2Deg, false, -1, 0f) };
+            var seen = new HashSet<(int, int, int, bool)>(); var open = new SortedSet<(float g, int i)> { (0f, 0) }; int end = -1; var start = nodes[0].p;
+            while (open.Count > 0 && nodes.Count < 400000)
+            {
+                var (g, i) = open.Min; open.Remove(open.Min); var n = nodes[i];
+                if (!seen.Add(Key(n.p, n.deg, n.back))) continue;
+                var f = new Vector2(Mathf.Sin(n.deg * Mathf.Deg2Rad), Mathf.Cos(n.deg * Mathf.Deg2Rad));
+                if (!n.back && i > 0 && far.Any(o => (o.p - n.p - f * Axle).magnitude < 0.9f && Vector2.Dot(o.d, f) > 0.94f)) { end = i; break; }
+                foreach (bool back in new[] { false, true }) foreach (int turn in new[] { 0, -1, 1 })
+                {
+                    float deg = n.deg + (back ? -1f : 1f) * turn * Step / Radius * Mathf.Rad2Deg, m = (n.deg + deg) * 0.5f * Mathf.Deg2Rad;
+                    var p = n.p + new Vector2(Mathf.Sin(m), Mathf.Cos(m)) * (back ? -Step : Step);
+                    if ((p - start).magnitude > 34f || seen.Contains(Key(p, deg, back)) || !Free(p, deg)) continue;
+                    nodes.Add((p, deg, back, i, 0f)); open.Add((g + Step * (back ? 1.3f : 1f) + (turn != 0 ? 0.05f : 0f) + (back != n.back ? 15f : 0f), nodes.Count - 1));
+                }
+            }
+            if (end < 0) return null;
+            var way = new List<(Vector3, bool)>(); bool was = false; moves = 1;
+            for (int i = end; i >= 0; i = nodes[i].from)
+            {
+                var n = nodes[i]; var c = n.p + new Vector2(Mathf.Sin(n.deg * Mathf.Deg2Rad), Mathf.Cos(n.deg * Mathf.Deg2Rad)) * Axle; float y = Ground(c);
+                way.Add((new Vector3(c.x, float.IsNaN(y) ? at.y : y, c.y), n.back));
+            }
+            way.Reverse(); if (way.Count > 1) way[0] = (way[0].Item1, way[1].Item2);
+            was = way[0].Item2; foreach (var w in way) if (w.Item2 != was) { was = w.Item2; moves++; }
+            return way;
+        }
+
+        /// <summary>Backwards along these points, at a walk.</summary>
+        IEnumerator DriveBack(CarController car, List<Vector3> way)
+        {
+            float t0 = Time.time, slow = 0f; Vector3 from = car.transform.position; int k = 0; string end = "ran out of time";
+            while (Time.time - t0 < 30f)
+            {
+                Vector3 at = car.transform.position;
+                while (k < way.Count - 1 && Vector2.Distance(Flat(at), Flat(way[k])) < 1.6f) k++;
+                Vector3 tail = Vector3.ProjectOnPlane(-car.transform.forward, Vector3.up), to = way[k] - at; to.y = 0f;
+                if (k == way.Count - 1 && (to.magnitude < 0.5f || Vector3.Dot(tail, to) < 0.2f)) { end = "there"; break; }
+                float a = Vector3.SignedAngle(tail, to, Vector3.up); slow = car.speedKmh < 0.4f ? slow + Time.deltaTime : 0f;
+                if (slow > 6f)
+                {
+                    var met = Physics.OverlapBox(at + car.transform.up * 0.75f, new Vector3(1.05f, 0.6f, 2.5f), car.transform.rotation, ~0, QueryTriggerInteraction.Ignore).Where(o => !o.transform.IsChildOf(car.transform) && !o.name.StartsWith("Ground")).Select(o => o.name + " at " + car.transform.InverseTransformPoint(o.ClosestPoint(at)).ToString("0.0"));
+                    end = "does not go back: gear " + car.currentGear + ", " + car.currentRPM.ToString("0") + " rpm, throttle " + car.throttleInput.ToString("0.00") + ", brake " + car.brakeInput.ToString("0.00") + ", lever " + car.handbrakeInput + ", pull x" + car.faultAccelMult.ToString("0.00") + ", beside it: " + string.Join("; ", met.Take(5)); break;
+                }
+                InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(Mathf.Clamp(-a / 26f, -1f, 1f), 0f), leftTrigger = car.speedKmh < 5f ? 0.6f : 0f });
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 0.25f });   // (in reverse the other pedal is the brake)
+            for (float t = 0f; t < 2f && car.speedKmh > 0.6f; t += Time.deltaTime) yield return null;
+            InputSystem.QueueStateEvent(pad, new GamepadState());
+            Debug.Log("[drive] back " + Vector3.Distance(from, car.transform.position).ToString("0.0") + " m in " + (Time.time - t0).ToString("0") + " s: " + end);
+            laneEnd = end;
+            yield return new WaitForSeconds(0.4f);
+        }
+
         /// <summary>From the street through the entrance and the aisles: only over what is paved, round what stands there, over no island.</summary>
         static List<Vector3> AisleWay(CityWorld world, Vector2 from, Vector2 to, Vector2 nose = default, Vector2? shun = null)
         {
@@ -326,6 +409,19 @@ namespace PSXRacing.EditorTools
                     PhoneFootPlayCheck.log.AppendLine("  note nose " + (way.eulerAngles.y).ToString("0") + ", round it: " + string.Join(", ", near.Select(o => o.name + " (" + LayerMask.LayerToName(o.gameObject.layer) + ", " + (Quaternion.Inverse(way) * (o.ClosestPointOnBounds(at) - at)).ToString("0.0") + ")").Take(8)));
                     PhoneFootPlayCheck.log.Append(Plan(world, Flat(at), 13f, 0.65f));
                 }
+                if (sp.IsLot)
+                {
+                    // he will drive it out of there himself: in how many moves
+                    world.EnsureRing(new Vector3(sp.car.x, 0f, sp.car.y), 2); Physics.SyncTransforms(); yield return null;
+                    var theirs = Of(CityVisit.Here, "sellerSpot") as Transform; List<(Vector3 p, bool back)> outOf = null; int moves = 0;
+                    foreach (float m in new[] { 5f, 6f, 4.5f, 5.5f, 4f, 3f, -5f, -6f })
+                    {
+                        var leave = AisleWay(world, CityVisit.MouthOf(world, sp), Flat(at + way * Vector3.forward * m)); if (leave == null) continue;
+                        leave.Reverse(); outOf = PullOut(at, way * Vector3.forward, leave, theirs, out moves); if (outOf != null) break;
+                    }
+                    Check(outOf != null && moves <= 2, sp.Address + ": he can pull out of the space in one or two moves", outOf != null ? moves + ", " + outOf.Count(o => o.back) * 0.8f + " m of it back" : "no way out");
+                    PhoneFootPlayCheck.log.Append(Plan(world, Flat(at), 16f, 0.8f));
+                }
                 yield return null;
             }
         }
@@ -455,16 +551,33 @@ namespace PSXRacing.EditorTools
                     trip = new List<Vector3> { from };
                     if (spot.IsLot)
                     {
-                        // from the aisle to the entrance: on from its nose, not through its own tail
-                        var nose = new Vector2(car.transform.forward.x, car.transform.forward.z).normalized;
-                        // (it stands in its stall, a neighbour at each side: straight out into the aisle first, then round)
                         Vector3 aisle = from;
-                        List<Vector3> leave = null;
+                        List<Vector3> leave = null; List<(Vector3 p, bool back)> outOf = null; int moves = 0;
                         var own = Of(here, "ownSpot") as Transform; Vector2? parked = own != null ? Flat(own.position) : (Vector2?)null;
-                        // (it turns as soon as its doors are past the neighbours' noses: 6 m out it stood before the row across)
-                        foreach (float m in new[] { 4.5f, 5f, 4f, 5.5f, 6f, 3f }) { aisle = from + car.transform.forward * m; leave = AisleWay(world, mouth, Flat(aisle), nose, parked) ?? AisleWay(world, mouth, Flat(aisle), default, parked); if (leave != null) break; }
-                        if (leave == null) { round = "no way out of the lot"; loop = null; trip = null; }
-                        else { leave.Reverse(); trip.Add((from + aisle) * 0.5f); trip.Add(aisle); trip.AddRange(leave.Skip(2)); trip.AddRange(loop); trip.AddRange(inn.Skip(1).TakeWhile(p => !parked.HasValue || Vector2.Distance(Flat(p), parked.Value) > 7f)); }
+                        foreach (float m in new[] { 5f, 6f, 4.5f, 5.5f, 4f, 3f, -5f, -6f })
+                        {
+                            aisle = from + car.transform.forward * m; leave = AisleWay(world, mouth, Flat(aisle), default, parked); if (leave == null) continue;
+                            leave.Reverse(); outOf = PullOut(from, car.transform.forward, leave, car.transform, out moves); if (outOf != null) break;
+                        }
+                        Check(outOf != null, "there is a way out of the space for a car of its size", outOf != null ? moves + (moves == 1 ? " move, " : " moves, ") + (outOf[0].back ? "backwards first, " : "forwards, ") + outOf.Count(o => o.back) * 0.8f + " m of it back" : "none");
+                        if (outOf == null) { PhoneFootPlayCheck.log.Append(Plan(world, Flat(from), 16f, 0.8f)); trip = null; round = "no way out of the lot"; }
+                        else
+                        {
+                            // the parts of it with a change of direction between them; the last one goes on into the street
+                            var part = new List<Vector3>(); bool back = outOf[0].back; laneEnd = "there";
+                            foreach (var o in outOf)
+                            {
+                                if (o.back != back)
+                                {
+                                    if (back) yield return DriveBack(car, part); else yield return DriveAlong(car, part, 8f, 40f, 0.6f);
+                                    if (laneEnd != "there") Check(false, "out of the space", laneEnd);
+                                    part = new List<Vector3> { part[part.Count - 1] }; back = o.back;
+                                }
+                                part.Add(o.p);
+                            }
+                            trip = part; int near = 0; for (int i = 1; i < leave.Count; i++) if (Vector2.Distance(Flat(leave[i]), Flat(part[part.Count - 1])) < Vector2.Distance(Flat(leave[near]), Flat(part[part.Count - 1]))) near = i;
+                            trip.AddRange(leave.Skip(near + 2)); trip.AddRange(loop); trip.AddRange(inn.Skip(1).TakeWhile(p => !parked.HasValue || Vector2.Distance(Flat(p), parked.Value) > 7f));
+                        }
                     }
                     else trip.AddRange(loop.Skip(1));
                 }
@@ -499,7 +612,7 @@ namespace PSXRacing.EditorTools
             if (Env("PSX_VISIT_PLACES", 0) == 1) yield return AllPlaces(world);
             yield return Home("driven all the way");
             Check(S.cars.Count == cars + 1 && S.cars.Any(c => c.specId == ad.specId) && S.FindCar(ownId) != null, "both cars are his", string.Join(", ", S.cars.Select(c => c.displayName)));
-            Check(Blocks == blocks + 2, "two blocks of the day: the visit and the inspection, however often he looked", Blocks - blocks);
+            Check(Blocks == blocks + (Environment.GetEnvironmentVariable("PSX_VISIT_HANDS") == "none" ? 1 : 2), "two blocks of the day: the visit and the inspection, however often he looked", Blocks - blocks);
             Done();
         }
     }
