@@ -137,6 +137,25 @@ namespace PSXRacing.EditorTools
             }
             L("COUNT done"); Report(); EditorApplication.Exit(0);
         }
+        // ---- the wide road's own cost: at each spot its drawing on and off by turns, so that the machine's other work falls on both alike
+        IEnumerator WideOnOff(Dictionary<string, Unity.Profiling.ProfilerRecorder> recs)
+        {
+            var car = rm.playerCar; var root = GameObject.Find("WideRoad"); if (root == null) { L("no WideRoad"); yield break; } var rs = root.GetComponentsInChildren<Renderer>(true); L($"WideRoad: {rs.Length} renderers, {rs.Sum(r => r.sharedMaterials.Length)} submeshes, {rs.Count(r => r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off)} throw shadows");
+            foreach (float at in new[] { 7600f, 7800f, 8000f, 8260f, 8700f, 9000f, 9300f, 9600f })
+            {
+                At(at, 1.6f, out var p, out var t, out _); if (Top(p, 2f, out var h)) p = h.point; car.TeleportTo(p + Vector3.up * 0.45f, Quaternion.LookRotation(t, Vector3.up)); float b0 = Time.realtimeSinceStartup;
+                while (Time.realtimeSinceStartup - b0 < 4f) { car.throttleInput = 0f; car.brakeInput = 1f; car.handbrakeInput = true; Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0; yield return null; }
+                var ms = new[] { new List<float>(), new List<float>() }; var sp = new double[2]; var tr3 = new double[2]; var nn = new int[2];
+                for (int turn = 0; turn < 12; turn++)
+                {
+                    int on = turn % 2; foreach (var r in rs) if (r != null) r.enabled = on == 1; for (int k = 0; k < 8; k++) { car.brakeInput = 1f; car.handbrakeInput = true; yield return null; }
+                    float b1 = Time.realtimeSinceStartup, last = b1;
+                    while (Time.realtimeSinceStartup - b1 < 1.2f) { car.throttleInput = 0f; car.brakeInput = 1f; car.handbrakeInput = true; yield return null; float now = Time.realtimeSinceStartup; ms[on].Add((now - last) * 1000f); last = now; sp[on] += recs["SetPass Calls Count"].LastValue; tr3[on] += recs["Triangles Count"].LastValue; nn[on]++; }
+                }
+                ms[0].Sort(); ms[1].Sort(); float Q(int o1, float q) => ms[o1][(int)(ms[o1].Count * q)];
+                L($"ONOFF at {F(at, "0")} m: road drawn {F(Q(1, 0.5f))} ms (fastest quarter {F(Q(1, 0.25f))}), not drawn {F(Q(0, 0.5f))} ms ({F(Q(0, 0.25f))}) | SetPass {F((float)(sp[1] / nn[1]), "0")} / {F((float)(sp[0] / nn[0]), "0")}, triangles {F((float)(tr3[1] / nn[1]), "0")} / {F((float)(tr3[0] / nn[0]), "0")}, frames {nn[1]} / {nn[0]}"); Report();
+            }
+        }
         // ---- the frame: standing at the spots and driving the mile, uncapped
         IEnumerator Frames()
         {
@@ -144,7 +163,7 @@ namespace PSXRacing.EditorTools
             var car = rm.playerCar; var ai = car.GetComponent<AIDriver>(); if (ai != null) ai.enabled = false; car.throttleInput = 0f; car.brakeInput = 1f; car.handbrakeInput = true; Time.captureDeltaTime = 0f; Time.timeScale = 1f; QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
             var recs = new Dictionary<string, Unity.Profiling.ProfilerRecorder>(); foreach (var nm in new[] { "Draw Calls Count", "SetPass Calls Count", "Triangles Count", "Batches Count", "CPU Main Thread Frame Time", "CPU Render Thread Frame Time" }) recs[nm] = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, nm);
             var cam = Camera.main; L($"FRAMES on {SystemInfo.graphicsDeviceName}, screen {Screen.width}x{Screen.height}, camera {(cam != null ? cam.name + " " + cam.pixelWidth + "x" + cam.pixelHeight : "none")}, wide data {path.HasWide}");
-            var ft = new FrameTiming[1];
+            var ft = new FrameTiming[1]; if (System.Environment.GetEnvironmentVariable("PSX_MTN_AB") == "1") { yield return WideOnOff(recs); L("FRAMES done"); Report(); EditorApplication.Exit(0); yield break; }
             for (int round = 0; round < 2; round++) foreach (float at in new[] { 7600f, 7800f, 8000f, 8160f, 8260f, 8400f, 8700f, 9000f, 9300f, 9600f })
             {
                 float s = at; At(s, 1.6f, out var p, out var t, out _); if (Top(p, 2f, out var h)) p = h.point; car.TeleportTo(p + Vector3.up * 0.45f, Quaternion.LookRotation(t, Vector3.up)); float b0 = Time.realtimeSinceStartup;

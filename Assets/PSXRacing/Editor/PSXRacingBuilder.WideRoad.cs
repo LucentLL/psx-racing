@@ -251,7 +251,7 @@ namespace PSXRacing.EditorTools
             int tris = 0, tucked = 0; float worstTuck = 0f; wideLater.Clear();
             foreach (var kv in byK)
             {
-                var hard = new List<(SideBuf, Material)>(); var soft = new List<(SideBuf, Material)>(); var hardCol = new SideBuf();
+                var hard = new List<(SideBuf, Material)>(); var kerbs = new List<(SideBuf, Material)>(); var soft = new List<(SideBuf, Material)>(); var hardCol = new SideBuf();
                 foreach (var p in kv.Value)
                 {
                     var b = new SideBuf(); int n = p.v.Length / 3; bool land = p.m == "verge" || p.m == "median" || p.m == "floor";
@@ -284,19 +284,21 @@ namespace PSXRacing.EditorTools
                         b.t.Clear();
                         if (steep.Count > 0) wideLater.Add((kv.Key, true, Pick(b, steep)));
                         b = Pick(b, soil);
-                        if (p.m == "floor") wideLater.Add((kv.Key, false, b)); else if (b.t.Count > 0) soft.Add((b, lawn));
+                        if (p.m == "floor") wideLater.Add((kv.Key, false, b)); else if (b.t.Count > 0) Gather(soft, b, lawn);
                         continue;
                     }
                     if (p.m == "ramp") { Join(hardCol, b); tris -= p.t.Length / 3; continue; }
-                    hard.Add((b, p.m == "asphalt" ? asphalt : p.m == "gutter" ? gutter : p.m == "curb" || p.m == "curbface" ? curb : p.m == "white" || p.m == "yellow" ? paint : walk));
+                    Gather(p.m == "curb" || p.m == "curbface" ? kerbs : hard, b, p.m == "asphalt" ? asphalt : p.m == "gutter" ? gutter : p.m == "curb" || p.m == "curbface" ? curb : p.m == "white" || p.m == "yellow" ? paint : walk);
                     if (p.m == "asphalt" || p.m == "gutter" || p.m == "walk" || p.m == "concrete") Join(hardCol, b);
                 }
                 string id = "SideRoad_W" + kv.Key;   // (the light bake and the plants know a side road by its name)
                 if (hard.Count > 0)
                 {
                     var go = SideGO(root.transform, id, RoadLayer, hard.ToArray());
+                    go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // pavement, walks and paint lie flat: nothing to throw one
                     go.AddComponent<MeshCollider>().sharedMesh = SideMesh(id + "Coll", hardCol);
                 }
+                if (kerbs.Count > 0) SideGO(root.transform, id + "_Curbs", RoadLayer, kerbs.ToArray());   // these throw theirs, and so do the medians and banks below
                 if (soft.Count > 0)
                 {
                     var go = SideGO(root.transform, id + "_Land", 0, soft.ToArray());
@@ -307,6 +309,12 @@ namespace PSXRacing.EditorTools
             Log($"Wide road built: {byK.Count} pieces, {tris} triangles, {tucked} rim points of its land tucked into the ground (the largest move {worstTuck:0.00} m).");
         }
 
+        /// <summary>One submesh a material: every one is a draw in each pass.</summary>
+        static void Gather(List<(SideBuf b, Material m)> to, SideBuf b, Material m)
+        {
+            int k = to.FindIndex(x => x.m == m);
+            if (k < 0) to.Add((b, m)); else Join(to[k].b, b);
+        }
         static void Join(SideBuf a, SideBuf b) { int o = a.v.Count; a.v.AddRange(b.v); a.uv.AddRange(b.uv); foreach (int i in b.t) a.t.Add(i + o); }
 
         static void WideBox(SideBuf b, Vector3 c, Vector3 x, Vector3 y, Vector3 z, float tileM)
@@ -406,7 +414,8 @@ namespace PSXRacing.EditorTools
                         }
                 }
             }
-            var go = SideGO(root, "WideSignals", 0, (st, steel), (bx, box), (litR, onR), (litG, onG), (r_, offR), (y_, offY), (g_, offG));
+            var go = SideGO(root, "WideSignals", 0, (st, steel), (bx, box));
+            var lamps = SideGO(root, "WideLamps", 0, (litR, onR), (litG, onG), (r_, offR), (y_, offY), (g_, offG)); lamps.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = SideMesh("WideSignalsColl", col); mc.sharedMaterial = SlidePhys();
             Log($"Wide road: {wide.masts.Length} signal masts, {heads} heads.");
         }
