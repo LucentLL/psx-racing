@@ -10,7 +10,7 @@ namespace PSXRacing.LifeSim
         CarViewer WithRooms(CarViewer v)
         {
             v.RoomFor = StageRoom;
-            v.ShopFor = () => S != null && !wizard && tab == "dyno" && DynoShop.There(S) ? DynoShop.PlaceId : null;   // (QUEEN CITY DYNO, not DELMAR AUTO)
+            v.ShopFor = () => S != null && !wizard && tab == "dyno" && DynoShop.There(S) ? Dyno.PlaceId : null;   // (QUEEN CITY DYNO, not DELMAR AUTO)
             return v;
         }
 
