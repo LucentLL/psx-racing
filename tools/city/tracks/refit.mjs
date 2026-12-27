@@ -18,7 +18,10 @@ const len = p => { let l = 0; for (let i = 1; i < p.length; i++) l += Math.hypot
 const at = (p, s) => { for (let i = 1; i < p.length; i++) { const dx = p[i][0] - p[i - 1][0], dz = p[i][1] - p[i - 1][1], l = Math.hypot(dx, dz); if (s <= l || i === p.length - 1) { const t = l > 0 ? Math.min(1, s / l) : 0; return { x: p[i - 1][0] + dx * t, z: p[i - 1][1] + dz * t, hx: dx / l, hz: dz / l }; } s -= l; } };
 const nearest = (p, x, z) => { let best = [1e9, 0], acc = 0; for (let i = 1; i < p.length; i++) { const dx = p[i][0] - p[i - 1][0], dz = p[i][1] - p[i - 1][1], l = Math.hypot(dx, dz), t = l > 0 ? Math.max(0, Math.min(1, ((x - p[i - 1][0]) * dx + (z - p[i - 1][1]) * dz) / l / l)) : 0, d = Math.hypot(p[i - 1][0] + dx * t - x, p[i - 1][1] + dz * t - z); if (d < best[0]) best = [d, acc + l * t]; acc += l; } return { d: best[0], s: best[1] }; };
 const moved = e => { const a = O.edges[e].pts, b = N.edges[e].pts; return a.length !== b.length || a.some((q, i) => Math.hypot(q[0] - b[i][0], q[1] - b[i][1]) > 0.005); };
-for (let e = 0; e < O.edges.length; e++) if (O.edges[e].a !== N.edges[e].a || O.edges[e].b !== N.edges[e].b) { console.error(`street ${e} runs between other junctions in the new file: these files cannot be refitted, route the races again (emit_track.mjs, checkpoints.mjs)`); process.exit(1); }
+// a street that runs between other junctions in the new file cannot be refitted; a race that uses one is routed again, the others do not care
+const other = new Set(); for (let e = 0; e < O.edges.length; e++) if (O.edges[e].a !== N.edges[e].a || O.edges[e].b !== N.edges[e].b) other.add(e);
+if (other.size) console.log(`${other.size} streets run between other junctions in the new file: ${[...other].slice(0, 20).join(' ')}`);
+const uses = (f, L) => { const h = [...new Set(L)].filter(e => other.has(e)); if (h.length) { console.error(`${f}: uses street ${h.join(', ')}, which runs between other junctions now: route this race again (emit_track.mjs, checkpoints.mjs)`); bad++; } return h.length > 0; };
 const f1 = v => +v.toFixed(1), f2 = v => +v.toFixed(2), f4 = v => +v.toFixed(4); let bad = 0;
 // a chain's arc: where each street begins, before and after
 const arc = (edges) => { const o = [0], n = [0]; for (const e of edges) { o.push(o[o.length - 1] + len(O.edges[e].pts)); n.push(n[n.length - 1] + len(N.edges[e].pts)); } return { o, n }; };
@@ -33,6 +36,7 @@ const chains = {};
 for (const r of O.routes || []) chains[r.id] = { edges: [...r.edges], dirs: [...r.dirs] };
 for (const f of readdirSync(join(RES, 'CityTracks')).filter(f => f.endsWith('.json')).sort()) {
   const path = join(RES, 'CityTracks', f), text = readFileSync(path, 'utf8'), j = JSON.parse(text), r = j.route; chains[r.id] = { edges: r.edges, dirs: r.dirs };
+  if (uses(f, r.edges)) continue;
   const mv = r.edges.filter(moved); if (!mv.length) { console.log(`${f}: its road did not move`); continue; }
   const a = arc(r.edges), L = a.n[r.edges.length], poly = []; for (let i = 0; i < r.edges.length; i++) { const p = r.dirs[i] > 0 ? N.edges[r.edges[i]].pts : [...N.edges[r.edges[i]].pts].reverse(); for (let k = poly.length ? 1 : 0; k < p.length; k++) poly.push(p[k]); }
   for (let i = 0; i + 1 < r.edges.length; i++) { const e = N.edges[r.edges[i]], g = N.edges[r.edges[i + 1]], end = r.dirs[i] > 0 ? e.b : e.a, st = r.dirs[i + 1] > 0 ? g.a : g.b; if (end !== st) { console.error(`${f}: the road breaks between streets ${r.edges[i]} and ${r.edges[i + 1]}`); bad++; } }
@@ -49,6 +53,7 @@ for (const f of readdirSync(join(RES, 'CityCheckpoints')).filter(f => f.endsWith
   for (const c of j.chains) {
     const own = c.edges ? { edges: c.edges, dirs: c.dirs } : chains[j.route]; if (!own) { console.error(`${f}: no chain of streets for route ${j.route}`); bad++; continue; }
     const back = c.dir === 'rev' && !c.edges, edges = back ? [...own.edges].reverse() : own.edges, dirs = back ? own.dirs.map(d => -d).reverse() : own.dirs;
+    if (uses(f, [...edges, ...c.cps.map(g => g.e), ...c.cps.flatMap(g => (g.spans || []).map(s => s.e))])) continue;
     const touched = edges.some(moved) || c.cps.some(g => moved(g.e) || (g.spans || []).some(s => moved(s.e))); if (!touched) continue; any = true;
     const a = arc(edges), L = a.n[edges.length], L0 = a.o[edges.length], old = c.cps.map(g => g.routeM);
     c.cps.forEach((g, k) => {
