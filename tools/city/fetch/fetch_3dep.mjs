@@ -37,7 +37,7 @@ const arg = n => { const i = process.argv.indexOf(n); return i >= 0 ? process.ar
 const OUT = arg('--out') || dem3depDir();
 const BASE = 'https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current';
 const CITY_CELLS = ['n36w081', 'n36w082', 'n35w081', 'n35w082'];
-const UA = 'psx-racing-city-bake/1.0 (game map data; https://github.com/LucentLL/psx-racing)';
+const UA = 'map-data-fetch/1.0';
 /// [west, south, east, north] degrees: the DEM box (lat 34.9875..35.4815,
 /// lon -81.1052..-80.5710) padded, so the 60 m area means of its edge nodes
 /// and the creek beds near its rim are inside.

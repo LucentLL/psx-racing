@@ -93,7 +93,7 @@ const SELF_SEP = 22;
 /// Height difference at which two parts of the route close in plan are a
 /// grade separation rather than a collision.
 const GRADE_SEP_M = 4.5;
-const USER_AGENT = 'psx-racing-loop-bake/1.0 (game map bake; contact: mcgeevarnell@gmail.com)';
+const USER_AGENT = 'map-data-fetch/1.0';
 
 // A closed Parkway section is tagged highway=construction in OSM while it is
 // being rebuilt (Helene); service roads are allowed at a price so the Cone

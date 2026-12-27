@@ -268,7 +268,7 @@ const FAR_CELL = 60, FAR_MARGIN = 9000;
 console.log('=== ' + CFG.name + ' (' + KEY + ') ===');
 console.log('  ' + CFG.start.elevM + ' m -> ' + CFG.end.elevM + ' m, surveyed');
 
-const USER_AGENT = CFG.attic ? 'psx-racing-map-bake/1.0' : 'psx-racing-brp-bake/1.0 (game map bake; contact: mcgeevarnell@gmail.com)';
+const USER_AGENT = 'map-data-fetch/1.0';
 
 function fetchOverpassBbox() {
   // AN ATTIC ROW asks for the map as it stood on that date, in the classes
