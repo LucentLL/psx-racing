@@ -96,13 +96,13 @@ def sheet(name):
     sq = Image.new("RGB", (2048, 2048), (235, 235, 232))
     sq.paste(im.resize((474, 510), Image.LANCZOS), (1000, 1518)); sq.save(os.path.join(OUT, name + "_uv.png"))
 
-def painted_wall():
-    """DELMAR AUTO on the shop's wall, brushed on and a few years old."""
+def painted_wall(out="delmar_wall", name="DELMAR AUTO", size=218, line="REPAIRS  -  TIRES  -  ALIGNMENT  -  INSPECTION"):
+    """A shop's name on its wall, brushed on and a few years old. (QUEEN CITY DYNO's is in the repository: Resources/RoomSigns, EnvRoom.Sign.)"""
     W, H = 2048, 512
     im = Image.new("RGBA", (W, H), (150, 28, 26, 0)); d = ImageDraw.Draw(im)
     d.rectangle([0, 392, W, 420], fill=(28, 52, 104, 255)); d.rectangle([0, 436, W, 446], fill=(28, 52, 104, 255))
-    d.text((W / 2, 190), "DELMAR AUTO", font=font("ROCKEB.TTF", 218), fill=(150, 28, 26, 255), anchor="mm")
-    d.text((W / 2, 480), "REPAIRS  -  TIRES  -  ALIGNMENT  -  INSPECTION", font=font("GILB____.TTF", 50), fill=(28, 52, 104, 255), anchor="mm")
+    d.text((W / 2, 190), name, font=font("ROCKEB.TTF", size), fill=(150, 28, 26, 255), anchor="mm")
+    d.text((W / 2, 480), line, font=font("GILB____.TTF", 50), fill=(28, 52, 104, 255), anchor="mm")
     # wear: the brick or the steel comes through in spots
     r = random.Random(4); n = Image.new("L", (W // 4, H // 4), 255); nd = ImageDraw.Draw(n)
     for _ in range(420):
@@ -110,7 +110,7 @@ def painted_wall():
         nd.ellipse([x - s, y - s * .6, x + s, y + s * .6], fill=int(40 + r.random() * 120))
     n = n.filter(ImageFilter.GaussianBlur(.8)).resize((W, H), Image.BICUBIC)
     a = im.getchannel("A"); im.putalpha(Image.composite(a, Image.new("L", a.size, 0), n.point(lambda v: 255 if v > 150 else 0)))
-    im.save(os.path.join(OUT, "delmar_wall.png"))
+    im.save(os.path.join(OUT, out + ".png"))
 
 def board(name, title, rows, foot):
     W, H = 1024, 768

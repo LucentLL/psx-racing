@@ -26,7 +26,12 @@ namespace PSXRacing.LifeSim
 
         public EnvRoom Room => room;
 
-        void TakeRoom()
+        /// <summary>Whose shop that room is where it is not the one it was built for (a place's id, or null): EnvRoom.Sign.</summary>
+        public System.Func<string> ShopFor;
+
+        void TakeRoom() { TakeTheRoom(); if (room != null && roomName == "Service") room.Sign(ShopFor?.Invoke()); }
+
+        void TakeTheRoom()
         {
             string want = EnvRoom.On && RoomFor != null ? RoomFor() : null;
             if (want == roomName && (room != null || string.IsNullOrEmpty(want))) return;

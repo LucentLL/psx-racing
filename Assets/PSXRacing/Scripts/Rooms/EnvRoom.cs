@@ -82,6 +82,20 @@ namespace PSXRacing
             return go.GetComponent<EnvRoom>();
         }
 
+        /// <summary>Whose shop the room is: the name painted on the mechanic's wall gives way to that shop's own (Resources/RoomSigns/ + its place id;
+        /// no picture = a bare wall). null = the room as it was built.</summary>
+        public void Sign(string place)
+        {
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+            {
+                if (!r.name.StartsWith("SignDelmar")) continue;
+                var t = string.IsNullOrEmpty(place) ? null : Resources.Load<Texture2D>("RoomSigns/" + place);
+                r.enabled = t != null || string.IsNullOrEmpty(place);
+                if (t == null) { r.SetPropertyBlock(null); continue; }
+                var b = new MaterialPropertyBlock(); b.SetTexture("_MainTex", t); r.SetPropertyBlock(b);
+            }
+        }
+
         /// <summary>Did this build get the rooms (the LAB row says so)?</summary>
         public static bool InBuild => PSXTexDecode.LoadPrefab("EnvRooms/Showroom") != null || PSXTexDecode.LoadPrefab("EnvRooms/Service") != null;
 
