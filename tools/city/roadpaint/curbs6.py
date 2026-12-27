@@ -1,0 +1,34 @@
+# curbs6.py ROOT : the traced curbs (curbs6.txt on chains6.txt) as charlotte_curbtrace.bytes (fine) and in the 10 m knots of the lane plan (charlotte_laneplan_read.bytes, for GROUND's corners and the tools)
+import sys,struct; R=sys.argv[1]+'/Assets/PSXRacing/Resources/'; sys.argv=['x']
+import numpy as np, chain6 as K, plan_extend as PE
+CH=K.chains(); T={}
+for name,side,C in K.curbs():
+    assert (np.diff(C[:,0])>0).all(),(name,side,C[:,0]); o,_=K.chain(CH[name][1])
+    for i,f,a,b,_ in o:
+        x0,x1=max(a,C[0,0]),min(b,C[-1,0])
+        if x1-x0<1: continue
+        x=np.r_[x0,C[(C[:,0]>x0+.05)&(C[:,0]<x1-.05),0],x1]; y=np.interp(x,C[:,0],C[:,1]); sd=side
+        if f: x=x-a
+        else: x=(b-x)[::-1]; y=y[::-1]; sd='L' if side=='R' else 'R'
+        T.setdefault((i,sd),[]).append((x,y))
+B=struct.pack('<4sii',b'CTRC',1,sum(len(v) for v in T.values()))
+for (i,sd),v in sorted(T.items()):
+    v.sort(key=lambda q:q[0][0])
+    for x,y in v: B+=struct.pack('<iBH',i,0 if sd=='L' else 1,len(x))+b''.join(struct.pack('<ff',a,b) for a,b in zip(x,y))
+open(R+'charlotte_curbtrace.bytes','wb').write(B)
+f=R+'charlotte_laneplan_read.bytes'; a,t=PE.lane_records(open(f,'rb').read()); assert len(a)==len(K.E); new=[]
+SH={4054:1.2,4034:-.3}
+for i in sorted({k[0] for k in T}):
+    L=K.E[i]['length']; r=bytearray(a[i]); fl=r[2]; p=3+(5 if fl&8 else 0)+(2 if fl&32 else 0)
+    if not fl&1:
+        k=max(1,int(L//10)); r[p:p]=struct.pack('<Hf',k,(L-(k-1)*10)/2)+struct.pack('<hhh',-32768,-32768,int(100*SH.get(i,0)))*(k+2); r[2]|=1; new.append(i)
+    n,s0=struct.unpack_from('<Hf',r,p); at=[0.]+[s0+10.*k for k in range(n)]+[L]
+    for k,s in enumerate(at):
+        v=list(struct.unpack_from('<hhh',r,p+6+6*k))
+        for c,sd in enumerate('LR'):
+            for x,y in T.get((i,sd),[]):
+                if x[0]-.6<=s<=x[-1]+.6: v[c]=int(round(100*np.interp(s,x,y)))
+        struct.pack_into('<hhh',r,p+6+6*k,*v)
+    a[i]=bytes(r)
+open(f,'wb').write(struct.pack('<4sii',b'PLNP',3,len(a))+b''.join(a)+t)
+print('traced curbs: %d pieces on %d streets, %.0f m; new records %s'%(sum(len(v) for v in T.values()),len({k[0] for k in T}),sum(x[-1]-x[0] for v in T.values() for x,y in v),new))

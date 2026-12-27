@@ -34,6 +34,7 @@ namespace PSXRacing.City
         /// driven (<paramref name="fwd"/>: along its points).</summary>
         static Vector2 Room(CityMap.Edge e, float s, bool fwd)
         {
+            if (CityMeshes.PpZoneAt(e.PointAt(s))) return Vector2.zero;   // on the traced lanes: smooth already, and an island may stand beside it
             Vector2 t = e.TangentAt(s); float lat = Vector2.Dot(LineModel.LanePoint(e, s) - e.PointAt(s), new Vector2(t.y, -t.x));
             float r = e.PaveEdgeM(s, 1) - lat, l = e.PaveEdgeM(s, -1) + lat;
             return fwd ? new Vector2(r, l) : new Vector2(l, r);

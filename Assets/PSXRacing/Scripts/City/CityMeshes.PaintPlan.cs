@@ -20,7 +20,7 @@ namespace PSXRacing.City
         public static int PpZones, PpShapes, PpTrisBefore, PpTrisAfter, PpCutTris, PpPaintTris, PpErased, PpSignalTris;
 
         sealed class PpShape { public Vector2[] p; public bool yellow; public Vector2 at, dir; public float half, v0, x0, x1, z0, z1; }
-        static List<PpShape> ppZones, ppShapes; static List<Vector2[]> ppLines, ppLanes, ppBars;   // the lines between lanes; the middle of every traffic lane in driving direction; the stop bars
+        static List<PpShape> ppZones, ppShapes; static List<Vector2[]> ppLines, ppLanes, ppBars, ppCurbs = new List<Vector2[]>();   // the lines between lanes; the middle of every traffic lane in driving direction; the stop bars
         static readonly List<PpShape> ppZ = new List<PpShape>(), ppS = new List<PpShape>();
         struct PpNew { public int a, b, c; public float wa, wb, wc; }
         static readonly Dictionary<int, (int n0, List<PpNew> add)> ppNew = new Dictionary<int, (int, List<PpNew>)>();
@@ -55,7 +55,7 @@ namespace PSXRacing.City
                         for (int n = r.ReadInt32(); n > 0; n--) { var l = new Vector2[r.ReadInt32()]; for (int k = 0; k < l.Length; k++) l[k] = new Vector2(r.ReadSingle(), r.ReadSingle()) * CityMap.LayoutScale; o.Add(l); }
                         return o;
                     }
-                    ppLines = Curves(); ppLanes = Curves(); ppBars = Curves();
+                    ppLines = Curves(); ppLanes = Curves(); ppBars = Curves(); ppCurbs = Curves();
                 }
             }
             catch (System.Exception ex) { Debug.LogWarning("[City] charlotte_paintplan.bytes not used: " + ex.Message); ppZones.Clear(); ppShapes.Clear(); return false; }
@@ -218,9 +218,14 @@ namespace PSXRacing.City
         {
             ppNew.Clear(); if (!PaintPlanOn || !PpLoad()) return false;
             ppZ.Clear(); ppS.Clear();
-            foreach (var z in ppZones) if (z.x1 > min.x - 40f && z.x0 < max.x + 40f && z.z1 > min.y - 40f && z.z0 < max.y + 40f) ppZ.Add(z);
+            // a tile's streets run on past its edge, some by more than 40 m: as far as its road really reaches (University City Boulevard lost a dash 41 m out)
+            bool close = false; foreach (var z in ppZones) if (z.x1 > min.x - TileSize && z.x0 < max.x + TileSize && z.z1 > min.y - TileSize && z.z0 < max.y + TileSize) { close = true; break; }
+            if (!close) return false; float rx0 = float.MaxValue, rx1 = float.MinValue, rz0 = float.MaxValue, rz1 = float.MinValue;
+            foreach (var sl in RoadAndStructureSlots) foreach (var q in buckets[(int)sl].v) { if (q.x < rx0) rx0 = q.x; if (q.x > rx1) rx1 = q.x; if (q.z < rz0) rz0 = q.z; if (q.z > rz1) rz1 = q.z; }
+            if (rx0 > rx1) return false; rx0 += tm.origin.x; rx1 += tm.origin.x; rz0 += tm.origin.z; rz1 += tm.origin.z;
+            foreach (var z in ppZones) if (z.x1 > rx0 && z.x0 < rx1 && z.z1 > rz0 && z.z0 < rz1) ppZ.Add(z);
             if (ppZ.Count == 0) return false;
-            foreach (var s in ppShapes) if (s.x1 > min.x - 40f && s.x0 < max.x + 40f && s.z1 > min.y - 40f && s.z0 < max.y + 40f) ppS.Add(s);
+            foreach (var s in ppShapes) if (s.x1 > rx0 && s.x0 < rx1 && s.z1 > rz0 && s.z0 < rz1) ppS.Add(s);
             var before = MeshFrom("roads", RoadAndStructureSlots, out _, false); if (before == null) return false;
             var o = new Vector2(tm.origin.x, tm.origin.z); int nb = 0, na = 0; bool any = false;
             var add = new List<(int slot, List<Vector3> p, List<Vector2> uv, int src, int a, int b, int c)>();

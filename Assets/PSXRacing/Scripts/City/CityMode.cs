@@ -706,7 +706,7 @@ namespace PSXRacing.City
             float spacing = TrackCatalog.Spacing;
             // the chain as one polyline with cumulative arc positions
             var pts = new List<Vector2>(4096);
-            var ys = new List<float>(4096);
+            var ys = new List<float>(4096); var onE = new List<int>(4096);
             var arcs = new List<float>(4096);
             float acc = 0f;
             var marks = new List<float>(64);
@@ -762,10 +762,18 @@ namespace PSXRacing.City
                     // the OSM line where a lane was added on one side
                     var p = LineModel.LanePoint(e, sAt);
                     if (pts.Count > 0) acc += Vector2.Distance(pts[pts.Count - 1], p);
-                    pts.Add(p);
+                    pts.Add(p); onE.Add(e.index);
                     ys.Add(e.YAt(sAt));
                     arcs.Add(acc);
                 }
+            }
+            // in a place whose paint is traced from the photo: onto the traced lanes (off: not reached)
+            if (CityMeshes.PaintPlanOn)
+            {
+                var ow = new List<bool>(pts.Count); for (int i = 0; i < onE.Count; i++) ow.Add(map.edges[onE[i]].oneway);
+                var lf = new List<float>(); TrafficSystem.LaneCentres(route.roadWidth, false, lf, new List<float>());
+                if (CityMeshes.PpRaceLine(pts, ow, lf.Count > 0 ? 0.5f * (lf[0] + lf[lf.Count - 1]) : 1.8f, null))
+                { arcs.Clear(); acc = 0f; for (int i = 0; i < pts.Count; i++) { if (i > 0) acc += Vector2.Distance(pts[i - 1], pts[i]); arcs.Add(acc); } }
             }
             // Five Points round 4: a turn at a junction driven on a radius
             if (FilletTurns(pts, ys, joins, TurnFilletR, TurnFilletMinDeg, caps, kerbs, swing) > 0)

@@ -354,7 +354,19 @@ namespace UnityEngine
         public static T Load<T>(string path) where T : Object => (T)CitySim.Assets.Load(path, typeof(T));
         public static Object Load(string path) => CitySim.Assets.Load(path, typeof(TextAsset)) ?? CitySim.Assets.Load(path, typeof(Texture2D));
         public static Object Load(string path, Type t) => CitySim.Assets.Load(path, t);
-        public static T[] LoadAll<T>(string path) where T : Object => new T[0];
+        /// <summary>Text files of a folder in every root (CityTracks, CityCheckpoints), only with CITYSIM_LOADALL=1: the tiles were proven without it.</summary>
+        public static T[] LoadAll<T>(string path) where T : Object
+        {
+            if (typeof(T) != typeof(TextAsset) || Environment.GetEnvironmentVariable("CITYSIM_LOADALL") != "1") return new T[0];
+            var names = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var r in CitySim.Assets.Roots)
+            {
+                string d = Path.Combine(r, "Assets/PSXRacing/Resources", path); if (!Directory.Exists(d)) continue;
+                foreach (var f in Directory.GetFiles(d)) { string e = Path.GetExtension(f); if (e == ".json" || e == ".txt" || e == ".bytes" || e == ".csv") names.Add(Path.GetFileNameWithoutExtension(f)); }
+            }
+            var o = new List<T>(); foreach (var n in names) { var a = CitySim.Assets.Load(path + "/" + n, typeof(T)); if (a != null) o.Add((T)a); }
+            return o.ToArray();
+        }
         public static Object[] LoadAll(string path) => new Object[0];
         public static Object[] LoadAll(string path, Type t) => new Object[0];
         public static T[] FindObjectsOfTypeAll<T>() where T : Object => Object.FindObjectsByType<T>(FindObjectsInactive.Include);

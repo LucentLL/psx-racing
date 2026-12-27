@@ -67,14 +67,21 @@ def arrow(kind):
         for i in range(len(P)-1): S.append([tuple((P[i]+N[i]*w)*(1,sg)),tuple((P[i+1]+N[i+1]*w)*(1,sg)),tuple((P[i+1]-N[i+1]*w)*(1,sg)),tuple((P[i]-N[i]*w)*(1,sg))])
         S.append([(-.62+dx,(.17+dy)*sg),(1.28+dx,(.17+dy)*sg),(.38+dx,(1.05+dy)*sg)])
     if len(kind)==1: turn(1 if kind=='L' else -1); return S
-    # a through arrow with one or two turning branches (12 ft): the shaft beside the middle, the branch leaves it near its foot
-    side=[x for x in kind if x in 'LR']; w0=-1.1 if len(side)==1 else 0.
+    # the double turn arrow of a junction with two streets on one side (South Tryon at Camden): one stem, two heads; as it lies on the photo
+    if kind in ('LL','RR'):
+        sg=1 if kind=='LL' else -1; w=.15
+        for P in (np.array([(-2.1,-.50),(-.48,-.42),(.6,-.36),(1.05,-.27),(1.34,-.05),(1.39,.2),(1.36,.44)]),np.array([(-1.05,-.43),(-.72,-.27),(-.54,-.02),(-.5,.24)])):
+            N=normals(P)
+            for i in range(len(P)-1): S.append([tuple((P[i]+N[i]*w)*(1,sg)),tuple((P[i+1]+N[i+1]*w)*(1,sg)),tuple((P[i+1]-N[i+1]*w)*(1,sg)),tuple((P[i]-N[i]*w)*(1,sg))])
+        return S+[[(.52,.52*sg),(2.16,.24*sg),(1.48,1.14*sg)],[(-1.32,.30*sg),(.27,.10*sg),(-.40,.92*sg)]]
+    # a through arrow with one or two turning branches (12 ft), measured on South Tryon (12-26): heavy shaft 2 ft beside the middle, short branch, broad heads
+    side=[x for x in kind if x in 'LR']; w0=-.6 if len(side)==1 else 0.
     for x in side:
-        sg=1 if x=='L' else -1; w=.12; dw=0 if len(side)==1 else 1.1
-        if 'T' in kind and x==side[0]: S+= [[(-1.95,(w0-.12)*sg),(1.0,(w0-.12)*sg),(1.0,(w0+.12)*sg),(-1.95,(w0+.12)*sg)],[(1.0,(w0-.38)*sg),(1.95,w0*sg),(1.0,(w0+.38)*sg)]]
-        P=np.array([(-1.45,-1.08),(-.9,-.92),(-.4,-.62),(-.05,-.2),(.1,.1),(.14,.32)])+(0,dw); N=normals(P)
+        sg=1 if x=='L' else -1; w=.15; dw=0 if len(side)==1 else .6
+        if 'T' in kind and x==side[0]: S+= [[(-1.8,(w0-w)*sg),(.65,(w0-w)*sg),(.65,(w0+w)*sg),(-1.8,(w0+w)*sg)],[(.65,(w0-.42)*sg),(1.8,w0*sg),(.65,(w0+.42)*sg)]]
+        P=np.array([(-1.15,-.58),(-.75,-.45),(-.42,-.18),(-.2,.1),(-.1,.3)])+(0,dw); N=normals(P)
         for i in range(len(P)-1): S.append([tuple((P[i]+N[i]*w)*(1,sg)),tuple((P[i+1]+N[i+1]*w)*(1,sg)),tuple((P[i+1]-N[i+1]*w)*(1,sg)),tuple((P[i]-N[i]*w)*(1,sg))])
-        S.append([(-.75,(.3+dw)*sg),(1.0,(.3+dw)*sg),(.14,(1.15+dw)*sg)])
+        S.append([(-.95,(.27+dw)*sg),(.75,(.27+dw)*sg),(-.1,(1.05+dw)*sg)])
     return S
 GL={'O':[(0,0,1,0),(1,0,1,1),(1,1,0,1),(0,1,0,0)],'N':[(0,0,0,1),(0,1,1,0),(1,0,1,1)],'L':[(0,1,0,0),(0,0,1,0)],'Y':[(0,1,.5,.45),(1,1,.5,.45),(.5,.45,.5,0)]}
 def polys(it):
@@ -115,6 +122,9 @@ def polys(it):
         S=ring(-.45,-.5,.33)+ring(-.45,.5,.33)
         for a,b in (((-.45,-.5),(.2,-.25)),((.2,-.25),(.2,.3)),((.2,.3),(-.45,.5)),((-.45,0),(.2,-.25)),((-.45,0),(.2,.3)),((.2,.3),(.45,.35))): a=np.array(a);b=np.array(b); t=(b-a)/np.hypot(*(b-a)); m=np.array([-t[1],t[0]])*.04; S.append([tuple(a+m),tuple(b+m),tuple(b-m),tuple(a-m)])
         return [('W',pl(p)) for p in S]
+    if k=='YT':   # a row of yield triangles from the first to the last, the tips toward the waiting car (dir = the way it drives)
+        n=int(it.get('n',6)); return [('W',np.array([p-v*.26+u*.38,p-u*.38,p+v*.26+u*.38])) for p in (X[0]+(X[1]-X[0])*(i/(n-1)) for i in range(n))]
+    if k=='GR': return []   # green surface of a bicycle lane: kept in the trace, the road material has no green yet
     if k=='WO':
         S=[]; tx=it.get('text','ONLY'); H=2.44; W=.42; gap=.14; tot=len(tx)*W+(len(tx)-1)*gap; x=tot/2
         for ch in tx:
