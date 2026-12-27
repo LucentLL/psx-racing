@@ -154,7 +154,7 @@ namespace PSXRacing.EditorTools
 
         static void Road(bool every, string cars, params int[] hours)
         {
-            EditorSceneManager.OpenScene(PSXRacingBuilder.TownScenePath, OpenSceneMode.Single);
+            EditorSceneManager.OpenScene(Env("PM_SCENE", PSXRacingBuilder.TownScenePath), OpenSceneMode.Single);     // (PM_SCENE: another road, in a box without the town)
             foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None)) c.enabled = false;
             output = Object.FindFirstObjectByType<PSXCameraOutput>();
             cam = output != null ? output.GetComponent<Camera>() : Camera.main;
@@ -191,6 +191,7 @@ namespace PSXRacing.EditorTools
             if (cars == "wearday") { WearDay(body, player); return; }
             if (cars == "tails") { Tails(body, player); return; }
             if (cars == "tailcost") { TailCost(body, player); return; }
+            if (cars == "rim") { Rims(body, player); return; }
             foreach (var spec in cars.Split(','))
             {
                 var lights = player.GetComponent<CarLights>();

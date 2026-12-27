@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PSXRacing.LifeSim
@@ -12,9 +13,22 @@ namespace PSXRacing.LifeSim
     ///   * a car for sale: its owner's issued number, the same one every time that car is looked at;
     ///   * a car on a dealer's lot: the dealer's insert (a car in stock has no plate yet).
     /// Rear only, as on the road (the game's state issues no front plate). LAB row "platelamps" off = none.
+    ///
+    /// A BENT TAIL TAKES IT ALONG (carfix145; the owner, 12-26, his wrecked AE86 in the garage: "Car had serious damage and
+    /// license plate is floating in space"), by the drive's own rule: plate and holder ride on the skin (CrashBody, <see
+    /// cref="ISkinRiders"/>), and with the panel they are screwed to when it hangs or is gone (CarParts.TakePlates).
     /// </summary>
-    public partial class CarViewer
+    public partial class CarViewer : ISkinRiders
     {
+        void ISkinRiders.OnTheSkin(List<Transform> into) => ((ISkinRiders)this).PlateOnTheSkin(into);
+        void ISkinRiders.PlateOnTheSkin(List<Transform> into)
+        {
+            if (!plateSeated) return;
+            if (plateHolder != null) into.Add(plateHolder.transform);
+            if (plateFace != null) into.Add(plateFace.transform);
+        }
+        Transform ISkinRiders.PlateFace => plateFace != null ? plateFace.transform : null;
+
         MeshRenderer plateFace, plateHolder;
         Vector3 plateAt, plateHolderAt;
         Quaternion plateRot = Quaternion.identity;
@@ -63,11 +77,8 @@ namespace PSXRacing.LifeSim
         {
             plateSeated = false;
             if (def == null || bodyRoot == null) return;
-            if (plateFace == null)
-            {
-                plateHolder = PlateQuad("PlateHolder", PlateLamps.HolderMat);
-                plateFace = PlateQuad("PlateFace", PlateLamps.FaceMat);
-            }
+            if (plateHolder == null) plateHolder = PlateQuad("PlateHolder", PlateLamps.HolderMat);
+            if (plateFace == null) plateFace = PlateQuad("PlateFace", PlateLamps.FaceMat);
             var mb = def.bodyMesh != null ? def.bodyMesh.bounds : new Bounds(Vector3.zero, new Vector3(1.7f, 1.2f, 4.1f));
             var yaw = Quaternion.Euler(0f, def.bodyYaw, 0f);
             var off = new Vector3(0f, def.bodyYOffset, def.bodyZOffset);
@@ -100,7 +111,18 @@ namespace PSXRacing.LifeSim
                     plateOnLid = lb.Contains(plateAt);
                 }
             plateSeated = true;
+            Seat(plateHolder.transform, plateHolderAt, null); Seat(plateFace.transform, plateAt, null);
+            CrashBody.LampsPlaced(this);      // (this shell's seat, not the last car's, is where a dent takes them from)
             PosePlate();
+        }
+
+        /// <summary>On the skin as it was made, or (<paramref name="body"/>: the body) as it is bent now, and up with an open lid.</summary>
+        void Seat(Transform t, Vector3 at, MeshFilter body, Transform lid = null)
+        {
+            Quaternion rot = plateRot;
+            if (body != null) CrashBody.BentOf(body, t, ref at, ref rot);
+            if (lid != null) t.SetPositionAndRotation(lid.TransformPoint(at), lid.rotation * rot);
+            else { t.localPosition = at; t.localRotation = rot; }
         }
 
         MeshRenderer PlateQuad(string name, Material mat)
@@ -124,6 +146,7 @@ namespace PSXRacing.LifeSim
             bool hold = on && plateHolder.transform.localScale.x > 0.01f;
             if (plateHolder.enabled != hold) plateHolder.enabled = hold;
             if (!on) return;
+            if (plateFace.transform.parent != bodyRoot) return;      // (it hangs on a lid or a bumper that came loose, and goes where that goes)
             Transform lid = null;
             if (plateOnLid)
             {
@@ -131,16 +154,8 @@ namespace PSXRacing.LifeSim
                 if (parts != null) lid = parts.PartTransform(CarParts.Trunk);
             }
             // (the lid's own frame is the body's while it is shut: CarParts.Solve)
-            if (lid != null)
-            {
-                plateFace.transform.SetPositionAndRotation(lid.TransformPoint(plateAt), lid.rotation * plateRot);
-                plateHolder.transform.SetPositionAndRotation(lid.TransformPoint(plateHolderAt), lid.rotation * plateRot);
-            }
-            else
-            {
-                plateFace.transform.localPosition = plateAt; plateFace.transform.localRotation = plateRot;
-                plateHolder.transform.localPosition = plateHolderAt; plateHolder.transform.localRotation = plateRot;
-            }
+            Seat(plateFace.transform, plateAt, bodyFilter, lid);
+            Seat(plateHolder.transform, plateHolderAt, bodyFilter, lid);
         }
 
         // ---- CHANGE PLATE: the stage with the car's tail to the camera ----

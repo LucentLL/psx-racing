@@ -5,6 +5,19 @@ using UnityEngine.Rendering;
 namespace PSXRacing
 {
     /// <summary>
+    /// WHO HAS QUADS OF ITS OWN ON A CAR'S SKIN: the drive's CarLights (lamp glows, number plate) and, since carfix145, the
+    /// menus' CarViewer (number plate). The owner, 12-26: "Car had serious damage and license plate is floating in space." The
+    /// garage bent the body and left the plate where the unbent tail had been: the bent body asked CarLights only.
+    /// </summary>
+    internal interface ISkinRiders
+    {
+        void OnTheSkin(List<Transform> into);
+        /// <summary>The plate, its frame, its lamp: they go with the panel they are screwed to (CarParts).</summary>
+        void PlateOnTheSkin(List<Transform> into);
+        Transform PlateFace { get; }
+    }
+
+    /// <summary>
     /// A CAR'S OWN BENT BODY (DAMAGE-1224). Sits beside the body's MeshFilter of a car that has been hit, and nowhere
     /// else: an undamaged car keeps the mesh it shares with every car of its model and never gets this component.
     /// Given the list of its dents (<see cref="CrashShape.DentsOf"/>) it works the shape out on a worker thread and,
@@ -609,8 +622,9 @@ namespace PSXRacing
         sealed class Rider
         {
             public Transform t;
-            public Vector3 pos;
-            public Quaternion rot;
+            public Vector3 pos, at;        // at rest; and on the bent skin (turn), once a shape is on
+            public Quaternion rot, turn;
+            public bool bent;
             public CarEngineBay bay;       // the bay's radiator: goes along as the bay says, asked at its front face (null: a quad on the skin)
             public int plate;              // 1: the number plate, 2: its frame and its lamp's light, that go with it
             public int piece = -1;         // -1: the radiator's stack; else that piece of the bay's kit
@@ -626,6 +640,15 @@ namespace PSXRacing
             var c = f != null ? f.GetComponent<CrashBody>() : null;
             if (c == null) return;
             foreach (var r in c.riders) if (r.t == t) { pos = r.pos; rot = r.rot; }
+        }
+
+        /// <summary>Where a quad that rests at (<paramref name="pos"/>, <paramref name="rot"/>) stands on the bent skin (untouched while the
+        /// body is straight or it does not ride). A menu seats its plate before every picture, and asks here first.</summary>
+        public static void BentOf(MeshFilter f, Transform t, ref Vector3 pos, ref Quaternion rot)
+        {
+            var c = f != null && live.Count > 0 ? f.GetComponent<CrashBody>() : null;
+            if (c == null || !c.showing) return;
+            foreach (var r in c.riders) if (r.t == t && r.bent) { pos = r.at; rot = r.turn; return; }
         }
 
         /// <summary>This quad goes with a panel that came loose: where it stands now is no longer the body's business.</summary>
@@ -650,7 +673,7 @@ namespace PSXRacing
             if (part) return;
             Radiator();
             foreach (var r in riders) if (r.bay is null) return;
-            var lights = GetComponentInParent<CarLights>(true);
+            var lights = GetComponentInParent<ISkinRiders>(true);
             if (lights == null) return;
             found.Clear(); foundPlate.Clear();
             lights.OnTheSkin(found); lights.PlateOnTheSkin(foundPlate);
@@ -717,19 +740,22 @@ namespace PSXRacing
                 if (r.t == null || r.t.parent == null) continue;
                 if (r.piece >= 0) { if (r.bay != null && r.piece < r.bay.KitCount) { r.bay.KitPressed(r.piece, r.t.parent.InverseTransformVector(ft.TransformVector(work.rideMove[i]))); if (i + 1 == riders.Count || riders[i + 1].piece < 0) r.bay.KitDone(); } continue; }
                 if (r.bay != null) { r.bay.Pressed(r.t.parent.InverseTransformVector(ft.TransformVector(work.rideMove[i])), r.t); continue; }
-                if (r.t.parent == ft) { r.t.localPosition = r.pos + work.rideMove[i]; r.t.localRotation = work.rideTurn[i] * r.rot; }
+                if (r.t.parent == ft) { r.at = r.pos + work.rideMove[i]; r.turn = work.rideTurn[i] * r.rot; }
                 else
                 {
                     var par = r.t.parent;
-                    r.t.localPosition = r.pos + par.InverseTransformVector(ft.TransformVector(work.rideMove[i]));
+                    r.at = r.pos + par.InverseTransformVector(ft.TransformVector(work.rideMove[i]));
                     Quaternion q = Quaternion.Inverse(par.rotation) * ft.rotation;
-                    r.t.localRotation = q * work.rideTurn[i] * Quaternion.Inverse(q) * r.rot;
+                    r.turn = q * work.rideTurn[i] * Quaternion.Inverse(q) * r.rot;
                 }
+                r.bent = true;
+                r.t.localPosition = r.at; r.t.localRotation = r.turn;
             }
         }
 
-        /// <summary>CarLights has just placed its lamps and plate on the authored skin again: that is their rest.</summary>
-        public static void LampsPlaced(CarLights lights)
+        /// <summary>CarLights has just placed its lamps and plate on the authored skin again (or a menu's turntable the plate of
+        /// another shell): that is their rest.</summary>
+        internal static void LampsPlaced(ISkinRiders lights)
         {
             // (12-25, REVIEW, the second drive of a bent car: its number plate was gone. The first shape is begun in the scene's first
             // Update, on the lamps of the car the scene was saved with; his car's own are placed in the LateUpdate after it. That was
@@ -737,7 +763,7 @@ namespace PSXRacing
             // other car had them, at the nose of every body that is drawn turned round.)
             if (known.Count == 0 || lights == null) return;
             foreach (var c in known)
-                if (c != null && !c.part && c.filter != null && c.GetComponentInParent<CarLights>(true) == lights)
+                if (c != null && !c.part && c.filter != null && c.GetComponentInParent<ISkinRiders>(true) == lights)
                 {
                     c.riders.Clear();
                     if (c.job != 0)

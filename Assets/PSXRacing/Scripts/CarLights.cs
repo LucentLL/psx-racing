@@ -53,7 +53,7 @@ namespace PSXRacing
     /// twenty years out of period, and the warm slightly-yellow light is the
     /// single cheapest thing that dates the night scenes correctly.
     /// </summary>
-    public partial class CarLights : MonoBehaviour
+    public partial class CarLights : MonoBehaviour, ISkinRiders
     {
         public CarController car;
         public BoxCollider box;
@@ -1135,7 +1135,7 @@ namespace PSXRacing
         }
 
         /// <summary>DAMAGE-1224: the quads that sit on the body's skin (a dent takes them with it, CrashBody).</summary>
-        internal void OnTheSkin(List<Transform> into)
+        void ISkinRiders.OnTheSkin(List<Transform> into)
         {
             for (int i = 0; i < 2; i++)
             {
@@ -1148,9 +1148,10 @@ namespace PSXRacing
         }
 
         internal Transform PlateFace => plateFace != null ? plateFace.transform : null;
+        Transform ISkinRiders.PlateFace => PlateFace;
 
         /// <summary>DAMAGE-1224: the plate, its frame and its lamp: they go with the panel they are screwed to (CarParts).</summary>
-        internal void PlateOnTheSkin(List<Transform> into)
+        void ISkinRiders.PlateOnTheSkin(List<Transform> into)
         {
             if (plateHolder != null) into.Add(plateHolder.transform);
             if (plateFace != null) into.Add(plateFace.transform);

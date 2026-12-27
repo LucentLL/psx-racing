@@ -343,7 +343,7 @@ namespace PSXRacing
             if ((p.bit & (BumperF | BumperR | Trunk)) == 0) return;
             if (p.hold == Hold.Tight) { GiveBackPlates(p.bit); return; }
             foreach (var q in plates) if (q.bit == p.bit) return;
-            var l = filter.GetComponentInParent<CarLights>();
+            var l = filter.GetComponentInParent<ISkinRiders>(true);      // (the drive's lights, or a menu's turntable)
             if (l == null) return;
             found.Clear();
             l.PlateOnTheSkin(found);

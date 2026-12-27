@@ -854,9 +854,23 @@ Shader "PSX/CarPaint"
                     // a stripe or badge painted in another HUE keeps its own colour (a dark seam does not count: too dark to have one)
                     float3 hueFrom = _PSXTintFrom.rgb / fromL, hueOff = abs(tex.rgb / texL - hueFrom);
                     float off = max(hueOff.r, max(hueOff.g, hueOff.b)) / max(1.0, max(hueFrom.r, max(hueFrom.g, hueFrom.b)) / 1.5);
-                    float keep = smoothstep(TINT_HUE_LO, TINT_HUE_HI, off) * smoothstep(0.25, 0.45, shade);
-                    tintA = tex2D(_CarMatMask, i.uvw.xy / i.uvw.z).a * step(0.5, _PSXTint.w) * (1.0 - _Dull) * (1.0 - keep);
-                    tex.rgb = lerp(tex.rgb, _PSXTint.rgb * pow(shade, _PSXTintFrom.w), tintA);
+                    // (carfix145, "a white line of paint around the third brake light": the mask is as large as the sheet now and
+                    // is read as the sheet is: the same mip on the HD sheet, the 4 x 4 texels behind a texel of the small one)
+                #ifdef PSX_CAR_HD
+                    float cover = tex2Dbias(_CarMatMask, float4(i.uvw.xy / i.uvw.z, 0.0, HD_COLOUR_LOD_BIAS)).a;
+                #else
+                    float cover = tex2Dlod(_CarMatMask, float4((floor(i.uvw.xy / i.uvw.z * float2(512.0, 256.0)) + 0.5) / float2(512.0, 256.0), 0.0, 2.0)).a;
+                #endif
+                    float keep = smoothstep(TINT_HUE_LO, TINT_HUE_HI, off) * smoothstep(0.25, 0.45, shade) * saturate(cover * 4.0 - 3.0);
+                    tintA = cover * step(0.5, _PSXTint.w) * (1.0 - _Dull) * (1.0 - keep);
+                    // AT AN EDGE a pixel is part paint, part lamp (or seal, or vent), in the sheet and by the filter: tex = cover * paint
+                    // + rest. The paint's part takes the new colour, the rest stays as it is. One lerp over the whole pixel kept the
+                    // same share of the OLD paint in it: a white line round every lamp of a white car. (Whole paint, 1: as before.)
+                    // (a pixel brighter than the paint is lit paint only where it is all paint; at an edge it is chrome)
+                    float lit = clamp(shade, 1.0, 1.2) + max(shade - 1.2, 0.0) * saturate(tintA * 16.0 - 15.0);
+                    float part = min(shade, tintA * lit);
+                    float3 rest = max(tex.rgb - _PSXTintFrom.rgb * part, 0.0) * saturate((1.0 - tintA) * 16.0);
+                    tex.rgb = _PSXTint.rgb * (tintA * pow(part / max(tintA, 1e-3), _PSXTintFrom.w)) + rest;
                 }
             #endif
 
