@@ -40,7 +40,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Who runs on nodes besides the shops.</summary>
         static bool HasMore(PlaceKind k) =>
             k == PlaceKind.Boss || k == PlaceKind.Rival || k == PlaceKind.Seller || k == PlaceKind.Buyer || k == PlaceKind.Paper ||
-            k == PlaceKind.Club || k == PlaceKind.Insurer || k == PlaceKind.Junkyard || k == PlaceKind.Paint;
+            k == PlaceKind.Club || k == PlaceKind.Insurer || k == PlaceKind.Junkyard || k == PlaceKind.Paint || k == PlaceKind.Dyno;
 
         /// <summary>Where a call to one of them begins, or null for a shop.</summary>
         static string MoreStart(Talk t)
@@ -59,6 +59,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Paper: return "paper.hello";
                 case PlaceKind.Club: return "club.hello";
                 case PlaceKind.Insurer: return "ins.hello";
+                case PlaceKind.Dyno: return DynoStart(t);
                 case PlaceKind.Junkyard: return "yard.hello";
                 case PlaceKind.Paint: t.car = CarWhere.FirstAt(s, t.place) ?? s.ActiveCar; return "paint.hello";
             }
@@ -371,6 +372,9 @@ namespace PSXRacing.LifeSim
                 case "eventwhen": return t.ev != null ? DaySay(s, Events.RaceDay(t.ev, Events.OpenEdition(t.ev, Duty.NowOrd(s)), 0)) : "";
                 case "eventno": return t.ev != null ? Events.SignUpRefusal(s, t.ev) ?? "" : "";
                 case "eventrule": return t.ev != null ? Events.RuleWords(t.ev).ToLowerInvariant() : "";
+                // ---- the dyno ----
+                case "dynowhen": return DynoShop.Booked(s) ? WhenSay(s, Duty.Ord(DynoShop.Of(s).day, DynoShop.Of(s).slot)) : "";
+                case "dynoprice": return MenuKit.Money(DynoShop.Price);
                 // ---- the insurer ----
                 case "mycars": { int n = s.cars.Count; return n == 1 ? "one car" : n + " cars"; }
                 case "permonth": return MenuKit.Money(Insurance.MonthlyTotal(s));

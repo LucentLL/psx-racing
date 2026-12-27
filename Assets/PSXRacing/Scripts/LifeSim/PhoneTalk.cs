@@ -709,6 +709,7 @@ namespace PSXRacing.LifeSim
             nodes = new Dictionary<string, TalkNode>();
             void N(TalkNode n) => nodes[n.id] = n;
             BuildMore(N);
+            BuildDyno(N);   // PhoneTalk.Dyno.cs
             BuildMatters(N);
 
             var never = new TalkAnswer { key = "never", go = t => null, spare = 1 };

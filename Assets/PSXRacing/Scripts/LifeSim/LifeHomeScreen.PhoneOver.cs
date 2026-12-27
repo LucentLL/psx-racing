@@ -115,7 +115,7 @@ namespace PSXRacing.LifeSim
         void OverRing()
         {
             var m = ShopTalk.Ringing;
-            if (m == null || !OverOn || PhoneLine.Busy || Town.TownReturn.Pending || CarWhere.HerePlace(S) != null) return;
+            if (m == null || !OverOn || PhoneLine.Busy || Town.TownReturn.Pending || CarWhere.HerePlace(S) != null || DynoShop.There(S)) return;
             if (m.heard) { ShopTalk.Ringing = null; return; }
             overMessage = m;
             if (PhoneLine.RingHere(m.place, PhoneLine.AboutMessage) != null) { overMessage = null; return; }   // (not now: a notice is up)

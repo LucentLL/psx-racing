@@ -227,6 +227,8 @@ namespace PSXRacing
         /// worse — that is the whole point of the garage economy being wired to
         /// the track rather than being a spreadsheet.</summary>
         public float faultAccelMult = 1f;
+        /// <summary>Where in the revs the faults take it (EngineCurve.faultShape). Null = the same everywhere, as it is today.</summary>
+        [System.NonSerialized] public float[] faultShape;
         public float faultGripMult = 1f;
         public float faultBrakeMult = 1f;
         public float faultShiftMult = 1f;
@@ -1274,40 +1276,32 @@ namespace PSXRacing
         }
 
         public float GetTorqueAtRPM(float rpm) =>
-            RawTorqueAtRPM(rpm) * (supercharged ? CarTune.BlowerBoost(rpm, idleRPM, redlineRPM) : 1f);
+            Engine.Steady(rpm);
 
         /// <summary>Torque off the curve with no forced-induction layer on top.
         /// The setup ranges derive from this rather than from
         /// <see cref="GetTorqueAtRPM"/>, so that bolting on a blower does not
         /// move where a slider's ends sit — the garage cannot see the blower at
         /// the moment it draws the row, and the two must agree.</summary>
-        public float StockTorqueAtRPM(float rpm) => RawTorqueAtRPM(rpm);
+        public float StockTorqueAtRPM(float rpm) => EngineCurve.Raw(curveRPM, curveNm, rpm);
 
-        float RawTorqueAtRPM(float rpm)
+        /// <summary>The curve of the car the class was written for: only until a spec is applied.</summary>
+        internal static float DefaultTorqueAt(float rpm)
         {
-            if (curveRPM == null || curveRPM.Length < 2)
-            {
-                float t = (rpm - DefaultCurveStartRPM) / DefaultCurveStepRPM;
-                if (t <= 0f)
-                    return DefaultTorqueNm[0] * Mathf.InverseLerp(0f, DefaultCurveStartRPM, rpm);
-                int i = Mathf.FloorToInt(t);
-                if (i >= DefaultTorqueNm.Length - 1) return DefaultTorqueNm[DefaultTorqueNm.Length - 1];
-                return Mathf.Lerp(DefaultTorqueNm[i], DefaultTorqueNm[i + 1], t - i);
-            }
-
-            // GT4 curves are sampled at arbitrary RPM points, not a fixed step,
-            // so walk them. They are short (a handful of points) and sorted
-            // ascending, which makes a linear scan cheaper than a binary search.
-            if (rpm <= curveRPM[0])
-                return curveNm[0] * Mathf.InverseLerp(0f, curveRPM[0], rpm);
-            for (int i = 0; i < curveRPM.Length - 1; i++)
-            {
-                if (rpm > curveRPM[i + 1]) continue;
-                float f = Mathf.InverseLerp(curveRPM[i], curveRPM[i + 1], rpm);
-                return Mathf.Lerp(curveNm[i], curveNm[i + 1], f);
-            }
-            return curveNm[curveNm.Length - 1];
+            float t = (rpm - DefaultCurveStartRPM) / DefaultCurveStepRPM;
+            if (t <= 0f)
+                return DefaultTorqueNm[0] * Mathf.InverseLerp(0f, DefaultCurveStartRPM, rpm);
+            int i = Mathf.FloorToInt(t);
+            if (i >= DefaultTorqueNm.Length - 1) return DefaultTorqueNm[DefaultTorqueNm.Length - 1];
+            return Mathf.Lerp(DefaultTorqueNm[i], DefaultTorqueNm[i + 1], t - i);
         }
+
+        /// <summary>THE ENGINE as it stands (EngineCurve): the drive, the start and the dyno's chart all read it from here.</summary>
+        public EngineCurve Engine => new EngineCurve
+        {
+            rpm = curveRPM, nm = curveNm, scale = powerScale, blown = supercharged, idle = idleRPM, redline = redlineRPM, limiter = revLimitRPM,
+            stage = turboStage, offBoost = turboOffBoost, faultShape = faultShape,
+        };
 
         /// <summary>
         /// Re-spec this car from the catalog. Called by RaceHandoffApplier for
@@ -1361,25 +1355,9 @@ namespace PSXRacing
             upshiftRPM = spec.redline * 0.96f;
             downshiftRPM = Mathf.Max(1200f, spec.idleRPM * 3.4f);
 
-            if (spec.curveRPM != null && spec.curveRPM.Length >= 2)
-            {
-                curveRPM = spec.curveRPM;
-                // A POWER stage scales the whole curve rather than adding a flat
-                // figure: the shape is this engine's character and the stage is
-                // buying more of the same engine. Never write into spec.curveNm —
-                // CarSpec instances are shared out of the catalog, so scaling in
-                // place would tune every other car of the same model, including
-                // the opponents, and would compound each time a race loaded.
-                powerScale = spec.hp > 0
-                    ? spec.HpAtStage(tune.power, turboKit) / (float)spec.hp
-                    : 1f;
-                if (Mathf.Abs(powerScale - 1f) < 1e-4f) curveNm = spec.curveNm;
-                else
-                {
-                    curveNm = new float[spec.curveNm.Length];
-                    for (int i = 0; i < curveNm.Length; i++) curveNm[i] = spec.curveNm[i] * powerScale;
-                }
-            }
+            // What the parts make of its engine: one place for the race, the start and the dyno (EngineCurve).
+            var engine = EngineCurve.Of(spec, tune, supercharged, turboKit);
+            if (engine.rpm != null) { curveRPM = engine.rpm; curveNm = engine.nm; powerScale = engine.scale; }
 
             // THE BUILD'S TOP SPEED, and the gearbox that reaches it: top gear
             // puts the engine's power peak (blown, when a blower is fitted) at
@@ -1391,10 +1369,8 @@ namespace PSXRacing
             // waits for it (TireForces): gearing, top speed and the drag solve
             // all read the steady, full-boost curve, so a turbo car still tops
             // out exactly where its build says.
-            turboStage = CarTune.Clamp(tune.power);
-            turboOffBoost = spec.OnTurboPath(turboKit)
-                ? CarTune.TurboOffBoost(spec.hp, spec.HpAtStage(tune.power, turboKit), spec.IsTurbo)
-                : 1f;
+            turboStage = engine.stage;
+            turboOffBoost = engine.offBoost;
             Boost = HasTurbo ? 0f : 1f;
             topSpeedAnchorRPM = spec.PeakPowerRPM(supercharged);
             var ratios = spec.BuildGearRatios(wheelRadius, finalDrive, buildTopSpeed, topSpeedAnchorRPM);
@@ -2875,12 +2851,9 @@ namespace PSXRacing
         /// </summary>
         float TurboTorqueMult(float pedal, float dt)
         {
-            if (!HasTurbo) { Boost = 1f; return 1f; }
-            float frac = Mathf.Clamp01((currentRPM - idleRPM) / Mathf.Max(redlineRPM - idleRPM, 1f));
-            float target = pedal > 0.1f ? CarTune.BoostAvailable(frac, turboStage) * Mathf.Clamp01(pedal * 1.25f) : 0f;
-            float rate = target > Boost ? CarTune.SpoolRate(frac, turboStage) : CarTune.BoostBleedRate;
-            Boost = Mathf.MoveTowards(Boost, target, rate * dt);
-            return turboOffBoost + (1f - turboOffBoost) * Boost;
+            var engine = Engine;
+            Boost = engine.StepBoost(Boost, currentRPM, pedal, 1f, dt);
+            return engine.Share(Boost);
         }
 
         /// <summary>1 at DriftFullSpeed and above, 0 at DriftNoneSpeed and below.</summary>
@@ -3770,12 +3743,13 @@ namespace PSXRacing
             float turboMult = Grid != GridPhase.Off ? 1f : TurboTorqueMult(accelPedal, dt);
             if (accelPedal > 0.01f)
             {
-                float torque = GetTorqueAtRPM(currentRPM) * accelPedal * turboMult;
+                var engine = Engine;
+                float torque = engine.Crank(currentRPM, accelPedal, turboMult);
                 if (shiftTimer > 0f) torque *= 0.15f;
                 RevLimiterActive = currentRPM >= revLimitRPM - 50f;
                 if (RevLimiterActive) torque *= 0.05f;                  // hard ECU cut
-                tractionForce = torque * ratio * finalDrive * drivetrainEfficiency /
-                                wheelRadius * faultAccelMult * heatAccelMult;
+                tractionForce = EngineCurve.Push(torque, ratio, finalDrive, drivetrainEfficiency, wheelRadius,
+                                                 engine.Faults(currentRPM, faultAccelMult), heatAccelMult);
             }
             // Engine braking, on the driven axle and gear-scaled, so downshifting
             // into a corner actually does something and lift-off rotates the car.

@@ -1436,6 +1436,7 @@ namespace PSXRacing.LifeSim
                 if (tab == lineTab) { OverDraw(); return; }
                 PhoneLine.HangUp();
             }
+            DynoGate();   // LifeHomeScreen.DynoShop.cs: his car stands on the rollers
             if (FateDue()) tab = "fate";   // R1c-A: the hospital, a write-off, the obituary come first
             PopupGate();   // v31: a waiting notice takes the page (LifeHomeScreen.HomePC.cs)
             RecordsGate();   // v35: a month's track times, once (LifeHomeScreen.Records.cs)
@@ -1519,6 +1520,7 @@ namespace PSXRacing.LifeSim
                 viewer.LeaveStudio();   // a page with a showroom puts it back
                 viewer.SetPose(CarViewer.ViewPose.Showroom);
             }
+            if (tab != "dyno") DynoStop();
             if (tab != "inspectfocus" && tab != "wheels") inspectWheelsOff = false;
             if (tab != "wheels") wheelsFromInspect = false;
 
@@ -1571,6 +1573,7 @@ namespace PSXRacing.LifeSim
                 case "claim": BuildClaim(); break;   // R1c-B: LifeHomeScreen.Insurance.cs
                 case "tapes": BuildTapes(); break;   // camcorder tapes: LifeHomeScreen.Tapes.cs
                 case "videostore": BuildVideoStore(); break;
+                case "dyno": BuildDynoShop(); break;   // LifeHomeScreen.DynoShop.cs
                 case "montage": BuildMontage(); break;
                 // The house menu (2026-12-13): LifeHomeScreen.HomePC.cs
                 case "inventory": BuildInventory(); break;
@@ -1867,6 +1870,7 @@ namespace PSXRacing.LifeSim
             // The settings menu likewise: its own page over this one, with
             // its own use for the shoulders, B and Escape.
             if (settings != null && (settings.IsOpen || settings.ClosedFrame == Time.frameCount)) return;
+            if (DynoTick()) return;   // the pull on the rollers: LifeHomeScreen.DynoShop.cs
             if (OverTick()) return;   // a call over the page has every key: LifeHomeScreen.PhoneOver.cs
             // The house menu: the LAB flip, the dial-up, the phone's number keys.
             if (TickHomePC()) return;
@@ -1943,6 +1947,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void GoBack()
         {
+            if (DynoPageBack()) return;   // off the pedal; off the rollers; not past the counter
             if (EventsBack()) return;   // v29: one event's page backs out to the lists
             if (RecordsBack()) return;   // v35: the player's list of times backs out to the track
             if (CardViewsBack()) return;   // MENUS-1222: a card of BILLS or THE JOB backs out to its page
@@ -2018,6 +2023,7 @@ namespace PSXRacing.LifeSim
             // ALONE: it is the line that matters, and the button has room for
             // one short line and no more (no text may clip).
             if (required != null) return Duty.RequiredLine(S);
+            if (DynoShop.DueNow(S)) bits.Add("DYNO");
             if (CarMeets.OnNow(S)) bits.Add("CAR MEET");
             else if (Clubs.AnyMeetNow(S) && required == null) bits.Add("CLUB MEET AT THE LOT");
             // Short, because it is drawn INSIDE the DRIVE button at Tiny and a
@@ -2677,6 +2683,7 @@ namespace PSXRacing.LifeSim
                 raceBg = RaceBg;
             }
             EventRaceRow(clubDue, ref raceLabel, ref raceAct, ref raceBg);   // v29
+            DynoRaceRow(clubDue || live != null || bookedNow != null || Events.DueNow(S).Valid, ref raceLabel, ref raceAct, ref raceBg);   // LifeHomeScreen.DynoShop.cs
             var raceRow = MenuKit.Button(body, live == null ? raceLabel : "",
                 new Vector2(0.5f, 1f), new Vector2(cx, y),
                 new Vector2(w, 56f), raceAct, 20, raceBg);
@@ -2897,6 +2904,7 @@ namespace PSXRacing.LifeSim
                 new Vector2(x, y), new Vector2(w, 2f), MenuKit.Line);
             y -= 10f;
 
+            if (PlannerDyno(day, slot, ref y, x, w)) return;   // LifeHomeScreen.DynoShop.cs
             if (PlannerEvent(day, slot, when == BlockWhen.Past, ref y, x, w)) return;   // MENUS-1222: LifeHomeScreen.GoNow.cs
 
             // What is on the block. A local copy of y, because a local function
@@ -8204,6 +8212,7 @@ namespace PSXRacing.LifeSim
             // Faults the car is carrying become the handicap it races under.
             var agg = FaultCatalog.Aggregate_(car);
             RaceHandoff.AccelMult = agg.accelMult;
+            RaceHandoff.AccelShape = FaultCatalog.ShapeOf(car);
             RaceHandoff.GripMult = agg.gripMult;
             RaceHandoff.BrakeMult = agg.brakeMult;
             RaceHandoff.DamperMult = agg.damperMult;   // worn struts: the body floats

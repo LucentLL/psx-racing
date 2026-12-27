@@ -259,7 +259,7 @@ namespace PSXRacing.LifeSim
             if (pcAddrOpen) { pcAddrOpen = false; Rebuild(); return true; }
             if (pcStart) { pcStart = false; Rebuild(); return true; }
             if (PcDialling) { PcDialStop(); return true; }
-            bool took = false; FootageBack(ref took); if (took) return true;
+            bool took = false; FootageBack(ref took); if (took || DynoBack()) return true;
             if (pcLive == null) return PcLeanBack();   // the bare desktop: he leans back in his chair, and the next B is the house
             if (PcHasBack()) { PcSiteBack(); return true; }
             if (pcView == "ranks" && pcRankPage != "ladder") { PcGoRanks("ladder"); return true; }
@@ -550,6 +550,7 @@ namespace PSXRacing.LifeSim
                     else if (k.key == "bin") BuildScrapBin();
                     else if (k.key == "footage") BuildFootage();   // LifeHomeScreen.Footage.cs
                     else if (k.key == "cds") BuildCds();
+                    else if (k.key == "dyno") BuildDynoRuns();   // LifeHomeScreen.Dyno.cs
                     else if (k.key.StartsWith("sheet:")) BuildSheetWindow(k);
                     break;
             }
@@ -574,9 +575,11 @@ namespace PSXRacing.LifeSim
             else if (k.key == "web") { k.title = KolNet.Name; k.icon = "web16"; Put(crt ? 890f : 1040f, dh - 16f, 8f, 8f); }
             else if (k.key == "footage") { k.title = "Race Footage"; k.icon = "footage16"; Put(900f, 560f, crt ? 12f : 146f, crt ? 40f : 24f); }   // (wide: clear of the Recycle Bin at the right)
             else if (k.key == "cds") { k.title = "CDs"; k.icon = "cds16"; Put(700f, 420f, crt ? 60f : 160f, crt ? 110f : 60f); }
+            else if (k.key == "dyno") { k.title = "Dyno Runs"; k.icon = "dyno16"; Put(crt ? 906f : 1010f, dh - 12f, 14f, 6f); }
             else if (k.key == "ranks") { k.title = "Rankings"; k.icon = "ranks16"; Put(crt ? 906f : 1010f, dh - 12f, 14f, 6f); }
             else if (k.key == "mine") { k.title = PcMineName; k.icon = "mine16"; Put(crt ? 760f : 900f, crt ? 470f : 440f, crt ? 30f : 120f, crt ? 74f : 30f); }
             else if (k.key == "bin") { k.title = PcBinName; k.icon = "bin16"; Put(620f, 400f, 60f, crt ? 200f : 70f); }
+            else if (k.key.StartsWith("sheet:") && DynoSheetAt(k.key)) { k.title = "Printed Page"; k.icon = "sheet16"; Put(crt ? 906f : 1010f, dh - 12f, 14f, 6f); }   // (a chart wants the room)
             else if (k.key.StartsWith("sheet:")) { k.title = "Printed Page"; k.icon = "sheet16"; Put(crt ? 800f : 900f, crt ? 560f : dh - 20f, 18f * n, 10f + 18f * n); }
             else
             {
@@ -862,6 +865,7 @@ namespace PSXRacing.LifeSim
         {
             var list = new List<PcProgram> { new PcProgram { id = "mine", label = PcMineName, run = () => PcOpenOwn("mine") } };
             if (PcSetOn && PcFootageUp) list.Add(new PcProgram { id = "footage", label = "Race Footage", run = () => PcOpenOwn("footage") });
+            if (PcSetOn && Dyno.Up) list.Add(new PcProgram { id = "dyno", label = "Dyno Runs", run = () => { DynoRead(""); PcOpenOwn("dyno"); } });
             list.Add(new PcProgram { id = "tracks", label = "Track Files", run = () => PcOpenTracks(-1) });
             if (PcSetOn) list.Add(new PcProgram { id = "web", label = KolNet.Name, run = PcGoWeb });   // every site is an address in it
             else list.AddRange(PcProgramsNew());   // the map, the board, the rankings, the paper
@@ -1120,6 +1124,7 @@ namespace PSXRacing.LifeSim
                 case "web": return "Online";
                 case "footage": return "Footage";
                 case "cds": return "CDs";
+                case "dyno": return "Dyno";
                 case "ranks": return "Ranks";
                 case "mine": return DeskSet.On ? "Computer" : "Machine";
                 case "bin": return "Bin";
@@ -1138,6 +1143,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Event: return "Event";
                 case PlaceKind.EventBoard: return "Events";
                 case PlaceKind.Strip: return "Strip";
+                case PlaceKind.Dyno: return "Dyno";
                 case PlaceKind.Tow: return "Tow";
                 case PlaceKind.Taxi: return "Taxi";
                 case PlaceKind.Insurer: return "Policy";

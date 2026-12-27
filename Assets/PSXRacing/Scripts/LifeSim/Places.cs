@@ -21,7 +21,7 @@ namespace PSXRacing.LifeSim
     }
 
     /// <summary>What a place IS decides its web page and its phone options.</summary>
-    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden, Tow, Taxi, EventBoard, Insurer, Magazine, Strip, Boss, Rival, Seller, Buyer }
+    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden, Tow, Taxi, EventBoard, Insurer, Magazine, Strip, Dyno, Boss, Rival, Seller, Buyer }
 
     /// <summary>
     /// THE TOW TRUCK AND THE TAXI ON THE PHONE (owner, 2026-12-13: "Useful
@@ -526,6 +526,9 @@ namespace PSXRacing.LifeSim
                 // THE DRAG STRIP (2026-12-26, DragVisit): the one place here that stands in the city itself. After the magazines, for the same numbers.
                 list.Add(new Place { id = DragVisit.PlaceId, kind = PlaceKind.Strip, name = DragRun.Place, site = DragRun.Place.ToLowerInvariant().Replace(' ', '-'), isPublic = true, at = DragVisit.OnMap,
                     blurb = "Quarter mile drag strip in Concord. Four lanes, open to anybody with a car that runs." });
+                // THE DYNO (2026-12-26, DynoShop): a page and a number, one block to go there. After the others, for the same numbers.
+                list.Add(new Place { id = Dyno.PlaceId, kind = PlaceKind.Dyno, name = Dyno.ShopName, site = "queen-city-dyno", isPublic = true, at = new Vector2(0.84f, 0.545f),
+                    blurb = "Your car on the rollers: horsepower and torque at the wheels, on paper." });
                 // 555-01xx: the block of numbers kept for fiction.
                 for (int i = 0; i < list.Count; i++) list[i].phone = "555-01" + ((12 + i * 3) % 100).ToString("00");
                 all = list.ToArray();
@@ -607,6 +610,7 @@ namespace PSXRacing.LifeSim
             if (!Relations.On && Relations.IsHiddenShop(p.id)) return false;
             if (p.kind == PlaceKind.Magazine) return RaceFootage.Up;   // LAB "footage"
             if (p.kind == PlaceKind.Strip) return DragVisit.InMenu;   // LAB "dragstrip"
+            if (p.kind == PlaceKind.Dyno) return Dyno.Up && ShopTalk.On;   // LAB "dyno"
             if (p.isPublic) return (p.kind != PlaceKind.Event && p.kind != PlaceKind.EventBoard) || Events.On;
             if (Learned(s, p.id)) return true;
             if (p.kind == PlaceKind.Club) return Clubs.StandingOf(s, p.club) != null;

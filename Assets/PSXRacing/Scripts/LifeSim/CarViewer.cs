@@ -464,6 +464,7 @@ namespace PSXRacing.LifeSim
         {
             EnsureRig();
             if (cam == null || !Visible) return;
+            PoseRollers();
             PosePlate();
             // The showroom (CarViewer.Studio.cs) draws its own, bigger picture.
             if (studio && studioImage != null) { RenderStudio(); return; }
@@ -630,6 +631,7 @@ namespace PSXRacing.LifeSim
             ArchFlare.Stamp(bodyRenderer, def, fit);
             fit.PlaceBody(bodyRoot, def, new Vector3(0f, 0f, -centre));
 
+            RollersForget();
             for (int i = 0; i < 4; i++)
             {
                 fit.PlaceWheel(wheelFilters[i].transform, i, new Vector3(0f, 0f, -centre));

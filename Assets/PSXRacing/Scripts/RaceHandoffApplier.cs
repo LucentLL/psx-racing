@@ -270,6 +270,7 @@ namespace PSXRacing
                     .Value(RaceHandoff.Setup.selfCentre);
 
             playerCar.faultAccelMult = RaceHandoff.AccelMult;
+            playerCar.faultShape = RaceHandoff.AccelShape;
             playerCar.faultGripMult = RaceHandoff.GripMult;
             playerCar.faultBrakeMult = RaceHandoff.BrakeMult;
             playerCar.faultShiftMult = RaceHandoff.ShiftMult;

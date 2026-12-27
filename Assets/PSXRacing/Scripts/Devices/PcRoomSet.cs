@@ -318,13 +318,13 @@ namespace PSXRacing.Devices
                 foreach (var g in mailBits) Mark(g);
             }
 
-            int wait = LifeHomeScreen.DiscsWaiting;
-            if (wait.ToString() == cdWas && cdBits.Count > 0) return;
-            cdWas = wait.ToString();
+            int wait = LifeHomeScreen.DiscsWaiting, own = Mathf.Min(LifeHomeScreen.DynoDiscsLying, 4);
+            if (wait + "," + own == cdWas && cdBits.Count > 0) return;
+            cdWas = wait + "," + own;
             Clear(cdBits);
             {
                 float y = 0f;
-                const int Always = 5;
+                int Always = 5 + own;   // (the dyno's discs are plain ones)
                 float[] turn = { 2f, -4f, 3f, -2f, 7f, -7f, 3f, 9f, -3f, 5f, -8f, 1f, 4f, -5f };
                 int n = Mathf.Clamp(Always + wait, Always, turn.Length);
                 for (int i = 0; i < n; i++)

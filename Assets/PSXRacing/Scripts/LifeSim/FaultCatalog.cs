@@ -666,6 +666,15 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>
+        /// WHERE IN THE REVS THE FAULTS TAKE THE POWER (dyno-1226): nowhere in particular today, so null, and the flat
+        /// <see cref="Aggregate.accelMult"/> is all there is. The owner was asked whether plugs should break up at the top and an
+        /// air leak be weak at the bottom; a yes is written HERE (evenly spaced idle to redline, its mean 1, one fault's times the
+        /// next one's) and the race, the start and the dyno's chart all have it: LifeHomeScreen.FillCarRequestFor hands it to the
+        /// race, Dyno.EngineOf to the chart, EngineCurve.Faults uses it.
+        /// </summary>
+        public static float[] ShapeOf(OwnedCar car) => null;
+
+        /// <summary>
         /// What a suspension fault leaves of the dampers (2026-12-22, the
         /// owner: lean "based on ... suspension ratings"; the brief: "a worn
         /// damper must float more"). The baked rows only cost grip; "Worn

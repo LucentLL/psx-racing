@@ -362,6 +362,8 @@
         // (ComputeFaultEffects). All neutral by default so the standalone
         // race is untouched.
         public static float AccelMult = 1f;
+        /// <summary>Where in the revs that share is lost (LifeSim.FaultCatalog.ShapeOf); null = the same everywhere.</summary>
+        public static float[] AccelShape;
         public static float GripMult = 1f;
         public static float BrakeMult = 1f;
         /// <summary>What worn struts leave of the dampers (FaultCatalog.DamperMultOf).</summary>
@@ -633,6 +635,7 @@
             Setup = null;
             Welded = Supercharged = TurboKit = false;
             AccelMult = GripMult = BrakeMult = ShiftMult = FuelMult = CoolMult = DamperMult = 1f;
+            AccelShape = null;
             SteerPull = 0f; SteerPullDeg = 0f; HideGauges = false; RpmFlutter = false;
             RadiatorCond = FanCond = HoseCond = CoolantPct = EngineCond = 100f;
             ClearResult();

@@ -236,23 +236,33 @@ namespace PSXRacing.LifeSim
             float y = PcDeskFrame("CDs", left, top, w, h, pcCompact ? 28f : 32f);
             float x = left + 12f, cw = w - 24f, foot = top - h + 12f;
             var discs = S.discs ?? new List<FootageDisc>();
-            if (discs.Count == 0)
+            var dynos = DynoCds;   // the dyno's discs under the films: they open, nobody buys them
+            int more = dynos != null ? dynos.Count : 0;
+            if (discs.Count + more == 0)
             {
                 PcPara("No discs on the desk. BURN TO CD, in Race Footage, puts one here until you sell it.", 20, x, ref y, cw, PcInk);
                 return;
             }
-            const float BH = 42f;
+            float BH = discs.Count > 0 ? 42f : -8f;
             float rowH = pcCompact ? 46f : 50f, room = y - foot - BH - 8f;
             var box = PcRect(body, "CdBox", x, y, cw, room, PcField);
-            int fit = FootPages(discs.Count, room, rowH, ref discPage, out int pages), sum = 0;
+            int fit = FootPages(discs.Count + more, room, rowH, ref discPage, out int pages), sum = 0;
             foreach (var d in discs) sum += d.price;
             for (int i = 0; i < fit && discPage * fit + i < discs.Count; i++)
             {
                 var d = discs[discs.Count - 1 - (discPage * fit + i)];   // the newest first
                 FootRow("Disc_" + i, "cds16", d.title, "Burned " + RaceFootage.DayOf(d.day), MenuKit.Money(d.price), "", x + 2f, y - 2f - i * rowH, cw - 4f, rowH, false, i % 2 == 1, null);
             }
+            for (int i = 0; i < fit && discPage * fit + i < discs.Count + more; i++)
+            {
+                int k = discPage * fit + i - discs.Count;
+                if (k < 0) continue;
+                var d = dynos[dynos.Count - 1 - k];
+                FootRow("Btn_dynocd_" + d.id, "cds16", d.title, "Burned " + RaceFootage.DayOf(d.day), "DYNO", "OPEN", x + 2f, y - 2f - i * rowH, cw - 4f, rowH, false, i % 2 == 1, () => DynoOpenDisc(d));
+            }
             if (pages > 1) FootTurn(x, foot + BH + 8f, cw, discPage, pages, p => discPage = p);
             PcBevel(box, false);
+            if (discs.Count == 0) return;
             PcButton("TAKE " + (discs.Count == 1 ? "IT" : "THEM") + " TO THE VIDEO STORE:  " + MenuKit.Money(sum), x, foot + BH, cw, BH,
                 () => { armKey = null; discPage = 0; tab = "videostore"; Rebuild(); }).gameObject.name = "Btn_cds_store";
         }

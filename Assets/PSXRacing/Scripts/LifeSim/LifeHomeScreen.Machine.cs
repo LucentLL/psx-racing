@@ -20,7 +20,7 @@ namespace PSXRacing.LifeSim
         {
             string s = p.title ?? "";
             int cut = s.IndexOf("  -  WEEK OF", System.StringComparison.Ordinal);
-            return (p.kind == "map" ? "MAP: " : p.kind == "order" ? "DIRECTIONS: " : "") + (cut > 0 ? s.Substring(0, cut) : s).Replace("  -  ", ", ");
+            return (p.kind == "map" ? "MAP: " : p.kind == "order" ? "DIRECTIONS: " : p.kind == "dyno" ? "DYNO: " : "") + (cut > 0 ? s.Substring(0, cut) : s).Replace("  -  ", ", ");
         }
 
         static string PcDayWord(int day)

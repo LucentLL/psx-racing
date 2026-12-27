@@ -145,23 +145,16 @@ namespace PSXRacing
         /// a load makes little exhaust, one that pulls makes all of it.</summary>
         float GridTorque(float pedal, bool loaded, float dt)
         {
-            float mult = 1f;
-            if (!HasTurbo) Boost = 1f;
-            else
-            {
-                float frac = Mathf.Clamp01((gridState.rpm - idleRPM) / Mathf.Max(redlineRPM - idleRPM, 1f));
-                float target = pedal > 0.1f ? CarTune.BoostAvailable(frac, turboStage) * Mathf.Clamp01(pedal * 1.25f) * (loaded ? 1f : GridFreeBoost) : 0f;
-                Boost = Mathf.MoveTowards(Boost, target, (target > Boost ? CarTune.SpoolRate(frac, turboStage) : CarTune.BoostBleedRate) * dt);
-                mult = turboOffBoost + (1f - turboOffBoost) * Boost;
-            }
-            return GetTorqueAtRPM(gridState.rpm) * mult * faultAccelMult * heatAccelMult;
+            var engine = Engine;
+            Boost = engine.StepBoost(Boost, gridState.rpm, pedal, loaded ? 1f : GridFreeBoost, dt);
+            return engine.Nm(gridState.rpm, 1f, engine.Share(Boost), faultAccelMult, heatAccelMult);
         }
         /// <summary>What the driving model's own start would have from the engine at this road speed.</summary>
         float GridOldTorque(float pedal)
         {
             float r = LaunchModel.OldRpm(in gridCar, forwardSpeed);
-            float mult = HasTurbo ? turboOffBoost + (1f - turboOffBoost) * Boost : 1f;
-            return r >= revLimitRPM - 50f ? 0f : GetTorqueAtRPM(r) * pedal * mult * faultAccelMult * heatAccelMult;
+            var engine = Engine;
+            return r >= revLimitRPM - 50f ? 0f : engine.Nm(r, pedal, engine.Share(Boost), faultAccelMult, heatAccelMult);
         }
         /// <summary>Share of its boost a turbo makes on an engine revving free.</summary>
         public const float GridFreeBoost = 0.3f;
@@ -306,11 +299,8 @@ namespace PSXRacing
         /// <summary>Full-throttle torque at an rpm with the boost settled there.</summary>
         float GridSettledTorque(float rpm)
         {
-            float mult = 1f;
-            if (HasTurbo)
-                mult = turboOffBoost + (1f - turboOffBoost) *
-                       CarTune.BoostAvailable(Mathf.Clamp01((rpm - idleRPM) / Mathf.Max(redlineRPM - idleRPM, 1f)), turboStage);
-            return GetTorqueAtRPM(rpm) * mult * faultAccelMult * heatAccelMult;
+            var engine = Engine;
+            return engine.Nm(rpm, 1f, engine.Share(engine.FullBoost(rpm)), faultAccelMult, heatAccelMult);
         }
 
         /// <summary>The driven wheels' friction circles (N) at a forward acceleration: TireForces' own product, with the weight
