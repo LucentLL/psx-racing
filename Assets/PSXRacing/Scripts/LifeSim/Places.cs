@@ -527,7 +527,7 @@ namespace PSXRacing.LifeSim
                 list.Add(new Place { id = DragVisit.PlaceId, kind = PlaceKind.Strip, name = DragRun.Place, site = DragRun.Place.ToLowerInvariant().Replace(' ', '-'), isPublic = true, at = DragVisit.OnMap,
                     blurb = "Quarter mile drag strip in Concord. Four lanes, open to anybody with a car that runs." });
                 // THE DYNO (2026-12-26, DynoShop): a page and a number, one block to go there. After the others, for the same numbers.
-                list.Add(new Place { id = Dyno.PlaceId, kind = PlaceKind.Dyno, name = Dyno.ShopName, site = "queen-city-dyno", isPublic = true, at = new Vector2(0.84f, 0.545f),
+                list.Add(new Place { id = Dyno.PlaceId, kind = PlaceKind.Dyno, name = Dyno.ShopName, site = "queen-city-dyno", isPublic = true, at = new Vector2(0.84f, 0.535f),
                     blurb = "Your car on the rollers: horsepower and torque at the wheels, on paper." });
                 // 555-01xx: the block of numbers kept for fiction.
                 for (int i = 0; i < list.Count; i++) list[i].phone = "555-01" + ((12 + i * 3) % 100).ToString("00");
