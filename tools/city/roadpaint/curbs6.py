@@ -7,6 +7,8 @@ for name,side,C in K.curbs():
     for i,f,a,b,_ in o:
         x0,x1=max(a,C[0,0]),min(b,C[-1,0])
         if x1-x0<1: continue
+        if x0-a<2.5: x0=a          # a row that ends just before the end of the piece runs on to it: an end that is not known makes the game fade the whole curb back (University City Boulevard 4056, 12-26 21:17)
+        if b-x1<2.5: x1=b
         x=np.r_[x0,C[(C[:,0]>x0+.05)&(C[:,0]<x1-.05),0],x1]; y=np.interp(x,C[:,0],C[:,1]); sd=side
         if f: x=x-a
         else: x=(b-x)[::-1]; y=y[::-1]; sd='L' if side=='R' else 'R'
