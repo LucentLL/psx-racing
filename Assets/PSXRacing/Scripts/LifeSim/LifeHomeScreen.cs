@@ -166,6 +166,7 @@ namespace PSXRacing.LifeSim
         void Start()
         {
             if (ground != null) return;   // the phone on foot: LifeHomeScreen.PhoneGround.cs
+            if (spot != null) return;   // the seller's pages in Charlotte: LifeHomeScreen.SpotPage.cs
             // ARCADE (ArcadeMode, 2026-11-03): the title's third door - any
             // car, any course, nothing banked - is its own small front end in
             // this scene, as the CITY edition's is. FIRST, because a session
@@ -307,6 +308,7 @@ namespace PSXRacing.LifeSim
             // Coming back in from somewhere that asked for a particular screen.
             // Read once and cleared, so it is a hand-off and not a preference.
             if (!string.IsNullOrEmpty(PendingTab)) { tab = PendingTab; PendingTab = null; }
+            Town.CityVisit.AtHome(S, tab);   // LAB "cityvisit": whoever is back in the house is not at the seller's any more
             if (tab == "tapes") ToRecordings();   // footage144: a recording was watched; its folder is on the computer
             if (PendingClub != null) { if (tab == "club") clubView = PendingClub; PendingClub = null; }
 
@@ -1430,6 +1432,7 @@ namespace PSXRacing.LifeSim
         void Rebuild()
         {
             if (ground != null) { GroundRebuild(); return; }
+            if (spot != null) { SpotRebuild(); return; }
             // A call is over the page: the page waits, the words are drawn again. An answer that went to another page ends the call.
             if (OverUp && !overUnder)
             {
@@ -1851,6 +1854,7 @@ namespace PSXRacing.LifeSim
         void Update()
         {
             if (ground != null) { GroundTick(); return; }
+            if (spot != null) { SpotTick(); return; }
             TickToast();
             TickScreenWatch();
             TickDevice();   // round PCMODEL-1215: LAB "pcmodel" flipped under the computer's page
@@ -6238,7 +6242,7 @@ namespace PSXRacing.LifeSim
             y -= 30f;
             if (listing.problem.Length > 0)
             {
-                MenuKit.Label(body, "! SELLER DISCLOSES: " + listing.problem +
+                MenuKit.Label(body, "! SELLER DISCLOSES: " + Viewings.AdSays(listing) +
                         " — priced 45% under book, and you will be fixing it.",
                     15, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                     MenuKit.Bad, 820f);
@@ -6332,6 +6336,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void DriveToSeller(CarListing listing)
         {
+            if (SeeItInCharlotte(listing)) return;   // LAB "cityvisit": the car stands in the city, he drives there
             var v = Viewings.Open(S, listing, "paper");
             string err = Viewings.Arrive(S, v);
             if (err != null) { Toast(err); return; }
@@ -6520,7 +6525,17 @@ namespace PSXRacing.LifeSim
             // because a car you were not allowed to drive is a car priced on
             // trust — 21 of the 36 used-car faults only show up at speed.
             bool canDrive = v.car.fuel > 5f;
-            if (v.driveRefused)
+            string tow = Viewings.TowOnly(v);
+            if (tow != null)
+            {
+                MenuKit.Button(body, "NO TEST DRIVE",
+                    new Vector2(0.5f, 1f), new Vector2(bx, y), new Vector2(bw, 46f),
+                    null, 16, MenuKit.BtnBgDisabled);
+                y -= 52f;
+                MenuKit.Label(body, tow, 14, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Bad, 820f);
+                y -= 30f;
+            }
+            else if (v.driveRefused)
             {
                 MenuKit.Button(body, "NO TEST DRIVE — THEY SAID SO",
                     new Vector2(0.5f, 1f), new Vector2(bx, y), new Vector2(bw, 46f),
@@ -6652,6 +6667,7 @@ namespace PSXRacing.LifeSim
         void StartTestDrive(Viewing v)
         {
             if (v == null || v.car == null) return;
+            if (spot != null) { spotLeft = true; spot.TestDrive(v); return; }   // in the city itself, from where the car stands
             // The same shortlist the delivery job rolls from: venues this car
             // can actually finish on the fuel it has. A test drive that runs
             // dry halfway round a mountain is a bug, not a discovery. (The
@@ -8489,6 +8505,7 @@ namespace PSXRacing.LifeSim
                 msg = LifeRules.lastEngineJobDone + "  ·  " + msg;
                 LifeRules.lastEngineJobDone = null;
             }
+            if (spotLeft) { spot.Say(char.ToUpperInvariant(msg[0]) + msg.Substring(1)); return; }   // (the page is gone: the street says it)
             if (statusText != null) Destroy(statusText.transform.parent.gameObject);
             if (PcDeskOn && tab == "computer" && !OverUp) { PcNotice(msg); return; }   // desktop-1224: a sign in the desk's task bar
             // THE HOUSE MENU's phone keeps HANG UP and BACK TO THE WEB PAGE at the

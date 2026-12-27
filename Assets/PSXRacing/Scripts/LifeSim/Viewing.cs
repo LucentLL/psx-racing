@@ -78,6 +78,9 @@ namespace PSXRacing.LifeSim
         /// actually turn up. Re-entering the same day is free, exactly like
         /// <see cref="Inspection"/>'s own day latch.</summary>
         public int visitDay = -1;
+        /// <summary>He went to see it in Charlotte (Town.CityVisit): what is said, is said there. A game left at the seller's and loaded
+        /// again starts at home, and the seller is not.</summary>
+        public bool inCity;
         /// <summary>
         /// The car itself, carrying its faults — NOT in <c>LifeState.cars</c>.
         ///
@@ -193,6 +196,8 @@ namespace PSXRacing.LifeSim
             bool mapped = FaultLeaks.UsedIdsOn && !string.IsNullOrEmpty(l.problem);
             if (mapped) FaultIds.Disclose(car, l.problem, origin, today);
 
+            KeepsToTheAdvert(s, l, car, origin, today);
+
             // The cooling system, AFTER the faults — the seed reads them, so a
             // car whose used-fault roll turned up "Radiator & Hoses" gets the
             // core and the rubber that fault describes rather than a fresh set
@@ -230,6 +235,7 @@ namespace PSXRacing.LifeSim
         public static string Arrive(LifeState s, Viewing v)
         {
             if (s == null || v == null) return "no car to see";
+            v.inCity = false;
             if (v.visitDay == s.day) return null;          // already here today
             // Spend BEFORE stamping the day, for the reason Inspection.Enter
             // spells out: spending the last slot rolls the calendar, and a
@@ -241,6 +247,17 @@ namespace PSXRacing.LifeSim
             // have since learnt something about.
             v.haggled = false;
             return null;
+        }
+
+        /// <summary>He stands at the car in Charlotte (Town.CityVisit): the visit is today's. The block of the day is not spent
+        /// here: the drive home is the end of that afternoon and pays for it (LifeRules.ApplyRaceResult).</summary>
+        public static void ArriveInPerson(LifeState s, Viewing v)
+        {
+            if (s == null || v == null) return;
+            v.inCity = true;
+            if (v.visitDay == s.day) return;
+            v.visitDay = s.day;
+            v.haggled = false;
         }
 
         /// <summary>
@@ -341,6 +358,58 @@ namespace PSXRacing.LifeSim
         }
 
         // ---- R0b: one drive a visit-day, and NAME WHAT YOU FELT ----
+
+        /// <summary>Less of its engine's push than this left by its faults, and a car does not pull away from a kerb.</summary>
+        public const float PullsAwayFrom = 0.35f;
+
+        /// <summary>
+        /// A car for sale that cannot be driven off the spot, in its seller's words (null: it can). The two worst rows
+        /// together, a slipping gearbox and a worn-out engine, or one of them on a car that has more besides; one to four
+        /// tired cars in a hundred. It is not offered for a drive: he says so, and the tow home is in the price.
+        /// </summary>
+        public static string TowOnly(Viewing v) =>
+            v == null || !Town.CityVisit.On || v.source == "lot" || !WontPullAway(v.car) ? null :
+            (HasClutchRow(v.car) ? "CLUTCH" : "ENGINE") + " IS GONE: IT LEAVES ON A TOW TRUCK";
+
+        public static bool WontPullAway(OwnedCar car) =>
+            car != null && (car.engineBlown || CrashFates.Undrivable(car) || FaultCatalog.Aggregate_(car).accelMult < PullsAwayFrom);
+
+        static bool HasClutchRow(OwnedCar car) => car.faults.Exists(f => f != null && f.id == "trans_slip");
+
+        /// <summary>What the advert says is wrong. Two in five of the bad gearboxes do not move at all, and the advert says so.</summary>
+        public static string AdSays(CarListing l) => NeedsTow(l) ? "Needs clutch, tow it home" : l.problem;
+
+        /// <summary>An advert for a car that does not move under its own power (it stands at a house, never on a lot: CitySpots.Of).</summary>
+        public static bool NeedsTow(CarListing l) =>
+            Town.CityVisit.On && l != null && !l.isNew && l.problem == "Bad transmission" && Town.CitySpots.Hash(KeyOf(l)) % 5 < 2;
+
+        /// <summary>The car keeps to what the advert and the place say: one that needs a tow does not pull away, one that its seller drove
+        /// to a car park does (its worst row that he has not told goes).</summary>
+        static void KeepsToTheAdvert(LifeState s, CarListing l, OwnedCar car, string origin, int today)
+        {
+            if (!Town.CityVisit.On || l == null) return;
+            if (NeedsTow(l))
+            {
+                for (int i = 0; i < 200 && !WontPullAway(car); i++)
+                    foreach (var f in FaultCatalog.RollUsedFaults(20, 200000f, origin))
+                    {
+                        if (f.id != FaultIds.UsedEngineWorn || car.faults.Exists(o => o.id == f.id)) continue;
+                        FaultCause.Stamp(f, FaultCause.PreviousOwner, today, l.odoMiles);
+                        car.faults.Add(f);
+                    }
+                return;
+            }
+            var at = Town.CitySpots.Of(s, l);
+            if (at == null || !at.IsLot) return;
+            while (WontPullAway(car))
+            {
+                CarFault worst = null;
+                foreach (var f in car.faults)
+                    if (f != null && f.cause != FaultCause.Seller && (worst == null || FaultCatalog.Effect(f.id).accelMult < FaultCatalog.Effect(worst.id).accelMult)) worst = f;
+                if (worst == null) return;
+                car.faults.Remove(worst);
+            }
+        }
 
         /// <summary>Why the keys cannot go out again today, or null. One test
         /// drive per visit-day (PSX_FAULT_FELT=0: as many as you like).</summary>
@@ -450,6 +519,7 @@ namespace PSXRacing.LifeSim
         public static bool AskTestDrive(LifeState s, Viewing v)
         {
             if (v == null) return false;
+            if (TowOnly(v) != null) return false;   // (no favour refused: no leverage)
             if (v.source == "lot") { v.driveAsked = true; return true; }
             if (v.driveAsked) return !v.driveRefused;
             v.driveAsked = true;

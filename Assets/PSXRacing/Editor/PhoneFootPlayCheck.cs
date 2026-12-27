@@ -39,7 +39,9 @@ namespace PSXRacing.EditorTools
         internal static StringBuilder log;
         internal static int failures;
         internal static string Root => Path.GetDirectoryName(Application.dataPath);
-        internal static string Shots => Path.Combine(Root, "Screenshots", "phone1225");
+        /// <summary>PSX_VISIT_OUT: the visit's pictures and its report somewhere else (a lent box stays as it was).</summary>
+        static string Out => visit ? Environment.GetEnvironmentVariable("PSX_VISIT_OUT") : null;
+        internal static string Shots => !string.IsNullOrEmpty(Out) ? Out : Path.Combine(Root, "Screenshots", "phone1225");
 
         /// <summary>The run goes to work instead of home.</summary>
         internal static bool work;
@@ -48,14 +50,17 @@ namespace PSXRacing.EditorTools
         /// <summary>... and the shop has its computer (ShopPlayCheck.cs) -> PSXRacing_shop_play_check.txt, work_desk_*.png</summary>
         internal static bool desk;
         public static void RunDesk() { work = desk = true; Begin(); }
+        /// <summary>... or he goes to see a car in Charlotte (VisitPlayCheck.cs) -> PSXRacing_visit_play_check.txt</summary>
+        internal static bool visit;
+        public static void RunVisit() { visit = true; work = desk = false; Begin(); }
 
         static void Begin()
         {
             log = new StringBuilder();
             failures = 0;
-            var scenes = EditorBuildSettings.scenes;
-            if (scenes.Length == 0 || !File.Exists(scenes[0].path) || TownLayout.HomeSceneIndex <= 0) { Check(false, "the LifeHome and Town scenes are built"); Finish(); EditorApplication.Exit(1); return; }
             Directory.CreateDirectory(Shots);
+            var scenes = EditorBuildSettings.scenes;
+            if (scenes.Length == 0 || !File.Exists(scenes[0].path) || (!visit && TownLayout.HomeSceneIndex <= 0)) { Check(false, "the LifeHome and Town scenes are built"); Finish(); EditorApplication.Exit(1); return; }
             HomeMenu.On = true;
             ShopScreen.On = desk;
             ShopTalk.On = true;
@@ -107,7 +112,23 @@ namespace PSXRacing.EditorTools
                 Check(WorkSchedule.CanClockOn(S), "a shift is on", LifeRules.LogDate(S.day) + " " + LifeRules.SlotNames[S.slotIndex]);
                 LifeSimManager.Save();
             }
-            LifeHomeScreen.PendingTab = work ? "jobs" : "garagewalk";   // (MY CARS' own way into the house)
+            if (visit)
+            {
+                CityVisit.On = true;
+                // the city out of a bake that is there already, as WeatherLayerShots takes it (building the tiles here takes minutes)
+                string bake = Environment.GetEnvironmentVariable("PSX_WLSHOTS_TILES");
+                if (!string.IsNullOrEmpty(bake) && City.CityTileCache.Manifest.Load(bake) is City.CityTileCache.Manifest m)
+                {
+                    Environment.SetEnvironmentVariable("PSX_TILECACHE_DIR", bake);
+                    City.CityTileCache.EditorFingerprint = () => m.fingerprint;
+                    log.AppendLine("  note the city's tiles from " + bake + ": " + m.tiles.Count + ", " + m.note);
+                }
+                S.money = 90000; S.slotIndex = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_VISIT_SLOT"), out int at) ? at : 2;
+                S.cars.RemoveAll(c => c.id != S.cars[0].id);
+                if (int.TryParse(System.Environment.GetEnvironmentVariable("PSX_VISIT_SPOT"), out int no) || (no = 3) > 0) { foreach (var l in S.newspaper) l.citySpot = 0; S.newspaper[0].citySpot = no; }
+                LifeSimManager.Save();
+            }
+            LifeHomeScreen.PendingTab = visit ? "market" : work ? "jobs" : "garagewalk";   // (MY CARS' own way into the house)
             EditorSceneManager.OpenScene(scenes[0].path);
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
@@ -134,8 +155,8 @@ namespace PSXRacing.EditorTools
 
         internal static void Finish()
         {
-            log.AppendLine(failures == 0 ? (desk ? "TONY'S COMPUTER" : work ? "WORK" : "THE PHONE ON FOOT") + ": ALL PLAYED." : failures + " FAILURE(S).");
-            File.WriteAllText(Path.Combine(Root, desk ? "PSXRacing_shop_play_check.txt" : work ? "PSXRacing_work_play_check.txt" : "PSXRacing_phonefoot_play_check.txt"), log.ToString());
+            log.AppendLine(failures == 0 ? (visit ? "A CAR FOR SALE IN CHARLOTTE" : desk ? "TONY'S COMPUTER" : work ? "WORK" : "THE PHONE ON FOOT") + ": ALL PLAYED." : failures + " FAILURE(S).");
+            File.WriteAllText(Path.Combine(visit && !string.IsNullOrEmpty(Out) ? Out : Root, visit ? "PSXRacing_visit_play_check.txt" : desk ? "PSXRacing_shop_play_check.txt" : work ? "PSXRacing_work_play_check.txt" : "PSXRacing_phonefoot_play_check.txt"), log.ToString());
             Debug.Log(log.ToString());
         }
     }
@@ -177,7 +198,8 @@ namespace PSXRacing.EditorTools
         IEnumerator Until(Func<bool> ok, float seconds)
         {
             float end = Time.realtimeSinceStartup + seconds;
-            while (!ok() && Time.realtimeSinceStartup < end) yield return null;
+            int last = Time.frameCount + Mathf.CeilToInt(seconds * 15f);   // (a PC with other work: the game is given its frames, not only its seconds)
+            while (!ok() && (Time.realtimeSinceStartup < end || Time.frameCount < last)) yield return null;
             yield return Frames(3);
         }
         static bool At(PhoneStep s) => PhoneLine.Now != null && PhoneLine.Now.step == s;
@@ -303,6 +325,7 @@ namespace PSXRacing.EditorTools
         IEnumerator Start()
         {
             stopAt = Time.realtimeSinceStartup + 2700f;   // (the street, loaded twice, in software; the pictures by the walls)
+            if (PhoneFootPlayCheck.visit) { yield return AtTheSellers(); yield break; }
             if (PhoneFootPlayCheck.desk) { yield return AtTheComputer(); yield break; }
             if (PhoneFootPlayCheck.work) { yield return Work(); yield break; }
             yield return Arrived("on foot at his own house, the phone on him");
@@ -668,8 +691,12 @@ namespace PSXRacing.EditorTools
         /// gives how much of the world shows through. (A canvas hung before the world's own camera is cut by a wall nearer than it.)
         /// </summary>
         float settle;
+        /// <summary>No pictures (a run without the card); and the world as another tool draws it.</summary>
+        static bool blind;
+        static Func<Camera, int, int, Color32[]> worldPicture;
         IEnumerator Shot(string name, int w, int h, params Canvas[] ui)
         {
+            if (blind) { yield return Frames(2); yield break; }
             var sizeWas = MenuKit.ScreenSizeOverride;
             MenuKit.ScreenSizeOverride = new Vector2(w, h);
             var o = Over;
@@ -677,7 +704,7 @@ namespace PSXRacing.EditorTools
             if (phone) { o.Place(); Call("OverDraw"); ui = new[] { o.Canvas }; }
             yield return new WaitForSecondsRealtime(0.5f);
             var cam = Camera.main;
-            var world = Draw(cam, w, h);
+            var world = worldPicture != null ? worldPicture(cam, w, h) : Draw(cam, w, h);
             var go = new GameObject("PictureUiCamera");
             go.transform.position = new Vector3(0f, -3000f, 0f);
             var own = go.AddComponent<Camera>();

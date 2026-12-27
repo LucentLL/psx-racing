@@ -379,7 +379,9 @@ namespace PSXRacing
             RaceHandoff.FromLifeSim && Edition.HasCareer ? LifeSimManager.State : null;
 
         static OwnedCar OwnedCar(LifeState s) =>
-            s == null ? null : (s.FindCar(RaceHandoff.CarId) ?? s.ActiveCar);
+            s == null ? null
+            : RaceHandoff.TestDrive ? Viewings.ByKey(s, RaceHandoff.TestDriveKey)?.car   // (a tank filled in the seller's car is the seller's)
+            : (s.FindCar(RaceHandoff.CarId) ?? s.ActiveCar);
 
         /// <summary>
         /// Hold, not tap. Filling a tank is a thing you stand there doing, and a

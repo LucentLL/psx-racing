@@ -522,7 +522,7 @@ namespace PSXRacing.LifeSim
             foreach (string note in new[]
             {
                 // (a seller's own word on the car, where the advert gives one; the dealer's terms)
-                lotIsPaper ? (string.IsNullOrEmpty(l.problem) ? "" : "The seller says: " + l.problem)
+                lotIsPaper ? (string.IsNullOrEmpty(l.problem) ? "" : "The seller says: " + Viewings.AdSays(l))
                            : "Credit on file: " + S.creditScore + " (" + CarMarket.CreditTier(S.creditScore).name + "). Finance is arranged on the lot.",
             })
             {

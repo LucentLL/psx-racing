@@ -801,10 +801,11 @@ namespace PSXRacing.LifeSim
             }
             Line(listing.odoMiles.ToString("N0") + " miles  ·  condition " + listing.cond + "  ·  asking " + MenuKit.Money(listing.price), Color.white);
             if (listing.problem.Length > 0)
-                Line("! SELLER DISCLOSES: " + listing.problem + " - priced 45% under book, and you will be fixing it.", MenuKit.Bad);
+                Line("! SELLER DISCLOSES: " + Viewings.AdSays(listing) + " - priced 45% under book, and you will be fixing it.", MenuKit.Bad);
             if (S.cars.Count >= Room.GarageSlots(S))
                 Line("Garage is full (" + Room.GarageSlots(S) + "). Sell something first.", MenuKit.Bad);
-            Line("You buy it at the seller's, in person.", MenuKit.Accent);
+            string seenAt = AdvertAddress(listing, true);
+            Line(seenAt != null ? "SEE IT AT  " + seenAt : "You buy it at the seller's, in person.", MenuKit.Accent);
 
             // ---- the column's foot, fixed: the visit, and the way back ----
             float backTop = -(budget - 46f), goTop = backTop + 56f;

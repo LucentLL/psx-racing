@@ -99,17 +99,19 @@ namespace PSXRacing.LifeSim
             // ---- the foot: one button, and what stands in its way later ----
             bool full = S.cars.Count >= Room.GarageSlots(S), paper = S.newspaper.Contains(listing);
             float bh = CdTight ? 62f : 72f, foot = CdFloor + bh;
+            string where0 = AdvertAddress(listing, false);
             if (paper)
-                CdAction("Btn_SEE_IT", "GO AND SEE IT", "IT TAKES AN AFTERNOON", rx, foot, rw, bh, MenuKit.Accent, () => DriveToSeller(listing), "road", 28);
+                CdAction("Btn_SEE_IT", "GO AND SEE IT", where0 != null ? "THE MAP SHOWS THE WAY" : "IT TAKES AN AFTERNOON", rx, foot, rw, bh, MenuKit.Accent, () => DriveToSeller(listing), "road", 28);
             float ny = foot + 26f;
-            EvLine("You buy it at the seller's, in person.", 20, rx, ny, rw, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.9f);
+            string where = AdvertAddress(listing, true);   // LAB "cityvisit": an address in Charlotte
+            EvLine(where != null ? "SEE IT AT  " + where : "You buy it at the seller's, in person.", 20, rx, ny, rw, 24f, where != null ? Color.white : EvSilver, TextAnchor.MiddleLeft, where != null, null, 0.9f);
             if (full) { ny += 24f; EvLine("YOUR GARAGE IS FULL (" + Room.GarageSlots(S) + "): SELL ONE FIRST", 20, rx, ny, rw, 24f, MenuKit.Bad, TextAnchor.MiddleLeft, true, null, 0.86f); }
             if (listing.problem.Length > 0)
             {
                 float hh = 58f;
                 ny += hh + 4f;
                 CdPanel("Problem", rx, ny, rw, hh, new Color(0.30f, 0.10f, 0.09f, 1f));
-                EvLine("THE SELLER SAYS: " + listing.problem.ToUpperInvariant(), 20, rx + 14f, ny - 4f, rw - 28f, 26f, Color.white);
+                EvLine("THE SELLER SAYS: " + Viewings.AdSays(listing).ToUpperInvariant(), 20, rx + 14f, ny - 4f, rw - 28f, 26f, Color.white);
                 EvLine("PRICED 45% UNDER BOOK, YOU FIX IT", 20, rx + 14f, ny - 29f, rw - 28f, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
             }
 

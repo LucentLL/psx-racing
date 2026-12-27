@@ -64,7 +64,7 @@ namespace PSXRacing
             }
             title = def != null && !string.IsNullOrEmpty(def.name) ? def.name.ToUpperInvariant() : "CHARLOTTE";
             if (RaceHandoff.DragSeat != 0) { title = DragRun.Place; sub = "TEST AND TUNE"; return; }   // (the open city, but this is where he is going)
-            sub = RaceHandoff.TitleScreen ? "" : TapePlayback.Active ? (LifeSim.RaceFootage.Up ? "FOOTAGE" : "TAPE") : RaceHandoff.Delivery ? "DELIVERY" : RaceHandoff.FreeRoam ? "FREE ROAM" : "";
+            sub = RaceHandoff.TitleScreen ? "" : TapePlayback.Active ? (LifeSim.RaceFootage.Up ? "FOOTAGE" : "TAPE") : RaceHandoff.Delivery ? "DELIVERY" : RaceHandoff.FreeRoam ? (Town.CityVisit.Active ? Town.CityVisit.Title : null) ?? "FREE ROAM" : "";
         }
 
         sealed class Loader : MonoBehaviour

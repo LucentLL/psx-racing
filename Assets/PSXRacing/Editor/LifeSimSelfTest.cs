@@ -224,6 +224,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestCockpitArms), TestCockpitArms);
             Guard(nameof(TestMarket), TestMarket);
             Guard(nameof(TestViewings), TestViewings);
+            Guard(nameof(TestCityVisit), TestCityVisit);   // cars for sale in Charlotte: LifeSimSelfTest.CityVisit.cs
             Guard(nameof(TestJunkyard), TestJunkyard);
             Guard(nameof(TestPartsShelf), TestPartsShelf);
             Guard(nameof(TestPartsShelfSave), TestPartsShelfSave);
