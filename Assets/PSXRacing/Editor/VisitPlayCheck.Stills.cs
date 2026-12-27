@@ -39,6 +39,9 @@ namespace PSXRacing.EditorTools
             var seller = Of(here, "sellerSpot") as Transform;
             if (seller == null) { Check(false, "the car stands there"); yield break; }
             yield return Put(car, seller.position + seller.forward * 5.6f + Vector3.up * 0.3f, seller.rotation * Quaternion.Euler(0f, 180f, 0f), 2.5f);
+            // (stopped as he would, on the brake: a car set down on the slope of a drive rolls back into the street)
+            InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 0.7f }); yield return new WaitForSeconds(1f);
+            InputSystem.QueueStateEvent(pad, new GamepadState()); yield return Until(() => ForecourtMode.OfferGetOut, 4f);
             yield return Press(GamepadButton.West);
             yield return Until(() => ForecourtMode.OnFoot, 6f);
             Check(ForecourtMode.OnFoot, "out of the car at " + spot.Address);
