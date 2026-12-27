@@ -4,14 +4,14 @@ using UnityEngine;
 namespace PSXRacing.City
 {
     /// <summary>
-    /// (GROUND 12-26, with PSX_CITY_LOTSTEP; PSX_CITY_LOTSTEP_THIN=0: as before) THE SLOPES IN FEW TRIANGLES. LotStep laid its slopes as squares of 0.2 m, two triangles each; where the streets
+    /// (GROUND 12-26, with PSX_CITY_LOTSTEP; PSX_CITY_LOTSTEP_SQUARES=1: as before) THE SLOPES IN FEW TRIANGLES. LotStep laid its slopes as squares of 0.2 m, two triangles each; where the streets
     /// run askew to the grid (all of Uptown) hardly any of them could be joined, and the cars' collision runs on the same faces (MEDIANS: 1,300 to 4,700 triangles a tile, 7 to 26 percent).
     /// Here the squares of one slope are one sheet, and a corner of it is taken away wherever what is left passes within 3/8 in of every corner taken before. The rim may only grow
     /// (it lies under the asphalt or the curb it meets), by 6 in at most, so nothing opens.
     /// </summary>
     public static partial class CityMeshes
     {
-        public static readonly bool LotStepThinOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LOTSTEP_THIN") != "0";
+        static readonly bool LotStepSquares = System.Environment.GetEnvironmentVariable("PSX_CITY_LOTSTEP_SQUARES") == "1"; public static readonly bool LotStepThinOn = !LotStepSquares;
         const float LtTolM = 0.010f, LtLawnTolM = 0.02f, LtRimM = 0.15f, LtFootM = 0.12f, LtLongM = 6f, LtThinM = 0.02f;
         public static int LotThinFrom, LotThinTo;
 

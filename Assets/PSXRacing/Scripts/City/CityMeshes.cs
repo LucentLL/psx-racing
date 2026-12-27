@@ -2662,6 +2662,7 @@ namespace PSXRacing.City
             stepPart = 1;   // city-build-hitches
             foreach (var _ in FinishMeshSteps(tm.buildings)) yield return 0;
             stepPart = 0;
+            if (ThinSheetOn) { yield return 0; ThinSheets(tm); yield return 0; }   // (GROUND 145) no corners in the middle of a flat piece (CityMeshes.ThinSheet.cs)
             // city-build-hitches: every mesh CityWorld.Attach gives a MeshCollider,
             // cooked now a step each (Physics.BakeMesh), so standing the tile up
             // assigns cooked meshes instead of cooking them all in its one frame

@@ -33,7 +33,7 @@ def convex(z):
     X[-1]=xs[-1]; o=[]; z0,z1=g.bounds[1]-1,g.bounds[3]+1
     from shapely.geometry import box
     for a,b in zip(X,X[1:]):
-        c=g.intersection(box(a,z0,b,z1))
+        c=g.intersection(box(a-.02,z0,b+.02,z1))   # the slices overlap by 4 cm: no hairline of the old paint between two of them
         for h in getattr(c,'geoms',[c]):
             if h.geom_type=='Polygon' and h.area>1e-3: h=h.convex_hull.simplify(.01); o.append(ccw(np.array(h.exterior.coords)[:-1]))
     return o

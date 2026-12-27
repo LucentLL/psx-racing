@@ -69,6 +69,14 @@ namespace PSXRacing.City
             return rbRings != null;
         }
 
+        /// <summary>The ramps that end at a ring, on over plain joints (from the street file alone: the rings' own plan is read later).</summary>
+        static HashSet<int> RingRamps(CityMap map)
+        {
+            var got = new HashSet<int>(); var todo = new Queue<int>(); var seen = new HashSet<int>(); foreach (var e in map.edges) if (e.roundabout) { if (seen.Add(e.a)) todo.Enqueue(e.a); if (seen.Add(e.b)) todo.Enqueue(e.b); }
+            while (todo.Count > 0) { int n = todo.Dequeue(); var es = map.nodeEdges[n]; if (es == null) continue; bool ring = false; foreach (int i in es) ring |= map.edges[i].roundabout; if (!ring && es.Count != 2) continue; foreach (int i in es) { var e = map.edges[i]; if (!e.link || e.roundabout || !got.Add(i)) continue; int far = e.a == n ? e.b : e.a; if (seen.Add(far)) todo.Enqueue(far); } }
+            return got;
+        }
+
         /// <summary>The yield signs of the rings in this tile: the foot, and the way the face looks (away from the ring); null when there is none.</summary>
         internal static List<(Vector2 at, Vector2 up)> RbYields(int tx, int tz)
         {

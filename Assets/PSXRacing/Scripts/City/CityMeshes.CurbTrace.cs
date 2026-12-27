@@ -33,6 +33,8 @@ namespace PSXRacing.City
             catch (System.Exception ex) { Debug.LogWarning("[City] charlotte_curbtrace.bytes not used: " + ex.Message); return; }
             ctOf = got; Debug.Log($"[City] traced curbs: {ctOf.Count} sides of streets");
         }
+        /// <summary>(GROUND 145) Is either curb of this street piece traced? A ramp or a bridge has no row in the lane plan; its traced curbs count all the same.</summary>
+        static bool CtHas(int ei) { if (!PaintPlanOn) return false; CtLoad(); return ctOf.ContainsKey(ei * 2) || ctOf.ContainsKey(ei * 2 + 1); }
         const float CtRun = 8f;   // past the end of a traced stretch the plan's own curb comes back over this many meters
 
         /// <summary>The traced curb at arc s of a street piece, on its left (plus) or right side. t holds the plan's own value (NaN: none). False: not traced here.</summary>
