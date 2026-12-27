@@ -103,7 +103,7 @@ namespace PSXRacing.EditorTools
             yield return ("dyno_prints", s => Set(s, "tab", "prints"), false, Printed(s => Month(s), 0, 2), true);
             yield return ("dyno_page", FullPage, false, Printed(s => Month(s), 0, 2), true);
             yield return ("dyno_page_one", FullPage, false, Printed(s => Month(s), 2), true);
-            yield return ("dyno_page_three", FullPage, false, Printed(Many, 0, 1, 23), true);
+            yield return ("dyno_page_three", FullPage, false, Printed(Many, 3, 9, 23), true);
         }
     }
 }
