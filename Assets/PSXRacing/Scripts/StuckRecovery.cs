@@ -633,7 +633,7 @@ namespace PSXRacing
                 int hint = progress != null && !progress.finished ? progress.nearestIdx : pathHint;
                 pathHint = path.NearestIndex(pos, hint);
                 return pos.y < path.GetPoint(pathHint).y - FellBelowRoadM &&
-                       Lateral(path, pathHint) < path.roadWidth * 0.5f + FellLateralMarginM;
+                       Lateral(path, pathHint) < path.roadWidth * 0.5f + (path.WideFlags(pathHint) != 0 ? 34f : 0f) + FellLateralMarginM;
             }
 
             // Free roam. A city RACE has a RaceManager and took the branch above.
@@ -691,6 +691,7 @@ namespace PSXRacing
 
             float limit = path.roadWidth * 0.5f + OffTrackMarginM;
             pathHint = path.NearestIndex(transform.position, pathHint);
+            if (path.WideFlags(pathHint) != 0) limit += 34f;   // a wide stretch's other half is road too
             float lateral = Lateral(path, pathHint);
             if (lateral >= limit)
             {

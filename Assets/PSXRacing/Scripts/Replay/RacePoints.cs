@@ -177,7 +177,7 @@ namespace PSXRacing
             Vector3 t = path.GetTangent(idx);
             t.y = 0f;
             t = t.sqrMagnitude > 1e-6f ? t.normalized : Vector3.forward;
-            return new RacePoint { kind = kind, index = index, pos = path.GetPoint(idx), heading = t, halfWidth = half, pathIdx = idx, soft = soft };
+            return new RacePoint { kind = kind, index = index, pos = path.GetPoint(idx), heading = t, halfWidth = path.WideFlags(idx) != 0 ? half + 30f : half, pathIdx = idx, soft = soft };
         }
 
         // ------------------------------------------------------------------

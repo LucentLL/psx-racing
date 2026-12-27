@@ -143,12 +143,12 @@ namespace PSXRacing
                 {
                     int sd = attempt < 2 ? side : -side;
                     float lift = attempt % 2 == 0 ? 0f : 5f;
-                    Vector3 p = Place(road, right * sd, half, low, groundAt, lift);
+                    Vector3 p = Place(road, right * sd, path.HalfAt(idx, sd), low, groundAt, lift);
                     if (!blocked(p, road + Vector3.up * 0.8f) && !blocked(p, ahead + Vector3.up * 0.8f))
                     { st = new Station { idx = idx, pos = p, low = low }; placed = true; }
                 }
                 if (!placed)
-                    st = new Station { idx = idx, pos = Place(road, right * side, half, false, groundAt, 9f), low = false };
+                    st = new Station { idx = idx, pos = Place(road, right * side, path.HalfAt(idx, side), false, groundAt, 9f), low = false };
                 list.Add(st);
             }
             return list;

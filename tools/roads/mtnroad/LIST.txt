@@ -1,0 +1,288 @@
+MOUNTAIN AND LAKE STAGES: EVERY SIDE ROAD AND EVERY STRETCH THAT IS WRONG, WORST FIRST (MTNROADS, 12-26)
+Looked at on NC OneMap photos with the game's lines laid over them (shift photo to map measured on five stages). Widths read by eye, +-0.5 m. "right" = position and kind agree as far as the photo shows it; under trees that is weaker, and mouths were not measured. "missing" is not complete: on Valley Boulevard two more mouths turned up only at the third look.
+Nine stages have files (Blowing Rock, Gillespie Gap, Little Switzerland, Blue Ridge Parkway, Mount Mitchell, Switzerland NC 226A, Beech Gap, Chimney Rock, Lake Lure); a tenth was not found in the repository. Races = entries in events, clubs and ladder that use the stage.
+
+ORDER I PROPOSE (races first, then how wrong it is, then what one trace covers)
+1. Gillespie Gap, the climb, 3,310 to 5,265 m: 19 races; three lanes instead of two for two kilometres, with the truck lanes, the runaway bed and the side mouths. Read on paper: GAP_READING.txt.
+2. Blowing Rock, Main Street, 6,200 to 7,300 m: 20 races; curb, sidewalk, the signalled junction at 6,848 m and four parking lots.
+3. Blowing Rock, the five mouths at the Parkway, 4,100 to 4,270 m: 20 races; one trace.
+4. Gillespie Gap, the junction at the start, 0 to 130 m, and 5,550 to 5,650 m: 19 races; the first thing he sees in 19 races, but small.
+5. Little Switzerland: 17 races; the two roads under the Parkway bridges, the parking lot, the drive on the wrong side.
+6. Blue Ridge Parkway (overlooks, the link to US 221) and Mount Mitchell (lots, the start triangle): 9 races each.
+7. NC 226A, Chimney Rock, Beech Gap, Lake Lure: 0 to 3 races each.
+8. The roads that do not exist (four) can go out in any build: they only have to be left out.
+
+races | stage | metres | side | name | photo says | game has | verdict
+20 | Blowing Rock | 7,790 to 9,420 | whole road | the race road | two to six lanes, median, two signalled junctions | before: 6.4 m, two lanes | gate place
+20 | Blowing Rock | 7,927 | L | Valley Boulevard | see the sheet | 13.6 m, one way | gate place
+20 | Blowing Rock | 7,936 | R | Valley Boulevard | see the sheet | 10.2 m, one way | gate place
+20 | Blowing Rock | 7,954 | R | West View Drive | see the sheet | 5.2 m | gate place
+20 | Blowing Rock | 8,142 | R | no name | see the sheet | 3.4 m, one way | gate place
+20 | Blowing Rock | 8,274 | R | Possum Hollow Road | see the sheet | 6.1 m | gate place
+20 | Blowing Rock | 8,395 | L | no name | see the sheet | 3.4 m | gate place
+20 | Blowing Rock | 8,418 | L | no name | see the sheet | 3.4 m | gate place
+20 | Blowing Rock | 8,464 | R | no name | see the sheet | 3.4 m | gate place
+20 | Blowing Rock | 8,891 | L | James E Holshouser Jr Highway | see the sheet | 5.2 m, one way | gate place
+20 | Blowing Rock | 9,335 | L | - | a paved drive on the far carriageway | nothing | gate place
+20 | Blowing Rock | 9,408 | L | James E Holshouser Jr Highway | see the sheet | 5.2 m, one way | gate place
+19 | Gillespie Gap | 3,310 to 5,265 | whole road | the race road | three lanes, one down and two up on the right, 3.6 m each, no median: 10 to 14 m between the edge lines | 6.7 m, two lanes, partly on the right-hand half of the real road | wrong width
+20 | Blowing Rock | 6,200 to 7,300 | whole road | the race road | town street with curb and sidewalk on the left, 7 to 11 m, widest at Main Street (6,700 to 6,900 m) | 6.4 m, no curb | wrong width
+19 | Gillespie Gap | 0 to 130 | whole road | the race road | about 12 m with a left-turn lane | 6.7 m | wrong width
+19 | Gillespie Gap | 5,550 to 5,650 | whole road | the race road | about 8.5 m | 6.7 m | wrong width
+20 | Blowing Rock | 4,102 | R | Blue Ridge Parkway | flared mouth with an island | a plain mouth, 6.1 m | merges wrong
+20 | Blowing Rock | 4,202 | R | Shulls Mill Road | flared mouth | a plain mouth, 6.1 m | merges wrong
+20 | Blowing Rock | 4,202 | L | Entrance Road | flared mouth | a plain mouth, 4.2 m | merges wrong
+20 | Blowing Rock | 4,258 | R | no name | flared mouth with an island | a plain mouth, 7.0 m | merges wrong
+20 | Blowing Rock | 4,270 | L | Cone Road | flared mouth | a plain mouth, 5.2 m | merges wrong
+20 | Blowing Rock | 6,848 | R | Main Street | signalled junction: turn lanes, crosswalks, an island | a plain mouth, 7.0 m | merges wrong
+19 | Gillespie Gap | 0 | L | no name | one junction with a left-turn lane, a right-turn channel and a paved triangle | two plain mouths 42 m apart | merges wrong
+19 | Gillespie Gap | 42 | L | no name | the second leg of the same junction (see 0 m) | 6.7 m | merges wrong
+19 | Gillespie Gap | 3,109 | R | no name | nothing visible, woods | 4.2 m | does not exist
+19 | Gillespie Gap | 5,929 | L | no name | nothing visible, woods | 3.4 m, gravel | does not exist
+20 | Blowing Rock | 5,790 to 5,890 | L | - | Bass Lake parking lot | nothing | missing
+17 | Little Switzerland | 5,020 | R | no name | woods; the gravel drive is on the left side | a 3.4 m gravel lane on the right | does not exist
+19 | Gillespie Gap | 4,120 to 4,290 | L | - | a paved lane behind the truck bed | nothing | missing
+19 | Gillespie Gap | 4,950 to 5,095 | L | - | truck pull-off lane, its outer line 16 m left of the race line | nothing | missing
+19 | Gillespie Gap | 3,858 to 3,995 | L | - | truck pull-off lane, its outer line 16 m left of the race line | nothing | missing
+19 | Gillespie Gap | 4,003 to 4,118 | L | - | runaway truck bed: sand beside the road, 115 m long, with a paved strip | nothing | missing
+19 | Gillespie Gap | 5,285 to 5,350 | L | - | paved and gravel lay-by (in part the lane at 5,292 m) | nothing | missing
+19 | Gillespie Gap | 3,640 to 3,690 | R | - | pull-out | nothing | missing
+19 | Gillespie Gap | 3,540 | L | - | a gravel lane with a paved flare | nothing | missing
+19 | Gillespie Gap | 4,290 | L | - | a lane that leaves behind a guardrail | nothing | missing
+19 | Gillespie Gap | 5,225 | R | - | gravel drive | nothing | missing
+19 | Gillespie Gap | 5,265 | R | - | gravel drive | nothing | missing
+20 | Blowing Rock | 5,918 | L | Bass Lake Parking Area | drive to a parking lot about 100 m long (5,790 to 5,890 m) | the drive alone, 4.2 m, no lot | wrong shape
+20 | Blowing Rock | 6,003 | L | no name | a parking area | a 3.4 m lane | wrong shape
+20 | Blowing Rock | 7,056 | L | no name | a parking lot at a building | a 3.4 m lane | wrong shape
+20 | Blowing Rock | 7,189 | R | no name | a parking lot | a 3.4 m lane | wrong shape
+20 | Blowing Rock | 7,234 | R | no name | a parking lot | a 4.2 m lane | wrong shape
+17 | Little Switzerland | 2,650 to 2,760 | whole road | the race road | a road passes under the Parkway bridge | no road under it | missing
+17 | Little Switzerland | 9,320 to 9,380 | R | - | parking lot | nothing | missing
+17 | Little Switzerland | 20 to 60 | whole road | the race road | a road crosses under the bridge at the start | no road under it | missing
+17 | Little Switzerland | 5,000 to 5,040 | L | - | gravel drive (the game has it on the other side) | nothing | missing
+19 | Gillespie Gap | 829 | L | no name | church parking lot, about 25 x 40 m of asphalt | a 4.2 m lane in a loop | wrong shape
+19 | Gillespie Gap | 1,105 | R | no name | a paved drive that leaves the other way | 3.4 m, gravel | wrong shape
+19 | Gillespie Gap | 4,454 | L | no name | gravel lay-by beside the road, 8 to 10 m wide | a 3.2 m gravel lane | wrong shape
+19 | Gillespie Gap | 5,292 | L | no name | gravel lay-by beside the road, 8 to 10 m wide | a 3.2 m gravel lane | wrong shape
+17 | Little Switzerland | 5,728 | R | no name | the lane lies about 10 m further on and 5 m to the right | 4.2 m | wrong shape
+17 | Little Switzerland | 7,102 | R | no name | the parking lot of a building | a 4.2 m lane | wrong shape
+9 | Mount Mitchell | 0 to 40 | whole road | the race road | junction with a grass triangle | the lap starts on a plain road | merges wrong
+9 | Blue Ridge Parkway | 6,537 | R | no name | the link to US 221 meets in two legs round a grass triangle | one one-way leg, about 2 m beside the real one | merges wrong
+9 | Mount Mitchell | 3,300 to 3,500 | R | - | gravel pull-off | nothing | missing
+9 | Blue Ridge Parkway | 3,600 to 3,710 | L | - | pull-out | nothing | missing
+9 | Mount Mitchell | 2,420 to 2,520 | R | - | gravel pull-off | nothing | missing
+9 | Mount Mitchell | 4,690 to 4,790 | R | - | parking lot | nothing | missing
+9 | Mount Mitchell | 1,310 to 1,350 | R | - | gravel pull-off | nothing | missing
+9 | Mount Mitchell | 2,930 to 2,970 | R | - | gravel pull-off | nothing | missing
+9 | Blue Ridge Parkway | 1,274 | R | Boulder Field Overlook | overlook 8 to 9 m wide behind an island | a 3.4 m lane that lies on the island | wrong shape
+9 | Mount Mitchell | 3,793 | R | Commissary Trail | a parking lot along the road, about 3,750 to 3,840 m | a 4.2 m lane | wrong shape
+9 | Mount Mitchell | 4,898 | R | no name | a large parking lot | a 3.4 m lane | wrong shape
+19 | Gillespie Gap | 804 | L | Evergreen Drive | gravel | paved, 5.2 m | wrong surface
+19 | Gillespie Gap | 1,643 | L | Miracle Drive | gravel | paved, 5.2 m | wrong surface
+9 | Blue Ridge Parkway | 360 | L | Pilot Ridge Overlook | overlook 8 to 9 m wide behind an island | a 3.4 m lane | wrong width
+9 | Blue Ridge Parkway | 978 | L | View Wilson Creek Valley | overlook 8 to 9 m wide behind an island | a 3.4 m lane | wrong width
+9 | Blue Ridge Parkway | 1,122 | L | View Wilson Creek Valley | overlook 8 to 9 m wide behind an island | a 3.4 m lane | wrong width
+9 | Blue Ridge Parkway | 2,289 | R | Rough Ridge Overlook | overlook 8 to 9 m wide behind an island | a 3.4 m lane | wrong width
+9 | Blue Ridge Parkway | 4,240 | L | Yonahlossee Overlook | overlook 8 to 9 m wide behind an island | a 3.4 m lane | wrong width
+9 | Blue Ridge Parkway | 5,177 | L | no name | about 5 m | 3.4 m | wrong width
+9 | Blue Ridge Parkway | 5,799 | L | Stack Rock Parking Area | overlook 8 to 9 m wide behind an island | a 3.4 m lane | wrong width
+9 | Blue Ridge Parkway | 6,841 | L | Beacon Heights Parking Lot | parking lot about 14 m wide | a 3.4 m lane | wrong width
+9 | Mount Mitchell | 3,721 | L | Mt Mitchell Radio Station Road | a wide gravel mouth | 4.2 m, paved | wrong width
+3 | Switzerland NC 226A | 11,726 | R | Armstrong Creek Road | flared mouth with a gravel island | a plain mouth, 5.5 m | merges wrong
+3 | Switzerland NC 226A | 7,495 | L | Waites Hollifield Road | one Waites Hollifield Road | two, 16 m apart, this one kinked through a yard | same road twice
+3 | Switzerland NC 226A | 7,511 | L | Waites Hollifield Road | the other half of the pair at 7,495 m | 5.2 m | same road twice
+3 | Switzerland NC 226A | 10,404 | L | no name | nothing visible; the lane lies on the race road's own edge | 4.2 m | does not exist
+3 | Switzerland NC 226A | 0 to 40 | L | - | parking lot | nothing | missing
+9 | Mount Mitchell | 5,529 | R | no name | paved, about 5 m | gravel, 3.4 m | wrong surface
+3 | Switzerland NC 226A | 5,473 | L | no name | a gravel lot | a 4.2 m lane | wrong shape
+3 | Switzerland NC 226A | 11,430 | R | no name | the bridge over the creek is about 20 m earlier | a lane across the creek at the wrong place | wrong shape
+3 | Switzerland NC 226A | 11,920 | R | no name | the road lies 2 to 3 m beside the game's line | 6.1 m | wrong shape
+2 | Beech Gap | 1,700 to 1,850 | L | - | gravel pull-out | nothing | missing
+2 | Beech Gap | 1,420 to 1,560 | R | - | gravel pull-out | nothing | missing
+2 | Beech Gap | 10,690 to 10,790 | R | - | trailhead parking | nothing | missing
+2 | Chimney Rock | 1,826 to 1,890 | L | - | parking bays along the road, about 14 m with them | a 4.2 m lane | missing
+2 | Beech Gap | 3,250 to 3,290 | L | - | gravel pull-out | nothing | missing
+2 | Beech Gap | 40 to 70 | whole road | the race road | the Parkway crosses over the road on a bridge | no bridge | missing
+2 | Beech Gap | 0 to 20 | R | - | a mouth on the right at the start junction | nothing | missing
+0 | Lake Lure | 7,200 to 7,900 | whole road | the race road | village: parking bays on both sides, 12 to 25 m of pavement | 7.0 m (as above) | wrong width
+0 | Lake Lure | 5,210 to 5,600 | whole road | the race road | beach: parking bays on both sides, 12 to 25 m of pavement | 7.0 m (the town file has lots and lanes; no paved bays along the road found in the code) | wrong width
+2 | Beech Gap | 1,098 | L | no name | gravel pull-out 1,009 to 1,098 m, 8 m wide or more | a 3.4 m gravel lane | wrong shape
+2 | Chimney Rock | 156 | R | no name | a drive round a building and a parking lot about 20 m wide beside it | the drive alone, 4.2 m | wrong shape
+17 | Little Switzerland | 4,911 | R | no name | several legs under trees | 5.0 m | not decided
+17 | Little Switzerland | 6,588 | R | Fox Run Road | nothing visible, trees over it | 5.2 m | not decided
+17 | Little Switzerland | 6,865 | R | no name | nothing visible, trees over it | 4.2 m | not decided
+2 | Chimney Rock | 2,039 | L | no name | gravel lot 2,140 to 2,320 m, about 14 m wide | a 3.4 m lane | wrong width
+0 | Lake Lure | 0 | L | Memorial Highway | junction with several legs and islands | two mouths, one of them one-way | merges wrong
+0 | Lake Lure | 54 | L | no name | see 0 m | 5.2 m, one way | merges wrong
+0 | Lake Lure | 10,570 to 10,610 | R | - | pull-out | nothing | missing
+0 | Lake Lure | 9,280 to 9,310 | R | - | parking lot | nothing | missing
+0 | Lake Lure | 3,489 | R | Lakeview Drive | the road lies 4 to 5 m beside the game's line | 5.2 m | wrong shape
+0 | Lake Lure | 3,594 | L | Resort Lane | the drive is about 5 m further south | a lane that runs through a house | wrong shape
+0 | Lake Lure | 10,960 | R | Saylor Lane | after the mouth it goes the other way | 4.2 m | wrong shape
+0 | Lake Lure | 5,084 | R | no name | about 10 m | 4.2 m | wrong width
+2 | Beech Gap | 4,256 | R | no name | nothing visible | 3.4 m, gravel | not decided
+2 | Beech Gap | 9,807 | R | Bruce Knob Road | deep shadow | 3.2 m, gravel | not decided
+0 | Lake Lure | 9,160 | R | Wild Flower Hill | a paved drive to a parking lot | a 3.4 m gravel lane | wrong surface
+0 | Lake Lure | 3,037 | L | Gene Stratton Porter Road | nothing visible, trees over it | 5.2 m | not decided
+0 | Lake Lure | 6,245 | L | Chimney Cliffs Drive | nothing visible, trees over it | 5.2 m | not decided
+20 | Blowing Rock | 34 | L | no name | as the game has it | 5.0 m, one way | right
+20 | Blowing Rock | 2,421 | L | no name | as the game has it | 3.4 m | right
+20 | Blowing Rock | 3,165 | L | no name | as the game has it | 3.4 m | right
+20 | Blowing Rock | 3,271 | L | no name | as the game has it | 4.2 m | right
+20 | Blowing Rock | 5,234 | R | Laurel Lane | as the game has it | 6.1 m | right
+20 | Blowing Rock | 5,415 | R | Laurel Lane | as the game has it | 6.1 m | right
+20 | Blowing Rock | 5,563 | R | Cones Condominium | as the game has it | 5.2 m | right
+20 | Blowing Rock | 5,810 | R | Jensen Drive | as the game has it | 5.2 m | right
+20 | Blowing Rock | 5,951 | R | Cone Road | as the game has it | 5.2 m | right
+20 | Blowing Rock | 6,589 | R | Clark Street | as the game has it | 5.2 m | right
+20 | Blowing Rock | 6,653 | L | Green Street | as the game has it | 5.2 m | right
+20 | Blowing Rock | 6,673 | R | Wallingford Street | as the game has it | 4.2 m | right
+20 | Blowing Rock | 6,757 | L | Morningside Drive | as the game has it | 5.2 m | right
+20 | Blowing Rock | 7,122 | R | Hill Street | as the game has it | 5.2 m | right
+20 | Blowing Rock | 7,129 | L | Hill Street | as the game has it | 5.2 m | right
+20 | Blowing Rock | 7,348 | R | Ransom Street | as the game has it | 5.2 m | right
+20 | Blowing Rock | 7,392 | R | West Cornish Road | as the game has it | 5.2 m | right
+20 | Blowing Rock | 7,509 | L | no name | as the game has it | 5.2 m, one way | right
+20 | Blowing Rock | 7,573 | R | no name | as the game has it | 3.4 m, gravel | right
+20 | Blowing Rock | 9,431 | L | no name | as the game has it | 5.2 m, one way | right
+20 | Blowing Rock | 9,600 | L | no name | as the game has it | 5.2 m, one way | right
+20 | Blowing Rock | 9,630 | L | Blue Ridge Parkway | as the game has it | 6.1 m | right
+20 | Blowing Rock | 9,876 | L | Flat Top Road | as the game has it | 6.1 m | right
+19 | Gillespie Gap | 404 | L | Stones Throw Path | as the game has it | 3.4 m, gravel | right
+19 | Gillespie Gap | 875 | R | Coxes Creek Church Road | as the game has it | 5.2 m | right
+19 | Gillespie Gap | 896 | L | Grand Oaks Drive | as the game has it | 3.4 m | right
+19 | Gillespie Gap | 939 | R | no name | as the game has it | 3.4 m | right
+19 | Gillespie Gap | 1,390 | L | no name | as the game has it | 3.4 m, gravel | right
+19 | Gillespie Gap | 1,899 | L | no name | as the game has it | 4.2 m | right
+19 | Gillespie Gap | 1,986 | R | no name | as the game has it | 3.4 m, gravel | right
+19 | Gillespie Gap | 2,024 | L | no name | as the game has it | 4.2 m | right
+19 | Gillespie Gap | 2,071 | L | no name | as the game has it | 4.2 m | right
+19 | Gillespie Gap | 2,487 | R | Maces Park | as the game has it | 5.2 m | right
+19 | Gillespie Gap | 2,581 | L | Triple J Park | as the game has it | 5.2 m | right
+19 | Gillespie Gap | 2,619 | R | no name | as the game has it | 3.4 m, gravel | right
+19 | Gillespie Gap | 2,694 | R | no name | as the game has it | 3.4 m, gravel | right
+19 | Gillespie Gap | 2,709 | L | John Sr Drive | as the game has it | 5.2 m | right
+19 | Gillespie Gap | 2,880 | L | no name | as the game has it | 4.2 m | right
+19 | Gillespie Gap | 3,122 | L | no name | as the game has it | 4.2 m | right
+19 | Gillespie Gap | 5,420 | R | Four Wheel Drive | as the game has it | 4.2 m | right
+19 | Gillespie Gap | 6,300 | R | Wide Drive | as the game has it | 4.2 m | right
+19 | Gillespie Gap | 6,509 | L | no name | as the game has it | 3.4 m | right
+19 | Gillespie Gap | 6,564 | L | no name | as the game has it | 6.7 m | right
+19 | Gillespie Gap | 6,631 | R | no name | as the game has it | 5.0 m, one way | right
+19 | Gillespie Gap | 6,684 | L | no name | as the game has it | 6.7 m | right
+17 | Little Switzerland | 4,804 | R | Blue Ridge Parkway | as the game has it | 6.1 m | right
+17 | Little Switzerland | 4,832 | R | no name | as the game has it | 5.0 m | right
+17 | Little Switzerland | 4,864 | L | High Ridge Road | as the game has it | 5.2 m | right
+17 | Little Switzerland | 4,946 | R | Chestnut Grove Church Road | as the game has it | 6.1 m | right
+17 | Little Switzerland | 4,972 | R | no name | as the game has it | 6.7 m | right
+17 | Little Switzerland | 6,080 | R | no name | as the game has it | 3.2 m, gravel | right
+17 | Little Switzerland | 6,090 | L | Debose Road | as the game has it | 5.2 m | right
+17 | Little Switzerland | 6,484 | R | Possum Trot Road | as the game has it | 5.2 m | right
+17 | Little Switzerland | 6,875 | L | Laurel Lane | as the game has it | 5.2 m | right
+17 | Little Switzerland | 7,119 | R | Ginseng Drive | as the game has it | 5.2 m | right
+17 | Little Switzerland | 7,799 | L | Alpine Drive | as the game has it | 5.2 m | right
+17 | Little Switzerland | 9,332 | L | no name | as the game has it | 4.2 m | right
+17 | Little Switzerland | 9,415 | L | Alpine Drive | as the game has it | 5.2 m, gravel | right
+17 | Little Switzerland | 9,498 | R | no name | as the game has it | 6.7 m | right
+17 | Little Switzerland | 9,564 | L | no name | as the game has it | 6.7 m | right
+17 | Little Switzerland | 9,605 | L | no name | as the game has it | 5.0 m | right
+17 | Little Switzerland | 9,630 | L | no name | as the game has it | 5.0 m, one way | right
+9 | Blue Ridge Parkway | 0 | R | Blue Ridge Parkway | as the game has it | 6.4 m | right
+9 | Blue Ridge Parkway | 7,244 | L | Blue Ridge Parkway | as the game has it | 6.4 m | right
+3 | Switzerland NC 226A | 0 | R | no name | as the game has it | 6.1 m | right
+3 | Switzerland NC 226A | 692 | L | Wrenlock Drive | as the game has it | 5.2 m | right
+3 | Switzerland NC 226A | 1,108 | R | no name | as the game has it | 4.2 m | right
+3 | Switzerland NC 226A | 1,881 | L | no name | as the game has it | 4.2 m | right
+3 | Switzerland NC 226A | 2,579 | R | no name | as the game has it | 3.4 m, gravel | right
+3 | Switzerland NC 226A | 3,473 | L | no name | as the game has it | 4.2 m | right
+3 | Switzerland NC 226A | 4,089 | R | no name | as the game has it | 5.5 m, gravel | right
+3 | Switzerland NC 226A | 5,412 | R | no name | as the game has it | 4.2 m | right
+3 | Switzerland NC 226A | 5,453 | L | no name | as the game has it | 4.2 m | right
+3 | Switzerland NC 226A | 5,945 | R | no name | as the game has it | 3.4 m, gravel | right
+3 | Switzerland NC 226A | 6,436 | R | Lt Bartelette Drive | as the game has it | 5.2 m | right
+3 | Switzerland NC 226A | 6,526 | L | no name | as the game has it | 3.4 m, gravel | right
+3 | Switzerland NC 226A | 6,727 | R | no name | as the game has it | 3.4 m, gravel | right
+3 | Switzerland NC 226A | 6,841 | L | no name | as the game has it | 3.4 m, gravel | right
+3 | Switzerland NC 226A | 7,585 | L | no name | as the game has it | 3.4 m | right
+3 | Switzerland NC 226A | 7,643 | L | no name | as the game has it | 3.4 m, gravel | right
+3 | Switzerland NC 226A | 7,890 | L | no name | as the game has it | 4.2 m, gravel | right
+3 | Switzerland NC 226A | 8,111 | R | no name | as the game has it | 3.4 m, gravel | right
+3 | Switzerland NC 226A | 8,314 | R | no name | as the game has it | 3.4 m | right
+3 | Switzerland NC 226A | 8,341 | L | Turkey Crossing Drive | as the game has it | 5.2 m | right
+3 | Switzerland NC 226A | 8,502 | R | no name | as the game has it | 4.2 m | right
+3 | Switzerland NC 226A | 8,700 | R | no name | as the game has it | 3.4 m, gravel | right
+3 | Switzerland NC 226A | 8,902 | L | no name | as the game has it | 4.2 m | right
+3 | Switzerland NC 226A | 9,125 | L | no name | as the game has it | 4.2 m | right
+3 | Switzerland NC 226A | 9,338 | R | no name | as the game has it | 4.2 m | right
+3 | Switzerland NC 226A | 9,468 | L | no name | as the game has it | 3.4 m, gravel | right
+3 | Switzerland NC 226A | 9,822 | L | Old Post Office Drive | as the game has it | 5.2 m | right
+3 | Switzerland NC 226A | 10,181 | L | no name | as the game has it | 4.2 m | right
+3 | Switzerland NC 226A | 10,486 | R | no name | as the game has it | 4.2 m | right
+3 | Switzerland NC 226A | 11,850 | L | Scrub Grass Drive | as the game has it | 5.2 m | right
+2 | Beech Gap | 0 | L | Parkway Road | as the game has it | 6.1 m | right
+2 | Beech Gap | 4,382 | R | no name | as the game has it | 3.4 m | right
+2 | Beech Gap | 5,228 | R | Charleys Creek Road | as the game has it | 6.1 m | right
+2 | Beech Gap | 7,437 | R | Bald Knob Road | as the game has it | 3.2 m, gravel | right
+2 | Beech Gap | 10,698 | L | Courthouse Creek Road | as the game has it | 3.2 m, gravel | right
+2 | Beech Gap | 11,272 | R | Parkway Road | as the game has it | 6.1 m | right
+2 | Chimney Rock | 1,826 | L | no name | as the game has it | 4.2 m, one way | right
+2 | Chimney Rock | 1,891 | L | no name | as the game has it | 4.2 m | right
+2 | Chimney Rock | 2,017 | L | no name | as the game has it | 4.2 m, one way | right
+0 | Lake Lure | 967 | L | Lure Ridge Drive | as the game has it | 5.2 m | right
+0 | Lake Lure | 1,447 | L | no name | as the game has it | 4.2 m | right
+0 | Lake Lure | 1,495 | R | Ridgeview Circle | as the game has it | 5.2 m | right
+0 | Lake Lure | 1,569 | R | Holmes Road | as the game has it | 5.2 m | right
+0 | Lake Lure | 1,651 | L | Highlands Drive | as the game has it | 5.2 m, one way | right
+0 | Lake Lure | 2,139 | L | no name | as the game has it | 3.4 m, gravel | right
+0 | Lake Lure | 2,318 | R | Snug Harbor Circle | as the game has it | 5.2 m | right
+0 | Lake Lure | 2,417 | L | Burroughs Drive | as the game has it | 5.2 m | right
+0 | Lake Lure | 2,531 | R | Fisher Court | as the game has it | 5.2 m | right
+0 | Lake Lure | 4,120 | R | Seton Road | as the game has it | 5.2 m | right
+0 | Lake Lure | 4,136 | R | no name | as the game has it | 4.2 m, gravel | right
+0 | Lake Lure | 4,313 | R | Harris Road | as the game has it | 5.2 m | right
+0 | Lake Lure | 4,450 | L | Washburn Drive | as the game has it | 5.2 m | right
+0 | Lake Lure | 4,743 | L | no name | as the game has it | 3.4 m | right
+0 | Lake Lure | 4,854 | R | Harris Road | as the game has it | 5.2 m | right
+0 | Lake Lure | 5,042 | R | Jack London Road | as the game has it | 5.2 m | right
+0 | Lake Lure | 5,228 | L | no name | as the game has it | 4.2 m | right
+0 | Lake Lure | 5,277 | L | Arcade Street | as the game has it | 5.2 m | right
+0 | Lake Lure | 5,362 | L | no name | as the game has it | 4.2 m, one way | right
+0 | Lake Lure | 5,446 | L | no name | as the game has it | 4.2 m | right
+0 | Lake Lure | 5,887 | L | Lakeview Road | as the game has it | 5.2 m | right
+0 | Lake Lure | 6,000 | R | no name | as the game has it | 3.4 m | right
+0 | Lake Lure | 6,484 | R | Buddy Lane | as the game has it | 5.2 m | right
+0 | Lake Lure | 6,579 | L | no name | as the game has it | 4.2 m | right
+0 | Lake Lure | 6,688 | R | no name | as the game has it | 3.4 m | right
+0 | Lake Lure | 6,758 | R | Crystal Road | as the game has it | 5.2 m | right
+0 | Lake Lure | 7,060 | R | Johns Road | as the game has it | 5.2 m | right
+0 | Lake Lure | 7,440 | L | Southside Drive | as the game has it | 5.2 m | right
+0 | Lake Lure | 7,630 | L | no name | as the game has it | 4.2 m, one way | right
+0 | Lake Lure | 7,680 | R | Terrace Drive | as the game has it | 5.2 m | right
+0 | Lake Lure | 7,816 | R | no name | as the game has it | 5.2 m | right
+0 | Lake Lure | 8,066 | R | no name | as the game has it | 4.2 m | right
+0 | Lake Lure | 8,327 | L | no name | as the game has it | 5.2 m | right
+0 | Lake Lure | 8,495 | L | no name | as the game has it | 4.2 m | right
+0 | Lake Lure | 8,505 | R | Hickory Trail | as the game has it | 5.2 m | right
+0 | Lake Lure | 8,694 | R | Buena Vista | as the game has it | 4.2 m | right
+0 | Lake Lure | 8,916 | R | Cascada Vista Drive | as the game has it | 5.2 m | right
+0 | Lake Lure | 9,311 | R | Mountain Village Chalet Drive | as the game has it | 5.2 m | right
+0 | Lake Lure | 9,407 | R | no name | as the game has it | 4.2 m | right
+0 | Lake Lure | 9,458 | L | Rocky River Crossing Drive | as the game has it | 5.2 m | right
+0 | Lake Lure | 10,001 | R | Sweetner Way | as the game has it | 4.2 m | right
+0 | Lake Lure | 10,725 | R | no name | as the game has it | 4.2 m | right
+0 | Lake Lure | 11,095 | R | no name | as the game has it | 3.4 m | right
+0 | Lake Lure | 11,411 | R | no name | as the game has it | 3.4 m | right
+0 | Lake Lure | 11,670 | L | Chimney Rock Road | as the game has it | 7.0 m | right
+0 | Lake Lure | 11,679 | R | Bat Cave Drive | as the game has it | 5.2 m, gravel | right
+0 | Lake Lure | 11,860 | R | Gerton Highway | as the game has it | 7.0 m | right
+
+COUNT
+Blowing Rock (20 races): 23 right, 12 gate place, 6 merges wrong, 5 wrong shape, 1 wrong width, 1 missing
+Gillespie Gap (19 races): 22 right, 10 missing, 4 wrong shape, 3 wrong width, 2 merges wrong, 2 does not exist, 2 wrong surface
+Little Switzerland (17 races): 17 right, 4 missing, 3 not decided, 2 wrong shape, 1 does not exist
+Blue Ridge Parkway (9 races): 8 wrong width, 2 right, 1 merges wrong, 1 missing, 1 wrong shape
+Mount Mitchell (9 races): 5 missing, 2 wrong shape, 1 merges wrong, 1 wrong width, 1 wrong surface
+Switzerland NC 226A (3 races): 30 right, 3 wrong shape, 2 same road twice, 1 merges wrong, 1 does not exist, 1 missing
+Beech Gap (2 races): 6 missing, 6 right, 2 not decided, 1 wrong shape
+Chimney Rock (2 races): 3 right, 1 missing, 1 wrong shape, 1 wrong width
+Lake Lure (0 races): 47 right, 3 wrong width, 3 wrong shape, 2 merges wrong, 2 missing, 2 not decided, 1 wrong surface

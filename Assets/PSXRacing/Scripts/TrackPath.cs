@@ -26,6 +26,14 @@ namespace PSXRacing
         /// <summary>The real roads that meet a mountain stage, in plan, for the minimap: every road's points one after another
         /// and how many each takes (PSXRacingBuilder.StageSideRoads; empty elsewhere).</summary>
         public Vector2[] sideRoadPts;
+        /// <summary>
+        /// A STRETCH WITH ITS REAL CROSS-SECTION (PSXRacingBuilder.WideRoad; null on every other path): per waypoint, in the
+        /// direction of travel, the pavement left and right of the line to the first curb or median (0: the road's own half
+        /// width), how far each direction's traffic lane lies from where the one road width puts it, how far the middle of
+        /// the race's own lanes does, and flags (1 in the stretch, 2 no oncoming car here, 4 divided by a median).
+        /// </summary>
+        public float[] wideL, wideR, laneF, laneB, ownMid;
+        public byte[] wideFlag;
         public int[] sideRoadRuns;
 
         /// <summary>A straight strip: the waypoint list has ENDS. Every index
@@ -112,6 +120,11 @@ namespace PSXRacing
             waypoints = wp;
             if (cv != null) curvatures = cv;
             if (bank) { bankL = bl; bankR = br; }
+            if (HasWide)
+            {
+                T[] Turn<T>(T[] a) { var o = new T[n]; for (int i = 0; i < n; i++) o[i] = a[(i + start) % n]; return o; }
+                wideL = Turn(wideL); wideR = Turn(wideR); laneF = Turn(laneF); laneB = Turn(laneB); ownMid = Turn(ownMid); wideFlag = Turn(wideFlag);
+            }
         }
 
         /// <summary>
@@ -170,8 +183,42 @@ namespace PSXRacing
             waypoints = wp;
             if (cv != null) curvatures = cv;
             if (bank) { bankL = bl; bankR = br; }
+            if (HasWide)
+            {
+                // left and right change places, and so do the two directions' lanes. The line itself stays: on the divided part it
+                // runs on what is now the oncoming side, so no car comes the other way there
+                float[] l = new float[n], r = new float[n], f = new float[n], b = new float[n], m = new float[n]; var g = new byte[n];
+                for (int i = 0; i < n; i++)
+                {
+                    int src = HasEnds ? (n - 1 - i) : (i == 0 ? 0 : n - i);
+                    l[i] = wideR[src]; r[i] = wideL[src]; f[i] = -laneB[src]; b[i] = -laneF[src]; g[i] = wideFlag[src];
+                    bool div = (g[i] & 4) != 0; if (g[i] != 0) g[i] = (byte)(div ? 1 | 2 | 4 : 1);
+                    m[i] = div ? -roadWidth * 0.25f : Mathf.Clamp(f[i], -4f, 4f);
+                }
+                wideL = l; wideR = r; laneF = f; laneB = b; ownMid = m; wideFlag = g;
+            }
             reversed = true;
         }
+
+        public bool HasWide => wideFlag != null && waypoints != null && wideFlag.Length == waypoints.Length && wideL != null && wideL.Length == wideFlag.Length;
+        /// <summary>The flags of <see cref="wideFlag"/> at a waypoint (0 off the stretch).</summary>
+        public int WideFlags(int i) => HasWide ? wideFlag[Wrap(i)] : 0;
+        /// <summary>The pavement to one side of the line at a waypoint: the road's half width, or the stretch's own.</summary>
+        public float HalfAt(int i, float side)
+        {
+            float half = roadWidth * 0.5f; if (!HasWide) return half;
+            float w = side >= 0f ? wideR[Wrap(i)] : wideL[Wrap(i)]; return w > 0f ? w : half;
+        }
+        static float Along(float[] a, float at, int n, bool ends)
+        {
+            int i = Mathf.FloorToInt(at); float t = at - i; int j = i + 1;
+            if (ends) { i = Mathf.Clamp(i, 0, n - 1); j = Mathf.Clamp(j, 0, n - 1); } else { i = ((i % n) + n) % n; j = ((j % n) + n) % n; }
+            return a[i] + (a[j] - a[i]) * t;
+        }
+        /// <summary>Metres a direction's traffic lane lies right of where one road width puts it, at s metres.</summary>
+        public float LaneShift(float s, int dir) => HasWide ? Along(dir > 0 ? laneF : laneB, s / spacing, waypoints.Length, HasEnds) : 0f;
+        /// <summary>The same for the middle of the race's own lanes, at a waypoint.</summary>
+        public float OwnShift(int i) => HasWide ? ownMid[Wrap(i)] : 0f;
 
         /// <summary>Has this path a baked cross-section (<see cref="bankL"/>)?</summary>
         public bool HasBank => bankL != null && bankR != null && waypoints != null

@@ -473,6 +473,7 @@ namespace PSXRacing.EditorTools
             // The road's cross-section (PSXRacingBuilder.Bank): before any
             // height beside the road is asked for.
             LoadStageBank(stageWp);
+            WideLoad();             // the lap's own wide stretch, traced from the photo (PSXRacingBuilder.WideRoad.cs; PSX_MTNROAD, off)
             StageSideRoadsLoad();   // the real roads that meet the route (PSXRacingBuilder.StageSideRoads.cs; none without a file)
             StageWorldLoad();   // the stage's world file (lake, river, town): its river carve and street bench (PSXRacingBuilder.StageRiver.cs)
             BeachPrepare();     // the Bogue Banks dunes and coast ground (PSXRacingBuilder.Beach.cs; off everywhere else)
@@ -693,6 +694,7 @@ namespace PSXRacing.EditorTools
             // height (PSXRacingBuilder.Bank): the graded roadside, the dig
             // under the pavement and every clearance read this.
             if (Banked) foot.roadY += BankAcrossAt(foot.s0, foot.s1, foot.t, foot.side * foot.d);
+            if (wide != null) WideFoot(x, z, ref foot);
         }
 
         /// <summary>Inside a tunnel's own footprint: within the tube's walls
@@ -768,7 +770,7 @@ namespace PSXRacing.EditorTools
         /// slope through a bridge span, where the deck carries the road and
         /// the mountainside is allowed to fall away underneath.
         /// </summary>
-        static float StageGroundHeightAt(float x, float z) => SideRoadGround(x, z, StageRaceGroundAt(x, z));   // + the side roads' own grading
+        static float StageGroundHeightAt(float x, float z) => wide == null ? SideRoadGround(x, z, StageRaceGroundAt(x, z)) : WideGround(x, z, SideRoadGround(x, z, StageRaceGroundAt(x, z)));   // + the side roads' own grading
         static float StageRaceGroundAt(float x, float z)
         {
             float dem = BeachShoreY(x, z, StageDemY(x, z) + BeachDuneLift(x, z));   // + the Bogue foredune, and the ocean beach's own slope (as given elsewhere)
@@ -1858,6 +1860,7 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < n; i++) right[i] = RightAt(pts, i);
             bool Tube(int i) => hasTunnels && tunnelIn != null && i < tunnelIn.Length && tunnelIn[i];
             var across = new List<float>();
+            WideLatticeSamples(visit);
             SideRoadLatticeSamples(visit);   // and under every side road's pavement (PSXRacingBuilder.StageSideRoads.cs)
 
             // A route's END PADS (BuildStageEndPads): their core is a designed
@@ -3577,7 +3580,7 @@ namespace PSXRacing.EditorTools
         {
             profile.Clear();
             EnsureStageRoadside(pts);
-            if (rsKind == null) return;
+            if (rsKind == null || WideStation(idx)) return;
             int s = SideIx(side);
             var kind = GradedKind(s, idx);
             if (kind == Roadside.Deck) return;
