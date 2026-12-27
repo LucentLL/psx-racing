@@ -1106,11 +1106,25 @@ namespace PSXRacing
 
         float nextEdgeCheck;
         readonly Dictionary<float, float> laneNextGap = new Dictionary<float, float>();
+        /// <summary>
+        /// A GAP LONGER THAN THE WINDOW (12-26): the next gap in a lane is drawn from the whole random tail, but the empty road
+        /// before the far edge was never measured longer than the window (<see cref="ahead"/>, 700 m). A gap drawn longer than that
+        /// was never reached: the lane got no car again for the rest of the race (at MEDIUM 4 % of the draws, at LIGHT a third).
+        /// While a lane has no car in the window, the stream that has passed the far edge since is counted on top; the density stays
+        /// the level's own. PSX_TRAFFIC_LONG_GAPS=0: as before.
+        /// </summary>
+        static bool LongGapsOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_LONG_GAPS") != "0";
+        readonly Dictionary<float, float> laneEmpty = new Dictionary<float, float>();
+        float lastEdge = float.NaN, lastEdgeAt;
 
         void SpawnAtEdge(float ps)
         {
             if (Time.time < nextEdgeCheck) return;
             nextEdgeCheck = Time.time + 0.25f;
+            var defE = TrackCatalog.At(RaceHandoff.TrackIndex);
+            float edgeNow = Wrap(ps + ahead), edgeRan = float.IsNaN(lastEdge) ? 0f : Delta(lastEdge, edgeNow), since = float.IsNaN(lastEdge) ? 0f : Time.time - lastEdgeAt;
+            float flow = (defE != null ? defE.speedLimitKmh : 80f) / 3.6f * 0.5f * (TrafficLevels.CruiseMin[Level] + TrafficLevels.CruiseMax[Level]) * since;
+            lastEdge = edgeNow; lastEdgeAt = Time.time;
             foreach (int dir in Dirs())
                 foreach (float lat in LanesFor(dir))
                 {
@@ -1126,6 +1140,13 @@ namespace PSXRacing
                         if (d >= 0f && d < nearest) nearest = d;
                     }
                     float key = dir * 100f + lat;
+                    if (LongGapsOn)
+                    {
+                        // the stream's own way past the edge since the last look: the edge moves with the player, the stream along or against
+                        laneEmpty.TryGetValue(key, out float empty);
+                        laneEmpty[key] = empty = nearest >= ahead ? empty + Mathf.Abs(edgeRan - dir * flow) : 0f;
+                        nearest += empty;
+                    }
                     if (!laneNextGap.TryGetValue(key, out float want)) want = laneNextGap[key] = Gap(dir);
                     if (nearest >= want && TrySpawn(edge, dir, lat)) laneNextGap[key] = Gap(dir);
                 }
