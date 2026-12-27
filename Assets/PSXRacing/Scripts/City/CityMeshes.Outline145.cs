@@ -95,7 +95,7 @@ namespace PSXRacing.City
                 SpTaken[SpK(b.surveyKind)]++; foreach (long k in x.open) SpOpenPairs.Add(k); SpInfo[b.ownerNode] = $"[OUTLINE 145] {b.nodes.Count} nodes, {b.res.arms.Count} arms, {b.res.holes.Count} islands";
                 got.Add(b); foreach (int n in b.nodes) { at[n] = b; olOf[n] = x; } OlTaken++;
             }
-            cpPatchedOf = null;
+            cpPatchedOf = null; if (RoundaboutOn) RbReady();   // (the rings' splitter islands stand in the island plan before a tile asks it)
             Debug.Log($"[Outline145] {OlTaken} junctions on their surveyed outline, {OlRefused} refused{(OlWhy.Count > 0 ? ": " + string.Join("; ", OlWhy) : "")}, {sw.Elapsed.TotalMilliseconds:0} ms");
             string f = System.Environment.GetEnvironmentVariable("PSX_OL_ROWS"); if (!string.IsNullOrEmpty(f)) System.IO.File.WriteAllText(f, "junction\tpiece\tend\ts\tleft_off_ft\tright_off_ft\twidth_ft\n" + string.Join("\n", OlRows) + "\n");
         }

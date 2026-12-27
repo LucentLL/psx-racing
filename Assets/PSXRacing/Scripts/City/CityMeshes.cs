@@ -2609,6 +2609,7 @@ namespace PSXRacing.City
             FloorDrawnFlushPads(map, tm);   // (city faults B2) the strip centres' raised walks, after every pass that reads the ground (CityMeshes.FloorDrawn.cs)
             SpClearPatches(map);   // (PATCH-7) nothing of the map stands or lies in a survey patch's pavement: one mask over all of it (JunctionOutline.SurveyPatch7.cs)
             if (MedianSolidOn) { MedianSolids(map, trims, buildings, tm, min, max); yield return 0; }   // (MEDIANS-1222) each median one closed solid, the asphalt round it whole (CityMeshes.MedianSolid.cs)
+            if (RoundaboutOn) Roundabouts(map, trims, tm, min);   // (GROUND 145) a ring's truck apron and grass middle (CityMeshes.Roundabout.cs)
             if (AppStripOn) ApproachStrips(map, trims, tm, min, max);   // (MEDIANS-143) the median runs on to the crosswalk (CityMeshes.ApproachStrip.cs)
             if (CityRail.Round3) BuildRail(map, trims, buildings, tm, min, max);   // (RAIL-1215 round 3) the track LAST: it cuts the finished ground, kerbs, walks and islands to its formation and lays its earthwork into the ground, so every pass above has drawn what it draws
             if (Outline145On) OlJoinLots(tm, min, max);   // (OUTLINE 145) a mouth that ends at a lot's asphalt runs on into it (CityMeshes.Outline145.cs)

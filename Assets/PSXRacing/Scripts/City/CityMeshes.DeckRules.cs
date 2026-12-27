@@ -263,7 +263,7 @@ namespace PSXRacing.City
 
         static bool DeckStructureFresh(CityMap.Edge e, bool fresh)
         {
-            var map = CityMap.Get();
+            var map = CityMap.Loaded ?? CityMap.InWork ?? CityMap.Get();   // (InWork, 12-26: asked for in the middle of the map's own load, at a junction's paving beside a bridge)
             if (map == null || map.edges == null || e.index < 0 || e.index >= map.edges.Length || map.edges[e.index] != e) return fresh;
             if (deckAgeMap != map)
                 lock (deckAgeLock)
