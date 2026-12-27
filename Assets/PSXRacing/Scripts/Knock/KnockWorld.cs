@@ -122,7 +122,7 @@ namespace PSXRacing
             var k = new KnockCar { rb = b, tr = g.transform, half = new Vector3(0.9f, 0.6f, 2.2f), rot = Quaternion.identity, pos = t.foot + new Vector3(0.3f, 0.6f, -2.3f), vel = new Vector3(0f, 0f, 12f) };
             var ears = Knocked; Knocked = null; Sound().Dumb(true);
             Add(t); Meet(k, 0.02f); all.Add(k); Step(0.02f); all.Clear();
-            for (int i = moving.Count - 1; i >= 0; i--) if (moving[i].thing == t) { moving[i].Show(0.5f); Drop(moving[i]); moving.RemoveAt(i); }
+            for (int i = moving.Count - 1; i >= 0; i--) if (moving[i].thing == t) { moving[i].Rehearse(k); moving[i].Show(0.5f); Drop(moving[i]); moving.RemoveAt(i); }
             if (!t.down) Off(t); else { KnockCut.Show(t); gone.Remove(Name(t)); }
             // (a big mesh counts its corners in 32 bits: the other half of the same code)
             m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32; m.triangles = new[] { 0, 1, 2, 2, 1, 3 }; t.kept = null;
@@ -507,7 +507,8 @@ namespace PSXRacing
             }
         }
 
-        static void Pose(KnockCar k, float dt)
+        /// <summary>(Public for the tests: they ask with the same box.)</summary>
+        public static void Pose(KnockCar k, float dt)
         {
             var s = k.tr.lossyScale;
             k.half = Vector3.Scale(k.box.size, s) * 0.5f;
@@ -544,19 +545,22 @@ namespace PSXRacing
                     }
                 }
             // what lies about is kicked, and costs nothing
-            if (nearLie.Count > 0 && k.vel.sqrMagnitude > 9f)
+            if (nearLie.Count > 0 && k.vel.sqrMagnitude > (KnockPiece.AtCurb ? 0.25f : 9f))   // (from walking pace on: a street name set lies 87 cm high until it is pressed flat)
                 for (int i = nearLie.Count - 1; i >= 0; i--)
                 {
                     var p = nearLie[i];
                     if (p.moving || p.go == null) { nearLie.RemoveAt(i); continue; }   // (on its way again, or put away)
-                    if (Flat(p.p - k.pos) > reach * reach || Time.time - p.born < 0.8f) continue;
+                    float far = KnockPiece.AtCurb ? reach + p.size : reach;
+                    if (Flat(p.p - k.pos) > far * far || Time.time - p.born < 0.8f) continue;
                     Vector3 q = inv * (p.p - k.pos);
-                    if (Mathf.Abs(q.x) > k.half.x + 0.1f || Mathf.Abs(q.z) > k.half.z + (KnockPiece.GoesUnder ? 0.5f : 0.1f) || Mathf.Abs(q.y) > k.half.y + 1f || moving.Count >= MostMoving) continue;
+                    // (any part of it: a car that took a sign by its end only drove through it, and it did not stir)
+                    if (KnockPiece.AtCurb) { if (moving.Count >= MostMoving || !p.Before(k, inv)) continue; }
+                    else if (Mathf.Abs(q.x) > k.half.x + 0.1f || Mathf.Abs(q.z) > k.half.z + (KnockPiece.GoesUnder ? 0.5f : 0.1f) || Mathf.Abs(q.y) > k.half.y + 1f || moving.Count >= MostMoving) continue;
                     nearLie.RemoveAt(i); lying.Remove(p); moving.Add(p); p.moving = true; p.still = 0f; p.born = Time.time;
                     if (p.go != null && !p.go.activeSelf) p.go.SetActive(true);
                     float h = Hash(p.p, 7);
                     if (KnockPiece.GoesUnder) p.Go(k);
-                    else { p.tall = 0f; p.v += new Vector3(k.vel.x, 0f, k.vel.z) * (0.18f + 0.15f * h) + Vector3.up * 0.5f; p.w += Vector3.up * ((h - 0.5f) * 5f); }
+                    else { p.v += new Vector3(k.vel.x, 0f, k.vel.z) * (0.18f + 0.15f * h) + Vector3.up * 0.5f; p.w += Vector3.up * ((h - 0.5f) * 5f); }
                     Sound().Land(p.voice, Mathf.Min(6f, k.vel.magnitude * 0.3f), p.p);
                     if (k.player && !RaceReplay.Playing)
                     {   // under his own wheels it is felt: a short clank, a small shake, no force on the car
@@ -695,7 +699,7 @@ namespace PSXRacing
                 s.filter.sharedMesh = m; s.view.sharedMaterials = mm;
                 var b = m.bounds; var inv = Quaternion.Inverse(p.q);
                 for (int i = 0; i < 8; i++) verts.Add(inv * (x.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f))) - mid));
-                p.pts = KnockPiece.Points(verts, Vector3.zero, inv * (t.foot - mid), t.height);
+                p.pts = KnockPiece.Points(verts, Vector3.zero, inv * (t.foot - mid), t.height, t.kind == KnockKind.Bin);
             }
             p.p = p.p0 = mid; p.q0 = p.q;
             Vector3 lo = Vector3.zero, hi = Vector3.zero;
@@ -791,6 +795,7 @@ namespace PSXRacing
         }
         public HashSet<KnockThing> All() { var seen = new HashSet<KnockThing>(); foreach (var l in cells.Values) foreach (var t in l) seen.Add(t); return seen; }
         /// <summary>For the tests: a thing that lies, laid somewhere else.</summary>
+        public void DropForTest(KnockPiece p, Vector3 at, Quaternion q) { PutForTest(p, at); p.q = p.q0 = q; p.Anew(); lying.Remove(p); moving.Add(p); p.moving = true; p.still = 0f; p.v = Vector3.down * 0.5f; p.start = at; }
         public void PutForTest(KnockPiece p, Vector3 at) { if (!lying.Contains(p)) { moving.Remove(p); lying.Add(p); } p.moving = false; p.v = p.w = Vector3.zero; p.p = p.p0 = at; p.born = Time.time - 5f; p.Show(1f); nextLie = 0f; }
         /// <summary>For the tests: what stood there is down and its triangles are blank in the mesh that is drawn now.</summary>
         public bool Blank(KnockKind kind, Vector3 foot)
