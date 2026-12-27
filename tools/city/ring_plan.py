@@ -1,6 +1,7 @@
-# ring_plan.py OUT.bytes RINGS.json : the middles and splitter islands of the roundabouts -> CityPlan/charlotte_roundabouts.bytes ("RBTS" v2, read by CityMeshes.Roundabout.cs)
+# ring_plan.py OUT.bytes RINGS.json : the middles and splitter islands of the roundabouts -> CityPlan/charlotte_roundabouts.bytes ("RBTS" v4, read by CityMeshes.Roundabout.cs)
 #   RINGS.json  {name: {"id": n, "center": [x,z], "outline": [[x,z]..] (relative to "origin" or city), "origin": [x,z], "apron": [[x,z]..] or [], "grass_radius": r or "grass": [[x,z]..], "split": [[[x,z]..]..],
 #                "curbs": [[from x,z, to x,z]..] outer curb and gutter where the photo shows one, counterclockwise along the outline,
+#                "curbs_on": {"index in curbs": [[x,z]..]} where that curb runs on along an arm, from the outline's corner outwards, a point every 1 m,
 #                "signs": [[marker x,z, sign x,z, look x,z]..]}}  all in city meters, taken from the county survey (outline, grass) and from the photo (apron, splitters; shifted onto the survey)
 #   apron: a sloped curb SLOPE_H high over SLOPE_W, then concrete rising 2 % toward the grass; the grass behind its own curb. Baking only: never committed, never in a player.
 import sys,json,struct,math,numpy as np
@@ -103,14 +104,14 @@ def build(name,g):
         for t in T: M.tri(*[(V[i],h[i]) for i in t],1)
     w=mitre(gr); top=gr+w*NOSE; G=Polygon(top); V,T=fill(top,[],3.5,1.2); h=[base+CURB+DOME*G.exterior.distance(Point(p)) for p in V]
     for t in T: M.tri(*[(V[i],h[i]) for i in t],2)
-    P=tiles(M); U=runs(gr,w,base); return dict(id=g['id'],center=c,outline=ol,curbs=g.get('curbs',[]),yields=g.get('yields',[])),P,U,sum([splitter(s,900000+g['id']*10+i) for i,s in enumerate(g.get('split',[]))],[]),g.get('signs',[])
+    P=tiles(M); U=runs(gr,w,base); return dict(id=g['id'],center=c,outline=ol,curbs=g.get('curbs',[]),curbs_on=g.get('curbs_on',{}),yields=g.get('yields',[])),P,U,sum([splitter(s,900000+g['id']*10+i) for i,s in enumerate(g.get('split',[]))],[]),g.get('signs',[])
 if __name__=='__main__':
     J=json.load(open(sys.argv[2])); R=[];PT=[];SP=[];SG=[]
     for name,g in J.items():
         r,P,U,S,Z=build(name,g); R.append(r); SP+=S; SG+=Z
         for k in sorted(set(P)|set(U)): PT.append((r['id'],k,P.get(k,Mesh()),U.get(k,[])))
         print(name,'triangles',sum(len(m.T) for m in P.values()),'curb %.0f m'%sum(np.hypot(*(x[1][i+1][0]-x[1][i][0])) for u in U.values() for x in u for i in range(len(x[1])-1)),'tiles',sorted(P),'splitters',len(S),'signs',len(Z))
-    f=lambda *v:struct.pack('<%df'%len(v),*[float(x) for x in v]); i4=lambda *v:struct.pack('<%di'%len(v),*[int(x) for x in v]); b=b'RBTS'+i4(3,len(R),len(PT),len(SP),len(SG))
+    f=lambda *v:struct.pack('<%df'%len(v),*[float(x) for x in v]); i4=lambda *v:struct.pack('<%di'%len(v),*[int(x) for x in v]); b=b'RBTS'+i4(4,len(R),len(PT),len(SP),len(SG))
     for r in R: b+=i4(r['id'])+f(*r['center'])+i4(len(r['outline']))+b''.join(f(*q) for q in r['outline'])
     for ident,(tx,tz),m,U in PT:
         b+=i4(ident,tx,tz,len(m.V),len(m.T),len(U))+b''.join(f(*v) for v in m.V)+b''.join(struct.pack('<HHHB',*t) for t in m.T)
@@ -119,4 +120,6 @@ if __name__=='__main__':
     for m in SG: b+=f(*m[:6])+i4(-1)
     for r in R: b+=i4(len(r['curbs']))+b''.join(f(*q) for q in r['curbs'])     # stretches of outer curb: from, to (counterclockwise along the outline)
     for r in R: b+=i4(len(r['yields']))+b''.join(f(*q) for q in r['yields'])     # yield signs: foot x,z, the way the face looks x,z
+    for r in R:     # and where an outer curb runs on along an arm, past the ring's own pavement: points along the arm's edge
+        for k in range(len(r['curbs'])): o=r['curbs_on'].get(str(k),[]); b+=i4(len(o))+b''.join(f(*q) for q in o)
     open(sys.argv[1],'wb').write(b); print(len(b),'bytes')
