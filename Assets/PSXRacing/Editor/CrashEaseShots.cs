@@ -57,13 +57,13 @@ namespace PSXRacing.EditorTools
     {
         const float Mph = 0.44704f, StripY = 4001f, X = -600f;
         CarController car; CollisionResponder resp; RaceHandoffApplier applier; Camera cam; Transform shell; CockpitInterior cabin;
-        bool drive, taking; float hold; string shot = ""; int frame, hit; readonly List<string> rows = new List<string>(); float lastZ;
-        static void Say(string t) => CrashEaseShots.log.AppendLine(t);
+        bool drive, taking, brake; float hold; string shot = ""; int frame, hit; readonly List<string> rows = new List<string>(); float lastZ;
+        static void Say(string t) { CrashEaseShots.log.AppendLine(t); if (CrashEaseShots.Out != "") { Directory.CreateDirectory(CrashEaseShots.Out); File.AppendAllText(Path.Combine(CrashEaseShots.Out, "so_far.txt"), t + "\n"); } }
 
         void FixedUpdate()
         {
             if (car == null) return;
-            float vf = Vector3.Dot(car.Body.linearVelocity, car.transform.forward); car.throttleInput = drive ? Mathf.Clamp01(0.35f + (hold - vf) * 0.6f) : 0f; car.brakeInput = 0f; car.steerInput = 0f; car.handbrakeInput = false;
+            float vf = Vector3.Dot(car.Body.linearVelocity, car.transform.forward); car.throttleInput = drive ? Mathf.Clamp01(0.35f + (hold - vf) * 0.6f) : 0f; car.brakeInput = brake ? 1f : 0f; if (brake) car.throttleInput = 0f; car.steerInput = 0f; car.handbrakeInput = false;
             var tank = car.GetComponent<FuelTank>(); if (tank != null) tank.percent = 100f;
         }
 
@@ -108,6 +108,7 @@ namespace PSXRacing.EditorTools
             var road = Mesh3("StripDrawn", new[] { new Vector3(X - 60f, StripY, -2000f), new Vector3(X - 60f, StripY, 2000f), new Vector3(X + 60f, StripY, 2000f), new Vector3(X + 60f, StripY, -2000f) }, new[] { 0, 1, 2, 0, 2, 3 }, Grid(new Color(0.33f, 0.33f, 0.34f), new Color(0.75f, 0.75f, 0.7f)), car.roadLayer);
             Say("ONE HIT, PICTURE BY PICTURE. car " + RaceHandoff.CarSpecId + ", " + car.Body.mass.ToString("0") + " kg, interpolation " + car.Body.interpolation + "; places in cm along his way, against the body's own place: shell, front wheel's hub, cabin; camera = how far it stands behind the shell, m");
             float standY = 0f; car.TeleportTo(new Vector3(X, StripY + 0.6f, -900f), Quaternion.identity); for (int i = 0; i < 90; i++) yield return new WaitForFixedUpdate(); standY = car.Body.position.y; Say("stands " + (standY - StripY).ToString("0.000") + " m over the strip");
+            if (System.Environment.GetEnvironmentVariable("PSX_EASE_SHEET") == "1") { foreach (var c in Camera.allCameras) if (CrashEaseShots.Blind) c.enabled = false; yield return Sheet(); Say("done"); yield break; }
             foreach (var (what, mph, up) in new[] { ("wreck", 100f, 0.6f), ("barrier", 100f, 0.4f), ("barrier", 45f, 0.4f) })
                 foreach (int hz in new[] { 60, 144 })
                 {
@@ -123,6 +124,61 @@ namespace PSXRacing.EditorTools
                         }
                 }
             Say("done");
+        }
+
+        /// <summary>PSX_EASE_SHEET=1: three hits seen from the roadside, both crash rows OFF and ON, the same moments counted from the same place on the
+        /// road, from the start (one of 8 in the step) that goes worst with OFF: he comes off a hump (2 ft up) onto the tail of a stopped car, he meets a guardrail, he comes off a hump onto a wreck that stands across the road.</summary>
+        IEnumerator Sheet()
+        {
+            var low = typeof(CarController).GetField("LowPushOn"); void Both(bool on) { RowOn(on); if (low != null) low.SetValue(null, on); }
+            foreach (var (what, mph, up, deg, brakes) in new[] { ("stopped", 70f, 0.6f, 90f, false), ("rail", 100f, 0f, 30f, false), ("wreck", 100f, 0.6f, 90f, false) })
+            {
+                float worst = -1f, phase = 0f; Both(false); string all = "", told = System.Environment.GetEnvironmentVariable("PSX_EASE_PHASE") ?? ""; bool search = told == ""; if (!search) phase = int.Parse(told.Split(',')[what == "stopped" ? 0 : what == "rail" ? 1 : 2]) / 480f;   // (the starts a run without pictures has found)
+                if (search) for (int p = 0; p < 8; p++) { yield return Roadside(what, mph, up, deg, brakes, p / 480f, ""); all += " " + score.ToString("0.0"); if (score > worst) { worst = score; phase = p / 480f; } }
+                if (search) Say($"{what} {mph:0} mph, OFF, 8 starts (ft up): {all}"); string on8 = ""; Both(true); if (search) for (int p = 0; p < 8; p++) { yield return Roadside(what, mph, up, deg, brakes, p / 480f, ""); on8 += " " + score.ToString("0.0"); } if (search) Say($"{what} {mph:0} mph, ON,  the same starts: {on8}");
+                foreach (bool on in new[] { false, true }) { Both(on); yield return Roadside(what, mph, up, deg, brakes, phase, on ? "ON" : "OFF"); }
+            }
+            Both(false);
+        }
+
+        float score;
+
+        IEnumerator Roadside(string what, float mph, float up, float deg, bool brakes, float phase, string tag)
+        {
+            Time.captureDeltaTime = 1f / 60f; float v = mph * Mph, g = 9.81f, vy = Mathf.Sqrt(2f * g * up), rise = vy / g; ChaseCamera.SetView(ChaseCamera.View.Chase);
+            drive = brake = false; applier.SwapCar(); for (int i = 0; i < 5; i++) yield return null; car.manualMode = false; foreach (var mb in car.GetComponentsInChildren<MonoBehaviour>(true)) if (mb is PlayerCarInput || mb is StuckRecovery || mb is EngineTemp) mb.enabled = false;
+            shell = car.GetComponent<CarBody>().bodyRoot; var box = car.GetComponent<BoxCollider>(); float nose = box.center.z + box.size.z * 0.5f, half = box.size.x * 0.5f; var gone = new List<GameObject>(); Vector3 along = Quaternion.Euler(0f, deg, 0f) * Vector3.forward, right = Quaternion.Euler(0f, deg, 0f) * Vector3.right, mid = new Vector3(X, StripY, 0f);
+            if (what == "rail")
+            {
+                var beam = new[] { new Vector2(-0.025f, 0.48f), new Vector2(-0.08f, 0.48f), new Vector2(-0.08f, 0.79f), new Vector2(-0.025f, 0.79f) }; var vs = new List<Vector3>(); var ts = new List<int>(); int n = beam.Length; var steel = Grid(new Color(0.66f, 0.68f, 0.70f), new Color(0.6f, 0.62f, 0.64f));
+                foreach (float s in new[] { -60f, 60f }) foreach (var q in beam) vs.Add(mid + along * s - right * q.x + Vector3.up * q.y); for (int i = 0; i < n; i++) { int j = (i + 1) % n; ts.AddRange(new[] { i, j, n + j, i, n + j, n + i, i, n + j, j, i, n + i, n + j }); }
+                var rail = Mesh3("Rail", vs.ToArray(), ts.ToArray(), steel, TreeTrunks.SolidLayer); rail.AddComponent<MeshCollider>().sharedMesh = rail.GetComponent<MeshFilter>().sharedMesh; gone.Add(rail);
+                for (float s = -57f; s < 60f; s += 1.905f) { var post = GameObject.CreatePrimitive(PrimitiveType.Cube); Destroy(post.GetComponent<Collider>()); post.transform.SetPositionAndRotation(mid + along * s - right * 0.02f + Vector3.up * 0.36f, Quaternion.LookRotation(along)); post.transform.localScale = new Vector3(0.1f, 0.72f, 0.15f); post.GetComponent<MeshRenderer>().sharedMaterial = steel; gone.Add(post); }
+            }
+            else
+            {
+                var other = new GameObject("Wreck") { layer = 2 }; other.transform.position = new Vector3(X, StripY - (box.center.y - box.size.y * 0.5f) + 0.02f, -(box.center.z - box.size.z * 0.5f));
+                var body = Instantiate(shell.gameObject); foreach (var mb in body.GetComponentsInChildren<MonoBehaviour>(true)) DestroyImmediate(mb); body.transform.SetParent(other.transform, false); body.transform.localPosition = shell.localPosition; body.transform.localRotation = shell.localRotation; body.transform.localScale = shell.localScale;
+                foreach (var h in car.wheelHubs) if (h != null) { var w = Instantiate(h.gameObject, other.transform, false); foreach (var mb in w.GetComponentsInChildren<MonoBehaviour>(true)) DestroyImmediate(mb); w.transform.localPosition = car.transform.InverseTransformPoint(h.position); w.transform.localRotation = Quaternion.Inverse(car.transform.rotation) * h.rotation; }
+                var b = other.AddComponent<BoxCollider>(); b.center = box.center; b.size = box.size; var r = other.AddComponent<Rigidbody>(); r.mass = 1400f; r.interpolation = RigidbodyInterpolation.Interpolate; r.collisionDetectionMode = CarController.TrafficSweep; gone.Add(other);
+                if (what == "wreck") { other.transform.SetPositionAndRotation(new Vector3(X - box.center.z, other.transform.position.y, half + box.center.x), Quaternion.Euler(0f, 90f, 0f)); }
+            }
+            // the clock of the pictures starts where he is so long before the touch, the same in both rows
+            float reach = what == "rail" ? nose + half / Mathf.Tan(deg * Mathf.Deg2Rad) : nose, lead = brakes ? 0.6f : 0.15f, v0 = brakes ? v + 8f * lead : v, mark = -reach - (brakes ? v0 * lead - 4f * lead * lead : v * lead), hopZ = -reach - v * (rise + phase);
+            float from = Mathf.Min(mark, hopZ) - v0 * 1.4f; car.TeleportTo(new Vector3(X, StripY + 0.45f, from), Quaternion.identity); car.SetRolling(v0); car.Body.linearVelocity = Vector3.forward * v0; hold = v0; drive = true; Physics.SyncTransforms();
+            if (up > 0f) { while (car.Body.position.z < hopZ - v / 60f) yield return new WaitForFixedUpdate(); var p = car.Body.position; float late = (hopZ - p.z) / v; car.Body.linearVelocity = new Vector3(0f, vy - g * (late - 1f / 60f), v); car.Body.angularVelocity = Vector3.zero; }
+            while (car.Body.position.z < mark - v0 * phase) yield return new WaitForFixedUpdate(); if (brakes) brake = true;
+            float t0 = Time.time, top = 0f; var when = what == "rail" ? new[] { lead - 0.05f, lead + 0.15f, lead + 0.45f, lead + 0.9f } : new[] { lead - 0.05f, lead + 0.12f, lead + 0.4f, lead + 0.9f }; int next = 0;
+            while (Time.time < t0 + when[3] + 0.6f)
+            {
+                yield return null; float t = Time.time - t0; top = Mathf.Max(top, car.Body.worldCenterOfMass.y - StripY - 0.5f); if (tag == "" || next > 3 || t < when[next]) continue;
+                Vector3 at = car.Body.worldCenterOfMass, shift = along * Vector3.Dot(at - mid, along), eye = what == "rail" ? mid + shift - right * 9f + along * 5f + Vector3.up * 3.5f : new Vector3(X + 15f, StripY + 3f, 1f), look = what == "rail" ? mid + shift + Vector3.up * Mathf.Max(0.8f, (at.y - StripY) * 0.6f) : new Vector3(X, StripY + Mathf.Max(2.2f, (at.y - StripY) * 0.5f), Mathf.Max(1f, at.z * 0.5f));
+                string name = $"{what}_{next}_{tag}"; Say($"  {what} {tag} {next}: {t - lead:0.00} s after the touch is due, {car.Body.linearVelocity.magnitude / Mph:0} mph, middle {(car.Body.worldCenterOfMass.y - StripY) / 0.3048f:0.0} ft over the road, tilt {Vector3.Angle(car.transform.up, Vector3.up):0} deg"); next++; if (CrashEaseShots.Blind) continue;
+                snap = () => { Vector3 cp = cam.transform.position; Quaternion cr = cam.transform.rotation; float fov = cam.fieldOfView; cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(look - eye)); cam.fieldOfView = 50f; Png(name); cam.transform.SetPositionAndRotation(cp, cr); cam.fieldOfView = fov; };   // (in LateUpdate: batch mode has no end of frame)
+            }
+            if (what == "rail" && -Vector3.Dot(car.Body.worldCenterOfMass - mid, right) > 0f) Say($"  {what} {tag}: he is {-Vector3.Dot(car.Body.worldCenterOfMass - mid, right) / 0.3048f:0.0} ft past the rail");   // (he comes from its right side)
+            score = top / 0.3048f; if (what != "rail") { var o = gone[0].transform; if (o.up.y < 0.5f) score = Mathf.Max(score, 3f); }
+            foreach (var o in gone) Destroy(o); drive = brake = false; yield return null;
         }
 
         float most; Transform thing;
@@ -160,8 +216,10 @@ namespace PSXRacing.EditorTools
         }
         bool following; float vWas;
 
+        System.Action snap;
         void LateUpdate()
         {
+            if (snap != null) { var s = snap; snap = null; s(); }
             if (!following || car == null || shell == null) return;
             frame++; Vector3 at = car.transform.position; float vz = car.Body.linearVelocity.z; Vector3 off = aside == null ? Vector3.zero : (Vector3)aside.GetValue(car); most = Mathf.Max(most, off.magnitude);
             if (hit < 0 && frame > 1 && vWas - vz > 2f) hit = frame; vWas = vz; if (!taking) return;

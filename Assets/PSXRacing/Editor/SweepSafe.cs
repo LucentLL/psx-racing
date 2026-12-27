@@ -262,20 +262,29 @@ namespace PSXRacing.EditorTools
         IEnumerator Pairs((string tag, bool rivals, bool traffic)[] arms)
         {
             Say("CAR AGAINST CAR: 100 pairs a row (offsets 0, 1, 3, 5 ft); through = one car's middle inside the other's body");
-            foreach (string who in new[] { "rival-rival", "rival-player", "rival-traffic", "player-traffic" })
-                foreach (var (what, v1, v2) in new[] { ("head on, closing 100 mph", 60f, -40f), ("head on, closing 200 mph", 110f, -90f), ("into its tail, closing 100 mph", 130f, 30f), ("into it standing, 100 mph", 100f, 0f), ("across its path, 100 mph", 100f, 45f) })
+            foreach (string who in Env("PSX_SWEEPSAFE_ACROSS") != "" ? new[] { "rival-player", "rival-traffic" } : new[] { "rival-rival", "rival-player", "rival-traffic", "player-traffic" })
+                foreach (var (what, v1, v2) in new[] { ("head on, closing 100 mph", 60f, -40f), ("head on, closing 200 mph", 110f, -90f), ("into its tail, closing 100 mph", 130f, 30f), ("into it standing, 100 mph", 100f, 0f), ("across its path, 100 mph", 100f, 45f) }.Where(q => Env("PSX_SWEEPSAFE_ACROSS") == "").Concat(Env("PSX_SWEEPSAFE_ACROSS").Split(',').Where(q => q != "").Select(q => ("across " + q, float.Parse(q.Split('/')[0]), float.Parse(q.Split('/')[1])))))   // ("100/45": he 100 mph, the other one across at 45)
                     foreach (var arm in arms)
                     {
                         if (!who.Contains("traffic") && arm.tag == "both") continue; if (who == "player-traffic" && arm.tag == "rivals") continue;
                         Rows(arm); Flat(); var l = new List<(Ear a, Ear b, Mover m)>(); bool across = what.StartsWith("across");
-                        for (int k = 0; k < 100; k++)
+                        for (int k = 0; k < (across && Env("PSX_SWEEPSAFE_ACROSS") != "" ? 144 : 100); k++)
                         {
-                            float X = (k % 36) * 10f, a = v1 * Mph, b = v2 * Mph, off = new[] { 0f, 0.3f, 0.9f, 1.5f }[k % 4] * ((k & 4) == 0 ? 1f : -1f), t = 0.35f + (k / 4) / 25f / 60f; Vector3 meet = new Vector3(X, 0.02f, (k / 36) * 60f - 60f);
+                            float X = (k % 36) * 10f, a = v1 * Mph, b = v2 * Mph, off = new[] { 0f, 0.3f, 0.9f, 1.5f }[k % 4] * ((k & 4) == 0 ? 1f : -1f), t = 0.35f + (k / 4 % 36) / (Env("PSX_SWEEPSAFE_ACROSS") != "" ? 36f : 25f) / 60f; Vector3 meet = new Vector3(X, 0.02f, (k / 36) * 60f - 60f);
                             var p = across ? Pair(who, meet - Vector3.forward * (a * t + 3f), 0f, a, meet - Vector3.right * (b * t + 2.6f) + Vector3.forward * off, 90f, b, k) : Pair(who, meet - Vector3.forward * (a * t + 2.3f), 0f, a, meet - Vector3.forward * (b * t - 2.3f) + Vector3.right * off, b < 0f ? 180f : 0f, Mathf.Abs(b), k);
                             var o = p.b != null ? p.b.box : p.m.box; p.a.through = q => { var d = o.transform.InverseTransformPoint(q.rb.worldCenterOfMass) - o.center; return Mathf.Abs(d.x) < 0.45f && Mathf.Abs(d.z) < 1.2f && Mathf.Abs(d.y) < 0.4f; }; l.Add(p);
                         }
+                        bool trace = Env("PSX_SWEEPSAFE_TRACE") == "1"; if (trace) foreach (var p in l) foreach (var g in new[] { p.a.gameObject, p.b != null ? p.b.gameObject : p.m.gameObject }) { var w = g.AddComponent<Tracer>(); w.rb = g.GetComponent<Rigidbody>(); w.box = g.GetComponent<BoxCollider>(); }
                         Alone(l); yield return Steps(1.8f); var deep = l.Select(p => Deep(p.a, new Collider[] { p.b != null ? p.b.box : p.m.box })).ToList(); var ears = l.SelectMany(p => p.b != null ? new[] { p.a, p.b } : new[] { p.a }).ToList();
                         Say($"  {who,-15} {what,-31} {arm.tag,-6}  THROUGH {l.Count(p => p.a.went),3}  never touched {l.Count(p => p.a.touched == 0),3}  stuck deeper than 6 in {deep.Count(d => d > 0.15f),2}  retired {ears.Count(e => e.resp.WorstHit >= 17f),3} of {ears.Count}  on its roof {ears.Count(e => e.tilt > 90f),3}  highest {F(ears.Max(e => e.peak) * Ft)} ft, over 6 ft {ears.Count(e => e.peak * Ft > 6f)}");
+                        if (trace && arm.tag == "cata")
+                        {
+                            var over = Enumerable.Range(0, l.Count).Where(i => l[i].a.tilt > 90f).ToList(); Say("      over: " + string.Join(" ", over.Select(i => $"{i}({l[i].a.name[..Mathf.Min(9, l[i].a.name.Length)]} side {i % 8})")));
+                            foreach (int i in over.Take(2)) foreach (var g in new[] { l[i].a.gameObject, l[i].b != null ? l[i].b.gameObject : l[i].m.gameObject })
+                            {
+                                var w = g.GetComponent<Tracer>(); int f = Mathf.Max(0, w.lines.FindIndex(s => s.Contains("just touched: ") && (s.Contains("Traffic") || s.Contains("player_") || s.Contains("rival_"))) - 1); Say($"      pair {i}, {g.name}"); foreach (int j in Enumerable.Range(0, 11).Concat(new[] { 14, 18, 22, 28, 34, 40, 50, 60 })) if (f + j < w.lines.Count) Say($"        {j,3} {w.lines[f + j]}");
+                            }
+                        }
                         yield return Clear();
                     }
         }
