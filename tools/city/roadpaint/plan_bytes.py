@@ -25,7 +25,7 @@ def shape(col,q):
 def items(it):
     k=it['kind']; X=it['xy']
     if k in pp.LINES:
-        P=pp.smooth(X,.4 if 'lam' in it else 1.,it.get('lam')); col=int(k[0]=='Y'); s=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]; L=s[-1]
+        P=X if it.get('done') else pp.smooth(X,.4 if 'lam' in it else 1.,it.get('lam')); col=int(k[0]=='Y'); s=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]; L=s[-1]
         if k=='Y2': return strips(P,.12,H,1)+strips(P,-.12,H,1)
         if k in('WB','WD','YB'):
             h=H if k!='WD' else .08
@@ -75,12 +75,26 @@ def areas(z):
             q,A=ccw(q); g=union_part(q,al)
             if .02*A<g<.995*A: m.append(ccw(np.array(Polygon(q).buffer(.15,join_style=2).convex_hull.exterior.coords)[:-1])[0])
     return zp+w+m,len(w)+len(m)
+def to_rim(it,zp):
+    """A solid line whose reading ends up to 2.6 m before the rim of its area is led on straight to the rim, where the game's own line begins: before 12-26 20:00 a gap of 3 to 6 ft stayed there."""
+    if it['kind'] not in ('Y1','Y2','W1') or 'hidden' in it and it['kind']=='W1': return it
+    import shapely; from shapely.geometry import Point
+    X=np.array(it['xy'],float); P=pp.smooth(X,.4 if 'lam' in it else 1.,it.get('lam')); l=np.hypot(*np.diff(P,axis=0).T).sum()
+    if len(P)<2 or l<(8 if it['kind']=='W1' else 3): return it
+    union_part(np.array([P[0]+q for q in ([0,0],[.1,0],[0,.1])]),zp); U=union_part.U; add=[]
+    for e,b in ((P[0],P[min(3,len(P)-1)]),(P[-1],P[max(-4,-len(P))])):
+        t=(e-b)/max(1e-9,np.hypot(*(e-b))); r=next((r for r in np.arange(0,2.62,.02) if not U.covers(Point(*(e+t*r)))),None); add.append(None if r is None or r<.04 else e+t*(r-.01))
+    if add[0] is None and add[1] is None: return it
+    # (the ends are put on after the smoothing, 'done': put on before it they bent the whole line by some 5 cm)
+    it=dict(it); it['xy']=np.array(([add[0]] if add[0] is not None else [])+list(P)+([add[1]] if add[1] is not None else [])); it['done']=True; to_rim.n+=1; return it
+to_rim.n=0
 if __name__=='__main__':
     ZP=[]; SP=[]; rep=[]
     for fn in sys.argv[2:]:
         z=fn.replace('\\','/').split('/')[-1].split('.')[0]
         n0=len(SP); lost=0; part=[]; zp,wedges=areas(z)
         for it in pp.load(fn):
+            it=to_rim(it,zp)
             for c,q,at,dr,h,v0 in items(it):
                 got=0.; q,A=ccw(q); P=[]
                 # whole inside one zone piece or in the union: kept whole; else clipped at the zone's end
@@ -98,10 +112,13 @@ if __name__=='__main__':
         b+=struct.pack('<i',len(L))
         for c,p,at,dr,h,v0 in L: b+=struct.pack('<BB',len(p),c)+b''.join(struct.pack('<ff',*q) for q in p)+struct.pack('<ffffff',at[0],at[1],dr[0],dr[1],h,v0)
     LN=[]
+    rep.append('%d lines led on to the rim of their area'%to_rim.n)
     for fn in sys.argv[2:]:
+        zp,_=areas(fn.replace('\\','/').split('/')[-1].split('.')[0])
         for it in pp.load(fn):
+            it=to_rim(it,zp)
             if it['kind'] in ('Y2','Y1','W1','WB','WW') or it['kind']=='WD' and 'fix' not in it:
-                X=simplify(pp.smooth(it['xy'],1.,it.get('lam')),.03)
+                X=simplify(np.array(it['xy']) if it.get('done') else pp.smooth(it['xy'],1.,it.get('lam')),.03)
                 if np.hypot(*np.diff(X,axis=0).T).sum()>2.4: LN.append(X)
     b+=struct.pack('<i',len(LN))+b''.join(struct.pack('<i',len(X))+X.astype('<f4').tobytes() for X in LN); rep.append('lines %d'%len(LN))
     # the middle of every traffic lane in driving direction (final/tracks.txt), then the stop bars (two ends each)
