@@ -328,8 +328,14 @@ namespace PSXRacing.City
                     if (ez[i].side > 0) { if (w > ap) ap = w; } else if (w > am) am = w;
                     continue;
                 }
-                if (pave && ez[i].centreOnly) continue;
-                float r = Reduction(e, ez[i], s);
+                float cf = 1f;
+                if (pave && ez[i].centreOnly)
+                {
+                    // (LANES 145) a lane added at a ramp: the merge zone takes the taper out of the pavement, but where the curb is traced
+                    // its width was measured with the taper in (W.T. Harris past the I-85 ramp stood a lane too wide)
+                    if (!planned || (cf = 1f - CityMeshes.CtFree(e.index, s, ez[i].side > 0)) <= 0f) continue;
+                }
+                float r = Reduction(e, ez[i], s) * cf;
                 if (ez[i].shift) { sh += r; continue; }
                 if (ez[i].side > 0) { if (r > rp) rp = r; } else if (r > rm) rm = r;
             }
