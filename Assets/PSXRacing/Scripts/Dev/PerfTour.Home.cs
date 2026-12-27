@@ -47,7 +47,7 @@ namespace PSXRacing
         {
             // (the pick page is what a career without a car opens on; the car is given back afterwards)
             var cars = new List<OwnedCar>(S.cars); string active = S.activeCar;
-            if (id == "pick") { S.cars.Clear(); S.activeCar = ""; } else LifeHomeScreen.PendingTab = id;
+            if (id == "pick") { S.cars.Clear(); S.activeCar = ""; } else { LifeHomeScreen.PendingTab = id; LookPaint(); }
             LifeSimManager.Save();
             SceneManager.LoadScene(0);
             yield return null; yield return null;
@@ -75,6 +75,7 @@ namespace PSXRacing
                     for (int i = pv.ops.Count - 1; i >= 0; i--) pv.ops[i].off();
                     Say("HOME " + id + " " + pv.name + " " + rt.width + "x" + rt.height + ", " + v.Shown.name + (v.Studio ? ", showroom" : ", turntable"));
                 }
+                yield return LookYaws(id, v);   // (PerfTour.Look146.cs)
                 yield return HomeCost(id, v);
                 if (v.Studio) v.EndTurn();
             }

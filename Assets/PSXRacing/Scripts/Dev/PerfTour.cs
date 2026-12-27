@@ -242,7 +242,7 @@ namespace PSXRacing
         {
             for (int i = 0; i < 30; i++) yield return null;
             ApplyAB();
-            try { SeedCareer(); }
+            try { SeedCareer(); TourSave(); }
             catch (System.Exception e) { Say("FAIL the career would not seed: " + e.Message); }
             int hour = HourIndex();
             int weather = System.Enum.TryParse(weatherArg, true, out Weather w) ? (int)w : -1;

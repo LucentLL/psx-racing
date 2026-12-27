@@ -258,6 +258,8 @@ namespace PSXRacing
                     case "stand": yield return StillStand(F(1, 0f), F(2, 0f), F(3, 0f)); break;
                     case "wall": yield return StillWall(F(1, 45f), F(2, 0f), F(3, 0f)); break;   // (PerfTour.Crash.cs)
                     case "loose": yield return StillWall(F(1, 45f), F(2, 0f), F(3, 0f), Mathf.Max(1f, F(4, 1400f))); break;
+                    case "behind": yield return StillBehind(F(1, 30f), Mathf.Max(200f, F(2, 1400f))); break;   // (PerfTour.Look146.cs)
+                    case "curb": yield return StillCurb(F(1, 40f), F(2, 0f), F(3, 15f)); break;
                     case "ask": StillSay("ASK: " + (CarOut.Ask(car) ? "the car is out, the menu comes" : "not out, an ordinary reset") + "; " + StillState()); break;
                     case "menu": yield return StillMenu(A(1), off); break;   // (PerfTour.Crash.cs)
                     case "rail": yield return StillRail(F(1, 80f), F(2, 30f), F(3, 1f), A(4)); break;   // (PerfTour.RailHit.cs)

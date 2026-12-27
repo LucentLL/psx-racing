@@ -599,6 +599,7 @@ namespace PSXRacing
                 bool onLap = false;
                 float slowFor = 0f; int nudges = 0; string end = "time";
                 bool noStuck = ShotLink.Query(Request() ?? "", "nostuck") == "1";
+                if (float.TryParse(ShotLink.Query(Request() ?? "", "trafcount") ?? "", out float every146) && every146 > 0f) StartCoroutine(TrafficCount(id, every146));   // (PerfTour.Look146.cs)
                 float nextSnap = snapEvery > 0f ? 2f : float.MaxValue; int snapN = 0;
                 // (snowcar-1222) &burst=N: N frames one after another at each &snap, 1/60 s of the game apart (does fine detail blink?)
                 int.TryParse(ShotLink.Query(Request() ?? "", "burst") ?? "", out int burst); int burstLeft = 0;
