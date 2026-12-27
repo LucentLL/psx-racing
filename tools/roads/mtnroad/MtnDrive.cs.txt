@@ -1,4 +1,5 @@
-using System.Collections; using System.Collections.Generic; using System.Globalization; using System.Text;
+using System.Collections; using System.Collections.Generic;
+using System.Linq; using System.Globalization; using System.Text;
 using UnityEditor; using UnityEngine;
 namespace PSXRacing.EditorTools
 {
@@ -63,7 +64,9 @@ namespace PSXRacing.EditorTools
             }
             foreach (float d in new[] { -0.8f, 0.8f }) { float e = d; Scan("oncoming traffic's lane " + F(e, "+0.0;-0.0"), s => (path.WideFlags(Mathf.RoundToInt(s / path.spacing)) & 3) == 1 ? -path.roadWidth * 0.25f + path.LaneShift(s, -1) + e : float.NaN, s0, s1); }
             while (rm.State == RaceManager.RaceState.Countdown) yield return null;
-            t0 = Time.time; live = true; if (solo) { yield return new WaitForSeconds(2f); yield return Solo(); }
+            t0 = Time.time; live = true; if (System.Environment.GetEnvironmentVariable("PSX_MTN_COUNT") == "1") { yield return Count(); yield break; }
+            if (System.Environment.GetEnvironmentVariable("PSX_MTN_FRAME") == "1") { yield return Frames(); yield break; }
+            if (solo) { yield return new WaitForSeconds(2f); yield return Solo(); }
         }
         void FixedUpdate()
         {
@@ -94,7 +97,7 @@ namespace PSXRacing.EditorTools
         }
         void Report()
         {
-            var s = new StringBuilder(o.ToString()); s.AppendLine($"\nAT {F(Time.time - t0, "0")} s OF THE RACE"); var ts = TrafficSystem.Instance; s.AppendLine(ts == null ? "  no traffic system" : $"  traffic: level {ts.Level}, two-way {ts.TwoWay}, cars on the road now {ts.Obstacles.Count}, waypoints without oncoming cars {ts.OneWayWaypoints}");
+            var s = new StringBuilder(o.ToString()); s.AppendLine($"\nAT {F(Time.time - t0, "0")} s OF THE RACE"); var ts = TrafficSystem.Instance; s.AppendLine(ts == null ? "  no traffic system" : $"  traffic: level {ts.Level}, two-way {ts.TwoWay}, cars on the road now {ts.Obstacles.Count} (with the race {ts.ObstacleDir.Count(d => d > 0)}, against it {ts.ObstacleDir.Count(d => d < 0)}), waypoints without oncoming cars {ts.OneWayWaypoints}");
             foreach (var p in cars.Values) s.AppendLine($"  CAR {p.name}: {F(p.t, "0.0")} s on the mile, {F(p.vMin / 1.609f, "0")} to {F(p.vMax / 1.609f, "0")} mph, across {F(p.latMin, "+0.0;-0.0")} to {F(p.latMax, "+0.0;-0.0")} m; all four wheels up {F(p.air4)} s, any wheel up {F(p.air1)} s, within 50 ft of an end {F(p.endAir)} s; a wheel under a surface {F(p.low)} s (most {F(p.worstLow)} m {string.Join(" ", p.under)}); off the road layer {F(p.offRoad)} s");
             foreach (var kv in traffic) s.AppendLine($"  TRAFFIC {kv.Key} {kv.Value.name}: {kv.Value.n} looks, {F(kv.Value.vMin / 1.609f, "0")} to {F(kv.Value.vMax / 1.609f, "0")} mph, off its lane {F(kv.Value.latMin, "+0.0;-0.0")} to {F(kv.Value.latMax, "+0.0;-0.0")} m, nothing under it {kv.Value.low}, most over the surface {F(kv.Value.worstLow)} m, on {string.Join(" ", kv.Value.under)}");
             foreach (var c in rm.allCars) { var p = c != null ? rm.GetProgress(c) : null; if (p != null) s.AppendLine($"  RACE {c.name}: lap {p.lap}, gate {p.gate}, progress {F(p.progress, "0")}, finished {p.finished}, retired {p.retired}, time {F(p.raceTime, "0")}"); }
@@ -107,6 +110,55 @@ namespace PSXRacing.EditorTools
             float r = path.roadWidth * 0.25f + path.LaneShift(s, 1); int i = Mathf.RoundToInt(s / path.spacing); bool room = true;
             for (int k = -12; k <= 12; k += 2) { int j = i + k; if ((path.WideFlags(j) & 1) == 0 || path.roadWidth * 0.25f + path.LaneShift(j * path.spacing, 1) - 3.5f - 1.2f < -path.HalfAt(j, -1f)) room = false; }
             return left && room ? r - 3.5f : r;
+        }
+        // ---- the cars in each lane of the traffic's window over a long drive: the old rule beside the new one, the same dice
+        IEnumerator Count()
+        {
+            foreach (var c in rm.allCars) if (c != rm.playerCar) c.gameObject.SetActive(false);
+            rm.enabled = false; var car = rm.playerCar; var ai = car.GetComponent<AIDriver>(); if (ai != null) ai.enabled = false; car.enabled = false; var rb = car.GetComponent<Rigidbody>(); rb.isKinematic = true; live = false;
+            var sw = typeof(TrafficSystem).GetField("LongGapsOn", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic); if (sw == null) { L("no LongGapsOn"); Report(); EditorApplication.Exit(1); yield break; }
+            var beg = typeof(TrafficSystem).GetMethod("Begin"); Time.maximumDeltaTime = 0.34f; float T = 900f, vP = 27f; float total = path.TotalLength;
+            foreach (int lev in new[] { 1, 2 }) foreach (int seed in new[] { 1, 2, 3 }) foreach (bool neu in new[] { false, true })
+            {
+                if (TrafficSystem.Instance != null) DestroyImmediate(TrafficSystem.Instance.gameObject);
+                sw.SetValue(null, neu); RaceHandoff.TrafficLevel = lev; float s = 60f; At(s, 0f, out var p, out _, out _); rb.position = p + Vector3.up * 40f; car.transform.position = rb.position; Random.InitState(seed); TrafficSystem.Begin(rm);
+                float begin = Time.time; double sumF = 0, sumB = 0; int nn = 0; double mF = 0, mB = 0; int mn = 0; int minute = 1; var rowF = new StringBuilder(); var rowB = new StringBuilder(); float nextLook = 0f; double s10F = 0, s10B = 0; int s10 = 0; float dryF = 0f, dryB = 0f, longF = 0f, longB = 0f;
+                while (Time.time - begin < T)
+                {
+                    yield return new WaitForFixedUpdate(); Time.captureDeltaTime = 0.2f;
+                    s += vP * Time.fixedDeltaTime; if (s >= total) s -= total; At(s, 0f, out p, out var tn, out _); rb.position = p + Vector3.up * 40f; car.transform.position = rb.position;
+                    float t = Time.time - begin; var ts = TrafficSystem.Instance; if (ts == null || t < nextLook) continue; nextLook += 1f;
+                    int f = 0, b = 0; foreach (int d in ts.ObstacleDir) if (d > 0) f++; else b++;
+                    if (f == 0) { dryF += 1f; longF = Mathf.Max(longF, dryF); } else dryF = 0f; if (b == 0) { dryB += 1f; longB = Mathf.Max(longB, dryB); } else dryB = 0f;
+                    mF += f; mB += b; mn++; if (t > 10f) { sumF += f; sumB += b; nn++; } if (t > 600f) { s10F += f; s10B += b; s10++; }
+                    if (t >= minute * 30f) { rowF.Append(f).Append(' '); rowB.Append(b).Append(' '); mF = mB = 0; mn = 0; minute++; }
+                }
+                L($"COUNT {(lev == 1 ? "LIGHT" : "MEDIUM")} dice {seed} {(neu ? "NEW" : "OLD")}: level {TrafficSystem.Instance.Level}, {F(TrafficLevels.PerKm[lev])} per km and lane = {F(TrafficLevels.PerKm[lev] * 0.9f)} in the 900 m window | cars every 30 s, with the player {rowF}| against him {rowB}| mean {F((float)(sumF / nn))} and {F((float)(sumB / nn))}, from minute 10 on {F((float)(s10F / s10))} and {F((float)(s10B / s10))}, longest empty {F(longF, "0")} s and {F(longB, "0")} s"); Report();
+            }
+            L("COUNT done"); Report(); EditorApplication.Exit(0);
+        }
+        // ---- the frame: standing at the spots and driving the mile, uncapped
+        IEnumerator Frames()
+        {
+            foreach (var c in rm.allCars) if (c != rm.playerCar) c.gameObject.SetActive(false);
+            var car = rm.playerCar; var ai = car.GetComponent<AIDriver>(); if (ai != null) ai.enabled = false; car.throttleInput = 0f; car.brakeInput = 1f; car.handbrakeInput = true; Time.captureDeltaTime = 0f; Time.timeScale = 1f; QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
+            var recs = new Dictionary<string, Unity.Profiling.ProfilerRecorder>(); foreach (var nm in new[] { "Draw Calls Count", "SetPass Calls Count", "Triangles Count", "Batches Count", "CPU Main Thread Frame Time", "CPU Render Thread Frame Time" }) recs[nm] = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, nm);
+            var cam = Camera.main; L($"FRAMES on {SystemInfo.graphicsDeviceName}, screen {Screen.width}x{Screen.height}, camera {(cam != null ? cam.name + " " + cam.pixelWidth + "x" + cam.pixelHeight : "none")}, wide data {path.HasWide}");
+            var ft = new FrameTiming[1];
+            for (int round = 0; round < 2; round++) foreach (float at in new[] { 7600f, 7800f, 8000f, 8160f, 8260f, 8400f, 8700f, 9000f, 9300f, 9600f })
+            {
+                float s = at; At(s, 1.6f, out var p, out var t, out _); if (Top(p, 2f, out var h)) p = h.point; car.TeleportTo(p + Vector3.up * 0.45f, Quaternion.LookRotation(t, Vector3.up)); float b0 = Time.realtimeSinceStartup;
+                while (Time.realtimeSinceStartup - b0 < (round == 0 ? 6f : 4f)) { car.throttleInput = 0f; car.brakeInput = 1f; car.handbrakeInput = true; Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0; yield return null; }
+                var ms = new List<float>(); var gpu = new List<float>(); var sum = new Dictionary<string, double>(); foreach (var k in recs.Keys) sum[k] = 0; float b1 = Time.realtimeSinceStartup, last = b1;
+                while (Time.realtimeSinceStartup - b1 < 6f)
+                {
+                    yield return null; float now = Time.realtimeSinceStartup; ms.Add((now - last) * 1000f); last = now; car.throttleInput = 0f; car.brakeInput = 1f; car.handbrakeInput = true; foreach (var kv in recs) sum[kv.Key] += kv.Value.LastValue;
+                    FrameTimingManager.CaptureFrameTimings(); if (FrameTimingManager.GetLatestTimings(1, ft) > 0 && ft[0].gpuFrameTime > 0) gpu.Add((float)ft[0].gpuFrameTime);
+                }
+                ms.Sort(); gpu.Sort(); int n = ms.Count; var ex = new StringBuilder(); foreach (var kv in sum) ex.Append(kv.Key.Replace(" Count", "").Replace(" Frame Time", " ms")).Append(' ').Append(F((float)(kv.Key.EndsWith("Time") ? kv.Value / n / 1e6 : kv.Value / n), kv.Key.EndsWith("Time") ? "0.00" : "0")).Append("; ");
+                L($"FRAME round {round + 1} at {F(at, "0")} m: {n} frames, middle {F(ms[n / 2])} ms, slowest 5 % over {F(ms[(int)(n * 0.95f)])} ms, card {(gpu.Count > 0 ? F(gpu[gpu.Count / 2]) : "-")} ms | {ex}"); Report();
+            }
+            L("FRAMES done"); Report(); EditorApplication.Exit(0);
         }
         IEnumerator Solo()
         {

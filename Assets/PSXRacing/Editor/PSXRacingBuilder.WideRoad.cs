@@ -383,8 +383,8 @@ namespace PSXRacing.EditorTools
             var st = new SideBuf(); var bx = new SideBuf(); var litR = new SideBuf(); var litG = new SideBuf(); var r_ = new SideBuf(); var y_ = new SideBuf(); var g_ = new SideBuf(); var col = new SideBuf(); int heads = 0;
             foreach (var m in wide.masts)
             {
-                Vector3 a = new Vector3(m.foot[0], 0f, m.foot[1]), b = new Vector3(m.end[0], 0f, m.end[1]); a.y = WideMapY(a.x, a.z); b.y = a.y;
-                Vector3 d = b - a; float L = d.magnitude; d /= L; Vector3 n = new Vector3(d.z, 0f, -d.x); const float H = 6.3f;
+                Vector3 a = new Vector3(m.foot[0], 0f, m.foot[1]), b = new Vector3(m.end[0], 0f, m.end[1]); a.y = WideMapY(a.x, a.z); float over = WideMapY(b.x, b.z); b.y = a.y;
+                Vector3 d = b - a; float L = d.magnitude; d /= L; Vector3 n = new Vector3(d.z, 0f, -d.x); float H = Mathf.Clamp(over + 6.3f - a.y, 5f, 16f);   // the arm hangs 6.3 m over the road under its end, wherever the foot stands
                 WideBox(st, a + Vector3.up * (H * 0.5f), d * 0.13f, Vector3.up * (H * 0.5f + 0.1f), n * 0.13f, 1f); WideBox(col, a + Vector3.up * 1.5f, d * 0.13f, Vector3.up * 1.6f, n * 0.13f, 1f);
                 if (L > 1.5f) WideBox(st, a + Vector3.up * (H - 0.1f) + d * (L * 0.5f), d * (L * 0.5f), Vector3.up * 0.08f, n * 0.08f, 1f);
                 if (m.at == null) continue;
