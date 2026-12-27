@@ -691,13 +691,14 @@ namespace PSXRacing.EditorTools
         static SideSlope SideSlopeAt(Vector3 e0, Vector3 o, float half, int self, int row)
         {
             var q = new SideSlope { e0 = e0, o = o };
-            float Land(float m) => DrapeY(e0.x + o.x * m, e0.z + o.z * m);
+            bool wd = wide != null && WideAt(e0.x, e0.z, out float wdSd, out _, out _) && wdSd < 14f;      // beside the lap's wide stretch: down onto its own laid land, and steeper, or it lay over it as a slab
+            float Land(float m) => wd ? WideLandY(e0.x + o.x * m, e0.z + o.z * m) : DrapeY(e0.x + o.x * m, e0.z + o.z * m);
             float d0 = StageCorridor(e0.x, e0.z, 40f, out RoadFoot f0) ? f0.d : 99f;
             q.road = d0 - half;
-            bool close = d0 - half < 8f && e0.y - Land(0.1f) < 0.8f;
+            bool close = !wd && d0 - half < 8f && e0.y - Land(0.1f) < 0.8f;
             float stop = close ? half + 0.02f : half + (e0.y - Land(1.5f) < 1.7f ? 0.95f : Mathf.Max(0.95f, Mathf.Min(4.5f, (d0 - half) * 0.45f)));
             float s1 = close ? 1.6f : 0.7f, g1 = close ? 0.10f : 0.043f;
-            float Y(float m) => e0.y - (m <= s1 ? m * g1 : s1 * g1 + (m <= s1 + 4f ? (m - s1) * 0.25f : m <= s1 + 6f ? 1f + (m - s1 - 4f) * 0.42f : 1.84f + (m - s1 - 6f) * 0.9f));
+            float Y(float m) => wd ? e0.y - (m <= s1 ? m * g1 : s1 * g1 + (m - s1) * 0.75f) : e0.y - (m <= s1 ? m * g1 : s1 * g1 + (m <= s1 + 4f ? (m - s1) * 0.25f : m <= s1 + 6f ? 1f + (m - s1 - 4f) * 0.42f : 1.84f + (m - s1 - 6f) * 0.9f));
             q.poly.Add(new Vector2(0f, e0.y));
             float end = 0f; bool met = false;
             for (float m = 0.125f; m <= 16.01f; m += m < 3f ? 0.125f : 0.25f)

@@ -12,7 +12,7 @@ print({k:len(v) for k,v in G.items()})
 def union(T): p=shapely.polygons(T[:,:,[0,2]]); a=shapely.area(p); return unary_union(list(p[a>1e-4])).buffer(0.004,join_style=2).buffer(-0.004,join_style=2)
 key=lambda s:[k for k in G if s in k]
 road=union(np.concatenate([G[k] for k in key('SideAsphalt')+key('WideGutter')]))
-raw=unary_union([PG(p) for p in polys]); isl=unary_union([PG(p) for k,p in ISL]); trace=raw.buffer(.05).buffer(-.05).difference(isl)
+raw=unary_union([PG(p) for p in polys]); isl=unary_union([PG(p) for k,p in ISL]); trace=raw.buffer(.05).buffer(-.05).difference(cutbox(S0,False)).difference(cutbox(S1,True)).difference(isl)
 trace=unary_union([Polygon(g.exterior,[i for i in g.interiors if Polygon(i).area>15]) for g in getattr(trace,'geoms',[trace])])
 print('area built %.0f m2, traced %.0f m2, built only %.0f, traced only %.0f'%(road.area,trace.area,road.difference(trace).area,trace.difference(road).area))
 from mesh import OPEN  # the open ends, no edge there
@@ -27,7 +27,7 @@ def run(name,A,B,keep=lambda p:True):
 a=run('traced edge -> built edge',trace,road); b=run('built edge -> traced edge',road,trace); print('worst traced',sorted(a,key=lambda x:-x[1])[:14]); print('worst built',sorted(b,key=lambda x:-x[1])[:14])
 # paint
 W_=union(np.concatenate([G[k] for k in key('SidePaint')])); T=G[key('SidePaint')[0]]; comp=list(getattr(W_,'geoms',[W_])); print('paint pieces built',len(comp),'area %.1f m2'%W_.area)
-from trace_brock import LINES,BARS
+from trace_brock import BARS
 import shapely.strtree
 DASH={'d':(3.05,12.19),'n':(3.05,12.19),'s':(0.91,3.66)}; n=dict(lines=0,dashes=0,bars=0); off=[]; solid=0.; miss=0
 for c,w,da,p in LINES:

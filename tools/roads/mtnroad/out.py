@@ -50,7 +50,10 @@ print('parts',len(J['parts']),'vertices',sum(len(p['v'])//3 for p in J['parts'])
 HARD=unary_union([FULL,W2]+[Polygon(M(p)).buffer(0) for p in ()]).buffer(0.6).buffer(-0.6)
 hl=unary_union([PG(np.vstack([HARD_L,V((98,-10),(-188,-10))])),PG(np.vstack([HARD_R,V((106,0),(-258,0))]))]); HARD=unary_union([HARD,hl]).buffer(0.05).buffer(-0.05)
 b=HARD.buffer(46).bounds; gx=np.arange(math.floor(b[0]/2),math.ceil(b[2]/2)+1); gz=np.arange(math.floor(b[1]/2),math.ceil(b[3]/2)+1); X,Z=np.meshgrid(gx*2.,gz*2.,indexing='ij'); N=np.stack([X.ravel(),Z.ravel()],1); GI=np.stack(np.meshgrid(gx,gz,indexing='ij'),-1).reshape(-1,2)
-m=shapely.contains_xy(HARD.buffer(46),N[:,0],N[:,1]); N=N[m]; GI=GI[m]; pt=shapely.points(N); sd=shapely.distance(HARD.boundary,pt); ins=shapely.contains_xy(HARD,N[:,0],N[:,1]); sd=np.where(ins,-sd,sd)
+m=shapely.contains_xy(HARD.buffer(46),N[:,0],N[:,1]); 
+for s_,sg in ((S0,-1),(S1,1)):
+    C_=S.at(s_); r_=S.right(s_); t_=np.array([-r_[1],r_[0]])*sg; pt_=shapely.points(N); m&=~(((N-C_)@t_>0.01)&(shapely.distance(LineString([C_-r_*3.3,C_+r_*3.3]),pt_)<=shapely.distance(FULL,pt_)+0.1))   # past an end the lap's own ground
+N=N[m]; GI=GI[m]; pt=shapely.points(N); sd=shapely.distance(HARD.boundary,pt); ins=shapely.contains_xy(HARD,N[:,0],N[:,1]); sd=np.where(ins,-sd,sd)
 d,ye=near_edge(N); inP=shapely.contains_xy(PAVE,N[:,0],N[:,1]); Y=np.where(inP,surf(N),ye); VP=np.vstack([p for p,y in YV['v']]+[CP]); VY=np.concatenate([y for p,y in YV['v']]+[cy]); Tv=cKDTree(VP); dv,iv=Tv.query(N,k=4); w=1/(dv+0.05)**2; w/=w.sum(1,keepdims=True); Gd=np.where(dv[:,0]<2.0,(VY[iv]*w).sum(1),lidar(N,2.0)+land_off(N))
 J['gx']=[int(x) for x in GI[:,0]]; J['gz']=[int(x) for x in GI[:,1]]; J['sd']=[round(float(x),2) for x in sd]; J['ry']=[round(float(x)-LIFT,2) for x in Y]; J['gy']=[round(float(x),2) for x in Gd]; J['band']=BAND
 print('field nodes',len(N))
@@ -102,6 +105,8 @@ c,n,w=openend(V((263.6,-26),(268.6,-27)),V((266,-20))); SR.append(road_rec('','s
 c,n,w=openend(Sf((8463,16),(8471.5,18)),Sf((8466,11))); SR.append(road_rec('','service',c,n,w,4.0,37))
 c,n,w=openend(V((104.9,-62),(123.4,-62)),V((116,-50))); SR.append(road_rec('','service',c,n,w,12.,pts=M(V((111.5,-74),(107.5,-88),(101.5,-101),(93,-113),(82,-123),(70,-131),(57,-137),(44,-142))),centre=1))
 c,n,w=openend(V((-405.8,34),(-394,34)),V((-400,20))); SR.append(road_rec('','service',c,n,w,8.,pts=M(V((-399.5,46),(-398.5,58),(-396.5,70),(-393,82),(-388,94),(-382,105))),centre=1))
+c,n,w=openend(Sf((8922,14),(8929.2,14)),Sf((8925.6,8))); g_=road_rec('','service',c,n,w,5.2,pts=M(Sf((8924.6,22),(8922.4,29),(8920,35.5),(8917.6,42),(8914.6,50)))); _y9=g_['y']; g_['y']=[round(float(v),3) for v in np.interp(np.arange(len(_y9)),[0,len(_y9)-1],[_y9[0],_y9[-1]])]; print('drive 8925: heights',_y9,'->',g_['y']); SR.append(g_)
+c,n,w=openend(Sf((9073.4,12.2),(9080.6,16.4)),Sf((9081,8))); SR.append(road_rec('','service',c,n,w,4.0,pts=M(Sf((9066,18.5),(9056,21.5),(9047,25.5),(9042,32)))))
 c,n,w=openend(Sf((8942.6,-25.0),(8947.4,-26.6)),Sf((8947,-19))); g_=road_rec('','service',c,n,w,3.6,pts=M(Sf((8940.4,-36.6),(8937.2,-44),(8933.4,-51),(8928,-57)))); g_['gravel']=1; SR.append(g_)
 c,n,w=openend(Gf((10.1,-55),(15.3,-55)),Gf((12.7,-45))); SR.append(road_rec('','service',c,n,w,5.0,pts=M(Gf((12.6,-62),(13.5,-69),(16,-76),(20.5,-82),(27,-87),(35,-90.6),(44,-92.6),(52,-93)))))
 # Flat Top Road leaves the lap at 9,876 m as before and now ends in its own mouth on the southbound half

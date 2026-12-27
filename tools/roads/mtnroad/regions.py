@@ -36,6 +36,10 @@ FULL=Polygon(FULL.exterior,[i for i in FULL.interiors if Polygon(i).area>15])
 # the lap's own ring starts and ends the piece: square with it, as wide as it is there
 def cutbox(s,ahead,w=14): P=S.at(s); r=S.right(s); t=np.array([-r[1],r[0]])*(1 if ahead else -1); return Polygon([P-r*w,P+r*w,P+r*w+t*60,P-r*w+t*60])
 from ends import S0,S1
+PAST=unary_union([LineString(S.at(np.arange(a,b,1.))).buffer(5,cap_style=2) for a,b in ((S0-40.,S0+.01),(S1-.01,S1+80.))])   # the lap itself past the two ends
+def clipline(p):      # a line of the trace (photo coordinates) between the piece's two ends
+    l=LineString(M(p)).difference(PAST); g=max(getattr(l,'geoms',[l]),key=lambda q:q.length); return np.array(g.coords)+SH
+LINES=[(c,w,da,clipline(p)) for c,w,da,p in LINES]
 def neck(s0,s1):      # the last metres run from the traced width to the ring's 3.2 m
     P0,P1=S.at(s0),S.at(s1); return P0,P1
 FULL=smooth(FULL).difference(cutbox(S0,False)).difference(cutbox(S1,True)); _g=sorted(getattr(FULL,"geoms",[FULL]),key=lambda g:-g.area); print("cut off at the ends",[round(g.area,1) for g in _g[1:]]); FULL=_g[0]

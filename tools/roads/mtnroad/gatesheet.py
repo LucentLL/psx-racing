@@ -1,6 +1,8 @@
 # the gate sheet: driver's views new beside today, then photo | read | built from above over the whole length
 import sys
 from gate import *
+from regions import LINES          # the lines between the piece's two ends
+from ends import game as lapm      # station of the traced line -> metres of the game's lap
 NEW,OLD='shots/new/','shots/today2/'; TN=Tiles('shots/top_new'); PW=2100
 _TR=None
 def trace_union():
@@ -38,7 +40,7 @@ def make(out,texts,still,spots):
         for k,dd in enumerate((OLD,NEW)): o.paste(Image.open(dd+f).convert('RGB').resize((vw,vh),Image.LANCZOS),(k*(vw+8),y))
         y+=vh+8
     for a,b in zip(edges[:-1],edges[1:]):
-        d.text((10,y+4),f'{a:,} to {b:,} m, the race runs left to right.  1 photo   2 what was read from it (red: pavement edge, green: islands, blue and yellow: lines)   3 the game, built, from above. All at 5 pixels a metre.',fill=(255,255,255),font=F(22)); y+=36
+        d.text((10,y+4),f'{lapm(a):,.0f} to {lapm(b):,.0f} m, the race runs left to right.  1 photo   2 what was read from it (red: pavement edge, green: islands, blue and yellow: lines)   3 the game, built, from above. All at 5 pixels a metre.',fill=(255,255,255),font=F(22)); y+=36
         ph=flat(supers(lambda *q: ST.strip(S,*q,12),a,b,V0,V1,ppm)); rd=flat(supers(read,a,b,V0,V1,ppm)); gm=flat(supers(lambda *q: game(TN,*q),a,b,V0,V1,ppm))
         for im in (ph,rd,gm): o.paste(im,(0,y)); y+=hh+4
     d.text((10,y+8),'Still different:',fill=(255,140,120),font=F(26,1)); y+=44

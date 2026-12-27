@@ -87,6 +87,13 @@ namespace PSXRacing.EditorTools
             if (foot.d < 0f) foot.d = 0f;
         }
 
+        /// <summary>The land beside the wide stretch as it is drawn: the laid land, and past its outer rim the stage's own ground.</summary>
+        static float WideLandY(float x, float z)
+        {
+            float g = DrapeY(x, z); if (!WideAt(x, z, out float sd, out _, out float gy) || sd > 14f) return g;
+            return Mathf.Lerp(gy, g, Mathf.Clamp01((sd - 9.8f) / 4f));
+        }
+
         /// <summary>From StageGroundHeightAt: the ground lies a hand under the laid land, and is itself again 20 m out.</summary>
         static float WideGround(float x, float z, float g)
         {

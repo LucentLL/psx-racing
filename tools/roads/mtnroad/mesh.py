@@ -30,9 +30,22 @@ def plane(Q,T,P,Hh,k=60,sig=3.2):
     d,i=T.query(Q,k=k); w=np.exp(-(d/sig)**2/2); w/=w.sum(1,keepdims=True); X=P[i]-Q[:,None]; y=Hh[i]
     A=np.concatenate([np.ones(X.shape[:2]+(1,)),X],2); AtA=np.einsum('nki,nk,nkj->nij',A,w,A)+np.eye(3)*np.array([0,1e-3,1e-3]); b=np.einsum('nki,nk,nk->ni',A,w,y); return np.linalg.solve(AtA,b[...,None])[:,0,0]
 Pp=P0[inp]
-rs=np.arange(7734.,9427.,2.); RP=S.at(rs); RY=np.interp(rs,S.s,S.y); base=plane(RP,Tp,Pp,Hp); d_,_=Tp.query(RP); off=RY+LIFT-base; print('route height minus the smoothed lidar on it: median %.2f, 5 %% %.2f, 95 %% %.2f, most %.2f at %d'%(np.median(off),*np.percentile(off,[5,95]),np.abs(off).max(),rs[np.abs(off).argmax()]))
+rs=np.append(np.arange(7734.,S1-0.5,2.),S1); RP=S.at(rs); RY=np.interp(rs,S.s,S.y); base=plane(RP,Tp,Pp,Hp); d_,_=Tp.query(RP); off=RY+LIFT-base; print('route height minus the smoothed lidar on it: median %.2f, 5 %% %.2f, 95 %% %.2f, most %.2f at %d'%(np.median(off),*np.percentile(off,[5,95]),np.abs(off).max(),rs[np.abs(off).argmax()]))
 TR=cKDTree(RP)
+# the last metres of both ends run onto the lap's own ring: its height and its bank there
+from ends import I0,I1,WS
+_WP=np.load(__import__('os').path.join(__import__('os').path.dirname(__file__),'brock_waypoints.npy')); _bk=json.load(open(R+'Assets/PSXRacing/Art/BlowingRock/brock_bank.json')); _ends=[]
+for _a,_b,_len,_s in ((I0,I0+8,14.,S0),(I1-10,I1,30.,S1)):
+    _k=np.arange(_a,_b+1); _q=np.arange(WS[_a],WS[_b]+.01,.25); _ends.append(dict(len=_len,s=_s,st=np.array([WS[i] for i in _k]),y=_WP[_k,1]+LIFT,l=np.array(_bk['left'])[_k]/1000*_bk['halfWidthM'],r=np.array(_bk['right'])[_k]/1000*_bk['halfWidthM'],q=_q,P=S.at(_q),R=S.right(_q)))
 def surf(Q):
+    Q=np.asarray(Q,float); y=surf0(Q)
+    for e in _ends:
+        d,i=cKDTree(e['P']).query(Q); s=e['q'][i]; v=((Q-e['P'][i])*e['R'][i]).sum(1); _P=S.at(e['s']); _r=S.right(e['s']); _a=np.abs((Q-_P)@np.array([-_r[1],_r[0]])); _v=(Q-_P)@_r; _n=(_a<0.1)&(np.abs(_v)<8); s=np.where(_n,e['s'],s); v=np.where(_n,_v,v); i=np.where(_n,int(np.abs(e['q']-e['s']).argmin()),i); k=1-np.clip(np.abs(s-e['s'])/e['len'],0,1); k=k*k*(3-2*k)*np.clip((16-np.abs(v))/9,0,1)*(d<30); m=k>1e-4
+        if not m.any(): continue
+        vc=np.clip(v[m],-3.2,3.2); C=e['P'][i[m]]+e['R'][i[m]]*vc[:,None]; ring=np.interp(s[m],e['st'],e['y'])+np.where(vc>=0,np.interp(s[m],e['st'],e['r'])*vc/3.2,np.interp(s[m],e['st'],e['l'])*-vc/3.2)
+        y[m]+=k[m]*(ring-surf0(C))
+    return y
+def surf0(Q):
     Q=np.asarray(Q); y=plane(Q,Tp,Pp,Hp); d,i=TR.query(Q,k=6); w=1/(d+0.5)**2; w/=w.sum(1,keepdims=True); c=(off[i]*w).sum(1); far=np.clip((d[:,0]-30)/40,0,1); m=float(np.median(off)); return y+c*(1-far)+m*far
 np.savez(W+'mesh/off.npz',rs=rs,off=off)
 out={'v':{},'t':{},'uv':{}}
@@ -69,15 +82,21 @@ def strip_q(name,A,ya,B,yb,mask,flip=False,uvs=None):   # quads between two ring
     n=len(A); k=np.nonzero(mask)[0]; k1=(k+1)%n; t=np.concatenate([np.stack([k,k1,k+n],1),np.stack([k1,k1+n,k+n],1)]); 
     if flip: t=t[:,::-1]
     add(name,np.vstack([A,B]),np.concatenate([ya,yb]),t,uvs)
+def curbh(p):
+    h=np.full(len(p),CURB)
+    for s_,sg in ((S0,1),(S1,-1)):
+        P=S.at(s_); r=S.right(s_); t=np.array([-r[1],r[0]])*sg; a=(p-P)@t; v=(p-P)@r; n=(np.abs(v)<9)&(a<3)&(a>-1); h[n]=np.minimum(h[n],0.002+CURB*np.clip(a[n]/3,0,1))
+    return h
+NOROAD=unary_union([LineString(M(p)).buffer(0.8) for k,p in END if k in ('9025','yard','lot','south','wl')])   # lots and ends without a road that goes on: closed against the land behind
 curbs=[]
 for (p,n),q in zip(rings,inner):
-    yo=surf(p)-0.012; yi=surf(q); strip_q('gutter',q,yi,p,yo,np.ones(len(p),bool))
     mid=(p+np.roll(p,-1,0))/2; cur=~shapely.contains_xy(OPEN,mid[:,0],mid[:,1])
-    o=p-n*CT; strip_q('curbface',p,yo-0.05,p-n*0.03,yo+CURB,cur); strip_q('curb',p-n*0.03,yo+CURB,o,yo+CURB+0.004,cur); curbs.append((p,n,o,yo,cur)); strip_q('ramp',p+n*0.25,yi+(yo-yi)*0.45+0.002,o,yo+CURB+0.004,cur)
+    _e=np.minimum(np.hypot(*(p-S.at(S0)).T),np.hypot(*(p-S.at(S1)).T))<3.6; yo=surf(p)-np.where(_e,0.,0.012); yi=surf(q); strip_q('gutter',q,yi,p,yo,cur); strip_q('asphalt',q,yi,p,yo,~cur)      # no pale gutter across an open end
+    o=p-n*CT; CB=curbh(p); no_=shapely.contains_xy(NOROAD,mid[:,0],mid[:,1]); strip_q('curbface',p,yo-0.05,p-n*0.03,yo+CB,cur); strip_q('curb',p-n*0.03,yo+CB,o,yo+CB+0.004,cur); curbs.append((p,n,o,yo,cur,CB)); strip_q('asphalt',p,yo,o,yo+np.where(cur|np.roll(cur,1),CB+0.004,0)+0.004,no_); strip_q('asphalt',p,yo,o,yo-0.03,~cur&~no_); strip_q('ramp',p+n*0.25,yi+(yo-yi)*0.45+0.002,o,yo+CB+0.004,cur)
 json.dump([],open(W+'mesh/x.json','w'))
 # ---- the raised ground: islands' insides, walks, verge band
 def edge_y():     # height of the nearest curb top (or the bare edge at an open end)
-    P=np.vstack([o for p,n,o,yo,c in curbs]); y=np.concatenate([yo+np.where(c|np.roll(c,1),CURB+0.004,0) for p,n,o,yo,c in curbs]); return cKDTree(P),y
+    P=np.vstack([o for p,n,o,yo,c,cb in curbs]); y=np.concatenate([yo+np.where(c|np.roll(c,1),cb+0.004,0) for p,n,o,yo,c,cb in curbs]); return cKDTree(P),y
 Te,Ye=edge_y()
 def near_edge(Q): d,i=Te.query(Q,k=3); w=1/(d+0.05)**2; w/=w.sum(1,keepdims=True); return d[:,0],(Ye[i]*w).sum(1)
 RAW=cKDTree(P0)
@@ -88,8 +107,12 @@ W2=unary_union([g for g in getattr(W2,'geoms',[W2]) if g.area>3 and g.intersecti
 sideP=[]
 for i,rd in enumerate(json.load(open(R+'Assets/PSXRacing/Art/BlowingRock/brock_side.json'))['roads']):
     if i in (32,34,35,36,37,40,42,41): sideP.append(LineString(np.array(rd['xz']).reshape(-1,2)).buffer(rd['w']/2+0.9,cap_style=2))
-SIDEB=unary_union(sideP)
-BANDP=FULL.buffer(BAND).difference(PAVE.buffer(CT)).difference(ISLU.buffer(-CT)).difference(SIDEB.difference(FULL.buffer(1.0)))
+OPENR=[]
+for rd in json.load(open(R+'Assets/PSXRacing/Art/BlowingRock/brock_wide.json'))['roads']:
+    l_=LineString(np.array(rd['xz']).reshape(-1,2)[:60]); sideP.append(l_.buffer(rd['w']/2+0.9,cap_style=2)) if rd['name']!='Flat Top Road' else None
+    if rd['name']!='Flat Top Road': q_=np.array(l_.coords)[:3]; OPENR.append(LineString([q_[0],q_[0]+(q_[1]-q_[0])/np.linalg.norm(q_[1]-q_[0])*1.6]).buffer(max(rd['w0'],rd['w'])/2+0.02,cap_style=2))
+SIDEB=unary_union(sideP); OPENR=unary_union(OPENR)
+BANDP=FULL.buffer(BAND).difference(PAVE.buffer(CT)).difference(ISLU.buffer(-CT)).difference(SIDEB.difference(FULL.buffer(1.0))).difference(OPENR).difference(cutbox(S0,False,17.5)).difference(cutbox(S1,True,17.5))     # past the ends the lap's own shoulder and ground lie
 ISLIN=ISLU.buffer(-CT+0.001)
 HARDW=unary_union([PAVE,W2]); 
 stats_=[]
@@ -128,20 +151,40 @@ def raised(region,name_of,gstep,rim=False,extra=None):
             if miss==0: break
         P=np.vstack(pts+[Q]); t=tri_in(P,g); a_=P[t]; stats_.append((g.area,np.abs(np.cross(a_[:,1]-a_[:,0],a_[:,2]-a_[:,0])).sum()/2)); yield g,P,t
 wp=W2; stats=[]
+CURBB=PAVE.boundary
+_cp=[];_ch=[]
+for p_,n_,o_,yo_,c_,cb_ in curbs:      # the curb's back edge, a point every 0.1 m, with its height (as it is drawn: straight from corner to corner)
+    h_=yo_+cb_+0.004; j_=np.roll(np.arange(len(o_)),-1)
+    for k in np.nonzero(c_)[0]:
+        q_=np.linspace(0,1,max(2,int(np.hypot(*(o_[j_[k]]-o_[k]))/0.1)+1)); _cp.append(o_[k]+(o_[j_[k]]-o_[k])*q_[:,None]); _ch.append(h_[k]+(h_[j_[k]]-h_[k])*q_)
+_cp=np.vstack(_cp); _ch=np.concatenate(_ch); _cK=cKDTree(_cp); _lift=[]
+def under(P,y):     # the raised land's edge along a curb never stands above the curb's back edge: it left a black slit there
+    d,i=_cK.query(P); m=(np.abs(shapely.distance(CURBB,shapely.points(P))-CT)<0.03)&(d<0.12); z=np.minimum(y[m],_ch[i[m]]-0.008); _lift.append((y[m]-_ch[i[m]]).max() if m.any() else 0.); y=y.copy(); y[m]=z; return y
+def cutw(P):      # 1 on the two cut lines: the land goes down into the lap's own ground there
+    w=np.zeros(len(P))
+    for s_,sg in ((S0,1),(S1,-1)):
+        C=S.at(s_); r=S.right(s_); t=np.array([-r[1],r[0]])*sg; a=(P-C)@t; v=np.abs((P-C)@r); w=np.maximum(w,np.where((v<18.5)&(a<3)&(a>-1),np.clip(1-a/3,0,1)*np.clip((v-3.5)/1.0,0,1),0))
+    P1=S.at(S1); w=np.where((np.hypot(*(P-P1).T)<9.5),0,w)     # there it meets the lap's shoulder instead (tolap)
+    return w
 YV={}
+def tolap(P,y):
+    P1=S.at(S1); r=S.right(S1); t=-np.array([-r[1],r[0]]); a=(P-P1)@t; v=(P-P1)@r; d=np.abs(v)-3.4; m=(a>-0.5)&(a<8)&(d>0)&(d<9)
+    if m.any():
+        e=_WP[I1,1]+LIFT+np.where(v>0,_bk['right'][I1],_bk['left'][I1])/1000*3.2; q=e-0.05*np.minimum(d,1.4)-0.25*np.maximum(d-1.4,0)-0.02; k=1-np.clip(a/8,0,1); k=k*k*(3-2*k)*np.clip((9-d)/3,0,1); y=np.where(m,y+k*(np.maximum(q,y)-y),y)
+    return y
 for g,P,t in raised(BANDP,None,1.6,extra=LAWN):
     d,ye=near_edge(P); iw=shapely.distance(W2,shapely.points(P)) if not W2.is_empty else np.full(len(P),99.); dh=np.minimum(d,iw); L=lidar(P)+land_off(P)
     ys=ye+0.01*np.minimum(d,2.5)                              # curb strip and walk: a hair up from the curb's top
     y=np.where(dh<0.25,ys,ys+(L-ys)*np.clip((dh-0.25)/2.6,0,1)**2*(3-2*np.clip((dh-0.25)/2.6,0,1)))
-    c=P[t].mean(1); w=shapely.contains_xy(W2,c[:,0],c[:,1]); add('walk',P,y,t[w]); rimw=np.column_stack([P,np.clip((shapely.distance(FULL,shapely.points(P))-(BAND-4.2))/4.0,0,1)]); lawn=shapely.contains_xy(LAWN,c[:,0],c[:,1]); add('verge',P,y,t[~w&lawn],rimw); add('floor',P,y,t[~w&~lawn],rimw); YV.setdefault('v',[]).append((P,y))
+    y=under(P,tolap(P,y)); c=P[t].mean(1); w=shapely.contains_xy(W2,c[:,0],c[:,1]); add('walk',P,y,t[w]); rimw=np.column_stack([P,np.clip((shapely.distance(FULL,shapely.points(P))-(BAND-4.2))/4.0,0,1)]); rimw[:,2]=np.maximum(rimw[:,2],cutw(P)); lawn=shapely.contains_xy(LAWN,c[:,0],c[:,1]); add('verge',P,y,t[~w&lawn],rimw); add('floor',P,y,t[~w&~lawn],rimw); YV.setdefault('v',[]).append((P,y))
 for g,P,t in raised(ISLIN,None,1.6):
     d,ye=near_edge(P); c=P[t].mean(1); grass=shapely.contains_xy(GR.buffer(0.05),c[:,0],c[:,1]); w=shapely.contains_xy(W2,c[:,0],c[:,1])
     L=lidar(P)+land_off(P); wide=np.clip((d-0.6)/3.0,0,1); y=ye+0.07*np.minimum(d,1.2)*(1-wide)+(np.maximum(L,ye-1.5)-ye)*wide*0.9
-    add('walk',P,y,t[w]); add('median',P,y,t[grass&~w]); add('concrete',P,y,t[~grass&~w]); YV.setdefault('v',[]).append((P,y))
-print('raised ground: region %.0f m2, meshed %.0f'%tuple(np.sum(stats_,0)))
+    y=under(P,y); add('walk',P,y,t[w]); add('median',P,y,t[grass&~w]); add('concrete',P,y,t[~grass&~w]); YV.setdefault('v',[]).append((P,y))
+print('land edge over the curb before: most %.3f m'%max(_lift)); print('raised ground: region %.0f m2, meshed %.0f'%tuple(np.sum(stats_,0)))
 # ---- paint
 def yof(P):
-    y=Yp(P); bad=~np.isfinite(y); 
+    y=Yp(P); bad=~np.isfinite(y)|~shapely.contains_xy(core,P[:,0],P[:,1]); 
     if bad.any(): y[bad]=surf(P[bad])
     return y
 def poly_len(p): return np.concatenate([[0],np.cumsum(np.hypot(*np.diff(p,axis=0).T))])
