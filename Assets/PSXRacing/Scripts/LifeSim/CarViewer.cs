@@ -214,11 +214,14 @@ namespace PSXRacing.LifeSim
         readonly float[] brakeRadius = new float[4];
         readonly Vector3[] standAt = new Vector3[4], standScale = new Vector3[4];
         bool wheelsOff;
+        InspectionGear inspectionGear;
+        bool detailedBrakes;
 
         /// <summary>The wheels off, showing a disc and caliper at each hub.</summary>
         public void SetWheelsOff(bool off)
         {
             wheelsOff = off;
+            detailedBrakes = inspectionGear != null && inspectionGear.WheelsOff(off ? 15 : 0);
             for (int i = 0; i < 4; i++)
             {
                 if (wheelRenderers[i] != null) wheelRenderers[i].enabled = !off;
@@ -239,7 +242,7 @@ namespace PSXRacing.LifeSim
                         standRenderers[i].transform.localScale = standScale[i];
                     }
                 }
-                bool drawn = off && !shownOwnBrakes;
+                bool drawn = off && !shownOwnBrakes && !detailedBrakes;
                 if (drawn && brakeRenderers[i] == null && wheelFilters[i] != null) BuildBrake(i);
                 if (brakeRenderers[i] == null) continue;
                 brakeRenderers[i].enabled = drawn;
@@ -464,6 +467,11 @@ namespace PSXRacing.LifeSim
         {
             EnsureRig();
             if (cam == null || !Visible) return;
+            if (wheelsOff && inspectionGear != null)
+            {
+                inspectionGear.Refresh();
+                if (detailedBrakes != inspectionGear.Inspecting) SetWheelsOff(true);
+            }
             PoseRollers();
             PosePlate();
             // The showroom (CarViewer.Studio.cs) draws its own, bigger picture.
@@ -671,6 +679,7 @@ namespace PSXRacing.LifeSim
             carHeight = def.bodyMesh.bounds.max.y + fit.bodyY;
             distance = carLength * 1.22f;
             PlaceCamera();
+            inspectionGear = InspectionGear.BindParked(bodyFilter, def, wheelRenderers, 0);
             if (wheelsOff) SetWheelsOff(true);
             shownSlide = new Vector3(0f, 0f, -centre);
             SeatPlate(def);

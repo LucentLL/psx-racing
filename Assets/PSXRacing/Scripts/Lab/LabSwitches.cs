@@ -1563,6 +1563,13 @@ namespace PSXRacing
                 look = "Open the hood of a car whose hood opens: a modelled engine, radiator, battery and hoses in place of the plain blocks. Inline fours and inline sixes; V6, V8, flat and rotary engines keep the blocks for now.",
                 env = new[] { "PSX_REALENGINES" }, members = new[] { "EngineReal.On" }, apply = EngineReal.Flip,
             });
+            // gear-1228: the running gear of the owner's 180SX, on the hoist, on stands, with a wheel off, on its roof; default OFF
+            Register(new LabRow
+            {
+                id = "undercar", group = LabGroup.Cars, name = "UNDER THE CAR: REAL PARTS", when = LabWhen.Now, option = true, pcOnly = true, def = () => false,
+                look = "The '94 240SX (your 180SX shape) on the lift, on stands, with its wheels off or on its roof: springs, arms, brakes, shafts, exhaust and a real floor, and they move. Driving is the same. OFF: the painted floor.",
+                env = new[] { "PSX_UNDERCAR" }, members = new[] { "InspectionGear.On" },
+            });
             // 12-25: the race ends on the speed the car really lost, not on the speed it closed at
             Register(new LabRow
             {

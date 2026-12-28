@@ -152,6 +152,7 @@ namespace PSXRacing
             if (bodyRoot != null) bodyRoot.localPosition = new Vector3(0f, f.bodyY, f.bodyZ);
             if (box != null && car != null) box.center = f.P(def.colliderCenter);
             ArchFlare.Stamp(bodyRenderer, def, f);
+            InspectionGear.BindLive(this, def);
         }
 
         // ------------------------------------------------------------------
@@ -426,6 +427,7 @@ namespace PSXRacing
                 f.PlaceHolder(wheelHolders[i], i);
             }
             ApplyWheelDonor(def);
+            InspectionGear.BindLive(this, def);
 
             if (blobShadow != null)
             {

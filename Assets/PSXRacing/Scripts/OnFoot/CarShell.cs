@@ -126,7 +126,13 @@ namespace PSXRacing.OnFoot
                     // hub height so the body sits exactly where its wheels
                     // would have put it — a car on blocks is level; a car on a
                     // guess is a car with one corner in the dirt.
-                    BuildBlockStack(shell, "Blocks" + i, hub, fit.Radius(i), blockMat);
+                    if (InspectionGear.SupportsInspection(def))
+                    {
+                        // Support the sill and leave the fitted brake and arm visible.
+                        StandPlace(def, fit, i, out var atSill, out var support);
+                        BuildBlockStack(shell, "Blocks" + i, atSill + slide, support.y, blockMat);
+                    }
+                    else BuildBlockStack(shell, "Blocks" + i, hub, fit.Radius(i), blockMat);
                     continue;
                 }
 
@@ -164,6 +170,8 @@ namespace PSXRacing.OnFoot
             // The player's own car stands in its current condition, as it
             // drives (DamageView); a shell with no owner is untouched.
             if (owned != null) DamageView.Dress(shell, br, def, fit, slide, owned, wheelRends);
+            InspectionGear.BindParked(body.GetComponent<MeshFilter>(), def, wheelRends,
+                owned != null && owned.noWheels ? 15 : missingWheels);
             return shell;
         }
 

@@ -219,6 +219,7 @@ namespace PSXRacing
         public static bool Apply(Material m)
         {
             if (m == null || !m.HasProperty(NormalId)) return false;   // not PSX/CarPaint
+            if (own.Contains(m.GetHashCode())) return false;   // (undercar) not a livery: its maps are its own
             bool changed = false;
             bool hdReady = Want && EnsureMap() && EnsureBundle();
             var main = m.GetTexture(MainTexId);
@@ -359,6 +360,17 @@ namespace PSXRacing
                 if (m != null && m.HasProperty(NormalId) && m.IsKeywordEnabled(Keyword)) { Off(m); n++; }
             lampByBody.Clear();
             return n;
+        }
+
+        static readonly HashSet<int> own = new HashSet<int>();   // (by number: a reference would keep the parts' sheets in memory)
+
+        /// <summary>A material on PSX/CarPaint that brings its own HD maps and is no livery (the running gear, InspectionGear): the tier
+        /// on, and Apply leaves it alone (it takes the keyword off every sheet it does not know).</summary>
+        public static void KeepOwn(Material m)
+        {
+            if (m == null || !m.HasProperty(NormalId)) return;
+            own.Add(m.GetHashCode());
+            if (!m.IsKeywordEnabled(Keyword)) Kw(m, true);
         }
 
         static void Kw(Material m, bool on)
