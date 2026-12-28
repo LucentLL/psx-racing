@@ -145,7 +145,9 @@ namespace PSXRacing
         /// car handed a spec).</summary>
         void Awake()
         {
-            if (!Application.isPlaying || !applyGeometry) return;
+            if (!Application.isPlaying) return;
+            InspectionGear.BindLive(this, Def);
+            if (!applyGeometry) return;
             var def = Def;
             if (def == null) return;
             var f = Applied;
@@ -426,6 +428,7 @@ namespace PSXRacing
                 f.PlaceHolder(wheelHolders[i], i);
             }
             ApplyWheelDonor(def);
+            InspectionGear.BindLive(this, def);
 
             if (blobShadow != null)
             {

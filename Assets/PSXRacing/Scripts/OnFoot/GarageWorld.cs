@@ -585,6 +585,9 @@ namespace PSXRacing.OnFoot
         void RefreshRig(BayState st)
         {
             bool up = st.height > 0.01f || st.target > 0.01f;
+            var shell = st.live && liveCar != null ? liveCar.transform : st.shell;
+            if (shell != null && shell.TryGetComponent<InspectionGear>(out var gear))
+                gear.Raise(up, st.height);
             if (st.stands != null)
                 st.stands.gameObject.SetActive(up && st.drawn == Toolbox.Raise.Stands);
             if (st.arms != null)
