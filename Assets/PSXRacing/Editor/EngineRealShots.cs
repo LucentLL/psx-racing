@@ -1,0 +1,150 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using PSXRacing.OnFoot;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// engines147's pictures and measures: the hood open, the stand-in and the finished engine from the same eye, 1.62 m over the floor,
+    /// in the walk-in garage and on the seller's drive at noon; and the shut hood over every point of the engine and its kit.
+    ///   PSX_ENG_CASES  name:shell:catalog id or -:forced engine or -   (a comma list)
+    ///   PSX_ENG_PLACES garage,drive    Writes Screenshots/engines147/*.png + engines147.txt. Batch, silent, no play mode.
+    /// </summary>
+    public static class EngineRealShots
+    {
+        const int W = 1600, H = 1000;
+        static string outDir;
+        static readonly StringBuilder log = new StringBuilder();
+        static string Env(string k, string d) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
+        static void Line(string s) { log.AppendLine(s); File.WriteAllText(Path.Combine(outDir, "engines147.txt"), log.ToString()); }
+
+        /// <summary>One editor start for what PSX_ENG_DO names, in this order: bake, test, shots.</summary>
+        public static void All()
+        {
+            var what = Env("PSX_ENG_DO", "bake,test,shots").Split(',');
+            if (what.Contains("bake")) EngineRealBaker.Bake();
+            if (what.Contains("test")) try { LifeSimSelfTest.RunCarParts(); } catch (Exception e) { Debug.LogException(e); }
+            if (what.Contains("shots")) Run(); else if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        public static void Run()
+        {
+            outDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "engines147" + Env("PSX_ENG_TAG", ""));
+            Directory.CreateDirectory(outDir); log.Clear();
+            bool keep = EngineReal.On, parts = CarParts.On; int code = 0;
+            int kw = CarDotsShots.W, kh = CarDotsShots.H; CarDotsShots.W = W; CarDotsShots.H = H;
+            try
+            {
+                CarParts.On = true;
+                var bare = CarModelLibrary.RacerKeys.Concat(CarModelLibrary.KeptKeys).Distinct().Select(k => CarModelLibrary.Load(k)).Where(d => d != null && d.hasEngineMount).ToList();
+                Line("shells with an engine mount: " + string.Join(", ", bare.Select(d => d.key)));
+                foreach (var d in bare)
+                    foreach (var c in CarCatalog.All.Where(c => CarModelLibrary.KeyFor(c) == d.key)) { var ch = EngineLibrary.Choose(c, d); Line($"  {d.key}: {c.id} {c.eType} {c.asp} {c.drv} -> {ch.key} {ch.layout}, turbos {ch.turbos}"); }
+                foreach (var place in Env("PSX_ENG_PLACES", "garage,drive").Split(','))
+                    foreach (var one in Env("PSX_ENG_CASES", "typex:fastback_96:-:-,six:fastback_96:-:ENG_I6").Split(','))
+                        try { Case(place, one.Split(':')); } catch (Exception e) { Line("EXCEPTION " + place + " " + one + ": " + e); code = 2; }
+            }
+            catch (Exception e) { Line("EXCEPTION " + e); code = 2; }
+            finally { EngineReal.On = keep; CarParts.On = parts; CarDotsShots.W = kw; CarDotsShots.H = kh; }
+            Line("DONE");
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        static Camera cam; static PSXCameraOutput output; static Transform spot;
+
+        static bool Place(string place)
+        {
+            if (place == "drive")
+            {
+                const BindingFlags F = BindingFlags.NonPublic | BindingFlags.Static; var t = typeof(CarPartsShots);
+                if (!(bool)t.GetMethod("SetupPad", F).Invoke(null, null)) return false;
+                cam = (Camera)t.GetField("cam", F).GetValue(null); spot = (Transform)t.GetField("spot", F).GetValue(null);
+                output = cam.GetComponent<PSXCameraOutput>();
+                return true;
+            }
+            EditorSceneManager.OpenScene("Assets/PSXRacing/Scenes/Garage.unity", OpenSceneMode.Single);
+            output = UnityEngine.Object.FindFirstObjectByType<PSXCameraOutput>(); cam = output != null ? output.GetComponent<Camera>() : Camera.main;
+            var gw = UnityEngine.Object.FindFirstObjectByType<GarageWorld>();
+            if (cam == null || gw == null) { Line("no garage"); return false; }
+            spot = gw.bays[0];
+            var g = UnityEngine.Object.FindFirstObjectByType<PSXGlobals>(); if (g != null) g.Apply();
+            return true;
+        }
+
+        static void Case(string place, string[] c)
+        {
+            if (!Place(place)) return;
+            var def = CarModelLibrary.Load(c[1]) is CarModelDef d0 && d0.key == c[1] ? d0 : CarModelBaker.LoadTestCar(c[1]);
+            var spec = c[2] != "-" ? CarCatalog.Get(c[2]) : CarCatalog.All.FirstOrDefault(s => CarModelLibrary.KeyFor(s) == c[1]);
+            if (c[3] != "-") { EngineLibrary.Table[def.key] = new EngineLibrary.Row { key = c[3] }; if (spec != null) EngineLibrary.Table[spec.id] = EngineLibrary.Table[def.key]; }
+            try
+            {
+                var shell = CarShell.Spawn(spot, def, 0, out _, solid: false);
+                PSXTexDecode.StampTree(shell.gameObject);
+                var mf = shell.Find("Body").GetComponent<MeshFilter>();
+                foreach (bool real in new[] { false, true })
+                {
+                    EngineReal.On = real;
+                    CarEngineBay.Release(mf);
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    var bay = CarEngineBay.Preload(mf, def, spec);
+                    double ms = sw.Elapsed.TotalMilliseconds;
+                    if (bay == null || !bay.Ready) { Line($"{place} {c[0]} {(real ? "new" : "old")}: NO BAY"); continue; }
+                    int T(Renderer r) => r != null ? (int)r.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(0) / 3 : 0;
+                    int front = bay.Front != null ? T(bay.Front.GetComponent<Renderer>()) : 0;
+                    Line($"{place} {c[0]} {(real ? "new" : "old")}: {def.key} {(spec != null ? spec.id : "-")}: {bay.EngineAsset} + {bay.KitAsset}, x{bay.Scale:0.000}{(bay.Reflected ? " reflected" : "")} {bay.Why}, " +
+                         $"{T(bay.EngineRenderer)} + {T(bay.KitRenderer) + front} triangles, up {ms:0} ms (editor), HD relief {bay.EngineRenderer.sharedMaterial.IsKeywordEnabled(TextureHD.Keyword)}; kit {string.Join(", ", bay.KitPieces)}");
+                    if (place == "garage" || real) Line("    " + UnderTheHood(mf, def, bay));
+                    CarParts.Set(mf, def, CarParts.Hood, instant: true);
+                    PSXTexDecode.StampTree(shell.gameObject);
+                    EngineReal.Dress(CarEngineBay.EngineAssets.Get(bay.EngineAsset)); EngineReal.Dress(CarEngineBay.EngineAssets.Get(bay.KitAsset));
+                    var at = bay.EngineRenderer.bounds.center; Vector3 f = shell.forward, r = shell.right;
+                    var b = mf.GetComponent<Renderer>().bounds; float floor = b.min.y;
+                    float nose = Mathf.Abs(Vector3.Dot(b.extents, new Vector3(Mathf.Abs(f.x), Mathf.Abs(f.y), Mathf.Abs(f.z))));
+                    foreach (var (vn, side, ahead, up, fov) in new[] { ("front", 0.55f, 0.55f, 1.62f, 42f), ("left", -1.25f, -0.25f, 1.62f, 42f), ("right", 1.25f, -0.25f, 1.62f, 42f), ("close", 0.35f, -0.15f, 1.50f, 38f) })
+                    {
+                        var eye = new Vector3(b.center.x, floor + up, b.center.z) + f * (nose + ahead) + r * side;
+                        cam.fieldOfView = fov; cam.nearClipPlane = 0.03f; cam.aspect = W / (float)H;
+                        cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(at + Vector3.up * 0.05f - eye));
+                        var tex = CarDotsShots.Render(cam, output, true);
+                        File.WriteAllBytes(Path.Combine(outDir, $"{place}_{c[0]}_{vn}_{(real ? "new" : "old")}.png"), tex.EncodeToPNG());
+                        UnityEngine.Object.DestroyImmediate(tex);
+                    }
+                    Line("    pictures taken");
+                    CarParts.Set(mf, def, 0, instant: true); CarParts.TearDown(mf);
+                }
+                CarEngineBay.Release(mf);
+                UnityEngine.Object.DestroyImmediate(shell.gameObject);
+            }
+            finally { EngineLibrary.Table.Remove(def.key); if (spec != null) EngineLibrary.Table.Remove(spec.id); }
+        }
+
+        /// <summary>The shut car's own skin over every point of the engine and the kit: the least room, and how many points stand outside.</summary>
+        internal static string UnderTheHood(MeshFilter body, CarModelDef def, CarEngineBay bay)
+        {
+            var g = new GameObject("Shut"); g.transform.SetParent(body.transform, false);
+            var mc = g.AddComponent<MeshCollider>(); mc.sharedMesh = def.bodyMesh; Physics.SyncTransforms();
+            bool back = Physics.queriesHitBackfaces; Physics.queriesHitBackfaces = true;
+            int n = 0, outside = 0; float least = 9f; Vector3 where = Vector3.zero; string who = "-";
+            foreach (var f in bay.Node.GetComponentsInChildren<MeshFilter>(true))
+                foreach (var v in f.sharedMesh.vertices)
+                {
+                    var w = f.transform.TransformPoint(v); n++;
+                    if (!mc.Raycast(new Ray(new Vector3(w.x, w.y + 3f, w.z), Vector3.down), out var h, 6f)) { outside++; continue; }
+                    float room = h.point.y - w.y;
+                    if (room < 0f) outside++;
+                    if (room < least) { least = room; where = body.transform.parent.InverseTransformPoint(w); who = f.name; }
+                }
+            Physics.queriesHitBackfaces = back;
+            UnityEngine.Object.DestroyImmediate(g);
+            return $"under the shut hood: {n} points, {outside} outside the skin, the least room {least * 1000f:0} mm ({who} at right {where.x:0.00}, up {where.y:0.00}, ahead {where.z:0.00})";
+        }
+    }
+}

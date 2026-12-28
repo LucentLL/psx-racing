@@ -1556,6 +1556,13 @@ namespace PSXRacing
                 look = "Hit or scrape a wall, a pole, a car: the metal gives way there. Repair straightens it. 25 of the 35 car bodies you can own, and one sedan in traffic. A hit into the door alone still shows the old dents. These ten keep the old dents for now: S14, S2000, A70, FC, first roadster, NSX, Z16A, SN95, Hatch 83, Coupe 99.",
                 env = new[] { "PSX_CRASHBODY" }, members = new[] { "CrashShape.On" }, apply = CrashShape.Flip,
             });
+            // engines147-1228 (owner, 12-28: "incorporate ... the new engines"; the stand-ins "look like Legos"): Codex's finished engines
+            Register(new LabRow
+            {
+                id = "realengines", group = LabGroup.Cars, name = "ENGINES: REAL MODELS", when = LabWhen.Now, option = true, pcOnly = true, def = () => false,
+                look = "Open the hood of a car whose hood opens: a modelled engine, radiator, battery and hoses in place of the plain blocks. Inline fours and inline sixes; V6, V8, flat and rotary engines keep the blocks for now.",
+                env = new[] { "PSX_REALENGINES" }, members = new[] { "EngineReal.On" }, apply = EngineReal.Flip,
+            });
             // 12-25: the race ends on the speed the car really lost, not on the speed it closed at
             Register(new LabRow
             {

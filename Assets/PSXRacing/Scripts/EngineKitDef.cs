@@ -33,6 +33,13 @@ namespace PSXRacing
         /// 0: both sides (a V or a flat engine: never reflected for the exhaust).</summary>
         public int exhaustSide;
 
+        /// <summary>(finished models) The shell whose bay this kit's own places were authored in: there they are right and the
+        /// car's Kit_ empties are not asked. Any other car: its empties, as ever.</summary>
+        public string seatsFor;
+        /// <summary>(finished models, an engine) Where the kit's belt-driven fan sits on this engine: its place and its size in the
+        /// engine frame.</summary>
+        public Vector3 fanPos, fanScale = Vector3.one;
+
         [System.Serializable]
         public struct Piece
         {
@@ -48,6 +55,8 @@ namespace PSXRacing
             /// <summary>Optional: built in only when the car asks (a gearbox
             /// kind, a turbo, a supercharger, a top end, a fan, an intercooler).</summary>
             public string option;
+            /// <summary>(finished models, the kit) Modelled in the ENGINE frame: it goes where the engine goes.</summary>
+            public bool onEngine;
             /// <summary>The kit: its default offset from the engine origin in the
             /// mount frame, for a transverse and a longitudinal car.</summary>
             public Vector3 defaultTransverse, defaultLongitudinal;

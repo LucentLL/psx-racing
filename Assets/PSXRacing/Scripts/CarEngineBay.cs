@@ -59,7 +59,7 @@ namespace PSXRacing
                 {
                     var go = PSXTexDecode.LoadPrefab(Dir + key);
                     d = go != null ? go.GetComponent<EngineKitDef>() : null;
-                    if (d != null) { loaded[key] = d; Loads++; }
+                    if (d != null) { loaded[key] = d; Loads++; EngineReal.Dress(d); }
                     return d;
                 }
                 if (!pending.TryGetValue(key, out var rq))
@@ -72,7 +72,7 @@ namespace PSXRacing
                 pending.Remove(key);
                 var g = rq.asset as GameObject;
                 d = g != null ? g.GetComponent<EngineKitDef>() : null;
-                if (d != null) { loaded[key] = d; Loads++; }
+                if (d != null) { loaded[key] = d; Loads++; EngineReal.Dress(d); }
                 return d;
             }
 
@@ -222,6 +222,10 @@ namespace PSXRacing
         Vector3 solvedS = new Vector3(float.NaN, 0f, 0f);
         EngineKitDef engine, kit;
         bool usedEngine, usedKit, disposed, shown;
+        /// <summary>The assets in the bay: Choice.key and Bay_Kit, or the finished models (EngineReal, LAB "realengines").</summary>
+        string engineKey, kitKey, nextEngine, nextKit;
+        public string EngineAsset => engineKey;
+        public string KitAsset => kitKey;
         float requestedAt = -1f;
         /// <summary>The pieces in the assembled engine (names, for the fault markers).</summary>
         public readonly List<string> EnginePieces = new List<string>();
@@ -238,6 +242,7 @@ namespace PSXRacing
         {
             body = b; def = d; pdef = pd; spec = s;
             Choice = EngineLibrary.Choose(spec, pdef);
+            engineKey = EngineReal.Engine(Choice); kitKey = EngineReal.Kit(Choice);
             live.Add(this);
             TryAssemble();
         }
@@ -245,6 +250,7 @@ namespace PSXRacing
         void Update()
         {
             if (disposed) return;
+            if (nextEngine != null) TrySwap();
             if (!Ready) TryAssemble();
             if (Ready && body != null && body.transform.localScale != solvedS) Place();
         }
@@ -273,11 +279,50 @@ namespace PSXRacing
         void TryAssemble()
         {
             if (Ready || disposed) return;
-            if (engine == null) { engine = EngineAssets.Get(Choice.key); if (engine != null && !usedEngine) { EngineAssets.Use(Choice.key, 1); usedEngine = true; } }
-            if (kit == null) { kit = EngineAssets.Get(EngineLibrary.BayKit); if (kit != null && !usedKit) { EngineAssets.Use(EngineLibrary.BayKit, 1); usedKit = true; } }
+            if (engine == null) { engine = EngineAssets.Get(engineKey); if (engine != null && !usedEngine) { EngineAssets.Use(engineKey, 1); usedEngine = true; } }
+            if (kit == null) { kit = EngineAssets.Get(kitKey); if (kit != null && !usedKit) { EngineAssets.Use(kitKey, 1); usedKit = true; } }
             if (engine == null || kit == null) return;
             Assemble();
             Ready = true;
+        }
+
+        /// <summary>LAB "realengines" flipped: every bay takes the other models. The old ones stand until the new are in.</summary>
+        public static void FlipModels()
+        {
+            live.RemoveAll(b => b == null);
+            foreach (var b in live.ToArray())
+            {
+                b.nextEngine = EngineReal.Engine(b.Choice); b.nextKit = EngineReal.Kit(b.Choice);
+                b.TrySwap();
+            }
+        }
+
+        void TrySwap()
+        {
+            if (disposed || nextEngine == engineKey && nextKit == kitKey) { nextEngine = nextKit = null; return; }
+            var ne = EngineAssets.Get(nextEngine); var nk = EngineAssets.Get(nextKit);
+            if (ne == null || nk == null) return;
+            EngineAssets.Use(nextEngine, 1); EngineAssets.Use(nextKit, 1);
+            Strip();
+            engine = ne; kit = nk; engineKey = nextEngine; kitKey = nextKit; nextEngine = nextKit = null;
+            usedEngine = usedKit = true;
+            Assemble();
+            Ready = true;
+        }
+
+        /// <summary>Out of the bay: the node, its meshes, the holds on the assets.</summary>
+        void Strip()
+        {
+            if (engineF != null) Kill(engineF.sharedMesh);
+            if (kitF != null) Kill(kitF.sharedMesh);
+            if (frontF != null) Kill(frontF.sharedMesh);
+            if (node != null) Kill(node.gameObject);
+            node = null; engineF = kitF = frontF = null; engineR = kitR = frontR = null;
+            if (usedEngine) EngineAssets.Use(engineKey, -1);
+            if (usedKit) EngineAssets.Use(kitKey, -1);
+            usedEngine = usedKit = false;
+            engine = kit = null;
+            Ready = false;
         }
 
         bool Wanted(EngineKitDef.Piece p)
@@ -343,7 +388,7 @@ namespace PSXRacing
                 }
             }
             Scale = Mathf.Clamp(s, EngineLibrary.ScaleMin, EngineLibrary.ScaleMax);
-            var em = Combine(parts, "EngineBay_" + Choice.key, Reflected);
+            var em = Combine(parts, "EngineBay_" + engineKey, Reflected, !engine.standIn);
             // ---- the node and the renderers -----------------------------------
             var go = new GameObject("EngineBay");
             go.layer = body.gameObject.layer;
@@ -375,7 +420,8 @@ namespace PSXRacing
             return f;
         }
 
-        static Mesh Combine(List<CombineInstance> parts, string name, bool reflect)
+        /// <summary><paramref name="authored"/>: the model's own normals are turned over with it, not worked out anew.</summary>
+        static Mesh Combine(List<CombineInstance> parts, string name, bool reflect, bool authored = false)
         {
             var m = new Mesh { name = name, hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
             if (parts.Count > 0) m.CombineMeshes(parts.ToArray(), true, true);
@@ -387,7 +433,13 @@ namespace PSXRacing
                 var t = m.triangles;
                 for (int i = 0; i < t.Length; i += 3) { int a = t[i + 1]; t[i + 1] = t[i + 2]; t[i + 2] = a; }
                 m.triangles = t;
-                m.RecalculateNormals();
+                if (authored)
+                {
+                    var n = m.normals;
+                    for (int i = 0; i < n.Length; i++) n[i].x = -n[i].x;
+                    m.normals = n;
+                }
+                else m.RecalculateNormals();
             }
             m.RecalculateBounds();
             return m;
@@ -421,27 +473,36 @@ namespace PSXRacing
                 string empty = "Kit_" + p.name.Substring(4);   // Bay_Battery -> Kit_Battery
                 Vector3 pos; Quaternion rot;
                 int at = -1;
-                if (pdef.kitMounts != null && p.name != "Bay_Intercooler_Top" && !IgnoreKitEmpties)
+                bool ownSeats = !string.IsNullOrEmpty(kit.seatsFor) && kit.seatsFor == pdef.key;   // (a finished kit in the bay it was made in)
+                if (pdef.kitMounts != null && p.name != "Bay_Intercooler_Top" && !IgnoreKitEmpties && !ownSeats && !p.onEngine)
                     for (int i = 0; i < pdef.kitMounts.Length; i++) if (pdef.kitMounts[i].name == empty) at = i;
                 if (at >= 0) { pos = Vector3.Scale(S, pdef.kitMounts[at].pos); rot = pdef.kitMounts[at].rot * carRot; }
                 else
                 {
                     var d = Choice.layout == EngineLayout.Transverse ? p.defaultTransverse : p.defaultLongitudinal;
-                    pos = Vector3.Scale(S, pdef.engineMountPos + carRot * d);
+                    // (a finished kit's hoses meet the engine, which S does not stretch: its places are the engine's metres)
+                    pos = kit.standIn ? Vector3.Scale(S, pdef.engineMountPos + carRot * d) : Vector3.Scale(S, pdef.engineMountPos) + carRot * d * Scale;
                     rot = carRot;
                 }
                 bool ahead = split && AtTheFront(p.name);
-                if (ahead && (front.Count == 0 || p.name == "Bay_Radiator")) seat = pos + new Vector3(0f, 0.2f, 0f);
                 var how = Matrix4x4.TRS(pos, rot, Vector3.one);
+                if (p.onEngine)
+                {
+                    how = Matrix4x4.TRS(et.localPosition, et.localRotation, et.localScale);
+                    if (p.name == "Bay_Fan_Clutch") how *= Matrix4x4.TRS(engine.fanPos, Quaternion.identity, engine.fanScale);
+                    pos = how.MultiplyPoint3x4(m.bounds.center) - new Vector3(0f, 0.2f, 0f);
+                }
+                if (ahead && (front.Count == 0 || p.name == "Bay_Radiator")) seat = pos + new Vector3(0f, 0.2f, 0f);
                 (ahead ? front : parts).Add(new CombineInstance { mesh = m, transform = how });
-                if (split && !ahead)
+                if (split && !ahead && p.name == "Bay_Fan_Clutch") kitAt += m.vertexCount;   // (bolted to the engine: the nose does not push it)
+                else if (split && !ahead)
                 {
                     var mb = m.bounds; Vector3 lo = Vector3.one * 1e6f, hi = -lo;
                     for (int c = 0; c < 8; c++) { var q = how.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3((c & 1) == 0 ? -1f : 1f, (c & 2) == 0 ? -1f : 1f, (c & 4) == 0 ? -1f : 1f))); lo = Vector3.Min(lo, q); hi = Vector3.Max(hi, q); }
                     kitParts.Add(new KitPart { from = kitAt, count = m.vertexCount, mid = (lo + hi) * 0.5f, half = (hi - lo) * 0.5f });
                     kitAt += m.vertexCount;
                 }
-                KitPieces.Add(p.name + (at >= 0 ? " @" + empty : " @default"));
+                KitPieces.Add(p.name + (at >= 0 ? " @" + empty : p.onEngine ? " @engine" : " @default"));
             }
             if (kitF.sharedMesh != null) Kill(kitF.sharedMesh);
             kitF.sharedMesh = Combine(parts, "BayKit", false);
@@ -488,14 +549,7 @@ namespace PSXRacing
             if (disposed) return;
             disposed = true;
             live.Remove(this);
-            if (engineF != null) Kill(engineF.sharedMesh);
-            if (kitF != null) Kill(kitF.sharedMesh);
-            if (frontF != null) Kill(frontF.sharedMesh);
-            if (node != null) Kill(node.gameObject);
-            if (usedEngine) EngineAssets.Use(Choice.key, -1);
-            if (usedKit) EngineAssets.Use(EngineLibrary.BayKit, -1);
-            usedEngine = usedKit = false;
-            Ready = false;
+            Strip();
         }
 
         void OnDestroy() => Dispose();

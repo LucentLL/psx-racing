@@ -21,10 +21,11 @@ namespace PSXRacing.EditorTools
             Line("CARPARTS STAGE 4: the engine in the bay (STAND-IN engines and kit)");
             var anchor = new GameObject("CP_Test4");
             int keepOverride = CarPartsStandIn.Override;
-            bool keepOn = CarParts.On;
+            bool keepOn = CarParts.On, keepReal = EngineReal.On;
             try
             {
                 CarParts.On = true;
+                EngineReal.On = false;   // (the stand-ins first; the finished models have their own part below)
                 // ---- the library ------------------------------------------------
                 var cars = CarCatalog.All;
                 var byKey = new Dictionary<string, int>();
@@ -158,6 +159,7 @@ namespace PSXRacing.EditorTools
                     Check(CarEngineBay.EngineAssets.Users(b2 != null ? b2.Choice.key : "") == 0, $"{key}: released, nobody holds its engine");
                     Object.DestroyImmediate(sh2.gameObject);
                 }
+                TestFinishedEngines(anchor.transform);
                 if (CarEngineBay.FitFails.Count > 0) Line("    still too big for their clear box at 0.92: " + string.Join(", ", CarEngineBay.FitFails));
 
                 // ---- a car without parts: nothing --------------------------------
@@ -170,6 +172,7 @@ namespace PSXRacing.EditorTools
             }
             finally
             {
+                EngineReal.On = keepReal;
                 CarEngineBay.NoReflect = false;
                 CarParts.ShutAllNow();
                 CarParts.On = keepOn;
@@ -177,6 +180,89 @@ namespace PSXRacing.EditorTools
                 CarPartsStandIn.Forget();
                 Object.DestroyImmediate(anchor);
             }
+        }
+
+        /// <summary>engines147-1228, the LAB row "realengines": off, nothing of it; on, the finished models - whole, on the right side, live both ways.</summary>
+        static void TestFinishedEngines(Transform anchor)
+        {
+            Line("  THE FINISHED ENGINES (LAB realengines)");
+            var row = LabSwitches.Find("realengines");
+            Check(row != null && row.pcOnly && row.when == LabWhen.Now && !row.Default, "the LAB row: live, PC only, OFF by default");
+            var cars = CarCatalog.All;
+            EngineReal.On = false;
+            Check(cars.All(c => { var ch = EngineLibrary.Choose(c, null); return EngineReal.Engine(ch) == ch.key && EngineReal.Kit(ch) == EngineLibrary.BayKit; }), "off: every car of the catalog asks for its stand-in and the plain kit");
+            EngineReal.On = true;
+            if (!PlatformProfile.PC)
+            {
+                Check(cars.All(c => { var ch = EngineLibrary.Choose(c, null); return EngineReal.Engine(ch) == ch.key; }), "not a PC: the row changes nothing");
+                EngineReal.On = false;
+                return;
+            }
+            var by = cars.GroupBy(c => EngineReal.Engine(EngineLibrary.Choose(c, null))).OrderByDescending(g => g.Count());
+            Line("    on, the catalog by asset: " + string.Join(", ", by.Select(g => g.Key + " " + g.Count())));
+            Check(cars.All(c => { var ch = EngineLibrary.Choose(c, null); string e = EngineReal.Engine(ch); return ch.key != EngineLibrary.V8 && ch.key != EngineLibrary.V6 && ch.key != EngineLibrary.F4 && ch.key != EngineLibrary.F6 && ch.key != EngineLibrary.R2 || e == ch.key; }),
+                  "on: V6, V8, flat and rotary engines keep their stand-ins");
+            foreach (var key in EngineReal.Engines.Concat(EngineReal.Kits))
+            {
+                var d = CarEngineBay.EngineAssets.Get(key);
+                bool kit = EngineReal.Kits.Contains(key);
+                if (d == null) { Check(false, key + ": baked"); continue; }
+                int hd = d.Tris(true), low = d.Tris(false);
+                bool whole = d.pieces.All(p => p.hd != null && p.low != null && p.hd.normals.Length == p.hd.vertexCount && p.hd.colors32.Length == p.hd.vertexCount && p.hd.uv.Length == p.hd.vertexCount);
+                Check(!d.standIn && d.isKit == kit && d.pieces.Length >= (kit ? 9 : 24) && hd <= (kit ? 3600 : 13000) && low <= (kit ? 1300 : 5000) && whole, $"{key}: finished, every piece in both tiers with its normals, its shade and its picture",
+                      $"{d.pieces.Length} pieces, {hd} triangles HD / {low} light");
+                var m = d.material;
+                Check(m != null && m.mainTexture != null && m.GetTexture("_HDNormal") != null && m.GetTexture("_HDRough") != null && m.IsKeywordEnabled("PSX_SKYVIS"), key + ": its colour, relief and gloss maps, and the shade in the bay", m != null ? m.name : "-");
+                if (kit) continue;
+                var old = CarEngineBay.EngineAssets.Get(key == EngineReal.I6FR ? EngineLibrary.I6 : EngineLibrary.I4);
+                var gone = old.pieces.Where(p => string.IsNullOrEmpty(p.option) && d.pieces.All(q => q.name != p.name)).Select(p => p.name).ToList();
+                Check(gone.Count <= 2 && d.exhaustSide == -1, key + ": the fault table's objects by their names", gone.Count == 0 ? "all" : "not in the model: " + string.Join(", ", gone));
+            }
+            foreach (var key in CarModelBaker.TestKeys)
+            {
+                var def = CarModelBaker.LoadTestCar(key); if (def == null) continue;
+                bool four = key.Contains("4door");
+                foreach (var shape in four ? new[] { EngineLibrary.I4 } : new[] { EngineLibrary.I4, EngineLibrary.I6 })
+                {
+                    EngineLibrary.Table[def.key] = new EngineLibrary.Row { key = shape };
+                    EngineReal.On = false;
+                    var shell = CarShell.Spawn(anchor, def, 0, out _, solid: false); var mf = shell.Find("Body").GetComponent<MeshFilter>();
+                    var bay = CarEngineBay.Preload(mf, def);
+                    CarParts.Set(mf, def, CarParts.Hood, true);
+                    string was = bay.EngineAsset + " + " + bay.KitAsset;
+                    EngineReal.On = true; EngineReal.Flip();
+                    string now = bay.EngineAsset, want = four ? EngineReal.I4FF : shape == EngineLibrary.I6 ? EngineReal.I6FR : EngineReal.I4FR;
+                    Check(now == want && bay.Ready && bay.EngineRenderer != null && bay.EngineRenderer.enabled && bay.KitRenderer.enabled, $"{key}: hood open, the row flipped on: the finished engine at once", was + " -> " + now + " + " + bay.KitAsset);
+                    var eng = CarEngineBay.EngineAssets.Get(now); var man = eng.pieces.First(p => p.name == "Eng_ExhaustManifold"); var c = (man.min + man.max) * 0.5f; if (bay.Reflected) c.x = -c.x;
+                    var et = bay.EngineRenderer.transform; var at = shell.InverseTransformPoint(et.TransformPoint(c)); var o = shell.InverseTransformPoint(et.position);
+                    Check(four ? at.z < o.z : at.x > o.x, $"{key}: {now}: the exhaust on the downpipe's side", $"reflected {bay.Reflected}, x{bay.Scale:0.000} {bay.Why}");
+                    // authored normals: the mirror keeps every face looking the way its normals look
+                    var em = bay.EngineRenderer.GetComponent<MeshFilter>().sharedMesh; var v = em.vertices; var n = em.normals; var t = em.triangles; int wrong = 0;
+                    for (int i = 0; i < t.Length; i += 3) if (Vector3.Dot(Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]), n[t[i]] + n[t[i + 1]] + n[t[i + 2]]) < 0f) wrong++;
+                    Check(wrong < t.Length / 3 / 100, $"{key}: {now}: its faces look outwards", $"{wrong} of {t.Length / 3} against their normals");
+                    int me0 = Resources.FindObjectsOfTypeAll<Mesh>().Length, go0 = Resources.FindObjectsOfTypeAll<GameObject>().Length;
+                    for (int i = 0; i < 10; i++) { EngineReal.On = i % 2 != 0; EngineReal.Flip(); }
+                    int me1 = Resources.FindObjectsOfTypeAll<Mesh>().Length, go1 = Resources.FindObjectsOfTypeAll<GameObject>().Length;
+                    Check(bay.EngineAsset == want && me1 == me0 && go1 == go0 && CarEngineBay.EngineAssets.Users(shape) == 0 && CarEngineBay.EngineAssets.Users(want) == 1, $"{key}: ten flips: nothing left over", $"meshes {me0}->{me1}, objects {go0}->{go1}");
+                    EngineReal.On = false; EngineReal.Flip();
+                    Check(bay.EngineAsset + " + " + bay.KitAsset == was && bay.EngineRenderer.enabled, $"{key}: the row off again: the stand-in is back", bay.EngineAsset);
+                    CarParts.Set(mf, def, 0, true); CarEngineBay.Release(mf); Object.DestroyImmediate(shell.gameObject); EngineLibrary.Table.Remove(def.key);
+                }
+            }
+            // the Type X, the one car of the game whose hood opens today: nothing through its shut hood
+            var tx = CarModelLibrary.Load("fastback_96");
+            if (tx != null && tx.hasEngineMount)
+                foreach (var shape in new[] { EngineLibrary.I4, EngineLibrary.I6 })
+                {
+                    EngineLibrary.Table[tx.key] = new EngineLibrary.Row { key = shape };
+                    EngineReal.On = true;
+                    var shell = CarShell.Spawn(anchor, tx, 0, out _, solid: false); var mf = shell.Find("Body").GetComponent<MeshFilter>();
+                    var bay = CarEngineBay.Preload(mf, tx);
+                    string r = EngineRealShots.UnderTheHood(mf, tx, bay);
+                    Check(r.Contains(" 0 outside"), $"fastback_96, {bay.EngineAsset} x{bay.Scale:0.000}: nothing through the shut hood", r);
+                    CarEngineBay.Release(mf); Object.DestroyImmediate(shell.gameObject); EngineLibrary.Table.Remove(tx.key);
+                }
+            EngineReal.On = false;
         }
     }
 }
