@@ -34,6 +34,8 @@ namespace PSXRacing.EditorTools
             string shells = Env("PSX_ENG_SHELLS", "");
             if (shells != "") { CarModelBaker.BakeKeys(shells.Split(',')); File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_engine_shells.txt"), string.Join("\n", CarModelBaker.LastLog)); }
             if (what.Contains("test")) try { LifeSimSelfTest.RunCarParts(); } catch (Exception e) { Debug.LogException(e); }
+            if (what.Contains("lab")) try { LifeSimSelfTest.RunLab(); } catch (Exception e) { Debug.LogException(e); }
+            if (what.Contains("measure")) Measure();
             if (what.Contains("shots")) Run(); else if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
@@ -58,6 +60,24 @@ namespace PSXRacing.EditorTools
             finally { EngineReal.On = keep; CarParts.On = parts; CarDotsShots.W = kw; CarDotsShots.H = kh; }
             Line("DONE");
             if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        /// <summary>What each model costs: a cold load (nothing of it in memory), its pictures and its meshes.</summary>
+        static void Measure()
+        {
+            var l = new List<string>();
+            foreach (var key in EngineReal.Engines.Concat(EngineReal.Kits).Concat(new[] { EngineLibrary.I4, EngineLibrary.I6, EngineLibrary.BayKit }))
+            {
+                EditorUtility.UnloadUnusedAssetsImmediate(); GC.Collect();
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var d = Resources.Load<GameObject>("EngineModels/" + key)?.GetComponent<EngineKitDef>(); double ms = sw.Elapsed.TotalMilliseconds;
+                if (d == null) { l.Add(key + " missing"); continue; }
+                long tex = 0, mesh = 0; var names = new List<string>();
+                foreach (var n in new[] { "_MainTex", "_HDNormal", "_HDRough", "_HDAO" }) if (d.material.HasProperty(n) && d.material.GetTexture(n) is Texture2D t) { long k = UnityEngine.Experimental.Rendering.GraphicsFormatUtility.ComputeMipChainSize(t.width, t.height, t.graphicsFormat, t.mipmapCount); tex += k; names.Add($"{t.name} {t.width}x{t.height} {t.format}"); }
+                foreach (var p in d.pieces) mesh += p.hd.vertexCount * 36L + p.hd.GetIndexCount(0) * 2L + p.low.vertexCount * 36L + p.low.GetIndexCount(0) * 2L;
+                l.Add($"{key}: cold load {ms:0} ms (editor), pictures {tex / 1048576f:0.0} MB ({string.Join(", ", names)}), meshes {mesh / 1048576f:0.0} MB, {d.Tris(true)} / {d.Tris(false)} triangles");
+            }
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_engine_measure.txt"), string.Join("\n", l));
         }
 
         static Camera cam; static PSXCameraOutput output; static Transform spot;
