@@ -1,0 +1,428 @@
+{
+ "key": "civic_eg",
+ "scale": 0.9891367509506772,
+ "doors": 2,
+ "trisClosed": 10914,
+ "trisOpenOnly": 4565,
+ "space": "OBJ / GLB frame (metres, Y up, nose -Z), scaled by the body factor; Unity imports it with x negated",
+ "panels": [
+  {
+   "name": "Door_R",
+   "file": "civic_eg_part_Door_R",
+   "coverFile": "",
+   "origin": [
+    0.8190052387486467,
+    0.5341338667379377,
+    -0.8031790186607491
+   ],
+   "axis": [
+    -1.3435884227419592e-7,
+    1,
+    0
+   ],
+   "openDeg": 57,
+   "boundsMin": [
+    0.5252711802248475,
+    0.2563901806669212,
+    -0.8028170177211019
+   ],
+   "boundsMax": [
+    0.9446255971578967,
+    1.2615984255470452,
+    0.5300487107319394
+   ]
+  },
+  {
+   "name": "Door_L",
+   "file": "civic_eg_part_Door_L",
+   "coverFile": "",
+   "origin": [
+    -0.8190052387486467,
+    0.5341338667379377,
+    -0.8031790186607491
+   ],
+   "axis": [
+    -1.3435884227419592e-7,
+    -1,
+    0
+   ],
+   "openDeg": 57,
+   "boundsMin": [
+    -0.9446255971578967,
+    0.2563901806669212,
+    -0.8028170177211019
+   ],
+   "boundsMax": [
+    -0.5252711802248475,
+    1.2615984255470452,
+    0.5300487107319394
+   ]
+  },
+  {
+   "name": "Hatch",
+   "file": "civic_eg_part_Hatch",
+   "coverFile": "",
+   "origin": [
+    0,
+    1.2700516268965565,
+    1.448096190185391
+   ],
+   "axis": [
+    -1,
+    0,
+    -1.2246468525851679e-16
+   ],
+   "openDeg": 86,
+   "boundsMin": [
+    -0.6630935385553112,
+    0.8815087810797341,
+    1.4609876226669316
+   ],
+   "boundsMax": [
+    0.6630935385553112,
+    1.2552184935034132,
+    1.8351859686455803
+   ]
+  },
+  {
+   "name": "Hood",
+   "file": "civic_eg_part_Hood",
+   "coverFile": "",
+   "origin": [
+    0,
+    0.8368097068689592,
+    -0.8842882492183624
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "openDeg": 62,
+   "boundsMin": [
+    -0.6844163594955549,
+    0.5833730729756904,
+    -1.998637849329927
+   ],
+   "boundsMax": [
+    0.6844183377690568,
+    0.8796541496717015,
+    -0.8825266027964622
+   ]
+  }
+ ],
+ "loose": [],
+ "plates": [],
+ "hasMount": true,
+ "mount": {
+  "origin": [
+   0.10880504201500305,
+   0.3857633187210494,
+   -1.4540310521969249
+  ],
+  "x": [
+   -1.3435884227419592e-7,
+   0,
+   -1
+  ],
+  "y": [
+   -1,
+   0,
+   1.3435884227419592e-7
+  ],
+  "z": [
+   0,
+   1,
+   0
+  ],
+  "layout": "transverse",
+  "clearBox": [
+   0.5390795292681191,
+   0.48467700796583185,
+   0.38081764911601074,
+   0.29674102528520313,
+   0.38081764911601074,
+   0.21761008520914898
+  ],
+  "downpipe": [
+   0,
+   0.2176100840300061,
+   -1.681532523781867
+  ],
+  "downpipeSide": "+X"
+ },
+ "kits": [
+  {
+   "name": "Kit_Radiator",
+   "origin": [
+    0,
+    0.2126644049918243,
+    -1.8299030128416107
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_Fan",
+   "origin": [
+    0.17507720597949847,
+    0.2423385086994875,
+    -1.7755004255073215
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_Overflow",
+   "origin": [
+    0.5687536200052105,
+    0.4154374224287126,
+    -1.7557177093545941
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_Battery",
+   "origin": [
+    0.3313608198224771,
+    0.3560892444919585,
+    -1.1226702028958755
+   ],
+   "yawDeg": 90.00000250447806
+  },
+  {
+   "name": "Kit_BrakeMaster",
+   "origin": [
+    -0.4253288099836486,
+    0.6132647903059915,
+    -1.048484899408859
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_PSReservoir",
+   "origin": [
+    -0.34125217789884077,
+    0.553916582890665,
+    -1.1473985980867845
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_FuseBox",
+   "origin": [
+    -0.5440252248143014,
+    0.5143510916280658,
+    -1.760663388392776
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_WasherBottle",
+   "origin": [
+    -0.5687536200052105,
+    0.2967410370766321,
+    -1.760663388392776
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_Intercooler",
+   "origin": [
+    0,
+    0.19782735313799268,
+    -1.9040881984143379
+   ],
+   "yawDeg": 0
+  }
+ ],
+ "objects": [
+  {
+   "name": "Headlight_Lenses",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 164
+  },
+  {
+   "name": "Taillight_Lenses",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 306
+  },
+  {
+   "name": "Body",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 6238
+  },
+  {
+   "name": "Door_R",
+   "parent": "Body",
+   "set": "closed",
+   "carrier": "Door_R",
+   "tris": 254
+  },
+  {
+   "name": "MirrorExterior_R",
+   "parent": "MirrorMount_R",
+   "set": "closed",
+   "carrier": "Door_R",
+   "tris": 289
+  },
+  {
+   "name": "MirrorGlass_R",
+   "parent": "MirrorMount_R",
+   "set": "closed",
+   "carrier": "Door_R",
+   "tris": 23
+  },
+  {
+   "name": "Door_R_Inner",
+   "parent": "Door_R",
+   "set": "open",
+   "carrier": "Door_R",
+   "tris": 367
+  },
+  {
+   "name": "Door_L",
+   "parent": "Body",
+   "set": "closed",
+   "carrier": "Door_L",
+   "tris": 254
+  },
+  {
+   "name": "MirrorExterior_L",
+   "parent": "MirrorMount_L",
+   "set": "closed",
+   "carrier": "Door_L",
+   "tris": 289
+  },
+  {
+   "name": "MirrorGlass_L",
+   "parent": "MirrorMount_L",
+   "set": "closed",
+   "carrier": "Door_L",
+   "tris": 23
+  },
+  {
+   "name": "Door_L_Inner",
+   "parent": "Door_L",
+   "set": "open",
+   "carrier": "Door_L",
+   "tris": 370
+  },
+  {
+   "name": "Hatch",
+   "parent": "Body",
+   "set": "closed",
+   "carrier": "Hatch",
+   "tris": 1056
+  },
+  {
+   "name": "Hatch_Inner",
+   "parent": "Hatch",
+   "set": "open",
+   "carrier": "Hatch",
+   "tris": 180
+  },
+  {
+   "name": "Wiper_Rear",
+   "parent": "Hatch",
+   "set": "closed",
+   "carrier": "Hatch",
+   "tris": 120
+  },
+  {
+   "name": "Tailgate",
+   "parent": "Body",
+   "set": "closed",
+   "carrier": "",
+   "tris": 599
+  },
+  {
+   "name": "Tailgate_Inner",
+   "parent": "Tailgate",
+   "set": "open",
+   "carrier": "",
+   "tris": 207
+  },
+  {
+   "name": "Tailgate_Lenses",
+   "parent": "Tailgate",
+   "set": "closed",
+   "carrier": "",
+   "tris": 248
+  },
+  {
+   "name": "Hood",
+   "parent": "Body",
+   "set": "closed",
+   "carrier": "Hood",
+   "tris": 421
+  },
+  {
+   "name": "Hood_Inner",
+   "parent": "Hood",
+   "set": "open",
+   "carrier": "Hood",
+   "tris": 645
+  },
+  {
+   "name": "LowerGate_Support_R",
+   "parent": "Body",
+   "set": "closed",
+   "carrier": "",
+   "tris": 13
+  },
+  {
+   "name": "LowerGate_Support_L",
+   "parent": "Body",
+   "set": "closed",
+   "carrier": "",
+   "tris": 13
+  },
+  {
+   "name": "Wiper_R",
+   "parent": "ExteriorWipers",
+   "set": "closed",
+   "carrier": "",
+   "tris": 302
+  },
+  {
+   "name": "Wiper_L",
+   "parent": "ExteriorWipers",
+   "set": "closed",
+   "carrier": "",
+   "tris": 302
+  },
+  {
+   "name": "Bay",
+   "parent": "",
+   "set": "open",
+   "carrier": "",
+   "tris": 1857
+  },
+  {
+   "name": "Jamb_R",
+   "parent": "",
+   "set": "open",
+   "carrier": "",
+   "tris": 168
+  },
+  {
+   "name": "Jamb_L",
+   "parent": "",
+   "set": "open",
+   "carrier": "",
+   "tris": 168
+  },
+  {
+   "name": "TrunkWell",
+   "parent": "",
+   "set": "open",
+   "carrier": "",
+   "tris": 603
+  }
+ ]
+}

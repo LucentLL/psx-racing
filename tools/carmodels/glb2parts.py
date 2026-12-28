@@ -23,7 +23,7 @@
 # downpipe_m: the custom property is read as a point in the Body object's own
 # Blender frame (Z up), as the artist authors it, and written in GLB space.
 #
-#   CM_SRC=<car.glb> CM_OUT=<car.obj> [CM_PARTS=<car_Parts.json>] \
+#   CM_SRC=<car.glb> CM_OUT=<car.obj> [CM_PARTS=<car_Parts.json>] [CM_PREP=<prep/car.py>] \
 #     blender --background --python glb2parts.py
 import bpy, os, sys, json, math
 from mathutils import Vector
@@ -33,6 +33,8 @@ delivered = os.environ.get("CM_PARTS", "")
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 sc = bpy.context.scene
+prep = os.environ.get("CM_PREP", "")   # a delivery that is not in section 5A's names yet: its own script (tools/carmodels/prep) runs first
+if prep: exec(compile(open(prep).read(), prep, "exec"), {"__name__": "prep"})
 for o in sc.objects:
     print("OBJ_NAME %s type=%s" % (o.name, o.type))
 bpy.ops.wm.obj_export(filepath=out, export_materials=True, export_selected_objects=False,

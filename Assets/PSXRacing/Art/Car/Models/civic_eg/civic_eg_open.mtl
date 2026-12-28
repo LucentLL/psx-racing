@@ -1,4 +1,5 @@
-newmtl civic_eg_wheels_r
+# PSX Racing car model
+newmtl civic_eg_open
 Ka 1 1 1
 Kd 1 1 1
 illum 1
