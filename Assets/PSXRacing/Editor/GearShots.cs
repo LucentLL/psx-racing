@@ -270,7 +270,7 @@ namespace PSXRacing.EditorTools
             foreach (var m in car.GetComponents<MonoBehaviour>()) if (m is CarBodyLean) m.enabled = true;
             // (a fixed step per frame: the software renderer's own 12 frames a second would miss the landing)
             float most = -1f, off = 0f; int shown = 0, all = 0, over35 = 0; string peak = "";
-            var drawn = gameObject.AddComponent<GearDrawn>(); drawn.gear = gear; drawn.ride = Ride;
+            var drawn = new GearDrawn(gear, Ride) { wheels = car.wheelMeshes };
             Time.captureDeltaTime = 0.02f;
             // (eight rolls hurt the driver: the game rightly calls the tow truck and leaves the town, in the middle of the count)
             foreach (var hurt in FindObjectsByType<InjuryFx>(FindObjectsInactive.Include)) hurt.enabled = false;
@@ -297,11 +297,9 @@ namespace PSXRacing.EditorTools
             }
             Time.captureDeltaTime = 0f;
             Say($"  eight rolls: the parts showed in {shown} of {all} frames; highest wheel {most * 1000f:0} mm over its rest ({peak}); past the kit's {gear.Motion.Rise * 1000f:0} mm {over35} times; wheel and hub at most {off * 1000f:0} mm apart");
-            int Order(MonoBehaviour b) => UnityEditor.MonoImporter.GetExecutionOrder(UnityEditor.MonoScript.FromMonoBehaviour(b));
-            Say($"    order in the frame: body {Order(car.GetComponentInChildren<CarBodyLean>())}, kit {Order(gear)}, this reading {Order(drawn)}");
-            Say($"    as drawn (after everything has moved): {drawn.frames} frames, highest wheel {drawn.most * 1000f:0} mm, past the kit's reach in {drawn.past} frames");
+            drawn.End();
+            Say($"    as drawn (after everything has moved): {drawn.frames} frames, highest wheel {drawn.most * 1000f:0} mm, past the kit's reach in {drawn.past} frames; lowest {drawn.least * 1000f:0} mm, hanging past its {gear.Motion.Drop * 1000f:0} mm {drawn.under} times");
             Check(drawn.frames > 100 && drawn.off < 0.01f, "in the rolls every hub is drawn within 10 mm of its wheel", $"{drawn.off * 1000f:0.0} mm at most");
-            Destroy(drawn);
             Shot("rolled", car.transform.position + yard.forward * 2.6f + yard.right * 2.2f + Vector3.up * 1.2f, car.transform.position);
             rb.isKinematic = true;
 

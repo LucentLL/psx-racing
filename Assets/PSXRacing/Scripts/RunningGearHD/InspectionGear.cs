@@ -272,7 +272,7 @@ namespace PSXRacing
         {
             var frame = kit.transform;
             if (!raised) RestoreWheels();
-            else if (!shifted)
+            if (!shifted)
                 for (int i = 0; i < 4; ++i)
                     if (wheels[i]) rest[i] = wheels[i].transform.localPosition;
             float drop = Mathf.Min(Motion.Drop, height / frame.TransformVector(Vector3.up).magnitude);
@@ -287,11 +287,14 @@ namespace PSXRacing
                     Vector3 f = frame.InverseTransformDirection(hub.forward);
                     steer = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
                 }
-                if (raised || (missing & (1 << i)) != 0)
+                // In a tumble the shell shifts on its wheels: one in the air hangs further out than the parts reach. Its picture
+                // stops with its hub (only a hanging wheel; one on the ground stays where the ground has it).
+                bool past = !raised && hub && travel < -Motion.Drop;
+                if (raised || past || (missing & (1 << i)) != 0)
                 {
-                    travel = (missing & (1 << i)) != 0 ? -Motion.Drop :
+                    travel = past || (missing & (1 << i)) != 0 ? -Motion.Drop :
                         -drop;
-                    if (raised && wheel)
+                    if ((raised || past) && wheel)
                     {
                         // Only slide the art. Never write a physics hub, mount,
                         // compression value, wheel rotation or rigidbody.
