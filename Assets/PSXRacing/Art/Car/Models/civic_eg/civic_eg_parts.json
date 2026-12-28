@@ -3,7 +3,7 @@
  "scale": 0.9891367509506772,
  "doors": 2,
  "trisClosed": 10914,
- "trisOpenOnly": 4565,
+ "trisOpenOnly": 4581,
  "space": "OBJ / GLB frame (metres, Y up, nose -Z), scaled by the body factor; Unity imports it with x negated",
  "panels": [
   {
@@ -151,7 +151,89 @@
   ],
   "downpipeSide": "+X"
  },
- "kits": [],
+ "kits": [
+  {
+   "name": "Kit_Radiator",
+   "origin": [
+    0,
+    0.2126644049918243,
+    -1.8299030128416107
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_Fan",
+   "origin": [
+    0.17507720597949847,
+    0.2423385086994875,
+    -1.7755004255073215
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_Overflow",
+   "origin": [
+    0.5687536200052105,
+    0.4154374224287126,
+    -1.7557177093545941
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_Battery",
+   "origin": [
+    0.3313608198224771,
+    0.3560892444919585,
+    -1.1226702028958755
+   ],
+   "yawDeg": 90.00000250447806
+  },
+  {
+   "name": "Kit_BrakeMaster",
+   "origin": [
+    -0.4253288099836486,
+    0.6132647903059915,
+    -1.048484899408859
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_PSReservoir",
+   "origin": [
+    -0.34125217789884077,
+    0.553916582890665,
+    -1.1473985980867845
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_FuseBox",
+   "origin": [
+    -0.5440252248143014,
+    0.5143510916280658,
+    -1.760663388392776
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_WasherBottle",
+   "origin": [
+    -0.5687536200052105,
+    0.2967410370766321,
+    -1.760663388392776
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_Intercooler",
+   "origin": [
+    0,
+    0.19782735313799268,
+    -1.9040881984143379
+   ],
+   "yawDeg": 0
+  }
+ ],
  "objects": [
   {
    "name": "Headlight_Lenses",
@@ -319,7 +401,7 @@
    "parent": "",
    "set": "open",
    "carrier": "",
-   "tris": 1857
+   "tris": 1873
   },
   {
    "name": "Jamb_R",
