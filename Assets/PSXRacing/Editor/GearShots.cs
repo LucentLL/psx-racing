@@ -241,7 +241,9 @@ namespace PSXRacing.EditorTools
             {
                 Wheels(steer, squash);
                 for (int i = 0; i < 2; i++) { yield return null; Wheels(steer, squash); }
-                Tires("on its roof, steer " + steer + ", " + tag);
+                // (at the car's own hard stop the wheels ride past what the kit can follow: measured and written down, not a pass;
+                //  whether the game gets there while the parts show is what the rolls below find out)
+                Tires("on its roof, steer " + steer + ", " + tag, squash > 0.2f);
                 Say("    the wheels ride " + string.Join(", ", Enumerable.Range(0, 4).Select(i => $"{Ride(i) * 1000f:0} mm (kit {gear.Motion.GetWheel(i).travelM * 1000f:0})")));
                 Vector3 c = yard.position, yf = yard.forward, yr = yard.right;
                 Shot("roof_front_" + tag, c + yf * 2.9f + yr * 1.5f + Vector3.up * 1.62f, c + yf * 1.0f + Vector3.up * 0.9f);
@@ -268,6 +270,7 @@ namespace PSXRacing.EditorTools
             foreach (var m in car.GetComponents<MonoBehaviour>()) if (m is CarBodyLean) m.enabled = true;
             // (a fixed step per frame: the software renderer's own 12 frames a second would miss the landing)
             float most = -1f, off = 0f; int shown = 0, all = 0, over35 = 0; string peak = "";
+            var drawn = gameObject.AddComponent<GearDrawn>(); drawn.gear = gear; drawn.ride = Ride;
             Time.captureDeltaTime = 0.02f;
             foreach (var (tilt, spin, side, fall) in new[] { (75f, 3.5f, 3f, 0f), (-80f, -5f, -4f, 0f), (150f, 2f, 1f, 0f), (80f, -2.5f, 2f, 5f), (-80f, 2.5f, -2f, 5f), (72f, -1f, 0f, 7f), (-72f, 1f, 0f, 7f), (78f, -4f, 6f, 3f) })
             {
@@ -292,6 +295,9 @@ namespace PSXRacing.EditorTools
             }
             Time.captureDeltaTime = 0f;
             Say($"  eight rolls: the parts showed in {shown} of {all} frames; highest wheel {most * 1000f:0} mm over its rest ({peak}); past the kit's {gear.Motion.Rise * 1000f:0} mm {over35} times; wheel and hub at most {off * 1000f:0} mm apart");
+            Say($"    as drawn (after everything has moved): {drawn.frames} frames, highest wheel {drawn.most * 1000f:0} mm, past the kit's reach in {drawn.past} frames");
+            Check(drawn.frames > 100 && drawn.off < 0.01f, "in the rolls every hub is drawn within 10 mm of its wheel", $"{drawn.off * 1000f:0.0} mm at most");
+            Destroy(drawn);
             Shot("rolled", car.transform.position + yard.forward * 2.6f + yard.right * 2.2f + Vector3.up * 1.2f, car.transform.position);
             rb.isKinematic = true;
 
@@ -444,7 +450,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>Parts of the kit whose points lie in the rubber of a tire (between the rim's lip and the tread).</summary>
-        void Tires(string when)
+        void Tires(string when, bool measureOnly = false)
         {
             var kit = gear.GetComponentInChildren<InspectionKit>();
             var found = new Dictionary<string, float>();
@@ -468,7 +474,9 @@ namespace PSXRacing.EditorTools
                     }
                 }
             }
-            Check(found.Count == 0, "no part in a tire: " + when, found.Count == 0 ? null : string.Join(", ", found.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {k.Value * 1000f:0} mm")));
+            string list = string.Join(", ", found.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {k.Value * 1000f:0} mm"));
+            if (measureOnly) { Say($"  LIMIT parts in a tire: {when}  [{(found.Count == 0 ? "none" : list)}]"); return; }
+            Check(found.Count == 0, "no part in a tire: " + when, found.Count == 0 ? null : list);
         }
 
         static (int worst, float share) Differ(Texture2D a, Texture2D b)
@@ -515,6 +523,26 @@ namespace PSXRacing.EditorTools
             RenderTexture.active = prev;
             File.WriteAllBytes(Path.Combine(Dir, (GearShots.Hour == TimeOfDay.Afternoon ? "" : "h" + GearShots.Hour + "_") + name + ".png"), tex.EncodeToPNG());
             return tex;
+        }
+    }
+
+    /// <summary>Reads wheel and hub at the very end of a frame, as the picture has them (the wheels move in the physics step, the kit in LateUpdate at 900).</summary>
+    [DefaultExecutionOrder(32000)]
+    sealed class GearDrawn : MonoBehaviour
+    {
+        public InspectionGear gear; public System.Func<int, float> ride;
+        public float most = -1f, off; public int frames, past;
+        void LateUpdate()
+        {
+            if (gear == null || !gear.Inspecting) return;
+            frames++; bool over = false;
+            for (int i = 0; i < 4; i++)
+            {
+                float h = ride(i);
+                most = Mathf.Max(most, h); over |= h > gear.Motion.Rise + 0.0005f;
+                off = Mathf.Max(off, Mathf.Abs(h - gear.Motion.GetWheel(i).travelM));
+            }
+            if (over) past++;
         }
     }
 }

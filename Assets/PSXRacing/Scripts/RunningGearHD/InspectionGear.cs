@@ -128,7 +128,9 @@ namespace PSXRacing
                     unavailable = true;
                     return false;
                 }
-                // (PSXTexDecode.LoadPrefab stamps the PSX shaders' 16-bit flag; these parts wear URP/Lit, which has none)
+                // (No PSXTexDecode.LoadPrefab: the parts wear the car's own shader with their own HD maps, whose sheets are not 16-bit
+                // codes. CarHD.KeepOwn switches those maps on, in Refresh. They came in URP/Lit, which takes its ambient light from
+                // the scene's daytime settings: at night, in a dark garage, the whole underside glowed.)
                 recent = new System.WeakReference<InspectionKit>(source);
             }
             making = InstantiateAsync(source, body.transform);
@@ -158,6 +160,9 @@ namespace PSXRacing
                 skin.shadowCastingMode = original.shadowCastingMode;
                 skin.receiveShadows = original.receiveShadows;
                 skin.sharedMaterial = original.sharedMaterial;
+                foreach (var r in kit.GetComponentsInChildren<Renderer>(true))
+                    foreach (var m in r.sharedMaterials)
+                        if (m && !looks.Contains(m)) looks.Add(m);
                 paint = new MaterialPropertyBlock();
                 go.SetActive(false);
 
@@ -182,6 +187,7 @@ namespace PSXRacing
             }
         }
 
+        readonly System.Collections.Generic.List<Material> looks = new System.Collections.Generic.List<Material>(4);
         static readonly System.Collections.Generic.List<Renderer> parts = new System.Collections.Generic.List<Renderer>(128);
 
         void LateUpdate() => Refresh();
@@ -228,6 +234,7 @@ namespace PSXRacing
                 }
                 original.forceRenderingOff = true;
                 if (shadow) shadow.forceRenderingOff = true;
+                foreach (var m in looks) CarHD.KeepOwn(m);
                 cut.gameObject.SetActive(true);
                 kit.gameObject.SetActive(true);
                 Inspecting = true;
@@ -335,6 +342,7 @@ namespace PSXRacing
             if (kit) Destroy(kit.gameObject);
             cut = null;
             kit = null;
+            looks.Clear();
             Motion = null;
         }
 
