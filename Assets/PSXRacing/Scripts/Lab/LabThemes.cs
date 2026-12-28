@@ -35,7 +35,7 @@ namespace PSXRacing
             (LabGroup.World, "PLACES, RACES", "lurevideo stagetown2 stagetown3 nofences maparrow gatefade raceflow dragstrip dyno"),
             (LabGroup.World, "SPEED, PICTURE", "fasterdraw propview hudsteady aotrue aosmooth"),
 
-            (LabGroup.Cars, "BODY, DAMAGE", "carsown carparts carpartspreview knockover dmgsides carcontact contactground"),
+            (LabGroup.Cars, "BODY, DAMAGE", "carsown carparts carpartspreview undercar knockover dmgsides carcontact contactground"),
             (LabGroup.Cars, "PAINT", "paintcoat paintedge paintrefl cardots platedots carseen"),
             (LabGroup.Cars, "REFLECTIONS", "reflbudget facesfast facepose lampstreak glasssky glasssun"),
             (LabGroup.Cars, "COCKPIT, ROOMS", "carrooms mirrorsfast mirrorsharp gauges dashlamps cockpitblur cockpithud cabindots cabprint pizzacamfoot"),

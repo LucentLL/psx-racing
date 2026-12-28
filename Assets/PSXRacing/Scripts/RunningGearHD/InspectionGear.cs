@@ -8,6 +8,9 @@ namespace PSXRacing
     [DefaultExecutionOrder(900), DisallowMultipleComponent]
     public sealed class InspectionGear : MonoBehaviour
     {
+        /// <summary>LAB row "undercar", live: OFF is the painted floor and the bare hubs as they were.</summary>
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_UNDERCAR") == "1";
+
         static bool Supported(CarModelDef model) => model && model.key == "fastback_96";
         const string Directory = "RunningGearHD/";
         MeshFilter body, cut;
@@ -18,6 +21,8 @@ namespace PSXRacing
         CarModelDef model;
         InspectionKit kit;
         ResourceRequest request;
+        AsyncInstantiateOperation<InspectionKit> making;
+        int madeAt;
         // Reuse an already loaded kit across shells without pinning it in memory.
         static System.WeakReference<InspectionKit> recent;
         MaterialPropertyBlock paint;
@@ -31,7 +36,7 @@ namespace PSXRacing
         public GearMotion Motion { get; private set; }
 
         public static bool SupportsInspection(CarModelDef def) =>
-            Application.isPlaying && Supported(def) && CarHD.Want;
+            On && Application.isPlaying && Supported(def) && CarHD.Want;
 
         public static void BindLive(CarBody car, CarModelDef def)
         {
@@ -94,14 +99,26 @@ namespace PSXRacing
             return Inspecting;
         }
 
+        /// <summary>The kit, a step a frame: the file, the 114 parts, the joints. The painted floor and the plain
+        /// brakes stay until the last step, so nothing blinks and no frame carries all of it (a car on its roof
+        /// asks for it in the middle of a race).</summary>
         bool Prepare()
         {
-            if (kit) return true;
+            if (kit) return Time.frameCount != madeAt;
             if (unavailable) return false;
+            if (making != null)
+            {
+                if (!making.isDone) return false;
+                var made = making.Result;
+                making = null;
+                if (made == null || made.Length == 0 || !made[0]) { unavailable = true; return false; }
+                Fit(made[0]);
+                madeAt = Time.frameCount;
+                return false;
+            }
             InspectionKit source;
             if (recent == null || !recent.TryGetTarget(out source) || !source || source.name != model.key)
             {
-                // While the model streams, keep the original floor and brakes.
                 request ??= Resources.LoadAsync<GameObject>(Directory + model.key);
                 if (!request.isDone) return false;
                 var asset = request.asset as GameObject;
@@ -111,41 +128,61 @@ namespace PSXRacing
                     unavailable = true;
                     return false;
                 }
+                // (PSXTexDecode.LoadPrefab stamps the PSX shaders' 16-bit flag; these parts wear URP/Lit, which has none)
                 recent = new System.WeakReference<InspectionKit>(source);
             }
-            request = null;
+            making = InstantiateAsync(source, body.transform);
+            return false;
+        }
+
+        void Fit(InspectionKit made)
+        {
             unavailable = true;
+            kit = made;
             try
             {
-                kit = Instantiate(source, body.transform, false);
                 var frame = kit.transform;
+                frame.localPosition = Vector3.zero;
+                frame.localRotation = Quaternion.identity;
+                frame.localScale = Vector3.one;
                 Motion = new GearMotion(frame, kit.profile, false);
                 frame.localRotation = Quaternion.Euler(0, -model.bodyYaw, 0);
                 frame.localScale = Vector3.one * (model.wheelbase / (Motion.Socket(0).z - Motion.Socket(2).z));
-                foreach (var t in frame.GetComponentsInChildren<Transform>(true))
-                    t.gameObject.layer = body.gameObject.layer;
 
                 // Keep the game renderer and mesh binding for lamps, damage
                 // and hood logic. Draw the matching open floor in its place.
                 var go = new GameObject("InspectionShell");
-                go.layer = body.gameObject.layer;
                 go.transform.SetParent(body.transform, false);
                 cut = go.AddComponent<MeshFilter>();
                 skin = go.AddComponent<MeshRenderer>();
                 skin.shadowCastingMode = original.shadowCastingMode;
                 skin.receiveShadows = original.receiveShadows;
+                skin.sharedMaterial = original.sharedMaterial;
                 paint = new MaterialPropertyBlock();
                 go.SetActive(false);
+
+                // The body's layer, and its rendering layers with it: the speed blur keeps a car sharp by them.
+                kit.GetComponentsInChildren(true, parts);
+                parts.Add(skin);
+                foreach (var r in parts)
+                {
+                    r.gameObject.layer = body.gameObject.layer;
+                    r.renderingLayerMask = original.renderingLayerMask;
+                }
+                parts.Clear();
+                // The driver's camera hides what it knows of the car: tell it of the new parts (as CarParts does).
+                var seat = live ? live.GetComponentInChildren<CockpitInterior>(true) : null;
+                if (seat) seat.BodyChanged();
                 unavailable = false;
-                return true;
             }
             catch (System.Exception e)
             {
                 Debug.LogWarning("Inspection disabled for " + model.key + " " + e.Message);
                 Discard();
-                return false;
             }
         }
+
+        static readonly System.Collections.Generic.List<Renderer> parts = new System.Collections.Generic.List<Renderer>(128);
 
         void LateUpdate() => Refresh();
 
@@ -165,7 +202,12 @@ namespace PSXRacing
 
         public void Refresh()
         {
-            if (!isActiveAndEnabled || !original) { Close(); return; }
+            if (!On || !isActiveAndEnabled || !original)
+            {
+                Close();
+                if (!On && (kit || making != null)) { Discard(); recent = null; }   // (off: nothing of it is kept)
+                return;
+            }
             if (live) tipped = transform.up.y < (tipped ? .5f : .25f);
             if ((!raised && !tipped && missing == 0) || !HDEnabled || !original.enabled)
             {
@@ -283,6 +325,12 @@ namespace PSXRacing
 
         void Discard()
         {
+            if (making != null)
+            {
+                if (making.isDone) { foreach (var made in making.Result) if (made) Destroy(made.gameObject); }
+                else making.Cancel();
+                making = null;
+            }
             if (cut) Destroy(cut.gameObject);
             if (kit) Destroy(kit.gameObject);
             cut = null;

@@ -145,15 +145,14 @@ namespace PSXRacing
         /// car handed a spec).</summary>
         void Awake()
         {
-            if (!Application.isPlaying) return;
-            InspectionGear.BindLive(this, Def);
-            if (!applyGeometry) return;
+            if (!Application.isPlaying || !applyGeometry) return;
             var def = Def;
             if (def == null) return;
             var f = Applied;
             if (bodyRoot != null) bodyRoot.localPosition = new Vector3(0f, f.bodyY, f.bodyZ);
             if (box != null && car != null) box.center = f.P(def.colliderCenter);
             ArchFlare.Stamp(bodyRenderer, def, f);
+            InspectionGear.BindLive(this, def);
         }
 
         // ------------------------------------------------------------------
