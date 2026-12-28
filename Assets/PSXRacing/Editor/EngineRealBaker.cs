@@ -110,7 +110,7 @@ namespace PSXRacing.EditorTools
 
         // ---- what each delivery is ----------------------------------------------------------------------------------
         class Src { public string name, option; public string hd, low; public bool fit, onEngine; public Vector3 seat; }
-        class Def { public string key, look, seatsFor; public bool kit; public Vector3 fanPos, fanScale = Vector3.one; public List<Src> parts = new List<Src>(); }
+        class Def { public string key, look, seatsFor; public bool kit, keepHand; public Vector3 fanPos, fanScale = Vector3.one; public List<Src> parts = new List<Src>(); }
 
         const string SR = "TypeX_White_HD_v21/Powertrain/", CV = "EG_Independent_Textured_v39/Inspection/Civic_B18", B18 = "_work/ENG_B18_Stock_v02/Candidate/",
                      JZ = "_work/ENG_I6_1JZ_HotSide_v01/Candidate/";
@@ -131,9 +131,9 @@ namespace PSXRacing.EditorTools
                 return d;
             }
             Engine(EngineReal.I4FR, "I4L", SR + "ENG_I4_hd.glb", SR + "ENG_I4_lo.glb");
-            Engine(EngineReal.I4FF, "I4T", CV + ".glb", CV + "_lo.glb");
+            Engine(EngineReal.I4FF, "I4T", CV + ".glb", CV + "_lo.glb").keepHand = true;
             // the longer block takes the same fan, its clutch pressed flat and moved on (the delivery's Assembly.json, fan_local_transform_glb)
-            var six = Engine(EngineReal.I6FR, "I6", JZ + "ENG_I6_hd.glb", JZ + "ENG_I6_lo.glb");
+            var six = Engine(EngineReal.I6FR, "I6", JZ + "ENG_I6_hd.glb", JZ + "ENG_I6_lo.glb"); six.keepHand = true;   // (its Assembly.json: "no X reflection"; the SR20's asks for one)
             six.fanPos = new Vector3(0f, 0.34681081f, 0f); six.fanScale = new Vector3(1f, 0.56756757f, 1f);
 
             // the Type X's kit: every place from the crank, as its Assembly.json (v21) puts them, so the hoses meet the engine
@@ -297,7 +297,7 @@ namespace PSXRacing.EditorTools
             if (AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(meshPath) != null) AssetDatabase.DeleteAsset(meshPath);
             var go = new GameObject(d.key);
             var k = go.AddComponent<EngineKitDef>();
-            k.key = d.key; k.standIn = false; k.isKit = d.kit; k.material = mat; k.exhaustSide = d.kit ? 0 : -1;
+            k.key = d.key; k.standIn = false; k.isKit = d.kit; k.material = mat; k.exhaustSide = d.kit ? 0 : -1; k.keepHand = d.keepHand;
             k.seatsFor = d.seatsFor; k.fanPos = d.fanPos; k.fanScale = d.fanScale;
             var outP = new List<EngineKitDef.Piece>(); UnityEngine.Object box = null;
             int hdT = 0, loT = 0, inside = 0, turned = 0;

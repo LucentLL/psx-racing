@@ -356,7 +356,7 @@ namespace PSXRacing
             if (row == null) EngineLibrary.Table.TryGetValue(pdef.key, out row);
             bool handReflect = row != null && row.reflect;
             int carSide = pdef.engineDownpipeSide;
-            Reflected = !NoReflect && (engine.exhaustSide != 0 && carSide != 0 ? engine.exhaustSide != carSide : false) ^ handReflect;
+            Reflected = !NoReflect && !engine.keepHand && (engine.exhaustSide != 0 && carSide != 0 ? engine.exhaustSide != carSide : false) ^ handReflect;
             // ---- the fit ------------------------------------------------------
             Vector3 mn = new Vector3(1e9f, 1e9f, 1e9f), mx = -mn;
             var parts = new List<CombineInstance>();

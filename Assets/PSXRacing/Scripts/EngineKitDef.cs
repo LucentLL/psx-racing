@@ -33,6 +33,10 @@ namespace PSXRacing
         /// 0: both sides (a V or a flat engine: never reflected for the exhaust).</summary>
         public int exhaustSide;
 
+        /// <summary>(finished models) Built with the real engine's hand, its covers lettered: it is never mirrored, whatever side the
+        /// car's downpipe is on (mirrored, the cover reads backwards).</summary>
+        public bool keepHand;
+
         /// <summary>(finished models) The shell whose bay this kit's own places were authored in: there they are right and the
         /// car's Kit_ empties are not asked. Any other car: its empties, as ever.</summary>
         public string seatsFor;

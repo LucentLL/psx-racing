@@ -1,0 +1,146 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &4499609859676112768
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6060385653335258104}
+  - component: {fileID: 4913529985680193916}
+  m_Layer: 0
+  m_Name: Bay_Kit_FR
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6060385653335258104
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4499609859676112768}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4913529985680193916
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4499609859676112768}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1529e8e4cf6f9b447bef7f4745e0b4b8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PSXRacing.EngineKitDef
+  key: Bay_Kit_FR
+  standIn: 0
+  isKit: 1
+  material: {fileID: 2100000, guid: 2110603f538570e44a8e31861d79f41f, type: 2}
+  exhaustSide: 0
+  keepHand: 0
+  seatsFor: fastback_96
+  fanPos: {x: 0, y: 0, z: 0}
+  fanScale: {x: 1, y: 1, z: 1}
+  pieces:
+  - name: Bay_Battery
+    hd: {fileID: 4300000, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    low: {fileID: 5689088236650115678, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    min: {x: -0.085999995, y: 0, z: -0.17768145}
+    max: {x: 0.085999995, y: 0.201, z: 0.10700011}
+    inFit: 0
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0.36400002, y: 0.14400002, z: 0.699}
+    defaultLongitudinal: {x: 0.36400002, y: 0.14400002, z: 0.699}
+  - name: Bay_BrakeMaster
+    hd: {fileID: 6094956242919761526, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    low: {fileID: 7774555589074465885, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    min: {x: -0.7135, y: -0.18622321, z: -0.018000007}
+    max: {x: 0.13200003, y: 0.13, z: 0.397592}
+    inFit: 0
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0.296, y: 0.296, z: 0.025000036}
+    defaultLongitudinal: {x: 0.296, y: 0.296, z: 0.025000036}
+  - name: Bay_FuseBox
+    hd: {fileID: 8470931599282070200, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    low: {fileID: 4101550840564344724, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    min: {x: -0.035500005, y: 0, z: -0.067499995}
+    max: {x: 0.03549999, y: 0.100000024, z: 0.067499995}
+    inFit: 0
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0.26700002, y: 0.333, z: 0.46600008}
+    defaultLongitudinal: {x: 0.26700002, y: 0.333, z: 0.46600008}
+  - name: Bay_Intercooler
+    hd: {fileID: 7194957622726222157, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    low: {fileID: 5589573871432433173, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    min: {x: -0.3115, y: 0, z: -0.037500024}
+    max: {x: 0.3115, y: 0.14800002, z: 0.037500024}
+    inFit: 0
+    option: ic
+    onEngine: 0
+    defaultTransverse: {x: 0, y: -0.049999997, z: 1.034}
+    defaultLongitudinal: {x: 0, y: -0.049999997, z: 1.034}
+  - name: Bay_Overflow
+    hd: {fileID: -8893966622176595313, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    low: {fileID: 6684060044268947651, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    min: {x: -0.35822973, y: 0, z: -0.0654999}
+    max: {x: 0.053000003, y: 0.12900001, z: 0.39854574}
+    inFit: 0
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0.36200002, y: 0.24900001, z: 0.454}
+    defaultLongitudinal: {x: 0.36200002, y: 0.24900001, z: 0.454}
+  - name: Bay_PSReservoir
+    hd: {fileID: 4107389144514841103, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    low: {fileID: 7563462522595217773, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    min: {x: -0.04509619, y: 0, z: -0.046521544}
+    max: {x: 0.04699999, y: 0.13300002, z: 0.046521664}
+    inFit: 0
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: -0.35500002, y: 0.232, z: 0.411}
+    defaultLongitudinal: {x: -0.35500002, y: 0.232, z: 0.411}
+  - name: Bay_Radiator
+    hd: {fileID: -2284929818677958099, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    low: {fileID: 4006734051704682285, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    min: {x: -0.32700002, y: 0, z: -0.038999915}
+    max: {x: 0.32700002, y: 0.422, z: 0.05100012}
+    inFit: 0
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: -0.08, z: 0.842}
+    defaultLongitudinal: {x: 0, y: -0.08, z: 0.842}
+  - name: Bay_WasherBottle
+    hd: {fileID: -5475518590965563401, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    low: {fileID: 3655288579554126512, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    min: {x: -0.017673194, y: 0, z: -0.044499993}
+    max: {x: 0.025000006, y: 0.208, z: 0.07266569}
+    inFit: 0
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0.46100003, y: 0.13800001, z: 0.6880001}
+    defaultLongitudinal: {x: 0.46100003, y: 0.13800001, z: 0.6880001}
+  - name: Bay_Fan_Clutch
+    hd: {fileID: 5794105736233888728, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    low: {fileID: 697467660835308827, guid: bea11edec156e0b4696ff66106a59f1b, type: 2}
+    min: {x: -0.17300001, y: 0.65400004, z: 0.015628308}
+    max: {x: 0.17300001, y: 0.80200005, z: 0.35637182}
+    inFit: 0
+    option: fanclutch
+    onEngine: 1
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}

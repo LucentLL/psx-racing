@@ -1,0 +1,336 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &6912343456517273406
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 210400429688681541}
+  - component: {fileID: 5471340366825802135}
+  m_Layer: 0
+  m_Name: ENG_I4_FR
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &210400429688681541
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6912343456517273406}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5471340366825802135
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6912343456517273406}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1529e8e4cf6f9b447bef7f4745e0b4b8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PSXRacing.EngineKitDef
+  key: ENG_I4_FR
+  standIn: 0
+  isKit: 0
+  material: {fileID: 2100000, guid: 2110603f538570e44a8e31861d79f41f, type: 2}
+  exhaustSide: -1
+  keepHand: 0
+  seatsFor: 
+  fanPos: {x: 0, y: 0, z: 0}
+  fanScale: {x: 1, y: 1, z: 1}
+  pieces:
+  - name: Eng_Block
+    hd: {fileID: 4300000, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: 2001196176643507934, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.158, y: 0.039499998, z: -0.048999995}
+    max: {x: 0.158, y: 0.5545001, z: 0.178}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_OilPan
+    hd: {fileID: -7664926014862815476, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: 8572720297447374857, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.12550001, y: 0.051500022, z: -0.146}
+    max: {x: 0.12550001, y: 0.5285001, z: -0.039000005}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_Head
+    hd: {fileID: 17021114953571850, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -7104155503006141377, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.157, y: 0.035000026, z: 0.171}
+    max: {x: 0.157, y: 0.5710001, z: 0.31}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_Gearbox_Inline
+    hd: {fileID: 3839222550724050215, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -6850399136469361205, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.149, y: -0.34100002, z: -0.14900002}
+    max: {x: 0.149, y: 0.060000002, z: 0.14900002}
+    inFit: 0
+    option: gearbox_inline
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_Mounts
+    hd: {fileID: -8710657664076976853, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -9024266142155697695, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.38700002, y: 0.24900007, z: -0.0378}
+    max: {x: 0.38700002, y: 0.339, z: 0.07261711}
+    inFit: 0
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_Starter
+    hd: {fileID: 8335652537308033891, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: 4562214530854890941, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: 0.10100001, y: 0.050000012, z: -0.0417486}
+    max: {x: 0.194, y: 0.20300007, z: 0.067}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_ValveCover
+    hd: {fileID: -5219483721341514947, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -5695811927543963361, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.158, y: 0.030500054, z: 0.30300003}
+    max: {x: 0.158, y: 0.5775001, z: 0.43}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_Ignition
+    hd: {fileID: -7578634933237082398, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -5459341762097571115, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.025, y: 0.10699999, z: 0.374}
+    max: {x: 0.025, y: 0.4690001, z: 0.411}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_PlugLeads
+    hd: {fileID: 3598442819488310289, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: 4902574077907671781, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.009000003, y: 0.026770413, z: 0.37292624}
+    max: {x: 0.0765513, y: 0.52900004, z: 0.3959974}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_OilFiller
+    hd: {fileID: -2781261828096514020, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -4458997602815761759, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.135, y: 0.43787766, z: 0.42000002}
+    max: {x: -0.06500001, y: 0.50612247, z: 0.44600004}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_TimingCover
+    hd: {fileID: 1683617100234097576, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -8421020417814022204, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.158, y: 0.5445, z: 0.19700003}
+    max: {x: 0.158, y: 0.59800005, z: 0.416}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_CamSensor
+    hd: {fileID: -1486192005877362136, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: 1489584331549512355, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.1605, y: 0.56350005, z: 0.31312817}
+    max: {x: -0.044, y: 0.63100004, z: 0.40087187}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_Dipstick
+    hd: {fileID: -3989686339107202823, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -8510163892213221339, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.19797452, y: 0.35720062, z: 0.044302404}
+    max: {x: -0.16313632, y: 0.39834344, z: 0.384}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_Alternator
+    hd: {fileID: -6539621912348407427, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: 4925321136491190753, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: 0.099999994, y: 0.46500003, z: -0.0069999993}
+    max: {x: 0.24000001, y: 0.592, z: 0.143}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_PSPump
+    hd: {fileID: 1246481510040996748, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: 7089959995968554223, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.36461702, y: 0.42390692, z: 0.06374082}
+    max: {x: -0.10700002, y: 0.6361847, z: 0.39481568}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_WaterPump
+    hd: {fileID: 6813736631651364412, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: 6325480628887439483, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.065000005, y: 0.5530001, z: 0.12100002}
+    max: {x: 0.065000005, y: 0.633, z: 0.251}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_DriveBelt
+    hd: {fileID: 2535005518086451847, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -7698133375663527110, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.2270797, y: 0.5890001, z: -0.0860653}
+    max: {x: 0.21907361, y: 0.66700006, z: 0.2580158}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_Intake
+    hd: {fileID: 7045214371540844365, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: 9045126967737036115, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: 0.119638294, y: 0.08000004, z: 0.122999996}
+    max: {x: 0.31, y: 0.51400006, z: 0.32842934}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_ThrottleBody
+    hd: {fileID: 6346349684089211086, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: 2114071437496591326, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: 0.18050003, y: 0.50400007, z: 0.139}
+    max: {x: 0.29900002, y: 0.569, z: 0.24243379}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_Thermostat
+    hd: {fileID: 9160478801349512159, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -2433769616428168788, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: 0.107837796, y: 0.51681554, z: 0.22811568}
+    max: {x: 0.20618111, y: 0.6272098, z: 0.31583762}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_Hoses
+    hd: {fileID: -4986668236683538517, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -7751848724573092775, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.36511022, y: 0.00029277802, z: -0.07855761}
+    max: {x: 0.19771582, y: 0.8564415, z: 0.4119869}
+    inFit: 0
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_ExhaustManifold
+    hd: {fileID: 1919208356344115325, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -9167259537987664197, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.289, y: 0.100000024, z: 0.14170319}
+    max: {x: -0.1350945, y: 0.4560001, z: 0.28500003}
+    inFit: 0
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_Turbo
+    hd: {fileID: -7332398276883577748, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -5213648051892394745, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.358, y: 0.023101509, z: -0.029663801}
+    max: {x: -0.16999999, y: 0.45500004, z: 0.2196432}
+    inFit: 0
+    option: turbo1
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_O2Sensor
+    hd: {fileID: 4259229966066687839, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -1291292335506080955, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.29246414, y: 0.035443008, z: 0.13100001}
+    max: {x: -0.23100221, y: 0.13674927, z: 0.33890086}
+    inFit: 0
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_TurboPipes
+    hd: {fileID: -8811878706992701433, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -4455930778463837402, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.40766063, y: 0.05532235, z: -0.03369832}
+    max: {x: 0.275, y: 0.82727015, z: 0.34071034}
+    inFit: 0
+    option: turbo1
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_AirBox
+    hd: {fileID: 7945318285138451962, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -2547961935370872619, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.43734512, y: 0.4075668, z: 0.10871571}
+    max: {x: -0.17150822, y: 0.843472, z: 0.37372494}
+    inFit: 0
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_Harness
+    hd: {fileID: -3150079608962094087, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -8881597986585868112, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.31095913, y: 0.02955848, z: 0.315}
+    max: {x: 0.19236282, y: 0.6002774, z: 0.43366808}
+    inFit: 0
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}
+  - name: Eng_Hardware
+    hd: {fileID: 5880284510378069685, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    low: {fileID: -3087847644866788993, guid: 872f14782d8eff24796cef37d0cd281a, type: 2}
+    min: {x: -0.2746175, y: 0.0062581897, z: 0.20400001}
+    max: {x: 0.228, y: 0.6010001, z: 0.46111834}
+    inFit: 1
+    option: 
+    onEngine: 0
+    defaultTransverse: {x: 0, y: 0, z: 0}
+    defaultLongitudinal: {x: 0, y: 0, z: 0}

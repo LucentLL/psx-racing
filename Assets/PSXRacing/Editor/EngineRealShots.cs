@@ -30,6 +30,9 @@ namespace PSXRacing.EditorTools
         {
             var what = Env("PSX_ENG_DO", "bake,test,shots").Split(',');
             if (what.Contains("bake")) EngineRealBaker.Bake();
+            // (for a picture only, in a sandbox: a shell another branch has converted)
+            string shells = Env("PSX_ENG_SHELLS", "");
+            if (shells != "") { CarModelBaker.BakeKeys(shells.Split(',')); File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_engine_shells.txt"), string.Join("\n", CarModelBaker.LastLog)); }
             if (what.Contains("test")) try { LifeSimSelfTest.RunCarParts(); } catch (Exception e) { Debug.LogException(e); }
             if (what.Contains("shots")) Run(); else if (Application.isBatchMode) EditorApplication.Exit(0);
         }
@@ -82,7 +85,8 @@ namespace PSXRacing.EditorTools
         {
             if (!Place(place)) return;
             var def = CarModelLibrary.Load(c[1]) is CarModelDef d0 && d0.key == c[1] ? d0 : CarModelBaker.LoadTestCar(c[1]);
-            var spec = c[2] != "-" ? CarCatalog.Get(c[2]) : CarCatalog.All.FirstOrDefault(s => CarModelLibrary.KeyFor(s) == c[1]);
+            // NA: the first four without a turbo along the car, in this shell
+            var spec = c[2] == "NA" ? CarCatalog.All.FirstOrDefault(s => { var h = EngineLibrary.Choose(s, def); return h.key == EngineLibrary.I4 && h.turbos == 0 && h.layout == EngineLayout.Longitudinal && s.drv == "FR"; }) : c[2] != "-" ? CarCatalog.Get(c[2]) : CarCatalog.All.FirstOrDefault(s => CarModelLibrary.KeyFor(s) == c[1]);
             if (c[3] != "-") { EngineLibrary.Table[def.key] = new EngineLibrary.Row { key = c[3] }; if (spec != null) EngineLibrary.Table[spec.id] = EngineLibrary.Table[def.key]; }
             try
             {
