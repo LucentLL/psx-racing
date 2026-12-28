@@ -333,6 +333,9 @@ namespace PSXRacing
                     case "field": yield return StillField(A(1), A(2), A(3) == "old", off); break;
                     case "damage": StillDamage(A(1)); break;
                     case "car": StillCarSay(A(1)); break;
+                    case "parts": { var cb = car != null ? car.GetComponent<CarBody>() : null; yield return PartsTo(cb != null ? cb.bodyFilter : null, cb != null ? cb.Def : null, A(1), StillSay); break; }   // (PerfTour.Parts.cs)
+                    case "lift": yield return PartsLift(A(1) != "down"); break;
+                    case "under": PartsUnder(off, A(1)); yield return null; yield return null; break;
                     case "go": yield return StillGo(F(1, 3f)); break;
                     default: StillSay("unknown step " + raw); break;
                 }

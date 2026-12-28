@@ -35,6 +35,7 @@ namespace PSXRacing
                 string id = raw.Trim();
                 if (id == "driveway") yield return HomeDrive(hour, weather);
                 else if (id == "crash") yield return HomeCrash(hour, weather);   // (PerfTour.Crash.cs)
+                else if (id == "foot") yield return HomeFoot(hour, weather);   // on foot in the garage, the lift (PerfTour.Parts.cs)
                 else if (id == "tape") yield return HomeTape(hour);   // (PerfTour.Look.cs)
                 else if (IsDeskPlace(id)) yield return HomeDesk(id, hour, weather);   // desk, ring, footphone, footage (PerfTour.Desk.cs)
                 else if (id == "pick" || id == "garage" || id.StartsWith("tab-")) yield return HomeViewer(id.StartsWith("tab-") ? id.Substring(4) : id);
@@ -76,6 +77,7 @@ namespace PSXRacing
                     Say("HOME " + id + " " + pv.name + " " + rt.width + "x" + rt.height + ", " + v.Shown.name + (v.Studio ? ", showroom" : ", turntable"));
                 }
                 yield return LookYaws(id, v);   // (PerfTour.Look146.cs)
+                yield return PartsPage(id, v);   // (PerfTour.Parts.cs)
                 yield return HomeCost(id, v);
                 if (v.Studio) v.EndTurn();
             }
