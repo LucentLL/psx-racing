@@ -234,7 +234,7 @@ namespace PSXRacing
                 }
                 original.forceRenderingOff = true;
                 if (shadow) shadow.forceRenderingOff = true;
-                foreach (var m in looks) CarHD.KeepOwn(m);
+                foreach (var m in looks) { CarHD.KeepOwn(m); PSXTexDecode.Stamp(m); }   // (Stamp: CarDots' mark, as on the paint)
                 cut.gameObject.SetActive(true);
                 kit.gameObject.SetActive(true);
                 Inspecting = true;
