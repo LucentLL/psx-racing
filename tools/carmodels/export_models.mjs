@@ -101,10 +101,18 @@ const MODELS = [
   // Fit_checks.json hashes as checked in a game sandbox; their mirror housings
   // stand 9.9 mm wider than eg_1993_red.glb's); the clear headlamp covers come
   // from the GLB through this export (the Game folder has none).
-  { key: 'civic_eg',     obj: `${here}/converted/hatch_93_v31/hatch_93_v31.obj`,
-    game: `${here}/converted/hatch_93_v31/game`,
-    tex: `${here}/converted/hatch_93_v31`, skins: /^hatch_93_red_512x256$/,
-    gt4LengthM: 4.070, parts: ['Body', 'MirrorExterior_L', 'MirrorExterior_R', 'MirrorGlass_L', 'MirrorGlass_R', 'Taillight_Lenses'] },
+  // 2026-12-28 (civic147): EG_Independent_Textured_v39 in the place of v31, converted/hatch_93_v39. Every sheet and mask is the same
+  // file as v31's; new are the roof's roll into both pillars, parked wipers and the closed rim. Two files of the delivery: `obj` the
+  // driving exterior with its closed floor (the car as it drives), `openObj` the inspection car that opens (doors, upper glass, hood,
+  // bay with both towers), converted with prep/civic_v39.py; both have the same skin, so shut and open lie on each other.
+  // The lower gate opens in the delivery too; the game knows one rear lid (the upper glass), so it stays shut.
+  { key: 'civic_eg',     obj: `${here}/converted/hatch_93_v39/hatch_93_v39.obj`,
+    openObj: `${here}/converted/hatch_93_v39/hatch_93_v39_open.obj`,
+    opening: `${here}/converted/hatch_93_v39/hatch_93_v39_open_parts.json`,
+    closedCap: 11200, openCap: 4700,
+    tex: `${here}/converted/hatch_93_v39`, skins: /^hatch_93_red_512x256$/,
+    // the spokes stand open and the wheel's back looks inward only: from beside the car the road under it showed through the rim
+    gt4LengthM: 4.070, closeRims: true },
   // The owner's S13 hatch (the 180SX that America sold as the 240SX) — GT4's
   // "Nissan 240SX `96": 4520 mm, 2475 mm wheelbase. The S14 is its own row.
   // 2026-10-04 ("NSX, 240SX, and RX7 were updated"): the independent 1989
@@ -1154,7 +1162,7 @@ function calmPaint(m, dir) {
     const q = Array.from({ length: 9 }, (_, k) => raw.readInt16LE(i * 18 + k * 2)), k = q.slice(0, 3).join(' ');
     if (!at.has(k)) at.set(k, []); at.get(k).push({ i, old: q.slice(3, 6).map(x => x / 32767), vn: 'vn ' + q.slice(6).map(x => (x / 32767).toFixed(6)).join(' ') });
   }
-  for (const file of [m.key + '.obj', m.key + '_lampsup.obj'].map(f => path.join(dir, f)).filter(f => fs.existsSync(f))) {
+  for (const file of [m.key + '.obj', m.key + '_lampsup.obj', ...(m.openObj ? [m.key + '_part_Hatch.obj'] : [])].map(f => path.join(dir, f)).filter(f => fs.existsSync(f))) {
     const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/), v = [], vn = [], fresh = [], id = new Map(), hit = new Set(); let last = 0, corners = 0;
     lines.forEach((l, i) => { if (l.startsWith('v ')) v.push(l.split(/\s+/).slice(1, 4).map(x => Math.round(x * 1e4))); else if (l.startsWith('vn ')) { vn.push(l.split(/\s+/).slice(1, 4).map(Number)); last = i; } });
     const near = p => { const o = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) o.push(...(at.get([p[0] + a, p[1] + b, p[2] + c].join(' ')) || [])); return o; };
@@ -1183,7 +1191,7 @@ const PANES = fs.existsSync(`${here}/panes.json`) ? JSON.parse(fs.readFileSync(`
 function smoothPanes(m, dir) {
   if (!PANES[m.key]) return;
   const down = new Map();   // window -> the corners and the area it has on the body
-  for (const file of [m.key + '.obj', m.key + '_lampsup.obj'].map(f => path.join(dir, f)).filter(f => fs.existsSync(f))) {
+  for (const file of [m.key + '.obj', m.key + '_lampsup.obj', ...(m.openObj ? [m.key + '_part_Hatch.obj'] : [])].map(f => path.join(dir, f)).filter(f => fs.existsSync(f))) {
     const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/), v = [], vn = []; let last = 0;
     lines.forEach((l, i) => { if (l.startsWith('v ')) v.push(l.split(/\s+/).slice(1, 4).map(Number)); else if (l.startsWith('vn ')) { vn.push(l); last = i; } });
     const faces = lines.map((l, i) => l.startsWith('f ') ? [i, l.trim().split(/\s+/).slice(1).map(c => c.split('/'))] : null).filter(Boolean);
@@ -1311,6 +1319,13 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     for (const p of src.v) { p[0] *= s; p[1] *= s; p[2] *= s; }
     report.push(`${m.key.padEnd(14)} scaled x${s.toFixed(4)}: ${len.toFixed(3)} m -> GT4 ${m.gt4LengthM.toFixed(3)} m long`);
   }
+  // `openObj`: the car that opens is a file of its own beside the driving one (the EG v39: its floor under the engine is open, the driving
+  // car's is closed). The shut car is all of `obj`; the open body and the panels come from here, at the same scale.
+  const opened = m.openObj ? parseObj(m.openObj) : src;
+  if (m.openObj) {
+    for (const k of ['corners', 'evenGlass', 'hairlines', 'exhaust', 'plateSeat', 'parts', 'dropMtl', 'lampsUp', 'uvPin', 'pinHidden']) if (m[k]) throw new Error(`${m.key}: ${k} is not written for a car with an openObj`);
+    for (const p of opened.v) { p[0] *= s; p[1] *= s; p[2] *= s; }
+  }
   moveCorners(m, src, 'body'); closeFrames(m, src, 'body'); evenGlass(m, src, 'body'); paintHairlines(m, src, 'body');
   turnMirrors(m, src, 'body');
   seatExhaust(m, src, 'body');
@@ -1375,7 +1390,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     const slot = wheelSlot(o.name);
     if (slot) { corners.add(slot); axle[slot[6]].push(...o.faces); continue; }
     if (m.parts && !m.parts.includes(o.name)) continue;
-    bodyFaces.push(...o.faces.filter(f => keepFace(m, f)));
+    bodyFaces.push(...o.faces.filter(f => keepFace(m, f) && !(m.openObj && isCover(m, f.mtl))));
   }
   if (corners.size !== 4) throw new Error(`${m.key}: expected 4 wheels, got ${[...corners]}`);
 
@@ -1428,7 +1443,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
       }
       return map;
     };
-    const objFaces = facesOf(src, 'OBJ');
+    const objFaces = facesOf(opened, 'OBJ');
     const isCov = f => isCover(m, f.mtl);
     const pick = (test, cov = false, from = objFaces) => {
       const out = [];
@@ -1443,7 +1458,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     const onlyF = pick(n => setOf.get(n) === 'open');
     const partF = new Map(cutOut.map(p => [p.name, pick(n => carrier(n) === p.name)]));
     const partCov = new Map(cutOut.map(p => [p.name, pick(n => carrier(n) === p.name, true)]));
-    const allCov = pick(() => true, true);
+    const allCov = m.openObj ? src.objects.filter(o => !wheelSlot(o.name)).flatMap(o => o.faces.filter(isCov)) : pick(() => true, true);
     const bodyCov = pick(n => carrier(n) === null, true);
     // the triangle report: per object, the two sets, the caps
     const perObj = [...objFaces].map(([n, f]) => ({ name: n, parent: parentOf.get(n) || '', set: setOf.get(n), carrier: carrier(n) || '', tris: tris(f) }));
@@ -1458,7 +1473,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     if (openTris > openCap) throw new Error(`${m.key}: open-only set ${openTris} tris over the ${doors}-door cap ${openCap}`);
     // the hinge data in the vertices' frame: scaled by the body's factor s
     const S = v => v.map(x => x * s);
-    const bounds = (faces, from = src) => {
+    const bounds = (faces, from = opened) => {
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
       for (const f of faces) for (const c of f) { const p = from.v[c.v - 1]; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); } }
       return { lo, hi };
@@ -1497,8 +1512,8 @@ for (const m of MODELS.concat(TEST_MODELS)) {
         objects: perObj,
       },
     };
-    bodyFaces.length = 0;
-    bodyFaces.push(...closedF);
+    if (m.openObj) report.push(`${m.key.padEnd(14)} shut car from its own file: ${tris(bodyFaces)} tris (the opening car's closed set ${tris(closedF)})`);
+    else { bodyFaces.length = 0; bodyFaces.push(...closedF); }
   }
   if (bodyFaces.length === 0) throw new Error(`${m.key}: no body faces`);
 
@@ -1556,7 +1571,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
   const nCovers = writeCovers(opening ? opening.allCov : coverFaces(m, src), '_covers', src);
   if (opening) {
     const writeMesh = (name, faces, textured) => {
-      stats[name] = writeObj(path.join(dir, name + '.obj'), src, [{ name, faces }], name);
+      stats[name] = writeObj(path.join(dir, name + '.obj'), opened, [{ name, faces }], name);
       fs.writeFileSync(path.join(dir, name + '.mtl'),
         `# PSX Racing car model\nnewmtl ${name}\nKa 1 1 1\nKd 1 1 1\nillum 1\n` + (textured ? `map_Kd textures/${first}.png\n` : ''));
     };
@@ -1568,7 +1583,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
       writeMesh(p.file, opening.partF.get(p.name), true);
       if (p.coverFile) writeMesh(p.coverFile, opening.partCov.get(p.name), false);
     }
-    writeCovers(opening.bodyCov, '_covers_open', src);
+    writeCovers(opening.bodyCov, '_covers_open', opened);
     fs.writeFileSync(path.join(dir, m.key + '_parts.json'), JSON.stringify(opening.json, null, 1));
     report.push(`${m.key.padEnd(14)} 5A files: _open ${stats[m.key + '_open'].faces}f, ` +
       opening.json.panels.concat(opening.json.loose).map(p => `${p.name}${p.mountA ? ' (loose)' : ''} ${stats[p.file].faces}f${p.coverFile ? ' +cover ' + stats[p.coverFile].faces + 'f' : ''}`).join(', ') +

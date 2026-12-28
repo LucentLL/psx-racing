@@ -15,7 +15,7 @@ namespace PSXRacing
             new Row("charger_69", 0.2722f, 1.3653f, 0.8364f, 0.9131f),
             new Row("charger_70", 0.2329f, 1.3500f, 0.7744f, 0.8503f),
             new Row("citroen_cx", 0.1217f, 1.3369f, 0.7779f, 0.8454f),
-            new Row("civic_eg", -0.0044f, 1.2772f, 0.7348f, 0.7691f),
+            new Row("civic_eg", -0.0052f, 1.2771f, 0.7345f, 0.7690f),
             new Row("classic_roadster", -0.0163f, 1.1896f, 0.7246f, 0.7773f),
             new Row("classic_van", 1.3864f, 1.9323f, 0.8046f, 1.3132f),
             new Row("coupe_03", 0.0355f, 1.3157f, 0.7586f, 0.8103f),
