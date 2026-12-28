@@ -18,7 +18,7 @@ namespace PSXRacing
     public static class EngineReal
     {
         /// <summary>The row's own static.</summary>
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_REALENGINES") == "1";
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_REALENGINES") is string v ? v == "1" : PlatformProfile.PC;
         public static bool Active => On && PlatformProfile.PC;
 
         public const string I4FR = "ENG_I4_FR", I4FF = "ENG_I4_FF", I6FR = "ENG_I6_FR", KitFR = "Bay_Kit_FR", KitFF = "Bay_Kit_FF";

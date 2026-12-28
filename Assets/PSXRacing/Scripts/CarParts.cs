@@ -42,7 +42,7 @@ namespace PSXRacing
     /// REFUSED: a car wearing the lens variant B
     /// (<see cref="Allowed(CarModelDef, MeshFilter)"/>).
     ///
-    /// LAB row "carparts" (<see cref="On"/>, PSX_CARPARTS=1; off, the default = the old game).
+    /// LAB row "carparts" (<see cref="On"/>, PSX_CARPARTS=0/1; on for the PC since PC147, off = the old game).
     /// </summary>
     public partial class CarParts : MonoBehaviour
     {
@@ -64,7 +64,7 @@ namespace PSXRacing
 
         /// <summary>LAB "carparts" (OPEN HOOD, TRUNK AND DOORS). Off = today's
         /// game: nothing opens, every open part is shut at once.</summary>
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CARPARTS") == "1";
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CARPARTS") is string v ? v == "1" : PlatformProfile.PC;
 
         /// <summary>The LAB row's apply: switched off, every car shuts now.</summary>
         public static void ApplyLab()

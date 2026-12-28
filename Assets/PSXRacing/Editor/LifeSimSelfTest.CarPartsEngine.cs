@@ -188,7 +188,7 @@ namespace PSXRacing.EditorTools
             Line("  THE FINISHED ENGINES (LAB realengines)");
             Line("    held when this part begins: " + string.Join(", ", EngineLibrary.Keys.Concat(EngineReal.Engines).Select(k => k + " " + CarEngineBay.EngineAssets.Users(k))));
             var row = LabSwitches.Find("realengines");
-            Check(row != null && row.pcOnly && row.when == LabWhen.Now && !row.Default, "the LAB row: live, PC only, OFF by default");
+            Check(row != null && row.pcOnly && row.when == LabWhen.Now && row.Default == PlatformProfile.PC, "the LAB row: live, PC only, ON by default there");
             var cars = CarCatalog.All;
             EngineReal.On = false;
             Check(cars.All(c => { var ch = EngineLibrary.Choose(c, null); return EngineReal.Engine(ch) == ch.key && EngineReal.Kit(ch) == EngineLibrary.BayKit; }), "off: every car of the catalog asks for its stand-in and the plain kit");

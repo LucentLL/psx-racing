@@ -1559,7 +1559,7 @@ namespace PSXRacing
             // engines147-1228 (owner, 12-28: "incorporate ... the new engines"; the stand-ins "look like Legos"): Codex's finished engines
             Register(new LabRow
             {
-                id = "realengines", group = LabGroup.Cars, name = "ENGINES: REAL MODELS", when = LabWhen.Now, option = true, pcOnly = true, def = () => false,
+                id = "realengines", group = LabGroup.Cars, name = "ENGINES: REAL MODELS", when = LabWhen.Now, option = true, pcOnly = true, def = () => PlatformProfile.PC,
                 look = "Open the hood of a car whose hood opens: a modelled engine, radiator, battery and hoses in place of the plain blocks. Inline fours and inline sixes; V6, V8, flat and rotary engines keep the blocks for now.",
                 env = new[] { "PSX_REALENGINES" }, members = new[] { "EngineReal.On" }, apply = EngineReal.Flip,
             });
@@ -1691,8 +1691,8 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "carparts", group = LabGroup.Cars, name = "OPEN HOOD, TRUNK AND DOORS", when = LabWhen.Now,
-                option = true, def = () => false,
-                look = "So far the hood of one car, the 1996 pop-up fastback: parked, O / D-pad down / OPEN. The engine is a stand-in, not its own.",
+                option = true, def = () => PlatformProfile.PC,
+                look = "Parked: O, D-pad down or OPEN. The 1996 pop-up fastback opens its hood; the early-90s hatchback its hood, doors and rear glass. A hard crash can tear them open too.",
                 env = new[] { "PSX_CARPARTS" }, members = new[] { "CarParts.On" },
                 apply = CarParts.ApplyLab,
             });
