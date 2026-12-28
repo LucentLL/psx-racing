@@ -26,6 +26,8 @@ namespace PSXRacing.EditorTools
         internal static readonly StringBuilder log = new StringBuilder();
         internal static int failures;
         internal const string Key = "fastback_96";
+        /// <summary>PSX_GEAR_HOUR: the hour of the day (TimeOfDay's number), else the afternoon. The pictures carry it in their name.</summary>
+        internal static int Hour => int.TryParse(System.Environment.GetEnvironmentVariable("PSX_GEAR_HOUR"), out int h) ? h : TimeOfDay.Afternoon;
 
         public static void Run()
         {
@@ -45,7 +47,7 @@ namespace PSXRacing.EditorTools
             var car = S.ActiveCar;
             RaceHandoff.ClearAll();
             RaceHandoff.FromLifeSim = true; RaceHandoff.FreeRoam = true; RaceHandoff.ArriveOnFoot = true; RaceHandoff.NoCar = false;
-            RaceHandoff.TimeOfDayIndex = TimeOfDay.Afternoon;
+            RaceHandoff.TimeOfDayIndex = Hour;
             RaceHandoff.CarId = car.id; RaceHandoff.CarSpecId = car.specId; RaceHandoff.StartFuelPct = car.fuel;
             LifeHomeScreen.FillCarRequestFor(S, car);
             log.AppendLine($"UNDER THE CAR: {spec.name}, {SystemInfo.graphicsDeviceName}, car HD {CarHD.Want}");
@@ -235,11 +237,12 @@ namespace PSXRacing.EditorTools
             car.transform.SetPositionAndRotation(roofAt, over);
             for (int i = 0; i < 60 && !gear.Inspecting; i++) yield return null;
             Check(gear.Inspecting, "on its roof the running gear shows");
-            foreach (var (steer, squash, tag) in new[] { (-34f, 0f, "left_hanging"), (34f, 0.25f, "right_pressed"), (0f, 0.06f, "straight") })
+            foreach (var (steer, squash, tag) in new[] { (-34f, 0f, "left_hanging"), (34f, car.BumpLimit(0) + CarController.BumpMargin, "right_at_the_stop"), (34f, 0.11f, "right_pressed"), (0f, 0.06f, "straight") })
             {
                 Wheels(steer, squash);
                 for (int i = 0; i < 2; i++) { yield return null; Wheels(steer, squash); }
                 Tires("on its roof, steer " + steer + ", " + tag);
+                Say("    the wheels ride " + string.Join(", ", Enumerable.Range(0, 4).Select(i => $"{Ride(i) * 1000f:0} mm (kit {gear.Motion.GetWheel(i).travelM * 1000f:0})")));
                 Vector3 c = yard.position, yf = yard.forward, yr = yard.right;
                 Shot("roof_front_" + tag, c + yf * 2.9f + yr * 1.5f + Vector3.up * 1.62f, c + yf * 1.0f + Vector3.up * 0.9f);
                 if (steer == 0f)
@@ -259,6 +262,38 @@ namespace PSXRacing.EditorTools
             car.transform.SetPositionAndRotation(back, yard.rotation);
             gear.Refresh();
             Check(!gear.Inspecting && !cb.bodyRenderer.forceRenderingOff, "set upright again it is the driving car in the same frame");
+
+            // ---- a real roll, by the game's own physics: how far do the wheels ride while the parts show, and do they follow? ----
+            car.enabled = true;
+            foreach (var m in car.GetComponents<MonoBehaviour>()) if (m is CarBodyLean) m.enabled = true;
+            // (a fixed step per frame: the software renderer's own 12 frames a second would miss the landing)
+            float most = -1f, off = 0f; int shown = 0, all = 0, over35 = 0; string peak = "";
+            Time.captureDeltaTime = 0.02f;
+            foreach (var (tilt, spin, side, fall) in new[] { (75f, 3.5f, 3f, 0f), (-80f, -5f, -4f, 0f), (150f, 2f, 1f, 0f), (80f, -2.5f, 2f, 5f), (-80f, 2.5f, -2f, 5f), (72f, -1f, 0f, 7f), (-72f, 1f, 0f, 7f), (78f, -4f, 6f, 3f) })
+            {
+                rb.isKinematic = false;
+                var up = yard.position + yard.forward * 6f + Vector3.up * 1.3f;
+                var turn = yard.rotation * Quaternion.Euler(0f, 0f, tilt);
+                rb.position = up; rb.rotation = turn; car.transform.SetPositionAndRotation(up, turn);
+                rb.linearVelocity = yard.forward * 6f - yard.right * side + Vector3.down * fall; rb.angularVelocity = yard.forward * spin;
+                for (int k = 0; k < 110; k++)
+                {
+                    yield return null; all++;
+                    if (!gear.Inspecting) continue;
+                    shown++;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float h = Ride(i), lag = Mathf.Abs(h - gear.Motion.GetWheel(i).travelM);
+                        if (h > gear.Motion.Rise) over35++;
+                        if (h > most) { most = h; peak = $"start {tilt:0} deg, frame {k}, wheel {i}, up {car.transform.up.y:0.00}"; }
+                        off = Mathf.Max(off, lag);
+                    }
+                }
+            }
+            Time.captureDeltaTime = 0f;
+            Say($"  eight rolls: the parts showed in {shown} of {all} frames; highest wheel {most * 1000f:0} mm over its rest ({peak}); past the kit's {gear.Motion.Rise * 1000f:0} mm {over35} times; wheel and hub at most {off * 1000f:0} mm apart");
+            Shot("rolled", car.transform.position + yard.forward * 2.6f + yard.right * 2.2f + Vector3.up * 1.2f, car.transform.position);
+            rb.isKinematic = true;
 
             // ---- the page with the wheels off ----
             foreach (bool on in new[] { false, true })
@@ -297,8 +332,9 @@ namespace PSXRacing.EditorTools
         {
             var spec = CarCatalog.Get(LifeSimManager.State.ActiveCar.specId);
             v.Show(spec);
+            v.SetVisible(true);
             v.SetWheelsOff(true);
-            for (int i = 0; i < 40; i++) yield return null;
+            for (int i = 0; i < 40; i++) { v.RenderNow(); yield return null; }
             var rt = v.Picture;
             if (rt == null) { Say("  (no picture from the viewer)"); yield break; }
             Save("page_wheels_" + (on ? "on" : "off"), rt);
@@ -312,7 +348,15 @@ namespace PSXRacing.EditorTools
             Shot(tag + "_front", mid + f * 2.9f + r * 0.35f + Vector3.up * 1.55f, mid + f * 0.7f + Vector3.up * 2.0f);
             Shot(tag + "_under", mid + f * 0.2f + r * 0.15f + Vector3.up * 1.2f, mid + f * 1.6f + Vector3.up * 2.1f);
             Shot(tag + "_rear", mid - f * 2.6f - r * 0.5f + Vector3.up * 1.45f, mid - f * 0.6f + Vector3.up * 2.05f);
-            Shot(tag + "_side", mid + r * 2.1f + f * 0.4f + Vector3.up * 1.55f, mid + f * 0.6f + Vector3.up * 2.0f);
+            Shot(tag + "_middle", mid + f * 1.0f - r * 0.45f + Vector3.up * 1.0f, mid - f * 0.9f + Vector3.up * 2.05f);
+            Shot(tag + "_tank", mid - f * 0.5f + r * 0.1f + Vector3.up * 1.1f, mid - f * 1.55f + r * 0.1f + Vector3.up * 2.1f);
+        }
+
+        /// <summary>How far wheel i rides over its parked place, metres, in the kit's frame.</summary>
+        float Ride(int i)
+        {
+            var k = gear.GetComponentInChildren<InspectionKit>().transform;
+            return (k.InverseTransformPoint(car.wheelHubs[i].position).y - gear.Motion.Socket(i).y) * k.lossyScale.y;
         }
 
         void Wheels(float steer, float squash)
@@ -342,6 +386,7 @@ namespace PSXRacing.EditorTools
             }
             Physics.SyncTransforms();
             var t = car.transform;
+            var spots = new StringBuilder();
             int n = 0, open = 0; var where = new Dictionary<string, int>();
             var dirs = new[] { Vector3.up, new Vector3(0.35f, 1f, 0f), new Vector3(-0.35f, 1f, 0f), new Vector3(0f, 1f, 0.35f), new Vector3(0f, 1f, -0.35f) };
             foreach (var d in dirs)
@@ -354,10 +399,24 @@ namespace PSXRacing.EditorTools
                         foreach (var c in cols) if (c.Raycast(ray, out _, 3f)) { hit = true; break; }
                         if (hit) continue;
                         open++;
+                        if (open <= 24) spots.Append($" ({x:0.00} {z:0.00} lean {d.x:0.00} {d.z:0.00})");
                         string k = $"z {Mathf.Round(z * 2f) / 2f:0.0} x {(Mathf.Abs(x) < 0.4f ? "middle" : "side")}";
                         where.TryGetValue(k, out int q); where[k] = q + 1;
                     }
-            Say($"  sky through the car, {what}: {open} of {n} rays ({100f * open / n:0.0} %) " + string.Join(", ", where.OrderByDescending(k => k.Value).Take(8).Select(k => k.Key + ": " + k.Value)));
+            Say($"  sky through the car, {what}: {open} of {n} rays ({100f * open / n:0.0} %) " + string.Join(", ", where.OrderByDescending(k => k.Value).Take(8).Select(k => k.Key + ": " + k.Value)) + spots);
+            // how wide is the gap at the tail? half a millimetre a step
+            foreach (float x in new[] { -0.56f, -0.36f, 0.56f })
+            {
+                float lo = 9f, hi = -9f;
+                for (float z = -1.70f; z <= -1.60f; z += 0.0005f)
+                {
+                    var ray = new Ray(t.TransformPoint(new Vector3(x, -0.35f, z)), t.up);
+                    bool hit = false;
+                    foreach (var c in cols) if (c.Raycast(ray, out _, 3f)) { hit = true; break; }
+                    if (!hit) { lo = Mathf.Min(lo, z); hi = Mathf.Max(hi, z); }
+                }
+                Say(hi < lo ? $"    tail, x {x:0.00}: closed" : $"    tail, x {x:0.00}: open from z {lo:0.0000} to {hi:0.0000} = {(hi - lo) * 1000f:0.0} mm");
+            }
             foreach (var m in cols) m.enabled = false;
             Destroy(root);
         }
@@ -454,7 +513,7 @@ namespace PSXRacing.EditorTools
             tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
             tex.Apply();
             RenderTexture.active = prev;
-            File.WriteAllBytes(Path.Combine(Dir, name + ".png"), tex.EncodeToPNG());
+            File.WriteAllBytes(Path.Combine(Dir, (GearShots.Hour == TimeOfDay.Afternoon ? "" : "h" + GearShots.Hour + "_") + name + ".png"), tex.EncodeToPNG());
             return tex;
         }
     }
