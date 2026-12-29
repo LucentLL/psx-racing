@@ -621,6 +621,7 @@ Shader "PSX/Lit"
                 float _UptownBoxes;   // how many neighbors a pane is tested for (UptownDistrict.cginc). 0, as shipped 12-25: none, the glass mirrors the sky; 3; 8
                 float _UptownSteep;   // (for the pictures. 0: lit rooms calm between ribs; 1: as before that cure)
                 float _UptownLod;     // 1: relief, panes and rooms only where a wall stands near enough to show them (UPT_NEAR_M); 0: everywhere
+                float _UptownEarly;   // 1: a far copy whose tile stands is thrown away before the wall program, not in the middle of it (CITY POP-IN's own rule)
                 float _UptownNoCols;  // 1: the HD building columns by LAB "bldgmat" alone, as on every other wall of the city
                 #define UPT_NEAR_M 40.0
                 #define UPT_NEAR_FADE_M 9.0
@@ -3147,6 +3148,19 @@ Shader "PSX/Lit"
                 float hostID = towerID > 9.5 ? floor((i.fac.z+0.25)/128.0) : towerID;
               #ifdef UPTOWN_WALL
                 float2 ribS = float2(ddx(i.fac.x),ddy(i.fac.x));   // (metres along the wall, per pixel: TOWER RIBS below)
+                // THE DEAD FIRST (12-29): the far copies are drawn before the world, across the whole picture, and those whose tile stands
+                // are thrown away at CITY POP-IN far below. The same two tests here, for the pixels that are gone whole.
+                [branch] if (_UptownEarly > 0.5)
+                {
+                    float goneMode = PSXTileFadeMode();
+                    if ((goneMode > 1.5 && goneMode < 2.5) || goneMode > 4.5)
+                    {
+                        float4 goneT = tex2Dlod(_PSXTileFadeTex, float4(i.tileUV.xy, 0.0, 0.0));
+                        float goneF = _ProjectionParams.z * SKYLINE_FAR, goneA = min(_PSXFogNear, goneF - 30.0);
+                        goneA = goneA < 50.0 ? min(50.0, goneF * 0.5) : goneA;
+                        if ((goneT.r > 0.999 && length(i.wpos - _WorldSpaceCameraPos) <= goneA) || (goneMode < 2.5 && i.tileUV.z > 0.5 && goneT.a < 0.001)) discard;
+                    }
+                }
                 float upNear = 1.0 - _UptownLod*smoothstep(UPT_NEAR_M,UPT_NEAR_M+UPT_NEAR_FADE_M,length(_WorldSpaceCameraPos-i.wpos));
                 // the nine towers (1..9; another column's art, its bays kept whole), and every wall of the district (0 or 1)
                 float tower = _UptownOn > 0.5 && towerID <= 9.0 && facMetal < 0.5 ? towerID : 0.0;
