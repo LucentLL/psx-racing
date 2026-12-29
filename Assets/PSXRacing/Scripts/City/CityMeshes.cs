@@ -5042,7 +5042,7 @@ namespace PSXRacing.City
                         // plan A2: no fascia on a union side (the slab carries on
                         // across the gap); the partner of a union stands no pier,
                         // its owner a bent under both
-                        EmitDeckBox(buckets[(int)Slot.Concrete], A, B, v0, v1, f.l.union, f.r.union);
+                        EmitDeckBox(buckets[(int)Slot.Concrete], BwWide(e, A), BwWide(e, B), v0, v1, f.l.union, f.r.union);
                         if (BridgeDetailOn) EmitGirders(map, e, i);   // the bridges pass: girders under the slab
                         sincePier += B.s - A.s;
                         if (sincePier >= PierEvery)
@@ -5071,6 +5071,7 @@ namespace PSXRacing.City
                 if (ToolsLampsOnly) { int had = tm.lamps.Count; LampSides = false; PlaceLamps(map, trims, tm, e, min, max); LampSides = true; tm.lamps.RemoveRange(had, tm.lamps.Count - had); }   // (the count: both rules on the same road, the old one's posts gone before the new one looks for them)
 #endif
                 PlaceLamps(map, trims, tm, e, min, max);
+                if (bridgeWalkEdges.Count > 0) BridgeLamps(map, trims, tm, e, min, max);
                 EmitStreetHardware(map, trims, tm, e, min, max);   // (curbs2, 11-11) inlets, manholes, lids: CityMeshes.Curbs2
             }
 
@@ -5985,7 +5986,7 @@ namespace PSXRacing.City
         static void StructureEnds(CityMap map, Trims trims, CityMap.Edge e, List<float> ends)
         {
             using var _hz = new HitchZone(HitchClock.Ends);   // city-build-hitches: the zone clock
-            ends.Clear(); plainNow = plainBridge.Count > 0 && plainBridge.TryGetValue(e.index, out approachNow); if (!plainNow) approachNow = ApproachRailM;
+            ends.Clear(); plainNow = plainBridge.Count > 0 && plainBridge.TryGetValue(e.index, out approachNow); if (!plainNow) approachNow = bridgeWalkEdges.Count > 0 && BridgeWalkNear(map, e) ? 0f : ApproachRailM;
             if (e.stS.Length < 2) return;
             InternalStructureEnds(e, ends);
             for (int end = 0; end < 2; end++)
@@ -7495,6 +7496,7 @@ namespace PSXRacing.City
             {
                 float outAm = flare[i - 1] + Mathf.Max(shift[i - 1], VertexRailOut(e, A, side, tm.origin) + shyA),
                       outBm = flare[i] + Mathf.Max(shift[i], VertexRailOut(e, B, side, tm.origin) + shyB);
+                if (f.elev && bridgeWalkEdges.Count > 0) { outAm += BwOut(e, side, A.s); outBm += BwOut(e, side, B.s); EmitBridgeWalk(map, e, A, B, side); }   // (MEDIANS-1228) the walk, the wall behind it (CityMeshes.BridgeWalk.cs)
                 float drop = f.elev ? CityElevation.DeckThick : RailBuryM + 0.5f * Mathf.Max(outAm, outBm);
                 // A flared or eased rail stands over the verge, which falls at
                 // most 1V:6H past a 4% shoulder: half its offset buries its
