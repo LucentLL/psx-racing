@@ -160,6 +160,17 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
+        /// <summary>Whose page a paint shop's page is: the shop he stands in, the one the car is at, else COLORWORKS
+        /// (life148: UNIT 9 SPRAY has the same page, and it said COLORWORKS).</summary>
+        public static Place PaintShopOf(LifeState s, OwnedCar car)
+        {
+            var p = HerePlace(s);
+            if (p == null || p.kind != PlaceKind.Paint) p = StandPlace(s, car);
+            return p != null && p.kind == PlaceKind.Paint ? p : Places.ById(DefaultPlaceId(VenuePaint));
+        }
+
+        public static string PaintShopName(LifeState s, OwnedCar car) => PaintShopOf(s, car)?.name ?? PaintName;
+
         /// <summary>Is the car itself at that place: standing there, in its
         /// workshop, or the car the player drove to its door.</summary>
         public static bool CarAt(LifeState s, OwnedCar car, Place here)

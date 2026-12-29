@@ -26,7 +26,7 @@ namespace PSXRacing.LifeSim
         {
             const float G = 8f;
             var spec = CarCatalog.Get(car.specId);
-            StripName(CarWhere.PaintName.ToUpperInvariant());
+            StripName(CarWhere.PaintShopName(S, car).ToUpperInvariant());
             StripExit();
             var booth = Paint.InBooth(S, car);
             string elsewhere = CarWhere.RefuseWork(S, car, CarWhere.VenuePaint);

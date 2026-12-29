@@ -78,6 +78,7 @@ namespace PSXRacing.EditorTools
                 BsCounter();
                 BsClaim();
                 BsServices();
+                BsOldSave();
                 BsOff();
             }
             finally { BodyShop.On = onWas; ShopTalk.On = talkWas; HomeCalls.TaxiVisitOrd = taxiWas; HomeCalls.TaxiPlaceId = cabWas; ShopTalk.FullDayOverride = dayWas; ShopTalk.Ringing = null; ptS = null; ptCar = null; }
@@ -242,6 +243,109 @@ namespace PSXRacing.EditorTools
             Check(full > patch && patch > 0, "FULL BODY WORK costs more than a patch", patch + " / " + full);
             // the write-off's estimate and what a dent takes off the price ask the shop that does it
             Check(CrashFates.RepairEstimate(s, car) > 0, "the write-off rule has an estimate for a bent car", CrashFates.RepairEstimate(s, car));
+        }
+
+        /// <summary>The career as PC147 wrote it: this round's fields are not in the text.</summary>
+        static LifeState BsAsPc147(LifeState s)
+        {
+            string json = JsonUtility.ToJson(s);
+            foreach (var f in new[] { "service", "sendOn", "paintPick" })
+                json = System.Text.RegularExpressions.Regex.Replace(json, "\"" + f + "\":(\"[^\"]*\"|-?\\d+),?", "");
+            json = json.Replace(",}", "}");
+            var back = JsonUtility.FromJson<LifeState>(json);
+            LifeSimManager.Migrate(back);
+            return back;
+        }
+
+        /// <summary>
+        /// PC147's rules to begin with, this build from there on: a repaint already in the booth and paid for, a wreck the
+        /// mechanic is half way through, and his estimate with body work on it. Each comes back done, and once paid.
+        /// </summary>
+        static void BsOldSave()
+        {
+            var shop = Places.ById("paint");
+            foreach (bool dented in new[] { true, false })
+            {
+                var car = BsWreck(60000, engine: false);
+                var s = ptS;
+                if (!dented) { car.faults.Clear(); car.history.Clear(); car.carHP = 95f; car.paint = 30f; }
+                string what = dented ? "PC147 save, dented car in the booth: " : "PC147 save, straight car in the booth: ";
+                int had = s.money, paid; string no;
+                BodyShop.On = false;
+                try
+                {
+                    HomeCalls.Tow(s, car, shop.id);
+                    HomeCalls.TaxiVisitOrd = Duty.NowOrd(s); HomeCalls.TaxiPlaceId = shop.id;
+                    int before = s.money;
+                    no = Paint.Respray(s, car, 0);
+                    paid = before - s.money;
+                    Check(no == null && paid > 0 && ShopTalk.CaseOf(s, car) == null && s.pendingParts.Count == 1, what + "paid at the counter, nothing on the phone", no ?? MenuKit.Money(paid));
+                    ptS = s = BsAsPc147(s);
+                }
+                finally { BodyShop.On = true; }
+                ptCar = car = s.FindCar(car.id);
+                HomeCalls.TaxiVisitOrd = -1;
+                int faults = car.faults.Count, dents = BsDents(car), money = s.money, bill = s.pendingParts.Count;
+                Check(bill == 1 && s.pendingParts[0].IsRespray && Paint.InBooth(s, car) != null && CarWhere.AwayJob(s, car) != null, what + "still in the booth after loading");
+                int n = PtWait(() => CarWhere.AwayJob(ptS, ptCar) == null, true, 20);
+                Check(CarWhere.AwayJob(s, car) == null && car.paint >= 99f && s.pendingParts.Count == 0, what + "it is done", n + " blocks, paint " + car.paint);
+                Check(s.money == money && ShopTalk.BillOf(PtCase) == 0, what + "and not billed again", MenuKit.Money(money - s.money) + ", bill " + ShopTalk.BillOf(PtCase));
+                Check(car.faults.Count == faults && BsDents(car) == dents, what + "only the paint was touched", BsDents(car) + " dents, " + car.faults.Count + " faults");
+                var c = PtCase;
+                Check(c != null && c.state == ShopTalk.Ready, what + "and they say it is ready", c != null ? "case " + c.state : "no case");
+                Line("   it stands at " + CarWhere.WhereName(s, car) + ", case " + (c != null ? c.state + " " + string.Join(" ", c.jobs) : "none") + ", " + (CarWhere.ReadyLabel(s, car) ?? ""));
+                // it can be fetched, and that costs the truck and nothing else
+                money = s.money;
+                no = HomeCalls.Tow(s, car, "");
+                Check(no == null && !CarWhere.Away(s, car) && money - s.money == HomeCalls.TowFee && s.phone.cases.Count == 0, what + "home, for the price of the truck", no ?? MenuKit.Money(money - s.money));
+            }
+
+            // the mechanic, half way through the body when the build changed: he finishes it
+            {
+                var car = BsWreck(60000, engine: false); var s = ptS;
+                var mech = Places.ById("mechanic");
+                BodyShop.On = false;
+                try
+                {
+                    HomeCalls.Tow(s, car, mech.id);
+                    Say(PhoneTalk.Call(s, mech), "look");
+                    PtWait(() => PtCase == null || PtCase.state == ShopTalk.Estimate, true);
+                    string all = ShopTalk.Order(s, PtCase, ShopTalk.Listed(PtCase));
+                    Check(all == null, "(all of his list ordered)", all);
+                    Check(PtCase != null && s.pendingParts.Exists(p => p.faultId == DamageModel.PanelId), "PC147 save, the wreck at the mechanic: he is bending the panel straight himself", string.Join(", ", s.pendingParts.Select(p => p.label)));
+                    ptS = s = BsAsPc147(s);
+                }
+                finally { BodyShop.On = true; }
+                ptCar = car = s.FindCar(car.id);
+                int bill = ShopTalk.BillOf(PtCase);
+                PtWait(() => PtCase == null || PtCase.state == ShopTalk.Ready, true, 60);
+                Check(PtCase != null && PtCase.state == ShopTalk.Ready && ShopTalk.BillOf(PtCase) == bill && !car.faults.Exists(f => f.id == DamageModel.PanelId), "he finishes what he had begun, for what he had said", BsList(car) + ", bill " + bill);
+            }
+
+            // ... and with an estimate not answered yet: the body is no longer his, the rest is, and nothing hangs
+            {
+                var car = BsWreck(60000, engine: false); var s = ptS;
+                var mech = Places.ById("mechanic");
+                BodyShop.On = false;
+                try
+                {
+                    HomeCalls.Tow(s, car, mech.id);
+                    Say(PhoneTalk.Call(s, mech), "look");
+                    PtWait(() => PtCase == null || PtCase.state == ShopTalk.Estimate, true);
+                    Check(PtCase != null && PtCase.jobs.Contains("f:" + DamageModel.PanelId), "PC147 save, his estimate with the body on it", PtCase != null ? PtCase.state + " " + string.Join(" ", PtCase.jobs) : "no case");
+                    ptS = s = BsAsPc147(s);
+                }
+                finally { BodyShop.On = true; }
+                ptCar = car = s.FindCar(car.id);
+                PtWait(() => ShopTalk.AnswersNow(ptS, mech), true);
+                var t = PhoneTalk.Call(s, mech);
+                Line("   he says: " + t.Said + " / " + t.Note + "   (" + Offers(t) + ")");
+                var l = ShopTalk.Listed(PtCase);
+                string no = ShopTalk.Order(s, PtCase, l);
+                Check(no == null && s.pendingParts.Count > 0 && !s.pendingParts.Exists(p => BodyShop.Sends(p.faultId)), "the order goes in without the body", (no ?? "") + " " + string.Join(", ", s.pendingParts.Select(p => p.label)));
+                PtWait(() => PtCase == null || PtCase.state == ShopTalk.Ready, true, 60);
+                Check(PtCase != null && PtCase.state == ShopTalk.Ready && BodyShop.Left(s, car), "it is ready, and the body is left for the paint shop", PtCase != null ? PtCase.state + ", " + BsList(car) : "no case");
+            }
         }
 
         static void BsOff()

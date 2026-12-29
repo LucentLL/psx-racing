@@ -51,7 +51,7 @@ namespace PSXRacing.LifeSim
                 Meeting(s, day, slot, attending, club, list);
                 if (attending != Dyno && DynoShop.Booked(s) && DynoShop.Of(s).day == day && DynoShop.Of(s).slot == slot)
                     Add(list, new Miss { kind = Dyno, name = "YOUR TIME ON THE DYNO", ord = ord,
-                        cost = "The dyno is given to somebody else. Nothing to pay, and you can book again." });
+                        cost = "Your time goes to somebody else. Nothing to pay, and you can book again." });
             }
             Series(s, now, end, attending, list);
             return list;
@@ -90,10 +90,12 @@ namespace PSXRacing.LifeSim
                 if (p > 0) run++;
                 if (r < d.race && p != 1) allWon = false;
             }
-            string t = "A no-show: no prize money, " + (ev.street ? "street rep -" + Events.NoShowStreetRep : "racing rep -" + Events.NoShowRacingRep) + ".";
-            if (d.entry.fee > 0 && later == 0 && run == 0) t += " Your " + MenuKit.Money(d.entry.fee) + " entry is gone.";
-            if (ev.bonus > 0 && ev.races.Length > 1 && allWon && !d.entry.bonusPaid)
-                t += " The " + MenuKit.Money(ev.bonus) + " for winning every race is gone too.";
+            string t = "A no-show: no prize money, " + (ev.street ? "street rep -" + Events.NoShowStreetRep : "racing rep -" + Events.NoShowRacingRep);
+            string gone = d.entry.fee > 0 && later == 0 && run == 0 ? "your " + MenuKit.Money(d.entry.fee) + " entry fee" : null;
+            string bonus = ev.bonus > 0 && ev.races.Length > 1 && allWon && !d.entry.bonusPaid ? "the " + MenuKit.Money(ev.bonus) + " bonus for winning every race" : null;
+            if (gone != null && bonus != null) t += ", and " + gone + " and " + bonus + " are gone.";
+            else if (gone != null || bonus != null) t += ", and " + (gone ?? bonus) + " is gone.";
+            else t += ".";
             if (later > 0) t += later == 1 ? " Race " + (d.race + 2) + " is still yours." : " The other " + later + " races are still yours.";
             return t;
         }
@@ -130,8 +132,8 @@ namespace PSXRacing.LifeSim
                     int n = WorkSchedule.MissesInWindow(s, day) + 1;
                     Add(list, new Miss { kind = Shift, ord = here, partly = part, name = "YOUR SHIFT AT TONY'S",
                         cost = part ? "You can still clock on in the " + LifeRules.SlotNames[end % LifeRules.SlotCount].ToLowerInvariant() + ", for what is left of it."
-                             : n >= WorkSchedule.LayoffMisses ? "No pay, and it is miss " + n + " in " + WorkSchedule.LayoffWindowDays + " days: you are laid off."
-                             : "No pay, and a warning. One more miss inside " + WorkSchedule.LayoffWindowDays + " days and you are laid off." });
+                             : n >= WorkSchedule.LayoffMisses ? "No pay, and it is your " + Nth(n) + " missed shift in " + WorkSchedule.LayoffWindowDays + " days: you are laid off."
+                             : "No pay, and a warning. Miss one more within " + WorkSchedule.LayoffWindowDays + " days and you are laid off." });
                     continue;
                 }
                 bool meet = o.kind == Duty.KindMeet;
@@ -141,12 +143,14 @@ namespace PSXRacing.LifeSim
                 if (c == null) continue;
                 int strike = Clubs.MissesInWindow(s, c, day) + 1;
                 string cost = strike >= Clubs.MissesToDrop ? "Strike " + strike + " of " + Clubs.MissesToDrop + ": you are out of the club."
-                    : "Strike " + strike + " of " + Clubs.MissesToDrop + ". One more inside " + Clubs.MissWindowDays + " days and you are out.";
+                    : "Strike " + strike + " of " + Clubs.MissesToDrop + ". Miss one more within " + Clubs.MissWindowDays + " days and you are out.";
                 if (!Clubs.OwnsQualifying(s, c)) cost += " You own no " + Clubs.RuleCarsWords(c) + ", so it counts even if you go.";
                 Add(list, new Miss { kind = kind, key = key, ord = here, name = "THE " + c.shortName + (meet ? " CLUB MEET" : " CLUB RACE"), cost = cost });
             }
             return club;
         }
+
+        static string Nth(int n) => n == 1 ? "first" : n == 2 ? "second" : n == 3 ? "third" : n + "th";
 
         /// <summary>The open meet at the lot: nobody is owed it, but it is on, and it is gone in the morning.</summary>
         static void Meeting(LifeState s, int day, int slot, string attending, bool club, List<Miss> list)
@@ -155,7 +159,7 @@ namespace PSXRacing.LifeSim
             if (day == s.day && (CarMeets.ArrivedTonight(s) || CarMeets.RacedTonight(s))) return;   // he has been
             int next = CarMeets.NextMeetDay(day + 1);
             Add(list, new Miss { kind = Lot, ord = Duty.Ord(day, slot), name = "THE CAR MEET",
-                cost = "It costs nothing. The next one is " + LifeRules.DateLabel(next) + ", " + LifeRules.SlotNames[CarMeets.MeetSlot].ToLowerInvariant() + "." });
+                cost = "Missing it costs nothing. The next one is " + LifeRules.DateLabel(next) + ", " + LifeRules.SlotNames[CarMeets.MeetSlot].ToLowerInvariant() + "." });
         }
 
         // ---------------- the call-out's last day ----------------
@@ -168,7 +172,7 @@ namespace PSXRacing.LifeSim
             int left = Blacklist.LegsLeft(ch);
             if (left < 1) return;
             Add(list, new Miss { kind = CallOut, ord = now, name = ch.alias + "'S CALL-OUT",
-                cost = "This is its last day. " + (left == 1 ? "The race" : "The " + left + " races") + " not run " + (left == 1 ? "counts" : "count") + " as lost." });
+                cost = "This is its last day. " + (left == 1 ? "The race" : "The " + left + " races") + " you have not run " + (left == 1 ? "counts" : "count") + " as lost." });
         }
 
         // ---------------- the question ----------------

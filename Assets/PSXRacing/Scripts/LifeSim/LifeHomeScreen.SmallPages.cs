@@ -18,7 +18,7 @@ namespace PSXRacing.LifeSim
             if (BodyShop.On && paintView == "body") { BuildBodyWork(car, def, worn); return; }   // life148: LifeHomeScreen.BodyWork.cs
             if (PaintMix.On && PaintMix.Can(def)) { BuildPaintMix(car, def, worn, show); return; }   // paint-1224 (LAB "paintmix")
             const float G = 8f;
-            StripName(CarWhere.PaintName.ToUpperInvariant());
+            StripName(CarWhere.PaintShopName(S, car).ToUpperInvariant());
             StripExit();
             var booth = Paint.InBooth(S, car);
             string elsewhere = CarWhere.RefuseWork(S, car, CarWhere.VenuePaint);

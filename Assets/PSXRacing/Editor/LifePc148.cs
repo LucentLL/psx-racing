@@ -84,6 +84,9 @@ namespace PSXRacing.EditorTools
                 Page("inspect_rookie", "main", null, s => SkipPrompt.Takes("THE INSPECTION", "INSPECT ANYWAY"), 1);
                 Page("sleep_shift_second", "main", s => { s.evEntries.Clear(); s.playerJob = LifeRules.DeliveryJobName; s.jobFrom = 0; s.day += 2; s.slotIndex = LifeRules.EveningSlot;
                     s.dutyLog.Add(new DutyRecord { day = s.day - 4, slot = LifeRules.AfternoonSlot, kind = Duty.KindShift, outcome = Duty.Missed, club = "", note = "" }); }, s => SkipPrompt.Sleeping(s));
+                Page("sleep_shift_first", "main", s => { s.evEntries.Clear(); s.playerJob = LifeRules.DeliveryJobName; s.jobFrom = 0; s.day += 2; s.slotIndex = LifeRules.EveningSlot; }, s => SkipPrompt.Sleeping(s));
+                Page("sleep_club", "main", s => { s.evEntries.Clear(); s.day--; s.slotIndex = LifeRules.NightSlot; LifeSimSelfTest.SkMember(s, Clubs.ById("american")); }, s => SkipPrompt.Sleeping(s), 1);
+                Page("sleep_callout", "main", s => { s.evEntries.Clear(); s.slotIndex = LifeRules.NightSlot; s.day += 3; s.blChallenge = new RankChallenge { alias = "GHOST", deadlineDay = s.day, openedDay = s.day - 3, youLegs = 1 }; }, s => SkipPrompt.Sleeping(s));
                 Page("sleep_everything", "main", s =>
                 {
                     s.day--; s.slotIndex = LifeRules.NightSlot;   // FRI NIGHT into SAT MORNING and on
@@ -146,6 +149,12 @@ namespace PSXRacing.EditorTools
                 Page("paint_body", "paint", (s, c) => { At(s, c, "paint"); ShopTalk.AtCounter(s, c, Places.ById("paint")); }, null, null, ("paintView", "body"));
                 Page("paint_dents", "paint", (s, c) => { At(s, c, "paint"); ShopTalk.AtCounter(s, c, Places.ById("paint")); }, null, null, ("paintView", "body"), ("paintAsked", true));
                 Page("paint_working", "paint", (s, c) => { At(s, c, "paint"); var k = ShopTalk.AtCounter(s, c, Places.ById("paint")); ShopTalk.Order(s, k, ShopTalk.Listed(k)); }, null, null, ("paintView", "body"));
+                // UNIT 9 SPRAY, the paint shop by word of mouth: its page on the computer, its counter, its body work
+                void Unit9(LifeState s, OwnedCar c) { Places.Learn(s, Relations.SprayId, "preview", quiet: true); At(s, c, Relations.SprayId); ShopTalk.AtCounter(s, c, Places.ById(Relations.SprayId)); }
+                Page("unit9_site", "computer", (s, c) => { Places.Learn(s, Relations.SprayId, "preview", quiet: true); LifeHomeScreen.PcOnline = true; }, null, null, ("pcView", "site"), ("pcPlace", Relations.SprayId));
+                Page("unit9_page", "paint", Unit9);
+                Page("unit9_body", "paint", Unit9, null, null, ("paintView", "body"));
+                Page("unit9_phone", "phone", (s, c) => { Places.Learn(s, Relations.SprayId, "preview", quiet: true); HomeCalls.Tow(s, c, Relations.SprayId); s.slotIndex = LifeRules.EveningSlot; }, Relations.SprayId, new[] { "look" });
                 Page("mechanic_page", "service", (s, c) => At(s, c, "mechanic"));
                 Page("repairs_page", "repairs", null);
                 Page("phone_estimate", "phone", (s, c) => HomeCalls.Tow(s, c, "paint"), "paint", new[] { "look" });

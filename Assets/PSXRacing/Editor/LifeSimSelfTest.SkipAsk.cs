@@ -64,7 +64,7 @@ namespace PSXRacing.EditorTools
             Check(l.Count == 1 && l[0].kind == SkipAsk.Event, "SAT MORNING of race 1: one thing would be missed", SkText(l));
             Check(SkipAsk.Title(l, SkipPrompt.Sleeping(s).ask) == "SLEEP THROUGH ROOKIE - RACE 1 OF 2?", "and the question is his own", SkipAsk.Title(l, SkipPrompt.Sleeping(s).ask));
             string cost = l.Count > 0 ? l[0].cost : "";
-            Check(cost.Contains("racing rep -" + Events.NoShowRacingRep) && cost.Contains(MenuKit.Money(ev.bonus)) && cost.Contains("Race 2 is still yours") && !cost.Contains("entry is gone"),
+            Check(cost.Contains("racing rep -" + Events.NoShowRacingRep) && cost.Contains(MenuKit.Money(ev.bonus)) && cost.Contains("Race 2 is still yours") && !cost.Contains("entry fee") && cost.Contains("race is gone. Race 2"),
                   "it costs what the rules take: rep, the bonus for winning both; race 2 stays his and so does its entry", cost);
             Check(SkipAsk.In(s, 1, SkipAsk.Event).Count == 0, "running the race is not missing it");
             var home = new GameObject("skipask_home") { hideFlags = HideFlags.HideAndDontSave };
@@ -86,11 +86,11 @@ namespace PSXRacing.EditorTools
             e.place[0] = Events.NoShow;
             SkAt(s, d2, LifeRules.MorningSlot);
             l = SkipAsk.In(s, 1);
-            Check(l.Count == 1 && l[0].cost.Contains(MenuKit.Money(e.fee) + " entry is gone") && !l[0].cost.Contains(MenuKit.Money(ev.bonus)),
+            Check(l.Count == 1 && l[0].cost.Contains(MenuKit.Money(e.fee) + " entry fee is gone.") && !l[0].cost.Contains(MenuKit.Money(ev.bonus)),
                   "race 2 after a missed race 1: the entry is gone, and no bonus is spoken of that is lost already", SkText(l));
             e.place[0] = 1;
             l = SkipAsk.In(s, 1);
-            Check(l.Count == 1 && l[0].cost.Contains(MenuKit.Money(ev.bonus)) && !l[0].cost.Contains("entry is gone"), "and after a win in race 1 it is the bonus", SkText(l));
+            Check(l.Count == 1 && l[0].cost.Contains(MenuKit.Money(ev.bonus)) && !l[0].cost.Contains("entry fee"), "and after a win in race 1 it is the bonus", SkText(l));
             e.place[1] = 3;
             Check(SkipAsk.In(s, 1).Count == 0, "a race that has been run is asked about no more");
             e.place[0] = e.place[1] = Events.Pending;
@@ -120,7 +120,7 @@ namespace PSXRacing.EditorTools
             Check(l.Count == 1 && !l[0].partly, "from its second block too", SkText(l));
             s.dutyLog.Add(new DutyRecord { day = mon - 4, slot = LifeRules.AfternoonSlot, kind = Duty.KindShift, outcome = Duty.Missed, club = "", note = "" });
             l = SkipAsk.In(s, 1);
-            Check(l.Count == 1 && l[0].cost.Contains("laid off") && l[0].cost.Contains("miss 2"), "the second miss in 14 days: laid off, and it says so", SkText(l));
+            Check(l.Count == 1 && l[0].cost.Contains("laid off") && l[0].cost.Contains("second missed shift"), "the second miss in 14 days: laid off, and it says so", SkText(l));
             Check(SkipAsk.In(s, 1, SkipAsk.Shift).Count == 0, "going to work is not missing it");
             s.workedToday = true;
             Check(SkipAsk.In(s, 1).Count == 0, "nor is a shift that has been worked");

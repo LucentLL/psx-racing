@@ -51,7 +51,7 @@ namespace PSXRacing.LifeSim
         void BuildBodyWork(OwnedCar car, CarModelDef def, int worn)
         {
             const float G = 8f;
-            StripName(CarWhere.PaintName.ToUpperInvariant());
+            StripName(CarWhere.PaintShopName(S, car).ToUpperInvariant());
             StripExit();
             float y = CdTop;
             string elsewhere = CarWhere.RefuseWork(S, car, CarWhere.VenuePaint);
@@ -84,7 +84,7 @@ namespace PSXRacing.LifeSim
             bool counter = elsewhere == null && here != null && c != null && c.place == here.id && c.looked;
             if (!counter)
             {
-                if (bodyList == null || bodyList.carId != car.id) { bodyList = new ShopCase { place = CarWhere.DefaultPlaceId(CarWhere.VenuePaint), carId = car.id, priced = true, paintPick = paintPick }; bodyList.jobs.AddRange(BodyShop.Jobs(S, car)); }
+                if (bodyList == null || bodyList.carId != car.id) { bodyList = new ShopCase { place = CarWhere.PaintShopOf(S, car).id, carId = car.id, priced = true, paintPick = paintPick }; bodyList.jobs.AddRange(BodyShop.Jobs(S, car)); }
                 c = bodyList;
             }
             var place = Places.ById(c.place);
@@ -105,7 +105,7 @@ namespace PSXRacing.LifeSim
             bool can = counter && on.Count > 0 && good;
             CdAction("Btn_ORDER_BODY", on.Count == 0 ? "NOTHING PICKED" : (on.Contains(BodyShop.PaintCode) && on.Count > 1 ? "BODY FIRST, THEN PAINT" : "ORDER IT") + "  ·  " + MenuKit.Money(total),
                 !counter ? "AT THEIR COUNTER, OR ON THE PHONE" : !good ? "YOU HAVE " + MenuKit.Money(S.money) : on.Count == 0 ? "" : "READY " + LifeRules.DateLabel(BodyShop.ReadyDay(S, car, on)) + "  ·  PAID AT PICKUP",
-                ColL, foot, ow, bh, MenuKit.Accent, can ? BookIt(car, () => OrderBody(car, c)) : null, null, just ? 24 : 26);
+                ColL, foot, ow, bh, MenuKit.Accent, can ? BookIt(car, () => Booked(OrderBody(car, c), "BOOKED IN")) : null, null, just ? 24 : 26);
             if (just)
             {
                 int pick = paintPick >= 0 ? paintPick : worn;
@@ -173,7 +173,7 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>What is on goes in: on the bill, the car on their floor, the player on his way (<see cref="Booked"/>).</summary>
-        void OrderBody(OwnedCar car, ShopCase c)
+        string OrderBody(OwnedCar car, ShopCase c)
         {
             string err = ShopTalk.Order(S, c, ShopTalk.Listed(c));
             if (err == null)
@@ -181,7 +181,7 @@ namespace PSXRacing.LifeSim
                 paintPick = -1; mixCar = null; paintView = ""; paintAsked = false;
                 LifeRules.lastDropOff = LifeRules.ShortName(car) + " LEFT AT " + CarWhere.WhereName(S, car) + " — " + CarWhere.ReadyLabel(S, car);
             }
-            Booked(err, "BOOKED IN");
+            return err;
         }
 
         /// <summary>The mechanic's page: the body is not his. The truck takes the car to who does it, or the page there opens.</summary>

@@ -7038,7 +7038,7 @@ namespace PSXRacing.LifeSim
 
             float y = -20f;
             if (!HomeMenu.On || !CarSidePage(tab) || def == null || def.SkinCount == 0)
-            MenuKit.Label(body, CarWhere.PaintName + " — " + Clip(car.displayName, 30), 20,
+            MenuKit.Label(body, CarWhere.PaintShopName(S, car) + " — " + Clip(car.displayName, 30), 20,
                 new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Accent, 800f, bold: true);
             y -= 36f;

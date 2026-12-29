@@ -999,8 +999,11 @@ namespace PSXRacing.LifeSim
             // Off: nothing new begins, but what was ordered is finished and its bill is still owed.
             if (On && s.cars != null)
                 foreach (var car in s.cars)
-                    if (car != null && CaseOf(s, car) == null && CarWhere.WaitingAt(s, car) && Talks(CarWhere.StandPlace(s, car)))
-                        Arrived(s, car);
+                {
+                    if (car == null || CaseOf(s, car) != null || !Talks(CarWhere.StandPlace(s, car))) continue;
+                    if (CarWhere.WaitingAt(s, car)) Arrived(s, car);
+                    else OnTheLift(s, car, CarWhere.StandPlace(s, car));   // life148: in the booth since a build whose paint shop had no phone: it is READY when it is done, not a car nobody has asked for anything
+                }
             if (s.phone == null || s.phone.cases == null) return;
             int now = Duty.NowOrd(s);
             foreach (var c in new List<ShopCase>(s.phone.cases))
