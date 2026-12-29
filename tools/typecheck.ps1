@@ -78,6 +78,7 @@ function Write-Rsp($file, $refs, $defines, $sources, $target) {
     [void]$sb.AppendLine("/nostdlib+")
     [void]$sb.AppendLine("/noconfig")
     [void]$sb.AppendLine("/langversion:9.0")
+    [void]$sb.AppendLine("/unsafe+")      # (Assets/PSXRacing/Fast, an assembly of its own; Unity itself refuses pointers anywhere else)
     [void]$sb.AppendLine("/nowarn:0169,0649,0414,CS8632")
     [void]$sb.AppendLine("/target:library")
     [void]$sb.AppendLine("/out:`"$target`"")

@@ -46,6 +46,16 @@ namespace PSXRacing
         public int[] near; public float[] share; public const int Near = 5;
         /// <summary>The hard pieces: their places, the nodes on their rims; per place: its piece or -1.</summary>
         public int[][] unit, rim; public int[] unitOf;
+        /// <summary>The rims once more in one row each (CrashFast.Pull): from where to where, the node of each point, and its place on the car as made.</summary>
+        internal int[] rimAt, rimNode; internal Vector3[] rimRest;
+        internal void Rims(Vector3[] R)
+        {
+            if (rimAt != null) return;
+            var at = new int[rim.Length + 1]; for (int u = 0; u < rim.Length; u++) at[u + 1] = at[u] + rim[u].Length;
+            var node = new int[at[rim.Length]]; var rest = new Vector3[node.Length];
+            for (int u = 0; u < rim.Length; u++) for (int j = 0; j < rim[u].Length; j++) { node[at[u] + j] = nodeOf[rim[u][j]]; rest[at[u] + j] = R[rim[u][j]]; }
+            rimNode = node; rimRest = rest; System.Threading.Thread.MemoryBarrier(); rimAt = at;
+        }
         /// <summary>Per node: how close it lies to a hard piece's bezel, 1 beside it .. 0 a hand away (and on the piece).</summary>
         public float[] beside; const float BesideM = 0.13f;
         /// <summary>Per vertex: the lamp it belongs to and nothing else (its glass can crack), or -1.</summary>
@@ -561,45 +571,10 @@ namespace PSXRacing
 
         float Relax(int[] A, int[] B, Vector3[] V, float[] L, Vector3[] u, float[] w, int[] pick, int m, int most, Vector3[] R, CrashTaut t)
         {
-            float worst = 1f;
-            for (int pass = 0; pass < most; pass++)
-            {
-                worst = 1f; bool back = (pass & 1) == 1;
-                for (int q = 0; q < m; q++)
-                {
-                    int e = back ? m - 1 - q : q; if (pick != null) e = pick[e];
-                    int a = A[e], b = B[e]; float l = L[e];
-                    float dx = V[e].x + u[b].x - u[a].x, dy = V[e].y + u[b].y - u[a].y, dz = V[e].z + u[b].z - u[a].z, d2 = dx * dx + dy * dy + dz * dz;
-                    if (d2 <= l * l) continue;
-                    float d = Mathf.Sqrt(d2), wa = w[a], wb = w[b]; if (wa + wb <= 0f) continue;
-                    float k = Over * (d - l) / (d * (wa + wb));
-                    if (d > worst * l && l > 0.01f) worst = d / l;
-                    float ka = k * wa, kb = k * wb;
-                    u[a].x += dx * ka; u[a].y += dy * ka; u[a].z += dz * ka;
-                    u[b].x -= dx * kb; u[b].y -= dy * kb; u[b].z -= dz * kb;
-                }
-                if (t != null)
-                {
-                    for (int q = 0; q < flats; q++)
-                    {
-                        int e = flat[back ? flats - 1 - q : q], a = t.fa[e], b = t.fb[e], c = t.fc[e]; float l = t.fmost[e], f1 = t.ft[e], f0 = 1f - f1;
-                        float dx = t.fway[e].x + u[b].x * f0 + u[c].x * f1 - u[a].x, dy = t.fway[e].y + u[b].y * f0 + u[c].y * f1 - u[a].y, dz = t.fway[e].z + u[b].z * f0 + u[c].z * f1 - u[a].z, d2 = dx * dx + dy * dy + dz * dz;
-                        if (d2 <= l * l) continue;
-                        float d = Mathf.Sqrt(d2), wa = w[a], wb = w[b], wc = w[c], all = wa + wb * f0 * f0 + wc * f1 * f1; if (all <= 0f) continue;
-                        float k = Over * (d - l) / (d * all), ka = k * wa, kb = k * wb * f0, kc = k * wc * f1;
-                        u[a].x += dx * ka; u[a].y += dy * ka; u[a].z += dz * ka;
-                        u[b].x -= dx * kb; u[b].y -= dy * kb; u[b].z -= dz * kb;
-                        u[c].x -= dx * kc; u[c].y -= dy * kc; u[c].z -= dz * kc;
-                    }
-                    for (int i = 0; i < t.unit.Length && R != null; i++)
-                    {
-                        if (!unitOn[i]) foreach (int p in t.rim[i]) if (u[t.nodeOf[p]].sqrMagnitude > 1e-8f) { unitOn[i] = true; break; }
-                        if (unitOn[i]) Rigid(R, t, i, 3);
-                    }
-                    passes = pass + 1;
-                }
-                if (worst < 1.005f) break;
-            }
+            bool rims = t != null && R != null; if (rims) t.Rims(R);
+            float worst = CrashFast.Pull(A, B, V, L, u, w, pick, m, most, Over, t?.fa, t?.fb, t?.fc, t?.fway, t?.fmost, t?.ft, flat, t != null ? flats : 0,
+                rims ? t.rimAt : null, rims ? t.rimNode : null, rims ? t.rimRest : null, turn, unitOn, t != null ? t.whole : 0, out int did);
+            if (t != null) passes = did;
             return worst;
         }
 
@@ -608,23 +583,7 @@ namespace PSXRacing
         /// where the piece went to where the panel is.</summary>
         void Calm(CrashTaut t)
         {
-            for (int turn = 0; turn < 8; turn++)
-            {
-                Array.Clear(M, 0, M.Length); Array.Clear(mass, 0, mass.Length); bool all = turn < 5;
-                for (int q = 0; q < lines; q++)
-                {
-                    int e = act[q], a = t.a[e], b = t.b[e]; float w = 1f / (0.004f + t.most[e]);
-                    M[a] += U[b] * w; mass[a] += w; M[b] += U[a] * w; mass[b] += w;
-                    if (all) { M[a] -= U0[b] * w; M[b] -= U0[a] * w; }
-                }
-                for (int i = 0; i < M.Length; i++)
-                {
-                    if (mass[i] <= 0f || give[i] == 0.2f) continue;
-                    float s = t.beside[i];
-                    if (all) { U[i] += 0.5f * (U0[i] + M[i] / mass[i] - U[i]); continue; }
-                    if (s > 0f) U[i] += 0.6f * Mathf.Min(1f, 1.5f * s) * (M[i] / mass[i] - U[i]);
-                }
-            }
+            CrashFast.Calm(act, lines, t.a, t.b, t.most, U, U0, M, mass, give, t.beside, M.Length);
         }
 
         /// <summary>THE LAST STROKES: a node carries points up to an inch apart, and what is between two nodes gets all that they disagree about. So
@@ -635,14 +594,8 @@ namespace PSXRacing
             var t = s.taut; Settle(t, x, moved, Rounds);
             for (int k = 0; k < Unfold && LieDown(s, x, moved) > 0; k++) Settle(t, x, moved, 16);
             // (what lies on its face all the same is seen from behind: that side is paint there, CrashWork)
-            var T = s.tris; var W = s.weld; var R = s.wpos; if (over.Length < R.Length) over = new bool[R.Length]; else Array.Clear(over, 0, over.Length);
-            for (int i = 0; i + 2 < T.Length; i += 3)
-            {
-                if (s.dark[T[i]] != 0) continue;
-                int a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]]; if (!moved[a] && !moved[b] && !moved[c]) continue;
-                Vector3 n0 = Vector3.Cross(R[b] - R[a], R[c] - R[a]), n1 = Vector3.Cross(x[b] - x[a], x[c] - x[a]);
-                if (Vector3.Dot(n0, n1) < 0.15f * n0.magnitude * n1.magnitude) over[a] = over[b] = over[c] = true;
-            }
+            var R = s.wpos; if (over.Length < R.Length) over = new bool[R.Length]; else Array.Clear(over, 0, over.Length);
+            CrashFast.Turned(s.tris, s.weld, s.dark, t.unitOf, R, x, moved, over, false, out _);
         }
         public static int Unfold = 1; public int turned;
         /// <summary>Per place: a triangle of the skin there lies on its face.</summary>
@@ -655,15 +608,7 @@ namespace PSXRacing
         {
             var T = s.tris; var W = s.weld; var R = s.wpos; var U1 = s.taut.unitOf; var t = s.taut; int N = R.Length;
             if (hot == null || hot.Length < N) { hot = new bool[N]; way0 = new Vector3[N]; ways = new int[N]; } else Array.Clear(hot, 0, N);
-            turned = 0; bool any = false;
-            for (int i = 0; i + 2 < T.Length; i += 3)
-            {
-                if (s.dark[T[i]] != 0) continue;
-                int a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]]; if (!moved[a] && !moved[b] && !moved[c]) continue;
-                Vector3 n0 = Vector3.Cross(R[b] - R[a], R[c] - R[a]), n1 = Vector3.Cross(x[b] - x[a], x[c] - x[a]);
-                float m0 = n0.magnitude; if (m0 < 6e-5f || Vector3.Dot(n0, n1) >= -0.1f * m0 * n1.magnitude) continue;      // (a third of a square centimetre)
-                turned++; if (U1[a] < 0) any = hot[a] = true; if (U1[b] < 0) any = hot[b] = true; if (U1[c] < 0) any = hot[c] = true;
-            }
+            turned = CrashFast.Turned(T, W, s.dark, U1, R, x, moved, hot, true, out bool any);
             if (!any) return 0;
             for (int pass = 0; pass < 4; pass++)
             {
@@ -687,31 +632,7 @@ namespace PSXRacing
             bool Bowl(int i) => U1[i] >= 0 && U1[i] < t.bowl.Length && t.bowl[U1[i]];
             for (int e = 0; e < t.pa.Length; e++) if ((moved[t.pa[e]] || moved[t.pb[e]]) && Bowl(t.pa[e]) == Bowl(t.pb[e])) pact[m++] = e;
             for (int e = 0; e < t.qa.Length; e++) if ((moved[t.qa[e]] || moved[t.qb[e]] || moved[t.qc[e]]) && !Bowl(t.qa[e]) && !Bowl(t.qb[e]) && !Bowl(t.qc[e])) qact[n++] = e;
-            for (int pass = 0; pass < rounds; pass++)
-            {
-                bool back = (pass & 1) == 1; int bad = 0;
-                for (int q = 0; q < m; q++)
-                {
-                    int e = pact[back ? m - 1 - q : q], a = t.pa[e], b = t.pb[e]; float l = t.pmost[e], dx = x[b].x - x[a].x, dy = x[b].y - x[a].y, dz = x[b].z - x[a].z, d2 = dx * dx + dy * dy + dz * dz;
-                    if (d2 <= l * l) continue;
-                    float d = Mathf.Sqrt(d2), wa = U1[a] >= 0 ? 0f : 1f, wb = U1[b] >= 0 ? 0f : 1f; if (wa + wb <= 0f) continue;
-                    if (d > 1.02f * l) bad++;
-                    float k = 1.1f * (d - l) / (d * (wa + wb)), ka = k * wa, kb = k * wb;
-                    x[a].x += dx * ka; x[a].y += dy * ka; x[a].z += dz * ka; x[b].x -= dx * kb; x[b].y -= dy * kb; x[b].z -= dz * kb; moved[a] |= wa > 0f; moved[b] |= wb > 0f;
-                }
-                for (int q = 0; q < n; q++)
-                {
-                    int e = qact[back ? n - 1 - q : q], a = t.qa[e], b = t.qb[e], c = t.qc[e]; float l = t.qmost[e], f1 = t.qt[e], f0 = 1f - f1;
-                    float dx = x[b].x * f0 + x[c].x * f1 - x[a].x, dy = x[b].y * f0 + x[c].y * f1 - x[a].y, dz = x[b].z * f0 + x[c].z * f1 - x[a].z, d2 = dx * dx + dy * dy + dz * dz;
-                    if (d2 <= l * l) continue;
-                    float d = Mathf.Sqrt(d2), wa = U1[a] >= 0 ? 0f : 1f, wb = U1[b] >= 0 ? 0f : 1f, wc = U1[c] >= 0 ? 0f : 1f, all = wa + wb * f0 * f0 + wc * f1 * f1; if (all <= 0f) continue;
-                    if (d > 1.02f * l) bad++;
-                    float k = 1.1f * (d - l) / (d * all), ka = k * wa, kb = k * wb * f0, kc = k * wc * f1;
-                    x[a].x += dx * ka; x[a].y += dy * ka; x[a].z += dz * ka; x[b].x -= dx * kb; x[b].y -= dy * kb; x[b].z -= dz * kb; x[c].x -= dx * kc; x[c].y -= dy * kc; x[c].z -= dz * kc;
-                    moved[a] |= wa > 0f; moved[b] |= wb > 0f; moved[c] |= wc > 0f;
-                }
-                if (bad == 0) break;
-            }
+            CrashFast.Settle(pact, m, qact, n, t.pa, t.pb, t.pmost, t.qa, t.qb, t.qc, t.qmost, t.qt, U1, x, moved, rounds);
         }
         int[] pact = Array.Empty<int>(), qact = Array.Empty<int>();
 
@@ -720,13 +641,7 @@ namespace PSXRacing
         {
             int N = t.nodes; if (way.Length != N) { way = new Quaternion[N]; T0 = new Vector3[N]; T1 = new Vector3[N]; T2 = new Vector3[N]; }
             Array.Clear(T0, 0, N); Array.Clear(T1, 0, N); Array.Clear(T2, 0, N); Array.Clear(mass, 0, N);
-            for (int q = 0; q < lines; q++)
-            {
-                int e = act[q], a = t.a[e], b = t.b[e]; if (t.count[a] < 2 && t.count[b] < 2) continue;
-                Vector3 r = t.way[e], p = r + U[b] - U[a]; float l2 = r.sqrMagnitude, w = 1f / (0.004f + Mathf.Sqrt(l2)); p *= w;
-                Vector3 px = p * r.x, py = p * r.y, pz = p * r.z; l2 *= w;
-                T0[a] += px; T1[a] += py; T2[a] += pz; mass[a] += l2; T0[b] += px; T1[b] += py; T2[b] += pz; mass[b] += l2;
-            }
+            CrashFast.Turns(act, lines, t.a, t.b, t.count, t.way, U, T0, T1, T2, mass);
             for (int k = 0; k < N; k++) { way[k] = Quaternion.identity; if (t.count[k] > 1 && mass[k] > 0f && U[k].sqrMagnitude > 1e-8f) Spin(T0[k], T1[k], T2[k], mass[k], ref way[k], 6); }
         }
         Quaternion[] way = Array.Empty<Quaternion>(); Vector3[] T0, T1, T2;
