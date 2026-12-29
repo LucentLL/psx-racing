@@ -75,11 +75,11 @@ namespace PSXRacing
         /// tells how it went: "Failed to resolve instance id" = a collider was being cooked while the load took its mesh away. PSX_LEAVES: how many. SceneLeave says how long he waited.</summary>
         IEnumerator DragLeaves()
         {
-            Time.captureDeltaTime = 0f; int.TryParse(System.Environment.GetEnvironmentVariable("PSX_LEAVES"), out int many); if (many <= 0) many = 20; var rng = new System.Random(148);
+            Time.captureDeltaTime = 0f; int.TryParse(System.Environment.GetEnvironmentVariable("PSX_LEAVES"), out int many); if (many <= 0) many = 20; var rng = new System.Random(148); float longest = SceneLeave.LongestS; bool halves = System.Environment.GetEnvironmentVariable("PSX_LEAVES_HALVES") == "1";   // (the first half: he waits till all is done; the second: time is up)
             for (int k = 1; k <= many; k++)
             {
                 yield return DeskUntil(() => !SceneGate.Waiting && CityMode.Instance != null && CityMode.Instance.player != null && CityMode.Instance.Live, 200f, "the city"); car = CityMode.Instance.player; var world = CityMode.Instance.world;
-                yield return DeskSecs(0.5f + (float)rng.NextDouble() * 3f, 10);
+                SceneLeave.LongestS = halves && k <= many / 2 ? 30f : longest; yield return DeskSecs(0.5f + (float)rng.NextDouble() * 3f, 10);
                 // (two miles off by one jump: a ring of tiles is asked for; he presses the button some frames later)
                 float a = (float)rng.NextDouble() * 6.28f; var p = car.transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 1500f; p.y += 60f; car.TeleportTo(p, car.transform.rotation); car.Body.isKinematic = true; int wait = rng.Next(4, 40); for (int i = 0; i < wait; i++) yield return null;
                 int jobs = CityWorker.InFlight, tiles = world.BakedPending, waits = SceneLeave.Waits, left = SceneLeave.Left; var old = car; bool menus = k % 2 == 0; Debug.Log($"[Leave] {k} {(menus ? "to the menus" : "RESTART")}: {jobs} jobs in hand, {tiles} tiles on their way");
@@ -88,7 +88,7 @@ namespace PSXRacing
                 yield return DeskUntil(() => old == null, 120f, "the old city to go");
             }
             yield return DeskUntil(() => !SceneGate.Waiting && CityMode.Instance != null && CityMode.Instance.player != null && CityMode.Instance.Live, 200f, "the city"); car = CityMode.Instance.player; yield return DeskSecs(5f, 60);
-            DragSay($"LEAVES {many} done: {SceneLeave.Waits} waits, the longest {SceneLeave.WorstMs:0} ms, {SceneLeave.Left} jobs left over in all");
+            SceneLeave.LongestS = longest; DragSay($"LEAVES {many} done: {SceneLeave.Waits} waits, the longest {SceneLeave.WorstMs:0} ms, {SceneLeave.Left} jobs left over in all");
         }
 
         /// <summary>Part <c>load</c> (the last of a run, needs no card): Charlotte loaded again and again from the pause menu, with the strip and without in turn: from the press to the
