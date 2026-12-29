@@ -19,8 +19,8 @@ ALL=D74+ten; rnd.shuffle(ALL); print(len(D74),len(ten),len(ALL))
 if 'second' in ONLY:
     I2=set(json.load(open('tmp/hold.json')))-{q[0] for q in D74}; D2=[(int(r[1]),float(r[3]),float(r[4]),'open') for r in csv.reader(open('tmp/two10.tsv',encoding='utf-8'),delimiter='\t') if r[0]!='agree' and int(r[1]) in I2]
     B=[(int(r[1]),float(r[3]),float(r[4]),'known') for r in A if int(r[1]) not in {t[0] for t in ten}][:6]; ALL=D2+B; rnd.shuffle(ALL); print('second',len(D2),len(B),round(sum(t[2]-t[1] for t in ALL)))
-if 'third' in ONLY or 'fourth' in ONLY:   # list in tmp/blind_todo.tsv: piece s0 s1; known ones: other pieces than before
-    seen=set(); [seen.add((int(q[1]),round(float(q[2])))) for f in('tmp/blind_key.tsv','tmp/blind_key2.tsv','tmp/blind_key3.tsv') if os.path.exists(f) and f!=KEY for q in csv.reader(open(f,encoding='utf-8'),delimiter='\t')]
+if {'third','fourth','fifth'}&set(ONLY):   # list in tmp/blind_todo.tsv: piece s0 s1; known ones: other pieces than before
+    seen=set(); [seen.add((int(q[1]),round(float(q[2])))) for f in('tmp/blind_key.tsv','tmp/blind_key2.tsv','tmp/blind_key3.tsv','tmp/blind_key4.tsv') if os.path.exists(f) and f!=KEY for q in csv.reader(open(f,encoding='utf-8'),delimiter='\t')]
     D2=[(int(q[0]),float(q[1]),float(q[2]),'open') for q in csv.reader(open('tmp/blind_todo.tsv',encoding='utf-8'),delimiter='\t') if (int(q[0]),round(float(q[1]))) not in seen]
     G=[r for r in csv.reader(open('tmp/two10b.tsv',encoding='utf-8'),delimiter='\t') if r[0]=='agree' and 50<=int(r[4])-int(r[3])<=200 and r[8]=='S' and int(r[1]) not in {q[0] for q in D2} and (int(r[1]),int(r[3])) not in seen]
     rnd.shuffle(G); B=[(int(r[1]),float(r[3]),float(r[4]),'known') for r in G[:6]]; ALL=D2+B; rnd.shuffle(ALL); print(len(D2),len(B),round(sum(t[2]-t[1] for t in ALL)))
@@ -61,8 +61,8 @@ def pages(items,name,RWM=150.,per=7):
     return wh
 os.makedirs(OUT,exist_ok=True)
 if not ONLY or 'ex' in ONLY: pages([('Example %d'%(j+1),e) for j,e in enumerate(EX)],'example')
-if not ONLY or {'main','second','third','fourth'}&set(ONLY):
-    NR={'second':(101,'2'),'third':(201,'3'),'fourth':(301,'4')}.get(ONLY[0] if ONLY else '',(1,'')); it=list(enumerate(ALL,NR[0])); wh=collections.OrderedDict()
+if not ONLY or {'main','second','third','fourth','fifth'}&set(ONLY):
+    NR={'second':(101,'2'),'third':(201,'3'),'fourth':(301,'4'),'fifth':(401,'5')}.get(ONLY[0] if ONLY else '',(1,'')); it=list(enumerate(ALL,NR[0])); wh=collections.OrderedDict()
     csv.writer(open(KEY,'w',newline='',encoding='utf-8'),delimiter='\t').writerows([(no,)+t for no,t in it])
     for no,f in pages(it,'page'+NR[1]): wh.setdefault(no,[]).append(f)
     H_=['stretch','page','lanes_with_arrow','lanes_against_arrow','middle','turn_lanes_at_start_left','turn_lanes_at_start_right','turn_lanes_at_end_left','turn_lanes_at_end_right','parking_or_bike_lane','share_seen_percent','sure','remark']

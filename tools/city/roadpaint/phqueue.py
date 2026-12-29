@@ -12,7 +12,7 @@ for i,a,b in sorted(rows,key=lambda r:order[need.get(r[0],c.E[r[0]]['name'])] if
         q=at(c.P[i],[s])[0]; t=tan(c.P[i],s); n=np.array([-t[1],t[0]]); tw=beside(i,q,t); lat=[-16,-8,0,8,16]+([tw[2]*.5,tw[2],tw[2]+np.sign(tw[2])*10] if tw else [])
         for w in lat:
             p=q+n*w
-            if cov1(p): continue
+            if not np.isfinite(p).all() or cov1(p): continue
             k=(int(p[0]//115),int(p[1]//115))
             if k in RQ or k in want: continue
             want[k]=1; by[c.E[i]['name']]+=1

@@ -14,7 +14,7 @@ R=collections.defaultdict(list)
 for r in csv.reader(open('rd10_all.tsv',encoding='utf-8'),delimiter='\t'): R[int(r[0])].append((float(r[1]),float(r[2]),r[3],r[4],r[5],r[6]))
 # one line of readings per piece: own reading first, other half fills gaps
 def merge(i):
-    v=sorted(R[i],key=lambda x:(x[5]!='third',':' in x[5],x[3]=='U',x[0])); out=[]
+    v=sorted([x for x in R[i] if ':' not in x[5]],key=lambda x:(x[5]!='third',x[5]!='ownr',x[3]=='U',x[0])); out=[]   # a reading from the page of the opposite roadway never counts (12-29: 11 % of its length was wrong and the machine let it pass)
     for a,b,x,g,n,f in v:
         free=[(a,b)]
         for p,q,*_ in out:
