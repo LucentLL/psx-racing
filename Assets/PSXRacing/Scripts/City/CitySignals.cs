@@ -1167,7 +1167,7 @@ namespace PSXRacing.City
         /// <see cref="SignalTile.diag"/> - what stands in each of its view's feet.</summary>
         public static bool DiagNoHead;
 
-        const float PoleW = 0.32f, ArmW = 0.16f, MaxArmM = 14.5f;
+        const float PoleW = 0.32f, ArmW = 0.16f, MaxArmM = 14.5f, ReadArmM = 18f;
         const float HeadW = 0.36f, HeadH = 1.06f, HeadD = 0.26f, LensM = 0.25f, LensStep = 0.34f;
         const float PlateW = 0.62f, PlateH = 1.30f;
         const float HeadClearM = 4.9f;          // the bottom of a head over the road (MUTCD 4.6-5.8 m)
@@ -1507,8 +1507,11 @@ namespace PSXRacing.City
             var a = j.approaches[i];
             // (MEDIANS-1222) uptown the walks and buildings stand close: a mast arm on the corner itself, behind the kerb, also along a race street
             // (its run-off there leaves no place between the buildings, and the heads hung 6 m past the bar at the side)
-            if (PrimaryOn && CityMeshes.InsideI277(a.at) && furnishView[i] == 0)
-                try { cornerInRunOff = true; for (int side = 1; side >= -1 && furnishView[i] == 0; side -= 2) if (SideCorner(j, a, side, 1.0f, PoleW * 0.5f, 3f, out var fr) && AlongOf(a, fr) >= PrimaryM - 0.3f) { howNow = side > 0 ? HowMast : HowMastLeft; if (MastArm(j, a, fr, st, side)) { st.mastArms++; if (side < 0) st.leftArms++; } } }
+            // (12-28) and at every place read off the photo, wherever it lies: there the poles stand right behind the curb (South Tryon at Bland had no signal for either direction); a second round
+            // looks up to 14 m out (North Tryon at 6th: the first free ground is 16 ft from the curb)
+            bool read = PrimaryOn && CityMeshes.PpZoneAt(a.at);
+            if (PrimaryOn && (read || CityMeshes.InsideI277(a.at)) && furnishView[i] == 0)
+                try { cornerInRunOff = true; for (int round = 0; round < (read ? 2 : 1); round++) for (int side = 1; side >= -1 && furnishView[i] == 0; side -= 2) if (SideCorner(j, a, side, 1.0f, PoleW * 0.5f, 3f, out var fr, round == 0 ? 4.8f : BackSpanM) && AlongOf(a, fr) >= PrimaryM - 0.3f) { howNow = side > 0 ? HowMast : HowMastLeft; if (MastArm(j, a, fr, st, side)) { st.mastArms++; if (side < 0) st.leftArms++; } } }
                 finally { cornerInRunOff = false; }
             if (PrimaryOn && furnishView[i] == 0 && furnishHeads[i] >= 2 && !CanPrimary(j, a)) return;   // (two faces nearer than 40 ft and no place farther on: they stay the ones)
             for (int side = 1; side >= -1 && furnishView[i] == 0; side -= 2)
@@ -1821,7 +1824,7 @@ namespace PSXRacing.City
             if (occNow != null && InTile(f)) m |= occNow.At(f);
             if ((m & Solid) != 0) return 0;
             if ((m & RoadsideOccupancy.Other) != 0) return 1;
-            if (PrimaryOn && CityMeshes.InsideI277(f) ? RaceRunOff.Inside(map, trimsNow, f, RunOffLessM) : RaceRunOff.Inside(map, trimsNow, f)) return 2;
+            if (PrimaryOn && (CityMeshes.InsideI277(f) || CityMeshes.PpZoneAt(f)) ? RaceRunOff.Inside(map, trimsNow, f, RunOffLessM) : RaceRunOff.Inside(map, trimsNow, f)) return 2;
             float d = sm.RoadEdgeDistance(f, offM + r + 2f, out _, out _, out _);
             if (d < offM + r) return 3;
             if (CityMeshes.FurnitureOffFans && CityMeshes.JunctionPavementDistance(map, trimsNow, f, offM + r) < offM + r) return 4;
@@ -2008,12 +2011,12 @@ namespace PSXRacing.City
             float armY = j.roadY + HeadClearM + HeadH + 0.2f;
             float g = Ground(foot);
             var heads = new List<Vector2>(3);
-            float reach = 0f;
+            float reach = 0f, most = CityMeshes.PpZoneAt(a.at) ? ReadArmM : MaxArmM;   // (12-28) at a place read off the photo the arm reaches every lane (North Tryon at 8th: one head for two lanes)
             foreach (float o0 in laneScratch)
             {
                 float o = o0 * side;
                 float d = latF - o;
-                if (d < 0.8f || d > MaxArmM - 0.3f) continue;
+                if (d < 0.8f || d > most - 0.3f) continue;
                 heads.Add(foot - r * d);
                 reach = Mathf.Max(reach, d);
             }
