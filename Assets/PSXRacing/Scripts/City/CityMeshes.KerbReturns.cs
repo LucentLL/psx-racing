@@ -43,7 +43,7 @@ namespace PSXRacing.City
             if (dbg) krNote.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, "want {0:0.00} {1:0.00} why {2};", want0, want1, why);
             if (!b0 && !b1) return 0;
             WsArm(map, trims, e0, k0, want0, out float st0, out float wk0); WsArm(map, trims, e1, k1, want1, out float st1, out float wk1); bool strip = st0 > 0f || st1 > 0f;   // (12-26) a planting strip runs round the corner: no slab to its point
-            if (kind == 1 && !strip && want0 >= WalkMinM && want1 >= WalkMinM && !KrApronOn(map, ring, cw, g0, cnt, origin)) return 1;   // (a corner paved to its point, no drive in it: as it is)
+            if (kind == 1 && !strip && want0 >= WalkMinM && want1 >= WalkMinM && !KrApronOn(map, ring, cw, g0, cnt, origin) && (!CurbRampOn || KrPointDeep(ring, cw, g0, cnt, origin))) return 1;   // (a corner paved to its point, no drive in it: as it is)
             for (int q = 0; q < cnt; q++) if (ChordRailed(map, trims, node, ring[(g0 + q) % nR], ring[(g0 + q + 1) % nR], origin)) return kind;
             // the side in steps of KrStepM: what stands at the edge, or a street without a kerb, ends the kerb there and not half a side away
             int og0 = g0, og1 = g1; var sub = new List<FanCorner>(cnt * 3 + 1); var cut = new List<bool>(cnt * 3 + 1);
@@ -305,6 +305,21 @@ namespace PSXRacing.City
                 ring.Insert(i + 1, new FanCorner { ang = Mathf.Atan2(d.y, d.x), pos = new Vector3(q.x - origin.x, y + FanProudM, q.y - origin.z), edge = edge, side = side, yArm = y, mouthNext = false, extra = true, node = node, arc = true });
                 return;
             }
+        }
+
+        /// <summary>(GROUND 12-28) Round a wide curve the two walks' back lines meet close behind the curb, or on it (South Tryon x Morehead, west corner): the slab's faces to that point then lay over the
+        /// corner's curb ramps, and there was hardly a walk. Such a corner is a strip of the walk's own width instead. True: the point lies at least KrPointMinM behind the curb everywhere.</summary>
+        const float KrPointMinM = 1.2f;
+        static bool KrPointDeep(List<FanCorner> ring, in CornerWalk cw, int g0, int cnt, Vector3 origin)
+        {
+            int nR = ring.Count; var P = cw.P;
+            for (int q = 0; q < cnt; q++)
+            {
+                var a = new Vector2(ring[(g0 + q) % nR].pos.x + origin.x, ring[(g0 + q) % nR].pos.z + origin.z); var b = new Vector2(ring[(g0 + q + 1) % nR].pos.x + origin.x, ring[(g0 + q + 1) % nR].pos.z + origin.z); var d = b - a;
+                float t = d.sqrMagnitude < 1e-6f ? 0f : Mathf.Clamp01(Vector2.Dot(P - a, d) / d.sqrMagnitude); float far = (P - (a + d * t)).magnitude; if (far >= KrPointMinM) continue;
+                if (CrTell) Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture, "[PointAtCurb] {0:0.0},{1:0.0} {2:0.00} m behind the curb: a strip", P.x, P.y, far)); return false;
+            }
+            return true;
         }
 
         /// <summary>Does a lot's or a house's drive cross the walk round this corner?</summary>
