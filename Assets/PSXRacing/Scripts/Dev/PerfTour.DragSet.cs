@@ -77,14 +77,17 @@ namespace PSXRacing
         IEnumerator DragAhead(CityWorld world, OffscreenView off)
         {
             var was = ChaseCamera.Current; ChaseCamera.PreviewView(ChaseCamera.View.Chase); float gate = -153f;
+            string few = System.Environment.GetEnvironmentVariable("PSX_DRAG_AHEAD");   // (the names of the wanted ones, without the card each takes minutes)
             foreach (var (hn, hi) in new[] { ("noon", 2), ("night", 6) })
             {
                 DebugWorldOps.SetHour(hi); for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 3f;) yield return null;
-                foreach (var (name, s, t, yaw) in new[] { ("east_330ft", -586.5f, gate + 183f + 100f, -89f), ("east_150ft", -586.5f, gate + 183f + 46f, -89f), ("west_330ft", -596.5f, gate - 183f - 100f, 89f), ("west_150ft", -596.5f, gate - 183f - 46f, 89f) })
+                foreach (var (name, s, t, yaw) in new[] { ("east_330ft", -586.5f, gate + DragStrip.AheadM + 100f, -89f), ("east_150ft", -586.5f, gate + DragStrip.AheadM + 46f, -89f), ("west_330ft", -596.5f, gate - DragStrip.AheadM - 100f, 89f), ("west_150ft", -596.5f, gate - DragStrip.AheadM - 46f, 89f) })
                 {
+                    if (!string.IsNullOrEmpty(few) && !few.Contains(hn + "_" + name)) continue;
                     yield return DragStand(world, s, t, yaw, 2f); yield return DragCalm(1f); DragShot(off, "ahead_" + hn + "_" + name);
                 }
             }
+            if (!string.IsNullOrEmpty(few)) { ChaseCamera.PreviewView(was); yield break; }
             DebugWorldOps.SetHour(2); world.EnsureRing(dragHome, 1); yield return null; car.TeleportTo(dragHome + Vector3.up * 0.1f, dragHomeTurn); for (float t0 = Time.time; Time.time - t0 < 5f;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; } DragShot(off, "ahead_map_from_home");
             ChaseCamera.PreviewView(was);
         }

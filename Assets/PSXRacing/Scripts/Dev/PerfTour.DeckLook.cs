@@ -63,18 +63,28 @@ namespace PSXRacing
                 bool close = pick != "all"; if (close && !pick.Split(',').Contains(d.row.ToString())) continue;
                 yield return DeckStand(world, d.at, DeckTurn(d.way, 34f), 1.2f); yield return DragCalm(close ? 1f : 0.2f); DragShot(off, $"deck_{d.row}_{tell}_night");
                 DragSay($"DECK {d.row} on {d.street}: wall {DN(d.len, "0")} m, the car at {DN(d.at.x)} {DN(d.at.y)}"); if (!close) continue;
-                // the price of the cars in the stalls, here
-                foreach (bool full in new[] { true })
+                // the price of the cars in the stalls, here: with them, with empty stalls, and with the shader of PC147 (a test box has it as PSX/DeckRoomOld: code that is
+                // switched off can cost too), there and back three times, so that a slow drift of the machine falls on all alike
+                var now = Shader.Find("PSX/DeckRoom"); var old = Shader.Find("PSX/DeckRoomOld"); var mats = Resources.FindObjectsOfTypeAll<Material>().Where(m => m.shader == now).ToList(); bool on = DeckCars.On;
+                var mid = new[] { new List<float>(), new List<float>(), new List<float>() }; var card = new[] { new List<float>(), new List<float>(), new List<float>() }; var ms = new List<float>();
+                void Side(int k) { foreach (var m in mats) if (m != null) m.shader = k == 2 ? old : now; DeckCars.On = on && k == 0; DeckCars.Push(); CityDeckLook.Push(); }
+                for (int r = 0; r < 18 && off != null; r++)
                 {
-                    var with = new List<float>(); var without = new List<float>(); bool on = DeckCars.On; var ms = new List<float>();
-                    for (int k = 0; k < 8 && off != null; k++)
+                    int k = r / 3 % 2 == 0 ? r % 3 : 2 - r % 3; if (k == 2 && old == null) continue;
+                    Side(k); for (int i = 0; i < 15; i++) yield return null; ms.Clear(); double wait = 0; float t1 = Time.realtimeSinceStartup;
+                    for (float t0 = t1; t1 - t0 < 1.6f;)
                     {
-                        DeckCars.On = k % 2 == 0; DeckCars.Push(); for (int i = 0; i < 12; i++) yield return null; ms.Clear(); float t1 = Time.realtimeSinceStartup;
-                        for (float t0 = t1; t1 - t0 < 2f;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; float n = Time.realtimeSinceStartup; ms.Add((n - t1) * 1000f); t1 = n; }
-                        ms.Sort(); (k % 2 == 0 ? with : without).Add(ms[ms.Count / 2]);
+                        PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu] = 0; car.throttleInput = 0f; car.brakeInput = 1f; yield return null;
+                        float n = Time.realtimeSinceStartup; ms.Add((n - t1) * 1000f); t1 = n; wait += PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu];
                     }
-                    DeckCars.On = on; DeckCars.Push(); with.Sort(); without.Sort();
-                    if (with.Count > 3) DragSay($"DECK {d.row} COST: cars {DN((with[1] + with[2]) * 0.5f, "0.00")} ms, empty stalls {DN((without[1] + without[2]) * 0.5f, "0.00")} ms, difference {DN((with[1] + with[2] - without[1] - without[2]) * 0.5f, "0.00")}; scatter {DN(with[3] - with[0], "0.00")} and {DN(without[3] - without[0], "0.00")}");
+                    ms.Sort(); mid[k].Add(ms[ms.Count / 2]); card[k].Add((float)(wait / ms.Count));
+                }
+                Side(0); DeckCars.On = on;
+                if (mid[0].Count > 5)
+                {
+                    float Mid(List<float> l) { l.Sort(); return l.Count < 6 ? float.NaN : (l[2] + l[3]) * 0.5f; } string Say(List<float> l) => $"{DN(Mid(l), "0.00")} ms (passes {DN(l[0], "0.00")} to {DN(l[l.Count - 1], "0.00")})";
+                    string was2 = old == null ? "no old shader here" : $"the shader of PC147 {Say(mid[2])}";
+                    DragSay($"DECK {d.row} COST at {off.rt.width}x{off.rt.height}, {mats.Count} materials: cars {Say(mid[0])}, empty stalls {Say(mid[1])}, {was2}; waited for the card {DN(Mid(card[0]), "0.00")} / {DN(Mid(card[1]), "0.00")} / {DN(Mid(card[2]), "0.00")}");
                 }
                 ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); yield return DragCalm(1f); DragShot(off, $"deck_{d.row}_{tell}_night_seat"); ChaseCamera.PreviewView(ChaseCamera.View.Chase);
                 // past it at 30 mph, seen from the driver's seat, a little to the right: a picture every 1.8 m
