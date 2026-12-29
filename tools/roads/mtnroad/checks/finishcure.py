@@ -21,7 +21,7 @@ rep("""            float biasTo = endNear ? RoadHalfHere(1) + RetiredVergeM - li
 rep("""        public static bool FinishRunOutOn = """,'''        // ---- (finishclear 12-29) A FINISHER PARKS OFF THE ROAD ------------------------------------------------------------
         // Where the last 70 m began it braked at once, from 12 m/s to a stand in 8 m, and its swing onto the verge (2.5 m/s across) had
         // hardly begun: on Gillespie Gap seven of seven stood in the lane, 20 to 50 m past the line. Traffic ran into the back of them or
-        // stood there, and the later rivals behind that, 64 s long. Now it looks for a PLACE beside the road - ground under all four
+        // stood behind them, and the later rivals behind that (64 s in one race). Now it looks for a PLACE beside the road - ground under all four
         // wheels, nothing solid on it or on the way to it, the whole car off the pavement, nobody else's - and goes there at a walk. The
         // first one home takes the place nearest the end of the road, the next the one before it, so nobody has to pass a parked car. No
         // place on the right (a rail, a wall, a bridge, a drop): on the left, when nobody is coming. None at all: on to the end of the road.

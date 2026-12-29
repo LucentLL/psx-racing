@@ -12,8 +12,10 @@ for nm,s in (('CL',-1),('PR',1)):
     for w,k in (('first 80 m, where the road moves over from the old line',t<6286),('from there on',t>=6286)):
         q=d[k]; bad=q>.61; print('%s side, %s: %d places, within 2 ft %.1f %%, over 3 ft %d, most %.2f m at %d; over 2 ft at'%({-1:'left',1:'right'}[s],w,k.sum(),(~bad).mean()*100,(q>.914).sum(),q.max(),t[k][q.argmax()]),sorted({int(x//10*10) for x in t[k][bad]})[:14])
     al+=list(d[t>=6286])
+AU=unary_union([shapely.make_valid(shapely.Polygon(p)).buffer(.3) for s,p in D.ARMS.values()]).boundary      # where two openings run into one another there is no edge between them
 for k,(s,p) in D.ARMS.items():
     p=np.array(p,float); l=shapely.LineString(p); n=max(2,int(l.length)); x=np.array([shapely.line_interpolate_point(l,i*l.length/n).coords[0] for i in range(n+1)]); x=x[(abs(x[:,1])<15)&(abs(x[:,1])>abs(np.interp(x[:,0],*np.array(D.CL if s<0 else D.PR,float).T))+.6)]
+    x=x[shapely.distance(AU,shapely.points(x))<.7]
     if len(x)<2: continue
     d=shapely.distance(B,shapely.points(np.array([Yf(np.array([a]),b)[0] for a,b in x]))); al2+=list(d); print('   %-20s %3d places, within 2 ft %3.0f %%, most %.2f m'%(k,len(x),(d<=.61).mean()*100,d.max()))
 a=np.array(al);b=np.array(al2); print('ALL: road edge %.1f %% within 2 ft, %.1f %% within 3 ft; openings %.1f %% within 2 ft, %.1f %% within 3 ft'%tuple(x*100 for x in((a<=.61).mean(),(a<=.914).mean(),(b<=.61).mean(),(b<=.914).mean())))

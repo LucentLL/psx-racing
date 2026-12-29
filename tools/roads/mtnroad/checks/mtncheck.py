@@ -20,6 +20,9 @@ T=np.concatenate(T); K=np.array(K); hard=np.isin(K,HARD); wp=np.load(sys.argv[3]
 def lap(P):
     if wp is None: return ''
     i=np.hypot(*(wp[:,[0,2]]-np.asarray(P)).T).argmin(); return '%d m'%(4*i)
+def off_(x): 
+    if wp is None: return ''
+    i=np.hypot(*(wp[:,[0,2]]-x).T).argmin(); t=wp[min(i+1,len(wp)-1),[0,2]] if False else (wp[min(i+1,len(wp)-1)]-wp[max(i-1,0)])[[0,2]]; t=t/np.hypot(*t); e=x-wp[i,[0,2]]; return ' (%+.0f off)'%(e@np.array([t[1],-t[0]]))
 def areas(T): a=T[:,1]-T[:,0]; b=T[:,2]-T[:,0]; return np.linalg.norm(np.cross(a,b),axis=1)/2
 cr=(T[:,1,0]-T[:,0,0])*(T[:,2,2]-T[:,0,2])-(T[:,2,0]-T[:,0,0])*(T[:,1,2]-T[:,0,2]); f=cr>2e-2; say('faces turned over',f.any(),'%d'%f.sum()+(' at '+', '.join(sorted({lap(x) for x in T[f].mean(1)[:,[0,2]]})[:8]) if f.any() else ''))
 # 2 open edges: just outside the piece's rim, what lies there
@@ -41,11 +44,8 @@ if SK:      # the builder's own closing faces: where one hangs from the edge and
     from scipy.spatial import cKDTree as _KD
     q_=np.concatenate(SK); e_=np.concatenate([q_[:,[0,1]],q_[:,[1,2]],q_[:,[2,0]]]); n_=np.maximum(1,np.ceil(np.linalg.norm(e_[:,1]-e_[:,0],axis=1)/.1).astype(int)); id_=np.repeat(np.arange(len(e_)),n_+1); fr=np.concatenate([np.linspace(0,1,k+1) for k in n_])[:,None]; X_=e_[id_,0]*(1-fr)+e_[id_,1]*fr
     c_=np.nonzero(op&~hole)[0]; dd,_=_KD(X_).query(np.stack([P[c_,0],yi[c_],P[c_,1]],1)); low=_KD(X_[:,[0,2]]); L_=np.array([X_[j,1].min() if len(j) else 9e9 for j in low.query_ball_point(P[c_],.3)]); steep[c_]=(dd<.12)&(L_<yo[c_]+.05); 
-    hi=steep&(gap>.3); print('     closed by a steep face of earth: %.0f m, of it over 1 ft high %.0f m'%(LN[steep].sum(),LN[hi].sum())+(' at '+', '.join('%s %.0f in'%(lap(P[i]),gap[i]*39.4) for i in sorted(np.nonzero(hi)[0],key=lambda i:-gap[i])[:40:5]) if hi.any() else '')); op&=~steep; gap=np.where(steep,0,gap)
+    hi=steep&(gap>.3); print('     closed by a steep face of earth: %.0f m, of it over 1 ft high %.0f m'%(LN[steep].sum(),LN[hi].sum())+(' at '+', '.join('%s %.0f in'%(lap(P[i])+off_(P[i]),gap[i]*39.4) for i in sorted(np.nonzero(hi)[0],key=lambda i:-gap[i])[:40:5]) if hi.any() else '')); op&=~steep; gap=np.where(steep,0,gap)
 say('open edges',LN[op|hole].sum()>5,'%.0f m of %.0f stand more than 2 in over what lies beside them, %.0f m beside nothing at all'%(LN[op&~hole].sum(),LN.sum(),LN[hole].sum()))
-def off_(x): 
-    if wp is None: return ''
-    i=np.hypot(*(wp[:,[0,2]]-x).T).argmin(); t=wp[min(i+1,len(wp)-1),[0,2]] if False else (wp[min(i+1,len(wp)-1)]-wp[max(i-1,0)])[[0,2]]; t=t/np.hypot(*t); e=x-wp[i,[0,2]]; return ' (%+.0f off)'%(e@np.array([t[1],-t[0]]))
 W=defaultdict(lambda:[0,0.])
 for x,l,g,h in zip(P,LN,gap,hole):
     if g>.05 or h: w=W[lap(x)+off_(x)]; w[0]+=l; w[1]=max(w[1],9.99 if h else g)
@@ -118,9 +118,11 @@ if wp is not None:
     f_=[(np.array(p['v'],float).reshape(-1,3),np.array(p['w'])) for p in d['parts'] if p['m'] in ('verge','floor')]; R=np.unique(np.round(np.concatenate([v[w>.999] for v,w in f_])[:,[0,2]],2),axis=0); GN=[k for k in OTH if k[0].startswith('GroundN')]; GT=soup.Top(np.concatenate([G[k][soup.up(G[k])] for k in GN])); LD=shapely.boundary(HU); p_=shapely.points(R); O_=shapely.get_coordinates(shapely.line_interpolate_point(LD,shapely.line_locate_point(LD,p_))) if LD.geom_type=='LineString' else np.array([shapely.get_coordinates(shapely.shortest_line(q,LD))[1] for q in p_])
     e=R-O_; L=np.linalg.norm(e,axis=1); g_=L>6; R,e,L=R[g_],e[g_],L[g_]; e/=L[:,None]; fd={(x,z):y for x,z,y in zip(d['gx'],d['gz'],d['gy'])}; F=lambda P:np.array([fd.get((int(round(x/2)),int(round(z/2))),np.nan) for x,z in P])
     top=np.maximum(ST.at(R-e*3)[0],ST.at(R-e*1.5)[0]); f0=F(R-e*3); tr=np.zeros(len(R))
-    for k in range(2,17,2):
-        y=GT.at(R+e*k)[0]; f1=F(R+e*k); away=shapely.distance(HU,shapely.points(R+e*k))>L+.6*k      # going away from every pavement: down the far side of a mound to the next road is no trench
-        tr=np.maximum(tr,np.where((y>-1e8)&(top>-1e8)&(f1>f0-.5)&away,top-y,0))
+    # a trench is ground that falls AND rises again behind (measured as a pond: the lower of the crest and of what comes behind it); a hillside that goes on down is none
+    K=list(range(2,41,2)); YY=np.stack([GT.at(R+e*k)[0] for k in K]); YY=np.where(YY>-1e8,YY,np.nan)
+    for n_,k in enumerate(K[:8]):
+        y=YY[n_]; f1=F(R+e*k); back=np.nanmax(np.where(np.isnan(YY[n_:]),-1e9,YY[n_:]),0); lip=np.minimum(top,back)
+        tr=np.maximum(tr,np.where(np.isfinite(y)&(top>-1e8)&(f1>f0-.5),lip-np.nan_to_num(y,nan=1e9),0))
     bad=tr>2.5; say('the hill goes on behind the laid land',bad.mean()>.01,'a trench over 8 ft behind %.1f %% of its rim%s'%(bad.mean()*100,', most %.0f ft at %s'%(tr.max()*3.28,lap(R[tr.argmax()])) if bad.any() else ''))
 # 12 the rails: posts to a string, feet in the ground
 PO=[k for k in G if k[1]=='RailPost' and k[0]=='WideFences']
