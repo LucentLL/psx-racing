@@ -11,12 +11,13 @@ namespace PSXRacing
     ///   far off     nothing is read
     ///   on his way  <see cref="AskM"/> before they can be seen the first model is read beside the game; then the car is put together, a step a frame; then the next
     ///   by the menu behind the black picture, a car a frame, as before
-    /// Beyond <see cref="SeenM"/> the city draws nothing (the far plane): there they are switched off, a car a frame, and on again before he can see one.
+    /// A car stands when the tile of the city under it stands, as the paving does, and not before: it is there as soon as there is ground to see it on.
+    /// Further off than any tile can stand (<see cref="SeenM"/>) the whole line rests.
     /// </summary>
     public sealed partial class DragLine
     {
-        /// <summary>Further than anything of the city is drawn from the player's car, metres: the ring of tiles, and what the camera hangs back.</summary>
-        internal static float SeenM { get { var w = CityWorld.Active; return (w != null ? w.ring : 4) * CityMeshes.TileSize + 40f; } }
+        /// <summary>No tile of the city stands further from the player's car than this, metres (the corner of the ring, and a little).</summary>
+        internal static float SeenM { get { var w = CityWorld.Active; return ((w != null ? w.ring : 4) + 1) * CityMeshes.TileSize * 1.5f; } }
         /// <summary>So much earlier they are asked for: 25 s at 120 mph.</summary>
         const float AskM = 1350f;
         /// <summary>How far outside the strip's grounds (no car of the line ever leaves them).</summary>
@@ -82,22 +83,29 @@ namespace PSXRacing
             while (!CarHD.Ahead(def)) yield return null;
         }
 
-        int turnedAt; bool turning;
-        /// <summary>They go to sleep when nobody can see them any more, and wake before he can: a car a frame. True while that goes on.</summary>
-        bool Turned(bool away)
+        bool turning;
+        /// <summary>Every frame: each car goes with the tile under it, one a frame. away: the whole line rests, and he is out of it.</summary>
+        void Stand()
         {
-            turning = away != asleep; if (!turning) return false; if (turnedAt == Time.frameCount) return true;
-            foreach (var d in duos) foreach (var c in d.car) if (c.go.activeSelf == away)
+            var w = CityWorld.Active; if (w == null) return; var p = me.transform.position; bool away = Off(site.Strip(p.x, p.z)) > SeenM + (asleep ? 0f : 60f);
+            if (away && !asleep) { order.Remove(his); greeted = false; homeward = false; holdLeft = HoldS; } asleep = away; turning = false; bool done = false;
+            foreach (var d in duos) foreach (var c in d.car)
             {
-                var clock = System.Diagnostics.Stopwatch.StartNew(); if (away) c.Mute(); c.go.SetActive(!away); turnedAt = Time.frameCount; DragPace.Note(away ? "a car of the line put to sleep" : "a car of the line woken", clock.Elapsed.TotalMilliseconds); return true;
+                bool up = !away && Stands(w, c); if (c.go.activeSelf == up) continue; if (done) { turning = true; continue; } done = true;
+                var clock = System.Diagnostics.Stopwatch.StartNew(); if (up) c.Back(site); else c.Mute(); c.go.SetActive(up); DragPace.Note(up ? "a car of the line woken" : "a car of the line put to sleep", clock.Elapsed.TotalMilliseconds);
             }
-            asleep = away; turning = false; if (away) { order.Remove(his); greeted = false; homeward = false; holdLeft = HoldS; }
-            return false;
         }
+        bool Stands(CityWorld w, Shown c) { var q = c.Here; var p = site.World(q.x, q.y, 0f); return w.TileLive(new Vector2(p.x, p.z)); }
         /// <summary>For the tools: the line is as it will be (made, and awake if he is near).</summary>
         public static bool Settled => Active == null || !Active.isActiveAndEnabled || !Filling && !Active.turning;
-        /// <summary>For the tools: a car of the line is missing or switched off.</summary>
-        public static bool Missing => Active != null && Active.isActiveAndEnabled && (Filling || Active.asleep || Active.turning);
+        /// <summary>For the tools: how near the player's car is to ground of the strip that stands without the car that belongs on it (metres; far = none).</summary>
+        public static float MissingAt()
+        {
+            var l = Active; var w = CityWorld.Active; float near = 1e9f; if (l == null || !l.isActiveAndEnabled || w == null || l.run.Player == null) return near; var p = l.run.Player.transform.position;
+            void One(Vector2 q) { var g = l.site.World(q.x, q.y, 0f); if (w.TileLive(new Vector2(g.x, g.z))) near = Mathf.Min(near, new Vector2(g.x - p.x, g.z - p.z).magnitude); }
+            if (Filling) One(new Vector2(Rows[0], Front)); else foreach (var d in l.duos) foreach (var c in d.car) if (!c.go.activeSelf) One(c.Here);
+            var his = l.run.rival; if (his == null || !his.gameObject.activeSelf) One(DragRival.WaitAt); return near;
+        }
     }
 
     /// <summary>What the strip does on the main thread while he drives (nothing behind the loading screen counts): every step has its name and its time.</summary>

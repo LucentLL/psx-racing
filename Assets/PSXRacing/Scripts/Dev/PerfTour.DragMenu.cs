@@ -100,16 +100,28 @@ namespace PSXRacing
                 foreach (bool on in new[] { true, false })
                 {
                     yield return Load(on); yield return DeskUntil(() => CityMode.Instance.Live, 60f, "the city lets him drive"); watch = false; var world = CityMode.Instance.world; var body = car.Body; body.constraints = RigidbodyConstraints.FreezeAll; body.isKinematic = true;
-                    float len = (to - from).magnitude, plane = world.ring * CityMeshes.TileSize - 12f, m = 0f, ready = -1f, early = -1f; Vector3 At(float d) { var q = Vector2.Lerp(from, to, d / len); return dragSite.World(q.x, q.y, 0f) + Vector3.up * 40f; }
-                    var look = Quaternion.LookRotation(Vector3.ProjectOnPlane(At(len) - At(0f), Vector3.up)); car.TeleportTo(At(0f), look); yield return DeskSecs(12f, 60); DragPace.Reset(); frames.Clear(); watch = true; int late = 0;
+                    float len = (to - from).magnitude, plane = world.ring * CityMeshes.TileSize - 12f, m = 0f, made = -1f, up = -1f, miss = 1e9f; Vector3 At(float d) { var q = Vector2.Lerp(from, to, d / len); return dragSite.World(q.x, q.y, 0f) + Vector3.up * 40f; }
+                    var look = Quaternion.LookRotation(Vector3.ProjectOnPlane(At(len) - At(0f), Vector3.up)); car.TeleportTo(At(0f), look); yield return DeskSecs(12f, 60); DragPace.Reset(); frames.Clear(); watch = true; int lag = 0, worst = 0;
                     while (m < len)
                     {
                         yield return null; m += 53.6f * Mathf.Min(Time.unscaledDeltaTime, 0.1f); var p = At(Mathf.Min(m, len)); body.position = p; car.transform.SetPositionAndRotation(p, look); if (!on) continue;
-                        var h = Vector2.Lerp(from, to, m / len); float off = Mathf.Max(Mathf.Max(-600f - h.x, h.x - 1165f), Mathf.Abs(h.y) - 240f); var run = DragRun.Active; bool his = run != null && run.rival != null && (run.rival.gameObject.activeSelf || new Vector2(h.x + 59f, h.y + 62f).magnitude > plane);
-                        if (!DragLine.Filling && early < 0f) early = off; if (!DragLine.Missing && ready < 0f) ready = off; if (off < plane && (DragLine.Missing || !his)) late++;
+                        var h = Vector2.Lerp(from, to, m / len); float off = Mathf.Max(Mathf.Max(-600f - h.x, h.x - 1165f), Mathf.Abs(h.y) - 240f), at = DragLine.MissingAt();
+                        if (!DragLine.Filling && made < 0f) made = off; if (DragRun.Active != null && DragRun.Active.rival != null && DragRun.Active.rival.gameObject.activeSelf && up < 0f) up = off;
+                        lag = at < 1e8f ? lag + 1 : 0; worst = Mathf.Max(worst, lag); if (lag > 1) miss = Mathf.Min(miss, at);   // (a tile stands in one frame, its car in the next)
                     }
-                    watch = false; float grounds = 0f; yield return DeskSecs(1f, 10); body.isKinematic = false; body.constraints = RigidbodyConstraints.None;
-                    DragSay($"NEAR {name}, 120 mph, strip {(on ? "on" : "off")}: longest frames {Longest(6)}" + (on ? $"; the strip's own steps {DragPace.Steps}, {DN((float)DragPace.SumMs, "0.0")} ms, the longest {DN((float)DragPace.WorstMs, "0.0")} ms {DragPace.Worst}; the 8 cars made {DN(early, "0")} m and awake {DN(ready, "0")} m before the grounds, the city is drawn {DN(plane, "0")} m far; frames in which one could have been missed: {late}{(late == 0 && ready > grounds ? "" : " FAULT")}" : ""));
+                    watch = false; string line = $"NEAR {name}, 120 mph, strip {(on ? "on" : "off")}: longest frames {Longest(6)}";
+                    if (on) line += $"; the strip's own steps {DragPace.Steps}, {DN((float)DragPace.SumMs, "0.0")} ms, the longest {DN((float)DragPace.WorstMs, "0.0")} ms {DragPace.Worst}; the 8 cars made {DN(made, "0")} m before the grounds, the other lane's car up {DN(up, "0")} m before; {(miss < 1e8f ? $"ground stood without its car for {worst} frames, at the nearest {DN(miss, "0")} m from him" : "no ground stood without its car")} (drawn {DN(plane, "0")} m deep){(miss > plane && made > 0f && up > 0f ? "" : " FAULT")}";
+                    DragSay(line);
+                    if (on)   // what the cars cost out there, where they stand and are hardly seen: with them and without, 12 times
+                    {
+                        var h = new Vector2(name == "from the west" ? -1500f : 150f, name == "from the west" ? -220f : 1140f); foreach (var (where, d) in new[] { ("900 m from the grounds", h), ("where the way ends", to) })
+                        {
+                            var p = dragSite.World(d.x, d.y, 0f) + Vector3.up * 40f; body.position = p; car.transform.SetPositionAndRotation(p, look); yield return DeskSecs(8f, 60); var with = new List<float>(); var gone = new List<float>(); var lineGo = DragLine.Active; var rivalGo = DragRun.Active.rival.gameObject; bool his = rivalGo.activeSelf;
+                            for (int k = 0; k < 24; k++) { bool show = k % 4 == 0 || k % 4 == 3; lineGo.gameObject.SetActive(show); if (his) rivalGo.SetActive(show); for (int i = 0; i < 8; i++) yield return null; frames.Clear(); watch = true; for (int i = 0; i < 90; i++) yield return null; watch = false; (show ? with : gone).Add(Mid(frames)); }
+                            lineGo.gameObject.SetActive(true); if (his) rivalGo.SetActive(true); DragSay($"NEAR {name}, {where}: a frame with the nine cars {DN(Mid(with), "0.00")} ms, without {DN(Mid(gone), "0.00")} ms: {DN(Mid(with) - Mid(gone), "+0.00;-0.00")} (no card: the call only; the takes {DN(gone.Min(), "0.00")} to {DN(gone.Max(), "0.00")})");
+                        }
+                    }
+                    body.isKinematic = false; body.constraints = RigidbodyConstraints.None; yield return DeskSecs(1f, 10);
                 }
             LabSwitches.Set(row, was, false); StopCoroutine(watcher);
         }

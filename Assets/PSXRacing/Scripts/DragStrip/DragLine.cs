@@ -173,8 +173,11 @@ namespace PSXRacing
                 Take(w, from); v = 0f; loose = false; looseT = 0f; box.center = c0; box.size = s0; rb.useGravity = false; yKeep = float.NaN; Pose(site, true, out var at, out var rot);
                 go.transform.SetPositionAndRotation(at, rot); rb.position = at; rb.rotation = rot; rb.linearVelocity = rb.angularVelocity = told = Vector3.zero;
             }
+            /// <summary>The ground under him is back: he stands where his way has taken him meanwhile.</summary>
+            public void Back(DragSite site) { float was = v; Put(site, way, m); v = was; }
             public void Step(DragSite site, float dt, bool near)
             {
+                if (!go.activeSelf) { m = Mathf.Min(m + v * dt, Len); return; }   // (no ground under him: he only goes on along his way)
                 if (!loose && Time.time - touch.TouchAt < 0.1f && (rb.linearVelocity - told).magnitude > 0.8f) { loose = true; looseT = 0f; box.center = c1; box.size = s1; rb.useGravity = true; }
                 if (loose)
                 {
@@ -336,7 +339,7 @@ namespace PSXRacing
         {
             if (made < Pairs * 2) return;
             float dt = Time.fixedDeltaTime; double now = Time.fixedTimeAsDouble, then = before > 0 && now - before < 0.2 ? before : now - dt; before = now;
-            var pp = me.transform.position; var q = site.Strip(pp.x, pp.z); if (Turned(Off(q) > SeenM + (asleep ? 0f : 60f)) || asleep) return;
+            var pp = me.transform.position; var q = site.Strip(pp.x, pp.z); if (asleep) return;
             sinceCall += dt; Player(q, dt); if (!Hold(q)) Call();
             for (int k = 0; k < duos.Count; k++) Drive(duos[k], k, then, now, dt, pp);
         }
@@ -513,13 +516,13 @@ namespace PSXRacing
         // ---- every frame ------------------------------------------------------------------------------------------------------------
         void Update()
         {
-            if (made < Pairs * 2) Make(); if (asleep || made < Pairs * 2) return; float dt = Time.deltaTime; if (dt <= 0f) return; var ear = Camera.main != null ? Camera.main.transform.position : me.transform.position;
+            if (made < Pairs * 2) Make(); if (made < Pairs * 2) return; Stand(); if (asleep) return; float dt = Time.deltaTime; if (dt <= 0f) return; var ear = Camera.main != null ? Camera.main.transform.position : me.transform.position;
             for (int k = 0; k < duos.Count; k++)
             {
                 var d = duos[k]; if (d.step >= Step.ToBeam && d.step <= Step.Race) { double now = Time.timeAsDouble; bool over = d.clock.Running && now > d.clock.Green + 6.0; if (over) { if (d.step == Step.Race && d.t < 7f) run.tree.Dim(d.side); } else for (int i = 0; i < 2; i++) run.tree.Show(d.side, i, d.clock.Shown(i, now)); }
                 for (int i = 0; i < 2; i++)
                 {
-                    var c = d.car[i]; c.Far((ear - c.go.transform.position).sqrMagnitude); c.Look(dt, pullNow[k * 2 + i], pullNow[k * 2 + i] < 0f); bool loud = d.step != Step.Line && (d.step != Step.Home || d.t < 8f) && (ear - c.go.transform.position).sqrMagnitude < 260f * 260f;
+                    var c = d.car[i]; if (!c.go.activeSelf) continue; c.Far((ear - c.go.transform.position).sqrMagnitude); c.Look(dt, pullNow[k * 2 + i], pullNow[k * 2 + i] < 0f); bool loud = d.step != Step.Line && (d.step != Step.Home || d.t < 8f) && (ear - c.go.transform.position).sqrMagnitude < 260f * 260f;
                     if (loud && c.voice == null) c.voice = Voice.Of(c); if (c.voice == null) continue; c.voice.Play(c.revs, c.foot, !loud, dt); if (!loud && c.voice.Silent) c.Mute();
                 }
             }

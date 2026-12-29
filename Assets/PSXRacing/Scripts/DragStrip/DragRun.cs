@@ -204,8 +204,9 @@ namespace PSXRacing
             if (go.activeSelf && rival.job == DragRival.Job.Home && q.x > -125f && q.x < 0f && Mathf.Abs(q.y) < 125f && Camera.main != null) rival.Hurry(Camera.main.transform.position, Camera.main.transform.forward);
             if (go.activeSelf)
             {
+                rival.Rest(rival.Waiting && away > (rival.Resting ? 380f : 420f) && rival.Still);   // (seen from far off he only stands there)
                 bool lost = !Ground(rival.car.transform.position); if (!lost && !(rival.Waiting && away > DragLine.SeenM + 60f)) return;
-                if (!rival.Waiting) rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1);
+                rival.Rest(false); if (!rival.Waiting) rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1);
                 go.SetActive(false);
             }
             else if (away < DragLine.SeenM && Ground(site.World(DragRival.WaitAt.x, DragRival.WaitAt.y, 0f))) { var clock = System.Diagnostics.Stopwatch.StartNew(); go.SetActive(true); rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1); DragPace.Note("the car of the other lane woken", clock.Elapsed.TotalMilliseconds); }   // (before he can see the place)
