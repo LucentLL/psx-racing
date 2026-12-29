@@ -228,6 +228,7 @@ namespace PSXRacing
         /// a small loose shell and where the windows are is asked of the whole car.
         public static CrashSource Of(Mesh m, Mesh covers, bool now, Mesh whole = null, CarModelDef def = null)
         {
+            CrashFast.Ready();      // (main thread: the compiled loops, once)
             if (m == null || !m.isReadable || def != null && !Fits(def.key)) return null;
             if (Application.isMobilePlatform) EdgeM = 0.14f;
             var made = CrashShape.Tear && def != null && TrunkLine.Tears(def.key) ? torn : asEver;
@@ -1885,13 +1886,7 @@ namespace PSXRacing
         /// <summary>The body place nearest a point (rest shape, mesh frame).</summary>
         public int Near(Vector3 p)
         {
-            int best = 0; float bd = float.MaxValue;
-            for (int i = 0; i < wpos.Length; i++)
-            {
-                float d = (wpos[i] - p).sqrMagnitude;
-                if (d < bd) { bd = d; best = i; }
-            }
-            return best;
+            return CrashFast.Near(wpos, p);
         }
     }
 
@@ -2628,21 +2623,7 @@ namespace PSXRacing
             }
             // (a name of its own on purpose: Bars writes in the field of that name, and this map is the shell's)
             var skinWas = map.was;
-            for (int j = 0; j < map.tri.Length; j++)
-            {
-                int i = map.tri[j], a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]], n = map.cut[j];
-                Vector3 qa = wnew[a], qb = wnew[b], qc = wnew[c]; any |= moved[a];
-                float bx = qb.x - qa.x, by = qb.y - qa.y, bz = qb.z - qa.z, cx = qc.x - qa.x, cy = qc.y - qa.y, cz = qc.z - qa.z;
-                for (int u = 0; u <= n; u++)
-                {
-                    float fu = (float)u / n;
-                    for (int v = 0; v <= n - u; v++)
-                    {
-                        float fv = (float)v / n, z = S * (qa.z + bz * fu + cz * fv);
-                        int k = At(qa.x + bx * fu + cx * fv, qa.y + by * fu + cy * fv); if (k >= 0 && z < skinNow[k]) skinNow[k] = z;
-                    }
-                }
-            }
+            any = CrashFast.Skin(map.tri, map.cut, T, W, wnew, moved, skinNow, NX, NY, S, G);
             if (!any) return;
             float skinDeep = 0f; for (int k = 0; k < skinWas.Length; k++) if (skinWas[k] < 1e6f && skinNow[k] < 1e6f) skinDeep = Mathf.Max(skinDeep, skinNow[k] - skinWas[k]);
             // (how far back a point at this depth has to go so that it is covered as it was; under 0: nothing asks)
@@ -3003,26 +2984,7 @@ namespace PSXRacing
                 }
                 for (int j = 0, g; j < groups; j++) if (may[g = groupList[j]] && n1[g].sqrMagnitude < 1e-11f && sumN[g].sqrMagnitude > 1e-11f) { n1[g] = Turn(sum0[g].normalized, sumN[g].normalized) * s.n0[g] * (0.1f * sumN[g].magnitude); block = true; }
             }
-            for (int pass = 0; pass < 3; pass++)
-            {
-                for (int j = 0; j < groups; j++) { int g = groupList[j]; sumN[g] = sum0[g] = Vector3.zero; numN[g] = 0; one[g] = n1[g].normalized; }
-                for (int j = 0; j < hitTris; j++)
-                {
-                    int i = hitTri[j], a = S[T[i]], b = S[T[i + 1]], c = S[T[i + 2]];
-                    if (!may[a] && !may[b] && !may[c]) continue;
-                    sumN[a] += one[b] + one[c]; sumN[b] += one[c] + one[a]; sumN[c] += one[a] + one[b];
-                    sum0[a] += s.n0[b] + s.n0[c]; sum0[b] += s.n0[c] + s.n0[a]; sum0[c] += s.n0[a] + s.n0[b];
-                    numN[a] += 2; numN[b] += 2; numN[c] += 2;
-                }
-                for (int j = 0; j < groups; j++)
-                {
-                    int g = groupList[j];
-                    if (!may[g] || numN[g] < 6) continue;
-                    float l = sumN[g].magnitude, l0 = sum0[g].magnitude;
-                    if (l < 0.90f * numN[g] || l0 < 0.95f * numN[g] || Vector3.Dot(s.n0[g], sum0[g]) < 0.97f * l0 || Vector3.Dot(one[g], sumN[g]) > 0.985f * l) continue;
-                    n1[g] = sumN[g] * (n1[g].magnitude / l);
-                }
-            }
+            CrashFast.Agree(T, S, hitTri, hitTris, groupList, groups, n1, s.n0, sumN, sum0, one, numN, may);
         }
         Vector3[] sumN = System.Array.Empty<Vector3>(), sum0 = System.Array.Empty<Vector3>(), one = System.Array.Empty<Vector3>(); int[] numN = System.Array.Empty<int>(); bool[] may = System.Array.Empty<bool>();
 
@@ -3055,23 +3017,7 @@ namespace PSXRacing
             for (int j = 0; j < groups; j++) { int g = groupList[j]; stand[g] = n1[g].normalized; far[g] = new Vector2(flat[g] ? Mathf.Clamp01((1f - Vector3.Dot(s.n0[g], stand[g]) - 0.010f) / 0.08f) : 0f, 0f); }
             // (not where a tail's own upper edge is round: lit as its few faces stand, that edge was a saw against the sky, 12-29, the owner's own crash)
             if (s.trunkCut) for (int j = 0, i; j < hitVerts; j++) if (flat[S[i = hitVert[j]]] && s.wpos[W[i]].z > s.trunkLine.bay + 0.20f) far[S[i]].x = Mathf.Min(far[S[i]].x, 1f - Mathf.Clamp01((s.n0[S[i]].y - 0.28f) / 0.22f));
-            for (int pass = 0; pass < 4; pass++)
-            {
-                for (int j = 0, g; j < groups; j++) if (flat[g = groupList[j]]) standTo[g] = stand[g] * 0.5f;
-                for (int j = 0; j < hitTris; j++)
-                {
-                    int i = hitTri[j], a = S[T[i]], b = S[T[i + 1]], c = S[T[i + 2]];
-                    if (!flat[a] && !flat[b] && !flat[c]) continue;
-                    Vector3 na = stand[a], nb = stand[b], nc = stand[c];
-                    float ab = Mathf.Max(0f, Vector3.Dot(na, nb) - 0.93f), bc = Mathf.Max(0f, Vector3.Dot(nb, nc) - 0.93f), ca = Mathf.Max(0f, Vector3.Dot(nc, na) - 0.93f);
-                    if (flat[a]) standTo[a] += (nb * ab + nc * ca) * 14f;
-                    if (flat[b]) standTo[b] += (na * ab + nc * bc) * 14f;
-                    if (flat[c]) standTo[c] += (na * ca + nb * bc) * 14f;
-                    float ka = far[a].x, kb = far[b].x, kc = far[c].x; kSum[a] += kb + kc; kSum[b] += kc + ka; kSum[c] += ka + kb; far[a].y += 2f; far[b].y += 2f; far[c].y += 2f;
-                }
-                for (int j = 0, g; j < groups; j++) if (flat[g = groupList[j]]) { stand[g] = standTo[g].normalized; if (far[g].y > 0f) far[g].x = 0.4f * far[g].x + 0.6f * kSum[g] / far[g].y; }
-                for (int j = 0; j < groups; j++) { kSum[groupList[j]] = 0f; far[groupList[j]].y = 0f; }
-            }
+            CrashFast.Stand(T, S, hitTri, hitTris, groupList, groups, stand, standTo, far, kSum, flat);
         }
         /// <summary>PSX_CRASH_FLAT=0: as it was.</summary>
         public static bool FlatOn = System.Environment.GetEnvironmentVariable("PSX_CRASH_FLAT") != "0";
@@ -3086,16 +3032,7 @@ namespace PSXRacing
             if (inHit.Length != s.n0.Length) { inHit = new bool[s.n0.Length]; listed = new bool[s.n0.Length]; groupList = new int[s.n0.Length]; } else { Array.Clear(inHit, 0, inHit.Length); Array.Clear(listed, 0, listed.Length); }
             if (hitTri.Length * 3 < T.Length) hitTri = new int[T.Length / 3 + 1];
             if (hitVert.Length < W.Length) hitVert = new int[W.Length];
-            hitTris = groups = hitVerts = 0;
-            for (int i = 0; i < W.Length; i++) if (moved[W[i]]) { hitVert[hitVerts++] = i; inHit[S[i]] = true; }
-            for (int i = 0; i + 2 < T.Length; i += 3)
-                if (all || moved[W[T[i]]] || moved[W[T[i + 1]]] || moved[W[T[i + 2]]]) inHit[S[T[i]]] = inHit[S[T[i + 1]]] = inHit[S[T[i + 2]]] = true;
-            void List(int g) { if (!listed[g]) { listed[g] = true; groupList[groups++] = g; } }
-            for (int i = 0; i + 2 < T.Length; i += 3)
-            {
-                int a = S[T[i]], b = S[T[i + 1]], c = S[T[i + 2]];
-                if (inHit[a] || inHit[b] || inHit[c]) { hitTri[hitTris++] = i; List(a); List(b); List(c); }
-            }
+            CrashFast.Reach(T, W, S, moved, all, inHit, listed, hitTri, hitVert, groupList, out hitTris, out hitVerts, out groups);
         }
         public static bool ReachOn = System.Environment.GetEnvironmentVariable("PSX_CRASH_REACH") != "0";
         bool[] inHit = System.Array.Empty<bool>(), listed = System.Array.Empty<bool>(), dirty = System.Array.Empty<bool>(); int[] hitTri = System.Array.Empty<int>(), hitVert = System.Array.Empty<int>(), groupList = System.Array.Empty<int>(); int hitTris, hitVerts, groups;
@@ -3123,19 +3060,7 @@ namespace PSXRacing
                 turn[g] = Vector3.Cross(s.n0[g], n1[g]) / (l * (1f + cs)); turnN[g] = 1; any = true;
                 if (line[W[i]] < -1.5f || (s.part[W[i]] & 1) != 0 && sAt[W[i]] < strip) dish[g] = side = true;
             }
-            for (int pass = 0; pass < (back || side ? 5 : 2) && any; pass++)
-            {
-                for (int j = 0, g; j < groups; j++) if (turnN[g = groupList[j]] != 0) { turnN[g] = 1; turnTo[g] = Vector3.zero; }
-                for (int j = 0; j < hitTris; j++)
-                {
-                    int i = hitTri[j], a = S[T[i]], b = S[T[i + 1]], c = S[T[i + 2]];
-                    if (turnN[a] == 0 || turnN[b] == 0 || turnN[c] == 0) continue;
-                    Vector3 sum = turn[a] + turn[b] + turn[c];
-                    turnTo[a] += sum - turn[a]; turnTo[b] += sum - turn[b]; turnTo[c] += sum - turn[c];
-                    turnN[a] += 2; turnN[b] += 2; turnN[c] += 2;
-                }
-                for (int j = 0, g; j < groups; j++) if (turnN[g = groupList[j]] > 1 && (pass < 2 || back || dish[g])) turn[g] = 0.4f * turn[g] + turnTo[g] * (0.6f / (turnN[g] - 1));
-            }
+            if (any) CrashFast.Share(T, S, hitTri, hitTris, groupList, groups, turn, turnTo, turnN, dish, back || side ? 5 : 2, back);
         }
 
         /// <summary>The skin takes back what steel cannot do (<see cref="CrashTaut"/>), and what is fixed to it comes along.</summary>
@@ -3460,14 +3385,7 @@ namespace PSXRacing
             if (s.restN == null) s.Rests();
             Array.Copy(s.restN, n1, n1.Length); Array.Copy(s.restA, area1, area1.Length);
             for (int q = 0; q < groups; q++) if (inHit[groupList[q]]) { n1[groupList[q]] = Vector3.zero; area1[groupList[q]] = 0f; }
-            for (int q = 0; q < hitTris; q++)
-            {
-                int i = hitTri[q], a = T[i], b = T[i + 1], c = T[i + 2], wa = W[a], wb = W[b], wd = W[c]; int sa = S[a], sb = S[b], sc = S[c];
-                Vector3 pa = wnew[wa];
-                Vector3 f = Vector3.Cross(wnew[wb] - pa, wnew[wd] - pa);
-                float l = f.magnitude;
-                if (inHit[sa]) { n1[sa] += f; area1[sa] += l; } if (inHit[sb]) { n1[sb] += f; area1[sb] += l; } if (inHit[sc]) { n1[sc] += f; area1[sc] += l; }
-            }
+            CrashFast.Faces(T, W, S, hitTri, hitTris, wnew, n1, area1, inHit);
             // ---- a fold has two sides: along its line the faces ahead of it and those behind it keep their own normals
             bool sides = false;
             for (int i = 0; i < wc && !sides; i++) sides = !float.IsNaN(foldAt[i]);

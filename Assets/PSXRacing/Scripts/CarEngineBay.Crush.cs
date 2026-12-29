@@ -23,6 +23,8 @@ namespace PSXRacing
         /// back in one piece, and the farthest any point went.</summary>
         public static double CrushWorkMs, CrushShapeMs, CrushAskMs, CrushPutMs;
         public static float CrushSlid, CrushMost;
+        /// <summary>For a bench: this point of the engine says where each step put it.</summary>
+        public static int CrushTrace = -1; public static string CrushTraced = "";
         /// <summary>The bay wears a crushed shape now.</summary>
         public bool CrushedNow => crushOn;
         /// <summary>A shape is still on its way (play: a few frames after the body's own).</summary>
@@ -249,7 +251,18 @@ namespace PSXRacing
                 float end = (elo.z + ehi.z) * 0.5f < src.bounds.center.z * S.z ? -1f : 1f;
                 moved = false; slid = most = 0f;
                 var views = new View[4];
-                bool any = false;
+                bool any = false; int say = CrushTrace; if (say >= 0 && say < ne) CrushTraced = $"point {say}"; else say = -1;
+                void Say(string step)
+                {
+                    if (say < 0) return;
+                    CrushTraced += $"\n          {step}: {P[say]:F3}";
+                    foreach (var w in views)
+                    {
+                        if (w == null) continue;
+                        var q = w.To(P[say]); int c = w.Place(q); float o = w.Over(q, out float on);
+                        CrushTraced += $"; side {w.kind}: out {q.z:F3}, over the limit {o:F3} (counts {on:F2}), limit {(c < 0 ? 9f : w.lim[c]):F3}" + (w.own1 != null && c >= 0 ? $", the skin itself {w.own0[c]:F3} to {w.own1[c]:F3}" : "");
+                    }
+                }
                 for (int k = 0; k < 4; k++) { views[k] = Read(k, end, lo, hi, P0, n, R, B, ns, b); any |= views[k] != null; }
                 if (any)
                 {
@@ -275,8 +288,10 @@ namespace PSXRacing
                             Slide(ne + nk, nf, Mathf.Min(0.6f * Need(ne + nk, nf, 0f), Mathf.Max(0f, back - (fore - slid) - 0.01f)));
                         }
                     }
+                    Say("slid");
                     // ---- then what is still too far out, pressed in behind the skin
                     for (int k = 0; k < 4; k++) if (views[k] != null) Press(views[k], P, n);
+                    Say("pressed");
                     // (one way in had opened another: the front once more, then the hood)
                     for (int k = 0; k < 4; k += 3)
                     {
@@ -301,6 +316,7 @@ namespace PSXRacing
                             q.z = low; P[i] = w.From(q);
                         }
                     }
+                    Say("at the end");
                     float far = 0f;
                     for (int i = 0; i < n; i++) far = Mathf.Max(far, (P[i] - P0[i]).sqrMagnitude);
                     most = Mathf.Sqrt(far); moved = most > 1e-4f;
