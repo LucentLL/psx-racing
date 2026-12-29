@@ -89,6 +89,15 @@ namespace PSXRacing.City
             float x = v[5 * a + o + 2] <= 0f ? v[5 * b + o] : v[5 * b + o + 2] <= 0f ? v[5 * a + o] : Mathf.Lerp(v[5 * a + o], v[5 * b + o], u); t = float.IsNaN(t) ? x : Mathf.Lerp(t, x, w); return true;
         }
 
+        /// <summary>(GROUND 12-29, PSX_CITY_OUTLINEPROFILE=1) 0 where an outline's own curb holds this side of the street, 1 elsewhere: an exit or turn lane may not push the road out over a surveyed curb (North Tryon at 13th, 16 ft
+        /// too wide at the row). Behind the row, inside the crossing, the row's word goes on to the node.</summary>
+        static float OlFree(int ei, float s, bool plus)
+        {
+            if (!OutlineProfileOn || olAll == null || !olCurb.TryGetValue(ei, out var v)) return 1f;
+            int z = v.Length - 5, o = plus ? 3 : 4; if (s <= v[0]) return v[o] >= 0.99f ? 0f : 1f; if (s >= v[z]) return v[z + o] >= 0.99f ? 0f : 1f;
+            int k = 5; while (k < z && v[k] < s) k += 5; float d = v[k] - v[k - 5]; return 1f - Mathf.Clamp01(Mathf.Lerp(v[k - 5 + o], v[k + o], d > 1e-4f ? (s - v[k - 5]) / d : 0f));
+        }
+
         /// <summary>(GROUND 12-29, PSX_CITY_OUTLINEPROFILE=1) A planned street piece whose curb is traced, or surveyed at an outline's row. The merge zones took back the narrowing its surveyed width had been measured with, and the street stood a lane too wide
         /// (North Tryon Street north of 13th: 11 ft at the crossing).</summary>
         internal static bool OlKeepsWidth(CityMap map, int ei)

@@ -2337,7 +2337,6 @@ namespace PSXRacing.City
         /// <summary>Stations of a street BRANCH (not a ramp) inside its host's
         /// gore zone: the vertical curves pull them onto the host's height
         /// (see VerticalCurves), softly - never the host onto them.</summary>
-        static readonly bool seatKeptTell = System.Environment.GetEnvironmentVariable("PSX_CITY_SEATKEPT_TELL") == "1";
         static readonly List<(int edge, int st, int host, float hostS)> streetSeats = new List<(int, int, int, float)>(2048);
         /// <summary>Per street seat: the ribbon that station shapes runs into
         /// its host's lanes there (CityMeshes.Seat.overlaps) - the seats the
@@ -2452,7 +2451,6 @@ namespace PSXRacing.City
                             InsertStation(e, 0.5f * (a2 + b2)); SeatStationsAdded++;
                         }
                     }
-            if (seatKeptTell) { foreach (var seat in seats) foreach (var (ei, s0, s1, dir) in seat.pieces) if (ei == 5783 || ei == 10601) Debug.Log($"[SeatZone] hard {ei} from {s0:0.00} to {s1:0.00}, link {map.edges[ei].link}"); foreach (int q in new[] { 5783, 10601, 14063 }) Debug.Log($"[SeatZone] branch of {q}: {seatTrims.branchA[q]} {seatTrims.branchB[q]} link {map.edges[q].link} class {map.edges[q].cls}"); foreach (string q in CityMeshes.BesideSeatAt) Debug.Log("[SeatZone] beside " + q); Debug.Log($"[SeatZone] node 7500 patch {seatTrims.patch[7500]} mitre {seatTrims.mitre[7500]} trims {seatTrims.atA[5783]:0.0} {seatTrims.atA[10601]:0.0} {seatTrims.atB[14063]:0.0}"); }
             // the other branches' zones, for the vertical curves' SOFT seats
             streetSeats.Clear();
             streetSeatInto.Clear();
