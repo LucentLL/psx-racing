@@ -38,7 +38,7 @@ namespace PSXRacing
     /// lamps down and lamps up; it has an open body for each
     /// (<see cref="CarModelDef.bodyOpenUpMesh"/>), <see cref="LampsTurned"/>.
     /// THE LOOSE PANELS (bumpers, fenders) and what a crash does to any panel:
-    /// CarParts.Loose.cs.
+    /// CarParts.Loose.cs. Their paint, lamps and snow are the body's: CarParts.Look.cs.
     /// REFUSED: a car wearing the lens variant B
     /// (<see cref="Allowed(CarModelDef, MeshFilter)"/>).
     ///
@@ -394,6 +394,7 @@ namespace PSXRacing
             }
             CrashCost.Mark("panels made");
             Solve();
+            TakeLook();
             live.Add(this);
             return true;
         }
@@ -565,6 +566,7 @@ namespace PSXRacing
                 if (p.cover != null) p.cover.enabled = draw;
             }
             if (cabinPanel != null) cabinPanel.enabled = shown && ((open | hanging | gone) & Doors) != 0;
+            TakeLook();
         }
 
         void SwapBody(Mesh m)

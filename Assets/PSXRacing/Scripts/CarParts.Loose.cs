@@ -325,7 +325,7 @@ namespace PSXRacing
                 foreach (var p in parts)
                     if ((leaving & p.bit) != 0)
                     {
-                        CrashDebris.Throw(p.part, body, filter.transform);
+                        CutLoose(CrashDebris.Throw(p.part, body, filter.transform));
                         p.hinge.gameObject.SetActive(p.hold != Hold.Gone);
                     }
                 leaving = 0;
