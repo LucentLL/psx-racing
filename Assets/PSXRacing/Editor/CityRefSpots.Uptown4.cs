@@ -337,7 +337,7 @@ namespace PSXRacing.EditorTools
                 {
                     int Frames = int.Parse(Env("PRICEFRAMES", "20"), I), Settle = Mathf.Min(4, Frames / 4); var ways = Env("PRICEWAYS", "off,on,noprof,off2").Split(','); var size = Env("PRICESIZE", "2572x1447").Split('x');
                     var rt = new RenderTexture(int.Parse(size[0], I), int.Parse(size[1], I), 32, RenderTextureFormat.ARGB32); rt.Create(); var px = new Texture2D(1, 1, TextureFormat.RGBA32, false); var w = new System.Diagnostics.Stopwatch();
-                    var card = ways.Select(_ => new List<double>()).ToArray(); var sent = ways.Select(_ => new List<double>()).ToArray(); var whole = ways.Select(_ => new List<double>()).ToArray(); double Mid(List<double> l) { var s = l.OrderBy(v => v).ToList(); return s[s.Count / 2]; }
+                    var card = ways.Select(_ => new List<double>()).ToArray(); var sent = ways.Select(_ => new List<double>()).ToArray(); var whole = ways.Select(_ => new List<double>()).ToArray(); var allC = ways.Select(_ => new List<double>()).ToArray(); var allS = ways.Select(_ => new List<double>()).ToArray(); double Tenth(List<double> l) => l.OrderBy(v => v).ToList()[l.Count / 10]; double Mid(List<double> l) { var s = l.OrderBy(v => v).ToList(); return s[s.Count / 2]; }
                     try
                     {
                         for (int pass = 0; pass < passes; pass++) for (int o = 0; o < ways.Length; o++)
@@ -349,12 +349,14 @@ namespace PSXRacing.EditorTools
                                 var act = RenderTexture.active; RenderTexture.active = rt; px.ReadPixels(new Rect(rt.width / 2, rt.height / 2, 1, 1), 0, 0); RenderTexture.active = act; w.Stop();
                                 if (i >= 0) { b.Add(s); a.Add(w.Elapsed.TotalMilliseconds - s); c.Add(w.Elapsed.TotalMilliseconds); }
                             }
-                            card[k].Add(Mid(a)); sent[k].Add(Mid(b)); whole[k].Add(Mid(c));
+                            card[k].Add(Mid(a)); sent[k].Add(Mid(b)); whole[k].Add(Mid(c)); allC[k].AddRange(a); allS[k].AddRange(b); if (pass == 0) log.Append($"  at {System.DateTime.Now:HH:mm:ss} {id} {h} {ways[k]}\n");
                         }
                         for (int k = 0; k < ways.Length; k++)
                         {
                             string Diff(List<double>[] m) { var d = m[k].Select((v, n) => v - m[0][n]).OrderBy(v => v).ToList(); return string.Format(I, "{0:+0.00;-0.00} ({1:+0.00;-0.00} to {2:+0.00;-0.00})", d[d.Count / 2], d[0], d[d.Count - 1]); }
                             log.Append(string.Format(I, "PRICE {0} {1} {2}: whole {6:0.00} ms, card {3:0.00} ms, sent {4:0.00} ms{5}\n", id, h, ways[k], Mid(card[k]), Mid(sent[k]), k == 0 ? $"   [{passes} passes of {Frames} frames]" : $"   against off, middle (least to most of the passes): whole {Diff(whole)}, card {Diff(card)}, sent {Diff(sent)}", Mid(whole[k])));
+                            // (the fast tenth of all its frames: what other programs take from the machine hardly reaches it; main 12-29)
+                            log.Append(string.Format(I, "FAST10 {0} {1} {2}: card {3:0.00} ({4:+0.00;-0.00} against off), sent {5:0.00} ({6:+0.00;-0.00})\n", id, h, ways[k], Tenth(allC[k]), Tenth(allC[k]) - Tenth(allC[0]), Tenth(allS[k]), Tenth(allS[k]) - Tenth(allS[0])));
                             log.Append($"  PASSES {id} {h} {ways[k]}: whole {string.Join(" ", whole[k].Select(v => v.ToString("0.00", I)))} | card {string.Join(" ", card[k].Select(v => v.ToString("0.00", I)))} | sent {string.Join(" ", sent[k].Select(v => v.ToString("0.00", I)))}\n");
                         }
                         Eye(eye, rot, fov, "on"); var arrays = new[] { "_UptownColour", "_UptownNormal", "_UptownSurface", "_UptownMass" }.Select(Shader.GetGlobalTexture).Where(x => x != null).ToArray();
