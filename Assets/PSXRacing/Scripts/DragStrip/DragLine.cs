@@ -381,6 +381,7 @@ namespace PSXRacing
         void Call()
         {
             if (signT > 0f && (signT -= tick) <= 0f) sign.Post("");
+            if (run.phase == DragRun.Phase.Called && run.rival != null && run.rival.job < DragRival.Job.PreStaged) return;   // (his opponent is on its way in: nobody else leaves the line)
             if (order.Count == 0 || sinceCall < 7f) return; var d = order[0]; int side = Next();
             if (d.player)
             {

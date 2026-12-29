@@ -73,7 +73,8 @@ namespace PSXRacing
         public CarController Player => car;
         DragSite site; CarController car; PlayerCarInput input; string line; bool offer, unread, ready, was, launched; float readyT, wantT, lostT, stopT, sayT, phaseT; string say; double before; System.Random dice = new System.Random();
         DragSlip page; bool cutting; int seed;
-        const float Goal = -0.05f, CreepFrom = 4f;
+        const float Goal = -0.05f, CreepFrom = 4f, KeepsM = 60f;   // (so far past the beam the lane is still his)
+        float blockT, waitT, dudT; bool burns;
 
         static readonly CultureInfo CI = CultureInfo.InvariantCulture;
 
@@ -220,30 +221,58 @@ namespace PSXRacing
         {
             if (phase == Phase.Open)
             {
-                if (rival == null || !rival.Waiting || !rival.gameObject.activeSelf || !Facing || x < -46f || x > -0.4f) return;
-                for (int i = 0; i < 4; i++)
-                    if (Mathf.Abs(q.y - DragSite.Lanes[i]) < 3.4f && x > (Mathf.Abs(q.y - DragSite.Lanes[i]) < 1.8f ? -34f : -24f))
-                    {
-                        if (!DragLine.LaneOpen(i >> 1)) return;
-                        lane = i; clock.Reset(); Wander[0] = Wander[1] = 0f; clock.HeadsUp = false; ready = was = launched = reacted = redSaid = posted = false; readyT = lostT = stopT = 0f; tree.Post(Pair, "", "", "", "");
-                        rival.Call(i ^ 1); Next(Phase.Called); return;
-                    }
+                // (12-29: the lane is his as soon as he stands in it, also while the other car is still on its way back. Without that the line sent a pair
+                // to his side, it could not start with him there, and he was never called: they waited for each other for good)
+                int at = -1;
+                if (rival != null && Facing && x > -46f) for (int i = 0; i < 4 && at < 0; i++)
+                {
+                    float off = Mathf.Abs(q.y - DragSite.Lanes[i]);
+                    if (off < 3.4f && x > (off < 1.8f ? -34f : -24f) && x < (lane == i ? KeepsM : -0.4f)) at = i;
+                }
+                if (at >= 0 && lane != at && !DragLine.LaneOpen(at >> 1))
+                {
+                    // a pair has this side already: they go first. Is he in front of them, they go round again (behind his back, not before his eyes)
+                    blockT = Mathf.Abs(car.forwardSpeed) < 0.6f ? blockT + dt : 0f; bool behindHim = q.x > -12f && DragLine.InFront(q, Vector2.right, 2.3f) > 40f;
+                    if (blockT > 8f && behindHim && DragLine.TreeFree(at >> 1)) { DragLine.MakeRoom(at, true); blockT = 0f; }
+                    at = -1;
+                }
+                else blockT = 0f;
+                if (at != lane) { if (lane >= 0) tree.Dim(Pair); lane = at; clock.Reset(); waitT = 0f; }
+                // (he waits at the line: the other car does not drive the whole mile home before his eyes are off it, and a minute is the most)
+                if (lane >= 0 && rival.job == DragRival.Job.Home)
+                {
+                    waitT = Mathf.Abs(car.forwardSpeed) < 0.6f ? waitT + dt : waitT; var p = rival.car.transform.position; float far = Camera.main != null ? (p - Camera.main.transform.position).magnitude : 1e9f;
+                    if (waitT > 1f && (far > 600f || far > 60f && Unseen(p)) && Unseen(site.World(DragRival.WaitAt.x, DragRival.WaitAt.y, 1f)) || waitT > 55f) rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1);
+                }
+                if (lane < 0 || x > -0.4f || !rival.Waiting || !rival.gameObject.activeSelf) return;
+                clock.Reset(); Wander[0] = Wander[1] = 0f; clock.HeadsUp = false; ready = was = launched = reacted = redSaid = posted = false; readyT = lostT = stopT = waitT = dudT = 0f; burns = car.GridCanBurn(); tree.Post(Pair, "", "", "", "");
+                rival.Call(lane ^ 1); Next(Phase.Called);
                 return;
             }
             if (phase == Phase.Called)
             {
-                bool gone = ByHand ? x > 9f || x > 1.5f && car.forwardSpeed > 5f : x > 1.5f, left = x < -50f || Mathf.Abs(q.y - LaneT) > 5f || !Facing && Mathf.Abs(car.forwardSpeed) > 1f;
+                // (12-29: past the beam he backs up, as the words say, and the other car waits. Sent off at 1.5 m he had nobody to race for two minutes)
+                bool gone = x > (ByHand ? 9f : 30f) || ByHand && x > 1.5f && car.forwardSpeed > 5f, left = x < -50f || Mathf.Abs(q.y - LaneT) > 5f || !Facing && Mathf.Abs(car.forwardSpeed) > 1f;
                 lostT = gone || left ? lostT + dt : 0f;
                 if (gone && lostT > 0.3f || lostT > 2f)
                 {
                     if (gone) Say("THE TREE HAD NOT STARTED\nCOME ROUND AGAIN", 5f);
-                    rival.Alone(); Free();
+                    int mine = lane; rival.Alone(); Free(); if (gone) lane = mine;   // (does he back up instead, it is still his)
+                    return;
                 }
+                // (whatever holds the other car up on its way in, he does not stand in the beam for good: it is set down behind him, where nobody looks)
+                waitT = clock.lane[Mine].Staged && car.OnMark ? waitT + dt : 0f; float o = DragSite.Lanes[lane ^ 1];
+                bool late = rival.job == DragRival.Job.ToBox && waitT > 20f && Here(rival.car).x < -26f || rival.job < DragRival.Job.PreStaged && waitT > 35f;
+                if (late && Unseen(rival.car.transform.position) && Unseen(site.World(-24f, o, 1f))) { rival.Put(-24f, o, 0f, lane ^ 1); waitT = 0f; }
                 return;
             }
             // after the run the lane is his until he is off the track
             if (phase == Phase.Done && (Mathf.Abs(q.y) > 19.5f || x < -20f) ) Free();
         }
+        /// <summary>Behind the camera, or well beside its picture.</summary>
+        static bool Unseen(Vector3 p) { var c = Camera.main; if (c == null) return true; var v = c.WorldToViewportPoint(p); return v.z < -3f || v.z > 0f && (v.x < -0.3f || v.x > 1.3f); }
+        /// <summary>He stands staged, and it is not his foot that keeps the tree from running.</summary>
+        bool HeldUp => waitT > 40f && (!rival.InBeams || !DragLine.TreeFree(Pair));
         void Free() { if (lane >= 0) tree.Dim(Pair); lane = -1; clock.Reset(); car.GridNoBurn = false; if (car.OnMark) car.GridRelease(); Next(Phase.Open); }
 
         // ---- his pedals before the start ----------------------------------------------------------------------------------
@@ -267,6 +296,12 @@ namespace PSXRacing
                 bool burn = brake && car.throttleInput > 0.25f;
                 if (burn && Mathf.Abs(v) < 0.6f && x > -26f) car.GridHold();
                 else if (car.OnMark && !burn) car.GridRelease();
+                dudT = car.OnMark && !car.GridBurning && car.throttleInput > 0.8f ? dudT + Time.deltaTime : dudT; if (dudT > 3f) burns = false;   // (full revs and no wheel turns: he need not try on)
+                // (12-29: a front drive with gas and lever still at a walk pulled through its lever, burned nothing and went through the beam. The help
+                // stops him first, then he burns; and nobody comes to the last metres faster than it can stop him there)
+                if (ByHand || x < -46f || car.Grid != CarController.GridPhase.Off || v < 0.3f) return;
+                float most = burn && x > -26f ? 0f : Mathf.Sqrt(9f + 2f * 3f * (-CreepFrom - x));
+                if (v > most + 0.05f) { car.throttleInput = 0f; car.brakeInput = Mathf.Max(car.brakeInput, most > 0f ? Mathf.Clamp01(0.05f + (v - most) * 0.3f) : 0.8f); }
                 return;
             }
             double half = DragClock.HalfTire(DragRival.FrontRadius(car)); bool inBeam = Math.Abs(x) < half || Math.Abs(x + DragClock.PreStageBack) < half;
@@ -298,7 +333,7 @@ namespace PSXRacing
         static int Hands => TouchControls.Showing ? 2 : Gamepad.current != null ? 1 : 0;
         string Stop => Hands == 1 ? "LT" : "BRAKE";
         string Gas => Hands == 1 ? "RT" : "GAS";
-        string Burn { get { float f = car.frontDriveShare; return f > 0.001f && f < 0.999f ? null : Gas + " + " + (f > 0.999f ? (Hands == 1 ? "B" : "HANDBRAKE") : Stop) + ": WARM THE TIRES"; } }
+        string Burn { get { float f = car.frontDriveShare; return !burns || f > 0.001f && f < 0.999f ? null : (Mathf.Abs(car.forwardSpeed) > 0.6f && !car.OnMark ? "STOP, THEN " : "") + Gas + " + " + (f > 0.999f ? (Hands == 1 ? "B" : "HANDBRAKE") : Stop) + ": WARM THE TIRES"; } }
         bool told;
 
         void Words(Vector2 q, float x, float dt)
@@ -310,7 +345,8 @@ namespace PSXRacing
             switch (phase)
             {
                 case Phase.Called:
-                    if (car.OnMark && car.GridNoBurn) line = !clock.lane[Mine].Staged ? "PRE-STAGED. A TOUCH FARTHER" : !was ? "STAGED\nHOLD THE " + Stop + ", BRING UP THE REVS" : !ready ? "HOLD THE " + Stop : "LET GO OF THE " + Stop + " ON GREEN";
+                    if (HeldUp && standing) { line = "THE OTHER CAR IS HELD UP"; Skip(); }
+                    else if (car.OnMark && car.GridNoBurn) line = !clock.lane[Mine].Staged ? "PRE-STAGED. A TOUCH FARTHER" : !was ? "STAGED\nHOLD THE " + Stop + ", BRING UP THE REVS" : !ready ? "HOLD THE " + Stop : "LET GO OF THE " + Stop + " ON GREEN";
                     else if (x < -CreepFrom) line = !car.GridBurning ? (Burn != null && car.TireHeat < 0.6f && x > -26f ? Burn + "\nTHEN ROLL UP TO THE TREE" : "ROLL UP TO THE TREE") : null;
                     else line = x > 0.15f ? "THROUGH THE BEAM: BACK UP" : ByHand ? (clock.lane[Mine].Pre ? "PRE-STAGED. A TOUCH FARTHER" : "ROLL UP SLOWLY. TOP LAMPS = PRE-STAGED") : "A LITTLE " + Gas + ": ROLL INTO THE BEAMS";
                     return;
@@ -318,14 +354,15 @@ namespace PSXRacing
                     if (!clock.lane[Mine].Gone && clock.lane[Mine].Out == null && Time.timeAsDouble > clock.Green + 0.8) line = "GREEN: LET GO OF THE " + Stop + ", " + Gas;
                     return;
                 case Phase.Open:
-                    if (Facing && q.x > -46f && q.x < 0f && Mathf.Abs(q.y) < 18f && rival != null) line = !rival.Waiting ? "THE OTHER LANE IS NOT READY YET" : x > -20f && !DragLine.LaneOpen(q.y < 0f ? 0 : 1) ? "A PAIR IS ON THIS SIDE: WAIT, OR TAKE THE OTHER ONE" : null;
+                    if (Facing && q.x > -46f && q.x < (lane >= 0 ? KeepsM : 0f) && Mathf.Abs(q.y) < 18f && rival != null)
+                        line = lane >= 0 && x > 0.15f ? "THROUGH THE BEAM: BACK UP" : !rival.Waiting ? "THE OTHER LANE IS NOT READY YET" : lane < 0 && x > -20f && !DragLine.LaneOpen(q.y < 0f ? 0 : 1) ? "A PAIR IS ON THIS SIDE: WAIT, OR TAKE THE OTHER ONE" : null;
                     string wait = DragLine.Words(out bool skip);
                     if (wait != null)
                     {
-                        line = wait; if (!skip || !standing || rival == null) return;
-                        offer = true; action = "SKIP"; line += "\n" + (Hands == 2 ? "TAP SKIP" : Hands == 1 ? "PRESS X / A" : "PRESS F") + " - GO STRAIGHT TO THE START"; if (Used()) StartCoroutine(Cut(To.Tree));
+                        line = wait; if (skip && standing && rival != null) Skip();
                         return;
                     }
+                    if (line != null && standing) { Skip(); return; }   // (12-29: in a lane too, with nobody to race yet)
                     if (unread && !told && Mathf.Abs(q.y) > 19.5f) { told = true; Say("TIME SLIP: STOP AT THE BOOTH ON THE RETURN ROAD", 5f); }
                     if (unread && standing && Mathf.Abs(q.y) > 19.5f && Near(q))
                     {
@@ -335,9 +372,13 @@ namespace PSXRacing
                     return;
             }
         }
+        void Skip() { offer = true; action = "SKIP"; line += "\n" + (Hands == 2 ? "TAP SKIP" : Hands == 1 ? "PRESS X / A" : "PRESS F") + " - GO STRAIGHT TO THE START"; if (Used()) StartCoroutine(Cut(To.Tree)); }
         bool Near(Vector2 q) => q.x > -200f && q.x < 1200f && Mathf.Abs(q.y) < 240f;
+        /// <summary>The tools press the button of the offer.</summary>
+        internal static bool ToolPress;
         static bool Used()
         {
+            if (ToolPress) { ToolPress = false; return true; }
             var kb = Keyboard.current; if (kb != null && kb.fKey.wasPressedThisFrame) return true;
             var pad = Gamepad.current; if (pad != null && pad.buttonSouth.wasPressedThisFrame) return true;
             var touch = TouchControls.Instance; return touch != null && touch.Visible && touch.ActionPressed;
@@ -380,7 +421,7 @@ namespace PSXRacing
             rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1);
             if (toRun)
             {
-                lane = into; clock.Reset(); Wander[0] = Wander[1] = 0f; ready = was = launched = reacted = redSaid = posted = false; readyT = lostT = stopT = 0f; tree.Post(Pair, "", "", "", "");
+                lane = into; clock.Reset(); Wander[0] = Wander[1] = 0f; ready = was = launched = reacted = redSaid = posted = false; readyT = lostT = stopT = waitT = dudT = 0f; burns = car.GridCanBurn(); tree.Post(Pair, "", "", "", "");
                 rival.Put(-24f, DragSite.Lanes[into ^ 1], 0f, into ^ 1); Next(Phase.Called);
             }
             for (int i = 0; i < 20; i++) yield return null;
@@ -399,5 +440,7 @@ namespace PSXRacing
         /// <summary>The measuring run: straight into a lane.</summary>
         public void ToolRun(int into) { if (Last == null) Last = new DragSlip.Sheet(); Last.lane = into; StartCoroutine(Cut(To.Tree, true)); }
         public bool Cutting => cutting;
+        public bool ToolReady => ready;
+        public bool ToolBurns => burns;
     }
 }
