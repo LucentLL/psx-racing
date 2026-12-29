@@ -43,12 +43,21 @@ if SK:      # the builder's own closing faces: where one hangs from the edge and
     c_=np.nonzero(op&~hole)[0]; dd,_=_KD(X_).query(np.stack([P[c_,0],yi[c_],P[c_,1]],1)); low=_KD(X_[:,[0,2]]); L_=np.array([X_[j,1].min() if len(j) else 9e9 for j in low.query_ball_point(P[c_],.3)]); steep[c_]=(dd<.12)&(L_<yo[c_]+.05); 
     hi=steep&(gap>.3); print('     closed by a steep face of earth: %.0f m, of it over 1 ft high %.0f m'%(LN[steep].sum(),LN[hi].sum())+(' at '+', '.join('%s %.0f in'%(lap(P[i]),gap[i]*39.4) for i in sorted(np.nonzero(hi)[0],key=lambda i:-gap[i])[:40:5]) if hi.any() else '')); op&=~steep; gap=np.where(steep,0,gap)
 say('open edges',LN[op|hole].sum()>5,'%.0f m of %.0f stand more than 2 in over what lies beside them, %.0f m beside nothing at all'%(LN[op&~hole].sum(),LN.sum(),LN[hole].sum()))
+def off_(x): 
+    if wp is None: return ''
+    i=np.hypot(*(wp[:,[0,2]]-x).T).argmin(); t=wp[min(i+1,len(wp)-1),[0,2]] if False else (wp[min(i+1,len(wp)-1)]-wp[max(i-1,0)])[[0,2]]; t=t/np.hypot(*t); e=x-wp[i,[0,2]]; return ' (%+.0f off)'%(e@np.array([t[1],-t[0]]))
 W=defaultdict(lambda:[0,0.])
 for x,l,g,h in zip(P,LN,gap,hole):
-    if g>.05 or h: w=W[lap(x)]; w[0]+=l; w[1]=max(w[1],9.99 if h else g)
+    if g>.05 or h: w=W[lap(x)+off_(x)]; w[0]+=l; w[1]=max(w[1],9.99 if h else g)
 print('     '+', '.join('%s %.1f m %.0f in'%(k,a,b*39.4) for k,(a,b) in sorted(W.items(),key=lambda q:-q[1][0])[:14]))
 # 3 the stage through the piece
-c=T.mean(1); big=areas(T)>.02; pts=[c[big]]; w=np.array([[.6,.2,.2],[.2,.6,.2],[.2,.2,.6]]); pts+=[np.einsum('k,nkj->nj',q,T[big]) for q in w]; pts=np.concatenate(pts); kk=np.tile(K[big],4); ar=np.tile(areas(T[big])/4,4); ys,_=ST.at(pts[:,[0,2]]); yg,j=OO.at(pts[:,[0,2]]); nS=np.concatenate([[k[0].startswith('SideRoad_') and 'Edge' not in k[0]]*int(soup.up(G[k]).sum()) for k in OTH]); lapd=nS[np.maximum(j,0)]&(yg-ys<.03); up=(yg>ys+.004)&(yg-ys<6)&(ys>-1e8)&~lapd;      # a side road laps its mouth by a hair
+c=T.mean(1); big=areas(T)>.02; pts=[c[big]]; w=np.array([[.6,.2,.2],[.2,.6,.2],[.2,.2,.6]]); pts+=[np.einsum('k,nkj->nj',q,T[big]) for q in w]; pts=np.concatenate(pts); kk=np.tile(K[big],4); ar=np.tile(areas(T[big])/4,4); ys,_=ST.at(pts[:,[0,2]]); yg,j=OO.at(pts[:,[0,2]]); nS=np.concatenate([[k[0].startswith('SideRoad_') and 'Edge' not in k[0]]*int(soup.up(G[k]).sum()) for k in OTH]); nE=np.zeros(len(j),bool) if wp is None else np.minimum(*[np.hypot(*(pts[:,[0,2]]-wp[int(d[k_]/4),[0,2]]).T) for k_ in('from','to')])<5; lapd=nS[np.maximum(j,0)]&(yg-ys<.08)|nE; up=(yg>ys+.004)&(yg-ys<6)&(ys>-1e8)&~lapd;      # a side road laps its mouth by a hair
+# at its two ends the new pavement dives 6 in under the old one on purpose, as it does under its own drives: there it is walked over instead
+if wp is not None:
+    RD=soup.Top(np.concatenate([G[k] for k in G if k[0]=='Road'])); w_=0;mi_=0
+    for k_ in('from','to'):
+        i0=int(d[k_]/4); a_=(wp[i0+1]-wp[i0-1])[[0,2]]; a_/=np.hypot(*a_); n_=np.array([a_[1],-a_[0]]); os=np.arange(-2.8,2.81,.2); t_=np.arange(-.6,.61,.02); X=np.array([[wp[i0,[0,2]]+a_*u_+n_*o for u_ in t_] for o in os]).reshape(-1,2); z_=np.maximum(ST.at(X)[0],RD.at(X)[0]).reshape(len(os),-1); ok_=z_>-1e8; mi_+=(~ok_).sum(); w_=max(w_,np.abs(np.where(ok_[:,1:]&ok_[:,:-1],np.diff(z_,axis=1),0)).max()*39.4)
+    say('its two ends against the old road',w_>.4 or mi_>0,'greatest step %.1f in, %d places with nothing'%(w_,mi_))
 h=up&np.isin(kk,HARD); say('stage through the pavement',ar[h].sum()>.5,'%.1f m2'%ar[h].sum()+(' at '+', '.join(sorted({lap(x) for x in pts[h][:,[0,2]]})[:10]) if h.any() else ''))
 rim=np.isin(kk,LAND); print('     through the land beside: %.0f of %.0f m2 (its rim goes under on purpose)'%(ar[up&rim].sum(),ar[rim].sum()))
 # 4 mouths
@@ -89,7 +98,8 @@ if land:
 if wp is not None:
     i0,i1=int(d['from']/4),int(d['to']/4); W=wp[i0:i1+1]; s=np.arange(0,(i1-i0)+.01,.125); X=np.stack([np.interp(s,np.arange(len(W)),W[:,k]) for k in range(3)],1); y,_=ST.at(X[:,[0,2]]); ok=y>-1e8; e=y-X[:,1]-.12; say('height on the lap line',np.abs(e[ok]).max()>.25 or (~ok[4:-4]).any(),'off the lap by %.2f m in the middle, %.2f most (%d m), %d of %d places not on it'%(np.median(np.abs(e[ok])),np.abs(e[ok]).max(),4*(i0+s[ok][np.abs(e[ok]).argmax()]),(~ok).sum(),len(s)))
     z=np.interp(s,s[ok],y[ok]); g=np.diff(z)/.5; k=np.abs(np.diff(g)); print('     sharpest change of grade over 1.6 ft: %.1f %% at %d m; steepest grade %.1f %%'%(k.max()*100,4*(i0+s[1:-1][k.argmax()]),np.abs(g).max()*100)); say('bumps',k.max()>.04,'%d places over 4 %%'%(k>.04).sum())
-    r=np.minimum(d['wl'],d['wr']); say('room of the race',r.min()<2.3,'least %.1f m to a side'%r.min())
+    wl_,wr_,lf_,lb_=(np.array(d[k],float) for k in('wl','wr','lf','lb')); rw=wr_-(1.6+lf_); rb=np.where(-1.6+lb_<-wl_-.3,9,wl_+(-1.6+lb_)); r=np.minimum(rw,rb); i_=int(r.argmin())      # by the lanes' own middle lines: the lap's line is not the middle of a road that shifts its lanes
+    say('room of the lanes',r.min()<1.2,'the middle of a lane is at least %.2f m from the edge (%d m), the two together leave %.1f m at the least'%(r.min(),d['from']+4*i_,(wl_+wr_).min()))
     # 9 the whole room of the race driven over on paper: lines 1.6 ft apart, a point every 4 in, over whatever lies uppermost
     s=np.arange(0,(i1-i0)+.001,.025); C=np.stack([np.interp(s,np.arange(len(W)),W[:,k]) for k in (0,2)],1); A=np.gradient(gaussian_filter1d(C,30,axis=0,mode='nearest'),axis=0); A/=np.linalg.norm(A,axis=1)[:,None]; N=np.stack([A[:,1],-A[:,0]],1); wl,wr=(np.interp(s,np.arange(len(W)),np.array(d[k])[:len(W)]) for k in ('wl','wr'))
     if ((ST.at(C+N*4)[0]>-1e8).mean()<.5): N=-N
@@ -108,7 +118,9 @@ if wp is not None:
     f_=[(np.array(p['v'],float).reshape(-1,3),np.array(p['w'])) for p in d['parts'] if p['m'] in ('verge','floor')]; R=np.unique(np.round(np.concatenate([v[w>.999] for v,w in f_])[:,[0,2]],2),axis=0); GN=[k for k in OTH if k[0].startswith('GroundN')]; GT=soup.Top(np.concatenate([G[k][soup.up(G[k])] for k in GN])); LD=shapely.boundary(HU); p_=shapely.points(R); O_=shapely.get_coordinates(shapely.line_interpolate_point(LD,shapely.line_locate_point(LD,p_))) if LD.geom_type=='LineString' else np.array([shapely.get_coordinates(shapely.shortest_line(q,LD))[1] for q in p_])
     e=R-O_; L=np.linalg.norm(e,axis=1); g_=L>6; R,e,L=R[g_],e[g_],L[g_]; e/=L[:,None]; fd={(x,z):y for x,z,y in zip(d['gx'],d['gz'],d['gy'])}; F=lambda P:np.array([fd.get((int(round(x/2)),int(round(z/2))),np.nan) for x,z in P])
     top=np.maximum(ST.at(R-e*3)[0],ST.at(R-e*1.5)[0]); f0=F(R-e*3); tr=np.zeros(len(R))
-    for k in range(2,17,2): y=GT.at(R+e*k)[0]; f1=F(R+e*k); q=np.where((y>-1e8)&(top>-1e8)&(f1>f0-.5),top-y,0); tr=np.maximum(tr,q)
+    for k in range(2,17,2):
+        y=GT.at(R+e*k)[0]; f1=F(R+e*k); away=shapely.distance(HU,shapely.points(R+e*k))>L+.6*k      # going away from every pavement: down the far side of a mound to the next road is no trench
+        tr=np.maximum(tr,np.where((y>-1e8)&(top>-1e8)&(f1>f0-.5)&away,top-y,0))
     bad=tr>2.5; say('the hill goes on behind the laid land',bad.mean()>.01,'a trench over 8 ft behind %.1f %% of its rim%s'%(bad.mean()*100,', most %.0f ft at %s'%(tr.max()*3.28,lap(R[tr.argmax()])) if bad.any() else ''))
 # 12 the rails: posts to a string, feet in the ground
 PO=[k for k in G if k[1]=='RailPost' and k[0]=='WideFences']

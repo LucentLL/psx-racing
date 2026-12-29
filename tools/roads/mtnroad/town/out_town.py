@@ -1,3 +1,4 @@
+from scipy.ndimage import gaussian_filter1d
 # out_town.py <out.json> : mesh.py's parts of a town street (MTN_REG) -> the piece's own file; join.py puts two pieces together
 import os,sys; os.environ.setdefault('MTN_REG','regions_main'); sys.path.insert(0,__import__('os').path.join(__import__('os').path.dirname(__file__),'..')); sys.path.insert(0,__import__('os').path.dirname(__file__))
 from mesh import *
@@ -28,7 +29,7 @@ J['gx']=[int(x) for x in GI[:,0]]; J['gz']=[int(x) for x in GI[:,1]]; J['sd']=[r
 # ---- the race's tables, one value a waypoint: free pavement each side of the lap's line, the lanes' middles
 wi=np.arange(I0,I1+1); st_=np.array([WS[i] for i in wi]); tq=np.array([R_.tw(i) for i in wi]); vq=np.array([R_.vw(i) for i in wi])-R_.shift(tq); road=R_.ROAD
 wl=vq-R_.edge('CL',tq); wr=R_.edge('PR',tq)-vq; ease=lambda a,g: np.minimum.reduce([np.roll(np.pad(a,(60,60),mode='edge'),k)[60:-60]+abs(k)*g for k in range(-20,21)]); wl,wr=np.clip(ease(wl,.8),2.,12.),np.clip(ease(wr,.8),2.,12.)
-el=np.interp(tq,*R_.line(T_.EL)); er=np.interp(tq,*R_.line(T_.ER)); a_,b_=R_.neck_(tq); mix=lambda v,e: v+(e-v)*np.maximum(a_,b_); fl=mix(er/2-vq,1.6); bk=mix(el/2-vq,-1.6)
+el=np.interp(tq,*R_.line(T_.EL)); er=np.interp(tq,*R_.line(T_.ER)); a_,b_=R_.neck_(tq); mix=lambda v,e: v+(e-v)*np.maximum(a_,b_); yq=gaussian_filter1d(R_.yv(np.arange(R_.T0,R_.T1,.5)),3.); yq=np.interp(tq,np.arange(R_.T0,R_.T1,.5),yq); cl_=R_.edge('CL',tq); fl=mix(np.maximum((yq+er)/2,yq+np.minimum(1.6,er/2))-vq,1.6); bk=mix(np.maximum(np.minimum((yq+np.maximum(el,cl_+.2))/2,yq-np.minimum(1.55,-el/2)),cl_+1.2)-vq,-1.6)      # middles between the yellow and the edge, past the curb's nose at the junction
 J['i0']=int(I0); J['half0']=1.6
 for k,a in (('wl',wl),('wr',wr),('lf',fl-1.6),('lb',bk+1.6),('own',fl-1.6)): J[k]=[round(float(x),2) for x in a]
 print('room left of the lap line %.1f to %.1f, right %.1f to %.1f; right lane %.1f to %.1f from it'%(wl.min(),wl.max(),wr.min(),wr.max(),fl.min(),fl.max()))

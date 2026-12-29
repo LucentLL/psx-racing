@@ -66,7 +66,8 @@ WALKU=unary_union(_wl+_wr+_wa).buffer(.05).buffer(-.05); APRON=unary_union([stri
 # ---- paint
 def vline(K,a,b,dv=0.): t=np.arange(a,b+.5,1.); t[-1]=b; e=line(K); return pos(t,np.interp(t,*e)+dv)
 LINES=[]
-def yv(t): return np.zeros(len(t))
+YK=np.array([(6800,0),(6808,-.3),(6814,-.4),(6822,-.25),(6828,0),(6834,.5),(6840,.95),(6846.5,1.22),(6849,.6),(6854,0),(6860,-.36),(6865,-.36),(6874,-.1),(6880,0)],float)      # the yellow pair leaves the street's own line at the junction (yel.py; read where it ends)
+def yv(t): t=np.asarray(t,float); return np.interp(t,YK[:,0],YK[:,1],left=0.,right=0.)
 for a,b in T.YEL:
     t=np.arange(a,b+.5,1.); t[-1]=b
     for o in(-.10,.10): LINES.append(('y',.10,None,pos(t,yv(t)+o)))

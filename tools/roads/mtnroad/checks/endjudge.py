@@ -4,6 +4,8 @@ fin=float(sys.argv[2]); C=collections.defaultdict(list)
 for r in csv.DictReader(open(sys.argv[1])):
     s=float(r['s'])
     if s>fin-400: C[r['car']].append((float(r['t']),s,float(r['lat']),float(r['kmh'])))
+# the test itself must have worked: traffic must have come past the finish line
+past={c for c,l in C.items() if 'TRAFFIC with' in c and any(x[1]>fin for x in l)}; print('traffic that came past the finish: %d cars%s'%(len(past),'' if len(past)>4 else '   <- THE TEST ITSELF FAILED, nothing proven'))
 T1=max(l[-1][0] for l in C.values()); worst=0
 for c,l in sorted(C.items(),key=lambda q:q[1][0][0]):
     st=None; best=(0,0,0,0); go=[]

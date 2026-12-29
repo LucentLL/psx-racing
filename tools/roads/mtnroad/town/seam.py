@@ -11,10 +11,10 @@ A0,A1=-.35,7.
 n1=n2=0
 for p in d['parts']:
     if p['m'] not in('verge','floor'): continue
-    V=np.array(p['v'],float).reshape(-1,3); w=np.array(p['w'],float); s,v=sv(V[:,[0,2]]); a=s-S0; m=np.abs(a)<16
+    V=np.array(p['v'],float).reshape(-1,3); w=np.array(p['w'],float); s,v=sv(V[:,[0,2]]); a=s-S0; m=(np.abs(a)<16)&(np.abs(v)<24)      # this road's own land only: unlimited it untucked the rim of the big road beside, 51 m off, and left a 33 in face there
     if not m.any(): continue
     dd=np.full(len(V),99.); dd[m]=D_(V[m][:,[0,2]]); wn=np.clip((dd-(d['band']-4.2))/4,0,1); ch=m&(wn<w); w[ch]=wn[ch]; n1+=int(ch.sum())
-    m=(a>A0-.02)&(a<A1)&(v>4.5)&(dd>.6)
+    m=(a>A0-.02)&(a<A1)&(v>4.5)&(v<24)&(dd>.6)
     if m.any(): y0=ALL.at(at(np.full(m.sum(),S0+A0-.1),v[m]))[0]; y1=ALL.at(at(np.full(m.sum(),S0+A1+.1),v[m]))[0]; ok=(y0>-1e8)&(y1>-1e8); f=(a[m]-A0)/(A1-A0); y=V[m,1]; V[m,1]=np.where(ok,np.maximum(y,y0+(y1-y0)*f),y); n2+=int(ok.sum())
     p['w']=[round(float(x),4) for x in w]; p['v']=[round(float(x),4) for x in V.ravel()]
 # 3 the walk
@@ -52,6 +52,12 @@ for p in d['parts']:
     if m.any(): V[m,1]=land(V[m][:,[0,2]],V[m,1])
     T=np.vstack([T[~hit]]+([np.array(nt)] if nt else [])); p['v']=[round(float(x),4) for x in V.ravel()]; p['u']=[round(float(x),5) for x in np.array(u).ravel()]; p['t']=[int(x) for x in T.ravel()]
     if p.get('w'): p['w']=[round(float(np.clip(x,0,1)),4) for x in wt]
+# 4 one line of heights on both sides of the joint: at the places across that both sides have, the mean of the two; let out over 4 m
+ND=np.array([-17.2,-14.42,-11.65,-8.88,-7.5,-6.8,-6.12,3.31,6.09,8.87,11.64,14.42,17.2]); LD=[(p,np.array(p['v'],float).reshape(-1,3)) for p in d['parts'] if p['m'] in('verge','floor')]; LD=[(p,V)+sv(V[:,[0,2]]) for p,V in LD]; TP=soup.Top(np.concatenate([tr(p)[near(tr(p))] for p,V,s,v in LD])); ya=TP.at(at(np.full(len(ND),S0-.12),ND))[0]; yb=TP.at(at(np.full(len(ND),S0+.12),ND))[0]; ok=(ya>-1e8)&(yb>-1e8); ND,ya,yb=ND[ok],ya[ok],yb[ok]; ym=(ya+yb)/2; print('joint, heights apart in:',[(round(float(a),1),round(float(b-c)*39.4)) for a,b,c in zip(ND,yb,ya)])
+for p,V,s,v in LD:
+    a_=s-S0; m=(np.abs(a_)<4)&(np.abs(v)<17.3)&((v<-6.1)|(v>3.4))
+    if not m.any(): continue
+    e=np.interp(v[m],ND,ym); own_=np.where(a_[m]<=0,np.interp(v[m],ND,ya),np.interp(v[m],ND,yb)); f=1-np.abs(a_[m])/4; at0=np.abs(a_[m])<.06; V[m,1]=np.where(at0,e,V[m,1]+(e-own_)*f); p['v']=[round(float(x),4) for x in V.ravel()]
 tt=[np.array(t.exterior.coords)[:3] for t in shapely.constrained_delaunay_triangles(W).geoms]; tt=np.array([t if np.cross(t[1]-t[0],t[2]-t[0])<0 else t[::-1] for t in tt]); Q,ix=np.unique(np.round(tt.reshape(-1,2),4),axis=0,return_inverse=True); s,v=sv(Q); k=next(p for p in d['parts'] if p['m']=='walk'); r=tr(k)[0]; sgn=np.cross((r[1]-r[0])[[0,2]],(r[2]-r[0])[[0,2]]); T=ix.reshape(-1,3); T=T if (sgn<0) else T[:,::-1]
 kk=next(p['k'] for p in d['parts'] if p['m']=='verge' and (np.abs(sv(np.array(p['v'],float).reshape(-1,3)[:,[0,2]])[0]-S0-40)<4).any()); d['parts'].append(dict(k,k=kk,m='walk',v=[round(float(x),4) for x in np.stack([Q[:,0],fy(Q),Q[:,1]],1).ravel()],u=[round(float(x),4) for x in np.stack([s-S0,v],1).ravel()],t=[int(x) for x in T.ravel()],w=[]))
 d['pave'].append({'p':[round(float(x),3) for x in np.array(W.simplify(.03).exterior.coords)[:-1].ravel()]})

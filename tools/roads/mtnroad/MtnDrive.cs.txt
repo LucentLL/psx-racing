@@ -115,15 +115,19 @@ namespace PSXRacing.EditorTools
         IEnumerator Ends()
         {
             float fin = float.Parse(System.Environment.GetEnvironmentVariable("PSX_MTN_ENDTEST"), IC), T = 300f; yield return new WaitForSeconds(1f); int n = 0; float lane = path.roadWidth * 0.25f; L($"ENDTEST finish {fin} m, road ends {path.Count * path.spacing} m, FinishDriveOn {AIDriver.FinishDriveOnOn}");
-            var rb = rm.playerCar.GetComponent<Rigidbody>(); var pai = rm.playerCar.GetComponent<AIDriver>(); if (pai != null) pai.enabled = false; rm.playerCar.enabled = false; rb.isKinematic = true; At(fin - 260f, 0f, out var pp, out _, out _); rb.position = pp + Vector3.up * 45f; rm.playerCar.transform.position = rb.position;
+            var rb = rm.playerCar.GetComponent<Rigidbody>(); var pai = rm.playerCar.GetComponent<AIDriver>(); if (pai != null) pai.enabled = false; rm.playerCar.enabled = false; rb.isKinematic = true; float back = float.Parse(System.Environment.GetEnvironmentVariable("PSX_MTN_ENDBACK") ?? "260", IC); At(fin - back, 0f, out var pp, out _, out _); rb.position = pp + Vector3.up * 45f; rm.playerCar.transform.position = rb.position;
+            // his car is led there along the road: put there at once, the traffic's window stayed 680 m short of it (the road doubles back close by), so none came as far as the finish
+            float lead = 60f, startAt = fin - 1700f; while (lead < startAt) { lead = Mathf.Min(lead + 12f, startAt); At(lead, 0f, out pp, out _, out _); rb.position = pp + Vector3.up * 45f; rm.playerCar.transform.position = rb.position; yield return new WaitForFixedUpdate(); }
             var riv = rm.allCars.Where(c => c != null && c != rm.playerCar).ToList();
             foreach (var c in riv)
             {
                 float s = n < 4 ? fin - 150f - 26f * n : fin - 700f - 190f * (n - 4); n++; At(s, lane, out var p, out var t, out _); if (Top(p, 3f, out var h)) p = h.point; c.TeleportTo(p + Vector3.up * 0.45f, Quaternion.LookRotation(t, Vector3.up)); var pg = rm.GetProgress(c); if (pg != null) pg.nearestIdx = path.NearestIndex(c.transform.position, -1, path.Count); c.GetComponent<AIDriver>()?.ReseedPath(); yield return new WaitForFixedUpdate(); c.Body.linearVelocity = t * 14f;
             }
-            float b = Time.time; while (Time.time - b < T)
+            const System.Reflection.BindingFlags NP = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic; float nextTell = 0f; float b = Time.time; while (Time.time - b < T)
             {
                 foreach (var c in riv) { var ai = c.GetComponent<AIDriver>(); if (ai == null || ai.ShuttingDown) continue; int i = path.NearestIndex(c.transform.position, -1, path.Count); if (i * path.spacing >= fin) { ai.ShutDown(); L($"HOME {c.name} at {F(Time.time - t0, "0")} s"); } }
+                if (Time.time >= nextTell) { nextTell = Time.time + 1f; foreach (var c in riv) { var ai = c.GetComponent<AIDriver>(); if (ai == null || !ai.ShuttingDown) continue; int ni = (int)typeof(AIDriver).GetField("nearestIdx", NP).GetValue(ai); float lo = (float)typeof(AIDriver).GetField("lineOffset", NP).GetValue(ai); L($"TELL {F(Time.time - t0, "0")} {c.name} idx {ni} s {path.NearestIndex(c.transform.position, -1, path.Count) * path.spacing} kmh {F(c.forwardSpeed * 3.6f)} thr {F(c.throttleInput)} brk {F(c.brakeInput)} hb {c.handbrakeInput} bias {F(ai.DebugBias)} line {F(lo)} driving {ai.driving} retired {ai.Retired} on {ai.enabled} kin {c.Body.isKinematic} gear {c.currentGear} grade {F(Mathf.Asin(c.transform.forward.y) * 57.3f)}"); } }
+                if (lead < fin - back) { lead += 15f * Time.fixedDeltaTime; At(lead, 0f, out pp, out _, out _); rb.position = pp + Vector3.up * 45f; rm.playerCar.transform.position = rb.position; }
                 yield return new WaitForFixedUpdate();
             }
             L("ENDTEST done"); Report(); tr.Flush(); EditorApplication.Exit(0);
