@@ -409,14 +409,124 @@ namespace PSXRacing.EditorTools
                 Join(isRock ? q.rock : q.floor, b);
                 if (isRock) for (int i = 0; i + 2 < b.t.Count; i += 3) m2 += Vector3.Cross(b.v[b.t[i + 1]] - b.v[b.t[i]], b.v[b.t[i + 2]] - b.v[b.t[i]]).magnitude * 0.5f;
             }
+            var cut = WideRockOn ? WideRockRelief(by) : null;
             foreach (var kv in by)
             {
-                var go = SideGO(root.transform, "SideRoad_W" + kv.Key + "_Floor", 0, (kv.Value.floor, floor), (kv.Value.rock, rock));
-                if (go == null) continue;
-                var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = go.GetComponent<MeshFilter>().sharedMesh; mc.sharedMaterial = SlidePhys();
+                string id = "SideRoad_W" + kv.Key + "_Floor"; SideBuf face = null, fringe = null;
+                if (cut != null && cut.TryGetValue(kv.Key, out var c)) (face, fringe) = c;
+                if (face == null)
+                {
+                    var go = SideGO(root.transform, id, 0, (kv.Value.floor, floor), (kv.Value.rock, rock));
+                    if (go == null) continue;
+                    var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = go.GetComponent<MeshFilter>().sharedMesh; mc.sharedMaterial = SlidePhys();
+                    continue;
+                }
+                // what a car meets stays the laid land itself; what is seen is the floor with its ragged edge, and the broken rock by itself
+                // ("StageBank" and a number: the light bake gives such a mesh the cuts' second light)
+                var solid = new SideBuf(); Join(solid, kv.Value.floor); Join(solid, kv.Value.rock); Join(kv.Value.floor, fringe);
+                var land = SideGO(root.transform, id, 0, (kv.Value.floor, floor));
+                var lc = land.AddComponent<MeshCollider>(); lc.sharedMesh = SideMesh(id + "Coll", solid); lc.sharedMaterial = SlidePhys();
+                if (face.t.Count > 0) SideGO(root.transform, "StageBank" + (7000 + kv.Key), 0, (face, rock));
             }
             Log($"Wide road land: {by.Count} pieces of hillside floor, {m2:0} m2 steeper than soil lies, as rock.");
             wideLater.Clear();
+        }
+
+        // ---- (mtnroads 12-29, coordinator: the rock at 3,520 and 4,804 m of Gillespie Gap "looks like flat slabs with a hard edge against the leaf
+        // slope") THE ROCK IN THE LAID LAND, broken as the stage's own cuts are (ReliefDepth): its triangles, up to 4 m long, split to two feet and
+        // set back into the hill by the blocks' field, nothing at the edge, all of it five feet in. And the edge itself is no longer the coarse
+        // triangles' own: earth and leaves reach up to three feet over the rock, and as raggedly.
+        static readonly bool WideRockOn = System.Environment.GetEnvironmentVariable("PSX_WIDEROCK") != "0";
+        const float WideRockEdge = 0.65f, WideRockIn = 1.5f, WideRockMost = 1f;
+        static Dictionary<int, (SideBuf rock, SideBuf fringe)> WideRockRelief(SortedDictionary<int, (SideBuf floor, SideBuf rock)> by)
+        {
+            // one skin of all pieces, corners at the same place (5 mm) being one
+            var pos = new List<Vector3>(); var uv = new List<Vector2>(); var nrm = new List<Vector3>(); var at = new Dictionary<Vector3Int, int>(); var tri = new List<(int a, int b, int c, int k)>();
+            int Id(Vector3 p, Vector2 u)
+            {
+                var key = new Vector3Int(Mathf.RoundToInt(p.x * 200f), Mathf.RoundToInt(p.y * 200f), Mathf.RoundToInt(p.z * 200f));
+                if (!at.TryGetValue(key, out int i)) { at[key] = i = pos.Count; pos.Add(p); uv.Add(u); nrm.Add(Vector3.zero); }
+                return i;
+            }
+            foreach (var kv in by)
+            {
+                var r = kv.Value.rock;
+                for (int i = 0; i + 2 < r.t.Count; i += 3)
+                {
+                    int a = Id(r.v[r.t[i]], r.uv[r.t[i]]), b = Id(r.v[r.t[i + 1]], r.uv[r.t[i + 1]]), c = Id(r.v[r.t[i + 2]], r.uv[r.t[i + 2]]);
+                    if (a == b || b == c || a == c) continue;
+                    tri.Add((a, b, c, kv.Key)); Vector3 n = Vector3.Cross(pos[b] - pos[a], pos[c] - pos[a]); nrm[a] += n; nrm[b] += n; nrm[c] += n;
+                }
+            }
+            if (tri.Count == 0) return null;
+            long E(int a, int b) => a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
+            var use = new Dictionary<long, int>(); var up = new List<int>(); for (int i = 0; i < pos.Count; i++) up.Add(i);
+            int Top(int x) { while (up[x] != x) x = up[x] = up[up[x]]; return x; }
+            foreach (var t in tri)
+            {
+                foreach (long e in new[] { E(t.a, t.b), E(t.b, t.c), E(t.c, t.a) }) { use.TryGetValue(e, out int n); use[e] = n + 1; }
+                up[Top(t.b)] = Top(t.a); up[Top(t.c)] = Top(t.a);
+            }
+            // its edge: the sides only one triangle has. They are never split, so nothing opens toward the ground beside it
+            var rim = new HashSet<long>(); var near = new Dictionary<Vector2Int, List<(Vector3 a, Vector3 b)>>();
+            foreach (var kv in use)
+            {
+                if (kv.Value != 1) continue;
+                rim.Add(kv.Key); Vector3 a = pos[(int)(kv.Key >> 32)], b = pos[(int)(kv.Key & 0xFFFFFFFFL)];
+                for (int x = Mathf.FloorToInt((Mathf.Min(a.x, b.x) - 2f) * 0.5f); x <= Mathf.FloorToInt((Mathf.Max(a.x, b.x) + 2f) * 0.5f); x++)
+                    for (int z = Mathf.FloorToInt((Mathf.Min(a.z, b.z) - 2f) * 0.5f); z <= Mathf.FloorToInt((Mathf.Max(a.z, b.z) + 2f) * 0.5f); z++)
+                    { var c = new Vector2Int(x, z); if (!near.TryGetValue(c, out var l)) near[c] = l = new List<(Vector3, Vector3)>(); l.Add((a, b)); }
+            }
+            float ToRim(Vector3 p)
+            {
+                float best = 2f; if (!near.TryGetValue(new Vector2Int(Mathf.FloorToInt(p.x * 0.5f), Mathf.FloorToInt(p.z * 0.5f)), out var l)) return best;
+                foreach (var (a, b) in l) { Vector3 d = b - a; float u = Mathf.Clamp01(Vector3.Dot(p - a, d) / Mathf.Max(d.sqrMagnitude, 1e-6f)); best = Mathf.Min(best, (a + d * u - p).magnitude); }
+                return best;
+            }
+            // each outcrop its own beds, measured along its own face
+            var way = new Dictionary<int, Vector3>(); foreach (var t in tri) { int g = Top(t.a); way.TryGetValue(g, out var h); way[g] = h + Vector3.Cross(pos[t.b] - pos[t.a], pos[t.c] - pos[t.a]); }
+            var along = new Dictionary<int, (Vector3 t, int seed)>();
+            foreach (var kv in way) { Vector3 h = new Vector3(kv.Value.x, 0f, kv.Value.z); if (h.sqrMagnitude < 1e-6f) h = Vector3.forward; along[kv.Key] = (Vector3.Cross(Vector3.up, h).normalized, Mathf.Abs(Mathf.RoundToInt(pos[kv.Key].x * 3f) * 31 + Mathf.RoundToInt(pos[kv.Key].z * 3f)) % 9973); }
+            for (int turn = 0; turn < 7; turn++)
+            {
+                var mid = new Dictionary<long, int>(); var next = new List<(int a, int b, int c, int k)>(tri.Count * 2); bool any = false;
+                int Mid(int a, int b)
+                {
+                    long e = E(a, b); if (rim.Contains(e) || (pos[a] - pos[b]).sqrMagnitude <= WideRockEdge * WideRockEdge) return -1;
+                    if (!mid.TryGetValue(e, out int m)) { mid[e] = m = pos.Count; pos.Add((pos[a] + pos[b]) * 0.5f); uv.Add((uv[a] + uv[b]) * 0.5f); nrm.Add(nrm[a].normalized + nrm[b].normalized); up.Add(Top(a)); }
+                    return m;
+                }
+                foreach (var t in tri)
+                {
+                    int a = t.a, b = t.b, c = t.c, x = Mid(a, b), y = Mid(b, c), z = Mid(c, a); int n = (x >= 0 ? 1 : 0) + (y >= 0 ? 1 : 0) + (z >= 0 ? 1 : 0);
+                    if (n == 0) { next.Add(t); continue; }
+                    any = true;
+                    if (n == 3) { next.Add((a, x, z, t.k)); next.Add((x, b, y, t.k)); next.Add((z, y, c, t.k)); next.Add((x, y, z, t.k)); continue; }
+                    // turned until the whole side is c-a (two split) or the split one is a-b (one split)
+                    while (n == 2 ? z >= 0 : x < 0) { (a, b, c) = (b, c, a); (x, y, z) = (y, z, x); }
+                    if (n == 2) { next.Add((x, b, y, t.k)); next.Add((a, x, y, t.k)); next.Add((a, y, c, t.k)); }
+                    else { next.Add((a, x, c, t.k)); next.Add((x, b, c, t.k)); }
+                }
+                tri = next; if (!any) break;
+            }
+            var to = new Vector3[pos.Count]; var far = new float[pos.Count]; float deep = 0f;
+            for (int i = 0; i < to.Length; i++)
+            {
+                Vector3 p = pos[i], n = nrm[i]; var (t, seed) = along[Top(i)]; far[i] = ToRim(p); n.y *= 0.3f;
+                float k = Mathf.Clamp01(far[i] / WideRockIn); k = k * k * (3f - 2f * k);
+                float d = k * Mathf.Clamp(ReliefDepth(Vector3.Dot(p, t), p.y, seed) - 0.55f, -ReliefProud, WideRockMost); deep = Mathf.Max(deep, d); to[i] = p - n.normalized * d;
+            }
+            var res = new Dictionary<int, (SideBuf rock, SideBuf fringe)>(); var maps = new Dictionary<(int, bool), Dictionary<int, int>>(); int fine = 0, soil = 0;
+            foreach (var t in tri)
+            {
+                if (!res.TryGetValue(t.k, out var q)) res[t.k] = q = (new SideBuf(), new SideBuf());
+                Vector3 m = (pos[t.a] + pos[t.b] + pos[t.c]) / 3f; int seed = along[Top(t.a)].seed; float a = Vector3.Dot(m, along[Top(t.a)].t);
+                bool earth = ToRim(m) < RNoise(a / 1.1f, m.y / 0.9f, seed + 71) * 1.3f - 0.3f; var b = earth ? q.fringe : q.rock; if (earth) soil++; else fine++;
+                if (!maps.TryGetValue((t.k, earth), out var map)) maps[(t.k, earth)] = map = new Dictionary<int, int>();
+                foreach (int i in new[] { t.a, t.b, t.c }) { if (!map.TryGetValue(i, out int j)) map[i] = j = b.Add(to[i], uv[i].x, uv[i].y); b.t.Add(j); }
+            }
+            Log($"Wide rock: {way.Count} outcrops, {fine} triangles of broken rock, {soil} of earth over its edge, set back {deep:0.00} m at most.");
+            return res;
         }
 
         // ---- (mtnroads 12-29) THE CLOSING OF THE LAND, IN THE BUILD ITSELF. Worked out beforehand on a printed stage it was stale as soon as
