@@ -13,7 +13,7 @@ namespace PSXRacing.City
         /// </summary>
         static void OwnWire(Junction j, int i, SignalTile st)
         {
-            if (KeptArm(j, i, st) || OwnWire(j, i, st, false) || OwnArm(j, i, st) || OwnWire(j, i, st, true)) return; ownAny = true; try { if (OwnWire(j, i, st, true)) return; } finally { ownAny = false; }
+            if (KeptArm(j, i, st) || ArmRead(j, i, st) || OwnWire(j, i, st, false) || OwnArm(j, i, st) || OwnWire(j, i, st, true)) return; ownAny = true; try { if (OwnWire(j, i, st, true)) return; } finally { ownAny = false; }
             if (OwnPost(j, i, st)) return;
             if (OwnFails != null) OwnFails.Add($"junction {j.id} approach {i} edge {j.approaches[i].edge} '{mapNow.edges[j.approaches[i].edge].name}': {WhyNoFoot(j, i)}");
         }
@@ -113,16 +113,18 @@ namespace PSXRacing.City
             WireLog.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}\t{1}\t{2:0.00}\t{3:0.00}\t{4:0.00}\t{5:0.00}\t{6}\t{7}", j.id, kind, a.x, a.y, b.x, b.y, sb.ToString().Trim(), j.uptown ? 1 : 0));
         }
         static int ownMin = 1; static bool ownAny; public static int OwnTwos;
+        /// <summary>(MEDIANS, 12-29) Uptown, at a place read off the photo: an arm with two lights goes before a wire (Good Samaritan Way: four poles with one long arm each).</summary>
+        static bool ArmRead(Junction j, int i, SignalTile st) { if (!j.uptown || !CityMeshes.PpZoneAt(j.centre)) return false; int was = ownMin; ownMin = 2; try { return OwnArm(j, i, st); } finally { ownMin = was; } }
         /// <summary>A mast arm of the approach's own, from any clear foot its reach allows (the usual ones look at the corner only).</summary>
         static bool OwnArm(Junction j, int i, SignalTile st)
         {
-            var a = j.approaches[i]; LaneOffsets(a, laneScratch); var off = new List<float>(laneScratch); Vector2 best = default; int bs = 0; float bd = float.MaxValue;
+            var a = j.approaches[i]; LaneOffsets(a, laneScratch); var off = new List<float>(laneScratch); Vector2 best = default; int bs = 0; float bd = float.MaxValue; float most = CityMeshes.PpZoneAt(a.at) ? ReadArmM : MaxArmM;   // (MEDIANS, 12-29) at a place read off the photo an arm goes before a wire: Good Samaritan Way has four poles with one long arm each
             for (int side = 1; side >= -1; side -= 2)
             {
                 var F = new List<Vector2>(); OwnFeet(j, a, side, F, true, false);
                 foreach (var f in F)
                 {
-                    float far = 0f; int n = 0; foreach (float o in off) { float d = (Vector2.Dot(f - a.at, a.Right) - o) * side; if (d < 0.8f || d > MaxArmM - 0.3f || !InCone(a, f - a.Right * side * d)) continue; n++; far = Mathf.Max(far, d); }
+                    float far = 0f; int n = 0; foreach (float o in off) { float d = (Vector2.Dot(f - a.at, a.Right) - o) * side; if (d < 0.8f || d > most - 0.3f || !InCone(a, f - a.Right * side * d)) continue; n++; far = Mathf.Max(far, d); }
                     if (n >= ownMin && far + (side < 0 ? 2f : 0f) - 3f * n < bd) { bd = far + (side < 0 ? 2f : 0f) - 3f * n; best = f; bs = side; }
                 }
             }
