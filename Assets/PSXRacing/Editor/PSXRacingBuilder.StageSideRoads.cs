@@ -418,6 +418,7 @@ namespace PSXRacing.EditorTools
         static bool SideRoadGoesOn(int end)
         {
             if (end == 0 && wide != null && wideI0 < 0) return true;     // laid from before the lap's start: the road behind it is an arm of that
+            if (end == 1 && wide != null && wide.pastEnd == 1) return true;     // and past its end (Gillespie Gap: the lap ends in a junction)
             if (sideRoads != null) foreach (var sr in sideRoads) if (sr.r.cont == end + 1) return true;
             return false;
         }

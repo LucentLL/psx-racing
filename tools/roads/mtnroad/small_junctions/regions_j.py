@@ -7,7 +7,7 @@ from shapely.geometry import Polygon,LineString,Point,box
 from shapely.ops import unary_union
 from scipy.ndimage import gaussian_filter1d
 TOWN=True; S=st; MD=W+T.MDIR; os.makedirs(MD,exist_ok=True); SH=np.zeros(2); M=lambda p: np.asarray(p,float); EASE=getattr(T,'EASE',30.); HW=3.2
-from yframe import NE0; WPN=30 if NE0 else 0; WPA=np.column_stack([st.P[:,0],st.y,st.P[:,1]]); WPA=np.vstack([WPA[0]+(WPA[0]-WPA[1])*np.arange(30,0,-1)[:,None],WPA]) if NE0 else WPA; BANKF=__import__('os').environ.get('PSX_MTN_SANDBOX','')+'/Assets/PSXRacing/Art/'+ART[ID]+'/'+ID+'_bank.json'; NOEND0=NE0; I0,I1=T.I0,T.I1
+from yframe import NE0; WPN=30 if NE0 else 0; WPA=np.column_stack([st.P[:,0],st.y,st.P[:,1]]); WPA=np.vstack([WPA[0]+(WPA[0]-WPA[1])*np.arange(30,0,-1)[:,None],WPA]) if NE0 else WPA; BANKF=sidefile(ID,'bank') if ID.endswith('r') else __import__('os').environ.get('PSX_MTN_SANDBOX','')+'/Assets/PSXRacing/Art/'+ART[ID]+'/'+ID+'_bank.json'; NOEND0=NE0; I0,I1=T.I0,T.I1
 _s=np.arange(4.*I0-90,4.*I1+90,.1); _T=S.at(_s); WS={i:float(_s[int(np.hypot(*(_T-WPA[i+WPN][[0,2]]).T).argmin())]) for i in range(I0-12,I1+13)}; S0,S1=WS[I0],WS[I1]; RS0=0. if NE0 else S0-14.
 _wi=np.arange(I0-12,I1+13); _wt,_wv=toY(WPA[_wi+WPN][:,[0,2]]); tw=lambda i: float(_wt[i-I0+12]); vw=lambda i: float(_wv[i-I0+12]); T0,T1,V0,V1=tw(I0),tw(I1),vw(I0),vw(I1)
 sm=lambda k: k*k*(3-2*k)
@@ -98,7 +98,7 @@ for t0_,v0_,g_ in T.BIKES:      # stroke by stroke: a ribbon rounds every corner
 GRAV=unary_union([ARM[k] for k in T.GRAVEL]).difference(ROAD.buffer(.1))
 BARS=[pos(np.array(p)[:,0],np.array(p)[:,1]) for p in T.BAR]; ARROWS=[]; SARROWS=[]
 # ---- the roads and drives that go on
-_old=json.load(open(R+'Assets/PSXRacing/Art/'+ART[ID]+'/'+ID+'_side.json'))['roads']
+_old=json.load(open(sidefile(ID,'side')))['roads']
 _old+=[dict(r,st=r['st2'],st2=r['st'],side=r['side2'] or r['side'],side2=r['side'],xz=[c for p in np.array(r['xz']).reshape(-1,2)[::-1].tolist() for c in p],y=r['y'][::-1],turned=1) for r in _old if r.get('st2',-1)>=0]      # a road that comes back to the lap can be left from either end
 def herm(A,a,Q,q,n): s=np.linspace(0,1,n+1)[:,None]; L=np.linalg.norm(Q-A); return (2*s**3-3*s**2+1)*A+(s**3-2*s**2+s)*a*L+(-2*s**3+3*s**2)*Q+(s**3-s**2)*q*L
 SIDES=[]
@@ -110,6 +110,8 @@ for k,(name,cls,src,w,pts,grav) in T.GOES.items():
         rd=min(_old,key=lambda r:abs(r['st']-float(pts))); p=np.array(rd['xz']).reshape(-1,2); y=np.array(rd['y']); k0=int(np.hypot(*(p-A).T).argmin()); j=[i for i in range(k0,len(p)) if np.hypot(*(p[i]-A))>13 and (p[i]-A)@n>0][0]; q=p[j:]; yq=y[j:]
     else: q=dn(pts,4.); q=pos(q[:,0],q[:,1]); yq=None
     u=(q[1]-q[0])/np.linalg.norm(q[1]-q[0]); B=herm(A,n,q[0],u,max(3,int(round(np.linalg.norm(q[0]-A)/4))))[:-1]; X=np.vstack([B,q]); X[0]=A-n*.2; SIDES.append(dict(rd=rd if yq is not None else None,k=k,name=name,cls=cls,A=A,n=n,w0=w0,w=w,X=X,nB=len(B),yq=yq,grav=grav,st=float(_s[int(np.hypot(*(_T-A).T).argmin())])))
+for k,(name,cls,w,pts,grav) in getattr(T,'MOREROADS',{}).items():      # a road that begins at no mouth of this piece: behind a bridge over the race road (T.OVERS)
+    X=dn(pts,4.); X=pos(X[:,0],X[:,1]); n=(X[1]-X[0])/np.linalg.norm(X[1]-X[0]); SIDES.append(dict(rd=None,k=k,name=name,cls=cls,A=X[0]+n*.2,n=n,w0=w,w=w,X=X,nB=1,yq=None,grav=grav,st=float(_s[int(np.hypot(*(_T-X[0]).T).argmin())]),free=1))
 SIDEP=[LineString(q['X']).buffer(q['w']/2+.9,cap_style=2) for q in SIDES]; OPENR=unary_union([LineString([q['X'][0],q['X'][0]+(q['X'][1]-q['X'][0])/np.linalg.norm(q['X'][1]-q['X'][0])*1.6]).buffer(max(q['w0'],q['w'])/2+.02,cap_style=2) for q in SIDES])
 CLEAR=unary_union([pg(p) for p in T.OPENG])
 def cutbox(s,ahead,w=14): P=S.at(s); r=S.right(s); t=np.array([-r[1],r[0]])*(1 if ahead else -1); return Polygon([P-r*w,P+r*w,P+r*w+t*24,P-r*w+t*24])

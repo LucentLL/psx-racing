@@ -51,7 +51,7 @@ for q in R_.SIDES:
     X=q['X']; nB=q['nB']; yq=q['yq'] if q['yq'] is not None else gaussian_filter1d(lidarx(X[nB:])+land_off(X[nB:])-.132,1.5,mode='nearest'); _l=gaussian_filter1d(lidarx(X[nB:])+land_off(X[nB:])-.132,2.5,mode='nearest'); _w=q['yq'] is not None and np.abs(yq-_l).max()>1.2
     if _w: print('  %s: the old road lay up to %.1f ft off the survey (%.1f ft in the middle), now on it'%(q['k'],np.abs(yq-_l).max()*3.28,np.median(np.abs(yq-_l))*3.28)); _o=yq; yq=_l
     if _w and q['rd'] and q['rd'].get('st2',-1)>=0: _e=np.r_[np.cumsum(np.hypot(*np.diff(X[nB:][::-1],axis=0).T))[::-1],0]; _b=np.clip((_e-25)/30,0,1); yq=_o+(yq-_o)*_b*_b*(3-2*_b)      # its other mouth stays the one the stage made
-    yA=float(surf(q['A'][None])[0])-.132; s=np.linspace(0,1,nB+1)[:-1]; _c=np.r_[0,np.cumsum(np.hypot(*np.diff(X,axis=0).T))]; _k=min(len(yq)-1,max(1,int(np.searchsorted(_c[nB:]-_c[nB],8.)))); _sl=np.clip((yq[_k]-yq[0])/max(_c[nB+_k]-_c[nB],.1),-.2,.2); y=np.concatenate([yq[0]-_sl*(_c[nB]-_c[:nB]),yq]); _u=np.clip(_c/18.,0,1); y=y+(yA-y[0])*(1-_u*_u*(3-2*_u));      # 12-29: what is left between the laid mouth and the survey goes out over 60 ft, not over the first 6
+    yA=float(np.median(yq[:3])) if q.get('free') else float(surf(q['A'][None])[0])-.132; s=np.linspace(0,1,nB+1)[:-1]; _c=np.r_[0,np.cumsum(np.hypot(*np.diff(X,axis=0).T))]; _k=min(len(yq)-1,max(1,int(np.searchsorted(_c[nB:]-_c[nB],8.)))); _sl=np.clip((yq[_k]-yq[0])/max(_c[nB+_k]-_c[nB],.1),-.2,.2); y=np.concatenate([yq[0]-_sl*(_c[nB]-_c[:nB]),yq]); _u=np.clip(_c/18.,0,1); y=y+(yA-y[0])*(1-_u*_u*(3-2*_u));      # 12-29: what is left between the laid mouth and the survey goes out over 60 ft, not over the first 6
     _ds=np.maximum(np.hypot(*np.diff(X,axis=0).T),.1); _G=max(.22,float(np.percentile(np.abs(np.diff(yq))/_ds[-len(yq)+1:],80)) if len(yq)>3 else .22)
     for _i in range(1,len(y)): y[_i]=np.clip(y[_i],y[_i-1]-_G*_ds[_i-1],y[_i-1]+_G*_ds[_i-1])      # no step in grade where the laid mouth hands over to the survey
     g=np.abs(np.diff(y))/np.maximum(np.hypot(*np.diff(X,axis=0).T),.1); print('  %-18s %-22s at %.0f, mouth %.1f m, way %.1f, %.0f m, steepest %.0f %%'%(q['k'],q['name'] or q['cls'],q['st'],q['w0'],q['w'],np.hypot(*np.diff(X,axis=0).T).sum(),100*g.max()))
@@ -61,9 +61,24 @@ for q in R_.SIDES:
         A2=X[::-1][:len(X)-m]; t=S.at(r['st2']+3)-S.at(r['st2']-3); w=A2[min(3,len(A2)-1)]-A2[0]; an=np.degrees(np.arccos(abs(t@w)/np.hypot(*t)/np.hypot(*w)))
         R2=dict(r,gravel=int(q['grav']),st=r['st2'],side=r['side2'],st2=-1.,side2=0,angle=float(an),meet=1,lenM=float(c[-1]-c[m]),xz=[round(float(x),2) for x in A2.ravel()],y=[round(float(v),3) for v in y[::-1][:len(X)-m]]); J['roads'].append(R2); print('  %s comes back at %.0f m: two roads that meet %.0f m from here'%(q['k'],r['st2'],c[m]))
     J['roads'].append(R1)
+# ---- bridges over the race road (T.OVERS: name, centre line from the laid pavement outwards, width, from which metre of it the deck carries the road, lap metres right and left of the road where the abutments stand, the road behind it)
+J['overs']=[]
+for nm,cl,w,d0,(va,vb),beyond in getattr(T_,'OVERS',[]):
+    C=np.array(cl,float); d=np.r_[0,np.cumsum(np.hypot(*np.diff(C,axis=0).T))]; s_=np.arange(0,d[-1]+.01,.5); s_[-1]=d[-1]; C=np.stack([gaussian_filter1d(np.interp(s_,d,C[:,k]),4,mode='nearest') for k in(0,1)],1); a_=np.gradient(C,axis=0); a_/=np.linalg.norm(a_,axis=1)[:,None]; N_=np.stack([a_[:,1],-a_[:,0]],1); q=next(r for r in J['roads'] if r['name']==beyond and abs(r['xz'][0]-C[-1][0])+abs(r['xz'][1]-C[-1][1])<4.)
+    y0=surf(C[s_<=d0]); y1=q['y'][0]+.132; y=np.interp(s_,np.r_[s_[s_<=d0],s_[-1]],np.r_[y0,y1]); y=np.where(s_>d0,gaussian_filter1d(y,4,mode='nearest'),y)
+    face=[]
+    for lat in(-w/2,0.,w/2): v=R_.toY(C+N_*lat)[1]; f=[float(np.interp(z,*(lambda o:(v[o],s_[o]))(np.argsort(v)))) for z in(va,vb)]; face.append(sorted(f))
+    face=np.array(face); tan=float(np.mean((face[2]-face[0])/w)); a0,a1=face[1]; i=int(np.abs(s_-(a0+a1)/2).argmin()); yr=float(surf(S.at(np.array([R_.toY(C[i][None])[0][0]-R_.OFF])))[0])
+    J['overs'].append(dict(name=nm,p=[round(float(x),3) for P_0,h in zip(C[::2],y[::2]) for x in(P_0[0],h,P_0[1])],w=w,d0=float(d0),a0=float(a0),a1=float(a1),tan=tan)); print('  bridge %s: %.0f m, opening %.1f to %.1f m, skew %.2f, deck %.1f m over the road'%(nm,s_[-1],a0,a1,tan,y[i]-yr))
+    D=Polygon(np.vstack([C+N_*(w/2+.3),(C-N_*(w/2+.3))[::-1]])); T0=cKDTree(C); J['clear_']=[[round(float(x),1) for x in np.array(Polygon(np.vstack([C+N_*(w/2+3),(C-N_*(w/2+3))[::-1]])).buffer(0).exterior.simplify(.3).coords)[:-1].ravel()]]; low=0
+    for p in J['parts']:      # the land under the deck and between its wing walls stays under it
+        if p['m'] not in('verge','floor','median','gravel'): continue
+        V=np.array(p['v']).reshape(-1,3); m=shapely.contains_xy(D,V[:,0],V[:,2]); m&=s_[T0.query(V[:,[0,2]])[1]]>d0+.6
+        if m.any(): h=y[T0.query(V[m][:,[0,2]])[1]]-.4; low+=int((V[m,1]>h).sum()); V[m,1]=np.minimum(V[m,1],h); p['v']=[round(float(x),3) for x in V.ravel()]
+    g=np.column_stack([J['gx'],J['gz']])*2.; m=shapely.contains_xy(D.buffer(1.),g[:,0],g[:,1]); m&=s_[T0.query(g)[1]]>d0+.6; G_=np.array(J['gy']); G_[m]=np.minimum(G_[m],y[T0.query(g[m])[1]]-.5); J['gy']=[round(float(x),2) for x in G_]; print('  land lowered under the deck: %d corners'%low)
 flat=lambda p: [round(float(x),2) for x in np.asarray(p).ravel()]; P_=lambda q: (lambda a: pos(a[:,0],a[:,1]))(R_.dn(q))
 pos=R_.pos
 J['map']=[{'p':[round(float(x),1) for x in P_(p).ravel()]} for p in T_.MAP]; J['fences']=[{'kind':k,'p':flat(P_(p))} for k,p in T_.FENCES]; J['masts']=[{'foot':flat(P_([a])[0]),'end':flat(P_([b])[0]),'at':[float(x) for x in at]} for a,b,at in T_.MASTS]
-J['clear']=[{'p':[round(float(x),1) for x in np.array(g.exterior.simplify(.3).coords)[:-1].ravel()]} for g in getattr(CLEAR,'geoms',[CLEAR]) if not g.is_empty]
+J['clear']=[{'p':[round(float(x),1) for x in np.array(g.exterior.simplify(.3).coords)[:-1].ravel()]} for g in getattr(CLEAR,'geoms',[CLEAR]) if not g.is_empty]+[{'p':q} for q in J.pop('clear_',[])]
 _pw=unary_union([PAVE,WALKU]).simplify(.03); J['pave']=[{'p':flat(np.array(r.coords)[:-1])} for g in getattr(_pw,'geoms',[_pw]) for r in [g.exterior]+list(g.interiors)]
 json.dump(J,open(sys.argv[1],'w'),separators=(',',':'),allow_nan=False); print('written',sys.argv[1],os.path.getsize(sys.argv[1])//1024,'kB')

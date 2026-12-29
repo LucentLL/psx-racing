@@ -33,10 +33,10 @@ namespace PSXRacing.EditorTools
         [Serializable]
         class WideFile   // wild 1: a mountain road without curbs, its verge is the stage's own
         {
-            public float from, to, cl, band, half0; public float[] rest, bridges; public int wild; public WidePart[] parts;
+            public float from, to, cl, band, half0; public float[] rest, bridges; public int wild, pastEnd; public WidePart[] parts;
             public int[] gx, gz; public float[] sd, ry, gy;
             public int i0; public float[] wl, wr, lf, lb, own, noBack, divided, drop;
-            public SideRoadRec[] roads; public WideFence[] fences; public WideMast[] masts; public WideLine[] map, pave, clear;
+            public SideRoadRec[] roads; public WideFence[] fences; public WideMast[] masts; public WideLine[] map, pave, clear; public WideOver[] overs;
         }
         static WideFile wide; static Dictionary<long, int> wideAt; static int wideI0, wideI1;
         static bool MtnRoadOn => Environment.GetEnvironmentVariable("PSX_MTNROAD") == "1";
@@ -817,7 +817,7 @@ namespace PSXRacing.EditorTools
                     var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = go.GetComponent<MeshFilter>().sharedMesh; mc.sharedMaterial = SlidePhys();
                 }
             }
-            BuildWideFences(root.transform); BuildWideSignals(root.transform, pts);
+            BuildWideFences(root.transform); BuildWideSignals(root.transform, pts); BuildWideOvers(root.transform, asphalt, paint);
             Log($"Wide road built: {byK.Count} pieces, {tris} triangles, {tucked} rim points of its land tucked into the ground (the largest move {worstTuck:0.00} m).");
         }
 
