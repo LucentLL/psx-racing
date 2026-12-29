@@ -909,6 +909,7 @@ namespace PSXRacing
             UpdateWind(Time.deltaTime);
             CarSnow.Tick();
             UpdateSnow(Time.deltaTime);   // (snowcar-1222) this car's own snow
+            CarParts.LookOf(spillRenderer);   // (147b) an open car's panels: what the body has now
 
             // Once per frame for the whole field, by whichever car runs first.
             if (pushedFrame != Time.frameCount)

@@ -61,7 +61,9 @@ namespace PSXRacing
         /// </summary>
         internal static void Struck(MeshFilter body, CarModelDef def, DentField[] fields, Matrix4x4 toBox)
         {
-            if (striking || body == null || def == null) return;
+            if (body == null || def == null) return;
+            if (!Application.isPlaying) CarEngineBay.Of(body)?.Follow();      // (in play it looks for itself, every frame)
+            if (striking) return;
             var cp = Find(body);
             var pd = cp != null ? cp.pdef : On && CrashShape.On ? PartsDef(def) : null;
             if (pd == null || def.lensBodyMesh != null && body.sharedMesh == def.lensBodyMesh) return;
@@ -323,7 +325,7 @@ namespace PSXRacing
                 foreach (var p in parts)
                     if ((leaving & p.bit) != 0)
                     {
-                        CrashDebris.Throw(p.part, body, filter.transform);
+                        CutLoose(CrashDebris.Throw(p.part, body, filter.transform));
                         p.hinge.gameObject.SetActive(p.hold != Hold.Gone);
                     }
                 leaving = 0;

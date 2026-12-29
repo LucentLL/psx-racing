@@ -38,7 +38,8 @@ namespace PSXRacing
     /// lamps down and lamps up; it has an open body for each
     /// (<see cref="CarModelDef.bodyOpenUpMesh"/>), <see cref="LampsTurned"/>.
     /// THE LOOSE PANELS (bumpers, fenders) and what a crash does to any panel:
-    /// CarParts.Loose.cs.
+    /// CarParts.Loose.cs. Their paint, lamps and snow are the body's: CarParts.Look.cs.
+    /// The cabin behind an open door: CarParts.Cabin.cs.
     /// REFUSED: a car wearing the lens variant B
     /// (<see cref="Allowed(CarModelDef, MeshFilter)"/>).
     ///
@@ -264,7 +265,6 @@ namespace PSXRacing
         MeshRenderer bodyR;
         Transform root;
         Part[] parts = new Part[0];
-        MeshRenderer cabinPanel;
         Vector3 solvedScale = new Vector3(float.NaN, 0f, 0f);
         int target;
         bool wearsOpen, disposed;
@@ -294,7 +294,7 @@ namespace PSXRacing
                 return true;
             }
         }
-        /// <summary>The renderers this component drew (parts and the cabin panel).</summary>
+        /// <summary>The renderers this component drew (parts, the cabin's lining and its seats).</summary>
         public IEnumerable<Renderer> Renderers
         {
             get
@@ -304,7 +304,8 @@ namespace PSXRacing
                     if (p.r != null) yield return p.r;
                     if (p.cover != null) yield return p.cover;
                 }
-                if (cabinPanel != null) yield return cabinPanel;
+                if (lining != null) yield return lining;
+                if (seatsPut) foreach (var s in seats) if (s != null) yield return s;
             }
         }
         /// <summary>The hinge-chain Part transform of a panel (tests), or null.</summary>
@@ -378,22 +379,10 @@ namespace PSXRacing
             }
             parts = list.ToArray();
 
-            // THE DARK CABIN PANEL (decision 9): one flat quad per door
-            // aperture just inboard of the jamb, so an open door shows a dark,
-            // matte, coloured cabin and not the inside of an empty shell.
-            var panelMesh = CabinPanelMesh(pdef);
-            if (panelMesh != null)
-            {
-                var pg = NewNode("CabinPanel", root);
-                pg.gameObject.AddComponent<MeshFilter>().sharedMesh = panelMesh;
-                cabinPanel = pg.gameObject.AddComponent<MeshRenderer>();
-                cabinPanel.sharedMaterial = CabinPanelMaterial;
-                CopyLook(bodyR, cabinPanel);
-                cabinPanel.shadowCastingMode = ShadowCastingMode.Off;
-                cabinPanel.enabled = false;
-            }
+            MakeCabin();      // (what an open door shows behind it: CarParts.Cabin.cs)
             CrashCost.Mark("panels made");
             Solve();
+            TakeLook();
             live.Add(this);
             return true;
         }
@@ -564,7 +553,8 @@ namespace PSXRacing
                 if (p.r != null) p.r.enabled = draw;
                 if (p.cover != null) p.cover.enabled = draw;
             }
-            if (cabinPanel != null) cabinPanel.enabled = shown && ((open | hanging | gone) & Doors) != 0;
+            ShowCabin(shown && ((open | hanging | gone) & cabinBits) != 0);
+            TakeLook();
         }
 
         void SwapBody(Mesh m)
@@ -628,83 +618,14 @@ namespace PSXRacing
             if (root != null) Kill(root.gameObject);
             root = null;
             parts = new Part[0];
-            cabinPanel = null;
+            DropCabin();
         }
 
         void OnDestroy()
         {
             live.Remove(this);
+            DropCabin();
             if (root != null) Kill(root.gameObject);
-        }
-
-        // =====================================================================
-        //  The dark cabin panel (shared per shell)
-        // =====================================================================
-
-        static readonly Dictionary<CarModelDef, Mesh> panelMeshes = new Dictionary<CarModelDef, Mesh>();
-        static Material panelMat;
-
-        /// <summary>Inboard of the jamb: how far inside the door's inner face the panel stands, metres.</summary>
-        public const float CabinPanelInboard = 0.06f;
-        /// <summary>Dark but coloured (a worn vinyl brown), never the glass class.</summary>
-        public static readonly Color CabinPanelColor = new Color(0.17f, 0.12f, 0.09f);
-
-        static Material CabinPanelMaterial
-        {
-            get
-            {
-                if (panelMat != null) return panelMat;
-                var sh = Shader.Find("PSX/Lit");
-                if (sh == null) return null;
-                panelMat = new Material(sh) { name = "CarPartsCabinPanel", hideFlags = HideFlags.HideAndDontSave };
-                panelMat.SetColor("_Color", CabinPanelColor);
-                if (panelMat.HasProperty("_Affine")) panelMat.SetFloat("_Affine", 0f);
-                return panelMat;
-            }
-        }
-
-        /// <summary>One two-sided quad per door: the door's height and length
-        /// (its mesh bounds, trimmed 3 cm), standing just inboard of the
-        /// door's inner face, body mesh space. Null for a shell with no doors.</summary>
-        static Mesh CabinPanelMesh(CarModelDef p)
-        {
-            if (panelMeshes.TryGetValue(p, out var m) && m != null) return m;
-            var v = new List<Vector3>();
-            var tri = new List<int>();
-            var n = new List<Vector3>();
-            float cx = p.bodyMesh != null ? p.bodyMesh.bounds.center.x : 0f;
-            foreach (var op in p.openingParts ?? new CarModelDef.OpeningPart[0])
-            {
-                if (!IsDoorBit(BitOf(op.name)) || op.mesh == null) continue;
-                var b = op.mesh.bounds;
-                // The across axis of the body mesh is X whatever its yaw (0 or 180).
-                bool plusSide = b.center.x > cx;
-                // (the stand-in's door is a slab OUTSIDE the intact body: its panel goes well inside)
-                float inb = CarPartsStandIn.IsStandIn(p) ? 0.30f : CabinPanelInboard;
-                float inner = plusSide ? b.min.x - inb : b.max.x + inb;
-                float y0 = b.min.y + 0.03f, y1 = b.max.y - 0.03f, z0 = b.min.z + 0.03f, z1 = b.max.z - 0.03f;
-                var outN = new Vector3(plusSide ? 1f : -1f, 0f, 0f);
-                int i0 = v.Count;
-                v.Add(new Vector3(inner, y0, z0)); v.Add(new Vector3(inner, y1, z0));
-                v.Add(new Vector3(inner, y1, z1)); v.Add(new Vector3(inner, y0, z1));
-                for (int k = 0; k < 4; k++) n.Add(outN);
-                int i1 = v.Count;
-                for (int k = 0; k < 4; k++) { v.Add(v[i0 + k]); n.Add(-outN); }
-                // both windings: seen from outside through the aperture, and from the cabin
-                tri.AddRange(new[] { i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3 });
-                tri.AddRange(new[] { i1, i1 + 2, i1 + 1, i1, i1 + 3, i1 + 2 });
-            }
-            if (v.Count == 0) { panelMeshes[p] = null; return null; }
-            m = new Mesh { name = "CarPartsCabinPanel_" + p.key, hideFlags = HideFlags.HideAndDontSave };
-            m.SetVertices(v);
-            m.SetNormals(n);
-            var uv = new List<Vector2>();
-            for (int k = 0; k < v.Count; k++) uv.Add(new Vector2(0.5f, 0.5f));
-            m.SetUVs(0, uv);
-            m.SetTriangles(tri, 0);
-            m.RecalculateBounds();
-            panelMeshes[p] = m;
-            return m;
         }
     }
 }

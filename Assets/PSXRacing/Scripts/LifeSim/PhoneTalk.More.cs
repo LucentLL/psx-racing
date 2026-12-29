@@ -61,7 +61,15 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Insurer: return "ins.hello";
                 case PlaceKind.Dyno: return DynoStart(t);
                 case PlaceKind.Junkyard: return "yard.hello";
-                case PlaceKind.Paint: t.car = CarWhere.FirstAt(s, t.place) ?? s.ActiveCar; return "paint.hello";
+                case PlaceKind.Paint:
+                    // life148: a car of his that is there, or that they expect, is talked about the way every shop talks (BodyShop)
+                    if (ShopTalk.IsBody(t.place) && ShopTalk.On)
+                    {
+                        if (t.car != null && ShopTalk.CarState(s, t.car, t.place, out _) > 0) return null;
+                        if (ShopTalk.CardState(s, t.place, out _, out var there) > 0) { t.car = there; return null; }
+                    }
+                    t.car = CarWhere.FirstAt(s, t.place) ?? s.ActiveCar;
+                    return "paint.hello";
             }
             return null;
         }
@@ -471,6 +479,14 @@ namespace PSXRacing.LifeSim
         }
 
         // =================== the nodes ===================
+
+        /// <summary>[PIZZA] the car is in the booth and nothing of the body work is left: dry by the next block. (life148: also said while the shop has it as a case.)</summary>
+        static bool CanPaintSoon(Talk t) { var j = Booth(t); return j != null && BodyShop.MetalDay(t.s, t.car) <= t.s.day && Duty.Ord(j.readyDay, j.readySlot) > Duty.NowOrd(t.s) + 1 && ShopTalk.Pizza(t.s, t.place) && !NotedWithin(t, "paintsoon", 7); }
+        static TalkAnswer PaintSoon => new TalkAnswer
+        {
+            key = "paint.soon", tag = Pizza, live = true, when = CanPaintSoon,
+            go = t => { int o = Duty.NowOrd(t.s) + 1; var j = Booth(t); j.readyDay = o / LifeRules.SlotCount; j.readySlot = o % LifeRules.SlotCount; ShopTalk.Note(t.s, "paintsoon"); return Say(t, "paint.soon.ok", t.node); }
+        };
 
         static void BuildMore(Action<TalkNode> N)
         {
@@ -995,18 +1011,19 @@ namespace PSXRacing.LifeSim
                 note = t => t.car != null && Booth(t) == null && CarWhere.FirstAt(t.s, t.place) == t.car ? "note.paint.here" : null,
                 answers = new[]
                 {
-                    new TalkAnswer
-                    {
-                        key = "paint.soon", tag = Pizza, live = true,
-                        when = t => { var j = Booth(t); return j != null && Duty.Ord(j.readyDay, j.readySlot) > Duty.NowOrd(t.s) + 1 && ShopTalk.Pizza(t.s, t.place) && !NotedWithin(t, "paintsoon", 7); },
-                        go = t => { int o = Duty.NowOrd(t.s) + 1; var j = Booth(t); j.readyDay = o / LifeRules.SlotCount; j.readySlot = o % LifeRules.SlotCount; ShopTalk.Note(t.s, "paintsoon"); return Say(t, "paint.soon.ok", t.node); },
-                    },
+                    PaintSoon,
                     new TalkAnswer
                     {
                         key = "paint.tow", when = t => t.car != null && Booth(t) == null && CarWhere.FirstAt(t.s, t.place) != t.car && HomeCalls.TowRefusal(t.s, t.car, t.place.id) == null,
                         under = t => HomeCalls.TowName + "  ·  " + MenuKit.Money(HomeCalls.TowFee), go = t => { t.door = "tow"; return t.node; },
                     },
-                    new TalkAnswer { key = "cab", when = t => Booth(t) == null && HomeCalls.TaxiRefusal(t.s) == null, under = t => MenuKit.Money(HomeCalls.TaxiReturnFare) + " FARE  ·  ONE BLOCK", go = t => { t.door = "cab"; return t.node; } },
+                    // life148: more than paint
+                    new TalkAnswer
+                    {
+                        key = "paint.body", when = t => ShopTalk.IsBody(t.place) && ShopTalk.On && AtHome(t.s).Count > 0,
+                        go = t => { var h = AtHome(t.s); if (h.Count == 1) { t.car = h[0]; return "shop.how"; } return "shop.which"; },
+                    },
+                    new TalkAnswer { key = "paint.cab", when = t => Booth(t) == null && HomeCalls.TaxiRefusal(t.s) == null, under = t => MenuKit.Money(HomeCalls.TaxiReturnFare) + " FARE  ·  ONE BLOCK", go = t => { t.door = "cab"; return t.node; } },
                     new TalkAnswer
                     {
                         key = "towhome", when = t => t.car != null && CarWhere.FirstAt(t.s, t.place) == t.car && CarWhere.WaitingAt(t.s, t.car), under = t => HomeCalls.TowName + "  ·  " + MenuKit.Money(HomeCalls.TowFee),

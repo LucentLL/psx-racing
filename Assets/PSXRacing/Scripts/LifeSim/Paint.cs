@@ -233,7 +233,7 @@ namespace PSXRacing.LifeSim
             // two exemptions: an upgrade build and a salvage part are things
             // the player has already paid for, not appointments to cancel.
             s.pendingParts.RemoveAll(p => p.carId == car.id && p.stat == "paint" &&
-                                          !p.IsUpgrade && !p.IsYardPart);
+                                          !p.IsUpgrade && !p.IsYardPart && !(BodyShop.On && p.venue == CarWhere.VenuePaint));   // (life148: the body work under it is not swept away)
             s.pendingParts.Add(new PendingPart
             {
                 carId = car.id,
@@ -241,7 +241,7 @@ namespace PSXRacing.LifeSim
                 label = "REPAINT — " + LabelOf(def, skin),
                 stat = "paint",
                 add = 0,
-                readyDay = s.day + ResprayDays,
+                readyDay = BodyShop.MetalDay(s, car) + ResprayDays,   // (life148: after the body work, when there is any)
                 readySlot = LifeRules.MorningSlot,
                 venue = CarWhere.VenuePaint,
                 paintSkin = mix ? PaintMix.SaveName(skin) : def.skinNames != null && skin < def.skinNames.Length

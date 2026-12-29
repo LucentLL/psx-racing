@@ -478,7 +478,7 @@ namespace PSXRacing.LifeSim
                         blurb = "Service, repairs and inspections.",
                         at = new Vector2(0.455f, 0.44f), isPublic = true },
                     new Place { id = "paint", kind = PlaceKind.Paint, name = CarWhere.PaintName, site = "colorworks",
-                        blurb = "Repaints, in the booth.",
+                        blurb = BodyShop.On ? "Body work and paint: dents, glass, rust. Estimates are free." : "Repaints, in the booth.",
                         at = new Vector2(0.59f, 0.58f), isPublic = true },
                     new Place { id = BoardId, kind = PlaceKind.EventBoard, name = "CAROLINA EVENTS BOARD", site = "carolina-events",
                         blurb = "Every sanctioned event, posted: dates, entry, the cars it takes, the prizes.",
@@ -516,7 +516,7 @@ namespace PSXRacing.LifeSim
                 list.Add(new Place { id = Relations.NightShiftId, kind = PlaceKind.Mechanic, name = Relations.NightShiftName, site = "the-night-shift",
                     blurb = "After hours, cash, no sign on the door. The day shop's work, for less.", at = new Vector2(0.92f, 0.50f) });
                 list.Add(new Place { id = Relations.SprayId, kind = PlaceKind.Paint, name = Relations.SprayName, site = "unit-9",
-                    blurb = "An unmarked unit with a spray booth in it. By word of mouth only.", at = new Vector2(0.16f, 0.44f) });
+                    blurb = "Body work and paint in an unmarked unit. By word of mouth only.", at = new Vector2(0.16f, 0.44f) });
                 // THE MAGAZINES (2026-12-25, RaceFootage): addresses only, no marker on the map and no phone. LAST in the list:
                 // the numbers below go by the place in it.
                 list.Add(new Place { id = RaceFootage.StreetMagId, kind = PlaceKind.Magazine, name = "LOW BEAM", site = "low-beam", isPublic = true, offMap = true,

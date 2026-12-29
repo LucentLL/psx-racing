@@ -262,7 +262,7 @@ namespace PSXRacing.LifeSim
         /// <summary>FILE A CLAIM or PAY IT YOURSELF is asked for a crash repair
         /// at Delmar or Crestline on a fully covered car.</summary>
         public static bool ClaimOffered(LifeState s, OwnedCar car, CarFault f, FaultCatalog.Venue v) =>
-            On && s != null && car != null && v != FaultCatalog.Venue.Diy && IsCrashRow(f) && CoverOf(s, car) == Full;
+            On && s != null && car != null && v != FaultCatalog.Venue.Diy && !(v == FaultCatalog.Venue.Mechanic && BodyShop.Sends(f?.id)) && IsCrashRow(f) && CoverOf(s, car) == Full;
 
         /// <summary>What a repair claim would pay. No side effects.</summary>
         public static InsurancePay RepairPay(LifeState s, OwnedCar car, int cost, int hitId = 0)

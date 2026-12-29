@@ -904,7 +904,7 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>How many legs are still owed.</summary>
-        static int LegsLeft(RankChallenge ch) => Mathf.Max(0, SeriesRaces - ch.LegsRun);
+        public static int LegsLeft(RankChallenge ch) => Mathf.Max(0, SeriesRaces - ch.LegsRun);
 
         /// <summary>Walk away. Every unraced leg goes to them, which for an
         /// incoming call-out means handing over the rank.</summary>

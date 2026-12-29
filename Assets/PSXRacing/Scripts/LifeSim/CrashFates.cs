@@ -404,7 +404,7 @@ namespace PSXRacing.LifeSim
             foreach (var f in car.faults)
             {
                 if (f == null || f.cause != FaultCause.Impact || VisualOnly.Is(f.id)) continue;      // (no old dent writes a car off)
-                var venue = DamageHomes.DealerOnly(f.id) ? FaultCatalog.Venue.Dealer : FaultCatalog.Venue.Mechanic;
+                var venue = DamageHomes.DealerOnly(f.id) ? FaultCatalog.Venue.Dealer : BodyShop.VenueFor(f.id);
                 sum += FaultCatalog.GetQuote(s, car, f, venue).price;
             }
             return sum;

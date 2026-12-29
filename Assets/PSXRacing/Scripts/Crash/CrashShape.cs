@@ -511,19 +511,28 @@ namespace PSXRacing
         /// <summary>The panel rows: while one stands for a place, that place is bent.</summary>
         static bool Bodywork(string id) { id = VisualOnly.BaseOf(id); return id == DamageModel.PanelId || id == DamageModel.BarId || id == DamageModel.GlassId; }
 
-        static bool Stands(OwnedCar car, CarEvent e)
+        static bool Stands(OwnedCar car, CarEvent e) => Row(car, e) != null;
+
+        /// <summary>The row that keeps this event's dents on the car, or null: straightened.</summary>
+        static CarFault Row(OwnedCar car, CarEvent e)
         {
-            if (car.faults == null) return false;
+            if (car.faults == null) return null;
             float x = e.dents.Count > 0 ? e.dents[0].p.x : 0f;
+            CarFault row = null;
             foreach (var f in car.faults)
             {
                 if (f == null || !Bodywork(f.id) || f.zone1 != e.zone1) continue;
                 if (e.zone1 == DamageModel.ZCorner && f.corner1 != e.corner1) continue;
                 if (e.zone1 == DamageModel.ZSide && f.hitSide != 0 && f.hitSide * x < 0f) continue;
-                return true;
+                if (f.patched && VisualOnly.BaseOf(f.id) == DamageModel.PanelId) return f;   // (life148: the metal was beaten back)
+                if (row == null) row = f;
             }
-            return false;
+            return row;
         }
+
+        /// <summary>(life148, EventGap) A dent as it stands: beaten back at a track for the next race, it is less deep, and what hung
+        /// on the metal is back on its fastenings.</summary>
+        static Dent Beaten(Dent d, CarFault row) { if (row != null && row.patched && VisualOnly.BaseOf(row.id) == DamageModel.PanelId) d.depth *= EventGap.Beaten; return d; }
 
         /// <summary>A repair straightens for good: dents whose row is gone leave the car's history (before a new hit can
         /// bring the row back).</summary>
@@ -544,10 +553,14 @@ namespace PSXRacing
             {
                 if (car.history != null)
                     foreach (var e in car.history)
-                        if (e != null && e.dents != null && e.dents.Count > 0 && Stands(car, e)) into.AddRange(e.dents);
+                        if (e != null && e.dents != null && e.dents.Count > 0)
+                        {
+                            var row = Row(car, e);
+                            if (row != null) foreach (var d in e.dents) into.Add(Beaten(d, row));
+                        }
                 if (car.faults != null)
                     foreach (var f in car.faults)
-                        if (f != null && VisualOnly.BaseOf(f.id) == DamageModel.PanelId && !Drawn(car, f)) into.Add(FromRow(f, half));
+                        if (f != null && VisualOnly.BaseOf(f.id) == DamageModel.PanelId && !Drawn(car, f)) into.Add(Beaten(FromRow(f, half), f));
             }
             if (drive != null)
                 foreach (var inc in drive)

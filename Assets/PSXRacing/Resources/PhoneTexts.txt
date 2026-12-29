@@ -45,10 +45,10 @@ shop.looking = It's next in line. I'll call you {due}. Watching the phone won't 
 shop.looking.blank = Okay, I won't bother you twice. I'll do what it needs and call you.
 
 # ---------------------------------------------------------------- WHAT THEY FOUND
-shop.estimate = {find}
-shop.estimate.none = I went all over it and couldn't find a thing. You sure it isn't the driver?
+shop.estimate = {find}{body}
+shop.estimate.none = I went all over it and couldn't find a thing. You sure it isn't the driver?{body}
 shop.known = {find}
-shop.known.none = Nothing on the list I can fix here.
+shop.known.none = Nothing on the list I can fix here.{body}
 shop.prices = {prices} That's {total} for all of it.
 shop.prices.one = {prices}
 shop.strike = Huh. You know your way around a car. Okay, that's off the list.
@@ -78,19 +78,22 @@ shop.track.ok = It's going on a track? Then I'll go over every bolt while it's u
 shop.street.ok = You didn't hear this from me. There's a shop that opens when I close. Ask for the Night Shift.
 shop.working = It's up on the lift. Ready {when}. You're at {bill} right now.
 shop.working.paid = It's up on the lift. Ready {when}, and you're all paid up.
-shop.ready = It's done. {bill} and it's yours. It's parked out front.
-shop.ready.free = It's out front, ready to go. There's nothing left to pay.
+shop.ready = It's done. {bill} and it's yours. It's parked out front.{body}
+shop.ready.free = It's out front, ready to go. There's nothing left to pay.{body}
 shop.leave = Suit yourself. {bill} for the look, and it's out front when you want it.
 shop.leave.free = Suit yourself. It's out front when you want it.
 shop.bye = All right. Talk to you later.
+# {body}: what the mechanic adds while there is body work on the car, and what he says to sending it on.
+shop.body = I don't do body work. {paintshop} does.
+shop.sendon.ok = Sure. When it's off my lift, the truck takes it over to {paintshop}. They'll look at it and call you.
 
 # ---------------------------------------------------------------- THEY CALL YOU
-shop.called.estimate = It's {place}, about your {car}. {find}
-shop.called.none = It's {place}, about your {car}. I went all over it and couldn't find a thing.
-shop.called.blank = It's {place}. You said do whatever it needs, so I did. Your {car} comes to {bill} and it's ready {when}.
+shop.called.estimate = It's {place}, about your {car}. {find}{body}
+shop.called.none = It's {place}, about your {car}. I went all over it and couldn't find a thing.{body}
+shop.called.blank = It's {place}. You said do whatever it needs, so I did. Your {car} comes to {bill} and it's ready {when}.{body}
 shop.called.blank.but = It's {place}. I got going on your {car}, but not on {dropped}: {dropwhy}. It's {bill}, ready {when}.
-shop.called.ready = It's {place}. Your {car} is done. {bill}, and it's parked out front.
-shop.called.ready.free = It's {place}. Your {car} is done, and there's nothing left to pay. It's parked out front.
+shop.called.ready = It's {place}. Your {car} is done. {bill}, and it's parked out front.{body}
+shop.called.ready.free = It's {place}. Your {car} is done, and there's nothing left to pay. It's parked out front.{body}
 shop.called.orders = It's {place}. There's {acar} in my lot with your name on it. What do you want me to do with it?
 shop.called.more = It's {place}. I went over every bolt of your {car}. {find}
 
@@ -145,6 +148,8 @@ ask.thanks = That's all. Thanks.
 ask.cab = I'll take a cab over and get it.
 ask.towhome = Put it on a truck to my place.
 ask.later = I'll be by later.
+ask.tobody = Send it to {paintshop} for the body.
+ask.sendon = When you're done, send it on to {paintshop}.
 ask.lot = What's on the lot this week?
 
 dealer/shop.lot = {lot} Come by for a test drive. The coffee is free.
@@ -350,7 +355,7 @@ ask.yard.more = What else have you got?
 junkyard/ask.cab = I'm taking a cab over.
 
 # ---------------------------------------------------------------- THE PAINT SHOPS
-paint.hello = {place}. {paint} for your {car}, any color on the chart, and it's back the next morning.
+paint.hello = {place}, body and paint. {paint} to paint your {car}, any color on the chart, and it's back the next morning.
 paint.here = {place}. Your {car} is sitting out front. Come pick a color, or come get it.
 paint.working = {place}. Your {car} is in the booth. It's dry {when}. Don't touch it before then.
 paint.nocar = {place}. You need a car first. Then you need a color. Call me when you have both.
@@ -358,7 +363,30 @@ paint.soon.ok = For the pizza kid? I'll put the heat lamps on it. It's dry {when
 ask.paint.soon = I'm the one with the pizza. Any way it's dry sooner?
 ask.paint.tow = Send the tow truck for my {car}.
 ask.paint.fine = That's all I wanted to know.
-paint/ask.cab = I'll take a cab over and pick a color.
+ask.paint.cab = I'll take a cab over and pick a color.
+ask.paint.body = It needs body work too.
+ask.paint.only = Just paint it, the color it is.
+ask.paint.first = Do the body first, then paint it.
+ask.paint.just = Just paint it. The dents can stay.
+shop.dents = I can paint it, but every dent will still be there under the paint. Body first and then paint, that's {total}.
+paint/shop.here = Your {car} is sitting out front. Do you want the body done, the paint, or both?
+paint/shop.here = I've got your {car} out front. What are we doing with it?
+unit9/shop.here = It's inside, with a sheet over it. What do you want done?
+paint/shop.how = Dents, bumpers, glass, rust. I get it straight, then I paint it. The estimate is free. How's it getting here?
+paint/shop.expect.drive = I'll keep a spot open. Leave the keys at the counter, I'll walk around it and call you.
+paint/shop.expect.truck = Good. As soon as it's off the hook I'll walk around it and call you.
+paint/shop.look.ok = I'll walk around it and call you {due}. The estimate is free.
+paint/shop.look.blank = Straight and painted. I'll walk around it, get started, and call you {due}.
+paint/shop.looking = I haven't walked around it yet. I'll call you {due}.
+paint/shop.estimate.none = I walked all the way around it. It's straight, and the paint is good. Keep your money.
+paint/shop.called.none = It's {place}, about your {car}. I walked all the way around it, and it's straight.
+paint/shop.working = The booth is the last stop. It's ready {when}. You're at {bill} right now.
+paint/shop.working.paid = The booth is the last stop. It's ready {when}, and you're all paid up.
+paint/shop.ready = It's straight and it's dry. {bill} and it's yours. It's parked out front.
+paint/shop.whatever.nothing = There's nothing on it I'd touch, or you can't cover it right now. I'd leave it alone.
+paint/shop.tape = Your message is on their tape. They'll hear it when they open.
+paint/ask.look = Walk around it and tell me what it needs.
+paint/ask.whatever = Make it straight and paint it.
 
 # ---------------------------------------------------------------- THE JOBS: how he says it, and what he calls it
 find.more = The rest is on the sheet.
@@ -507,6 +535,8 @@ say.svc:5 = The whole body wants work, front to back.
 noun.svc:5 = the body work
 say.svc:6 = The paint has seen better days.
 noun.svc:6 = the paint touch-up
+say.paint = It wants a coat of paint.
+noun.paint = the paint
 say.eng:rebuild = The engine comes out for a rebuild.
 noun.eng:rebuild = the rebuild
 say.eng:swap = A used engine goes in.
@@ -545,6 +575,9 @@ note.ins.free = You have {free} left this month.
 note.ins.loan = The bank wants full coverage until the loan is paid off.
 note.yard.held = You pay when you pick it up.
 note.yard.hold = He holds one part at a time. You pay when you pick it up.
+note.paint.color = The paint is the color it wears now. Another color is picked at the counter.
+note.body = {paintshop} does dents, glass, rust and paint. {place} doesn't.
+note.body.sent = When they're done, the truck takes it on to {paintshop}.
 note.paint.here = The color is picked at the counter, and that's where you pay.
 
 # ---------------------------------------------------------------- THE RINGING PHONE AND THE ANSWERING MACHINE

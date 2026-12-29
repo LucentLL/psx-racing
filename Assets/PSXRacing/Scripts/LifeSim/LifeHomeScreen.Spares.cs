@@ -395,7 +395,7 @@ namespace PSXRacing.LifeSim
                 float w = Mathf.Min(560f, ColW);
                 MenuKit.Button(body, Shown.Of(p.label) + "  -  LABOR " + MenuKit.Money(plan.labour) + "  ·  " + plan.days + "d",
                     new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, w), y), new Vector2(w, 44f),
-                    ok ? (UnityEngine.Events.UnityAction)(() =>
+                    ok ? BookIt(car, () =>
                     {
                         string err = Spares.Fit(S, car, captured, true);
                         Booked(err, Shown.Of(captured.label) + " (spare) booked in");

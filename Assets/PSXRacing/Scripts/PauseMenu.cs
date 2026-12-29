@@ -24,8 +24,11 @@ namespace PSXRacing
 
         /// <summary>True while the modal panel is up. Driving input reads this:
         /// the menu runs at timeScale 0 but Update still ticks, so without it
-        /// the same pad press that confirms a menu item also feeds the car.</summary>
-        public static bool IsOpen { get; private set; }
+        /// the same pad press that confirms a menu item also feeds the car.
+        /// True as well while the question before a skipped event is up (SkipPrompt): it holds the world the same way,
+        /// and everything that yields to this menu yields to it.</summary>
+        public static bool IsOpen { get => shown || LifeSim.SkipPrompt.Blocks; private set => shown = value; }
+        static bool shown;
 
         Canvas canvas;
         GameObject panel;
@@ -109,6 +112,7 @@ namespace PSXRacing
             // The settings menu likewise (it has CREDITS over it in turn, and
             // stands back for that page itself).
             if (settings != null && (settings.IsOpen || settings.ClosedFrame == Time.frameCount)) return;
+            if (LifeSim.SkipPrompt.Blocks) return;   // the question before a skipped event, over this menu or the street
 
             if (!open && Town.ShopScreen.HasKeys) return;   // the computer at Tony's: ESC and B stand up from it
             if (!open && Town.CityVisit.HasKeys) return;   // the seller's page, up over the street
@@ -282,8 +286,17 @@ namespace PSXRacing
         void LeaveOrTow()
         {
             if (Town.CityVisit.Driving) { SetOpen(false); Town.CityVisit.KeysBack(); return; }
-            if (CareerDrive.NeedsTow(playerCar)) CallTowTruck();
-            else ExitToMenu();
+            // (life148) The way home is this block of the day: something booked in it is asked about first.
+            bool tow = CareerDrive.NeedsTow(playerCar);
+            AskHome(() => { if (tow) CallTowTruck(); else ExitToMenu(); });
+        }
+
+        /// <summary>The end of a free drive, its tow home included, is a block of the day (LifeRules.ApplyRaceResult).
+        /// A race that is quit was asked about at its start line.</summary>
+        static void AskHome(System.Action go)
+        {
+            if (!RaceHandoff.FromLifeSim || !RaceHandoff.FreeRoam || RaceHandoff.Delivery || !Edition.HasCareer) { go(); return; }
+            if (!LifeSim.SkipPrompt.Ask(LifeSim.LifeSimManager.State, 1, LifeSim.SkipPrompt.Driving("THE WAY HOME", "GO HOME ANYWAY", "STAY OUT"), go)) go();
         }
 
         /// <summary>

@@ -15,6 +15,7 @@ namespace PSXRacing.LifeSim
         {
             if (!DragVisit.InMenu) { Toast("the strip is not in this build"); return; }
             if (S.ActiveCar != null && S.ActiveCar.fuel <= 1f) { Toast("tank is dry — you are not driving anywhere"); return; }
+            if (AskTime("THE STRIP", "GO ANYWAY", () => GoDrag(seat, route), "drive")) return;
             int hour = PreRaceHour();
             StartFreeRoam(() => { RaceHandoff.TimeOfDayIndex = hour; DragVisit.Ask(seat, route); });
         }

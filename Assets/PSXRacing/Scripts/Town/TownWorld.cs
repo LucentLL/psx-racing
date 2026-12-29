@@ -597,7 +597,7 @@ namespace PSXRacing.Town
                 var t = MakeDoor(paintDoor, "PaintDoorTarget", 5f);
                 t.title = LifeSim.CarWhere.PaintName + " — PAINT + BODY";
                 t.detail = "Repaints, panel work, and a book of colors.";
-                t.action = "TALK PAINT";
+                t.action = "PAINT + BODY";
                 t.verb = "ENTER";
                 t.onUse = () => TownExit.GoToShop(player, "paint", t.title);
             }
@@ -810,6 +810,7 @@ namespace PSXRacing.Town
         void CollectOrder()
         {
             string no = TakeRefusal();
+            if (no == null && AskShift(CollectOrder)) return;
             if (no == null) no = Take(NextOrder());
             if (no != null && no.Length > 0) FindFirstObjectByType<FootScreen>()?.Toast(no);
         }
@@ -913,6 +914,11 @@ namespace PSXRacing.Town
             PizzaRun.Orders.Add(o);
             return o;
         }
+
+        /// <summary>(life148) Clocking on takes the blocks to the shift's end: asked first when something else is booked in them.
+        /// Once on the clock there is nothing left to ask.</summary>
+        public bool AskShift(System.Action go) =>
+            !PizzaRun.ShiftOn && SkipPrompt.Ask(S, WorkSchedule.BlocksToSpend(S), SkipPrompt.Takes("THE SHIFT", "WORK ANYWAY", "shift", blocks: WorkSchedule.BlocksToSpend(S)), go, SkipAsk.Shift);
 
         /// <summary>TAKE IT OUT: clocked on (at the shift's first), the ticket banked, the boxes for the seat. Null when it is
         /// done, else why not.</summary>
@@ -1037,7 +1043,7 @@ namespace PSXRacing.Town
                     t.requireLineOfSight = false;   // the anchor stands a step in front of the facade, as the drop's does
                     t.title = place.name;
                     t.detail = "No sign on it. They know you here.";
-                    t.action = place.kind == PlaceKind.Paint ? "TALK PAINT" : "BOOK IT IN";
+                    t.action = place.kind == PlaceKind.Paint ? "PAINT + BODY" : "BOOK IT IN";
                     t.verb = "ENTER";
                     var pc = place;
                     t.onUse = () => { Relations.DriveDest = ""; TownExit.GoToShop(player, CarWhere.PageOf(pc), pc.name); };

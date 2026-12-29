@@ -1489,6 +1489,7 @@ namespace PSXRacing.LifeSim
             if (s.saveVersion < 35) MigrateToTrackRecords(s);
             if (s.saveVersion < 36) MigrateToPhone(s);
             if (s.saveVersion < 37) MigrateToFootage(s);
+            if (s.saveVersion < 38) MigrateToTrunk(s);
             RepairPreCareerMisses(s);
         }
 
@@ -1534,6 +1535,21 @@ namespace PSXRacing.LifeSim
             s.roadsideMonth = 0;
             s.roadsideUsed = 0;
             s.saveVersion = 32;
+        }
+
+        /// <summary>
+        /// v38, BETWEEN THE RACES (2026-12-28, see EventGap): the trunk has a list of what lies in it. An older career has the floor
+        /// jack, the hand tools and the tape with it, as every car has, and is at home. Depends on no other step; idempotent (a
+        /// trunk that is loaded stays loaded); throws nothing on a null.
+        /// </summary>
+        public static void MigrateToTrunk(LifeState s)
+        {
+            if (s == null || CodeVersion < 38) return;
+            if (s.evPacked == null) s.evPacked = new System.Collections.Generic.List<string>();
+            if (s.evTrack == null) s.evTrack = "";
+            if (s.evEntries != null)
+                foreach (var e in s.evEntries) if (e != null && e.plan == null) e.plan = new System.Collections.Generic.List<string>();
+            s.saveVersion = 38;
         }
 
         /// <summary>

@@ -235,6 +235,9 @@ namespace PSXRacing
                 foreach (var f in rows)
                 {
                     if (f == null) continue;
+                    // (life148, EventGap: beaten straight for one race: the bar stands where it should, the lamp is lit, the metal is
+                    // less deep)
+                    if (f.patched && f.id == DamageModel.BarId) continue;
                     if (f.id == DamageModel.BarId)
                     {
                         barF |= f.zone1 == DamageModel.ZFront; barR |= f.zone1 == DamageModel.ZRear;
@@ -242,8 +245,9 @@ namespace PSXRacing
                         continue;
                     }
                     string id = VisualOnly.BaseOf(f.id);
-                    if (f.bar > 0) Behind(f.zone1, f.bar, ref barF, ref barR, ref barF2, ref barR2);
-                    Fold(ref k, id, Mathf.RoundToInt(f.stage), f.zone1, f.hitSide, f.corner1 - 1, f.mag, VisualOnly.Is(f.id));
+                    if (f.bar > 0 && !f.patched) Behind(f.zone1, f.bar, ref barF, ref barR, ref barF2, ref barR2);
+                    int stage = Mathf.RoundToInt(f.stage);
+                    Fold(ref k, id, f.patched && stage > 1 && id == DamageModel.PanelId ? stage - 1 : stage, f.zone1, f.hitSide, f.corner1 - 1, f.mag, VisualOnly.Is(f.id) || f.patched);
                     if (f.glassWas != null && DamageGlass.ByTouch)
                         foreach (var g in f.glassWas) if (g != null) DamageGlass.Fold(ref k, id, g.stage, f.zone1, g.side, -1, g.dv, g.hitId);
                     DamageGlass.Fold(ref k, id, Mathf.RoundToInt(f.stage), f.zone1, f.hitSide, f.corner1 - 1, f.hitMps, f.hitId);
