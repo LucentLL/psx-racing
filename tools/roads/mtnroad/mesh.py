@@ -167,6 +167,7 @@ def hang(pts,cl,q,edge):      # an inner line whose stretches along the region's
                 P=run[e]; b=(9.,0,0,None)
                 for a,(r,c) in enumerate(zip(pts,cl)):
                     if a>=NRING[0]: break
+                    if not len(r): continue
                     A=r; B=np.roll(r,-1,0); D=B-A; u=np.clip(((P-A)*D).sum(1)/np.maximum((D**2).sum(1),1e-12),0,1); F_=A+D*u[:,None]; h=np.hypot(*(F_-P).T); m=int(h.argmin())
                     if h[m]<b[0]: b=(h[m],a,m,F_[m])
                 _,a,m,X_=b; r=pts[a]; dA,dB=np.hypot(*(r[m]-X_)),np.hypot(*(r[(m+1)%len(r)]-X_))
@@ -181,6 +182,7 @@ NRING=[0]
 def raised(region,name_of,gstep,rim=False,extra=None):
     for g in getattr(region,'geoms',[region]):
         if g.area<0.3: continue
+        g=shapely.Polygon(g.exterior,[r for r in g.interiors if shapely.Polygon(r).area>.02])      # a hole of a hand's size has no outline left to fit
         pts=[dens(r.coords) for r in [g.exterior]+list(g.interiors)]
         wl=W2.intersection(g) if not W2.is_empty else None; cl_=[True]*len(pts); NRING[0]=len(pts)
         if wl is not None and not wl.is_empty:

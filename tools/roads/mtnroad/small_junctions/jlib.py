@@ -10,8 +10,9 @@ def off_(P,o): a=np.gradient(P,axis=0); a/=np.linalg.norm(a,axis=1)[:,None]; ret
 def sm_(L,sig=1.2):
     P=np.array(L,float); d=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]; u=np.arange(0,d[-1]+.25,.5); Q=np.stack([np.interp(u,d,P[:,k]) for k in(0,1)],1); n=min(int(6*sig),len(Q)-1); X=np.vstack([2*Q[0]-Q[n:0:-1],Q,2*Q[-1]-Q[-2:-n-2:-1]]); return gaussian_filter1d(X,sig*2,axis=0)[n:-n]
 class Tr:      # t = Tr(i0,i1): the piece from waypoint i0 to i1; t.edges(left white, right white, yellow): lists of (lap metre, metres right of the lap)
-    def __init__(s,i0,i1): s.I0,s.I1=i0,i1; s.s0,s.s1=float(st.s[i0]),float(st.s[i1]); s.T0,s.T1=OFF+s.s0,OFF+s.s1; s.MORE=[]; s.lt,s.lv=toY(st.at(np.arange(s.s0-4,s.s1+4,1.)))
+    def __init__(s,i0,i1): s.I0,s.I1=i0,i1; s.s0,s.s1=(4.*i0 if i0<0 else float(st.s[i0])),float(st.s[i1]); s.T0,s.T1=OFF+s.s0,OFF+s.s1; s.MORE=[]; s.lt,s.lv=toY(st.at(np.arange(s.s0-4,s.s1+4,1.)))
     def edges(s,L,R,Y,wide=.42):      # paved edges a foot and a half outside the white lines
+        assert np.median([b for _,b in L])<np.median([b for _,b in R]),'left and right edge changed places: left is left in driving direction'
         f=lambda K,d: [(OFF+a,b+d) for a,b in ([(K[0][0]-60,K[0][1])]+list(K)+[(K[-1][0]+60,K[-1][1])])]; s.EL,s.ER=f(L,0),f(R,0); s.CL,s.PR=f(L,-wide),f(R,wide); s.YV=f(Y,0); s.k=(L,R,Y)
     def ends(s,P,to):
         if to is None: return P
@@ -29,7 +30,7 @@ class Tr:      # t = Tr(i0,i1): the piece from waypoint i0 to i1; t.edges(left w
     def out(s,G):      # the names regions_j.py reads
         G.update(I0=s.I0,I1=s.I1,T0_=s.T0,T1_=s.T1,MORE=s.MORE,CL=s.CL,PR=s.PR,YV=s.YV,EL=s.EL,ER=s.ER)
         for n in 'YEL WHITE BAR CROSS LADDER BIKES WALKL WALKR WALKC OVER OVERR GRAVEL CURBED MAP MASTS OPENG ISLANDS FENCES DROP'.split(): G.setdefault(n,[])
-        x=np.array([p for p in st.P[s.I0:s.I1+1]]); G.setdefault('NOCURB',[(x[:,0].min()-300,x[:,0].max()+300,x[:,1].min()-300,x[:,1].max()+300)]); G.setdefault('EASE',12.); G.setdefault('TRIM',(6.,6.)); G.setdefault('ARMS',{}); G.setdefault('FAR',{}); G.setdefault('GOES',{})
+        x=np.array([p for p in st.P[max(s.I0,0):s.I1+1]]); G.setdefault('NOCURB',[(x[:,0].min()-300,x[:,0].max()+300,x[:,1].min()-300,x[:,1].max()+300)]); G.setdefault('EASE',12.); G.setdefault('TRIM',(6.,6.)); G.setdefault('ARMS',{}); G.setdefault('FAR',{}); G.setdefault('GOES',{})
 def rel(P,step=3.): t,v=toY(dens(P)); k=np.argsort(t); t,v=t[k]-OFF,v[k]; q=np.arange(t[0],t[-1],step); return [(float(a),float(b)) for a,b in zip(q,gaussian_filter1d(np.interp(q,t,v),1.,mode='nearest'))]      # a line read in the view -> (lap metre, metres right of the lap)
 def auto(m0,m1,step=6.,H=9.,lo=2.5,hi=4.7,yel=True):      # the race road's paved edges and its yellow line measured on the photo: colour across the road, the middle of 6 m along it; where a side place opens the edge runs straight on
     from yframe import ST,SHF; q=np.arange(m0,m1+.1,step); L=[];R_=[];Y=[]

@@ -40,12 +40,12 @@ if R_.NOEND0: _q=(tq<24)&(fl-1.6>1.4); fl=np.where(_q,3.0,fl)      # where the c
 J['i0']=int(I0); J['half0']=1.6
 for k,a in (('wl',wl),('wr',wr),('lf',fl-1.6),('lb',bk+1.6),('own',fl-1.6)): J[k]=[round(float(x),2) for x in a]
 print('room left of the lap line %.1f to %.1f, right %.1f to %.1f; right lane %.1f to %.1f from it'%(wl.min(),wl.max(),wr.min(),wr.max(),fl.min(),fl.max()))
-J['wild']=1; J.update(bridges=T_.BRIDGES) if hasattr(T_,'BRIDGES') else 0; J['noBack']=[]; J['divided']=[]; J['drop']=[r['st'] for r in R_._old if S0-2<=r['st']<=S1+2 or r['st'] in getattr(T_,'DROP',[])]
+J['wild']=1; J.update(bridges=T_.BRIDGES) if hasattr(T_,'BRIDGES') else 0; J['noBack']=[]; J['divided']=[]; J['drop']=[r['st'] for r in R_._old if S0-2<=float(R_._s[int(np.hypot(*(R_._T-np.array(r['xz'][:2])).T).argmin())])<=S1+2 and np.hypot(*(R_._T-np.array(r['xz'][:2])).T).min()<6 or r['st'] in getattr(T_,'DROP',[])]      # by the place its mouth lies at: the file's own stations run up to 45 m ahead of the lap's (NC 226A)
 # ---- the roads and drives that go on
 def lidarx(q):
     o=np.array([(a,b) for a in(-1.5,0,1.5) for b in(-1.5,0,1.5)]); X=(q[:,None]+o[None]).reshape(-1,2); lo,la=S.ll(X[:,0],X[:,1]); a,b=R_.MD+'rq.json',R_.MD+'rh.json'
-    json.dump([[round(x,8),round(y,8)] for x,y in zip(la,lo)],open(a,'w')); r=subprocess.run(['node',W+'lidar.mjs',a,b],capture_output=True,text=True); assert r.returncode==0,r.stderr[-300:]
-    h=np.array(json.load(open(b)),float).reshape(-1,9)-S.j['baseM']; assert np.isfinite(h).all() and np.abs(h).max()<600; return np.median(h,1)
+    json.dump([[round(x,8),round(y,8)] for x,y in zip(la,lo)],open(a,'w')); r=subprocess.run(['node',W+'lidar.mjs',a,b,'net'],capture_output=True,text=True); assert r.returncode==0,r.stderr[-300:]
+    h=np.array(json.load(open(b)),float).reshape(-1,9)-S.j['baseM']; assert np.isfinite(h).all() and np.abs(h).max()<1500; return np.median(h,1)
 J['roads']=[]
 for q in R_.SIDES:
     X=q['X']; nB=q['nB']; yq=q['yq'] if q['yq'] is not None else gaussian_filter1d(lidarx(X[nB:])+land_off(X[nB:])-.132,1.5,mode='nearest'); _l=gaussian_filter1d(lidarx(X[nB:])+land_off(X[nB:])-.132,2.5,mode='nearest'); _w=q['yq'] is not None and np.abs(yq-_l).max()>1.2
@@ -58,7 +58,7 @@ for q in R_.SIDES:
     if q['rd'] and q['rd'].get('st2',-1)>=0:      # a road that comes back to the lap: two roads that meet halfway, the second from its own mouth as the stage builds it
         c=np.r_[0,np.cumsum(np.hypot(*np.diff(X,axis=0).T))]; m=int(np.abs(c-c[-1]*.5).argmin()); r=q['rd']; R1.update(xz=[round(float(x),2) for x in X[:m+1].ravel()],y=[round(float(v),3) for v in y[:m+1]],lenM=float(c[m]),meet=1)
         A2=X[::-1][:len(X)-m]; t=S.at(r['st2']+3)-S.at(r['st2']-3); w=A2[min(3,len(A2)-1)]-A2[0]; an=np.degrees(np.arccos(abs(t@w)/np.hypot(*t)/np.hypot(*w)))
-        R2=dict(r,st=r['st2'],side=r['side2'],st2=-1.,side2=0,angle=float(an),meet=1,lenM=float(c[-1]-c[m]),xz=[round(float(x),2) for x in A2.ravel()],y=[round(float(v),3) for v in y[::-1][:len(X)-m]]); J['roads'].append(R2); print('  %s comes back at %.0f m: two roads that meet %.0f m from here'%(q['k'],r['st2'],c[m]))
+        R2=dict(r,gravel=int(q['grav']),st=r['st2'],side=r['side2'],st2=-1.,side2=0,angle=float(an),meet=1,lenM=float(c[-1]-c[m]),xz=[round(float(x),2) for x in A2.ravel()],y=[round(float(v),3) for v in y[::-1][:len(X)-m]]); J['roads'].append(R2); print('  %s comes back at %.0f m: two roads that meet %.0f m from here'%(q['k'],r['st2'],c[m]))
     J['roads'].append(R1)
 flat=lambda p: [round(float(x),2) for x in np.asarray(p).ravel()]; P_=lambda q: (lambda a: pos(a[:,0],a[:,1]))(R_.dn(q))
 pos=R_.pos

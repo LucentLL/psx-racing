@@ -7,8 +7,8 @@ from shapely.geometry import Polygon,LineString,Point,box
 from shapely.ops import unary_union
 from scipy.ndimage import gaussian_filter1d
 TOWN=True; S=st; MD=W+T.MDIR; os.makedirs(MD,exist_ok=True); SH=np.zeros(2); M=lambda p: np.asarray(p,float); EASE=getattr(T,'EASE',30.); HW=3.2
-WPN=0; WPA=np.column_stack([st.P[:,0],st.y,st.P[:,1]]); BANKF=__import__('os').environ.get('PSX_MTN_SANDBOX','')+'/Assets/PSXRacing/Art/'+ART[ID]+'/'+ID+'_bank.json'; NOEND0=False; I0,I1=T.I0,T.I1
-_s=np.arange(4.*I0-90,4.*I1+90,.1); _T=S.at(_s); WS={i:float(_s[int(np.hypot(*(_T-WPA[i+WPN][[0,2]]).T).argmin())]) for i in range(I0-12,I1+13)}; S0,S1=WS[I0],WS[I1]; RS0=0. if False else S0-14.
+from yframe import NE0; WPN=30 if NE0 else 0; WPA=np.column_stack([st.P[:,0],st.y,st.P[:,1]]); WPA=np.vstack([WPA[0]+(WPA[0]-WPA[1])*np.arange(30,0,-1)[:,None],WPA]) if NE0 else WPA; BANKF=__import__('os').environ.get('PSX_MTN_SANDBOX','')+'/Assets/PSXRacing/Art/'+ART[ID]+'/'+ID+'_bank.json'; NOEND0=NE0; I0,I1=T.I0,T.I1
+_s=np.arange(4.*I0-90,4.*I1+90,.1); _T=S.at(_s); WS={i:float(_s[int(np.hypot(*(_T-WPA[i+WPN][[0,2]]).T).argmin())]) for i in range(I0-12,I1+13)}; S0,S1=WS[I0],WS[I1]; RS0=0. if NE0 else S0-14.
 _wi=np.arange(I0-12,I1+13); _wt,_wv=toY(WPA[_wi+WPN][:,[0,2]]); tw=lambda i: float(_wt[i-I0+12]); vw=lambda i: float(_wv[i-I0+12]); T0,T1,V0,V1=tw(I0),tw(I1),vw(I0),vw(I1)
 sm=lambda k: k*k*(3-2*k)
 def ends_(t): return (np.zeros(np.shape(t)) if NOEND0 else np.clip(1-(t-T0)/EASE,0,1)),np.clip(1-(T1-t)/EASE,0,1)
@@ -52,7 +52,7 @@ tt=np.arange(math.ceil(T0*2)/2+.25,T1-.2,1.); tt=np.concatenate([[T0],tt,[T1]])
 _in=np.interp(tt,*np.array(T.INSET,float).T) if hasattr(T,'INSET') else 0.; ROAD=Polygon(np.vstack([pos(tt,edge('CL',tt)+_in),pos(tt,edge('PR',tt)-_in)[::-1]])).buffer(0)
 ARM={k:pg(p) for k,(s,p) in T.ARMS.items()}
 def endbox(s,back,on,w=10): P=S.at(s); r=S.right(s); t=np.array([-r[1],r[0]]); return Polygon([P-r*w-t*back,P+r*w-t*back,P+r*w+t*on,P-r*w+t*on])
-_tr=getattr(T,'TRIM',(16.,14.)); _eb=endbox(S0,24,_tr[0]).union(endbox(S1,_tr[1],24)); ARM={k:a.difference(_eb) for k,a in ARM.items()}      # at the two ends the race road alone, as narrow as the lap's own ring
+_tr=getattr(T,'TRIM',(16.,14.)); _eb=unary_union(([] if NE0 else [endbox(S0,24,_tr[0])])+[endbox(S1,_tr[1],24)]); ARM={k:a.difference(_eb) for k,a in ARM.items()}      # at the two ends the race road alone, as narrow as the lap's own ring
 FULL=unary_union([ROAD]+[a.buffer(.02) for a in ARM.values()]).buffer(.15,join_style=2).buffer(-.3,join_style=2).buffer(.15,join_style=2); FULL=big(FULL); FULL=Polygon(FULL.exterior,[i for i in FULL.interiors if Polygon(i).area>4])
 ISLP=[pg(p) for p in getattr(T,'ISLANDS',[])]; ISLU=unary_union(ISLP) if ISLP else Polygon(); GR=ISLU.difference(unary_union([pg(p).buffer(.1) for p in getattr(T,'STONE',[])])) if getattr(T,'STONE',[]) else ISLU; PAVE=FULL.difference(ISLU) if ISLP else FULL
 # ---- where the paving goes on (a side road or a drive of its own starts there), where it ends, where it has no curb
