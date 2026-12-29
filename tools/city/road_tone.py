@@ -1,7 +1,9 @@
-"""road_tone.py TODAY.tsv FREEWAYS.tsv OUT.bytes : the surfaces of the city's roads ("RTON" v1, read by CityMeshes.RoadTone.cs)
+"""road_tone.py TODAY.tsv FREEWAYS.tsv OUT.bytes [RAMPS.tsv] : the surfaces of the city's roads ("RTON" v2, read by CityMeshes.RoadTone.cs)
 
   TODAY.tsv     what the game itself writes with PSX_ROADTONE_DUMP: every piece with its name key, middle point and age as they stand today
   FREEWAYS.tsv  road, dir, g (m along the direction), x, z, heading (deg, 0 = north), brightness of the lanes in the county's overhead photo (0 to 255)
+  RAMPS.tsv     piece, s, x, z, heading, brightness, kind (1 dark, 2 gray, 3 concrete), mixed: the ramps' surface in the photos, one kind per piece
+                (concrete is told from worn, pale asphalt by its warmer color: brightness + 3 x (red - green) over 164)
 
 Brightness of the freeways' lanes has two clear groups: asphalt 80 to 130, concrete 155 to 205. Concrete over 142, new asphalt under 105.
 A stretch shorter than 400 m takes the surface of what lies on both sides: a truck, a shadow or a bridge is no change of the road.
@@ -11,7 +13,7 @@ import sys,csv,struct,collections
 import statistics as st
 CONC,DARK,SHORT,LONG=142.,105.,400.,2000.
 today=list(csv.DictReader(open(sys.argv[1],encoding='utf-8'),delimiter='\t')); fw=list(csv.DictReader(open(sys.argv[2],encoding='utf-8'),delimiter='\t'))
-b=struct.pack('<Iii',0x4E4F5452,1,len(today))
+b=struct.pack('<Iii',0x4E4F5452,2,len(today))
 for r in today: b+=struct.pack('<IffB',int(r['key']),float(r['x']),float(r['z']),int(r['fresh']))
 D=collections.defaultdict(list)
 for r in fw: D[r['road'],r['dir']].append((float(r['g']),float(r['x']),float(r['z']),float(r['heading']),float(r['brightness'])))
@@ -41,6 +43,9 @@ for k,v in sorted(D.items()):
         if q[0]-last<100: continue
         out.append((q[1],q[2],int(round(q[3]%360/360*256))%256,kind[i])); last=q[0]; mi[k[0],kind[i]]+=1
     print(k,'stretches:',' '.join('%d-%d:%s'%(g[a],g[e-1],{1:'dark',2:'gray',3:'concrete'}[kind[a]]) for _,a,e in runs()))
+nf=len(out)
+if len(sys.argv)>4:
+    for r in csv.DictReader(open(sys.argv[4],encoding='utf-8'),delimiter='\t'): out.append((float(r['x']),float(r['z']),int(round(float(r['heading'])%360/360*256))%256,int(r['kind'])|16))
 b+=struct.pack('<i',len(out))
 for x,z,h,c in out: b+=struct.pack('<ffBB',x,z,h,c)
-open(sys.argv[3],'wb').write(b); print(len(today),'street pieces,',len(out),'freeway points,',len(b),'bytes;',{'%s %s'%(k[0],{1:'dark',2:'gray',3:'concrete'}[k[1]]):round(c*100/1609.344,1) for k,c in sorted(mi.items())},'miles')
+open(sys.argv[3],'wb').write(b); print(len(today),'street pieces,',nf,'freeway points,',len(out)-nf,'ramp points,',len(b),'bytes;',{'%s %s'%(k[0],{1:'dark',2:'gray',3:'concrete'}[k[1]]):round(c*100/1609.344,1) for k,c in sorted(mi.items())},'miles')

@@ -522,6 +522,8 @@ namespace PSXRacing.City
         public static Surface SurfaceOf(CityMap.Edge e, bool elevated)
         {
             if (elevated && plainBridge.Count > 0 && plainBridge.ContainsKey(e.index)) elevated = false;   // (CROSSING144) asphalt across the bridge, as on the road
+            // (GROUND 12-29) the surface the photo shows, a freeway's or a ramp's own; the deck of an asphalt road stays a deck
+            if (rtSurface.Count > 0 && rtSurface.TryGetValue(e.index, out var photo) && (photo == Surface.ConcreteNew || !elevated)) return photo;
             bool fresh = IsFresh(AgeSeedOf(e));   // one age per chain (WP-11; LINEFIX: and on through every joint of two roads)
             // (road-surface round 2) the arms of a junction built as one surface take its main arm's age: one pavement
             var rf = rsFresh;
@@ -533,7 +535,6 @@ namespace PSXRacing.City
                 if (rf != null && rf.TryGetValue(mh.index, out bool hf)) fresh = hf;
             }
             if (elevated && DecksOn) fresh = DeckStructureFresh(e, fresh);   // (road decks 12-05, rule 5) one structure, one surface
-            if (rtConcrete.Count > 0 && rtConcrete.Contains(e.index)) elevated = true;   // (GROUND 12-29) a freeway that is concrete in the photos
             return elevated ? (fresh ? Surface.ConcreteNew : Surface.ConcreteOld)
                             : (fresh ? Surface.AsphaltNew : Surface.AsphaltOld);
         }
