@@ -3110,6 +3110,144 @@ namespace PSXRacing
         System.Diagnostics.Stopwatch clock; int partAt; double partFrom;
         void Part() { double t = clock.Elapsed.TotalMilliseconds; if (partAt < parts.Length) parts[partAt++] = t - partFrom; partFrom = t; }
 
+        void SharePoints(CrashSource s, int n, bool[] gone, float[] torn, bool[] tipped, float[] split, bool sides) => CrashSplit.Run(n, 3000, (a, b) => Points(s, gone, torn, tipped, split, sides, a, b));
+        /// <summary>What the light and the paint need of each point that is not as it was made.</summary>
+        void Points(CrashSource s, bool[] gone, float[] torn, bool[] tipped, float[] split, bool sides, int from, int to)
+        {
+            var T = s.tris; var W = s.weld; var S = s.smooth; var V = verts;
+            for (int j = from; j < to; j++)
+            {
+                int i = todo[j], w = W[i];
+                V[i].p = wnew[w];
+                V[i].uv = s.uv[i];
+                V[i].rest = new Vector4(s.pos[i].x, s.pos[i].y, s.pos[i].z, wear[w]);
+                Vector3 n = s.nrm[i]; Vector4 t = s.tan[i];
+                Vector3 g0 = s.n0[S[i]], g1 = n1[S[i]];
+                bool two = false;
+                if (sides && s.ownTri[i] >= 0 && !float.IsNaN(foldAt[w]))
+                {
+                    int t0 = s.ownTri[i];
+                    float mid = (sAt[W[T[t0]]] + sAt[W[T[t0 + 1]]] + sAt[W[T[t0 + 2]]]) / 3f;
+                    Vector3 one = mid < foldAt[w] ? sideA[S[i]] : sideB[S[i]];
+                    if (one.sqrMagnitude > 1e-14f) { g1 = one; two = true; }
+                }
+                float l = g1.magnitude, crease = 0f;
+                if (l > 1e-12f && g0 != Vector3.zero)
+                {
+                    g1 /= l;
+                    float cs = Vector3.Dot(g0, g1);
+                    // (a panel that turned as a whole is flat and bright; hard is where its faces no longer agree: the fold)
+                    crease = two ? 0f : line[w] >= 0f ? line[w] * Mathf.Clamp01((s.even[S[i]] - l / Mathf.Max(area1[S[i]], 1e-12f) - 0.004f) / 0.030f)
+                                           : 0.33f * Mathf.Clamp01((1f - cs - 0.008f) / 0.10f);
+                    // (A HOLLOW IN A SIDE SHINES SOFTLY, coordinator 12-25: the tree line of the sky stood in the door as jagged patches,
+                    // blown up by the shallow dish. Under zero: no facets, a mirror that is blurred the deeper the dish.)
+                    if (line[w] < -1.5f) crease = -Mathf.Max(0.24f * Mathf.Clamp01(((wnew[w] - s.wpos[w]).magnitude - 0.008f) / 0.022f), crease * 0.72f);
+                    if (!two && turnN[S[i]] > 0)
+                    {
+                        Vector3 q = turn[S[i]]; float k = 2f / (1f + q.sqrMagnitude);
+                        n = (n + Vector3.Cross(q, n + Vector3.Cross(q, n)) * k).normalized;
+                        Vector3 t3 = t;
+                        t3 = (t3 + Vector3.Cross(q, t3 + Vector3.Cross(q, t3)) * k).normalized;
+                        t = new Vector4(t3.x, t3.y, t3.z, t.w);
+                    }
+                    else if (cs < 0.99999f && cs > -0.999f)
+                    {
+                        Vector3 ax = Vector3.Cross(g0, g1);
+                        float k = 1f / (1f + cs);
+                        n = (n * cs + Vector3.Cross(ax, n) + ax * (Vector3.Dot(ax, n) * k)).normalized;
+                        Vector3 t3 = t;
+                        t3 = (t3 * cs + Vector3.Cross(ax, t3) + ax * (Vector3.Dot(ax, t3) * k)).normalized;
+                        t = new Vector4(t3.x, t3.y, t3.z, t.w);
+                    }
+                    // (the round the model's normals had over its few triangles went with the curve itself: a face that turned far is lit as it stands)
+                    if (FlatOn && !two && S[i] < flat.Length && flat[S[i]]) n = Vector3.Lerp(n, stand[S[i]], far[S[i]].x).normalized;
+                }
+                V[i].n = n; V[i].t = t; V[i].crease = gone[s.wcomp[w]] || s.cornerAt[w] >= 0 && gone[s.cornerAt[w]] ? 2.15f : torn[s.wcomp[w]] > 0.05f ? 3f + 0.95f * torn[s.wcomp[w]] : split != null && s.taut.glassOf[i] >= 0 && split[s.taut.glassOf[i]] > 0.05f ? 3f + 0.95f * split[s.taut.glassOf[i]] : tipped != null && s.taut.well[i] >= 0 && tipped[s.taut.well[i]] ? 2.15f : s.dark[i] == 0 || s.dark[i] == CrashSource.Back || s.dark[i] == 1 && TautOn && w < pull.over.Length && pull.over[w] ? crease : s.dark[i] == 1 ? 2.2f : s.trunkLine != null && s.trunkLine.tear && s.dark[i] < 88 && s.wpos[w].z > s.trunkLine.bay && (wnew[w] - s.wpos[w]).sqrMagnitude > 0.0004f ? 2.92f /* (the inner edge of a torn quarter: the trunk's gray, it was a black wedge, 12-29) */ : 2f + (s.dark[i] - 2) * 0.01f;      // (from 2 on: no paint, no sky; how much light gets there)
+            }
+        }
+
+        /// <summary>(hit twice, it hangs from the worse of the two)</summary>
+        static Vector3 Hung(DentField[] F, Vector3 at) { Vector3 most = Vector3.zero; for (int k = 0; k < F.Length; k++) if (F[k].cutCover) { Vector3 h = F[k].Hang(at); if (h.sqrMagnitude > most.sqrMagnitude) most = h; } return most; }
+
+        void SharePlaces(CrashSource s, Vector3[] X, DentField[] F, Wheel[] now, Matrix4x4 back, Matrix4x4 toBox, Vector3[] stiffMove, Vector3[] stiffEnd, Vector3[] lampIn, int wc, ref int places, ref float deep)
+        {
+            var sum = new object(); int many = 0; float most = 0f;
+            CrashSplit.Run(wc, 2000, (a, b) =>
+            {
+                // (a field keeps notes about the point it was asked last: each hand has its own)
+                Places(s, X, (DentField[])F.Clone(), now, back, toBox, stiffMove, stiffEnd, lampIn, a, b, out int p, out float d);
+                lock (sum) { many += p; most = Mathf.Max(most, d); }
+            });
+            places = many; deep = most;
+            for (int i = 0; i < wc; i++)
+            {
+                if (s.parentOf[i] == -1) continue;
+                foldAt[i] = float.NaN; sAt[i] = 0f;
+                if (s.parentOf[i] <= -2)
+                {
+                    // the trunk under the lid stays with the body
+                    int over = -2 - s.parentOf[i];
+                    moved[i] = bare[over] != Vector3.zero; line[i] = 0f; wear[i] = 0f;
+                    wnew[i] = s.wpos[i] + back.MultiplyVector(bare[over]);
+                    continue;
+                }
+                if (s.parentOf[i] >= 0)
+                {
+                    // the bonnet's folded edge goes with the bonnet
+                    int up = s.parentOf[i];
+                    moved[i] = moved[up]; line[i] = 0f; wear[i] = 0f;
+                    wnew[i] = s.wpos[i] + (wnew[up] - s.wpos[up]);
+                    continue;
+                }
+            }
+        }
+        /// <summary>Where the blow puts each place of the skin.</summary>
+        void Places(CrashSource s, Vector3[] X, DentField[] F, Wheel[] now, Matrix4x4 back, Matrix4x4 toBox, Vector3[] stiffMove, Vector3[] stiffEnd, Vector3[] lampIn, int from, int to, out int places, out float deep)
+        {
+            places = 0; deep = 0f;
+            for (int i = from; i < to; i++)
+            {
+                Vector3 m = Vector3.zero; float w = 0f;
+                float hard = 0f;
+                int c = s.wcomp[i];
+                foldAt[i] = float.NaN; sAt[i] = 0f;
+                if (s.parentOf[i] != -1) continue;      // (goes with another: SharePlaces, after them all)
+                if (s.stiff[c]) m = s.wide[c] > 0f ? Vector3.Lerp(stiffMove[c], stiffEnd[c], (s.wpos[i].x - s.anchor[c].x) / (2f * s.wide[c]) + 0.5f) : stiffMove[c];
+                else
+                {
+                    Vector3 n = toBox.MultiplyVector(s.wskin[i]).normalized, own = toBox.MultiplyVector(s.wnrm[i]).normalized;
+                    float still = s.inner != null && s.inner[c] && n == Vector3.zero ? -1f : s.calm[i];
+                    float foldW = 0f; Vector3 off = Vector3.zero; int trunk = s.trunk[i];
+                    for (int k = 0; k < F.Length; k++)
+                    {
+                        Vector3 was = m;
+                        if (F[k].ends) F[k].tip = float.IsNaN(s.tipZ[i]) ? -10f : F[k].Lay(toBox.MultiplyPoint3x4(new Vector3(s.wpos[i].x, s.wpos[i].y, s.tipZ[i])));
+                        F[k].Push(X[i], n, own, still, ref m, ref w, F[k].Kind(s.part[i], X[i], trunk));
+                        if (F[k].cutLid && trunk != 0) { if (trunk == 2) { Vector3 l = F[k].Lift(X[i]); m += l; off += l; } else off += F[k].rose; }
+                        if (F[k].ends || F[k].roof) { if (hard >= 0f && F[k].line > hard) { hard = F[k].line; } if (F[k].ends && F[k].line >= foldW) { foldW = F[k].line; bool on = F[k].line > 0.3f; sAt[i] = on ? F[k].lineS : F[k].sat; foldAt[i] = on ? F[k].lineS : float.NaN; } }
+                        else if (m != was) hard = F[k].crush ? -1f : -2f;
+                    }
+                    if (s.housing[i] >= 0) m += lampIn[s.housing[i]] * s.housed[i];
+                    if (s.pop[c])
+                        for (int k = 0; k < F.Length; k++)
+                            m += F[k].PopUp(X[i], Mathf.Abs(s.wpos[i].z - (s.wpos[i].z < s.bounds.center.z ? s.lampHi[c].z : s.lampLo[c].z)), Mathf.InverseLerp(s.lampLo[c].y, s.lampHi[c].y, s.wpos[i].y));
+                    if (now.Length > 0 && m != Vector3.zero) m = Hold(now, X[i], m);
+                    if (trunk == 1) bare[i] = m - off;
+                    if (trunk == 3 || s.coverCut && trunk == 0 && s.onCover[c]) m += Hung(F, X[i]);
+                }
+                float len = m.sqrMagnitude;
+                wear[i] = w;
+                moved[i] = len > 1e-8f; line[i] = hard;
+                if (moved[i])
+                {
+                    wnew[i] = back.MultiplyPoint3x4(X[i] + m);
+                    places++;
+                    if (len > deep) deep = len;
+                }
+                else wnew[i] = s.wpos[i];
+            }
+        }
+
         public void Run(CrashSource s, Matrix4x4 toBox, Dent[] dents, CrashSource whole = null)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew(); clock = sw; partAt = 0; partFrom = 0;
@@ -3219,8 +3357,6 @@ namespace PSXRacing
             for (int k = 0; k < F.Length; k++) if (F[k].ends || F[k].roof) Snap(s, ref F[k], X);
             int places = 0; float deep = 0f;
             var lampIn = new Vector3[s.stiff.Length]; var gone = new bool[s.stiff.Length];
-            // (hit twice, it hangs from the worse of the two)
-            Vector3 Hung(Vector3 at) { Vector3 most = Vector3.zero; for (int k = 0; k < F.Length; k++) if (F[k].cutCover) { Vector3 h = F[k].Hang(at); if (h.sqrMagnitude > most.sqrMagnitude) most = h; } return most; }
             var stiffMove = new Vector3[s.stiff.Length]; var stiffEnd = new Vector3[s.stiff.Length];
             for (int c = 0; c < stiffMove.Length; c++)
             {
@@ -3250,7 +3386,7 @@ namespace PSXRacing
                         if (s.under[c]) for (int k = 0; k < F.Length; k++) m += F[k].PopUp(at, 0f, 0f);
                         if (lamp >= 0) m += lampIn[lamp] * round;
                         if (s.onTrunk[c]) for (int k = 0; k < F.Length; k++) if (F[k].cutLid) m += F[k].Lift(at);
-                        if (s.onCover[c]) m += Hung(at);
+                        if (s.onCover[c]) m += Hung(F, at);
                         return now.Length > 0 && Mathf.Abs(at.x) > Mathf.Abs(now[0].c.x) && m != Vector3.zero ? Hold(now, at, m) : m;      // (a marker on the wing; not the bolts of a lamp)
                     }
                     // a corner lamp stands in front of everything: a hard hit leaves its empty housing
@@ -3265,62 +3401,7 @@ namespace PSXRacing
                 }
             for (int c = 0; c < stiffMove.Length; c++) if (s.sits[c] >= 0 && s.wide[c] == 0f) stiffMove[c] = stiffEnd[c] = stiffMove[s.sits[c]];
             Part();
-            for (int i = 0; i < wc; i++)
-            {
-                Vector3 m = Vector3.zero; float w = 0f;
-                float hard = 0f;
-                int c = s.wcomp[i];
-                foldAt[i] = float.NaN; sAt[i] = 0f;
-                if (s.parentOf[i] <= -2)
-                {
-                    // the trunk under the lid stays with the body
-                    int over = -2 - s.parentOf[i];
-                    moved[i] = bare[over] != Vector3.zero; line[i] = 0f; wear[i] = 0f;
-                    wnew[i] = s.wpos[i] + back.MultiplyVector(bare[over]);
-                    continue;
-                }
-                if (s.parentOf[i] >= 0)
-                {
-                    // the bonnet's folded edge goes with the bonnet
-                    int up = s.parentOf[i];
-                    moved[i] = moved[up]; line[i] = 0f; wear[i] = 0f;
-                    wnew[i] = s.wpos[i] + (wnew[up] - s.wpos[up]);
-                    continue;
-                }
-                if (s.stiff[c]) m = s.wide[c] > 0f ? Vector3.Lerp(stiffMove[c], stiffEnd[c], (s.wpos[i].x - s.anchor[c].x) / (2f * s.wide[c]) + 0.5f) : stiffMove[c];
-                else
-                {
-                    Vector3 n = toBox.MultiplyVector(s.wskin[i]).normalized, own = toBox.MultiplyVector(s.wnrm[i]).normalized;
-                    float still = s.inner != null && s.inner[c] && n == Vector3.zero ? -1f : s.calm[i];
-                    float foldW = 0f; Vector3 off = Vector3.zero; int trunk = s.trunk[i];
-                    for (int k = 0; k < F.Length; k++)
-                    {
-                        Vector3 was = m;
-                        if (F[k].ends) F[k].tip = float.IsNaN(s.tipZ[i]) ? -10f : F[k].Lay(toBox.MultiplyPoint3x4(new Vector3(s.wpos[i].x, s.wpos[i].y, s.tipZ[i])));
-                        F[k].Push(X[i], n, own, still, ref m, ref w, F[k].Kind(s.part[i], X[i], trunk));
-                        if (F[k].cutLid && trunk != 0) { if (trunk == 2) { Vector3 l = F[k].Lift(X[i]); m += l; off += l; } else off += F[k].rose; }
-                        if (F[k].ends || F[k].roof) { if (hard >= 0f && F[k].line > hard) { hard = F[k].line; } if (F[k].ends && F[k].line >= foldW) { foldW = F[k].line; bool on = F[k].line > 0.3f; sAt[i] = on ? F[k].lineS : F[k].sat; foldAt[i] = on ? F[k].lineS : float.NaN; } }
-                        else if (m != was) hard = F[k].crush ? -1f : -2f;
-                    }
-                    if (s.housing[i] >= 0) m += lampIn[s.housing[i]] * s.housed[i];
-                    if (s.pop[c])
-                        for (int k = 0; k < F.Length; k++)
-                            m += F[k].PopUp(X[i], Mathf.Abs(s.wpos[i].z - (s.wpos[i].z < s.bounds.center.z ? s.lampHi[c].z : s.lampLo[c].z)), Mathf.InverseLerp(s.lampLo[c].y, s.lampHi[c].y, s.wpos[i].y));
-                    if (now.Length > 0 && m != Vector3.zero) m = Hold(now, X[i], m);
-                    if (trunk == 1) bare[i] = m - off;
-                    if (trunk == 3 || s.coverCut && trunk == 0 && s.onCover[c]) m += Hung(X[i]);
-                }
-                float len = m.sqrMagnitude;
-                wear[i] = w;
-                moved[i] = len > 1e-8f; line[i] = hard;
-                if (moved[i])
-                {
-                    wnew[i] = back.MultiplyPoint3x4(X[i] + m);
-                    places++;
-                    if (len > deep) deep = len;
-                }
-                else wnew[i] = s.wpos[i];
-            }
+            SharePlaces(s, X, F, now, back, toBox, stiffMove, stiffEnd, lampIn, wc, ref places, ref deep);
             if (s.tucked != null && places > 0)
                 for (int k = 0; k < s.tucked.Length; k++)
                 {
@@ -3423,55 +3504,7 @@ namespace PSXRacing
                 V[i].p = wnew[W[i]]; V[i].uv = s.uv[i]; V[i].rest = new Vector4(s.pos[i].x, s.pos[i].y, s.pos[i].z, 0f); V[i].n = s.nrm[i]; V[i].t = s.tan[i];
                 V[i].crease = s.dark[i] == 0 || s.dark[i] == CrashSource.Back ? 0f : s.dark[i] == 1 ? 2.2f : 2f + (s.dark[i] - 2) * 0.01f;
             }
-            for (int j = 0; j < nTodo; j++)
-            {
-                int i = todo[j], w = W[i];
-                V[i].p = wnew[w];
-                V[i].uv = s.uv[i];
-                V[i].rest = new Vector4(s.pos[i].x, s.pos[i].y, s.pos[i].z, wear[w]);
-                Vector3 n = s.nrm[i]; Vector4 t = s.tan[i];
-                Vector3 g0 = s.n0[S[i]], g1 = n1[S[i]];
-                bool two = false;
-                if (sides && s.ownTri[i] >= 0 && !float.IsNaN(foldAt[w]))
-                {
-                    int t0 = s.ownTri[i];
-                    float mid = (sAt[W[T[t0]]] + sAt[W[T[t0 + 1]]] + sAt[W[T[t0 + 2]]]) / 3f;
-                    Vector3 one = mid < foldAt[w] ? sideA[S[i]] : sideB[S[i]];
-                    if (one.sqrMagnitude > 1e-14f) { g1 = one; two = true; }
-                }
-                float l = g1.magnitude, crease = 0f;
-                if (l > 1e-12f && g0 != Vector3.zero)
-                {
-                    g1 /= l;
-                    float cs = Vector3.Dot(g0, g1);
-                    // (a panel that turned as a whole is flat and bright; hard is where its faces no longer agree: the fold)
-                    crease = two ? 0f : line[w] >= 0f ? line[w] * Mathf.Clamp01((s.even[S[i]] - l / Mathf.Max(area1[S[i]], 1e-12f) - 0.004f) / 0.030f)
-                                           : 0.33f * Mathf.Clamp01((1f - cs - 0.008f) / 0.10f);
-                    // (A HOLLOW IN A SIDE SHINES SOFTLY, coordinator 12-25: the tree line of the sky stood in the door as jagged patches,
-                    // blown up by the shallow dish. Under zero: no facets, a mirror that is blurred the deeper the dish.)
-                    if (line[w] < -1.5f) crease = -Mathf.Max(0.24f * Mathf.Clamp01(((wnew[w] - s.wpos[w]).magnitude - 0.008f) / 0.022f), crease * 0.72f);
-                    if (!two && turnN[S[i]] > 0)
-                    {
-                        Vector3 q = turn[S[i]]; float k = 2f / (1f + q.sqrMagnitude);
-                        n = (n + Vector3.Cross(q, n + Vector3.Cross(q, n)) * k).normalized;
-                        Vector3 t3 = t;
-                        t3 = (t3 + Vector3.Cross(q, t3 + Vector3.Cross(q, t3)) * k).normalized;
-                        t = new Vector4(t3.x, t3.y, t3.z, t.w);
-                    }
-                    else if (cs < 0.99999f && cs > -0.999f)
-                    {
-                        Vector3 ax = Vector3.Cross(g0, g1);
-                        float k = 1f / (1f + cs);
-                        n = (n * cs + Vector3.Cross(ax, n) + ax * (Vector3.Dot(ax, n) * k)).normalized;
-                        Vector3 t3 = t;
-                        t3 = (t3 * cs + Vector3.Cross(ax, t3) + ax * (Vector3.Dot(ax, t3) * k)).normalized;
-                        t = new Vector4(t3.x, t3.y, t3.z, t.w);
-                    }
-                    // (the round the model's normals had over its few triangles went with the curve itself: a face that turned far is lit as it stands)
-                    if (FlatOn && !two && S[i] < flat.Length && flat[S[i]]) n = Vector3.Lerp(n, stand[S[i]], far[S[i]].x).normalized;
-                }
-                V[i].n = n; V[i].t = t; V[i].crease = gone[s.wcomp[w]] || s.cornerAt[w] >= 0 && gone[s.cornerAt[w]] ? 2.15f : torn[s.wcomp[w]] > 0.05f ? 3f + 0.95f * torn[s.wcomp[w]] : split != null && s.taut.glassOf[i] >= 0 && split[s.taut.glassOf[i]] > 0.05f ? 3f + 0.95f * split[s.taut.glassOf[i]] : tipped != null && s.taut.well[i] >= 0 && tipped[s.taut.well[i]] ? 2.15f : s.dark[i] == 0 || s.dark[i] == CrashSource.Back || s.dark[i] == 1 && TautOn && w < pull.over.Length && pull.over[w] ? crease : s.dark[i] == 1 ? 2.2f : s.trunkLine != null && s.trunkLine.tear && s.dark[i] < 88 && s.wpos[w].z > s.trunkLine.bay && (wnew[w] - s.wpos[w]).sqrMagnitude > 0.0004f ? 2.92f /* (the inner edge of a torn quarter: the trunk's gray, it was a black wedge, 12-29) */ : 2f + (s.dark[i] - 2) * 0.01f;      // (from 2 on: no paint, no sky; how much light gets there)
-            }
+            SharePoints(s, nTodo, gone, torn, tipped, split, sides);
             if (s.coverPos != null)
                 for (int i = 0; i < cover.Length; i++)
                 {

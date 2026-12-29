@@ -125,7 +125,7 @@ namespace PSXRacing
             jobs[rank].Enqueue(job);
             if (hands == null)
             {
-                hands = new System.Threading.Thread[3];
+                hands = new System.Threading.Thread[3]; CrashSplit.Lend = Lent;
                 for (int i = 0; i < hands.Length; i++)
                 {
                     bool only = i == 0;
@@ -166,6 +166,20 @@ namespace PSXRacing
             level = h;
             for (int i = 0; i < hands.Length; i++)
                 hands[i].Priority = h == 2 && i == 0 ? System.Threading.ThreadPriority.AboveNormal : h > 0 ? System.Threading.ThreadPriority.Normal : System.Threading.ThreadPriority.BelowNormal;
+        }
+
+        /// <summary>A hit's loop is shared out (<see cref="CrashSplit"/>): any hand that is free, and while it has a piece of it nobody of the game's
+        /// rank may keep it from its work, or the hit would stand waiting for a piece in the hand of a sleeper.</summary>
+        static void Lent(System.Action part)
+        {
+            System.Threading.Interlocked.Increment(ref open);
+            jobs[Hit].Enqueue(() =>
+            {
+                var me = System.Threading.Thread.CurrentThread; var was = me.Priority;
+                if (was < System.Threading.ThreadPriority.Normal) me.Priority = System.Threading.ThreadPriority.Normal;
+                try { part(); } finally { me.Priority = was; }
+            });
+            some.Release();
         }
 
         static void Run(bool hitsOnly)
