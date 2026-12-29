@@ -25,17 +25,22 @@ namespace PSXRacing
             float gate = DriveMid(-582f); StandOne(map, gate + AheadM, -1); StandOne(map, gate - AheadM, 1);
         }
 
+        /// <summary>The boulevard abreast of t, out of the map: the road, its middle, the direction of who drives the way asked for.</summary>
         /// <param name="way">1: for who drives toward +t (the strip on his left), -1: for who comes the other way (on his right).</param>
-        static void StandOne(CityMap map, float t, int way)
+        public static bool Boulevard(CityMap map, float t, int way, out CityMap.Edge edge, out Vector2 mid, out Vector2 dir)
         {
-            // the road there, out of the map: its middle, its direction, its width
-            var p = DragVisit.Plan(-591.5f, t); if (!map.NearestRoadPoint(p, 40f, true, out int e, out _, out _)) return; var edge = map.edges[e]; Vector2 mid = p, dir = Vector2.right; float best = float.MaxValue;
+            var p = DragVisit.Plan(-591.5f, t); mid = p; dir = Vector2.right; edge = default; if (!map.NearestRoadPoint(p, 40f, true, out int e, out _, out _)) return false; edge = map.edges[e]; float best = float.MaxValue;
             for (int i = 1; i < edge.pts.Length; i++)
             {
                 Vector2 a = edge.pts[i - 1], d = edge.pts[i] - a; float len = d.magnitude; if (len < 0.01f) continue; d /= len; var q = a + d * Mathf.Clamp(Vector2.Dot(p - a, d), 0f, len); float far = (p - q).sqrMagnitude;
                 if (far < best) { best = far; mid = q; dir = d; }
             }
-            var go2 = site.Right * way; if (Vector2.Dot(dir, new Vector2(go2.x, go2.z)) < 0f) dir = -dir; var right = new Vector2(dir.y, -dir.x); var at2 = mid + right * (0.5f * edge.width + AheadOff + 0.5f * AheadWide);
+            var go2 = site.Right * way; if (Vector2.Dot(dir, new Vector2(go2.x, go2.z)) < 0f) dir = -dir; return true;
+        }
+
+        static void StandOne(CityMap map, float t, int way)
+        {
+            if (!Boulevard(map, t, way, out var edge, out var mid, out var dir)) return; var right = new Vector2(dir.y, -dir.x); var at2 = mid + right * (0.5f * edge.width + AheadOff + 0.5f * AheadWide);
             var at = new Vector3(at2.x, CityElevation.GroundY(map, at2.x, at2.y), at2.y); Vector3 f = -new Vector3(dir.x, 0f, dir.y), r = new Vector3(right.x, 0f, right.y), up = Vector3.up; float y0 = AheadClear, y1 = AheadClear + AheadHigh;
             var form = new Form(); for (int i = -1; i <= 1; i += 2) form.Pole(r * (1.5f * i) - up * 0.8f - f * 0.07f, r * (1.5f * i) + up * (y1 - 0.05f) - f * 0.07f, 0.052f);
             form.Block(up * (0.5f * (y0 + y1)) - f * 0.008f, r * (0.5f * AheadWide), up * (0.5f * AheadHigh), f * 0.006f); for (int i = 0; i < form.uv.Count; i++) form.uv[i] = new Vector2(0.5f, 0.05f);   // (bare metal)

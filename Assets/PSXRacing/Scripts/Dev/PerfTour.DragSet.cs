@@ -81,10 +81,12 @@ namespace PSXRacing
             foreach (var (hn, hi) in new[] { ("noon", 2), ("night", 6) })
             {
                 DebugWorldOps.SetHour(hi); for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 3f;) yield return null;
-                foreach (var (name, s, t, yaw) in new[] { ("east_330ft", -586.5f, gate + DragStrip.AheadM + 100f, -89f), ("east_150ft", -586.5f, gate + DragStrip.AheadM + 46f, -89f), ("west_330ft", -596.5f, gate - DragStrip.AheadM - 100f, 89f), ("west_150ft", -596.5f, gate - DragStrip.AheadM - 46f, 89f) })
+                foreach (var (name, t, way) in new[] { ("east_330ft", gate + DragStrip.AheadM + 100f, -1), ("east_150ft", gate + DragStrip.AheadM + 46f, -1), ("west_330ft", gate - DragStrip.AheadM - 100f, 1), ("west_150ft", gate - DragStrip.AheadM - 46f, 1) })
                 {
                     if (!string.IsNullOrEmpty(few) && !few.Contains(hn + "_" + name)) continue;
-                    yield return DragStand(world, s, t, yaw, 2f); yield return DragCalm(1f); DragShot(off, "ahead_" + hn + "_" + name);
+                    // (in the right lane of the road as it runs there)
+                    if (!DragStrip.Boulevard(CityMap.Get(), t, way, out var road, out var mid, out var dir)) continue; var lane = mid + new Vector2(dir.y, -dir.x) * (0.27f * road.width); var st = dragSite.Strip(lane.x, lane.y);
+                    yield return DragStand(world, st.x, st.y, Vector3.SignedAngle(dragSite.Down, new Vector3(dir.x, 0f, dir.y), Vector3.up), 2f); yield return DragCalm(1f); DragShot(off, "ahead_" + hn + "_" + name);
                 }
             }
             if (!string.IsNullOrEmpty(few)) { ChaseCamera.PreviewView(was); yield break; }
