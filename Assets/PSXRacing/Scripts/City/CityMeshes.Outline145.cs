@@ -127,6 +127,10 @@ namespace PSXRacing.City
             Debug.Log($"[Outline145] {OlTaken} junctions on their surveyed outline, {OlRefused} refused{(OlWhy.Count > 0 ? ": " + string.Join("; ", OlWhy) : "")}, {sw.Elapsed.TotalMilliseconds:0} ms");
             if (OutlineProfileOn) Debug.Log("[Outline145] streets' own heights kept, largest difference from the rows' surface: " + string.Join("; ", OlProfiled));
             string f = System.Environment.GetEnvironmentVariable("PSX_OL_ROWS"); if (!string.IsNullOrEmpty(f)) System.IO.File.WriteAllText(f, "junction\tpiece\tend\ts\tleft_off_ft\tright_off_ft\twidth_ft\tshared\n" + string.Join("\n", OlRows) + "\n");
+            // (tools) every street's pavement edges as built, every 4 m, for the comparison of the whole city with the survey without a tile: piece, metres, left (towards SectionLeft), right
+            f = System.Environment.GetEnvironmentVariable("PSX_EXT_DUMP"); if (!string.IsNullOrEmpty(f)) using (var w = new System.IO.BinaryWriter(System.IO.File.Create(f))) foreach (var e in map.edges) { if (e.a == e.b || e.length < 4f) continue; int n = Mathf.CeilToInt(e.length / 4f); for (int i = 0; i <= n; i++) { float t = e.length * i / n; LineModel.Extents(e, t, out float eM, out float eP); w.Write(e.index); w.Write(t); w.Write(eP); w.Write(eM); } }
+            // (tools) and the outer edges of the lanes themselves, without shoulder, merge lane or what the survey adds: PSX_LANE_DUMP, the same layout
+            f = System.Environment.GetEnvironmentVariable("PSX_LANE_DUMP"); if (!string.IsNullOrEmpty(f)) using (var w = new System.IO.BinaryWriter(System.IO.File.Create(f))) foreach (var e in map.edges) { if (e.a == e.b || e.length < 4f) continue; int n = Mathf.CeilToInt(e.length / 4f); for (int i = 0; i <= n; i++) { float t = e.length * i / n; LineModel.ExtentsNoAux(e, t, out float eM, out float eP); w.Write(e.index); w.Write(t); w.Write(eP - e.shl); w.Write(eM - e.shr); } }
         }
 
         /// <summary>The street pieces that are an arm of a surveyed outline.</summary>
