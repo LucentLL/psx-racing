@@ -63,12 +63,17 @@ for q in R_.SIDES:
     J['roads'].append(R1)
 # ---- bridges over the race road (T.OVERS: name, centre line from the laid pavement outwards, width, from which metre of it the deck carries the road, lap metres right and left of the road where the abutments stand, the road behind it)
 J['overs']=[]
-for nm,cl,w,d0,(va,vb),beyond in getattr(T_,'OVERS',[]):
+def beside_(Q,U):      # metres right of the line U (extended straight at both ends)
+    U=np.array(U,float); U=np.vstack([U[0]-(U[1]-U[0])*50,U,U[-1]+(U[-1]-U[-2])*50]); o=[]
+    for q in Q:
+        a=U[:-1]; b=U[1:]-a; k=np.clip(((q-a)*b).sum(1)/(b*b).sum(1),0,1); e=q-a-b*k[:,None]; i=int((e**2).sum(1).argmin()); t=b[i]/np.hypot(*b[i]); o.append(e[i]@np.array([t[1],-t[0]]))
+    return np.array(o)
+for nm,cl,w,d0,(va,vb),beyond,*un in getattr(T_,'OVERS',[]):      # a seventh entry: the middle of the road under it, where that is not the race road
     C=np.array(cl,float); d=np.r_[0,np.cumsum(np.hypot(*np.diff(C,axis=0).T))]; s_=np.arange(0,d[-1]+.01,.5); s_[-1]=d[-1]; C=np.stack([gaussian_filter1d(np.interp(s_,d,C[:,k]),4,mode='nearest') for k in(0,1)],1); a_=np.gradient(C,axis=0); a_/=np.linalg.norm(a_,axis=1)[:,None]; N_=np.stack([a_[:,1],-a_[:,0]],1); q=next(r for r in J['roads'] if r['name']==beyond and abs(r['xz'][0]-C[-1][0])+abs(r['xz'][1]-C[-1][1])<4.)
     y0=surf(C[s_<=d0]) if d0>0 else np.array([next(r for r in J['roads'] if abs(r['xz'][0]-C[0][0])+abs(r['xz'][1]-C[0][1])<4.)['y'][0]+.132]); y1=q['y'][0]+.132; y=np.interp(s_,np.r_[s_[s_<=d0],s_[-1]],np.r_[y0,y1]); y=np.where(s_>d0,gaussian_filter1d(y,4,mode='nearest'),y)
     face=[]
-    for lat in(-w/2,0.,w/2): v=R_.toY(C+N_*lat)[1]; f=[float(np.interp(z,*(lambda o:(v[o],s_[o]))(np.argsort(v)))) for z in(va,vb)]; face.append(sorted(f))
-    face=np.array(face); tan=float(np.mean((face[2]-face[0])/w)); a0,a1=face[1]; i=int(np.abs(s_-(a0+a1)/2).argmin()); yr=float(surf(S.at(np.array([R_.toY(C[i][None])[0][0]-R_.OFF])))[0])
+    for lat in(-w/2,0.,w/2): v=R_.toY(C+N_*lat)[1] if not un else beside_(C+N_*lat,un[0]); f=[float(np.interp(z,*(lambda o:(v[o],s_[o]))(np.argsort(v)))) for z in(va,vb)]; face.append(sorted(f))
+    face=np.array(face); tan=float(np.mean((face[2]-face[0])/w)); a0,a1=face[1]; i=int(np.abs(s_-(a0+a1)/2).argmin()); yr=float(surf(S.at(np.array([R_.toY(C[i][None])[0][0]-R_.OFF])))[0]) if not un else float(surf(C[i][None])[0])
     J['overs'].append(dict(name=nm,p=[round(float(x),3) for P_0,h in zip(C[::2],y[::2]) for x in(P_0[0],h,P_0[1])],w=w,d0=float(d0),a0=float(a0),a1=float(a1),tan=tan)); print('  bridge %s: %.0f m, opening %.1f to %.1f m, skew %.2f, deck %.1f m over the road'%(nm,s_[-1],a0,a1,tan,y[i]-yr))
     D=Polygon(np.vstack([C+N_*(w/2+.3),(C-N_*(w/2+.3))[::-1]])); T0=cKDTree(C); J['clear_']=[[round(float(x),1) for x in np.array(Polygon(np.vstack([C+N_*(w/2+3),(C-N_*(w/2+3))[::-1]])).buffer(0).exterior.simplify(.3).coords)[:-1].ravel()]]; low=0
     for p in J['parts']:      # the land under the deck and between its wing walls stays under it

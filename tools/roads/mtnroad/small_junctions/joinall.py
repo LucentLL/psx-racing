@@ -17,7 +17,7 @@ for d in L:
     for q in zip(d['gx'],d['gz'],d['sd'],d['ry'],d['gy']):
         if q[:2] not in F or q[2]<F[q[:2]][2]: F[q[:2]]=q
 for i,k in enumerate(('gx','gz','sd','ry','gy')): o[k]=[q[i] for q in F.values()]
-for k in('roads','fences','masts','map','pave','clear','drop','noBack','divided','trim'):
+for k in('roads','fences','masts','map','pave','clear','drop','noBack','divided','trim','overs'):
     a=[x for d in L for x in (d.get(k) or [])]
     if a: o[k]=a
 for d in L:
