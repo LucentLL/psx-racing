@@ -8,7 +8,7 @@
 // the same query RG2's tools/osm/fetch.mjs ran on 2026-08-12, refetched so the roads,
 // the buildings and the minor streets come from ONE snapshot.
 import { writeFileSync, existsSync, statSync } from 'node:fs';
-const UA = 'psx-racing-city-bake/1.0 (game map bake; contact: mcgeevarnell@gmail.com)';
+const UA = 'map-data-fetch/1.0';
 const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 const BBOX = '35.03,-81.03,35.42,-80.62';
 async function q(name, query) {

@@ -6,7 +6,7 @@
 
 // one-off: buildings + minor streets around uptown, cached here
 import { writeFileSync, existsSync, statSync } from 'node:fs';
-const UA = 'psx-racing-city-bake/1.0 (game map bake; contact: mcgeevarnell@gmail.com)';
+const UA = 'map-data-fetch/1.0';
 const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 async function q(name, query) {
   if (existsSync(name) && statSync(name).size > 1000) { console.log('[cache]', name); return; }

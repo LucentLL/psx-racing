@@ -8,7 +8,7 @@ import { writeFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'cache', 'uncc_ways.json');
-const UA = 'psx-racing-city-bake/1.0 (game map bake; contact: mcgeevarnell@gmail.com)';
+const UA = 'map-data-fetch/1.0';
 const BBOX = '-80.7475,35.3055,-80.7375,35.3130';   // left,bottom,right,top
 if (existsSync(OUT) && !process.argv.includes('--force')) { console.log('cached:', OUT); process.exit(0); }
 const r = await fetch('https://api.openstreetmap.org/api/0.6/map?bbox=' + BBOX, { headers: { 'User-Agent': UA } });

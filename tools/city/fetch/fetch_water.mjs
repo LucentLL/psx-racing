@@ -40,7 +40,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, '..', 'cache', 'water');
 const MANIFEST = join(HERE, 'water_manifest.json');
-const UA = 'psx-racing-city-bake/1.0 (game map data; https://github.com/LucentLL/psx-racing)';
+const UA = 'map-data-fetch/1.0';
 /// The DEM box (charlotte_dem.bytes covers lat 34.9875..35.4815, lon
 /// -81.1052..-80.5710), padded a little: [west, south, east, north].
 const BOX = [-81.12, 34.975, -80.555, 35.495];
