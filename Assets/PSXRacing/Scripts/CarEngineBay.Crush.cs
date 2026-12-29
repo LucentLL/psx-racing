@@ -290,11 +290,15 @@ namespace PSXRacing
                         var w = views[3];
                         for (int i = 0; i < n; i++)
                         {
-                            var q = w.To(P[i]); int c = w.Place(q); if (c < 0 || w.own1[c] <= None || q.z <= w.own1[c] - 0.004f) continue;
+                            // (the reading is the highest of its square: where the bent sheet falls steeply across it a point was under the reading and
+                            // still half an inch over the metal, the '96 fastback's corner. There the lowest round it counts, where the sheet has moved)
+                            var q = w.To(P[i]); int c = w.Place(q); if (c < 0 || w.own1[c] <= None || q.z <= w.own1[c] - 0.034f) continue;
+                            if (q.z <= w.own1[c] - 0.004f && (w.own0[c] <= None || Mathf.Abs(w.own0[c] - w.own1[c]) < 0.004f)) continue;
                             var q0 = w.To(P0[i]); int c0 = w.Place(q0); if (c0 < 0 || w.own0[c0] <= None || q0.z > w.own0[c0]) continue;
                             float low = w.own1[c];
                             for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int x = c % w.nu + dx, y = c / w.nu + dy; if (x < 0 || y < 0 || x >= w.nu || y >= w.nv) continue; float z = w.own1[y * w.nu + x]; if (z > None && z < low) low = z; }
-                            q.z = Mathf.Max(low, w.own1[c] - 0.03f) - 0.004f; P[i] = w.From(q);
+                            low = Mathf.Max(low, w.own1[c] - 0.03f) - 0.004f; if (q.z <= low) continue;
+                            q.z = low; P[i] = w.From(q);
                         }
                     }
                     float far = 0f;
