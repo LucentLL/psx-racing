@@ -98,8 +98,13 @@ namespace PSXRacing.EditorTools
             var rm = RaceManager.Instance; if (rm == null || rm.playerCar == null) { fails++; Say("FAIL no player car"); yield break; }
             var body = rm.playerCar.GetComponent<CarBody>(); var def = body.Def; var mf = body.bodyFilter; var box = rm.playerCar.GetComponent<BoxCollider>();
             // (the software renderer takes 100 ms a frame here, the game's card 10: without a picture the frames come 60 a second, as they do there)
+            // ...and the other cars, the physics and the race stand still: what is measured is the way of a shape from the blow to the car, at the frames given
             foreach (var c in Camera.allCameras) c.enabled = false;
             foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) c.enabled = false;
+            float went = Time.timeScale; Time.timeScale = 0f;
+            foreach (var c in cars) if (c != null && c != body) c.gameObject.SetActive(false);
+            foreach (var b in rm.GetComponentsInChildren<MonoBehaviour>()) if (b != null) b.enabled = false;
+            foreach (var b in FindObjectsByType<PauseMenu>(FindObjectsSortMode.None)) b.enabled = false;
             for (int i = 0; i < 30; i++) yield return null;
             { float t0 = Time.realtimeSinceStartup; for (int i = 0; i < 60; i++) yield return null; Say($"without a picture: {60f / (Time.realtimeSinceStartup - t0):0} frames a second"); }
             // ---- the blows
@@ -147,17 +152,18 @@ namespace PSXRacing.EditorTools
                 stop = true; foreach (var t in busy) t.Join();
                 string Mid(string k) { var l = of(k); l.Sort(); return l.Count == 0 ? "-" : $"{l[l.Count / 2]:0}"; }
                 string Mid2(string k) { var l = of(k); l.Sort(); return l.Count == 0 ? "-" : $"{l[l.Count / 2]:0.00}"; }
+                double Least(string k) { var l = of(k); return l.Count == 0 ? 9999 : l.Min(); }
                 double Most(string k) { var l = of(k); return l.Count == 0 ? 9999 : l.Max(); }
                 Say(load == 0 ? "THE MACHINE AS IT IS (medians of 6, in turns):" : $"A BUSY THREAD ON EVERY PROCESSOR ({System.Environment.ProcessorCount}):");
                 foreach (var (word, _) in blows)
                 {
                     string o = load + "0" + word, n = load + "1" + word;
-                    Say($"    {word}: from the blow to the shape on the car, old {Mid(o)} ms (most {Most(o):0}, {Mid(o + "f")} frames, the work {Mid(o + "w")}), new {Mid(n)} ms (most {Most(n):0}, {Mid(n + "f")} frames, the work {Mid(n + "w")}); " +
+                    Say($"    {word}: from the blow to the shape on the car, old {Mid(o)} ms (least {Least(o):0}, most {Most(o):0}, {Mid(o + "f")} frames, the work {Mid(o + "w")}, least {Least(o + "w"):0}), new {Mid(n)} ms (least {Least(n):0}, most {Most(n):0}, {Mid(n + "f")} frames, the work {Mid(n + "w")}, least {Least(n + "w"):0}); " +
                         $"main thread per hit old {Mid2(o + "m")}, new {Mid2(n + "m")} ms, own time in its worst frame old {Mid2(o + "o")}, new {Mid2(n + "o")}");
                     var nl = of(n); Check(nl.Count > 0 && nl[nl.Count / 2] < (load == 0 ? 300 : 1000), $"{word}: {(load == 0 ? "under 0.3 s" : "on a full machine under a second")}, median {Mid(n)} ms");
                 }
             }
-            CrashWork.TautOn = taut; CrashShape.Tear = tear; CrashBody.Recut();
+            CrashWork.TautOn = taut; CrashShape.Tear = tear; CrashBody.Recut(); Time.timeScale = went;
             foreach (var h in heard.Where(x => !x.Contains("the grid:")).Distinct().Take(8)) Say("  log: " + h);
         }
     }
