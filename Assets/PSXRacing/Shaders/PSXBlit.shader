@@ -124,6 +124,8 @@ Shader "PSX/Blit"
             // 3.0 for the FXAA's explicit-LOD taps (tex2Dlod); every target
             // the game ships (D3D11/12, GLES3, WebGL 2) has it
             #pragma target 3.0
+            // Charlotte's night air (CharlotteAir.cs; a global keyword, set at dusk and night with LAB "UPTOWN LOOK" on)
+            #pragma multi_compile_fragment __ PSX_CLT_NIGHT
             #include "UnityCG.cginc"
 
             sampler2D _MainTex;
@@ -145,7 +147,9 @@ Shader "PSX/Blit"
             #endif
             float4 _PSXLampFieldST; // the lamp field's switch (.w), StreetLights.Field.cs - the lit city
             float4 _PSXMood;        // rgb = shadow hue at any brightness, a = amount
-            float4 _PSXCharlotteAir;
+          #ifdef PSX_CLT_NIGHT
+            float4 _PSXCharlotteAir;   // (PSXCharlotteLight.cginc)
+          #endif
             float _PSXEmitKey;      // 1 = the halation glows by the emitter mask (alpha)
             float _PSXGradeSun;     // the owner's C11 choice: 0 (ships) .. 1 at a clear sunlit hour
             float _PSXGradeClear;   // the skyline pass's sky A/B (LookChoices.ClearDay, ships OFF): 1 at a clear sunlit hour
@@ -290,8 +294,12 @@ Shader "PSX/Blit"
                 // luminance 1 carries a blue channel over 1.
                 if (_PSXMood.a > 0.0)
                 {
+                  #ifdef PSX_CLT_NIGHT
                     float3 shadowTint = lerp(_PSXMood.rgb, float3(0.57,0.78,1.0), _PSXCharlotteAir.x);
                     float3 hue = shadowTint / max(dot(shadowTint, float3(0.299, 0.587, 0.114)), 1e-3);
+                  #else
+                    float3 hue = _PSXMood.rgb / max(dot(_PSXMood.rgb, float3(0.299, 0.587, 0.114)), 1e-3);
+                  #endif
                     float sh = 1.0 - smoothstep(GRADE_MOOD_LO, lerp(GRADE_MOOD_HI, CITY_MOOD_HI, cityLit), l);
                     c = saturate(lerp(c, c * hue, saturate(_PSXMood.a) * sh));
                 }

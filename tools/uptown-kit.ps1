@@ -10,11 +10,11 @@
 # Pure ASCII.
 param(
     [string]$Dest = "", [switch]$Make, [switch]$Remove,
-    [string]$Kit = "",   # -Make: Codex's arrays as delivered (uptownkit); staging: the ones with the bricks tuned (uptownkit_tuned, tools/uptown_kit_tune.py)
+    [string]$Kit = "",   # -Make: Codex's arrays as delivered (uptownkit); staging: bricks tuned (uptownkit_tuned, tools/uptown_kit_tune.py) and R4's four columns in (uptownkit_r4, tools/uptown_kit_r4.py)
     [string]$Art = "$env:USERPROFILE\OneDrive\Documents\Game Development\PSX Assets\PSX Racing\Environment_HD\Candidates\Uptown_Drive_R2\Unity\Assets\PSXRacing\Resources\UptownR2"
 )
 $ErrorActionPreference = "Stop"
-if (-not $Kit) { $Kit = if ($Make) { "D:\Claude Code\uptownkit" } else { "D:\Claude Code\uptownkit_tuned" } }
+if (-not $Kit) { $Kit = if ($Make) { "D:\Claude Code\uptownkit" } else { "D:\Claude Code\uptownkit_r4" } }
 $names = @("Colour", "Normal", "Surface", "Enhanced")
 $files = @($names | ForEach-Object { "$_.asset"; "$_.asset.meta" })
 if ($Make) {

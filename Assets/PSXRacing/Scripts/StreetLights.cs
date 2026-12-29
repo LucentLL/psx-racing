@@ -830,6 +830,7 @@ namespace PSXRacing
             ref Entry e = ref entries[i];
             float k = e.intensity * w;
             if (k <= 0f || n >= MaxLamps) return;
+            var hue = e.kind == Kind.Street ? CharlotteAir.Lamp(e.linear) : e.linear;   // (uptown4: the night air's lamps)
             // NIGHT 3: a lit city street's lamp in the table gives only its wet glint, and only the
             // lamps within the table's reach have one - on a damp clear night that glint came up on the
             // road under a lamp as the eye closed to ~200 m (the approach curves: a road patch x3 between
@@ -839,12 +840,12 @@ namespace PSXRacing
             if (e.kind == Kind.Street && (NightR1.LampGlints || LampStreak.On) && glintN < GlintMax)   // (lampstreak: the cars' glass reads it too)
             {
                 gGlintPos[glintN] = new Vector4(e.pos.x, e.pos.y, e.pos.z, e.radius);
-                gGlintColor[glintN] = new Vector4(e.linear.x * k, e.linear.y * k, e.linear.z * k, (float)e.kind);
+                gGlintColor[glintN] = new Vector4(hue.x * k, hue.y * k, hue.z * k, (float)e.kind);
                 glintN++;
             }
             if (Night3 && e.field && e.kind == Kind.Street && FieldActive && Shader.GetGlobalFloat(WetnessId) < N3GlintWetMin) return;
             gPos[n] = new Vector4(e.pos.x, e.pos.y, e.pos.z, e.radius);
-            gColor[n] = new Vector4(e.linear.x * k, e.linear.y * k, e.linear.z * k,
+            gColor[n] = new Vector4(hue.x * k, hue.y * k, hue.z * k,
                 e.kind == Kind.Point && AimedTailLamps && e.aim01 >= 0f ? 2f + Mathf.Min(e.aim01, 0.999f) : (float)e.kind);
             gWide[n] = TwoTailLamps && e.kind == Kind.Point ? e.wide : Vector4.zero;
             n++;

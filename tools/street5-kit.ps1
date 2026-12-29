@@ -13,8 +13,6 @@ param(
     [string]$Dest = "", [switch]$Make, [switch]$Remove,
     [string]$Kit = "D:\Claude Code\street5kit",
     [string]$Python = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe",
-    # Additional private maps are optional. Only desktop HD reads them.
-    [string]$StreetHD = "$env:USERPROFILE\OneDrive\Documents\Game Development\PSX Assets\PSX Racing\Environment_HD\Candidates\Charlotte_PC146_Lighting\HD",
     [string]$Art = "$env:USERPROFILE\OneDrive\Documents\Game Development\PSX Assets\PSX Racing\Environment_HD\Candidates\Charlotte_Street_R5"
 )
 $ErrorActionPreference = "Stop"
@@ -27,19 +25,8 @@ if ($Make) {
     if ($LASTEXITCODE -ne 0) { Write-Host "STREET5 FAILED the kit was not made"; exit 1 }
 }
 $pairs = @($hd | ForEach-Object { , @("$Kit\hd\$_", "StoreGen\Street5HD\$_") }) + @($enh | ForEach-Object { , @("$Kit\enh\$_", "Assets\PSXRacing\EnhancedSrc\TexEnhanced\StoreGen\Street5\$_") })
-# The same live switch as the original building set. No atlas renumbering.
-if ($StreetHD -and (Test-Path -LiteralPath $StreetHD -PathType Container)) {
-    foreach ($column in "09","11","13","14") {
-        $stem = "city_facade_c" + $column + "_overhaul1_hd"
-        $files = @("", "_normal", "_rough", "_ao", "_glass") | ForEach-Object { "$stem$_.png" }
-        foreach ($file in $files) {
-            $pairs += ,@((Join-Path $StreetHD $file), "StoreGen\Street5HD\$file")
-            $hd += $file
-        }
-    }
-}
 $gone = @($pairs | Where-Object { -not (Test-Path -LiteralPath $_[0]) })
-if ($gone.Count -and -not $Remove) { Write-Host "STREET5 FAILED missing kit input: $($gone[0][0])"; exit 1 }
+if ($gone.Count -and -not $Remove) { Write-Host "STREET5 FAILED the kit at $Kit is incomplete: $($gone[0][0])"; exit 1 }
 if (-not $Dest) { Write-Host "STREET5 OK kit: $($pairs.Count) files in $Kit"; exit 0 }
 $Dest = $Dest.TrimEnd("\")
 if (-not (Test-Path -LiteralPath "$Dest\Assets\PSXRacing")) { Write-Host "STREET5 FAILED no Unity project at $Dest"; exit 1 }

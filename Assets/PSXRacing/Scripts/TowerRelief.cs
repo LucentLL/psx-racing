@@ -7,6 +7,9 @@ namespace PSXRacing.City
     /// Projecting wall profiles for the HD towers. Read the same physical wall descriptors
     /// from each skyline element and from the shipping tile. No dependency on build order,
     /// triangle IDs, tile cache version or a second map of where the buildings stand.
+    ///
+    /// (Codex, Charlotte_PC146_Uptown_R4; uptown4 12-29) It stands outside Scripts/City: the baked tiles' number is made from the files there,
+    /// and nothing of this is baked. UptownProfiles.cs makes the meshes, only while LAB "UPTOWN LOOK" is on.
     /// </summary>
     internal sealed class TowerRelief
     {
@@ -52,7 +55,7 @@ namespace PSXRacing.City
             source.GetUVs(1, fields);
             var builder = new TowerRelief(low, new List<Vector3>(), new List<Vector2>(),
                 new List<Vector4>(), new List<Color32>(), new List<int>());
-            builder.Collect(positions,texture,fields,palette,faces,0);
+            builder.Collect(positions,texture,fields,palette,faces,0,faces.Count);
             if (builder.triangles.Count == 0) return null;
             var mesh = new Mesh {name = "Uptown | tower profiles"};
             if (builder.vertices.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
@@ -69,11 +72,10 @@ namespace PSXRacing.City
         // section already gives its full width in UV1.x+y. Join sections of one wall
         // before detailing it. This also joins the separately floodlit head storeys.
         internal void Collect(IList<Vector3> v, IList<Vector2> u, IList<Vector4> d,
-                              IList<Color32> c, IList<int> indices, int begin)
+                              IList<Color32> c, IList<int> indices, int begin, int stop)
         {
             if (d == null || c == null || d.Count != v.Count || c.Count != v.Count || u.Count != v.Count) return;
             runs.Clear();
-            int stop = indices.Count;
             for (int i = begin; i + 2 < stop; i += 3)
             {
                 int a = indices[i], b = indices[i + 1], k = indices[i + 2];

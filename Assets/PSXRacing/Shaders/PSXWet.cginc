@@ -75,7 +75,9 @@ float PSXLitNoise(float2 p)
 // RAIN 2: where the water STANDS and the rings the rain throws on it
 // (PSXRain2.cginc; nothing of it is evaluated unless _PSXRain2 says so).
 #include "PSXRain2.cginc"
+#ifdef CLT_AIR
 #include "PSXCharlotteLight.cginc"
+#endif
 #include "PSXWetLook.cginc"   // (which of the wet road's looks are on: PSXWetGloss, PSXWetAmount, PSXWetFresnelAt)
 
 // THE WET ROAD, one: how wet THIS pixel is - only if it looks up, more
@@ -445,29 +447,40 @@ float PSXWetFresnelAt(float3 N, float3 V, float eyeDist)
         float farW = smoothstep(FARKEEP_NEAR, FARKEEP_FAR, eyeDist) * (1.0 - saturate(PSXR2Pool * 2.0));
         fres = lerp(fres, min(fres, FARKEEP_FRES), farW);
     }
+  #ifdef CLT_AIR
     // Thin films over the aggregate break up a sharp reflection. Preserve
     // standing pools and the near-normal Fresnel floor. Do this in both passes.
     float filmLoss = (0.31*CltLightWeight())*smoothstep(0.045,0.56,fres)
                    * (1.0-saturate(PSXR2Pool*2.0)) * PSXWetFilm();
     return fres * (1.0-filmLoss);
+  #else
+    return fres;
+  #endif
 }
 
 // The sky in the water: the hour's own sky through the paint's lookup,
 // adapted, never exposed (C3). adapt = PSXAdaptGain().
-float3 PSXWetSky(float3 R, float adapt, float2 sunXZ)
+float3 PSXWetSky(float3 R, float adapt)
+{
+    return PSXSkyIn(R, WET_SKY_LOD) * (WET_SKY * adapt);
+}
+#ifdef CLT_AIR
+// ...and under Charlotte's night air (PSXCharlotteLight.cginc), as PSX/Sky draws it. Preserve the dark strip of reflected land at
+// grazing angles. Both the forward and SSR passes subtract/replace the same base radiance.
+float3 PSXWetSkyCity(float3 R, float adapt, float2 sunXZ)
 {
     float3 env = PSXSkyIn(R, WET_SKY_LOD);
-    [branch] if (CltLightWeight() > 0.5)
+    float w = saturate(CltLightWeight());
+    [branch] if (w > 0.001)
     {
-        // Preserve the dark strip of reflected land at grazing angles. Both
-        // the forward and SSR passes subtract/replace the same base radiance.
         float openSky = smoothstep(LAND_TOP - LAND_SOFT, LAND_TOP + LAND_SOFT, R.y);
         float3 air = CltAirColour(env,R,sunXZ);
-        float3 ground = env * lerp(float3(0.35,0.49,0.77),float3(0.52,0.73,0.94),_PSXCharlotteAir.y);
-        env = lerp(ground,air,openSky);
+        float3 ground = env * lerp(float3(0.35,0.49,0.77),float3(0.52,0.73,0.94),_PSXCharlotteAir.y/w);
+        env = lerp(env,lerp(ground,air,openSky),w);
     }
     return env * (WET_SKY * adapt);
 }
+#endif
 
 // NO SKY IN THE WATER UNDER COVER (night-r1 12-07, LAB row "wetspecocc"; the Afterdark study, M1). The water
 // mirrored the open sky wherever it lay: under a deck, in a bore, under a tree - and in the rain at night the

@@ -7,7 +7,7 @@ Texture2D<float4> _UptownMass;
 // an incandescent or warm white tube room seen through glass (linear); the cold one is the game's own FAC_WIN_TUBE
 #define CLT_WARM float3(1.0,0.60,0.30)
 // (column 3, the tan brick apartment block, keeps its own wall: seen beside it on 12-25 the new one was flat and blurred)
-static const float CLT_COL[16] = {10,2,5,0,12,13,14,0,15,16,17,18,19,0,21,22};   // (13: the wide loft window; its new art hangs bulging drapes across 8 m of glass, the old wall is the better one)
+static const float CLT_COL[16] = {10,2,5,0,12,13,14,0,15,16,17,18,19,20,21,22};   // (13: the wide loft window; its first new art hung bulging drapes across 8 m of glass and nobody wears that: CLT_NEW)
 // WHO WEARS THE NEW ART (1): looked at beside today's wall in the game, 30 m, noon, 12-25; the rest keep today's art under the new
 // glass and light. Glass 0 to 2 yes (a checkerboard before), 10 pink brick, 12 red; the tan 9 and 14 no (at 10 m mustard, and 14's bricks like
 // scales along the wall); granite 5 and precast 6
@@ -15,6 +15,9 @@ static const float CLT_COL[16] = {10,2,5,0,12,13,14,0,15,16,17,18,19,0,21,22};  
 static const float CLT_BASE_K = 0.50;     // how much of the street lamps' light a modelled stone ground floor keeps at night (with all of it the pale stone was the brightest thing on a dark block)
 static const float CLT_STONE_K = 0.40;   // how much of a pale stone base's tint above 0.80 is kept
 static const float CLT_NEW[16] = {1,1,1,0,0,0,0,0,0,0,1,0,1,0,0,0};
+// (uptown4 12-29) ...and the four columns Codex drew again for R4: tan brick 9, brick flats 11, lofts 13, the brown block 14. They lie in the
+// wall arrays' slices nobody wore (tools/uptown_kit_r4.py; _UptownR4 0: an older kit, today's walls), HD tier only.
+static const float CLT_R4[16] = {0,0,0,0,0,0,0,0,0,1,0,1,0,1,1,0};
 // the nine towers by number: the glass ones 2, 4, 5 and 7; the stone ones keep today's (6 and 8: not seen yet)
 static const float UPTOWN_NEW[10] = {0,0,1,0,1,1,0,1,0,0};
 // the upright ribs of towers 1, 3, 4, 5 and 6 as CityMeshes.UptownTrim.cs builds them: every how many bays, half width and depth (metres), the art's repeat (metres)

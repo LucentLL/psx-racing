@@ -60,6 +60,8 @@ Shader "PSX/Sky"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            // Charlotte's night air (CharlotteAir.cs; a global keyword, set at dusk and night with LAB "UPTOWN LOOK" on)
+            #pragma multi_compile_fragment __ PSX_CLT_NIGHT
             #include "UnityCG.cginc"
 
             fixed4 _TopColor;
@@ -75,7 +77,9 @@ Shader "PSX/Sky"
             float _Stars;
             float _Dynamic;
             float4 _PSXN4SkyZen, _PSXN4SkyHor;   // NIGHT 4's gradient: overhead, low (w the city glow's share)
+          #ifdef PSX_CLT_NIGHT
             #include "PSXCharlotteLight.cginc"
+          #endif
             float4 _SunSeen;
             // THE SUN IN THE HAZE (the DAY PASS, 2026-09-21; PSXSunShadow.cginc
             // and TimeOfDay.FogSunFor). The world's fog is brighter toward the
@@ -384,23 +388,29 @@ Shader "PSX/Sky"
                     bandRing *= PSXFarHazeKeep(dot(bandRing, PSX_FARHAZE_LUM), dot(PSXSkyBehind(dir), PSX_FARHAZE_LUM),
                                                dot(sunHaze, PSX_FARHAZE_LUM));
                 col = lerp(upper, PSXToneSky((bandRing + sunHaze) * adapt), bandW);
+              #ifdef PSX_CLT_NIGHT
                 // Preserve the source panorama or dynamic clouds as luminance detail. Work
                 // below the moon and city glow. This is a vertical scattering profile, with a
                 // thin solar band at blue hour only, aligned with the actual sun bearing.
-                float cityAir = _PSXCharlotteAir.x + _PSXCharlotteAir.y;
-                [branch] if (cityAir > 0.5)
+                float cityAir = saturate(CltLightWeight());
+                [branch] if (cityAir > 0.001)
                 {
-                    col = CltAirColour(col, dir, _PSXLightDir.xz);
+                    col = lerp(col, CltAirColour(col, dir, _PSXLightDir.xz), cityAir);
                 }
+              #endif
                 // the moon over it all, through the clouds that cover it (the computed sky's; the photograph's
                 // cover is MoonSky's veil by the weather) and sinking into the horizon's haze
                 // (its halo is seen on a cloud that covers it too: a quarter of it)
                 float moonT = _Dynamic > 0.5 ? cloudT : 1.0;
                 col += (moonCol * moonT + moonHalo * (0.25 + 0.75 * moonT)) * (adapt * (1.0 - 0.6 * bandW));
                 // THE CITY'S GLOW (above), over the band and the sky alike
+              #ifdef PSX_CLT_NIGHT
                 float3 cityDome = CityGlow(dir);
                 cityDome = lerp(cityDome,float3(0.30,0.47,0.79)*min(0.020,dot(cityDome,float3(0.37,0.53,0.10))),cityAir);
                 col += cityDome * adapt * (_PSXNight4.w > 0.5 ? lerp(1.0, _PSXN4SkyHor.w, _PSXNight4.x) : 1.0);
+              #else
+                col += CityGlow(dir) * adapt * (_PSXNight4.w > 0.5 ? lerp(1.0, _PSXN4SkyHor.w, _PSXNight4.x) : 1.0);
+              #endif
                 // And below is the ground colour, not a mirror of the sky —
                 // these panoramas render the lower hemisphere as a reflection,
                 // which seen from a bridge deck is a lake hanging in the air.

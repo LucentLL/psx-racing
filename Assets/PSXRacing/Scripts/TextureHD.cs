@@ -77,14 +77,8 @@ namespace PSXRacing
         }
 
         // ---- STREET5 (2026-12-25; the switch is hdbldg-1221's): THE CHARLOTTE BUILDINGS' NEW WALLS AND ROOFS, LIVE (LAB "bldgmat") ----
-        // Respect explicit A/B choices and the legacy picture. Non-HD tiers retain their previous default.
-        static bool BuildingDefault()
-        {
-            var value = System.Environment.GetEnvironmentVariable("PSX_BLDGMAT");
-            if (!string.IsNullOrEmpty(value)) return value == "1";
-            return Want && PlatformProfile.PCPicture;
-        }
-        public static readonly bool BuildingsHDDefault = BuildingDefault();
+        /// <summary>The default: OFF until the owner has seen them (PSX_BLDGMAT=1 = on).</summary>
+        public static readonly bool BuildingsHDDefault = System.Environment.GetEnvironmentVariable("PSX_BLDGMAT") == "1";
         static bool buildingsHD = BuildingsHDDefault;
         /// <summary>LAB "bldgmat": Codex's Charlotte_Street_R5 (tools/street5-kit.ps1) on every material that wears one of
         /// <see cref="TextureHDMap.BuildingKeys"/> or the facade atlas (its columns from <see cref="TextureHDMap.BuildingColsFrom"/>
@@ -97,7 +91,6 @@ namespace PSXRacing
             {
                 if (buildingsHD == value) return;
                 buildingsHD = value;
-                TimeOfDay.RefreshCharlotteAir();
                 bool hd = Want && map != null;
                 foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
                 {
@@ -542,6 +535,45 @@ namespace PSXRacing
             Kw(m, true);
             Applied++;
             return true;
+        }
+        // ---- UPTOWN'S OWN WALLS (uptown4 12-29) ----
+        /// <summary>The Uptown look's material (UptownWear) carries the building columns and column 7's parts whatever LAB "bldgmat" says, and
+        /// PSX/Lit shows them on Uptown's buildings alone (cltOn, _UptownAllCols): what Codex's R4 finish was drawn for. Off again: the
+        /// material as LAB "bldgmat" wants it. Nothing to do while that row is on. Asked every frame: it writes only what differs.</summary>
+        public static void LookColumns(Material m, bool on)
+        {
+            if (m == null || !m.HasProperty(PartsOnId)) return;
+            if (buildingsHD || !Want || !EnsureMap() || !m.IsKeywordEnabled(Keyword)) { lookWas.Remove(m); return; }
+            if (m.GetFloat(FacArrOnId) > 0.5f)
+                for (int v = 0; v < FacOnColsIds.Length; v++) { var c = Cols(v, on); if (m.GetVector(FacOnColsIds[v]) != c) m.SetVector(FacOnColsIds[v], c); }
+            bool has = m.GetFloat(PartsOnId) > 0.5f;
+            if (has == on) return;
+            if (!on)
+            {
+                m.SetFloat(PartsOnId, 0f);
+                if (lookWas.TryGetValue(m, out var was)) { m.SetTexture(NormalId, was.n); m.SetTexture(RoughId, was.r); m.SetTexture(AOId, was.a); lookWas.Remove(m); }
+                return;
+            }
+            if (!Special(map.facadeParts, out var s)) return;
+            lookWas[m] = (m.GetTexture(NormalId), m.GetTexture(RoughId), m.GetTexture(AOId));
+            m.SetTexture(PartsId, s.col);
+            if (s.nrm != null) m.SetTexture(NormalId, s.nrm);
+            if (s.rough != null) m.SetTexture(RoughId, s.rough);
+            if (s.ao != null) m.SetTexture(AOId, s.ao);
+            m.SetFloat(PartsOnId, 1f);
+        }
+        static readonly Dictionary<Material, (Texture n, Texture r, Texture a)> lookWas = new Dictionary<Material, (Texture, Texture, Texture)>();
+        /// <summary>_FacadeHDOn0..3: a column's slice + 1 in the arrays, 0 = the atlas's own (all: the building columns too).</summary>
+        static Vector4 Cols(int v, bool all)
+        {
+            var o = Vector4.zero; int slice = 0;
+            for (int c = 0; c < TextureHDMap.FacadeCols && c < map.facadeCols.Length; c++)
+            {
+                if (!map.facadeCols[c]) continue;
+                ++slice;
+                if (c / 4 == v && (all || c < TextureHDMap.BuildingColsFrom)) o[c % 4] = slice;
+            }
+            return o;
         }
         static Texture2DArray facArrCol, facArrNrm, facArrMask;
         static readonly int FacArrColId = Shader.PropertyToID("_FacadeHDCol"), FacArrNrmId = Shader.PropertyToID("_FacadeHDNrm"),

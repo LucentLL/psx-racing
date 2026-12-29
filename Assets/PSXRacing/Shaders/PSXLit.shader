@@ -556,6 +556,11 @@ Shader "PSX/Lit"
             // ribs. WITHOUT THE KEYWORD NOTHING OF THE LOOK MAY STAND IN THE CODE (tools/uptown-plain-check.py compares the text).
             // HDVariantStripper keeps it off everything but PSX_FACADE and out of every build but the Windows player's.
             #pragma multi_compile_local __ PSX_UPTOWN_LOOK
+            // CHARLOTTE'S NIGHT AIR (CharlotteAir.cs, PSXCharlotteLight.cginc; uptown4 12-29): set at runtime, at dusk and night with LAB
+            // "UPTOWN LOOK" on, on the city's own roads, far land, crowns, houses and walls, and on nothing else (an Uptown wall's own
+            // variant has the air in it already). HDVariantStripper keeps it off the sets that never wear it and out of every build but the
+            // Windows player's. WITHOUT IT NOTHING OF THE AIR MAY STAND IN THE CODE (tools/uptown-plain-check.py).
+            #pragma multi_compile_local_fragment __ PSX_CLT_AIR
             // GPU instancing, for MeshForest's Graphics.RenderMeshInstanced (the
             // mountain forest's ~250k plants a stage): UnityCG's instancing
             // macros make unity_ObjectToWorld the instance's own matrix after
@@ -618,6 +623,14 @@ Shader "PSX/Lit"
                 #include "UptownDistrict.cginc"
                 // the nine towers' columns, by tower
                 static const float UPTOWN_COL[10] = {0,5,1,5,1,2,5,2,15,6};
+              #ifdef PSX_HD
+                #define CLT_FINISH       // (R4) the finish of Uptown's walls, the HD tier's
+                float _UptownR4;         // 1: the wall arrays carry R4's four columns (tools/uptown_kit_r4.py)
+                float _UptownAllCols;    // 1: LAB "bldgmat" is on, so the building columns stand on every wall and not on Uptown's alone
+              #endif
+            #endif
+            #if defined(CLT_FINISH) || defined(PSX_CLT_AIR)
+                #define CLT_AIR
             #endif
             static const float FAC_T_FLOORS[16] = { 8.0, 8.0, 8.0, 4.0, 4.0, 8.0, 8.0, 2.105, 6.0, 4.0, 4.0, 4.0, 6.0, 4.0, 4.0, 8.0 };
             static const float FAC_T_BAYS[16]   = { 8.0, 8.0, 8.0, 4.0, 4.0, 8.0, 8.0, 1.0, 3.0, 3.0, 4.0, 6.0, 4.0, 4.0, 4.0, 4.0 };
@@ -661,7 +674,9 @@ Shader "PSX/Lit"
             // ...and the street lamps and tail lamps (the NIGHT PASS in the
             // header). Each declares its own table; both are guarded.
             #define PSX_FIELD_W (_PSXLampFieldST.w * (1.0 - _LampFieldOff))   // (a noise wall takes the lamp table instead)
+          #ifdef CLT_AIR
             #include "PSXCharlotteLight.cginc"
+          #endif
             #include "PSXLamps.cginc"
             // The hour's exposure, the one tone curve and the emitter mask
             // (the COLOUR PASS in the header).
@@ -1979,8 +1994,13 @@ Shader "PSX/Lit"
             // incandescent. The yellow keeps the owner's vibrant gold
             // (2026-10-26; the print's 0.35 is a faded photograph's), its hue
             // already the photo's (ours graded 41-46).
+          #ifdef CLT_AIR
             #define FAC_WIN_GOLD       lerp(float3(1.00,0.58,0.09),CLT_TUNGSTEN,CltLightWeight())   // incandescent (linear)
             #define FAC_WIN_TUBE       lerp(float3(0.87,0.95,0.67),CLT_PHOSPHOR,CltLightWeight())
+          #else
+            #define FAC_WIN_GOLD       float3(1.00, 0.58, 0.09)   // incandescent (linear)
+            #define FAC_WIN_TUBE       float3(0.87, 0.95, 0.67)   // fluorescent (linear): sRGB (240, 249, 215), hue 76, sat 0.14 - graded ~0.19 (the grade adds ~1.35x)
+          #endif
             #define FLUO_BLDG_YELLOW   0.25   // share of office buildings lit incandescent...
             #define FLUO_BLDG_TUBE     0.40   // ...fluorescent; the rest MIXED...
             #define FLUO_MIX_P         0.70   // ...a mixed building's tenant stack fluorescent this often (the photo's mixed towers 0.73-0.83)
@@ -2109,14 +2129,9 @@ Shader "PSX/Lit"
             }
 
         #ifdef PSX_FACADE
-            // Charlotte PC. The material's live switch is applied by TextureHD.ApplyFacadeParts.
-            // With no building kit, Classic, or the lab row off, keep the base pass.
-            #if defined(PSX_FACADE) && defined(PSX_HD) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
-            #define CLT_STREET_FINISH
-            float CltStreetActive()
-            {
-                return max(step(0.5, _FacadePartsOn), step(0.5, _FacadeHDArr) * step(0.5, _FacadeHDOn1.x));
-            }
+            #ifdef CLT_FINISH
+            // THE FINISH OF UPTOWN'S WALLS (Codex, Charlotte_PC146_Uptown_R4). Only in the Uptown look's own variant, and there only on
+            // the district's buildings (cltOn in frag: a far copy draws the walls of the whole city in one mesh).
 
             // Light caught on the return of a punched window. Use the authored glass, never a
             // second grid of holes. All frequencies below are in bays, floors or metres.
@@ -2156,7 +2171,6 @@ Shader "PSX/Lit"
                 return lerp(lamp*0.93, varied * shutter, resolved);
             }
 
-            #ifdef UPTOWN_WALL
             // One 1.9 m storefront lite. Project to different depths along the line of sight.
             // Counters and shelving share a fixed coordinate system behind adjacent panes.
             float3 CltDisplay(float2 pane, float2 slope, float key, float fp, float shop, float night, float openK)
@@ -2212,7 +2226,6 @@ Shader "PSX/Lit"
                 float roomOn = lerp(0.34+0.53*unit,openK,shop);
                 return interior*lerp(0.43,1.08,night)*roomOn;
             }
-            #endif
             #endif
             // THE LIT CITY IN THE GLASS (the uptown night pass, 2026-10-16;
             // UG2's Bayview and the owner's uptown photographs). At night the
@@ -2680,7 +2693,11 @@ Shader "PSX/Lit"
                 // AN UPTOWN WALL'S RIB OR SLAB EDGE (CityMeshes.UptownTrim.cs): x across the bar from its middle line, y out of
                 // the wall, w the wall's bearing. Whole while it is over a pixel and a third thick, drawn in to nothing at half
                 // a pixel; nothing while the look is off.
-                if (v.fac.z < -8000.0 && v.fac.z > -9000.0)
+              #ifdef UPTOWN_WALL
+                if (v.fac.z < -8000.0 && v.fac.z > -9000.0)   // (-9100: a tower's modelled profile, TowerRelief.cs)
+              #else
+                if (v.fac.z < -8000.0)
+              #endif
                 {
                     float barK = 0.0;
                   #ifdef UPTOWN_WALL
@@ -2984,18 +3001,11 @@ Shader "PSX/Lit"
                 fcol += 8.0 * fmod(floor(v.color.r * 255.0 + 0.5), 2.0);
                 o.facade = float4(v.color.rgb * 2.0, fcol + 0.5 * fmet + 0.25 * fcrn + fled / 80.0);
                 o.fac = v.fac;
-                // -9100 marks the modelled tower skin. It uses this same pass, tile
-                // fade and sky depth. Hide the entire triangle on unsupported tiers.
-                if (v.fac.z < -9000.0)
-                {
-                  // PSX_HD is fragment-only. The actual loaded tier and HD material
-                  // bindings are also available in the vertex stage.
-                  #if defined(UPTOWN_WALL)
-                    if (_UptownOn < 1.5 || max(_FacadePartsOn,_FacadeHDArr*step(0.5,_FacadeHDOn1.x)) < 0.5)
-                  #endif
-                    o.pos = float4(0.0,0.0,0.0,1.0);
-                }
-                else if (v.fac.z < -8000.0) o.fac = float4(0.0, 0.0, -8192.0, 0.0);
+              #ifdef UPTOWN_WALL
+                if (v.fac.z < -8000.0 && v.fac.z > -9000.0) o.fac = float4(0.0, 0.0, -8192.0, 0.0);
+              #else
+                if (v.fac.z < -8000.0) o.fac = float4(0.0, 0.0, -8192.0, 0.0);
+              #endif
             #endif
                 // CITY POP-IN: this draw's tile in the fade table - a tile's
                 // object by its origin (the tile root's corner; a prop at its
@@ -3161,7 +3171,17 @@ Shader "PSX/Lit"
                 }
                 float district = _UptownOn > 0.5 && hostID > 0.5 && facMetal < 0.5 ? 1.0 : 0.0;
                 float wallSlice = tower > 0.5 ? tower : district*step(9.5,hostID)*CLT_COL[(int)clamp(facCol,0.0,15.0)];
-                wallSlice *= tower > 0.5 || _UptownOldArt > 1.5 ? 1.0 : _UptownOldArt > 0.5 ? 0.0 : CLT_NEW[(int)clamp(facCol,0.0,15.0)];
+                float wallNew = CLT_NEW[(int)clamp(facCol,0.0,15.0)];
+              #ifdef CLT_FINISH
+                // (uptown4 12-29) R4'S FINISH, on Uptown's own buildings: a wall by its building's row, the pieces that carry none (stone
+                // parts, metal, a crown, a modelled profile) by the circle the rows were given in. A far copy draws the whole city's walls in
+                // one mesh, and a wall must not change when its tile takes over. The four columns of R4 lie in the wall arrays.
+                float2 cltAt = i.wpos.xz-float2(-2400.0,4650.0);
+                float cltBare = max(max(facMetal,facCrown),max(step(abs(facCol-7.0),0.5),step(i.fac.z,-3900.0)));
+                float cltOn = step(1.5,_UptownOn)*max(step(0.5,hostID),cltBare*step(dot(cltAt,cltAt),1562500.0));
+                wallNew = max(wallNew,cltOn*step(0.5,_UptownR4)*CLT_R4[(int)clamp(facCol,0.0,15.0)]);
+              #endif
+                wallSlice *= tower > 0.5 || _UptownOldArt > 1.5 ? 1.0 : _UptownOldArt > 0.5 ? 0.0 : wallNew;
                 wallSlice *= 1.0 - streetGlass;
               #endif
                 float facFlood = facLed - 4.0 * step(3.5, facLed);
@@ -3228,6 +3248,11 @@ Shader "PSX/Lit"
                 // other column keeps the atlas and takes no HD maps (hdOff)
                 {
                     float facPartsK = facC7 * step(0.5, _FacadePartsOn);
+                  #ifdef CLT_FINISH
+                    // (an Uptown material carries the building columns whatever LAB "bldgmat" says: TextureHD.LookColumns)
+                    float cltCols = max(cltOn,step(0.5,_UptownAllCols));
+                    facPartsK *= cltCols;
+                  #endif
                     hdOff = 1.0 - facPartsK;
                     hdUV = float2(uv.x * FACADE_COLS - facCol, uv.y);
                     hdDx = float2(fdx.x * FACADE_COLS * facSub, fdx.y);
@@ -3240,6 +3265,9 @@ Shader "PSX/Lit"
                     // (tex4: _FacadeHDOn is the column's slice + 1, 0 = none: the
                     // arrays hold only the delivered columns)
                     float facOnV = PSXFacHDOn(clamp(floor(facCol + 0.5), 0.0, 15.0));
+                  #ifdef CLT_FINISH
+                    facOnV *= max(cltCols,step(facCol,2.5));
+                  #endif
                     facSlice = max(facOnV - 1.0, 0.0);
                     facArr = (_FacadeHDArr > 0.5 && facPartsK < 0.5 && facC7 < 0.5) ? step(0.5, facOnV) : 0.0;
                   #ifdef UPTOWN_WALL
@@ -3247,26 +3275,11 @@ Shader "PSX/Lit"
                   #endif
                     [branch] if (facArr > 0.5)
                     {
-                        float2 colourUV = hdUV;
-                        #ifdef CLT_STREET_FINISH
-                            // c13 has four interchangeable loft panes. At full size the glass is
-                            // x[64,960) and y[48,424) in each 1024 x 512 row, origin bottom left.
-                            // Reassign inside the sash only. Keep all three arrays, repeat derivatives,
-                            // the masonry and the night occupancy mask registered.
-                            float2 loft = float2(hdUV.x,frac(hdUV.y*4.0));
-                            float2 paneID = float2(floor(winUV.x),floor(hdUV.y*4.0));
-                            float coord = frac(dot(paneID,float2(0.527,0.318)) + floor(i.facade.r*127.5+0.5)*0.41);
-                            float inside = step(abs(loft.x-0.5),0.4375)*step(0.09375,loft.y)*step(loft.y,0.828125);
-                            colourUV.y += (floor(coord*4.0)*0.25)*inside*step(abs(facCol-13.0),0.5);
-                        #endif
-                        texF.rgb = _FacadeHDCol.SampleGrad(sampler_HDNormal, float3(colourUV, facSlice), hdDx, hdDy).rgb;
+                        texF.rgb = _FacadeHDCol.SampleGrad(sampler_HDNormal, float3(hdUV, facSlice), hdDx, hdDy).rgb;
                         hdOff = 0.0;
                         // (street5 12-25) the new sheets' glass is dark by day, as glass is, and the lit window takes its light from the
                         // picture: brick flats would shine half as bright at night as today's. Their lit panes' mean over the old sheet's
                         facLitK = facCol < 3.5 ? 1.0 : facCol < 4.5 ? WIN_HD_C04 : (facCol > 7.5 && facCol < 8.5) ? WIN_HD_C08 : 1.0;
-                        // Lit pane detail (.12 + 1.55*sqrt(Y)), masked mean over old / new glass.
-                        // Retain the brightness of occupied flats when using the darker physical glass.
-                        facLitK += 0.70*step(abs(facCol-11.0),0.5) + 0.48*step(abs(facCol-14.0),0.5);
                     }
                   #endif
                 }
@@ -3275,6 +3288,23 @@ Shader "PSX/Lit"
                 [branch] if (wallSlice > 0.5)
                 {
                     float2 tu = float2(uv.x * FACADE_COLS - facCol, uv.y);
+                  #ifdef CLT_FINISH
+                    [branch] if (cltOn*_UptownR4*CLT_R4[(int)clamp(facCol,0.0,15.0)] > 0.5 && tower < 0.5)
+                    {
+                        // c13 has four interchangeable loft panes. At full size the glass is
+                        // x[64,960) and y[48,424) in each 1024 x 512 row, origin bottom left.
+                        // Reassign inside the sash only. Keep all three arrays, repeat derivatives,
+                        // the masonry and the night occupancy mask registered.
+                        float2 loft = float2(tu.x,frac(tu.y*4.0));
+                        float2 paneID = float2(floor(winUV.x),floor(tu.y*4.0));
+                        float coord = frac(dot(paneID,float2(0.527,0.318)) + floor(i.facade.r*127.5+0.5)*0.41);
+                        float inside = step(abs(loft.x-0.5),0.4375)*step(0.09375,loft.y)*step(loft.y,0.828125);
+                        tu.y += (floor(coord*4.0)*0.25)*inside*step(abs(facCol-13.0),0.5);
+                        // Lit pane detail (.12 + 1.55*sqrt(Y)), masked mean over old / new glass.
+                        // Retain the brightness of occupied flats when using the darker physical glass.
+                        facLitK += 0.70*step(abs(facCol-11.0),0.5) + 0.48*step(abs(facCol-14.0),0.5);
+                    }
+                  #endif
                     texF.rgb = _UptownColour.SampleGrad(UPTOWN_SAMPLER, float3(tu,wallSlice-1.0),
                         fdx * float2(FACADE_COLS,1.0)*(1.0+0.25*district),
                         fdy * float2(FACADE_COLS,1.0)*(1.0+0.25*district)).rgb;
@@ -5201,7 +5231,7 @@ Shader "PSX/Lit"
             #endif
             #ifdef PSX_FACADE
                 // (night-r1, lampglints) the glints this pixel shows, for the emitter mask below
-                #ifdef CLT_STREET_FINISH
+                #ifdef CLT_FINISH
                     float streetPane = 0.0;
                 #endif
                 float3 facGlint = float3(0.0, 0.0, 0.0);
@@ -5322,7 +5352,7 @@ Shader "PSX/Lit"
                         metalCol += gM;
                         facGlint = lerp(lerp(float3(0, 0, 0), gM, metal), gG, glass);
                     }
-                    #ifdef CLT_STREET_FINISH
+                    #ifdef CLT_FINISH
                         streetPane = glass;
                     #endif
                     lit = lerp(lerp(lit, metalCol, metal), glassCol, glass);
@@ -5378,17 +5408,17 @@ Shader "PSX/Lit"
                 // or a row of piers seen along the street was one flat band. A far one still fades as its wall does.)
                 wallKeep *= lerp(1.0, (_UptownBaseK > 0.05 ? _UptownBaseK : CLT_BASE_K)*(0.62+0.38*abs(dot(Ngeo,float3(-0.645,0.0,0.764)))+0.30*saturate(Ngeo.y)), footPart);
               #endif
-                #ifdef CLT_STREET_FINISH
+                #ifdef CLT_FINISH
                     // The existing falloff can discard 84% of the wall, including its sky reflection.
                     // Preserve the distance rolloff, but retain a directional sky and pavement return.
-                    float streetK = CltStreetActive() * (1.0 - facCrown) * (1.0 - facPlant);
+                    float streetK = cltOn * (1.0 - facCrown) * (1.0 - facPlant);
                     float blueNight = _PSXCharlotteAir.x;
                     wallKeep = lerp(wallKeep, max(wallKeep, 0.38 - blueNight*facCurt*0.14), streetK);
                 #endif
                 lit *= lerp(1.0, wallKeep, _PSXNight);
-                #ifdef CLT_STREET_FINISH
+                #ifdef CLT_FINISH
                     // Allow a small blue return on otherwise unlit crown cladding too.
-                    lit += float3(0.004,0.005,0.008) * (CltStreetActive() * facCrown * _PSXNight);
+                    lit += float3(0.004,0.005,0.008) * (cltOn * facCrown * _PSXNight);
                     [branch] if (streetK > 0.5)
                     {
                         float fpStreet = max(sFw, bXw);
@@ -5422,8 +5452,8 @@ Shader "PSX/Lit"
                     lit += bounce * ((0.39+val) * shadeU * lerp(1.0,facAO,0.55) *
                         _PSXNight * (1.0-facCrown));
                 }
-                #ifdef CLT_STREET_FINISH
-                [branch] if (_UptownOn > 1.5 && CltStreetActive() > 0.5)
+                #ifdef CLT_FINISH
+                [branch] if (cltOn > 0.5)
                 {
                     if (i.fac.z < -9000.0)
                         lit = CltReveal(lit,Ngeo,V,i.fac,i.facade.rgb,FacDay());
@@ -5463,6 +5493,7 @@ Shader "PSX/Lit"
                 // source. Its streaks on a wet road are (below), and so are
                 // its lit windows and an emissive sign at night.
                 float emit = 0.0;
+              #if defined(CLT_AIR) && !defined(PSX_FACADE)
                 // Beyond the streamed terrain, the canopy and roads see the
                 // same blue scatter as the bases of the skyline buildings.
                 if (_SkyFarLand > 1.5 && _PSXCharlotteAir.x>0.001)
@@ -5472,9 +5503,10 @@ Shader "PSX/Lit"
                     cityNight4=lerp(cityNight4,float3(0.008,0.012,0.027),farAir4*0.89);
                     col=lerp(col,cityNight4,_PSXCharlotteAir.x);
                 }
+              #endif
 
-                #if defined(CLT_STREET_FINISH) && defined(UPTOWN_WALL)
-                [branch] if (_PSXCharlotteAir.x>0.001 && _UptownOn>1.5 && CltStreetActive()>0.5)
+                #ifdef CLT_FINISH
+                [branch] if (_PSXCharlotteAir.x>0.001 && cltOn>0.5)
                 {
                     float riseK = smoothstep(1.3,4.5,sF)*step(0.5,hostID);
                     float ambientK = max(riseK,smoothstep(110.0,440.0,eyeDist));
@@ -5519,7 +5551,11 @@ Shader "PSX/Lit"
                     // On a PC with REFLECTIONS on, the "PSXWetSSR" pass below
                     // then trades this sky for the world wherever the mirrored
                     // ray meets something on the screen.
-                    float3 refl = PSXWetSky(R, adapt, _PSXLightDir.xz);
+                  #ifdef CLT_AIR
+                    float3 refl = PSXWetSkyCity(R, adapt, _PSXLightDir.xz);
+                  #else
+                    float3 refl = PSXWetSky(R, adapt);
+                  #endif
                     // (night-r1 12-07, wetspecocc; PSXWet.cginc says why) the sky only as far as this point still
                     // sees it: the sky map the ambient reads by day; at dusk and night - the ambient takes no map
                     // then - the one SunShadows draws for this mirror alone; softened over _PSXWetSO.z metres
@@ -5545,12 +5581,13 @@ Shader "PSX/Lit"
                     // A car's paint is small enough for one viewpoint; a road
                     // is not. The road keeps the hour's sky (infinitely far,
                     // so right from every pixel) and the lamps' streaks.
+                  #ifdef CLT_AIR
                     // A film between the stones is a broken reflection, while a standing
                     // puddle keeps a long glint. Use the surface position, never the camera,
                     // to anchor the break-up. The street lamp alpha is derived from the
                     // adjusted light below. Keep oncoming headlights and signals legible.
                     float3 streetReturn = float3(0.0,0.0,0.0);
-                    [branch] if (CltLightWeight()>0.5 && _Wet>0.90 && _PSXRoadSlush<0.001 && _PSXRoadSnow<0.001)
+                    [branch] if (CltLightWeight()>0.001 && _Wet>0.90 && _PSXRoadSlush<0.001 && _PSXRoadSnow<0.001)
                     {
                         float poolK = saturate(PSXR2Pool*2.0);
                         float filmK = (1.0-poolK)*PSXWetFilm();
@@ -5563,15 +5600,19 @@ Shader "PSX/Lit"
                             broken = lerp(0.5,smoothstep(0.24,0.76,
                                 PSXLitNoise(q*2.7)*0.66 + PSXLitNoise(q*8.2+61.3)*0.34),grainK);
                         }
-                        lampS *= 1.0-filmK*(0.72-0.63*broken);
+                        lampS *= 1.0-saturate(CltLightWeight())*filmK*(0.72-0.63*broken);
                         // A small sky return on road aggregate, modulated by albedo.
                         // This is independent of the screen-space reflection term.
                         float3 baseBounce = float3(0.0038,0.0068,0.0130);
                         float surfaceK = saturate(dot(tex.rgb,float3(1.6,3.0,0.8)));
                         streetReturn = baseBounce * (surfaceK*w*expo*(1.0-poolK)*_PSXCharlotteAir.x);
                     }
+                  #endif
                     float3 spec = (lampS * WET_LAMP_GAIN + headS * WET_HEAD_GAIN) * expo;
-                    float3 wetLit = streetReturn + lit * (1.0 - fres * w) + (refl * fres + spec * (WET_SPEC_BASE + fres)) * w;
+                    float3 wetLit = lit * (1.0 - fres * w) + (refl * fres + spec * (WET_SPEC_BASE + fres)) * w;
+                  #ifdef CLT_AIR
+                    wetLit += streetReturn;
+                  #endif
                     col = lerp(PSXTone(wetLit), fogCol, i.fog);
                     // A street lamp's streak is that lamp seen in the water: a
                     // light source. The beams' is not - it is our own low beam
@@ -5602,18 +5643,18 @@ Shader "PSX/Lit"
                     // its floodlights are), fogged like a window.
                     float4 m = PSX_NIGHT_MASK(uv);
                     float3 glow = tex.rgb * (m.r * m.a * SIGN_GAIN * _PSXNight);
-                  #if !defined(PSX_FACADE)
+                  #if defined(CLT_AIR) && !defined(PSX_FACADE)
                     // The two authored crown meshes use the sign mask on the
                     // metallic strips. Only the existing lights get this uplight.
                     // Restrict it to the installed crown mounting volumes in Charlotte.
-                    if (CltLightWeight()>0.5 && i.wpos.y>305.0)
+                    if (CltLightWeight()>0.001 && i.wpos.y>305.0)
                     {
                         float2 d1 = abs(i.wpos.xz-float2(-2231.22,4751.11));
                         float2 d3 = abs(i.wpos.xz-float2(-2080.95,4794.91));
                         float apex = step(max(d1.x,d1.y),36.0)*step(347.0,i.wpos.y);
                         float flute = step(max(d3.x,d3.y),59.0)*step(i.wpos.y,342.0);
                         float3 lamp = lerp(float3(1.0,0.73,0.42),float3(1.0,0.61,0.24),apex);
-                        float k = max(apex,flute);
+                        float k = max(apex,flute)*saturate(CltLightWeight());
                         float gradient = 0.25+0.75*saturate(0.5+0.35*Ngeo.x-0.4*Ngeo.z);
                         float phase = (i.wpos.y-lerp(306.0,347.0,apex))/lerp(7.6,5.0,apex);
                         float tier = exp2(-2.8*frac(phase));
@@ -5768,10 +5809,10 @@ Shader "PSX/Lit"
                     // window (facade structure) - after the floor, so far off
                     // they stay dark too
                     cover *= 1.0 - facSolid;
-                  #if defined(UPTOWN_WALL) && defined(CLT_STREET_FINISH)
+                  #ifdef CLT_FINISH
                     // The far-window minimum would put luminous dashes on the
                     // metal/stone strips. Keep the decorative geometry solid.
-                    if (i.fac.z < -8000.0 && _UptownOn > 1.5 && CltStreetActive()>0.5) cover=0.0;
+                    if (i.fac.z < -8000.0 && cltOn>0.5) cover=0.0;
                   #endif
                     // ==== NIGHT-LOOK PASS 5: THE ROOMS BEHIND THE GLASS (FacRoom) ====
                     // two curtain bays or one punched window a room; only a near,
@@ -5864,7 +5905,7 @@ Shader "PSX/Lit"
                         unitGlow = lerp(meanGlow,unitGlow,smoothstep(1.0,3.0,seenPx));
                     }
                   #endif
-                    #ifdef CLT_STREET_FINISH
+                    #ifdef CLT_FINISH
                         // The sharp mask ID is stable over each punched pane. Fade before that ID aliases.
                         [branch] if (streetK > 0.5 && shop < 0.5 && farOn < 0.5)
                         {
@@ -5872,7 +5913,7 @@ Shader "PSX/Lit"
                             unitGlow = CltRoomLamp(unitGlow,seedK,facYF,max(facFpF,facFpU*facBays),facHome,facCurt);
                         }
                     #endif
-                  #if defined(UPTOWN_WALL) && defined(CLT_STREET_FINISH)
+                  #ifdef CLT_FINISH
                     // A lit office spans several bays. Give the ceiling strip,
                     // dropped blinds and the occasional dark bay a stable pitch.
                     [branch] if (_UptownOn>1.5 && streetK>0.5 && topS>14.0 && hostID>0.5 && shop<0.5)
@@ -5939,8 +5980,6 @@ Shader "PSX/Lit"
 
                     }
                   #endif
-                    // Use the tenant lighting already chosen above, including the
-                    // weighted mean in the distance. Sky scatter follows emission.
                     float3 glow = unitGlow * (cover * detail * _PSXNight * (1.0 - facCrown * step(2.5, facFlood)));
                 #else
                     // WHICH windows are lit must not change inside a window.
@@ -5982,8 +6021,10 @@ Shader "PSX/Lit"
                     // facade's own texel, as sampled above. A facade never takes
                     // the wet darkening (that needs a face looking up), so this
                     // is the painted texel x _Color.
+                  #ifdef CLT_AIR
                     // Small houses and shops outside the facade atlas.
                     hue = lerp(hue,lerp(CLT_TUNGSTEN,float3(1.0,0.640,0.203),shop),CltLightWeight()*cityNight);
+                  #endif
                     float3 glow = hue * (bright * on * cover * detail * _PSXNight);
                 #endif
                     // Added after the fog, and fogged only 40% as hard.
@@ -5996,7 +6037,7 @@ Shader "PSX/Lit"
                     // clipped red turned the brightest windows lemon-cream
                     float winPk = max(win.r, max(win.g, win.b));
                     win *= WIN_PEAK / max(winPk, WIN_PEAK);
-                #ifdef CLT_STREET_FINISH
+                #ifdef CLT_FINISH
                     // Gentle roll-off before the RGB peak cap can homogenise
                     // a whole office. A bright tube retains its green cast.
                     float peak4=max(win.r,win.g);
@@ -6065,7 +6106,7 @@ Shader "PSX/Lit"
                         float val=saturate(dot(tex.rgb,float3(0.49,1.42,0.35)));
                         col += bounced*(0.29+val+0.19*facCurt)*_PSXNight*(1.0-i.fog)*(1.0-facCrown);
                     }
-                    if (i.fac.z < -9000.0) { /* profiled and shaded above */ }
+                    if (i.fac.z < -9000.0) { /* (a modelled profile: shaded above, CltReveal) */ }
                     else if (i.fac.z < -8000.0)
                     {
                         col *= lerp(1.0,0.48,_PSXNight);
@@ -6089,7 +6130,7 @@ Shader "PSX/Lit"
                         float3 lobbyLight=tone*lightK*(0.12+0.88*smoothstep(0.22,0.37,key));
                         // (a lobby is lit all night, a shop while it is open: the clock of its fellows above)
                         lobbyLight*=1.0-0.93*step(0.5,i.fac.w)*(1.0-step(frac(key*61.3+0.29),_PSXWinOccupancy.z));
-                        #ifdef CLT_STREET_FINISH
+                        #ifdef CLT_FINISH
                             [branch] if (streetK > 0.5 && fp < 0.33)
                             {
                                 float retail = step(0.5,i.fac.w);
@@ -6126,13 +6167,13 @@ Shader "PSX/Lit"
                     col = lerp(col, fogCol, hz);
                     emit *= 1.0 - hz;
                 }
-                #ifdef CLT_STREET_FINISH
+                #ifdef CLT_AIR
                     // Scattered light over the distant city only. A lit office keeps a
                     // distinct core while successive unlit silhouettes recede into blue.
                     float blueH = _PSXCharlotteAir.y;
                     float distanceK = 1.0-exp2(-max(eyeDist-145.0,0.0)*0.0018);
                     float kAir = (_PSXCharlotteAir.x+blueH)*distanceK*(1.0-i.fog);
-                    float3 cityScatter = lerp(float3(0.012,0.020,0.043),float3(0.048,0.114,0.182),blueH);
+                    float3 cityScatter = lerp(float3(0.012,0.020,0.043),float3(0.048,0.114,0.182),blueH/max(_PSXCharlotteAir.x+blueH,0.0001));
                     float litCore = saturate(max(col.r,max(col.g,col.b))*4.6);
                     // Dense, cooler valley air at the feet of the distant
                     // buildings. Keep nearby buildings in silhouette and let
@@ -6224,6 +6265,11 @@ Shader "PSX/Lit"
             // so with the row off every PSX/Lit program is the one it was. Kept out of every build but the Windows
             // player's (WetSSR2VariantStripper: a phone never runs this pass).
             #pragma multi_compile_fragment __ PSX_WETSSR2
+            // (uptown4) Charlotte's night air, as in the first pass: the mirror takes away the sky that pass laid on the water, so both read one sky
+            #pragma multi_compile_local_fragment __ PSX_CLT_AIR
+            #ifdef PSX_CLT_AIR
+                #define CLT_AIR
+            #endif
             #include "PSXWetSSR.cginc"
             ENDCG
         }

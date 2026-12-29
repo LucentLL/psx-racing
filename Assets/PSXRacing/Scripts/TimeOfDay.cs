@@ -340,14 +340,6 @@ namespace PSXRacing
         /// <summary>The hour currently applied. Read by lights that spawn after
         /// the applier has already run.</summary>
         public static int Current { get; private set; } = Sunset;
-        // The city profile is opt-out at night, scoped to the streamed city in the modern
-        // desktop picture. Update this single uniform on both an hour change and a LAB flip.
-        static Vector4 charlotteAir;
-        static readonly int CharlotteAirId = Shader.PropertyToID("_PSXCharlotteAir");
-        internal static void RefreshCharlotteAir()
-        {
-            Shader.SetGlobalVector(CharlotteAirId, TextureHD.BuildingsHD ? charlotteAir : Vector4.zero);
-        }
 
         /// <summary>
         /// Which hour a LifeSim activity slot races at.
@@ -429,13 +421,6 @@ namespace PSXRacing
             Current = index;
             var weather = Seasons.CurrentWeather;
             float urban = UrbanGlow();
-            bool skyline = urban >= 0.99f && weather != Weather.Fog && (index == Night || index == Dusk)
-                           && TextureHD.Want && PlatformProfile.PCPicture
-                           && System.Environment.GetEnvironmentVariable("PSX_COOLDARKS") != "0";
-            // x night, y blue hour, z reduction of distant blue-hour sunlight in precipitation.
-            charlotteAir = skyline ? new Vector4(index == Night ? 1f : 0f, index == Dusk ? 1f : 0f,
-                weather == Weather.Rain || weather == Weather.Snow ? 0.36f : 1f, 0f) : Vector4.zero;
-            RefreshCharlotteAir();
             var p = Lit(index, weather, urban, out var anchor, out float fill);
             // (weatherlayers-1223) rain or snow from a broken sky falls in its sunlight and takes a part of it
             float through = WeatherLayers.SunThrough(Seasons.Now);

@@ -1,5 +1,8 @@
-// Charlotte HD. TimeOfDay sets x = night, y = dusk, z = sun band.
-// Zero outside the city, in fog, in legacy modes, and with the LAB row off.
+// THE NIGHT AIR OVER CHARLOTTE (look by Codex, Charlotte_PC146_Uptown_R4; the switch ours, uptown4 12-29). LAB "UPTOWN LOOK"
+// (CharlotteAir.cs) sets x = night, y = dusk, z = sun band; x and y fade together with the eye's distance from Uptown (whole to 6 km,
+// nothing past 9 km), so every use must be a blend by them, never a threshold. ONLY COMPILED IN under a keyword: PSX_CLT_NIGHT (sky,
+// halos, the grade), PSX_CLT_AIR (PSX/Lit) or the Uptown walls' own. By day, in fog, outside Charlotte and with the row off no
+// keyword is set and not a line of this runs (12-25: a look behind a number still cost 3 ms with the number at 0).
 #ifndef PSX_CHARLOTTE_LIGHT_INCLUDED
 #define PSX_CHARLOTTE_LIGHT_INCLUDED
 float4 _PSXCharlotteAir;
@@ -16,7 +19,7 @@ float3 CltAirColour(float3 col, float3 dir, float2 sunXZ)
 {
     float y = dir.y;
     float alt = max(y,0.0);
-    float dusk = _PSXCharlotteAir.y;
+    float dusk = _PSXCharlotteAir.y / max(CltLightWeight(), 0.0001);   // (which hour it is, however thin the air has got)
     float3 deep = lerp(float3(0.0011,0.0020,0.006), float3(0.002,0.016,0.050), dusk);
     float3 low = lerp(float3(0.011,0.018,0.042), float3(0.026,0.095,0.159), dusk);
     float3 air = lerp(deep,low,exp2(-alt*lerp(9.2,4.1,dusk)));
@@ -40,7 +43,7 @@ float3 CltAirColour(float3 col, float3 dir, float2 sunXZ)
     float dome=exp2(-max(0.0,1.0-toward)*3.6/width);
     float layer=exp2(-abs(y-0.036)*16.0)*lerp(0.22,1.0,dome);
     float3 veil=float3(0.014,0.017,0.036)*layer;
-    col=lerp(col,col*float3(0.45,0.56,0.72)+veil,_PSXCharlotteAir.x);
+    col=lerp(col,col*float3(0.45,0.56,0.72)+veil,1.0-dusk);
     return col;
 }
 

@@ -444,7 +444,11 @@ fixed4 fragSSR(v2f_ssr i) : SV_Target
 #else
     fixed4 met = tex2Dlod(_PSXSSRColour, float4(hitUV, 0.0, 0.0));
 #endif
-    float3 sky = PSXWetSky(R, PSXAdaptGain(), _PSXLightDir.xz);
+  #ifdef CLT_AIR
+    float3 sky = PSXWetSkyCity(R, PSXAdaptGain(), _PSXLightDir.xz);
+  #else
+    float3 sky = PSXWetSky(R, PSXAdaptGain());
+  #endif
     // (night-r1, wetspecocc) the sky as the first pass laid it down: scaled by the same visibility (the same map,
     // the same baked share), so the trade is exact; on a miss the fragment is discarded above and that sky stays
     if (PSX_R1_WSO)

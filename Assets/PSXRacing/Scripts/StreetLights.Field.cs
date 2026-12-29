@@ -200,7 +200,7 @@ namespace PSXRacing
             Shader.SetGlobalVector(FieldYId, new Vector4(builtBaseY, UptownCentre.x, UptownCentre.y, 1f / Mathf.Max(1f, UptownOuterM - UptownInnerM)));
             // (the 1990s city: _PSXFieldWhite carries the mercury head now,
             // _PSXFieldWarm.w uptown's gain)
-            var w = FieldMercury; var k = FieldHueOverride.HasValue ? FieldHueOverride.Value.linear : FieldWarm.linear;
+            var w = CharlotteAir.Lamp(FieldMercury); var k = CharlotteAir.Lamp(FieldHueOverride.HasValue ? FieldHueOverride.Value.linear : FieldWarm.linear);   // (uptown4: the night air's, live)
             Shader.SetGlobalVector(FieldWhiteId, new Vector4(w.r, w.g, w.b, UptownOuterM));
             Shader.SetGlobalVector(FieldWarmId, new Vector4(k.r, k.g, k.b, UptownGain));
             Shader.SetGlobalVector(BounceId, new Vector4(CityBounce.x, CityBounce.y, CityBounce.z, 1f));

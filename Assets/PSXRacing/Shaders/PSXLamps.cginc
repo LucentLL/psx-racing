@@ -198,15 +198,6 @@ float _PSXLightWalls;
 
 /// The lit street's light at `wpos` on a surface facing `N` (facingOn 0: no
 /// facing term - rain, decals laid on the road). Zero off the city.
-// The field stores a mercury fraction. Tint the endpoints before mixing so
-// the centre and the overlap between two real lamps agree with their halos.
-#ifdef PSX_CHARLOTTE_LIGHT_INCLUDED
-    #define CLT_FIELD_BULB CltLampSpectrum(_PSXFieldWarm.rgb,1.0)
-    #define CLT_FIELD_MERCURY CltLampSpectrum(_PSXFieldWhite.rgb,1.0)
-#else
-    #define CLT_FIELD_BULB _PSXFieldWarm.rgb
-    #define CLT_FIELD_MERCURY _PSXFieldWhite.rgb
-#endif
 float3 PSXLampField(float3 wpos, float3 N, float facingOn)
 {
     if (PSX_FIELD_W < 0.5) return float3(0.0, 0.0, 0.0);
@@ -244,7 +235,7 @@ float3 PSXLampField(float3 wpos, float3 N, float facingOn)
         float upG3 = facingOn > 0.5 ? saturate(0.75 + 0.25 * N.y) : 1.0;
         float2 dc3 = wpos.xz - _PSXLampFieldY.yz;
         float upt3 = saturate((_PSXFieldWhite.w - length(dc3)) * _PSXLampFieldY.w);
-        float3 hue3 = lerp(CLT_FIELD_BULB, CLT_FIELD_MERCURY, saturate(f.a / max(f.g, 1e-4)))
+        float3 hue3 = lerp(_PSXFieldWarm.rgb, _PSXFieldWhite.rgb, saturate(f.a / max(f.g, 1e-4)))
                     * (1.0 + (_PSXFieldWarm.w - 1.0) * upt3);
         // the window's own outer 64 m (past the far plane by construction) and nothing outside it
         float2 e3 = saturate(min(uv, 1.0 - uv) / max(64.0 * _PSXLampFieldST.z, 1e-6));
@@ -275,7 +266,7 @@ float3 PSXLampField(float3 wpos, float3 N, float facingOn)
     float upG = facingOn > 0.5 ? saturate(0.75 + 0.25 * N.y) : 1.0;
     float2 dc = wpos.xz - _PSXLampFieldY.yz;
     float uptown = saturate((_PSXFieldWhite.w - length(dc)) * _PSXLampFieldY.w);
-    float3 hue = lerp(CLT_FIELD_BULB, CLT_FIELD_MERCURY, saturate(f.a / max(f.g, 1e-4)))
+    float3 hue = lerp(_PSXFieldWarm.rgb, _PSXFieldWhite.rgb, saturate(f.a / max(f.g, 1e-4)))
                * (1.0 + (_PSXFieldWarm.w - 1.0) * uptown);
     float3 lit = hue * ((max(f.r, 0.0) * vertP * upP + max(f.g, 0.0) * vertG * upG) * edge);
     // the lightlook round: the far field past the near one (NO LIGHT POPS' eye fade only)
@@ -295,7 +286,7 @@ float3 PSXLampField(float3 wpos, float3 N, float facingOn)
         float uF = hY - wpos.y;
         float vP = saturate((uF + 1.0) * 0.5) * saturate((FIELD_UNDER_M - uF) * FIELD_UNDER_RAMP);
         float vG = saturate((uF + FIELD_GLOW_UP_M) / FIELD_GLOW_UP_M) * saturate((FIELD_UNDER_M - uF) * FIELD_UNDER_RAMP);
-        float3 hueF = lerp(CLT_FIELD_BULB, CLT_FIELD_MERCURY, saturate(g.a / max(g.g, 1e-4)))
+        float3 hueF = lerp(_PSXFieldWarm.rgb, _PSXFieldWhite.rgb, saturate(g.a / max(g.g, 1e-4)))
                     * (1.0 + (_PSXFieldWarm.w - 1.0) * uptown);
         float wF = (1.0 - edge) * saturate((_PSXLampFarY.y - eyeR) * _PSXLampFarY.z);
         lit += hueF * ((max(g.r, 0.0) * vP * upP + max(g.g, 0.0) * vG * upG) * wF);
@@ -398,9 +389,6 @@ void PSXLampsCore(float3 wpos, float3 N, float3 V, float power, float specOn, fl
         float3 l = L / d;
         // 1 for the street kind (w = 0), 0 for a point lamp (w = 1).
         float street = 1.0 - step(0.5, C.w);
-        #ifdef PSX_CHARLOTTE_LIGHT_INCLUDED
-            C.rgb = CltLampSpectrum(C.rgb,street);
-        #endif
 
         // The pool: windowed inverse-square-ish falloff, zero AT the radius.
         float x = saturate(d / radius);
@@ -443,8 +431,8 @@ void PSXLampsCore(float3 wpos, float3 N, float3 V, float power, float specOn, fl
             float reach = 1.0 - saturate(d / (radius * LAMP_SPEC_REACH));
             reach *= reach;
             float coneS = lerp(1.0, saturate(l.y * 1.5 + 0.35), street);
-            #ifdef PSX_CHARLOTTE_LIGHT_INCLUDED
-                // Fade remote streetlight tails as the source leaves the local pool.
+            #ifdef CLT_AIR
+                // (uptown4 12-29, Codex's R4) a remote street lamp's tail fades as the source leaves its own pool
                 reach *= 1.0 - 0.46 * CltLightWeight() * street * smoothstep(0.62, 1.62, d/radius);
             #endif
             // Only a lamp on the SEEN side of the surface can be mirrored in
@@ -497,11 +485,7 @@ float3 PSXLampGlints(float3 wpos, float3 N, float3 V, float power)
         float reach = 1.0 - saturate(d / (radius * GLINT_REACH));
         reach *= reach;
         float coneS = saturate(l.y * 1.5 + 0.35);
-        float3 reflected = _PSXGlintColor[j].rgb;
-        #ifdef PSX_CHARLOTTE_LIGHT_INCLUDED
-            reflected = CltLampSpectrum(reflected, 1.0);
-        #endif
-        spec += reflected * (nh * reach * coneS * step(0.0, dot(N, l)));
+        spec += _PSXGlintColor[j].rgb * (nh * reach * coneS * step(0.0, dot(N, l)));
     }
     return spec;
 }

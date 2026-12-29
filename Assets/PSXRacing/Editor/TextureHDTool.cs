@@ -559,21 +559,39 @@ namespace PSXRacing.EditorTools
     /// <summary>The HD tier's shader code ships in the Windows player only: the
     /// PSX_HD variants of PSX/Lit are dropped from every other build (the web
     /// player and the phone never turn the keyword on). The Uptown look's
-    /// (UptownWear) likewise, and there on the facades only.</summary>
+    /// (UptownWear) likewise, and there on the facades only. Charlotte's night air (CharlotteAir, uptown4 12-29) likewise: in PSX/Lit only on
+    /// the sets that can wear it (CharlotteAir.Wears), in the sky, the halos and the grade both ways, on the PC alone.</summary>
     class HDVariantStripper : IPreprocessShaders
     {
         public int callbackOrder => 0;
         public void OnProcessShader(Shader shader, ShaderSnippetData snippet, IList<ShaderCompilerData> data)
         {
-            if (shader == null || shader.name != "PSX/Lit") return;
+            if (shader == null) return;
             var t = EditorUserBuildSettings.activeBuildTarget;
             bool pc = t == BuildTarget.StandaloneWindows64 || t == BuildTarget.StandaloneWindows;
+            if (!pc && (shader.name == "PSX/Sky" || shader.name == "PSX/Halo" || shader.name == "PSX/Blit"))
+            {
+                var night = new ShaderKeyword(shader, CharlotteAir.SkyKeyword);
+                for (int i = data.Count - 1; i >= 0; i--) if (data[i].shaderKeywordSet.IsEnabled(night)) data.RemoveAt(i);
+                return;
+            }
+            if (shader.name != "PSX/Lit") return;
+            var air = new ShaderKeyword(shader, CharlotteAir.Keyword);
+            var never = new List<ShaderKeyword> { new ShaderKeyword("INSTANCING_ON"), new ShaderKeyword("PROCEDURAL_INSTANCING_ON"), new ShaderKeyword(shader, UptownWear.Keyword) };
+            foreach (var k in CharlotteAir.Never) never.Add(new ShaderKeyword(shader, k));
             ShaderKeyword hd = new ShaderKeyword(shader, TextureHD.Keyword), uptown = new ShaderKeyword(shader, UptownWear.Keyword), facade = new ShaderKeyword(shader, "PSX_FACADE");
             for (int i = data.Count - 1; i >= 0; i--)
             {
                 var on = data[i].shaderKeywordSet;
                 // (the Uptown look: a wall's alone, and the PC's)
-                if (!pc && on.IsEnabled(hd) || on.IsEnabled(uptown) && (!pc || !on.IsEnabled(facade))) data.RemoveAt(i);
+                bool drop = !pc && on.IsEnabled(hd) || on.IsEnabled(uptown) && (!pc || !on.IsEnabled(facade));
+                if (!drop && on.IsEnabled(air))
+                {
+                    // (a wall only in HD; the rest of the city's materials with or without)
+                    drop = !pc || on.IsEnabled(facade) && !on.IsEnabled(hd);
+                    foreach (var k in never) drop |= on.IsEnabled(k);
+                }
+                if (drop) data.RemoveAt(i);
             }
         }
     }
