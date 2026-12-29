@@ -126,6 +126,7 @@ namespace PSXRacing.City
             {
                 var ez = map.edges[ei].lmEase;
                 if (ez == null) continue;
+                if (on && CityMeshes.OlKeepsWidth(map, ei)) continue;   // (GROUND 12-29) its curb is the surveyed one already: the lane would count twice
                 for (int i = 0; i < ez.Length; i++) if (ez[i].tag == tag && !ez[i].aux) { ez[i].centreOnly = on; n++; }
             }
             return n;

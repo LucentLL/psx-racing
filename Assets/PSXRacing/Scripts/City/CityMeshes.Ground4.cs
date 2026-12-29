@@ -67,9 +67,13 @@ namespace PSXRacing.City
         }
 
         /// <summary>(GROUND 12-29) A concrete throat (LotEntConcrete) ends where its lot begins: the bands of it that lie over the lot's asphalt are asphalt. As concrete they stood on the lot as a star.</summary>
+        static readonly bool throatTell = System.Environment.GetEnvironmentVariable("PSX_CITY_THROAT_TELL") == "1";
         static bool ThroatBandOnLot(CityMap map, Vector3 o, Vector3[] prof, int q, bool noFins)
         {
             Vector3 a = profPrev[q], b = profPrev[q + 1], c = prof[q + 1], d = prof[q]; var m = (a + b + c + d) * 0.25f; if (StripLotAt(map, new Vector2(m.x, m.z)) != 1) return false;
+            // the lot's own asphalt lies under it: no band at all. It kept the height of the full curb, and the lot was raised to it: 2.7 in over the lowered walk (3rd Street at -2355,4227; today's game is level there)
+            int on = 0; for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) { var v = Vector3.Lerp(Vector3.Lerp(a, d, 0.2f + 0.3f * i), Vector3.Lerp(b, c, 0.2f + 0.3f * i), 0.2f + 0.3f * k); if (StripLotAt(map, new Vector2(v.x, v.z)) == 1) on++; }
+            if (throatTell) Debug.Log($"[ThroatBand] {on} of 9 at ({m.x:0.0},{m.z:0.0}) y {m.y:0.000} band {q}"); if (on >= 6) return true;
             var bk = buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)]; int at = bk.v.Count; foreach (var p in new[] { a, b, c, d }) { bk.v.Add(p - o); bk.uv.Add(new Vector2(p.x / 12f, p.z / 12f)); }
             StripTris(bk, at, at + 1, at + 2, at + 3, noFins); return true;
         }
