@@ -69,6 +69,8 @@ def make(i):
     if mer: rows.append((1,2,10,0.,tC))
     for sd,t in((0,2),(1,4)):
         end=o[-1][1]>L-60 or endJ>L-60; nr=len(o)-(o[-1][5]=='virt'); q=nr-1; z0=nr
+        if o[-1][5]=='virt' and o[-1][t]>o[nr-1][t]:      # the bay of the next piece that opens here already: a turn lane too, its line is dotted
+            for z in range(o[-1][t]): F|=1<<((C[-1][0]+z if sd==0 else C[-1][1]-z)-mn)
         if end and o[q][t]>0:
             for z in range(o[q][t]): F|=1<<((C[q][0]+z if sd==0 else C[q][1]-z)-mn)
             while q>0 and o[q-1][t]>0 and o[q-1][5]!='virt': q-=1

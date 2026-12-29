@@ -152,6 +152,12 @@ namespace PSXRacing.City
         /// <summary>(LANES-6) The turn bays that end inside e (a drive the map has not got), as photographed; null: none.</summary>
         static List<(bool forward, bool left, float s0, float s1)> SurveyBays(CityMap.Edge e) => SurveyLanesOn && slBays.TryGetValue(e.index, out var l) ? l : null;
         static byte[] slHold;
+        /// <summary>(LANES 145, off unless PSX_CITY_TURNSREAD=1) The turn lanes as read on the photograph: on a road whose number of lanes the map had right
+        /// already as well, and a turn-only lane that stands at a signal turns there (TurnsAtSignal).</summary>
+        static readonly bool TurnsReadOn = System.Environment.GetEnvironmentVariable("PSX_CITY_TURNSREAD") == "1"; static int SlTurns; static readonly HashSet<int> SlTurnsSeen = new HashSet<int>();
+        /// <summary>The edge carries lanes read on a photograph (and the switch is on): its turn-only lanes are the photograph's, the map's own arrows give way to them.</summary>
+        static bool TurnsReadHere(CityMap.Edge e) => TurnsReadOn && SlTurnsSeen.Contains(e.index);
+        static readonly System.Text.StringBuilder SlTurnsList = System.Environment.GetEnvironmentVariable("PSX_TURNSLIST") != null ? new System.Text.StringBuilder() : null;
         /// <summary>(LANES-6) The plan itself holds the lanes where a run is re-anchored at this end (0 a, 1 b): no second shift.</summary>
         public static bool SurveyHoldsRun(CityMap.Edge e, int end) => SurveyLanesOn && slHold != null && e.plan != null && e.index < slHold.Length && (slHold[e.index] & (end == 0 ? 1 : 2)) != 0;
         /// <summary>(LANES-6) Every shift the line model starts at a joint, for the lane plan's builder (PSX_SL_JOINS=file): edge, end, metres.</summary>
@@ -247,7 +253,7 @@ namespace PSXRacing.City
         /// <summary>(1) CityMap's loader calls this after the lane fits and before LineModel.Init: the plan's lane drops.</summary>
         public static void SurveyLanesParse(CityMap map, float[] taprOff)
         {
-            SlDropped = SlGained = SlSkipped = SlTwoSided = SlSeen = SlHatched = SlPainted = 0;
+            SlDropped = SlGained = SlSkipped = SlTwoSided = SlSeen = SlHatched = SlPainted = SlTurns = 0; SlTurnsSeen.Clear(); SlTurnsList?.Clear();
             if (!SurveyLanesOn || map == null || map.edges == null || !LanePlanLoaded(map)) return;
             HashSet<int> changed = null;
             foreach (var e in map.edges)
@@ -264,9 +270,21 @@ namespace PSXRacing.City
                     // (LANES-5) the lanes as photographed: the plan's own line set
                     int q = 5 * e.index, cen = slSet[q + 2] & 15, tF = slSet[q + 3], tB = slSet[q + 4]; bool hatch = cen == 3, painted = (slSet[q + 2] & 16) != 0;   // (LANES-12) 16: the photograph shows the yellow lines
                     if (slSet[q] + slSet[q + 1] + (cen >= 2 ? 1 : 0) != pr.lanes) { SlSkipped++; continue; }
-                    SlSeen++; if (hatch) SlHatched++;
+                    SlSeen++; if (hatch) SlHatched++; SlTurnsSeen.Add(e.index);
+                    if (SlTurnsList != null)
+                    {
+                        string Tag(byte[] l) => l == null ? "-" : string.Join(",", System.Array.ConvertAll(l, q => q.ToString())); if (TurnLanesOn) EnsureTurnLanes(); (byte[] f, byte[] b) w = (null, null); if (turnLanes != null) turnLanes.TryGetValue(e.wayId, out w);
+                        bool same = to == e.profile && e.hasLset && e.lsNF == slSet[q] && e.lsNB == slSet[q + 1] && e.lsCentre == (hatch ? 2 : cen) && !hatch;
+                        SlTurnsList.Append($"{e.index}\t{e.name}\t{e.length:0}\t{(same ? "same number" : "other number")}\t{e.lsNF}|{e.lsNB}\t{e.lsTurnOnly & 255}|{e.lsTurnOnly >> 8}\t{slSet[q]}|{slSet[q + 1]}\t{tF}|{tB}\t{Tag(w.f)}\t{Tag(w.b)}\n");
+                    }
                     if (to == e.profile && e.hasLset && e.lsNF == slSet[q] && e.lsNB == slSet[q + 1] && e.lsCentre == (hatch ? 2 : cen) && !hatch)
-                    { if (painted && (e.lsFlags & 1) == 0) { e.lsFlags |= 1; SlPainted++; } continue; }
+                    {
+                        if (painted && (e.lsFlags & 1) == 0) { e.lsFlags |= 1; SlPainted++; }
+                        // (LANES 145) the number was the map's already, the turn lanes are not: they were left as the map has them (Eastway 7989: the right turn lane was missing)
+                        if (TurnsReadOn && e.lsTurnOnly != (ushort)(tF | (tB << 8)))
+                        { e.lsTurnOnly = (ushort)(tF | (tB << 8)); e.lsFlags = (byte)((e.lsFlags & ~(2 | 4)) | 1 | ((tF & 1) != 0 ? 2 : 0) | ((tB & 1) != 0 ? 4 : 0)); SlTurns++; }
+                        continue;
+                    }
                     e.hasLset = true; e.lsNF = slSet[q]; e.lsNB = slSet[q + 1]; e.lsCentre = (byte)(hatch ? 2 : cen); e.lsHatch = hatch;
                     e.lsTurnOnly = (ushort)(tF | (tB << 8));
                     e.lsFlags = (byte)((e.lsFlags & ~(2 | 4)) | 1 | ((tF & 1) != 0 ? 2 : 0) | ((tB & 1) != 0 ? 4 : 0));
@@ -326,6 +344,8 @@ namespace PSXRacing.City
                     SlTwoSided = extra.Count / 2;
                 }
             }
+            if (SlTurnsList != null) System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("PSX_TURNSLIST"), SlTurnsList.ToString());
+            if (TurnsReadOn) Debug.Log($"[SurveyLanes] TURNSREAD: the turn lanes as read on {SlTurns} roads whose number of lanes the map had already");
             Debug.Log($"[SurveyLanes] lanes: {SlDropped} edges take the plan's lane count ({SlGained} of them gain lanes the survey holds, the rest drop lanes it does not; {SlSkipped} left: their profile moved since the plan; {SlTwoSided} joints open or end a lane on each side); {SlSeen} edges carry the lanes of a photograph, {SlHatched} of them a painted median, {SlPainted} get the yellow line it shows");
         }
 
