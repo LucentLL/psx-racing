@@ -33,7 +33,21 @@ class Tr:      # t = Tr(i0,i1): the piece from waypoint i0 to i1; t.edges(left w
         x=np.array([p for p in st.P[max(s.I0,0):s.I1+1]]); G.setdefault('NOCURB',[(x[:,0].min()-300,x[:,0].max()+300,x[:,1].min()-300,x[:,1].max()+300)]); G.setdefault('EASE',12.); G.setdefault('TRIM',(6.,6.)); G.setdefault('ARMS',{}); G.setdefault('FAR',{}); G.setdefault('GOES',{})
 def rel(P,step=3.): t,v=toY(dens(P)); k=np.argsort(t); t,v=t[k]-OFF,v[k]; q=np.arange(t[0],t[-1],step); return [(float(a),float(b)) for a,b in zip(q,gaussian_filter1d(np.interp(q,t,v),1.,mode='nearest'))]      # a line read in the view -> (lap metre, metres right of the lap)
 def mid(L,R): L,R=np.array(L),np.array(R); m=np.arange(max(L[0,0],R[0,0]),min(L[-1,0],R[-1,0]),3.); return [(float(a),float(b)) for a,b in zip(m,(np.interp(m,*L.T)+np.interp(m,*R.T))/2)]      # no yellow to be read: the middle
-def auto(m0,m1,step=6.,H=9.,lo=2.5,hi=4.7,yel=True):      # the race road's paved edges and its yellow line measured on the photo: colour across the road, the middle of 6 m along it; where a side place opens the edge runs straight on
+def auto(m0,m1,step=6.,H=9.,lo=2.3,hi=4.7,yel=True):      # the race road's yellow line and its two paved edges measured on the photo: colour across the road, the middle of 6 m along it. The edges are searched from the YELLOW line, not from the lap: the real
+    # road swings up to 1.5 m to either side of it (12-29: Mount Mitchell 3,750 m, the left edge 6 ft off, the middle 2.6 ft). Where a side place opens (or a shadow hides the edge) the half width runs on from the places before and behind
+    from yframe import ST,SHF; q=np.arange(m0,m1+.1,step); Y=[]; SA=[]
+    for m in q:
+        s=np.arange(m-3,m+3,.1); v=np.arange(-H,H+.01,.08); P,r=ST.frame(st,s); I=ST.sample(st,P[:,None,0]+r[:,None,0]*v+SHF[0],P[:,None,1]+r[:,None,1]*v+SHF[1],12).astype(float); d=np.median(I[...,0],0)-np.median(I[...,2],0); sat=gaussian_filter1d(d,2)
+        side=np.maximum(np.interp(v-.55,v,sat),np.interp(v+.55,v,sat)); pk=np.where(np.abs(v)<1.9,gaussian_filter1d(d,1)-side,-99.); Y.append(v[pk.argmax()] if yel and pk.max()>4 else np.nan); SA.append(sat)      # a line is narrow: grass at the search's end is not
+    Y=np.array(Y); k=np.isfinite(Y); smooth=lambda f: gaussian_filter1d(np.array([np.median(f[max(0,i-2):i+3]) for i in range(len(f))]),1.,mode='nearest'); c=smooth(np.interp(q,q[k],Y[k])) if k.sum()>1 else np.zeros(len(q)); o=[]
+    for nm,sg in(('left',-1),('right',1)):
+        e=[]
+        for y,sat in zip(c,SA): w=sg*(v-y); g=np.median(sat[np.abs(w-1.6)<.5]); z=np.where((w>1.9)&(np.abs(sat-g)>12))[0]; z=z if sg>0 else z[::-1]; e.append(w[z[0]] if len(z) else np.nan)
+        e=np.array(e); ok=np.isfinite(e)&(e>lo)&(e<hi); near=np.isfinite(e)&(e<=lo)
+        if near.mean()>.3: print('FAIL auto: the %s edge seems nearer than %.1f m to the yellow line at %d of %d places: read it by hand'%(nm,lo,near.sum(),len(q)))
+        assert ok.sum()>1,('no edge found',nm,e.round(1)); h=smooth(np.interp(q,q[ok],e[ok])); o.append(list(zip(q.tolist(),(c+sg*h).tolist()))); print('  %s edge seen at %d of %d places, half width %.1f to %.1f m'%(nm,ok.sum(),len(q),h.min(),h.max()))
+    o.append(list(zip(q.tolist(),c.tolist()))); print('  yellow seen at %d of %d places, %.1f to %.1f m from the lap'%(k.sum(),len(q),c.min(),c.max())); return tuple(o)
+def auto_lap(m0,m1,step=6.,H=9.,lo=2.5,hi=4.7,yel=True):      # the earlier measurement, searched from the lap: kept for the pieces that were laid with it and do not differ (edgeagain.py). The race road's paved edges and its yellow line measured on the photo: colour across the road, the middle of 6 m along it; where a side place opens the edge runs straight on
     from yframe import ST,SHF; q=np.arange(m0,m1+.1,step); L=[];R_=[];Y=[]
     for m in q:
         s=np.arange(m-3,m+3,.1); v=np.arange(-H,H+.01,.08); P,r=ST.frame(st,s); I=ST.sample(st,P[:,None,0]+r[:,None,0]*v+SHF[0],P[:,None,1]+r[:,None,1]*v+SHF[1],12).astype(float); d=np.median(I[...,0],0)-np.median(I[...,2],0); sat=gaussian_filter1d(d,2); mid=np.abs(v)<1.6; g=np.median(sat[mid]); e=[]
@@ -41,7 +55,11 @@ def auto(m0,m1,step=6.,H=9.,lo=2.5,hi=4.7,yel=True):      # the race road's pave
         L.append(e[0]); R_.append(e[1]); Y.append(v[mid][d[mid].argmax()] if yel and d[mid].max()-g>5 else np.nan)
     def fill(a,ok,sgn):
         a=np.array(a,float); ok=ok(a); assert ok.sum()>1,('no edge found',a); f=np.interp(q,q[ok],a[ok]); f=np.array([np.median(f[max(0,i-2):i+3]) for i in range(len(f))]); return list(zip(q.tolist(),(sgn*gaussian_filter1d(f,1.,mode='nearest')).tolist()))
-    good=lambda a: (a>lo)&(a<hi); o=fill(L,good,-1),fill(R_,good,1),(fill(Y,lambda a:np.isfinite(a)&(np.abs(a)<1.),1) if np.isfinite(Y).sum()>1 else [(m0,0.),(m1,0.)])
+    good=lambda a: (a>lo)&(a<hi)
+    for n_,a_ in(('left',L),('right',R_)):      # the road lies beside the lap: the search ends at its limits and returns them as if they were the road (12-29, Lake Lure marina: 1.4 m off all along, seen on the plan only)
+        b_=np.array(a_,float); k_=np.isfinite(b_)&(b_<90)&~good(b_)
+        if k_.mean()>.3: print('FAIL auto: the %s edge lies outside %.1f to %.1f m at %d of %d places (middle %.1f m): read it by hand'%(n_,lo,hi,k_.sum(),len(b_),np.median(b_[k_])))
+    o=fill(L,good,-1),fill(R_,good,1),(fill(Y,lambda a:np.isfinite(a)&(np.abs(a)<1.),1) if np.isfinite(Y).sum()>1 else [(m0,0.),(m1,0.)])
     print('measured edges, left',[round(b,1) for a,b in o[0]],'right',[round(b,1) for a,b in o[1]],'yellow',[round(b,1) for a,b in o[2]]); return o
 def between(a,b,side,v=1.): t,_=toY(np.array([a,b],float)); return lap(t[0]-OFF,t[1]-OFF,side*v,2.)      # points inside the race road from beside a to beside b
 class Lots:      # overlooks, pull-outs and lots along the race road: outer edge K read in the view, with a curb and a walk behind it, islands of grass or stone

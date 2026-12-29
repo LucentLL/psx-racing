@@ -11,8 +11,12 @@ for k in range(1,n+1):
     print('%6d m %+4.0f m off: %.1f ft high, %d m2, ground around it within %.1f ft: %s'%(r[2],r[3],H[i]*3.28,a,rel*3.28,'taken down' if go else 'left (a slope or a bank)'))
     if go: b=binary_dilation(m,iterations=4); CUT=np.maximum(CUT,np.where(b,H,0))
 CUT=np.where(CUT>.05,CUT,0); O2=gaussian_filter(np.where(ok,O,0),1.2)/np.maximum(gaussian_filter(ok*1.,1.2),1e-6); g=gaussian_filter((CUT>0)*1.,1.); tot=0
+# never lower than a bank from the nearest pavement down (12-29: beside a road that lies higher than the ground around it the cut went on up to its edge and left it 0.7 to 1.1 m in the air: Gillespie Gap 890 to 924 m, NC 226A 7,600 m)
+from scipy.spatial import cKDTree
+HV=np.concatenate([np.array(p['v'],float).reshape(-1,3) for p in d['parts'] if p['m'] not in('verge','floor','median','white','yellow')]); HT=cKDTree(HV[:,[0,2]])
 for p in d['parts']:
     if p['m'] not in('verge','floor'): continue
     V=np.array(p['v'],float).reshape(-1,3); q=[(V[:,0]-x0)/h,(V[:,2]-z0)/h]; w=map_coordinates(np.minimum(g*2,1),q,order=1); o=map_coordinates(O2,q,order=1); lo=(w>.02)&(V[:,1]>o+.05)
-    if lo.any(): tot+=lo.sum(); V[lo,1]-=(w*(V[:,1]-o-.03))[lo]; p['v']=[round(float(x),4) for x in V.ravel()]
+    if lo.any():
+        n_=V[:,1]-w*(V[:,1]-o-.03); dd,ii=HT.query(V[:,[0,2]],k=8); fl=np.where(dd<np.minimum(dd[:,:1]+.6,8.),HV[ii,1]-.03-np.maximum(dd-.4,0)*.3,-1e9).max(1); n_=np.maximum(n_,np.minimum(V[:,1],fl)); lo&=n_<V[:,1]-.001; tot+=lo.sum(); V[lo,1]=n_[lo]; p['v']=[round(float(x),4) for x in V.ravel()]
 print('corners taken down:',tot); json.dump(d,open(AR[2],'w'),separators=(',',':'),allow_nan=False)

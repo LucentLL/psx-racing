@@ -2,7 +2,7 @@
 # Views: 7600 110 90 13 (jn/r/a7600); strips sa_7540, sa_7560, sa_7610
 import os; os.environ['MTN_ST']='swa'; os.environ['MTN_YR']='7440,7780'
 from jlib import *
-B=view(7600,110,90,13); t=Tr(1893,1928); MDIR='jn/sa7600/'; a=auto(7527,7692); t.edges([(m,v+.3) for m,v in a[0]],[(m,v-.3) for m,v in a[1]],a[2],wide=.3)
+B=view(7600,110,90,13); t=Tr(1893,1928); MDIR='jn/sa7600/'; a=auto_lap(7527,7692); t.edges([(m,v+.3) for m,v in a[0]],[(m,v-.3) for m,v in a[1]],a[2],wide=.3)
 S_=lambda *q: [tuple((st.at(np.array([float(m)]))+st.right(np.array([float(m)]))*v)[0]) for m,v in q]; c=lambda P,s: list(P)+between(P[-1],P[0],s)
 T=B((313,968),(285,952),(240,920),(182,888),(122,853),(62,823),(2,793),(18,757),(78,787),(138,817),(198,852),(255,880),(312,892))
 G=B((610,560),(638,520),(652,480),(652,430),(658,405),(716,405),(722,440),(726,480),(737,530),(765,556))

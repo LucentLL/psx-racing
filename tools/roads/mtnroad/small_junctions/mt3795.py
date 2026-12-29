@@ -1,7 +1,7 @@
 # MOUNT MITCHELL, 3,752 to 3,846 m: the park office's parking on the right: the striped strip and the two waiting lanes, the drive, the grass island, the row of bays with its walk (the game had one lane). View: 3795 130 97 12
 import os; os.environ['MTN_ST']='mtm'; os.environ['MTN_YR']='3650,3950'
 from jlib import *
-A=view(3795,130,97,12); t=Tr(938,964); MDIR='jn/mt3795/'; a=auto(3740,3868); t.edges([(m,v+.35) for m,v in a[0]],rel(A((812,1164),(808,1000),(806,850),(808,650),(815,520),(830,390),(855,260),(890,140),(925,45),(945,0))),a[2],wide=.35); q=Lots()
+A=view(3795,130,97,12); t=Tr(938,964); MDIR='jn/mt3795/'; a=auto_lap(3740,3868); t.edges([(m,v+.35) for m,v in a[0]],rel(A((812,1164),(808,1000),(806,850),(808,650),(815,520),(830,390),(855,260),(890,140),(925,45),(945,0))),a[2],wide=.35); q=Lots()
 K=A((850,1155),(880,1122),(905,1085),(925,1040),(930,980),(931,900),(931,730),(985,728),(1020,722),(1050,706),(1120,640),(1212,570),(1290,500),(1360,430),(1440,352)); M=A((1390,322),(1310,392),(1230,470),(1160,533),(1110,585),(1060,625),(1000,652),(930,660),(950,545),(966,480),(985,400),(1010,280),(1025,190),(1040,130),(990,122),(925,108))
 ARMS={'office drive and parking':(1,K+M+between(M[-1],K[0],1))}; FAR={'office drive and parking':(K[-1],M[0])}; GOES={'office drive and parking':('Commissary Trail','service',None,5.2,'3792.7',0)}; DROP=[3792.7]
 q.island(A((875,550),(890,542),(948,546),(932,655),(905,625),(880,590),(871,568)),curb=True); C=A((950,548),(966,482),(985,402),(1010,282),(1025,192),(1040,132)); q.CURBL.append(C); q.WALKC.append(([tuple(p) for p in off_(sm_(C,.8),-1.05)],1.)); q.WALKC.append((A((943,732),(943,870)),.9))

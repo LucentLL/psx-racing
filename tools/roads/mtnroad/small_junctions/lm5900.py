@@ -1,9 +1,9 @@
-# LAKE LURE, the marina and town lot, 5,790 to 6,0xx m: the entrance at 5,905 to 5,930 m, the lot in its bend round the meadow with the long islands, the bays, the boat ramp, the brick walk, the rail over the shore, Lakeview Road on the left. (The game: Lakeview Road and a bare lane at 6,000 m.)
+# LAKE LURE, the marina and town lot, 5,790 to 6,220 m: the entrance at 5,905 to 5,930 m, the lot in its bend round the meadow with the long islands, the bays, the boat ramp, the brick walk, the rail over the shore, Lakeview Road on the left, the west entrance at 5,974 to 5,997 m with the turn lane before it, the shop's gravel lot. The race road lies up to 4 m right of the lap from 5,980 m on, as on the photo. (The game: Lakeview Road and a bare lane at 6,000 m.) STILL DIFFERENT: the last 25 m before 6,220 m come back to the lap (up to 2 m off), the left road's mouth before the bridge stays the game's.
 # Views: V1 -190,250 150 120 9 (e1); V2 -100,275 110 100 11 (e2); B1 5887 90 80 10 (b1); W the west end; strips e3, e4
-import os; os.environ['MTN_ST']='lure'; os.environ['MTN_YR']='5690,6140'
+import os; os.environ['MTN_ST']='lure'; os.environ['MTN_YR']='5690,6320'
 from jlib import *
-V1=view((-190,250),150,120,9); V2=view((-100,275),110,100,11); B1=view(5887,90,80,10); t=Tr(1451,LAST:=1493); MDIR='jn/lm5900/'; q=Lots(); a=auto(5777,5975)
-t.edges([(m,v+.3) for m,v in a[0]],[(m,v-.3) for m,v in a[1]],a[2],wide=.35); c=lambda P,s: list(P)+between(P[-1],P[0],s)
+V1=view((-190,250),150,120,9); V2=view((-100,275),110,100,11); B1=view(5887,90,80,10); t=Tr(1451,LAST:=1560); MDIR='jn/lm5900/'; q=Lots(); a=[]
+c=lambda P,s: list(P)+between(P[-1],P[0],s)
 # the west end (frame lure -2 1, view W8 = e8, -300,265 130 100 10; e10 = the drive on to the north, its px + (200,-550)): written 12-29 about 13:00 from the opened views, NOT LAID YET
 W8=view((-300,265),130,100,10)
 WB=W8((1211,718),(1100,672),(1000,626),(900,582),(850,560),(812,545),(806,560),(808,580),(822,603),(850,628))      # the bed between lot and road, its tip at the west entrance
@@ -13,7 +13,17 @@ WD=W8((610,45),(620,-10),(635,-70),(650,-150),(665,-215)); WE=W8((830,-230),(800
 WEST=[]      # LOT below: WB between(entrance) WC WN WT WD WE TOP NORTH SOUTH between(entrance) MW
 # STILL TO DO before it is laid: the road itself. From 5,980 m on the real middle (yellow) lies 3 m right of the lap, 4 m at 6,205 m, on to the curved concrete bridge over the river and the T behind it (frame lure -3 1);
 # the 25 m neck at LAST would bend the road back by that much: the piece ends only where lap and road agree again, behind the bridge. Read from the strips e7, e9 (v = (px-126)/9), white lines and yellow:
-L2=[(5981,-3.2),(5992,-3.5),(6000,-3.9),(6020,-3.9),(6040,-3.5),(6050,-2.3),(6060,-1.9),(6070,-1.1),(6100,-.9),(6120,-.9),(6140,-.6),(6170,-.9)]; R2=[(5981,6.3),(6000,6.8),(6050,6.8),(6080,6.4),(6110,6.2),(6140,6.4),(6170,6.8)]; Y2=[(5981,2.7),(5996,3.),(6020,3.2),(6050,3.4),(6080,2.9),(6110,2.8),(6130,2.9),(6170,3.1)]
+L2=[(5770,-2.2),(5810,-2.2),(5840,-2.05),(5880,-2.),(5900,-2.05),(5920,-2.2),(5930,-2.4),(5942,-2.6),(5950,-2.7),(5960,-3.2),(5970,-3.55),(5981,-3.6),(5995,-3.7),(6010,-3.6),(6030,-3.6),(6040,-3.5),(6050,-2.3),(6060,-1.9),(6070,-1.1),(6100,-.9),(6120,-.9),(6140,-.6),(6175,-.6),(6200,-1.1),(6220,-1.7)]
+R2=[(5770,4.7),(5810,4.7),(5840,4.8),(5860,4.9),(5880,5.),(5890,5.1),(5910,5.),(5930,5.1),(5942,5.25),(5950,5.3),(5960,5.8),(5970,6.1),(5976,6.2),(5995,6.55),(6010,6.7),(6050,6.8),(6080,6.4),(6110,6.2),(6140,6.6),(6190,6.8),(6205,6.4),(6220,5.8)]
+Y2=[(5770,1.2),(5820,1.2),(5830,1.3),(5840,1.4),(5880,1.5),(5900,1.45),(5920,1.25),(5930,1.2),(5942,1.45),(5950,1.65),(5960,2.2),(5970,2.7),(5981,2.9),(5996,3.1),(6010,3.3),(6050,3.4),(6080,2.9),(6110,2.8),(6130,3.),(6175,3.1),(6200,2.5),(6220,1.95)]      # the pair on the race's side; the other pair of the painted island below
+t.edges(L2,R2,Y2,wide=.35); t.pair(lap(5936,5972,[(5936,1.2),(5942,.55),(5950,.4),(5960,.3),(5972,.2)]))
+OTHY=[(5930,1.2),(5942,.5),(5960,.3),(5972,.2),(5997,-.05),(6010,0.),(6037,.55),(6060,1.2),(6085,2.7),(6100,2.8)]      # oncoming cars keep left of the painted island and of the turn lane
+S_=lambda *p: [lap(m,m+.5,v)[0] for m,v in p]
+t.white(S_(*[(m,.0+.55*(m-5997)/40) for m in range(5997,6038,4)]),w=.12); t.white(lap(6072,6094,2.2),'s')      # the oncoming side's turn lane: its line, the dashes of its taper
+for m in(5999.,6039.):      # a left turn arrow for the driver who comes down the road
+    for p in(((m+1.4,1.5),(m-.3,1.5),(m-.75,1.75),(m-.85,2.1)),((m-.45,2.0),(m-.85,2.55),(m-1.25,2.0),(m-.45,2.0))): t.MORE.append(('w',.13,None,S_(*p)))
+F1=view(6200,150,110,9)
+SHOP=F1((1170,600),(1175,540),(1185,470),(1180,400),(1150,350),(1090,310),(1020,295),(950,280),(890,290),(870,330),(880,380),(920,430),(945,470),(985,520),(1000,548)); HOUSE=W8((872,752),(895,790),(915,845),(940,880),(968,905),(985,930),(1010,900),(1025,860),(1030,825),(1035,812))
 # the oncoming side's left turn lane into the lot: its line (5997,0) to (6037,.55), arrows at 5,998 and 6,038 m (v 1.5), dashes of its taper 6,072 to 6,094 m at v 2.2; pavement on to the motel front left 6,055 to 6,103 m out to v -6.6;
 # left house's lot 5,940 to 5,955 m: W8((872,752),(895,790),(915,845),(940,880),(968,905),(985,930),(1010,900),(1025,860),(1030,825),(1035,812)); walk on the right from W8((640,460),(600,410),(570,360),(480,335),(400,320),(330,322),(290,345),(250,355),(200,345),(150,320),(80,290),(0,265))
 TOP=V1((230,292),(305,305),(330,308),(380,322),(440,335),(490,345),(540,355),(600,372),(660,392),(730,412),(800,430),(880,438),(950,440))+V2((0,698),(50,685),(110,660),(180,620),(230,580),(262,545),(280,500),(295,420),(305,360),(318,300),(328,240))
@@ -22,7 +32,7 @@ SOUTH=V1((1100,838),(1050,835),(1000,850),(945,870),(925,895),(928,920),(980,965
 MW=V1((236,704),(262,692),(272,680),(268,655),(248,628),(190,602))
 LOT=WC+WN[1:]+WT+WD+WE+TOP+NORTH+SOUTH; LOT=LOT+between(LOT[-1],MW[0],1)+MW+WB[1:]; LOT=LOT+between(LOT[-1],WC[0],1)
 LAKE=B1((478,462),(450,478),(420,490),(380,488),(330,478),(280,480),(230,492),(170,518),(110,550),(60,590),(20,632),(48,668),(90,625),(140,585),(200,555),(250,535),(300,528),(360,535),(410,545),(470,545),(530,535),(600,545))
-ARMS={'marina':(1,LOT),'Lakeview Road':(-1,c(LAKE,-1))}; FAR={'Lakeview Road':(LAKE[10],LAKE[11])}; GOES={'Lakeview Road':('Lakeview Road','residential',None,4.6,'5887.1',0)}; DROP=[5887.1]
+ARMS={'marina':(1,LOT),'Lakeview Road':(-1,c(LAKE,-1)),'shop lot':(1,c(SHOP,1)),'house lot':(-1,c(HOUSE,-1)),'motel front':(-1,lap(6055,6103,-6.6)+lap(6103,6055,-1.))}; GRAVEL=['shop lot']; TRIM=(16.,14.); FAR={'Lakeview Road':(LAKE[10],LAKE[11])}; GOES={'Lakeview Road':('Lakeview Road','residential',None,4.6,'5887.1',0)}; DROP=[5887.1,6000.3]
 I1=V1((480,497),(560,520),(640,545),(720,560),(800,578),(880,592),(960,598),(1040,592),(1045,615),(1000,630),(940,634),(860,625),(780,612),(700,600),(640,585),(570,565),(500,545),(432,532),(446,508)); q.island(I1)
 I2=V2((130,885),(175,860),(230,815),(290,770),(350,725),(400,680),(440,640),(470,590),(485,500),(480,440),(470,410),(482,385),(505,362),(530,367),(535,390),(525,440),(520,490),(515,550),(505,610),(490,655),(455,695),(400,740),(340,780),(280,825),(220,865),(160,890)); q.island(I2)
 q.island(V1((765,745),(780,728),(820,722),(850,728),(900,735),(960,733),(1010,740),(1025,760),(1022,790),(1000,806),(950,810),(890,805),(840,792),(790,775))); q.island(V1((243,600),(268,606),(275,565),(258,552),(242,575)))
@@ -33,5 +43,5 @@ def bays(P,step,L,slant=0.):      # lines from the edge P into the lot, to the r
 bays(WE[-5:]+TOP[1:],2.75,5.); bays(WE[7:-5],2.75,5.); bays(WN,2.75,5.); bays(WD,2.75,5.); bays(WB[:4],2.75,5.);bays((V1((480,497),(560,520),(640,545),(720,560),(800,578),(880,592),(960,598),(1040,592)))[::-1],2.75,5.); bays(V1((432,532),(500,545),(570,565),(640,585),(700,600),(780,612),(860,625),(940,634),(1000,630)),2.75,5.)
 bays(V2((160,890),(220,865),(280,825),(340,780),(400,740),(455,695),(490,655),(505,610)),2.75,5.); bays(V2((475,470),(470,590),(440,640),(400,680),(350,725),(290,770),(230,815),(175,860)),2.75,5.)
 q.WALKC.append((V1((438,694),(480,710),(560,765),(640,830),(720,870),(800,920),(880,950),(945,980)),1.)); q.WALKC.append((V1((142,572),(190,592),(246,614)),1.))
-FENCES=[('rail',lap(5790,5864,6.3)[::-1])]
+FENCES=[('rail',lap(5790,5864,[(5790,6.4),(5810,6.1),(5840,6.3),(5864,6.7)])[::-1]),('rail',lap(6207,6219,[(6207,7.7),(6219,7.4)])[::-1])]
 t.main(rgap=[(5904,5930),(5974,5997)]); q.out(globals()); t.out(globals())

@@ -18,10 +18,20 @@ def field(k,X):
     for i in(0,1):
         for j in(0,1): a=c[:,0]+i-_x0; b=c[:,1]+j-_z0; ok=(a>=0)&(b>=0)&(a<A.shape[0])&(b<A.shape[1]); v=np.full(len(f),np.nan); v[ok]=A[a[ok],b[ok]]; o+=v*np.where(i,u[:,0],1-u[:,0])*np.where(j,u[:,1],1-u[:,1])
     return o
+_OF={}
+def leaves(R):      # where each of nine rows across the road leaves the race road's pavement, metres along it: the ease is counted from there (12-29, WideMouthRows: a mouth's first point lies up to 7 m under the pavement)
+    r,L,c,y,_,b=R; k=id(r)
+    if k not in _OF:
+        s=np.arange(0,min(c[-1],16.01),.25); p=np.array([L.interpolate(q).coords[0] for q in s]); g=np.array([np.subtract(L.interpolate(min(q+.5,c[-1])).coords[0],L.interpolate(max(q-.5,0)).coords[0]) for q in s]); g/=np.maximum(np.hypot(*g.T),1e-6)[:,None]; O=np.linspace(-1,1,9)*r['w']/2
+        _OF[k]=(O,np.array([max(s[np.nan_to_num(field('sd',p+np.c_[g[:,1],-g[:,0]]*o),nan=99.)<0],default=0.) for o in O]))
+    return _OF[k]
+def offset(R,X,t):      # of any place beside the road: its signed place across, then the row's own
+    r,L,c,y,_,b=R; O,e=leaves(R); p=shapely.get_coordinates(shapely.line_interpolate_point(L,t)); p1=shapely.get_coordinates(shapely.line_interpolate_point(L,np.minimum(np.asarray(t,float)+.5,c[-1]))); p0=shapely.get_coordinates(shapely.line_interpolate_point(L,np.maximum(np.asarray(t,float)-.5,0))); g=p1-p0; g/=np.maximum(np.hypot(*g.T),1e-6)[:,None]; D=X-p
+    return np.interp(D[:,0]*g[:,1]-D[:,1]*g[:,0],O,e)
 def drawn(R,X,t,own):
     r,L,c,y,_,b=R; X=np.asarray(X,float).reshape(-1,2); lat=shapely.distance(L,shapely.points(X)); own=own-.015*np.minimum(lat,r['w']/2)
     if not d.get('wild'): return own
-    sd=field('sd',X); ry=field('ry',X); ry0=field('ry',np.array(r['xz'][:2]))[0]; m=np.isfinite(sd)&(sd<=10)&np.isfinite(ry)&np.isfinite(ry0); w=np.clip((np.maximum(sd,t)-.4)/9.6,0,1); w=w*w*(3-2*w); q=ry+(y[0]-LIFT-ry0)+.135-.04*np.clip(-sd/.25,0,1); return np.where(m,q+(own-q)*np.where(m,w,1),own)
+    sd=field('sd',X); ry=field('ry',X); ry0=field('ry',np.array(r['xz'][:2]))[0]; m=np.isfinite(sd)&(sd<=10)&np.isfinite(ry)&np.isfinite(ry0); w=np.clip((np.maximum(sd,t-offset(R,X,t))-.4)/9.6,0,1); w=w*w*(3-2*w); q=ry+(y[0]-LIFT-ry0)+.135-.04*np.clip(-sd/.25,0,1); return np.where(m,q+(own-q)*np.where(m,w,1),own)
 def edge(R,q):      # metres past the asphalt's edge, along the road, the road's height there
     r,L,c,y,a,b=R; e=shapely.distance(L,q); t=shapely.line_locate_point(L,q); return e-np.interp(t,a,b),t,drawn(R,shapely.get_coordinates(q),t,np.interp(t,c,y))
 fill=lambda e: .05+np.clip(e-.7,0,2.)*.25+np.maximum(e-2.7,0)*.6      # a shoulder, 7 ft of 1 in 4, then 1 down for 1.7 out
