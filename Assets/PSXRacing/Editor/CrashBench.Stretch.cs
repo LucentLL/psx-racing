@@ -112,7 +112,7 @@ namespace PSXRacing.EditorTools
                         }
                         known[s] = (seen, kind);
                     }
-                    float lamp = 1f, metal = 1f, over = 0f, lampCm2 = 0f; string where = "";
+                    float lamp = 1f, metal = 1f, over = 0f, lampCm2 = 0f; string where = "", spot = "";
                     for (int i = 0; i < kind.Length; i++)
                     {
                         if (!seen[i] || kind[i] == 9) continue;
@@ -127,13 +127,13 @@ namespace PSXRacing.EditorTools
                         else if (kind[i] == CrashHard.Metal)
                         {
                             float ar = Vector3.Cross(R[b] - R[a], R[d] - R[a]).magnitude, side = Mathf.Max((R[b] - R[a]).magnitude, Mathf.Max((R[d] - R[b]).magnitude, (R[a] - R[d]).magnitude));
-                            if (ar / side > 0.004f) metal = Mathf.Max(metal, l);      // (a sliver under 4 mm is no picture)
+                            if (ar / side > 0.004f && l > metal) { metal = l; Vector3 q = (R[a] + R[b] + R[d]) / 3f; spot = $"at {q.x:0.00} {q.y:0.00} {q.z:0.00}, {ar * 0.5e4f:0.0} cm2, inside {s.inner != null && s.inner[s.wcomp[a]]}, sewn {s.parentOf[a] != -1 || s.parentOf[b] != -1 || s.parentOf[d] != -1}, stiff {s.stiff[s.wcomp[a]]}, pieces {s.taut.unitOf[a]} {s.taut.unitOf[b]} {s.taut.unitOf[d]}"; }      // (a sliver under 4 mm is no picture)
                             if (l > MetalMost) over += 0.5e4f * ar;
                         }
                     }
                     if (lamp > carLamp) { carLamp = lamp; lampAt = c.word + ", " + where; }
                     carLampCm2 = Mathf.Max(carLampCm2, lampCm2);
-                    if (metal > carMetal) { carMetal = metal; metalAt = c.word; }
+                    if (metal > carMetal) { carMetal = metal; metalAt = c.word + ", " + spot; }
                     carCm2 = Mathf.Max(carCm2, over);
                 }
             Wipe(owned); dress();

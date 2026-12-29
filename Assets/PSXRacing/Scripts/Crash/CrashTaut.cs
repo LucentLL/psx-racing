@@ -20,6 +20,8 @@ namespace PSXRacing
         public const float MetalMost = 1.045f, TrimMost = 1.02f, PaneMost = 1.01f;
         /// <summary>A hard piece longer than this (a bar of light from side to side) is no one piece.</summary>
         const float UnitMost = 0.50f;
+        /// <summary>...unless it lights up: a lamp is one piece up to this long; a longer bar of light is lamps of this length side by side.</summary>
+        const float LampMost = 0.80f;
 
         /// <summary>The bezel round a lamp or a plate belongs to it this far out (m): thinner than a finger, it had nowhere to fold to.</summary>
         const float CollarM = 0.032f;
@@ -92,12 +94,14 @@ namespace PSXRacing
             }
             t.unitOf = new int[n]; for (int i = 0; i < n; i++) t.unitOf[i] = -1;
             var units = new List<int[]>(); var mids = new List<Vector3>(); var sizes = new List<float>();
+            // (a hard field too long for one piece, a grille or a band of trim from side to side: the lamps in it are pieces all the same)
+            for (int j = list.Count - 1; j >= 0; j--) if (Big(s, list[j]) > UnitMost) { var l = list[j]; list.RemoveAt(j); Lamps(s, sheet, kind, l, list); }
             foreach (var l in list)
             {
                 Vector3 lo = s.wpos[l[0]], hi = lo, sum = Vector3.zero;
                 foreach (int i in l) { lo = Vector3.Min(lo, s.wpos[i]); hi = Vector3.Max(hi, s.wpos[i]); sum += s.wpos[i]; }
                 Vector3 e = hi - lo; float big = Mathf.Max(e.x, Mathf.Max(e.y, e.z));
-                if (l.Count < 3 || big > UnitMost) continue;
+                if (l.Count < 3 || big > LampMost) continue;
                 foreach (int i in l) t.unitOf[i] = units.Count;
                 units.Add(l.ToArray()); mids.Add(sum / l.Count); sizes.Add(big);
             }
@@ -164,17 +168,51 @@ namespace PSXRacing
                 int p = s.weld[s.tris[3 * i]], q = s.weld[s.tris[3 * i + 1]], r = s.weld[s.tris[3 * i + 2]], c = s.wcomp[p];
                 float ar = Vector3.Cross(s.wpos[q] - s.wpos[p], s.wpos[r] - s.wpos[p]).magnitude; all[c] += ar; if (kind[i] == CrashHard.Metal) paint[c] += ar;
             }
-            for (int i = 0; i < s.wpos.Length; i++) { int c = s.wcomp[i]; if (!skin(i)) continue; num[c]++; lo[c] = Vector3.Min(lo[c], s.wpos[i]); hi[c] = Vector3.Max(hi[c], s.wpos[i]); }
+            var hard = new int[cs];
+            for (int i = 0; i < s.wpos.Length; i++) { int c = s.wcomp[i]; if (!skin(i)) continue; num[c]++; if (unitOf[i] >= 0) hard[c]++; lo[c] = Vector3.Min(lo[c], s.wpos[i]); hi[c] = Vector3.Max(hi[c], s.wpos[i]); }
             for (int c = 0; c < cs; c++)
             {
                 Vector3 e = hi[c] - lo[c]; float big = Mathf.Max(e.x, Mathf.Max(e.y, e.z));
-                if (num[c] < 4 || big > ShellMost || paint[c] > 0.5f * all[c]) continue;
+                // (a lamp that is a shell of its own, its back painted: no line holds it to anything, it is whole all the same)
+                if (num[c] < 4 || big > ShellMost || paint[c] > 0.5f * all[c] && 10 * hard[c] < 9 * num[c]) continue;
                 var l = new List<int>(num[c]); for (int i = 0; i < s.wpos.Length; i++) if (s.wcomp[i] == c && skin(i)) l.Add(i);
                 for (int u = 0; u < whole; u++) if (units[u].Length > 0 && s.wcomp[units[u][0]] == c) units[u] = Array.Empty<int>();
                 foreach (int i in l) unitOf[i] = units.Count;
                 units.Add(l.ToArray()); mids.Add(0.5f * (lo[c] + hi[c])); sizes.Add(big);
             }
         }
+        static float Big(CrashSource s, List<int> l)
+        {
+            Vector3 lo = s.wpos[l[0]], hi = lo; foreach (int i in l) { lo = Vector3.Min(lo, s.wpos[i]); hi = Vector3.Max(hi, s.wpos[i]); }
+            Vector3 e = hi - lo; return Mathf.Max(e.x, Mathf.Max(e.y, e.z));
+        }
+
+        /// <summary>What lights up in a hard field, each lamp by itself; one longer than <see cref="LampMost"/> in equal lengths across the car.</summary>
+        static void Lamps(CrashSource s, CrashHard sheet, byte[] kind, List<int> field, List<List<int>> into)
+        {
+            if (sheet == null) return;
+            var T = s.tris; var W = s.weld; var up = new Dictionary<int, int>(); foreach (int i in field) up[i] = -1;
+            int Root(int i) { while (up[i] != i) { up[i] = up[up[i]]; i = up[i]; } return i; }
+            for (int i = 0; i < kind.Length; i++)
+            {
+                int p = W[T[3 * i]], q = W[T[3 * i + 1]], r = W[T[3 * i + 2]];
+                if (kind[i] != CrashHard.Piece || !up.ContainsKey(p) || !up.ContainsKey(q) || !up.ContainsKey(r) || !sheet.Lit((s.uv[T[3 * i]] + s.uv[T[3 * i + 1]] + s.uv[T[3 * i + 2]]) / 3f)) continue;
+                if (up[p] < 0) up[p] = p; if (up[q] < 0) up[q] = q; if (up[r] < 0) up[r] = r;
+                int a0 = Root(p), b0 = Root(q); if (a0 != b0) up[b0] = a0; int c0 = Root(r); if (c0 != a0) up[c0] = a0;
+            }
+            var by = new SortedDictionary<int, List<int>>();
+            foreach (int i in field) { if (up[i] < 0) continue; int r = Root(i); if (!by.TryGetValue(r, out var l)) by[r] = l = new List<int>(); l.Add(i); }
+            foreach (var l in by.Values)
+            {
+                float big = Big(s, l); if (big <= LampMost) { into.Add(l); continue; }
+                float lo = float.MaxValue, hi = float.MinValue; foreach (int i in l) { lo = Mathf.Min(lo, s.wpos[i].x); hi = Mathf.Max(hi, s.wpos[i].x); }
+                int n = Mathf.CeilToInt((hi - lo) / LampMost); if (n < 2) continue;
+                var part = new List<int>[n]; for (int k = 0; k < n; k++) part[k] = new List<int>();
+                foreach (int i in l) part[Mathf.Min(n - 1, (int)((s.wpos[i].x - lo) / (hi - lo) * n))].Add(i);
+                foreach (var k in part) if (k.Count > 2) into.Add(k);
+            }
+        }
+
         /// <summary>From this piece on they are whole shells.</summary>
         public int whole;
 

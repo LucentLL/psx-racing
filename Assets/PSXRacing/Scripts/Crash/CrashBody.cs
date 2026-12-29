@@ -459,7 +459,7 @@ namespace PSXRacing
                     CarCovers.Dress(filter, def);
                     CoverMesh();
                 }
-                if (work.cover != null && coverF != null && coverRest == src.coverRest)
+                if (work.cover != null && coverF != null && coverRest != null && coverRest == src.coverRest)
                 {
                     if (coverBent == null)
                     {

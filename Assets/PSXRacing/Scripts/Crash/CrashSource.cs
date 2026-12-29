@@ -2352,7 +2352,7 @@ namespace PSXRacing
             // point is now, not over where it was: an inside wall was thrust in by ten inches at a spot the skin beside it had come to)
             float NeedsAt(int k, int j, float z) => k < 0 || j < 0 || skinWas[k] > 1e6f || skinNow[j] > 1e6f || z < skinWas[k] - 0.03f ? -1f : skinNow[j] + Air - Mathf.Max(z, skinWas[k] + Air);
             float Needs(float x, float y, float z, float dx, float dy) { int k = At(x, y); return NeedsAt(k, TautOn ? At(x + dx, y + dy) : k, z); }
-            if (TautOn) { if (after == null || after.Length != s.wpos.Length) after = new float[s.wpos.Length]; for (int i = 0; i < after.Length; i++) after[i] = wnew[i].z; }
+            Before(s);
             int shells = s.stiff.Length;
             if (needs.Length < shells) { needs = new float[shells]; shellLo = new Vector3[shells]; shellHi = new Vector3[shells]; }
             for (int c = 0; c < shells; c++) { needs[c] = 0f; shellLo[c] = Vector3.one * 1e6f; shellHi[c] = -Vector3.one * 1e6f; }
@@ -2406,6 +2406,12 @@ namespace PSXRacing
             Whole(s);
         }
         float[] after; Matrix4x4 box;
+        void Before(CrashSource s)
+        {
+            if (!TautOn) return;
+            if (after == null || after.Length != s.wpos.Length) after = new float[s.wpos.Length];
+            for (int i = 0; i < after.Length; i++) after[i] = wnew[i].z;
+        }
 
         /// <summary>A hard piece of the skin that has to go further in to stay covered goes as a whole, by what the point that needs it most needs;
         /// and points that move as one (<see cref="CrashTaut.nodeOf"/>) go on doing so.</summary>
@@ -2795,7 +2801,8 @@ namespace PSXRacing
                 n1 = new Vector3[s.n0.Length]; area1 = new float[s.n0.Length];
                 verts = new CrashSource.Vert[s.pos.Length];
                 rideNear = Array.Empty<int>();
-                if (s.coverPos != null) { cover = new Vector3[s.coverPos.Length]; coverN = new Vector3[s.coverPos.Length]; }
+                // (a car without clear covers after one with: none, not the last car's)
+                cover = s.coverPos != null ? new Vector3[s.coverPos.Length] : null; coverN = s.coverPos != null ? new Vector3[s.coverPos.Length] : null;
             }
             Matrix4x4 back = Back(toBox); box = toBox;
             var F = new DentField[dents.Length];
@@ -3003,7 +3010,8 @@ namespace PSXRacing
                 Vector3 at = toBox.MultiplyPoint3x4(s.taut.mid[u]);
                 for (int k = 0; k < F.Length; k++) if (F[k].ends && at.z * F[k].D.z < 0f) split[u] = Mathf.Max(split[u], F[k].Shatter(at));
             }
-            if (s.bar != null && places > 0) Bars(s);
+            // (a lamp in the bar goes out with the bar, as a whole)
+            if (s.bar != null && places > 0) { Before(s); Bars(s); Whole(s); }
             if (s.ride != null) Ride(s, stiffMove, stiffEnd, toBox);
             if (s.inner != null && places > 0) { if (s.role == 1) Under(s); else Behind(s, s.hid ?? s.inner); }
             else
