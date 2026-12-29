@@ -144,19 +144,19 @@ namespace PSXRacing.EditorTools
         static string WallLayers(CityWorld world, Vector3 eye, Quaternion rot, float fov, float aspect, float far)
         {
             const int W = 2572, H = 1448; const float Near = 0.1f; var I = CultureInfo.InvariantCulture; var clock = System.Diagnostics.Stopwatch.StartNew(); var text = new StringBuilder();
-            var inv = new float[W * H]; var hit = new byte[W * H]; float ky = 1f / Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad), kx = ky / aspect; var back = Quaternion.Inverse(rot); long tris = 0, seenTris = 0, verts = 0, px = 0, lanes = 0, dead = 0; bool gone = false;
+            var inv = new float[W * H]; var hit = new byte[W * H]; float ky = 1f / Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad), kx = ky / aspect; var back = Quaternion.Inverse(rot); long tris = 0, seenTris = 0, verts = 0, px = 0, lanes = 0, dead = 0, nearL = 0; bool gone = false, close = false;
             float fogNear = Shader.GetGlobalFloat("_PSXFogNear"), past = Mathf.Min(fogNear, far * 0.997f - 30f); if (past < 50f) past = Mathf.Min(50f, far * 0.997f * 0.5f);
             var live = new HashSet<(int, int)>(); foreach (Transform t in world.transform) { var f = t.name.Split('_'); if (f.Length == 3 && f[0] == "Tile" && int.TryParse(f[1], out int tx) && int.TryParse(f[2], out int tz)) live.Add((tx, tz)); }
             var poly = new Vector3[4]; var tiles = world.GetComponentsInChildren<MeshFilter>().Where(m => m.name == "Buildings" && m.sharedMesh != null).OrderBy(m => (m.transform.TransformPoint(m.sharedMesh.bounds.center) - eye).sqrMagnitude).ToList();
             var farSky = new List<MeshFilter>(); var farLow = new List<MeshFilter>();
             if (world.Skyline != null && world.Skyline.TryGetComponent<MeshFilter>(out var sky) && sky.sharedMesh != null) farSky.Add(sky);
             if (world.Proxies != null && world.Proxies.transform.childCount > 0 && world.Proxies.transform.GetChild(0).TryGetComponent<MeshFilter>(out var low) && low.sharedMesh != null) farLow.Add(low);
-            Set("the far towers", farSky, false); Set("the far low buildings", farLow, true); System.Array.Clear(inv, 0, inv.Length); Set($"{tiles.Count} standing tiles", tiles, false);
+            Set("the far towers", farSky, true); Set("the far low buildings", farLow, true); System.Array.Clear(inv, 0, inv.Length); Set($"{tiles.Count} standing tiles", tiles, false);
             return text.Append(string.Format(I, "  ({0:0.0} s)", clock.Elapsed.TotalSeconds)).ToString();
 
             void Set(string name, List<MeshFilter> set, bool hands)
             {
-                System.Array.Clear(hit, 0, hit.Length); tris = seenTris = verts = px = lanes = dead = 0;
+                System.Array.Clear(hit, 0, hit.Length); tris = seenTris = verts = px = lanes = dead = nearL = 0;
                 foreach (var m in set)
                 {
                     var at = m.transform.position; var v = m.sharedMesh.vertices; verts += v.Length; var off = new bool[v.Length];
@@ -170,7 +170,7 @@ namespace PSXRacing.EditorTools
                         var ix = m.sharedMesh.GetIndices(sub);
                         for (int i = 0; i + 2 < ix.Length; i += 3)
                         {
-                            tris++; gone = off[ix[i]];
+                            tris++; gone = off[ix[i]]; close = v[ix[i]].magnitude < past;
                             // cut at the near plane, then a fan of one or two triangles
                             int n = 0; for (int k = 0; k < 3; k++) { Vector3 a = v[ix[i + k]], b = v[ix[i + (k + 1) % 3]]; if (a.z >= Near) poly[n++] = a; if (a.z >= Near != b.z >= Near) poly[n++] = Vector3.Lerp(a, b, (Near - a.z) / (b.z - a.z)); }
                             for (int f = 1; f + 1 < n; f++) Fill(poly[0], poly[f], poly[f + 1]);
@@ -178,8 +178,8 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 int seen = hit.Count(q => q > 0);
-                text.Append(string.Format(I, "\n  WALL LAYERS, {0}: {1:0.00} million corners, {2:0.00} million triangles, {3} on screen; they fill {4:0.0} % of the picture; shaded {5:0.00} million pixels = {6:0.00} million lanes, {7:0.00} times what one sees of them; dead {8:0.00} million lanes",
-                    name, verts / 1e6, tris / 1e6, seenTris, 100.0 * seen / (W * H), px / 1e6, lanes / 1e6, (double)px / Mathf.Max(1, seen), dead / 1e6));
+                text.Append(string.Format(I, "\n  WALL LAYERS, {0}: {1:0.00} million corners, {2:0.00} million triangles, {3} on screen; they fill {4:0.0} % of the picture; shaded {5:0.00} million pixels = {6:0.00} million lanes, {7:0.00} times what one sees of them; dead {8:0.00} million lanes; nearer than {9:0} m {10:0.00} million",
+                    name, verts / 1e6, tris / 1e6, seenTris, 100.0 * seen / (W * H), px / 1e6, lanes / 1e6, (double)px / Mathf.Max(1, seen), dead / 1e6, past, nearL / 1e6));
             }
             void Fill(Vector3 a, Vector3 b, Vector3 d)
             {
@@ -196,7 +196,7 @@ namespace PSXRacing.EditorTools
                         float fx = sx + 0.5f, fy = sy + 0.5f, wb = ((fx - ax) * (dy - ay) - (fy - ay) * (dx - ax)) * k, wd = ((bx - ax) * (fy - ay) - (by - ay) * (fx - ax)) * k, wa = 1f - wb - wd; if (wa < 0f || wb < 0f || wd < 0f) continue;
                         float z = wa * ia + wb * ib + wd * id; int at = sy * W + sx; if (z < inv[at]) continue; c++; px++; any = true; if (gone) continue; inv[at] = z; if (hit[at] < 255) hit[at]++;
                     }
-                    if (c > 0) { lanes += 4; if (gone) dead += 4; }
+                    if (c > 0) { lanes += 4; if (gone) dead += 4; if (close) nearL += 4; }
                 }
                 if (any) seenTris++;
             }
@@ -214,6 +214,7 @@ namespace PSXRacing.EditorTools
         ///     key      on, with every branch of the look shut (_UptownOn 0): what its code costs by being there
         ///     one      on, without R4's finish, the building columns and the wall arrays' relief (_UptownOn 1); cols = one with the building columns
         ///     lod      on, with relief, panes and rooms near only (_UptownLod); nobc = on, without the building columns (_UptownNoCols); lodnobc = both
+        ///     noprox   off, and the far low buildings (CityProxies) not drawn: the most that sparing the ones whose tile stands can give
         ///     nofar    on, the far copies in the city's own walls (UptownWear.DressFar); early = on, a far copy whose tile stands thrown away first
         ///              (_UptownEarly); lodearly, lodearlynobc = with the others
         ///     ...+d    any of them with the walls' depth drawn first (WallDepth); bare = off, and nothing of WallDepth stands
@@ -258,7 +259,7 @@ namespace PSXRacing.EditorTools
                 void State(string s)
                 {
                     if (s == "bare") { WallDepth.Clear(); s = "off"; } else WallDepth.TileAll(world.transform); WallDepth.On = s.EndsWith("+d"); if (WallDepth.On) s = s.Substring(0, s.Length - 2);
-                    bool on = s != "off" && s != "off2"; CharlotteAir.Wanted = s == "air"; Shader.SetGlobalFloat("_UptownFillK", s.StartsWith("fill") ? float.Parse(s.Substring(4), I) / 100f : 0f); UptownProfiles.Wanted = s != "noprof"; CitySteel.On = !s.StartsWith("rail0"); UptownFacades.Look = on; UpLook();
+                    CityProxies.Suppress = s.Contains("noprox"); bool on = s != "off" && s != "off2" && s != "noprox"; CharlotteAir.Wanted = s == "air"; Shader.SetGlobalFloat("_UptownFillK", s.StartsWith("fill") ? float.Parse(s.Substring(4), I) / 100f : 0f); UptownProfiles.Wanted = s != "noprof"; CitySteel.On = !s.StartsWith("rail0"); UptownFacades.Look = on; UpLook();
                     Shader.SetGlobalFloat("_UptownLod", s.StartsWith("lod") ? 1f : 0f); Shader.SetGlobalFloat("_UptownNoCols", s.EndsWith("nobc") ? 1f : 0f); Shader.SetGlobalFloat("_UptownEarly", s.Contains("early") ? 1f : 0f);
                     if (s == "nocols") Shader.SetGlobalFloat("_UptownR4", 0f);
                     if (s != "plain") return;
