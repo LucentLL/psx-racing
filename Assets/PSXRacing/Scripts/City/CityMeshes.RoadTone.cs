@@ -83,7 +83,7 @@ namespace PSXRacing.City
                     if (kind == 3) c++; else if (kind == 2) g++; else if (kind == 1) d++;
                 }
                 if (c + g + d == 0) { no++; continue; } if (c > g + d) { rtConcrete.Add(e.index); nc++; } else na++;
-                seed[e.index] = RtSeed(e.pts[0], c > g + d ? false : d > g);
+                seed[e.index] = RtSeed(e.pts[0], c > g + d || d > g);   // concrete: the pale one. The photos' lanes are (206,199,182), the pale concrete (192,184,168), the old one brown (152,135,114)
             }
             Debug.Log($"[City] road surfaces: {vote.Count} roads, {turned} of them back to today's age, {fromName} new ones drawn from their name; freeway pieces: {nc} concrete, {na} asphalt, {no} without a photo");
         }
