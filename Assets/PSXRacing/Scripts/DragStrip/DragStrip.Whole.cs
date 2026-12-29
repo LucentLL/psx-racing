@@ -29,6 +29,7 @@ namespace PSXRacing
         public static int Wholes => wholes.Count;
         public static int Laid { get; private set; }
         public static double LaidWorstMs { get; private set; }
+        public static double LaidMs { get; private set; }
 
         static Whole Sew(string name, List<Vector3> v, List<Vector3> n, List<Vector2> uv, int subs, int[] of, int[][][] tri, Vector3 at, bool cast)
         {
@@ -88,6 +89,16 @@ namespace PSXRacing
             }
         }
 
+        /// <summary>For the tools: does each whole hold the triangles of its standing pieces, no more and no fewer?</summary>
+        public static string Truth()
+        {
+            string bad = ""; long sum = 0; foreach (var w in wholes)
+            {
+                long want = 0, has = 0; int up = 0; foreach (int i in w.of) if (stood[i].activeSelf) { up++; var m = stood[i].GetComponent<MeshFilter>().sharedMesh; for (int k = 0; k < m.subMeshCount; k++) want += m.GetIndexCount(k); }
+                if (up > 0) for (int k = 0; k < w.mesh.subMeshCount; k++) has += w.mesh.GetIndexCount(k); sum += has; if (has != want) bad += $" {w.mesh.name}: {has / 3} of {want / 3} triangles, {up} of {w.of.Length} pieces;";
+            }
+            return bad == "" ? $"every whole holds its standing pieces ({sum / 3} triangles)" : "WRONG:" + bad;
+        }
         /// <summary>For the tools: the pieces drawn one by one, as before.</summary>
         public static bool PiecesOnly { get => piecesOnly; set { if (piecesOnly == value) return; piecesOnly = value; if (root != null) PickWholes(shown); } }
         static bool piecesOnly;
@@ -115,7 +126,7 @@ namespace PSXRacing
             for (int k = 0; k < w.subs; k++) { from[k] = n; for (int j = 0; j < w.of.Length; j++) { var t = w.seen[j] ? w.tri[j][k] : null; if (t == null) continue; NativeArray<int>.Copy(t, 0, a, n, t.Length); n += t.Length; } }
             from[w.subs] = n; w.mesh.SetIndexBufferData(a, 0, 0, n, Quiet); a.Dispose(); var b = w.mesh.bounds; int nv = w.mesh.vertexCount;
             for (int k = 0; k < w.subs; k++) w.mesh.SetSubMesh(k, new SubMeshDescriptor(from[k], from[k + 1] - from[k]) { bounds = b, firstVertex = 0, vertexCount = nv }, Quiet);
-            Laid++; LaidWorstMs = System.Math.Max(LaidWorstMs, clock.Elapsed.TotalMilliseconds);
+            Laid++; LaidMs += clock.Elapsed.TotalMilliseconds; LaidWorstMs = System.Math.Max(LaidWorstMs, clock.Elapsed.TotalMilliseconds);
         }
         static void DressWholes() { foreach (var w in wholes) if (w.r != null && w.mats != null) w.r.sharedMaterials = Worn(w.mats); }
     }

@@ -302,6 +302,9 @@ namespace PSXRacing
             PerfClock.FrameDone += take.Take; for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < secs;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; } PerfClock.FrameDone -= take.Take;
         }
 
+        /// <summary>PSX_DRAG_WHERE: the wanted places of the parts draws and cost ("boulevard,street"); empty: all.</summary>
+        static bool DragWanted(string place) { string few = System.Environment.GetEnvironmentVariable("PSX_DRAG_WHERE"); return string.IsNullOrEmpty(few) || few.Split(',').Any(q => place.Contains(q)); }
+
         /// <summary>Part <c>draws</c>: what of the strip is before the eye on the boulevard, at the line and in the pits, kind by kind: things, draws (a material each), triangles; once
         /// as it stands (the wholes) and once in its pieces, a picture of each, and what the render call takes with the one and the other (PSX_DRAG_DRAWTIME=0: not timed).</summary>
         IEnumerator DragDraws(CityWorld world, OffscreenView off)
@@ -309,21 +312,22 @@ namespace PSXRacing
             DebugWorldOps.SetHour(2); var was = ChaseCamera.Current; ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); bool timed = System.Environment.GetEnvironmentVariable("PSX_DRAG_DRAWTIME") != "0";
             foreach (var (where, name, cs, ct, cy) in new[] { ("the boulevard, looking in", "boulevard", -586.5f, 42f, -50f), ("the start line", "line", -2.5f, -4.68f, 0f), ("the pits, down the aisle", "pits", 24f, -147f, 0f) })
             {
-                yield return DragStand(world, cs, ct, cy, 4f); if (DragStrip.Root == null || off == null) yield break; var free = car.Body.constraints; car.Body.constraints = RigidbodyConstraints.FreezeAll;
+                if (!DragWanted(name)) continue; yield return DragStand(world, cs, ct, cy, 4f); if (DragStrip.Root == null || off == null) yield break; var free = car.Body.constraints; car.Body.constraints = RigidbodyConstraints.FreezeAll;
+                int laid = -1; for (float t0 = Time.realtimeSinceStartup, still = t0; Time.realtimeSinceStartup - t0 < 90f && Time.realtimeSinceStartup - still < 10f;) { if (laid != DragStrip.Laid) { laid = DragStrip.Laid; still = Time.realtimeSinceStartup; } yield return null; }   // (every tile there)
                 for (int k = 0; k < 2; k++)
                 {
                     DragStrip.PiecesOnly = k == 1; for (int i = 0; i < 4; i++) yield return null; var cam = Camera.main; var planes = GeometryUtility.CalculateFrustumPlanes(cam); var kinds = new SortedDictionary<string, (int seen, int of, int draws, long tris)>(); int all = 0; long allT = 0;
                     foreach (Transform kid in DragStrip.Root.transform) foreach (var r in kid.GetComponentsInChildren<MeshRenderer>(false))
                     {
-                        if (!r.enabled) continue; string n = System.Text.RegularExpressions.Regex.Replace(kid.name, "[ _]?[0-9]+$", ""); kinds.TryGetValue(n, out var l); l.of++;
+                        if (!r.enabled || r.forceRenderingOff) continue; string n = System.Text.RegularExpressions.Regex.Replace(kid.name, "[ _]?[0-9]+$", ""); kinds.TryGetValue(n, out var l); l.of++;
                         if (GeometryUtility.TestPlanesAABB(planes, r.bounds))
                         {
                             l.seen++; int d = r.sharedMaterials.Length; l.draws += d; all += d; var m = r.GetComponent<MeshFilter>()?.sharedMesh; if (m != null) for (int s = 0; s < m.subMeshCount; s++) { long t = m.GetIndexCount(s) / 3; l.tris += t; allT += t; }
                         }
                         kinds[n] = l;
                     }
-                    string how = k == 0 ? $"as it stands ({DragStrip.Wholes} wholes, laid {DragStrip.Laid} times, {DragStrip.LaidWorstMs:0.00} ms at most)" : "in pieces"; DragSay($"DRAWS {where}, {how}: {all} draws, {allT} triangles in view: " + string.Join("; ", kinds.Where(q => q.Value.seen > 0).Select(q => $"{q.Key} {q.Value.seen} of {q.Value.of} = {q.Value.draws} draws, {q.Value.tris} tri")));
-                    if (k == 0) DragSay($"DRAWS {where}, the line's: " + string.Join(", ", DragStrip.Root.GetComponentsInChildren<MeshRenderer>(false).Where(r => r.enabled && r.GetComponentInParent<DragLine>() != null && GeometryUtility.TestPlanesAABB(planes, r.bounds)).GroupBy(r => r.name + " x" + r.sharedMaterials.Length).Select(g => g.Count() + " " + g.Key)));
+                    string how = k == 0 ? $"as it stands ({DragStrip.Wholes} wholes, laid {DragStrip.Laid} times, {DragStrip.LaidMs / System.Math.Max(1, DragStrip.Laid):0.00} ms each, {DragStrip.LaidWorstMs:0.00} at most)" : "in pieces"; if (k == 0) DragSay($"DRAWS {where}: {DragStrip.Truth()}"); DragSay($"DRAWS {where}, {how}: {all} draws, {allT} triangles in view: " + string.Join("; ", kinds.Where(q => q.Value.seen > 0).Select(q => $"{q.Key} {q.Value.seen} of {q.Value.of} = {q.Value.draws} draws, {q.Value.tris} tri")));
+                    if (k == 0) DragSay($"DRAWS {where}, the line's: " + string.Join(", ", DragStrip.Root.GetComponentsInChildren<MeshRenderer>(false).Where(r => r.enabled && !r.forceRenderingOff && r.GetComponentInParent<DragLine>() != null && GeometryUtility.TestPlanesAABB(planes, r.bounds)).GroupBy(r => r.name + " x" + r.sharedMaterials.Length).Select(g => g.Count() + " " + g.Key)));
                     for (int h = 0; h < 2; h++) { DebugWorldOps.SetHour(h == 0 ? 6 : 2); for (float t0 = Time.time; Time.time - t0 < 1.5f;) yield return null; yield return DragCalm(1f); DragShot(off, "draws_" + name + (h == 0 ? "_night" : "_noon") + (k == 0 ? "_whole" : "_pieces")); }
                 }
                 if (timed)
@@ -350,6 +354,7 @@ namespace PSXRacing
                 // an ordinary street to hold it against, where the free drive begins; the boulevard outside the entrance, where free roam passes; the start line; the pits
                 foreach (var (where, cs, ct, cy) in new[] { ("an ordinary street", float.NaN, 0f, 0f), ("the boulevard, looking in", -586.5f, 42f, -50f), ("the start line", -2.5f, -4.68f, 0f), ("the pits, down the aisle", 24f, -147f, 0f) })
                 {
+                    if (!DragWanted(where)) continue;
                     if (float.IsNaN(cs))
                     {
                         world.EnsureRing(dragHome, 2); for (int i = 0; i < 5; i++) yield return null; car.TeleportTo(dragHome + Vector3.up * 0.1f, dragHomeTurn);

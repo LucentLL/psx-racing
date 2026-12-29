@@ -129,7 +129,7 @@ namespace PSXRacing
             }
 
             // far off his four wheels are one piece: a wheel is some four dots high there, and the four cost four draws of his six
-            MeshRenderer oneSet; bool farOff;
+            MeshRenderer oneSet; bool farOff; int farFor; readonly List<Renderer> small = new List<Renderer>();
             void OneSet()
             {
                 if (wheels.Length != 4) return; var parts = new CombineInstance[4]; Renderer r0 = null;
@@ -145,7 +145,13 @@ namespace PSXRacing
             internal bool HasOneSet => oneSet != null;
             internal void Far(float d2)
             {
-                if (oneSet == null) return; bool f = d2 > (farOff ? 280f * 280f : 300f * 300f); if (f == farOff) return; farOff = f; oneSet.enabled = f; foreach (var x in wheels) x.GetComponent<MeshRenderer>().enabled = !f;
+                if (oneSet == null) return; bool f = d2 > (farOff ? 280f * 280f : 300f * 300f); if (f && farOff && farFor < 400 && (++farFor == 30 || farFor == 400)) Small(true); if (f == farOff) return; farOff = f; farFor = 0; Small(f); oneSet.enabled = f; foreach (var x in wheels) x.GetComponent<MeshRenderer>().enabled = !f;
+            }
+            /// <summary>His plate and the clear covers of his lamps are less than a dot far off (they are hung on in his first frames: looked for again a little later).</summary>
+            void Small(bool off)
+            {
+                if (off) { small.Clear(); foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true)) if (r.name == "PlateFace" || r.name == "PlateHolder" || r.name == "LampCovers") small.Add(r); }
+                foreach (var r in small) if (r != null) r.forceRenderingOff = off;
             }
 
             /// <summary>The place his way gives him now.</summary>
