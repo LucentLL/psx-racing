@@ -2132,6 +2132,7 @@ namespace PSXRacing.City
             // decides each pair offline (LineModel.RefugeList.cs), so the
             // trims above already see every pair as it is drawn
             if (AppStripOn) AsSolve(map, t);   // (MEDIANS-143)
+            LineModel.EaseTell(map);   // (GROUND 12-29) reading only
             return t;
         }
 
@@ -10127,7 +10128,7 @@ namespace PSXRacing.City
         {
             stripInnerSegs.Add((profPrev[0] - o, prof[0] - o));   // its inner edge (CloseOpenGround: a road edge a verge starts from)
             var cen = (profPrev[1] + profPrev[2] + prof[1] + prof[2]) * 0.25f;
-            bool paved = stripSurface == 0 ? PavedAt(map, cen.x, cen.z) : stripSurface == 2;
+            bool paved = stripSurface == 0 ? PavedAt(map, cen.x, cen.z) || PlazaAt(map, cen) : stripSurface == 2;
             var bk = GroundBucket(paved);
             lotEntConc = false; bool leThroat = LotEntThroatBucket(map, cen, ref bk), conc = lotEntConc && !leThroat;   // (lot entrances) a lot entrance's throat is the lot's asphalt
             if (gmStrip != null) GmStripTell(cen, profPrev, prof, paved, leThroat);
