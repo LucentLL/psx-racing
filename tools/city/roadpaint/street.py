@@ -43,5 +43,13 @@ class Lanes:
     def write(l,f): open(f,'wb').write(l.h+b''.join(l.r)+l.t)
 def rules(l):
     t=l.t; assert t[:4]==b'TRNS'; n,=struct.unpack_from('<i',t,4); return [struct.unpack_from('<iBBBff',t,8+15*i) for i in range(n)],t[8+15*n:]
+def five(l,i):   # a record with 10 m stations (its first one stands 5 m or more from the end) to 5 m stations: the mark 16 makes the program read them so (MEDIANS 12-29: seven pieces were read at the wrong places)
+    r=l.r[i]
+    if not r or len(r)<9 or not r[2]&1: return False
+    p=3+(5 if r[2]&8 else 0)+(2 if r[2]&32 else 0); m,s0=struct.unpack_from('<Hf',r,p)
+    if s0<5: return False
+    L=2*s0+10*(m-1); at=np.r_[0.,s0+10*np.arange(m),L]; V=np.array([struct.unpack_from('<hhh',r,p+6+6*k) for k in range(m+2)],float); n=max(1,int(L//5)); q=(L-(n-1)*5)/2; to=np.r_[0.,q+5*np.arange(n),L]; W=[]
+    for c in range(3): ok=V[:,c]!=-32768; W.append(np.interp(to,at[ok],V[ok,c]).round() if ok.any() else np.full(len(to),-32768.))
+    l.r[i]=r[:p]+struct.pack('<Hf',n,q)+b''.join(struct.pack('<hhh',*map(int,w)) for w in np.array(W).T); return True
 def rule_add(l,ids):
-    R,rest=rules(l); have={r[0] for r in R if r[3]==16}; new=[i for i in ids if i not in have]; R+=[(i,0,0,16,0.,0.) for i in new]; l.t=b'TRNS'+struct.pack('<i',len(R))+b''.join(struct.pack('<iBBBff',*r) for r in R)+rest; return new
+    R,rest=rules(l); have={r[0] for r in R if r[3]==16}; new=[i for i in ids if i not in have]; [five(l,i) for i in new]; R+=[(i,0,0,16,0.,0.) for i in new]; l.t=b'TRNS'+struct.pack('<i',len(R))+b''.join(struct.pack('<iBBBff',*r) for r in R)+rest; return new

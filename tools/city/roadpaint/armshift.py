@@ -13,14 +13,15 @@ for q in open(D+'/tracks.txt'):
         if abs(w[0,0])>abs(w[-1,0]): X=np.r_[[on(X[0],X[1])],X]
         else: X=np.r_[X,[on(X[-1],X[-2])]]
     TR.append((h.strip(),X))
-LN={}
+COSM=float(os.environ.get('COSM','.5')); FAR=float(os.environ.get('FAR','99')); FEW=int(os.environ.get('FEW','4'))   # COSM: how parallel a traced lane must run; FAR: a station whose lanes stand farther off than this has caught another street's lane; FEW: stations needed
+LN={}; RL=rules(l)[0]
 for t,k,_,P in isl.ways(WY):
     if t=='L': LN[k]=P
 def lat(P,p,t,sg,lim=16.):   # sideways place of a line at the station p with direction t; it must run the same way
     a=(P-p)@t; o=[]
     for k in np.flatnonzero((a[:-1]<=0)!=(a[1:]<=0)):
         v=P[k+1]-P[k]
-        if (v@t)*sg<.5*np.hypot(*v): continue
+        if (v@t)*sg<COSM*np.hypot(*v): continue
         x=P[k]+v*(a[k]/(a[k]-a[k+1])); y=(x-p)@np.array([-t[1],t[0]]); 
         if abs(y)<lim: o.append(float(y))
     return min(o,key=abs) if o else None
@@ -33,8 +34,9 @@ for i in IDS:
         for sg in (1,-1):
             g=[lat(P,a,b,1) for k,P in sorted(LN.items()) if k[0]==i and k[1]==sg]; g=[v for v in g if v is not None]   # the file has every lane in the piece's own direction
             g.sort()
-            while len(g)>1 and g[-1]-g[-2]<2.3: g.pop()          # a lane that has not opened yet (no width): not a lane here
-            while len(g)>1 and g[1]-g[0]<2.3: g.pop(0)
+            if len(g)>1 and min(np.diff(g))<2.3:      # a lane that has not opened yet (no width) is not a lane here: the left one or the right one, as the plan's opening rule says
+                if any(q[0]==i and q[2]==0 and q[3]==11 for q in RL): g.pop()
+                elif any(q[0]==i and q[2]==1 and q[3]==11 for q in RL): g.pop(0)
             m=[]
             for h,P in TR:
                 v=lat(P,a,b,sg)
@@ -43,8 +45,8 @@ for i in IDS:
             inner=max if sg>0 else min; g.sort(reverse=sg>0); m.sort(reverse=sg>0)    # a-b: the lane nearest to the middle lies farthest left
             if (c.E[i]['oneway'] or EQ and i not in ANY) and len(g)!=len(m): far+=1; continue
             e+=[(v-u) for u,v in zip(g,m)]
-        if e: d.append((x,float(np.median(e)),float(np.ptp(e))))
-    if len(d)<4: print(i,'too few stations with traced lanes',len(d)); continue
+        if e and abs(np.median(e))<FAR: d.append((x,float(np.median(e)),float(np.ptp(e))))
+    if len(d)<(FEW if L<60 else max(FEW,3)): print(i,'too few stations with traced lanes',len(d)); continue
     d=np.array(d); k=l.get(i,L); K=k[~np.isnan(k[:,3])]; w=np.convolve(np.r_[d[0,1],d[0,1],d[:,1],d[-1,1],d[-1,1]],[.1,.2,.4,.2,.1],'valid'); S=np.c_[s,np.interp(s,K[:,0],K[:,3])+np.interp(s,d[:,0],w)]; S=np.r_[[[0,S[0,1]]],S,[[L,S[-1,1]]]]
     side=lambda j:[(q[0],q[j]) for q in k if q[j]==q[j]] or None
     l.put(i,L,S,side(1),side(2),step=5.); print(i,'moved %.2f .. %.2f, now %.2f .. %.2f, lanes left %.2f beside the photo (spacing)%s'%(d[:,1].min(),d[:,1].max(),S[:,1].min(),S[:,1].max(),np.percentile(d[:,2],90)/2,' | %d stations with another number of lanes'%far if far else ''))

@@ -10,6 +10,9 @@ if os.path.exists(XN):
 XP='C:/Users/mcgee/PSXWork/lanes145/paint/ph/'      # fine photos of the paint zones, 24 px a meter
 if os.path.exists(XP+'NEW.tsv'):
     for l in open(XP+'NEW.tsv'): f,x,z,m,p=l.split('\t'); J.IX.append((XP+f,float(x),float(z),float(m),float(p))) if os.path.exists(XP+f) else 0
+XM='C:/Users/mcgee/PSXWork/batch1/from_medians/photos_ten4_ten5.tsv'      # MEDIANS' photos of the fourth and fifth ten, 12 px a meter, full paths
+if os.path.exists(XM):
+    for l in open(XM): f,x,z,m,p=l.split('\t'); J.IX.append((f,float(x),float(z),float(m),float(p))) if os.path.exists(f) else 0
 sys.path.insert(0,'C:/Users/mcgee/PSXWork/ground')
 from photo_to_city import city_to_photo      # (12-26 11:30, the coordinator) x, z are CITY positions: the photo lies 2.3 ft west and 4.1 ft north of the survey
 PH=(0,0)   # set by paintzones.frame

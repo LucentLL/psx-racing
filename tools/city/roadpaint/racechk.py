@@ -61,6 +61,6 @@ for bi,(lo,hi) in enumerate(box):
         if b==bi: print('   ',m,'%.2f m'%v,wh[(b,m)])
     seen=set()
     for o in bad:
-        if o[1] in seen: continue
-        seen.add(o[1]); print('   ',o[1],'spot %+.0f'%o[2],o[4:6])
+        if any(q[0]==o[1] and abs(q[1]-o[4])+abs(q[2]-o[5])<25 for q in seen): continue   # every place of a race, not only its first one
+        seen.add((o[1],o[4],o[5])); print('   ',o[1],'spot %+.0f'%o[2],o[4:6])
 if len(sys.argv)>4: open(sys.argv[4],'w').write('\n'.join('\t'.join(map(str,o)) for o in out))
