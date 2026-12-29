@@ -14,6 +14,9 @@ namespace PSXRacing
     /// NO BAKE: the tiles keep their meshes. When a tile stands, a worker sorts the structure mesh's triangles by their place on the
     /// sheet, and the steel ones become a second submesh with this material: one draw more on a tile that has steel, none on the
     /// others. Every other cell is drawn as it was. The PC profile only.
+    ///
+    /// IN METRES: the tiles lay the whole cell over every face, on a bar 9 cm high as on a mast 30 m tall, and any grain comes out as
+    /// streaks. The worker lays the steel's own corners out again, along the face as its old coordinates run, at the sheet's size.
     /// </summary>
     public static class CitySteel
     {
@@ -33,6 +36,9 @@ namespace PSXRacing
         public static int Tiles { get; private set; }
         public static double WorstMs { get; private set; }
 
+        /// <summary>What the sheet covers, m (tools/city/steel_sheet.py).</summary>
+        const float SheetU = 1.936f, SheetV = 0.904f;
+
         static Material steel, plain; static int state;
 
         /// <summary>The structure sheet's material with the steel on it, or itself where there is none.</summary>
@@ -44,8 +50,7 @@ namespace PSXRacing
             if (steel == null) steel = new Material(structure) { name = structure.name + " (steel)", hideFlags = HideFlags.HideAndDontSave };
             else steel.CopyPropertiesFromMaterial(structure);
             steel.mainTexture = tex;
-            steel.mainTextureScale = new Vector2(1f / (U1 - U0), 1f / (V1 - V0));
-            steel.mainTextureOffset = new Vector2(-U0 / (U1 - U0), -V0 / (V1 - V0));
+            steel.mainTextureScale = Vector2.one; steel.mainTextureOffset = Vector2.zero;
             PSXTexDecode.Stamp(steel); plain = structure; state = structure.ComputeCRC();
             return steel;
         }
@@ -71,20 +76,22 @@ namespace PSXRacing
             var mesh = mf.sharedMesh; if (mesh == null || !mesh.isReadable || mesh.subMeshCount != 1) return;
             var mark = g.gameObject.AddComponent<CitySteelPart>();   // (done, or on its way)
             int n = mesh.vertexCount, total = (int)mesh.GetIndexCount(0); bool wide = mesh.indexFormat == IndexFormat.UInt32;
-            var data = Mesh.AcquireReadOnlyMeshData(mesh); int rest = total; ushort[] small = null; int[] big = null;
+            var data = Mesh.AcquireReadOnlyMeshData(mesh); int rest = total; ushort[] small = null; int[] big = null; Vector2[] was = null, now = null;
             CityWorker.Run(() =>
             {
                 using (var uv = new NativeArray<Vector2>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory))
+                using (var at3 = new NativeArray<Vector3>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory))
                 using (var idx = new NativeArray<int>(total, Allocator.Persistent, NativeArrayOptions.UninitializedMemory))
                 {
-                    data[0].GetUVs(0, uv); data[0].GetIndices(idx, 0);
+                    data[0].GetUVs(0, uv); data[0].GetIndices(idx, 0); data[0].GetVertices(at3);
                     bool Is(int i) { var c = (uv[idx[i]] + uv[idx[i + 1]] + uv[idx[i + 2]]) / 3f; return c.x > U0 && c.x < U1 && c.y > V0 && c.y < V1; }
                     int cut = 0; for (int i = 0; i + 2 < total; i += 3) if (Is(i)) cut += 3;
                     if (cut == 0) return;
+                    was = uv.ToArray(); now = uv.ToArray();
                     int a = 0, b = total - cut; if (wide) big = new int[total]; else small = new ushort[total];
                     for (int i = 0; i + 2 < total; i += 3)
                     {
-                        bool s = Is(i);
+                        bool s = Is(i); if (s) Metres(at3, was, now, idx[i], idx[i + 1], idx[i + 2]);
                         for (int k = 0; k < 3; k++) { int at = s ? b++ : a++; if (wide) big[at] = idx[i + k]; else small[at] = (ushort)idx[i + k]; }
                     }
                     rest = total - cut;
@@ -99,27 +106,55 @@ namespace PSXRacing
                 mesh.SetSubMesh(0, new SubMeshDescriptor(0, rest) { bounds = box, firstVertex = 0, vertexCount = n }, Quiet);
                 mesh.SetSubMesh(1, new SubMeshDescriptor(rest, total - rest) { bounds = box, firstVertex = 0, vertexCount = n }, Quiet);
                 mesh.bounds = box;
-                mark.steel = true; Wear(mr); Tiles++;
+                mark.steel = true; mark.was = was; mark.now = now; Wear(mark, mesh, mr); Tiles++;
                 WorstMs = System.Math.Max(WorstMs, (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
             });
         }
 
-        static void Wear(MeshRenderer mr) { var s = mr.sharedMaterial; mr.sharedMaterials = new[] { s, Steel(s) }; }
+        /// <summary>One steel triangle laid out in metres: u and v run the way its old coordinates ran, from its first corner (the two
+        /// halves of a face share that corner, so they stay whole).</summary>
+        static void Metres(NativeArray<Vector3> at, Vector2[] was, Vector2[] now, int a, int b, int c)
+        {
+            int o = Mathf.Min(a, Mathf.Min(b, c)), p = o == a ? b : a, q = o == c ? b : c;
+            Vector3 e = at[p] - at[o], f = at[q] - at[o], nrm = Vector3.Cross(e, f); Vector2 s = was[p] - was[o], t = was[q] - was[o];
+            float det = s.x * t.y - t.x * s.y;
+            var U = Mathf.Abs(det) > 1e-9f ? (e * t.y - f * s.y) / det : e.sqrMagnitude > f.sqrMagnitude ? e : f;
+            if (U.sqrMagnitude < 1e-10f || nrm.sqrMagnitude < 1e-12f) return;
+            U.Normalize(); var V = Vector3.Cross(nrm, U).normalized;
+            Vector2 L(int k) { var d = at[k] - at[o]; return new Vector2(Vector3.Dot(d, U) / SheetU, Vector3.Dot(d, V) / SheetV); }
+            now[o] = Vector2.zero; now[p] = L(p); now[q] = L(q);
+        }
 
-        /// <summary>Every tile under the city sorted and dressed as <see cref="On"/> says (the picture tools, where nothing ticks).</summary>
+        /// <summary>The steel's material and its corners in metres, or the old cell with the old ones.</summary>
+        static void Wear(CitySteelPart p, Mesh mesh, MeshRenderer mr)
+        {
+            var s = mr.sharedMaterial; var own = Steel(s); bool metres = own != s;
+            if (p.metres != metres) { mesh.SetUVs(0, metres ? p.now : p.was, 0, p.now.Length, Quiet); p.metres = metres; }
+            mr.sharedMaterials = new[] { s, own };
+            if (!Application.isEditor) p.was = p.now = null;   // (only the tools flip it)
+        }
+
+        /// <summary>Every tile under the city sorted and dressed as <see cref="On"/> says (the picture tools, where nothing ticks: the
+        /// sorting runs here, not on the workers, whose finished work nobody would collect).</summary>
         public static void Rewear(Transform city)
         {
-            foreach (Transform t in city)
+            bool threads = CityWorker.Enabled; if (!Application.isPlaying) CityWorker.Enabled = false;
+            try
             {
-                Tile(t);
-                var g = t.Find("Structure"); if (g != null && g.TryGetComponent<CitySteelPart>(out var p) && p.steel) Wear(g.GetComponent<MeshRenderer>());
+                foreach (Transform t in city)
+                {
+                    Tile(t);
+                    var g = t.Find("Structure"); if (g != null && g.TryGetComponent<CitySteelPart>(out var p) && p.steel && p.now != null) Wear(p, g.GetComponent<MeshFilter>().sharedMesh, g.GetComponent<MeshRenderer>());
+                }
             }
+            finally { CityWorker.Enabled = threads; }
         }
     }
 
     /// <summary>On a tile's Structure object: it has been looked through (<see cref="CitySteel"/>); steel: it has some.</summary>
     public sealed class CitySteelPart : MonoBehaviour
     {
-        [System.NonSerialized] public bool steel;
+        [System.NonSerialized] public bool steel, metres;
+        [System.NonSerialized] public Vector2[] was, now;
     }
 }
