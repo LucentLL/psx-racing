@@ -1377,8 +1377,10 @@ namespace PSXRacing.City
         // (MEDIANS-1222, with the planned mouths) MUTCD 4D: a signal face stands 40 to 180 ft past the stop bar. With the bars and corners at the photo's
         // places a foot "just past the node" is 6 to 10 m from the bar on a small junction: the corners are looked for from 40 ft on first
         static bool PrimaryOn => CityMeshes.MouthPlanOn;
-        const float PrimaryM = 12.5f, RunOffLessM = 5.5f, SigTrackM = 2.4f;
+        const float PrimaryM = 12.5f, RunOffLessM = 5.5f, SigTrackM = 2.4f, NearCornerM = 27f;
         static bool cornerInRunOff;
+        // (12-28) read off the photo: 36 ft do (the second head of a wire that crosses at a slant hung 38 ft past the bar and was left out: Tryon at Martin Luther King)
+        static float SeenM(Approach a) => CityMeshes.PpZoneAt(a.at) ? 11f : PrimaryM - 0.3f;
         static bool PrimaryFirst(float t0) => PrimaryOn && t0 < PrimaryM;
         static float AlongOf(Approach a, Vector2 p) => Vector2.Dot(p - a.at, a.u);
         static bool CanPrimary(Junction j, Approach a)
@@ -1508,10 +1510,11 @@ namespace PSXRacing.City
             // (MEDIANS-1222) uptown the walks and buildings stand close: a mast arm on the corner itself, behind the kerb, also along a race street
             // (its run-off there leaves no place between the buildings, and the heads hung 6 m past the bar at the side)
             // (12-28) and at every place read off the photo, wherever it lies: there the poles stand right behind the curb (South Tryon at Bland had no signal for either direction); a second round
-            // looks up to 14 m out (North Tryon at 6th: the first free ground is 16 ft from the curb)
+            // looks up to 14 m out (North Tryon at 6th: the first free ground is 16 ft from the curb). In steps of 16 in, not 4 ft (the free strip there is narrower than a step), and on the corners
+            // before the block (North Tryon at 9th: the arm stood 80 ft past the crossing)
             bool read = PrimaryOn && CityMeshes.PpZoneAt(a.at);
             if (PrimaryOn && (read || CityMeshes.InsideI277(a.at)) && furnishView[i] == 0)
-                try { cornerInRunOff = true; for (int round = 0; round < (read ? 2 : 1); round++) for (int side = 1; side >= -1 && furnishView[i] == 0; side -= 2) if (SideCorner(j, a, side, 1.0f, PoleW * 0.5f, 3f, out var fr, round == 0 ? 4.8f : BackSpanM) && AlongOf(a, fr) >= PrimaryM - 0.3f) { howNow = side > 0 ? HowMast : HowMastLeft; if (MastArm(j, a, fr, st, side)) { st.mastArms++; if (side < 0) st.leftArms++; } } }
+                try { cornerInRunOff = true; for (int round = 0; round < (read ? 4 : 1); round++) for (int side = 1; side >= -1 && furnishView[i] == 0; side -= 2) if (SideCorner(j, a, side, 1.0f, PoleW * 0.5f, 3f, out var fr, (round & 1) == 0 ? 4.8f : BackSpanM, read ? 0.4f : 0f, read && round < 2 ? NearCornerM : ViewFarM) && AlongOf(a, fr) >= PrimaryM - 0.3f) { howNow = side > 0 ? HowMast : HowMastLeft; if (MastArm(j, a, fr, st, side)) { st.mastArms++; if (side < 0) st.leftArms++; } } }
                 finally { cornerInRunOff = false; }
             if (PrimaryOn && furnishView[i] == 0 && furnishHeads[i] >= 2 && !CanPrimary(j, a)) return;   // (two faces nearer than 40 ft and no place farther on: they stay the ones)
             for (int side = 1; side >= -1 && furnishView[i] == 0; side -= 2)
@@ -1621,7 +1624,7 @@ namespace PSXRacing.City
         /// 1, FarCorner's walk) or its LEFT (-1: along the line just outside the
         /// road's left pavement edge - beyond the oncoming lanes, or a divided
         /// road's median - on across the junction): the first clear spot.</summary>
-        static bool SideCorner(Junction j, Approach a, int side, float offM, float r, float dyMax, out Vector2 foot, float maxOut = 4.8f)
+        static bool SideCorner(Junction j, Approach a, int side, float offM, float r, float dyMax, out Vector2 foot, float maxOut = 4.8f, float fine = 0f, float maxAlong = ViewFarM)
         {
             foot = default;
             var rt = a.Right;
@@ -1629,8 +1632,8 @@ namespace PSXRacing.City
             float t0 = Vector2.Dot(node - a.at, a.u) + 2f;
             float edgeLat = side > 0 ? a.inR + a.extraR : LeftEdge(a);
             for (int pass = PrimaryFirst(t0) ? 0 : 1; pass < 2; pass++)
-            for (float extra = offM + r; extra <= maxOut; extra += 1.2f)
-                for (float t = pass == 0 ? PrimaryM : t0; t <= t0 + 40f && t <= ViewFarM; t += 1.5f)
+            for (float extra = offM + r; extra <= maxOut; extra += fine > 0f ? fine : 1.2f)
+                for (float t = pass == 0 ? PrimaryM : t0; t <= t0 + 40f && t <= maxAlong; t += fine > 0f ? fine : 1.5f)
                 {
                     var f = a.at + rt * (edgeLat + side * (0.3f + extra)) + a.u * t;
                     if (!FootOk(f, offM, r)) continue;
@@ -1972,7 +1975,7 @@ namespace PSXRacing.City
                 var p0 = a.at + a.Right * o;
                 if (!Cross(p0, a.u, A, B, out float along, out float t)) continue;
                 if (along < 1f || t < 0.08f || t > 0.92f) continue;
-                if (viewOnly && (!InCone(a, Vector2.Lerp(A, B, t)) || PrimaryOn && AlongOf(a, Vector2.Lerp(A, B, t)) < PrimaryM - 0.3f)) continue;
+                if (viewOnly && (!InCone(a, Vector2.Lerp(A, B, t)) || PrimaryOn && AlongOf(a, Vector2.Lerp(A, B, t)) < SeenM(a))) continue;
                 hangs?.Add((Vector2.Lerp(A, B, t), t, q));
                 got++;
             }
@@ -2150,7 +2153,7 @@ namespace PSXRacing.City
                         furnishHeads[q]++; furnishHow[q] |= howNow;
                         if (InCone(a, c2))
                         {
-                            float along = Vector2.Dot(c2 - a.at, a.u); if (!PrimaryOn || along >= PrimaryM - 0.3f) furnishView[q]++;
+                            float along = Vector2.Dot(c2 - a.at, a.u); if (!PrimaryOn || along >= SeenM(a)) furnishView[q]++;
                             if (along < 4f) furnishNear[q] = true;
                             else furnishFar[q] = Mathf.Min(furnishFar[q], along);
                         }
