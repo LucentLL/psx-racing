@@ -337,6 +337,27 @@ namespace PSXRacing
 #endif
         }
 
+        static readonly Dictionary<string, AssetBundleRequest> later = new Dictionary<string, AssetBundleRequest>();
+        /// <summary>The model did not come, or a piece asked for with <see cref="Later{T}"/> is not in it.</summary>
+        internal static bool Missing { get; private set; }
+
+        /// <summary>One of the bundle's assets, read beside the frame: null till it is there, ask again the next frame.</summary>
+        internal static T Later<T>(string name) where T : Object
+        {
+            Request();
+            if (!Ready) { Missing = fetch == Fetch.Failed; return null; }
+            T found = null;
+            if (bundle == null) found = Asset<T>(name);
+            else
+            {
+                if (!later.TryGetValue(name, out var ask)) later[name] = ask = bundle.LoadAssetAsync<T>(name);
+                if (!ask.isDone) return null;
+                later.Remove(name); found = ask.asset as T;
+            }
+            Missing = found == null;
+            return found;
+        }
+
         /// <summary>The driver's arms (CockpitArms reads it), or null while
         /// the model is not <see cref="Ready"/>.</summary>
         public static TextAsset ArmsAsset()
