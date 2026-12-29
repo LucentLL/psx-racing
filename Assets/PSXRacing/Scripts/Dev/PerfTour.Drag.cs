@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Globalization;
 using System.Text;
 using PSXRacing.City;
@@ -276,6 +277,29 @@ namespace PSXRacing
         }
 
         Vector3 dragHome; Quaternion dragHomeTurn;
+        /// <summary>What the frames of a few seconds took (PerfClock's own marks): the whole, the render call, the wait for the card after it, and the rest, medians.
+        /// In the editor the rest is large and restless: a cost is read from the call and the card.</summary>
+        sealed class CostTake
+        {
+            readonly List<float>[] l = { new List<float>(), new List<float>(), new List<float>(), new List<float>() }; double[] sys;
+            public void Take(double whole, double outside)
+            {
+                float c = (float)PerfClock.Slots[(int)PerfClock.Slot.OffscreenCpu], g = (float)PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu]; l[0].Add((float)whole); l[1].Add(c); l[2].Add(g); l[3].Add((float)whole - c - g);
+                if (sys == null || sys.Length != PerfClock.SystemMs.Length) sys = new double[PerfClock.SystemMs.Length]; for (int i = 0; i < sys.Length; i++) sys[i] += PerfClock.SystemMs[i];
+            }
+            public float this[int k] { get { if (l[k].Count == 0) return float.NaN; var s = new List<float>(l[k]); s.Sort(); return s[s.Count / 2]; } }
+            public override string ToString() { var s = new List<float>(l[0]); s.Sort(); return $"{s.Count} frames, {DN(this[0], "0.00")} ms, worst {DN(s.Count > 0 ? s[s.Count - 1] : float.NaN, "0.0")}: call {DN(this[1], "0.00")}, card {DN(this[2], "0.00")}, rest {DN(this[3], "0.00")}"; }
+            public string Top() => sys == null ? "" : string.Join(", ", Enumerable.Range(0, sys.Length).OrderByDescending(i => sys[i]).Take(5).Select(i => $"{PerfClock.SystemNames[i]} {DN((float)(sys[i] / l[0].Count), "0.0")}"));
+            static float Mean(CostTake[] t, int k, int[] of) { float s = 0f; foreach (int i in of) s += t[i][k]; return s / of.Length; }
+            static float Wide(CostTake[] t, int k, int[] of) { float a = float.MaxValue, b = float.MinValue; foreach (int i in of) { a = Mathf.Min(a, t[i][k]); b = Mathf.Max(b, t[i][k]); } return b - a; }
+            public static string Of(CostTake[] t, params int[] of) => $"call {DN(Mean(t, 1, of), "0.00")} (+-{DN(Wide(t, 1, of) * 0.5f, "0.00")}), card {DN(Mean(t, 2, of), "0.00")} (+-{DN(Wide(t, 2, of) * 0.5f, "0.00")}), rest {DN(Mean(t, 3, of), "0.00")} (+-{DN(Wide(t, 3, of) * 0.5f, "0.00")})";
+            public static string Diff(CostTake[] t) { var a = new[] { 0, 3, 4, 7 }; var b = new[] { 1, 2, 5, 6 }; string D(int k) => (Mean(t, k, a) - Mean(t, k, b)).ToString("+0.00;-0.00", DragCI); return $"call {D(1)}, card {D(2)}, rest {D(3)} ms"; }
+        }
+        IEnumerator CostFor(float secs, CostTake take)
+        {
+            PerfClock.FrameDone += take.Take; for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < secs;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; } PerfClock.FrameDone -= take.Take;
+        }
+
         IEnumerator DragCost(CityWorld world, OffscreenView off)
         {
             var was = ChaseCamera.Current;
@@ -296,26 +320,18 @@ namespace PSXRacing
                         for (float w0 = Time.time; Time.time - w0 < 8f;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; }
                     }
                     else yield return DragStand(world, cs, ct, cy, 6f);
-                    // on, off, off, on: a slow drift of the machine falls on both alike; the row off has nothing to hide, two passes
-                    var mids = new float[4]; var free = car.Body.constraints; car.Body.constraints = RigidbodyConstraints.FreezeAll;   // (hidden, the strip carries nobody)
-                    for (int k = 0; k < 4; k++)
+                    // on, off, off, on, twice: a slow drift of the machine falls on both alike; the row off has nothing to hide, three passes
+                    var takes = new CostTake[8]; var free = car.Body.constraints; car.Body.constraints = RigidbodyConstraints.FreezeAll;   // (hidden, the strip carries nobody)
+                    for (int k = 0; k < 8; k++)
                     {
-                        bool show = k == 0 || k == 3; if (DragStrip.Root != null) DragStrip.Root.SetActive(show); else if (!show) { mids[k] = float.NaN; continue; }
-                        for (int i = 0; i < 20; i++) yield return null;
-                        var ms = new List<float>(); double call = 0, wait = 0; float t1 = Time.realtimeSinceStartup;
-                        for (float t0 = t1; t1 - t0 < 4f;)
-                        {
-                            PerfClock.Slots[(int)PerfClock.Slot.OffscreenCpu] = 0; PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu] = 0;
-                            yield return null;
-                            float n = Time.realtimeSinceStartup; ms.Add((n - t1) * 1000f); t1 = n;
-                            call += PerfClock.Slots[(int)PerfClock.Slot.OffscreenCpu]; wait += PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu];
-                        }
-                        ms.Sort(); int c = Mathf.Max(1, ms.Count); mids[k] = ms[c / 2];
-                        DragSay($"COST {System.DateTime.Now:HH:mm:ss} {hn} {where}, strip {(DragStrip.Root == null ? "not in the city" : show ? "SHOWN" : "hidden")}: {c} frames, median {DN(ms[c / 2], "0.00")} ms, p95 {DN(ms[(int)(c * 0.95f)], "0.00")}, worst {DN(ms[c - 1], "0.0")}; render call {DN((float)(call / c), "0.00")}, card {DN((float)(wait / c), "0.00")} ms");
+                        bool show = k % 4 == 0 || k % 4 == 3; if (DragStrip.Root != null) DragStrip.Root.SetActive(show); else if (k > 2) break;
+                        for (int i = 0; i < 12; i++) yield return null;
+                        var x = takes[k] = new CostTake(); yield return CostFor(2.5f, x);
+                        DragSay($"COST {System.DateTime.Now:HH:mm:ss} {hn} {where}, strip {(DragStrip.Root == null ? "not in the city" : show ? "SHOWN" : "hidden")}: {x}{(k == 0 ? "; most of it: " + x.Top() : "")}");
                     }
                     if (DragStrip.Root != null) DragStrip.Root.SetActive(true); car.Body.constraints = free;
-                    float with = (mids[0] + mids[3]) * 0.5f, without = (mids[1] + mids[2]) * 0.5f;
-                    DragSay($"COST {hn} {where}: {(DragStrip.Root == null ? "ROW OFF" : "SHOWN")} {DN(with, "0.00")}, hidden {DN(without, "0.00")}, difference {DN(with - without, "0.00")} ms; between the two of a kind {DN(Mathf.Abs(mids[3] - mids[0]), "0.00")} and {DN(Mathf.Abs(mids[2] - mids[1]), "0.00")}");
+                    if (takes[7] == null) DragSay($"COST {hn} {where}: ROW OFF {CostTake.Of(takes, 0, 1, 2)}");
+                    else DragSay($"COST {hn} {where}: SHOWN {CostTake.Of(takes, 0, 3, 4, 7)} | hidden {CostTake.Of(takes, 1, 2, 5, 6)} | difference {CostTake.Diff(takes)}");
                 }
             }
             DebugWorldOps.SetHour(2); ChaseCamera.PreviewView(was);
