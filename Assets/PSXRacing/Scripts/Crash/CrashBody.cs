@@ -354,6 +354,7 @@ namespace PSXRacing
             doneSig = wantSig;
             Riders();
             work.wheels = WheelsOf(def, toBox);
+            work.rolls = CrashShape.Front && CrashWheels.For(filter) != null;
             job = 1;
         }
 
@@ -492,6 +493,7 @@ namespace PSXRacing
                 if (other) Kill(ref was); else { next = was; nextFrom = rest; }      // (the next dent goes into the one it wore)
                 Kill(ref wasCover);
                 Ride();
+                if (!part) CrashWheels.Put(filter, work.shoved);
                 stage = 3;
                 LastSteps[2] = sw.Elapsed.TotalMilliseconds;
             }
@@ -588,6 +590,7 @@ namespace PSXRacing
             if (filter != null && bent != null && filter.sharedMesh == bent) filter.sharedMesh = rest;
             if (coverF != null && coverBent != null && coverF.sharedMesh == coverBent) coverF.sharedMesh = coverRest;
             Mark(0f);
+            if (!part) CrashWheels.Put(filter, null);
             for (int i = 0; i < riders.Count; i++) riders[i].Back();
             riders.Clear();
             work.ridePoint = System.Array.Empty<Vector3>();

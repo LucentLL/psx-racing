@@ -2297,6 +2297,44 @@ namespace PSXRacing
         /// <summary>A wheel where the model has it, box frame: hub, tyre radius, half its width.</summary>
         public struct Wheel { public Vector3 c; public float r, half; }
         public Wheel[] wheels = Array.Empty<Wheel>();
+        /// <summary>This car's drawn wheels can be moved (CrashWheels): without that the metal stops at them where they stand.</summary>
+        public bool rolls;
+        /// <summary>How far each wheel was driven, as last worked out: x and y metres in the box frame (across, along), z its turn about the upright, degrees; null: none.</summary>
+        public Vector3[] shoved;
+        Wheel[] now = Array.Empty<Wheel>();
+        const float ShoveM = 0.12f, ShoveDeg = 11f;
+        /// <summary>
+        /// A HARD HIT INTO THE FRONT DRIVES THE WHEEL BACK (12-29: with the tires standing where they were, 35, 45 and 55 mph into a wall came
+        /// to the same nose). From about 33 mph the arms give: up to a hand's breadth back at 45, the wheel behind the struck end more, and its
+        /// front edge turns out. A look only: the car's own wheels, its grip and its steering know nothing of it.
+        /// </summary>
+        Wheel[] Shove(Dent[] dents)
+        {
+            shoved = null;
+            if (!CrashShape.Front || !rolls || wheels.Length < 4) return wheels;
+            Wheel[] w = null;
+            for (int k = 0; k < dents.Length; k++)
+            {
+                var f = DentField.Of(dents[k]);
+                if (!f.ends || f.tail || f.d <= 0.48f) continue;
+                float t = Mathf.Clamp01((f.d - 0.48f) / 0.18f); t = t * t * (3f - 2f * t);
+                for (int i = 0; i < 4; i++)
+                {
+                    var c = wheels[i].c;
+                    if (c.z * f.D.z >= 0f) continue;
+                    float on = t * f.Across(new Vector3(c.x, f.P.y, f.P.z));
+                    if (on <= 0.02f) continue;
+                    if (w == null) { w = (Wheel[])wheels.Clone(); shoved = new Vector3[4]; }
+                    // (a blow in the middle: one side gives more all the same, no two arms are alike)
+                    float side = Mathf.Abs(f.P.x) > 0.2f ? Mathf.Sign(f.P.x) : f.seed * 3.7f % 1f > 0.5f ? 1f : -1f, more = c.x * side > 0f ? 1f : 0.62f;
+                    float go = ShoveM * on * more;
+                    if (go <= Mathf.Abs(shoved[i].y)) continue;
+                    shoved[i] = new Vector3(0f, Mathf.Sign(f.D.z) * go, Mathf.Sign(c.x) * ShoveDeg * on * more * more);
+                    w[i].c = c + new Vector3(0f, 0f, shoved[i].y);
+                }
+            }
+            return w ?? wheels;
+        }
 
         /// <summary>
         /// THE WHEELS STOP THE METAL (coordinator, 12-25: a car crushed from the side had its wheels standing out of the doors).
@@ -3078,11 +3116,12 @@ namespace PSXRacing
                 Vector3 e = (whole ?? s).bounds.extents; e = toBox.MultiplyVector(e); e = new Vector3(Mathf.Abs(e.x), Mathf.Abs(e.y), Mathf.Abs(e.z));
                 dents = DentRules.Inward(dents, e);
             }
+            now = Shove(dents);
             for (int k = 0; k < F.Length; k++)
             {
                 F[k] = DentField.Of(dents[k]);
                 if (!(whole ?? s).lampBox || !F[k].ends || F[k].tail) continue;
-                foreach (var q in wheels)
+                foreach (var q in now)
                     if (q.c.z * F[k].D.z < 0f)
                     {
                         float most = BoxIn * (Vector3.Dot(q.c - F[k].P, F[k].D) - 1.06f * q.r + 0.03f);
@@ -3127,7 +3166,7 @@ namespace PSXRacing
                 {
                     // this car's own lid: from its first metal to the foot of the window over it
                     float foot = float.MaxValue, top = -10f, axle = 0f, deck = 0f; int decks = 0;
-                    foreach (var q in wheels)
+                    foreach (var q in now)
                         if (q.c.z * F[k].D.z < 0f)
                         {
                             axle = Vector3.Dot(q.c - F[k].P, F[k].D) - F[k].s0;
@@ -3197,7 +3236,7 @@ namespace PSXRacing
                         if (lamp >= 0) m += lampIn[lamp] * round;
                         if (s.onTrunk[c]) for (int k = 0; k < F.Length; k++) if (F[k].cutLid) m += F[k].Lift(at);
                         if (s.onCover[c]) m += Hung(at);
-                        return wheels.Length > 0 && Mathf.Abs(at.x) > Mathf.Abs(wheels[0].c.x) && m != Vector3.zero ? Hold(wheels, at, m) : m;      // (a marker on the wing; not the bolts of a lamp)
+                        return now.Length > 0 && Mathf.Abs(at.x) > Mathf.Abs(now[0].c.x) && m != Vector3.zero ? Hold(now, at, m) : m;      // (a marker on the wing; not the bolts of a lamp)
                     }
                     // a corner lamp stands in front of everything: a hard hit leaves its empty housing
                     if (s.corner[c])
@@ -3251,7 +3290,7 @@ namespace PSXRacing
                     if (s.pop[c])
                         for (int k = 0; k < F.Length; k++)
                             m += F[k].PopUp(X[i], Mathf.Abs(s.wpos[i].z - (s.wpos[i].z < s.bounds.center.z ? s.lampHi[c].z : s.lampLo[c].z)), Mathf.InverseLerp(s.lampLo[c].y, s.lampHi[c].y, s.wpos[i].y));
-                    if (wheels.Length > 0 && m != Vector3.zero) m = Hold(wheels, X[i], m);
+                    if (now.Length > 0 && m != Vector3.zero) m = Hold(now, X[i], m);
                     if (trunk == 1) bare[i] = m - off;
                     if (trunk == 3 || s.coverCut && trunk == 0 && s.onCover[c]) m += Hung(X[i]);
                 }

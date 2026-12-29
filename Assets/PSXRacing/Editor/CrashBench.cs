@@ -65,6 +65,14 @@ namespace PSXRacing.EditorTools
                 new Case { id = "k20",    word = "a car in the right rear corner, 20 mph", p = new Vector3(0.7f * h.x, low, -h.z), d = new Vector3(-0.45f, 0f, 0.89f), a = 0.36f, b = 0.4f, dv = 4.9f },
                 new Case { id = "k35",    word = "a car in the right rear corner, 35 mph", p = new Vector3(0.7f * h.x, low, -h.z), d = new Vector3(-0.45f, 0f, 0.89f), a = 0.36f, b = 0.4f, dv = 8.6f },
                 new Case { id = "k45",    word = "a car in the right rear corner, 45 mph", p = new Vector3(0.7f * h.x, low, -h.z), d = new Vector3(-0.45f, 0f, 0.89f), a = 0.36f, b = 0.4f, dv = 11.1f },
+                // (12-29: the same car into a wall, and into a corner of one, at 20, 35, 45, 55 mph: does each step of speed show)
+                new Case { id = "kf20",   word = "a wall, full width, 20 mph", p = new Vector3(0.08f, low, h.z), d = Vector3.back, a = 0.81f, b = 0.55f, dv = 8.9f },
+                new Case { id = "kf35",   word = "a wall, full width, 35 mph", p = new Vector3(0.08f, low, h.z), d = Vector3.back, a = 0.81f, b = 0.55f, dv = 15.6f },
+                new Case { id = "kf45",   word = "a wall, full width, 45 mph", p = new Vector3(0.08f, low, h.z), d = Vector3.back, a = 0.81f, b = 0.55f, dv = 20.1f },
+                new Case { id = "kf55",   word = "a wall, full width, 55 mph", p = new Vector3(0.08f, low, h.z), d = Vector3.back, a = 0.81f, b = 0.55f, dv = 24.6f },
+                new Case { id = "kc20",   word = "a wall's corner, front left, 20 mph", p = new Vector3(-0.7f * h.x, low, h.z), d = new Vector3(0.05f, 0f, -1f), a = 0.36f, b = 0.5f, dv = 8.9f },
+                new Case { id = "kc35",   word = "a wall's corner, front left, 35 mph", p = new Vector3(-0.7f * h.x, low, h.z), d = new Vector3(0.05f, 0f, -1f), a = 0.36f, b = 0.5f, dv = 15.6f },
+                new Case { id = "kc45",   word = "a wall's corner, front left, 45 mph", p = new Vector3(-0.7f * h.x, low, h.z), d = new Vector3(0.05f, 0f, -1f), a = 0.36f, b = 0.5f, dv = 20.1f },
                 new Case { id = "own0",   word = "the dents of a saved car (PSX_CB_ROW)", p = new Vector3(0.7f * h.x, low, -h.z), d = new Vector3(-0.45f, 0f, 0.89f), a = 0.36f, b = 0.4f, dv = 11.1f },
                 new Case { id = "d20",    word = "a car in the left door, 9 m/s", p = new Vector3(-h.x, -0.3f * h.y, 0.05f * h.z), d = new Vector3(1f, 0f, -0.1f), a = 0.8f, b = 0.3f, dv = 9f },
                 new Case { id = "d30",    word = "a car in the left door, 13 m/s", p = new Vector3(-h.x, -0.3f * h.y, 0.05f * h.z), d = new Vector3(1f, 0f, -0.1f), a = 0.8f, b = 0.3f, dv = 13.4f },
@@ -118,7 +126,7 @@ namespace PSXRacing.EditorTools
             string outDir = Env("PSX_CB_OUT", Path.Combine(root, "Screenshots", "crashbench"));
             Directory.CreateDirectory(outDir);
             string report = Path.Combine(outDir, "PSXRacing_crashbench.txt");
-            bool keep = CrashShape.On, sides = CrashBody.SidesBend, tautWas = CrashWork.TautOn, tearWas = CrashShape.Tear, rowOnly = Env("PSX_CB_OLD", "") == "row";      // (row: "old" is the row off, not the game of PC147)
+            bool keep = CrashShape.On, sides = CrashBody.SidesBend, tautWas = CrashWork.TautOn, tearWas = CrashShape.Tear, frontWas = CrashShape.Front, rowOnly = Env("PSX_CB_OLD", "") == "row";      // (row: "old" is the row off, not the game of PC147)
             if (Env("PSX_CB_SIDES", "0") == "1") CrashBody.SidesBend = true;
             try
             {
@@ -195,6 +203,8 @@ namespace PSXRacing.EditorTools
                     }
                     if (stretch) { try { StretchOf(key, body, st, owned, sh, Dress); Covers(key, body, def, st, owned, sh, Dress); } catch (System.Exception e) { stretchFails++; L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
                     // ---- undamaged first, row on: nothing may change on a car nobody hit
+                    Vector3[] Stand() { var o = new Vector3[8]; for (int i = 0; i < 4 && wheels != null; i++) { var w = wheels[i].transform.parent; o[2 * i] = w.position; o[2 * i + 1] = w.forward; } return o; }
+                    var stood = Stand();
                     CrashShape.On = true;
                     Dress();
                     L("  undamaged: bent body " + (body.bodyFilter.sharedMesh != def.BodyMeshFor(up) ? "YES - FAIL" : "none, the shared mesh"));
@@ -205,7 +215,7 @@ namespace PSXRacing.EditorTools
                         bool old = c.id == "medium" || c.id == "heavy" || c.id == "side" || c.id == "crush", taut = c.id[0] == 'k' || c.id == "own0";
                         foreach (bool on in old || taut ? new[] { false, true } : new[] { true })
                         {
-                            if (taut) { Wipe(owned); Dress(); CrashWork.TautOn = on || rowOnly; CrashShape.Tear = on; }
+                            if (taut) { Wipe(owned); Dress(); CrashWork.TautOn = on || rowOnly; CrashShape.Tear = CrashShape.Front = on; }
                             CrashShape.On = on || taut;
                             Wipe(owned);
                             StrikeCase(st, owned, sh, c);
@@ -247,6 +257,14 @@ namespace PSXRacing.EditorTools
                     owned.faults.Clear();
                     Dress();
                     L($"  {(body.bodyFilter.sharedMesh == def.BodyMeshFor(up) ? "ok  " : "FAIL")} repaired: the shared mesh again");
+                    {
+                        bool f0 = CrashShape.Front; CrashShape.Front = true; Wipe(owned); StrikeCase(st, owned, sh, Cases(sh).First(c => c.id == "kf45")); Dress();
+                        var gone = Stand(); float far = 0f, left = 0f; for (int i = 0; i < 8; i++) far = Mathf.Max(far, (gone[i] - stood[i]).magnitude);
+                        CrashShape.Front = false; Dress(); var off = Stand(); float rowOff = 0f; for (int i = 0; i < 8; i++) rowOff = Mathf.Max(rowOff, (off[i] - stood[i]).magnitude);
+                        CrashShape.Front = true; Dress(); owned.faults.Clear(); Dress(); var again = Stand(); for (int i = 0; i < 8; i++) left = Mathf.Max(left, (again[i] - stood[i]).magnitude);
+                        L($"  {(far > 0.05f && rowOff < 1e-4f && left < 1e-4f ? "ok  " : "FAIL")} wheels, a wall at 45 mph: driven {far * 100f:0.0} cm, row off {rowOff * 100f:0.00}, repaired {left * 100f:0.00}");
+                        CrashShape.Front = f0; Wipe(owned); Dress();
+                    }
                     if (Env("PSX_CB_COST", "1") != "0") Cost(cam, t, box, def, () => { Wipe(owned); Dress(); }, () => { Wipe(owned); StrikeCase(st, owned, sh, all[2]); Dress(); });
                     Wipe(owned); Dress();
                 }
@@ -256,7 +274,7 @@ namespace PSXRacing.EditorTools
             catch (System.Exception e) { L("FAIL " + e); }
             finally
             {
-                CrashShape.On = keep; CrashBody.SidesBend = sides; CrashWork.TautOn = tautWas; CrashShape.Tear = tearWas;
+                CrashShape.On = keep; CrashBody.SidesBend = sides; CrashWork.TautOn = tautWas; CrashShape.Tear = tearWas; CrashShape.Front = frontWas;
                 L("CRASH BENCH DONE");
                 File.WriteAllText(report, log.ToString());
                 File.WriteAllText(Path.Combine(root, "PSXRacing_crashbench.txt"), log.ToString());

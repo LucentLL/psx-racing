@@ -71,7 +71,7 @@ namespace PSXRacing
             var at = Matrix4x4.TRS(engineF.transform.localPosition, engineF.transform.localRotation, engineF.transform.localScale);
             var job = new Crush
             {
-                src = src, toBox = toBoxNow, dents = dents.ToArray(), wheels = WheelsOf(def, toBoxNow), S = body.transform.localScale,
+                src = src, toBox = toBoxNow, dents = dents.ToArray(), wheels = WheelsOf(def, toBoxNow), rolls = CrashShape.Front && CrashWheels.For(body) != null, S = body.transform.localScale,
                 at = at, unat = at.inverse, seat = FrontSeat, room = RoomBehind(),
                 eng = engRest, kit = kitRest, front = frontRest, engNow = engNow, kitNow = kitCrushed, frontNow = frontNow,
                 parts = kitParts.ToArray(), clutchFrom = clutchFrom, clutchCount = clutchCount,
@@ -185,7 +185,7 @@ namespace PSXRacing
         // =====================================================================
         sealed class Crush
         {
-            public CrashSource src; public Matrix4x4 toBox, at, unat; public Dent[] dents; public CrashWork.Wheel[] wheels;
+            public CrashSource src; public Matrix4x4 toBox, at, unat; public Dent[] dents; public CrashWork.Wheel[] wheels; public bool rolls;
             public Vector3 S, seat; public float room;
             public Vector3[] eng, kit, front, engNow, kitNow, frontNow;
             public KitPart[] parts; public int clutchFrom, clutchCount;
@@ -234,7 +234,7 @@ namespace PSXRacing
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 var b = bench ?? (bench = new Bench());
-                b.shape.wheels = wheels;
+                b.shape.wheels = wheels; b.shape.rolls = rolls;
                 b.shape.Run(src, toBox, dents); shapeMs = sw.Elapsed.TotalMilliseconds;
                 // ---- everything in the body's own directions, in metres
                 int ne = eng.Length, nk = kit.Length, nf = front.Length, n = ne + nk + nf, ns = src.pos.Length;

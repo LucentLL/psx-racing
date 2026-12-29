@@ -579,7 +579,7 @@ namespace PSXRacing
     /// takes; the game's delta-V is read the same way, a little softer so that a race is not over at every touch.</summary>
     public static class DentRules
     {
-        public const float FrontPerMps = 0.037f, FrontFrom = 2.0f, FrontMax = 0.54f;
+        public const float FrontPerMps = 0.037f, FrontFrom = 2.0f, FrontMax = 0.54f, FrontDeep = 0.66f;      // (deep: with the wheels giving way, LAB "frontpush")
         /// <summary>A tail has no engine in it, only an empty trunk: the same push goes much deeper (12-25: struck at 40 mph both cars
         /// looked almost new from the chase camera).</summary>
         public const float RearPerMps = 0.062f, RearFrom = 1.6f, RearMax = 0.60f;
@@ -588,7 +588,7 @@ namespace PSXRacing
 
         public static float Depth(int zone, float dv, bool narrow, bool glancing)
         {
-            float d = zone == DamageModel.ZFront ? Mathf.Min(FrontMax, FrontPerMps * (dv - FrontFrom))
+            float d = zone == DamageModel.ZFront ? Mathf.Min(CrashShape.Front ? FrontDeep : FrontMax, FrontPerMps * (dv - FrontFrom))
                     : zone == DamageModel.ZRear ? Mathf.Min(RearMax, RearPerMps * (dv - RearFrom))
                     : zone == DamageModel.ZRoof ? Mathf.Min(RoofMax, RoofPerMps * (dv - RoofFrom))
                     : zone == DamageModel.ZSide || zone == DamageModel.ZCorner ? Mathf.Min(SideMax, SidePerMps * (dv - SideFrom)) : 0f;

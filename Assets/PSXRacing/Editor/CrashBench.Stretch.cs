@@ -79,17 +79,17 @@ namespace PSXRacing.EditorTools
         static void Times(MeshFilter mf, CarModelDef def, Matrix4x4 toBox, List<Dent> dents, string word)
         {
             // (each turn the whole way of a first hit on this car: the job beside the game, then what the main thread does, in its steps)
-            bool was = CrashWork.TautOn, tear = CrashShape.Tear; var job = new[] { new List<double>(), new List<double>() }; var send = new[] { new List<double>(), new List<double>() }; var step = new[] { new List<double>(), new List<double>() };
+            bool was = CrashWork.TautOn, tear = CrashShape.Tear, front = CrashShape.Front; var job = new[] { new List<double>(), new List<double>() }; var send = new[] { new List<double>(), new List<double>() }; var step = new[] { new List<double>(), new List<double>() };
             var pull = new List<double>(); var points = new int[2]; double Mid(List<double> l) { l.Sort(); return l[l.Count / 2]; }
             for (int i = 0; i < 26; i++)
             {
-                int k = i & 1; CrashWork.TautOn = CrashShape.Tear = k == 1; CrashBody.Recut();
+                int k = i & 1; CrashWork.TautOn = CrashShape.Tear = CrashShape.Front = k == 1; CrashBody.Recut();
                 CrashBody.Apply(mf, toBox, dents, true, true, def);
                 var cb = mf.GetComponent<CrashBody>(); points[k] = cb.Source.VertexCount; if (i < 4) continue;
                 var st = CrashBody.LastSteps; int lots = Mathf.CeilToInt(points[k] / 16384f);
                 job[k].Add(CrashBody.LastJobMs); send[k].Add(CrashBody.LastSendMs); step[k].Add(System.Math.Max(System.Math.Max(st[0], st[1] / lots), System.Math.Max(st[2], st[3]))); if (k == 1) pull.Add(cb.Work.tautMs);
             }
-            CrashWork.TautOn = was; CrashShape.Tear = tear; CrashBody.Recut(); CrashBody.Apply(mf, toBox, dents, true, true, def);
+            CrashWork.TautOn = was; CrashShape.Tear = tear; CrashShape.Front = front; CrashBody.Recut(); CrashBody.Apply(mf, toBox, dents, true, true, def);
             L($"    COST {word}, middle of 11 each in turns: beside the game old {Mid(job[0]):0.0} ms, new {Mid(job[1]):0.0} (the pull {Mid(pull):0.0}); main thread, all steps of one hit old {Mid(send[0]):0.00} ms, new {Mid(send[1]):0.00}; its longest single step old {Mid(step[0]):0.00}, new {Mid(step[1]):0.00} (a frame takes about {CrashBody.FrameMs:0.00}); points {points[0]} and {points[1]}");
         }
 

@@ -1563,6 +1563,12 @@ namespace PSXRacing
                 look = "The '99 coupe with four round tail lamps, hit from behind: at 20 mph the trunk lid lifts, at 35 it folds and stands up and one end of the bumper hangs, at 45 the tail is a foot shorter. OFF: the tail goes in as one piece.",
                 env = new[] { "PSX_TAILTEAR" }, members = new[] { "CrashShape.Tear" },
             });
+            Register(new LabRow
+            {
+                id = "frontpush", group = LabGroup.Cars, name = "FRONT HIT: WHEEL PUSHED BACK", when = LabWhen.Now, option = true, def = () => false,
+                look = "Into a wall or a tree at 40 mph and more: the nose goes in further and the front wheel behind it stands back in its arch, turned out. The car drives as before. OFF: 35, 45 and 55 mph leave the same nose.",
+                env = new[] { "PSX_FRONTPUSH" }, members = new[] { "CrashShape.Front" },
+            });
             // engines147-1228 (owner, 12-28: "incorporate ... the new engines"; the stand-ins "look like Legos"): Codex's finished engines
             Register(new LabRow
             {
