@@ -19,11 +19,17 @@ def field(k,X):
         for j in(0,1): a=c[:,0]+i-_x0; b=c[:,1]+j-_z0; ok=(a>=0)&(b>=0)&(a<A.shape[0])&(b<A.shape[1]); v=np.full(len(f),np.nan); v[ok]=A[a[ok],b[ok]]; o+=v*np.where(i,u[:,0],1-u[:,0])*np.where(j,u[:,1],1-u[:,1])
     return o
 _OF={}
-def leaves(R):      # where each of nine rows across the road leaves the race road's pavement, metres along it: the ease is counted from there (12-29, WideMouthRows: a mouth's first point lies up to 7 m under the pavement)
+def leaves(R):      # where each of nine rows across the MOUTH's width leaves everything paved, metres along the road: the ease is counted from there. The same as the game's WideMouthRows (steps of 0.125 m from -0.5 to 16 m, a row ends after four places without pavement; a row that never has any takes the nearest one's)
     r,L,c,y,_,b=R; k=id(r)
     if k not in _OF:
-        s=np.arange(0,min(c[-1],16.01),.25); p=np.array([L.interpolate(q).coords[0] for q in s]); g=np.array([np.subtract(L.interpolate(min(q+.5,c[-1])).coords[0],L.interpolate(max(q-.5,0)).coords[0]) for q in s]); g/=np.maximum(np.hypot(*g.T),1e-6)[:,None]; O=np.linspace(-1,1,9)*r['w']/2
-        _OF[k]=(O,np.array([max(s[np.nan_to_num(field('sd',p+np.c_[g[:,1],-g[:,0]]*o),nan=99.)<0],default=0.) for o in O]))
+        W0=max(r.get('w0',r['w']),.1); s=np.arange(-.5,min(c[-1],16.)+.001,.125); q0=np.maximum(s,0); p=np.array([L.interpolate(q).coords[0] for q in q0]); g=np.array([np.subtract(L.interpolate(min(q+.5,c[-1])).coords[0],L.interpolate(max(q-.5,0)).coords[0]) for q in q0]); g/=np.maximum(np.hypot(*g.T),1e-6)[:,None]; p=p+g*np.minimum(s,0)[:,None]; O=W0*(np.arange(9)/8-.5); e=np.full(9,np.nan)
+        for j,o in enumerate(O):
+            X=p+np.c_[g[:,1],-g[:,0]]*o; on=shapely.contains_xy(HA,X[:,0],X[:,1]); none=0
+            for t_,h_ in zip(s,on):
+                if h_: e[j]=max(t_,0.); none=0
+                elif np.isfinite(e[j]): none+=1
+                if none>=4: break
+        ok=np.isfinite(e); e=np.array([e[np.flatnonzero(ok)[np.abs(np.flatnonzero(ok)-j).argmin()]] if ok.any() else 0. for j in range(9)]); _OF[k]=(O,e)
     return _OF[k]
 def offset(R,X,t):      # of any place beside the road: its signed place across, then the row's own
     r,L,c,y,_,b=R; O,e=leaves(R); p=shapely.get_coordinates(shapely.line_interpolate_point(L,t)); p1=shapely.get_coordinates(shapely.line_interpolate_point(L,np.minimum(np.asarray(t,float)+.5,c[-1]))); p0=shapely.get_coordinates(shapely.line_interpolate_point(L,np.maximum(np.asarray(t,float)-.5,0))); g=p1-p0; g/=np.maximum(np.hypot(*g.T),1e-6)[:,None]; D=X-p

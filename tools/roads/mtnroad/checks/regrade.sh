@@ -1,0 +1,2 @@
+# regrade.sh <in.json> <out.json> <stage> : the land beside every side road graded again to the game's rule of a mouth (banks.py), then what that chain needs; the race road stays
+cd $PSX_MTN_WORK; T=mesh/_rg$$; bash py.sh banks.py $1 ${T}1.json $3 | tail -1; bash py.sh clearroad.py ${T}1.json ${T}2.json; bash py.sh rimside.py ${T}2.json ${T}3.json; bash py.sh fillhole.py ${T}3.json ${T}4.json; bash py.sh gatefollow.py ${T}4.json $2; rm -f ${T}?.json; bash py.sh overroad.py $2 | tail -4; bash py.sh pitcheck.py $2 $3 | grep -v "pit 0 m" | tail -5

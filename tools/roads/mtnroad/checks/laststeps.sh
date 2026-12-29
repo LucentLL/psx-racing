@@ -1,0 +1,4 @@
+# laststeps.sh <piece> <new n> : the steps of jn/make.sh from the hump cut on, for a piece whose paper steps are still there
+cd $PSX_MTN_WORK; M=jn/$1; [ -d $M ] || M=$1; N=$2; S=$3; [ -n "$S" ] || S=$(grep -o "MTN_ST'\]='[a-z0-9]*" jn/$1.py | cut -d"'" -f3); [ -f $M/_l.json ] || { echo "$1: no _l.json"; exit 1; }
+bash py.sh humpcut.py $M/_l.json $M/_h.json | tail -1; for z in "fieldfix _h _ff $S" "banks _ff _bk $S" "clearroad _bk _cr" "rimside _cr _rs" "fillhole _rs _fh"; do set -- $z x; c=$1; a=$2; b=$3; e=$4; [ "$e" = x ] && e=; bash py.sh $c.py $M/$a.json $M/$b.json $e > /dev/null; done
+rm -f $M/done$N.json; bash py.sh gatefollow.py $M/_fh.json $M/done$N.json > /dev/null; [ -f $M/done$N.json ] || cp $M/_fh.json $M/done$N.json; bash py.sh overroad.py $M/done$N.json | tail -1; bash py.sh seamlow.py $S=$M/done$N.json | cut -c1-200
