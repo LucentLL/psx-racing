@@ -13,7 +13,7 @@ namespace PSXRacing.City
     {
         public static bool TightLanesOn = Part143("PSX_CITY_TIGHTLANES", true);
         const float TlLeast = 0.3f, TlOpen = 15f; const int TlRound = 6;
-        sealed class TlSqz { public float[] p, m, c, g, at; }   // what comes off each side, a station a metre
+        sealed class TlSqz { public float[] p, m, c, g, at, gap; public float yc; }   // what comes off each side, a station a metre
         static Dictionary<int, TlSqz> tlSq;
         /// <summary>(tools) edge, node a and b, road, lanes, our width and the survey's in the middle, the narrowest lane now.</summary>
         public static readonly List<string> TlList = new List<string>();
@@ -41,7 +41,7 @@ namespace PSXRacing.City
         static void TlSamples(CityMap.Edge e, float sMin, float sMax, List<float> into)
         {
             if (!tlSq.TryGetValue(e.index, out var q)) return; int n = Mathf.CeilToInt(e.length / 4f); bool Turns(float[] a, float s) => Mathf.Abs(StLerp(e, a, Mathf.Max(0f, s - 4f)) - StLerp(e, a, Mathf.Min(e.length, s + 4f))) > 0.01f;
-            for (int i = 0; i <= n; i++) { float s = e.length * i / n; if (s > sMin + 0.3f && s < sMax - 0.3f && (Turns(q.p, s) || Turns(q.m, s) || (q.g != null && (Turns(q.g, s) || Turns(q.at, s))))) into.Add(s); }
+            for (int i = 0; i <= n; i++) { float s = e.length * i / n; if (s > sMin + 0.3f && s < sMax - 0.3f && (Turns(q.p, s) || Turns(q.m, s) || (q.g != null && (Turns(q.g, s) || Turns(q.at, s) || (q.gap != null && Turns(q.gap, s)))))) into.Add(s); }
         }
         static float[] TlSmooth(float[] v, int round = TlRound)
         {

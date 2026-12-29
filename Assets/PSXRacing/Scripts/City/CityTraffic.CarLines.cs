@@ -31,7 +31,7 @@ namespace PSXRacing.City
         /// <summary>The two lines a lane lies between. False: this piece keeps the even lanes.</summary>
         bool LineLane(CityMap.Edge e, int dir, int lane, float s, out float bl, out float br)
         {
-            bl = br = 0f; int i = e.index; bool eased = e.lmEase != null && e.lmEase.Length > 0; if (!eased && !CityMeshes.PaintPlanOn) return false;
+            bl = br = 0f; int i = e.index; bool eased = (e.lmEase != null && e.lmEase.Length > 0) || LineModel.LrWidth(e, 0f, out _); if (!eased && !CityMeshes.PaintPlanOn) return false;
             if (clState == null || clState.Length != map.edges.Length) { clState = new byte[map.edges.Length]; clTab = new float[map.edges.Length][]; }
             if (clState[i] == 0) { clTab[i] = eased ? LineTable(e) : null; var photo = CityMeshes.PaintPlanOn && CityMeshes.PpRoad(e) ? PhotoTable(e, clTab[i]) : null; if (photo != null) clTab[i] = photo; clState[i] = (byte)(photo != null ? 3 : clTab[i] == null ? 1 : 2); }
             if (clState[i] == 1) return false;
@@ -157,15 +157,16 @@ namespace PSXRacing.City
             for (int k = n - 1; k >= 0; k--) { byte d = lay.kind[k]; if (clF.Count == 0 ? d == LineModel.KEdgeM : d == LineModel.KWhiteDash) clF.Add(k); else if (clF.Count > 0 && (Yellow(k) || d == LineModel.KEdgeP)) { clF.Add(k); break; } }
             if (nB > 0) for (int k = 0; k < n; k++) { byte d = lay.kind[k]; if (clB.Count == 0 ? d == LineModel.KEdgeP : d == LineModel.KWhiteDash) clB.Add(k); else if (clB.Count > 0 && (Yellow(k) || d == LineModel.KEdgeM)) { clB.Add(k); break; } }
             if (clF.Count != nF + 1 || (nB > 0 && clB.Count != nB + 1)) return null;
-            int row = nF + 1 + (nB > 0 ? nB + 1 : 0), m = Mathf.Max(2, Mathf.CeilToInt(e.length / ClStep) + 1); var T = new float[m * row]; bool need = false;
+            int row = nF + 1 + (nB > 0 ? nB + 1 : 0), m = Mathf.Max(2, Mathf.CeilToInt(e.length / ClStep) + 1); var T = new float[m * row]; bool own = LineModel.LrWidth(e, 0f, out _), need = own;
             for (int q = 0; q < m; q++)
             {
                 float s = e.length * q / (m - 1); LineModel.LinesAt(e, s, clVis, clHid); LineModel.ExtentsBefore(e, s, out float eM, out float eP);
                 float At(int k) { foreach (var l in clVis) if (l.k == k) return l.lat; foreach (var l in clHid) if (l.k == k) return l.lat; return float.NaN; }
                 bool Side(List<int> L, int o, float sg, float edge)
                 {   // sg +1: laterals rise from the first line to the last
-                    int c = L.Count - 1; float p0 = At(L[0]), pn = At(L[c]); if (float.IsNaN(p0)) p0 = edge; if (float.IsNaN(pn)) return false; if ((pn - p0) * sg < 0f) pn = p0; float was = p0; T[q * row + o] = p0; T[q * row + o + c] = pn;
-                    for (int j = 1; j < c; j++) { float p = At(L[j]); if (float.IsNaN(p)) return false; p = sg > 0f ? Mathf.Clamp(p, was, pn) : Mathf.Clamp(p, pn, was); T[q * row + o + j] = was = p; }
+                    int c = L.Count - 1; float p0 = At(L[0]), pn = At(L[c]); if (float.IsNaN(p0)) p0 = edge; if (float.IsNaN(pn)) return false; float lw = 99f; if (own && LineModel.LrWidth(e, s, out lw)) { float p1 = c > 1 ? At(L[1]) : pn; if (!float.IsNaN(p1)) p0 = sg > 0f ? Mathf.Max(p0, p1 - lw) : Mathf.Min(p0, p1 + lw); }   /* (MEDIANS 145) the plan's own lane width: the outer lane is as wide as the others, what lies beyond is shoulder */ if ((pn - p0) * sg < 0f) pn = p0; float was = p0; T[q * row + o] = p0; T[q * row + o + c] = pn;
+                    for (int j = 1; j < c; j++) { float p = At(L[j]); if (float.IsNaN(p)) return false; p = sg > 0f ? Mathf.Clamp(p, was, Mathf.Min(pn, was + lw)) : Mathf.Clamp(p, Mathf.Max(pn, was - lw), was); T[q * row + o + j] = was = p; }
+                    if (own) T[q * row + o + c] = sg > 0f ? Mathf.Min(pn, was + lw) : Mathf.Max(pn, was - lw);   // (a lane beside a bay that is not open yet does not lean into the bay's room)
                     return true;
                 }
                 if (!Side(clF, 0, 1f, -(eM - e.shr)) || (nB > 0 && !Side(clB, nF + 1, -1f, eP - e.shl))) return null;
