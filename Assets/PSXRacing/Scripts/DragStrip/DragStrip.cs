@@ -173,7 +173,7 @@ namespace PSXRacing
             var P = site.Pieces; stood = new GameObject[P.Length]; under = new int[P.Length]; shown = 0;
             for (int i = 0; i < P.Length; i++) { stood[i] = StandPiece(P[i], meshes[i], i); under[i] = TilesUnder(P[i].at, meshes[i].bounds); }
             StandShade();
-            StandBoxes(); StandLamps(); StandGate(); StandDrive(); StandPits();
+            StandBoxes(); StandLamps(); StandGate(); StandDrive(); StandAhead(); StandPits();
             SunShadows.Register(root);   // (it takes what is switched on)
             foreach (var go in stood) go.SetActive(false); if (gate != null) gate.SetActive(false);
             Show(w);
@@ -237,6 +237,7 @@ namespace PSXRacing
             float ts = CityMeshes.TileSize; int now = 0; var T = site.Tiles;
             for (int i = 0; i < T.Length; i++) if (w.TileLive(new Vector2((T[i].x + 0.5f) * ts, (T[i].y + 0.5f) * ts))) now |= 1 << i;
             if (worn != SeasonDress.Worn) { worn = SeasonDress.Worn; Dress(); for (int i = 0; i < site.Pieces.Length; i++) { var r = stood[i].GetComponent<MeshRenderer>(); if (r != null) r.sharedMaterials = MaterialsOf(site.Pieces[i]); } }
+            foreach (var (go, on) in ahead) { bool up = w.TileLive(on); if (go != null && go.activeSelf != up) go.SetActive(up); }   // (they stand off the site: by their own tile)
             if (now == shown) return;
             for (int i = 0; i < T.Length; i++)
                 if ((now & ~shown & (1 << i)) != 0 && !DragCut.IsCut(T[i].x, T[i].y)) { Close($"tile {T[i].x},{T[i].y} stands uncleared"); return; }
