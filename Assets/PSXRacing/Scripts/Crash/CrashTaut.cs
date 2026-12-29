@@ -50,6 +50,8 @@ namespace PSXRacing
         public int[] glassOf;
         /// <summary>Per piece: its middle at rest, how big it is.</summary>
         public Vector3[] mid; public float[] size;
+        /// <summary>...and whether it lights up (a plate or a badge does not).</summary>
+        public bool[] lamp;
         /// <summary>Per loose hard shell (<see cref="CrashSource.stiff"/>): the places of the skin it is held by.</summary>
         public int[][] held;
 
@@ -114,6 +116,7 @@ namespace PSXRacing
                 int u = kind[i] == CrashHard.Piece ? t.unitOf[W[T[3 * i]]] : -1; if (u < 0 || t.unitOf[W[T[3 * i + 1]]] != u || t.unitOf[W[T[3 * i + 2]]] != u) continue;
                 many[u]++; if (sheet.Lit((s.uv[T[3 * i]] + s.uv[T[3 * i + 1]] + s.uv[T[3 * i + 2]]) / 3f)) bright[u]++;
             }
+            t.lamp = new bool[t.unit.Length]; for (int u = 0; u < t.lamp.Length; u++) t.lamp[u] = 8 * bright[u] >= many[u] && bright[u] > 0;
             t.glassOf = new int[W.Length]; for (int i = 0; i < W.Length; i++) t.glassOf[i] = -2;
             for (int i = 0; i < nt; i++)
                 for (int e = 0; e < 3; e++)
@@ -451,7 +454,7 @@ namespace PSXRacing
         public float[] strain = Array.Empty<float>();
         /// <summary>The last run: fine passes, lines looked at, and how far over its limit the longest one still is (1 = none).</summary>
         public int passes, lines; public float left;
-        public static int Coarse = 60, Fine = 24, Last = 8;
+        public static int Coarse = 60, Fine = 60, Last = 12;
         /// <summary>A pull a little further than asked settles in half the passes.</summary>
         public static float Over = 1.6f;
 

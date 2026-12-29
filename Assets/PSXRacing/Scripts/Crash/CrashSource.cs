@@ -3126,6 +3126,9 @@ namespace PSXRacing
                     // (the clear glass over a lamp in shards is gone: no triangle of it is left)
                     for (int c = 0; c < torn.Length; c++)
                         if (torn[c] > 0.3f && s.coverPos[i].x * s.anchor[c].x > 0f && Mathf.Abs(s.coverPos[i].z - s.anchor[c].z) < 0.40f) { cover[i] = s.anchor[c] + back.MultiplyVector(stiffMove[c]); break; }
+                    // (...nor of the one over a lamp of the body's own skin)
+                    for (int u = 0; split != null && u < split.Length; u++)
+                        if (split[u] > 0.3f && s.taut.lamp[u] && s.coverPos[i].x * s.taut.mid[u].x > 0f && (s.coverPos[i] - s.taut.mid[u]).magnitude < 0.6f * s.taut.size[u] + 0.06f) { cover[i] = wnew[s.taut.unit[u][0]]; break; }
                     coverN[i] = s.coverNrm != null && i < s.coverNrm.Length ? s.coverNrm[i] : Vector3.up;
                 }
             // ---- what rides on it

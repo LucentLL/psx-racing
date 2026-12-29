@@ -94,7 +94,9 @@ namespace PSXRacing
             var r = go.GetComponent<MeshRenderer>();
             var br = bodyFilter.GetComponent<Renderer>();
             if (br != null) r.renderingLayerMask = br.renderingLayerMask;
-            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            // (a bent body keeps its bent covers: a hood that sprang open in the crash dressed the car anew, and a clear cover as
+            // new hung in the air where the lamp had been, 12-28)
+            go.GetComponent<MeshFilter>().sharedMesh = CrashBody.CoverFor(bodyFilter, mesh);
             PSXTexDecode.Stamp(def.coverMaterial);
             r.sharedMaterial = def.coverMaterial;
             go.SetActive(true);

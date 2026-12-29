@@ -503,6 +503,13 @@ namespace PSXRacing
             return true;
         }
 
+        /// <summary>The covers over this body as it is now: the bent ones, where it wears a shape made with these.</summary>
+        internal static Mesh CoverFor(MeshFilter f, Mesh asMade)
+        {
+            var c = f != null && live.Count > 0 ? f.GetComponent<CrashBody>() : null;
+            return c != null && c.showing && c.coverBent != null && c.coverRest == asMade && c.bentFrom == c.rest && f.sharedMesh == c.bent ? c.coverBent : asMade;
+        }
+
         void CoverCopy()
         {
             Kill(ref coverNext);
