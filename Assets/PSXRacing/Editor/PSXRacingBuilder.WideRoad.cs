@@ -307,6 +307,9 @@ namespace PSXRacing.EditorTools
             for (int s = 0; s < 2; s++) for (int i = wideI0; i <= wideI1; i++) if (!WideRest(i, 1, 1)) mouth[s][i] = gap[s][i] = true;
         }
 
+        /// <summary>Is a place (lap metres) in one of a table's stretches (from, to in pairs)?</summary>
+        static bool WideIn(float[] t, float s) { if (t != null) for (int k = 0; k + 1 < t.Length; k += 2) if (s >= t[k] && s <= t[k + 1]) return true; return false; }
+
         /// <summary>From BuildTrack: the race's room, lanes and oncoming side, one value a waypoint.</summary>
         static void WideBakeInto(TrackPath path)
         {
@@ -317,8 +320,8 @@ namespace PSXRacing.EditorTools
                 int i = wide.i0 + k; if (i < 0 || i >= n || WideRest(i, 1, 1)) continue;
                 path.wideL[i] = wide.wl[k]; path.wideR[i] = wide.wr[k]; path.laneF[i] = wide.lf[k]; path.laneB[i] = wide.lb[k]; path.ownMid[i] = wide.own[k];
                 float s = i * Spacing; byte f = 1;
-                if (s >= wide.noBack[0] && s <= wide.noBack[1]) f |= 2;
-                if (s >= wide.divided[0] && s <= wide.divided[1]) f |= 4;
+                if (WideIn(wide.noBack, s)) f |= 2;
+                if (WideIn(wide.divided, s)) f |= 4;
                 path.wideFlag[i] = f;
             }
         }

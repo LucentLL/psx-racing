@@ -82,9 +82,14 @@ for p in T.CROSS: p=dn(p); LINES.append(('w',.25,None,pos(p[:,0],p[:,1])))
 for a,b,K0,K1,step in T.LADDER:
     for K in (K0,K1): LINES.append(('w',.10,None,pos(*(lambda t: (t,np.full(len(t),K)))(np.linspace(a,b,max(2,int(b-a)))))))
     for x in np.arange(a+.3,b,step): LINES.append(('w',.10,None,pos(np.array([x,x+.5]),np.array([K0,K1]))))
-for t0_,v0_,g_ in T.BIKES:      # a bicycle and its arrow, 3.3 m long, along the lane
-    ring=lambda c: [(c+.27*math.sin(a),.27*math.cos(a)) for a in np.linspace(0,2*math.pi,11)]
-    for q in (ring(-.55),ring(.45),[(-.55,0),(-.1,.32),(.35,.30),(.45,0)],[(-.1,.32),(-.05,0),(.35,.30)],[(1.5,0),(2.6,0)],[(2.2,-.3),(2.6,0),(2.2,.3)]): q=np.array(q); LINES.append(('w',.09,None,pos(t0_+g_*q[:,0],v0_+g_*q[:,1])))
+def sign_(kind):      # as the state's drawings have them, seen by the driver who comes to it: x across, z along; a bicycle 3.3 ft wide and 6 ft long, for a shared lane two arrow heads before it
+    ring=lambda c: [(c+.20*math.cos(a),.36+.36*math.sin(a)) for a in np.linspace(0,2*math.pi,13)]
+    q=[ring(-.29),ring(.29),[(-.29,.36),(-.13,1.02)],[(-.29,.36),(-.02,.40)],[(-.02,.40),(-.17,1.22)],[(-.02,.40),(.19,1.08)],[(-.13,1.02),(.17,1.02)],[(.29,.36),(.17,1.30)],[(.17,1.30),(.33,1.42)],[(-.28,1.25),(-.06,1.25)]]
+    return q+([[(-.48,z),(0,z+.42),(.48,z)] for z in(1.85,2.35)] if kind=='shared' else [])
+for t0_,v0_,g_ in T.BIKES:      # stroke by stroke: a ribbon rounds every corner under 3 ft away (12-29: the owner's coordinator saw a plus sign on the lane)
+    for q in sign_('shared' if g_>0 else 'bike'):
+        q=np.array(q,float); q[:,1]-=(1.4 if g_>0 else .8)
+        for a_,b_ in zip(q[:-1],q[1:]): e_=(b_-a_)/np.hypot(*(b_-a_))*.03; LINES.append(('w',.10 if len(q)<4 else .08,None,pos(t0_+g_*np.array([a_[1]-e_[1],b_[1]+e_[1]]),v0_+g_*np.array([a_[0]-e_[0],b_[0]+e_[0]]))))
 GRAV=unary_union([ARM[k] for k in T.GRAVEL]).difference(ROAD.buffer(.1))
 BARS=[pos(np.array(p)[:,0],np.array(p)[:,1]) for p in T.BAR]; ARROWS=[]; SARROWS=[]
 # ---- the roads and drives that go on

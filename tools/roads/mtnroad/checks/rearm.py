@@ -3,7 +3,7 @@ import sys,json,subprocess,numpy as np,soup,shapely; sys.path.insert(0,__import_
 d=json.load(open(sys.argv[1])); W_=__import__('os').environ.get('PSX_MTN_WORK','').rstrip('/')+'/'
 def at(p): p=np.array(p,float); return S.at(p[:,0])+S.right(p[:,0])*p[:,1][:,None]
 def lidar(q):
-    o=np.array([(a,b) for a in(-1.5,0,1.5) for b in(-1.5,0,1.5)]); X=(q[:,None]+o[None]).reshape(-1,2); lo,la=S.ll(X[:,0],X[:,1]); a,b=W_+'rq_.json',W_+'rh_.json'; json.dump([[round(float(x),8),round(float(y),8)] for x,y in zip(la,lo)],open(a,'w')); r=subprocess.run(['node',W_+'lidar.mjs',a,b],capture_output=True,text=True); assert r.returncode==0,r.stderr[-300:]
+    o=np.array([(a,b) for a in(-1.5,0,1.5) for b in(-1.5,0,1.5)]); X=(q[:,None]+o[None]).reshape(-1,2); lo,la=S.ll(X[:,0],X[:,1]); a,b=W_+'_tmp/rq_%d.json'%__import__('os').getpid(),W_+'_tmp/rh_%d.json'%__import__('os').getpid(); json.dump([[round(float(x),8),round(float(y),8)] for x,y in zip(la,lo)],open(a,'w')); r=subprocess.run(['node',W_+'lidar.mjs',a,b],capture_output=True,text=True); assert r.returncode==0,r.stderr[-300:]
     h=np.array(json.load(open(b)),float).reshape(-1,9)-S.j['baseM']; assert np.isfinite(h).all(); return np.median(h,1)
 SPEC=[dict(st=8466,w=5.0,w0=5.6,line=[(8465.2,10.8),(8467.5,13.3),(8470,15.3),(8473,17.3),(8477,19),(8482,20.3),(8490,21),(8500,21.3),(8510,20.6),(8518,20.4),(8526,21.3),(8532,23.6),(8536.5,27.5),(8539,32),(8540.5,37)],on=1,box=[(8458,11.8),(8476,11.8),(8476,20),(8458,20)]),
       dict(st=9076,w=3.8,w0=5.2,line=[(9083.5,9.3),(9080,11.2),(9075,14.3),(9070,16.7),(9065,19.2),(9060,21.1),(9055,22.9),(9050,25.2),(9046.5,28),(9043.5,31.5),(9041.7,36),(9041.6,42),(9042.5,48),(9044,55)],box=[(9070,10.4),(9084,10.4),(9084,20),(9070,20)])]

@@ -224,7 +224,7 @@ for p_,n_,o_,yo_,c_,cb_ in curbs:      # the curb's back edge, a point every 0.1
     h_=yo_+cb_+0.004; j_=np.roll(np.arange(len(o_)),-1)
     for k in np.nonzero(c_)[0]:
         q_=np.linspace(0,1,max(2,int(np.hypot(*(o_[j_[k]]-o_[k]))/0.1)+1)); _cp.append(o_[k]+(o_[j_[k]]-o_[k])*q_[:,None]); _ch.append(h_[k]+(h_[j_[k]]-h_[k])*q_)
-_cp=np.vstack(_cp); _ch=np.concatenate(_ch); _cK=cKDTree(_cp); _lift=[]
+_cp=np.vstack(_cp) if _cp else np.array([[1e9,1e9]]); _ch=np.concatenate(_ch) if _ch else np.zeros(1); _cK=cKDTree(_cp); _lift=[]
 def under(P,y):     # the raised land's edge along a curb never stands above the curb's back edge: it left a black slit there
     d,i=_cK.query(P); m=(np.abs(shapely.distance(CURBB,shapely.points(P))-CTI)<0.03)&(d<(.2 if OWN else .12)); z=np.minimum(y[m],_ch[i[m]]-0.008); _lift.append((y[m]-_ch[i[m]]).max() if m.any() else 0.); y=y.copy(); y[m]=z; return y
 def cutw(P):      # 1 on the two cut lines: the land goes down into the lap's own ground there
