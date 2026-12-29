@@ -31,9 +31,9 @@ namespace PSXRacing.EditorTools
         [Serializable] class WideMast { public float[] foot, end, at; }
         [Serializable] class WideLine { public float[] p; }
         [Serializable]
-        class WideFile
+        class WideFile   // wild 1: a mountain road without curbs, its verge is the stage's own
         {
-            public float from, to, cl, band, half0; public WidePart[] parts;
+            public float from, to, cl, band, half0; public int wild; public WidePart[] parts;
             public int[] gx, gz; public float[] sd, ry, gy;
             public int i0; public float[] wl, wr, lf, lb, own, noBack, divided, drop;
             public SideRoadRec[] roads; public WideFence[] fences; public WideMast[] masts; public WideLine[] map, pave, clear;
@@ -245,13 +245,16 @@ namespace PSXRacing.EditorTools
             NMGroundRetexture(grass, verge: true);
             GroundUvOrigin(pts, out float uox, out float uoz); float tile = Mathf.Max(theme.groundTile, 0.01f);
             // the photo shows mown grass on the medians, the islands and the strip beside the curb: the towns' lawn, not the forest's floor
-            var lawn = LwOn ? LwGrass("WideLawn", tile, false) : grass;
+            var lawn = LwOn && wide.wild == 0 ? LwGrass("WideLawn", tile, false) : grass;
+            // lay-bys and aprons of gravel as the stage's own gravel roads, the runaway truck's bed in pale sand
+            var gravel = MakeMat(MeshPrefix + "SideGravel", StageGravelTexPath, affine: 0f);
+            var sand = MakeMat("WideSand", StageGravelTexPath, affine: 0f, tint: new Color(1.22f, 1.16f, 1.02f));
             var byK = new SortedDictionary<int, List<WidePart>>();
             foreach (var p in wide.parts) { if (!byK.TryGetValue(p.k, out var l)) byK[p.k] = l = new List<WidePart>(); l.Add(p); }
             int tris = 0, tucked = 0; float worstTuck = 0f; wideLater.Clear();
             foreach (var kv in byK)
             {
-                var hard = new List<(SideBuf, Material)>(); var kerbs = new List<(SideBuf, Material)>(); var soft = new List<(SideBuf, Material)>(); var hardCol = new SideBuf();
+                var hard = new List<(SideBuf, Material)>(); var kerbs = new List<(SideBuf, Material)>(); var soft = new List<(SideBuf, Material)>(); var bed = new List<(SideBuf, Material)>(); var hardCol = new SideBuf();
                 foreach (var p in kv.Value)
                 {
                     var b = new SideBuf(); int n = p.v.Length / 3; bool land = p.m == "verge" || p.m == "median" || p.m == "floor";
@@ -287,6 +290,7 @@ namespace PSXRacing.EditorTools
                         if (p.m == "floor") wideLater.Add((kv.Key, false, b)); else if (b.t.Count > 0) Gather(soft, b, lawn);
                         continue;
                     }
+                    if (p.m == "gravel" || p.m == "sand") { Gather(bed, b, p.m == "sand" ? sand : gravel); continue; }
                     if (p.m == "ramp") { Join(hardCol, b); tris -= p.t.Length / 3; continue; }
                     Gather(p.m == "curb" || p.m == "curbface" ? kerbs : hard, b, p.m == "asphalt" ? asphalt : p.m == "gutter" ? gutter : p.m == "curb" || p.m == "curbface" ? curb : p.m == "white" || p.m == "yellow" ? paint : walk);
                     if (p.m == "asphalt" || p.m == "gutter" || p.m == "walk" || p.m == "concrete") Join(hardCol, b);
@@ -297,6 +301,12 @@ namespace PSXRacing.EditorTools
                     var go = SideGO(root.transform, id, RoadLayer, hard.ToArray());
                     go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // pavement, walks and paint lie flat: nothing to throw one
                     go.AddComponent<MeshCollider>().sharedMesh = SideMesh(id + "Coll", hardCol);
+                }
+                if (bed.Count > 0)
+                {
+                    var go = SideGO(root.transform, id + "_Bed", 0, bed.ToArray());   // loose ground: no road layer, as the stage's gravel roads
+                    go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = go.GetComponent<MeshFilter>().sharedMesh; mc.sharedMaterial = SlidePhys();
                 }
                 if (kerbs.Count > 0) SideGO(root.transform, id + "_Kerbs", RoadLayer, kerbs.ToArray());   // these throw theirs, and so do the medians and banks below; "Kerb" in both names: a curb or a lawn 14 cm over the gutter is no roof (SunShadows.Kerbstone), it left dark wedges at the curb's foot
                 if (soft.Count > 0)
@@ -333,7 +343,7 @@ namespace PSXRacing.EditorTools
         /// <summary>The rail along the drop and the railings of the walks, where the photo has them.</summary>
         static void BuildWideFences(Transform root)
         {
-            if (wide.fences == null) return;
+            if (wide.fences == null || wide.fences.Length == 0) return;
             var railMat = MakeMat(MeshPrefix + "WideRail", GuardrailTexPath, tint: new Color(1.1f, 1.08f, 1.05f), affine: 0f, twoSided: true);
             var postMat = MakeMat("RailPost", GuardrailPostTexPath, affine: 0f);
             var iron = MakeMat("WideIron", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(0.16f, 0.16f, 0.17f), affine: 0f);
@@ -382,7 +392,7 @@ namespace PSXRacing.EditorTools
         /// <summary>The signals: mast arms as in the photo, three lamps a head (lamps, no LEDs). They hang; they are not wired.</summary>
         static void BuildWideSignals(Transform root, List<Vector3> pts)
         {
-            if (wide.masts == null) return;
+            if (wide.masts == null || wide.masts.Length == 0) return;
             var steel = MakeMat("WideMast", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(0.20f, 0.19f, 0.18f), affine: 0f);
             var box = MakeMat("WideSignalBox", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(0.10f, 0.10f, 0.09f), affine: 0f);
             // one lens of a head is lit: green for the way the lap comes in, red for the road it crosses; the others are dark glass
