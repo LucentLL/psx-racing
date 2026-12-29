@@ -11,13 +11,50 @@ namespace PSXRacing.EditorTools
 {
     public static partial class CityRefSpots
     {
+        /// <summary>WHY A STREET HAS NO LAMP: the nine tiles round a place built as the bake builds them, every lamp station's fate and every
+        /// light within reach. PSX_U4_LAMPS = lat;lon;metres. No scene, no card (-nographics). Log: Screenshots/uptown/lamps_(tag).txt</summary>
+        public static void RunUptown4Lamps()
+        {
+            var I = CultureInfo.InvariantCulture; var log = new StringBuilder(); int code = 0;
+            try
+            {
+                var a = System.Environment.GetEnvironmentVariable("PSX_U4_LAMPS").Split(';'); float reach = float.Parse(a[2], I);
+                var map = CityMap.Get(); var trims = CityMeshes.NodeTrims(map); var buildings = CityBuildings.Precompute(map); PSXRacingBuilder.EnsureCityTextures();
+                var at = LL(double.Parse(a[0], I), double.Parse(a[1], I)); int cx = Mathf.FloorToInt(at.x / CityMeshes.TileSize), cz = Mathf.FloorToInt(at.y / CityMeshes.TileSize);
+                CityMeshes.LampTrace = (ei, s, w) =>
+                {
+                    var e = map.edges[ei]; var q = e.PointAt(Mathf.Max(s, 0f)); float d = (q - at).magnitude; if (d > reach) return;
+                    log.Append(string.Format(I, "station {0:0} m off, edge {1} class {2} {3:0} m long at {4:0}: {5}\n", d, ei, e.cls, e.length, s, w < 0 ? (s < -1f ? "no sections" : "none") : CityMeshes.LampRejectNames[w]));
+                };
+                var near = new HashSet<int>();
+                for (int k = 0; k < map.edges.Length; k++) { var e = map.edges[k]; for (float s = 0f; s <= e.length; s += 5f) if ((e.PointAt(s) - at).magnitude < reach) { near.Add(k); break; } }
+                foreach (int k in near)
+                {
+                    var e = map.edges[k]; bool plan = CityMeshes.FarLampPlan(map, e, out float gap, out float height, out _);
+                    log.Append(string.Format(I, "edge {0} class {1} {2:0} m, link {3}, tunnel {4}, bridge {5}, pole line {6}, acorns {7}: {8}\n", k, e.cls, e.length, e.link, e.tunnel, e.bridge,
+                        CityPoles.Enabled && CityPoles.IsPoleEdge(map, e), CityPoles.IsAcornEdge(map, e), plan ? $"a lamp every {gap:0} m, {height:0.0} m high" : "no lamps of its own"));
+                }
+                for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++)
+                {
+                    var tm = CityMeshes.Build(map, trims, buildings, cx + dx, cz + dz);
+                    foreach (var l in tm.lamps) { var h = tm.origin + l.head; float d = (new Vector2(h.x, h.z) - at).magnitude; if (d < reach) log.Append(string.Format(I, "light {0:0} m off, kind {1}, {2:0.0} m high, at ({3:0}, {4:0})\n", d, l.kind, l.height, h.x, h.z)); }
+                    foreach (var f in typeof(CityMeshes.TileMeshes).GetFields()) if (f.FieldType == typeof(Mesh) && f.GetValue(tm) is Mesh m && m != null) Object.DestroyImmediate(m);
+                }
+            }
+            catch (System.Exception e) { log.Append(e); code = 1; }
+            finally { CityMeshes.LampTrace = null; }
+            string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "uptown"); Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "lamps_" + (System.Environment.GetEnvironmentVariable("PSX_U4_TAG") ?? "a") + ".txt"), log.ToString()); EditorApplication.Exit(code);
+        }
+
         /// <summary>THE UPTOWN LOOK WITH R4 IN THE WHOLE CITY (uptown4 12-29): the baked city as the PC game stands it up, trees, signs and
         /// far copies with it, the same place OFF beside ON. Edit mode on the card, silent.
         ///   PSX_TILECACHE=1, PSX_TILECACHE_DIR = a bake of this city (only read)   PSX_U4_TAG
         ///   PSX_U4_SPOTS = a file, a line a place: id lat lon road(_ for a blank, - for any) heading up(slope) fov side(m, right of the line) eye(m) [hours] [states]
         ///   PSX_U4_HOURS noon,dusk,night,nightrain   PSX_U4_STATES (both for the places whose line has none of its own)
-        ///     off      the row off                    on       the row on
-        ///     noair    on, without the night air      noprof   on, without the towers' profiles
+        ///     off      both rows off                  on       UPTOWN LOOK on (off2 = off once more: how much two equal pictures differ)
+        ///     air      UPTOWN NIGHT AIR on as well    noprof   on, without the towers' profiles
+        ///     fill35   on, and 35 % of the light on the walls that no lamp gives (_UptownFillK)
         ///     nocols   on, today's art on the four columns of R4
         ///     plain    on, the profiles in the plain wall material (as Codex's package stands them up)
         ///   PSX_U4_WARM=1 = no pictures kept: every place, hour and state drawn small until each shader it needs is compiled, several at once
@@ -56,11 +93,11 @@ namespace PSXRacing.EditorTools
 
                 void State(string s)
                 {
-                    bool on = s != "off" && s != "off2"; CharlotteAir.Wanted = s != "noair"; UptownProfiles.Wanted = s != "noprof"; UptownFacades.Look = on; UpLook();
+                    bool on = s != "off" && s != "off2"; CharlotteAir.Wanted = s == "air"; Shader.SetGlobalFloat("_UptownFillK", s.StartsWith("fill") ? float.Parse(s.Substring(4), I) / 100f : 0f); UptownProfiles.Wanted = s != "noprof"; UptownFacades.Look = on; UpLook();
                     if (s == "nocols") Shader.SetGlobalFloat("_UptownR4", 0f);
                     if (s != "plain") return;
                     var plain = CityKit.Get().slots.First(m => m != null && m.name.StartsWith("CityFacadeGlass"));
-                    foreach (var p in Object.FindObjectsByType<UptownProfiles>(FindObjectsInactive.Exclude)) p.GetComponent<MeshRenderer>().sharedMaterial = plain;
+                    foreach (var p in world.GetComponentsInChildren<UptownProfiles>()) p.GetComponent<MeshRenderer>().sharedMaterial = plain;
                 }
                 void Ring4(Vector3 eye)
                 {
@@ -92,28 +129,35 @@ namespace PSXRacing.EditorTools
                     t = e.TangentAt(arc).normalized; if (t.x * Mathf.Sin(hdg * Mathf.Deg2Rad) + t.y * Mathf.Cos(hdg * Mathf.Deg2Rad) < 0f) t = -t; q = e.PointAt(arc); return true;
                 }
 
-                bool warm = Env("WARM", "") == "1"; if (warm) ShaderUtil.allowAsyncCompilation = true;
-                void Compiled()
-                {
-                    var w = System.Diagnostics.Stopwatch.StartNew(); while (ShaderUtil.anythingCompiling && w.Elapsed.TotalMinutes < 40) { Free(); System.Threading.Thread.Sleep(500); }
-                    Say($"  shaders compiled after {w.Elapsed.TotalSeconds:0} s{(ShaderUtil.anythingCompiling ? " - NOT ALL" : "")}");
-                }
+                bool warm = Env("WARM", "") == "1"; ShaderUtil.allowAsyncCompilation = false;   // (never a stand-in in a picture)
 
+                GameObject rig = null;
                 var hours = Env("HOURS", "noon,dusk,night,nightrain").Split(','); var states = Env("STATES", "off,on").Split(','); var cost = Env("COST", "").Split(',');
                 if (Env("SPOTS", "") != "") foreach (var line in File.ReadAllLines(Env("SPOTS", "")))
                 {
                     var s = line.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries); if (s.Length < 9 || s[0].StartsWith("#")) continue; float F(int k) => float.Parse(s[k], I);
                     if (!OnRoad(s[3], double.Parse(s[1], I), double.Parse(s[2], I), F(4), out var q, out var t)) { Say($"{s[0]}: no {s[3]} there"); continue; }
                     q += new Vector2(t.y, -t.x) * F(7); At("noon"); Ring4(new Vector3(q.x, 0f, q.y)); if (!Ground(q, out float y)) { Say(s[0] + ": no ground under it"); continue; }
-                    var eye = new Vector3(q.x, y + F(8), q.y); var rot = Quaternion.LookRotation(new Vector3(t.x, F(5), t.y));
+                    var eye = new Vector3(q.x, y + F(8), q.y); var g = s.Length > 11 ? new Vector2(Mathf.Sin(F(11) * Mathf.Deg2Rad), Mathf.Cos(F(11) * Mathf.Deg2Rad)) : t;
+                    var rot = Quaternion.LookRotation(new Vector3(g.x, F(5), g.y));   // (column 12: a bearing to look along, not the road's)
                     Say(string.Format(I, "{0}: eye ({1:0.0}, {2:0.0}, {3:0.0}), {4:0} m from Uptown's middle", s[0], eye.x, eye.y, eye.z, (q - new Vector2(-2400f, 4650f)).magnitude));
-                    for (int turn = 0; warm && turn < 3; turn++)   // (a compiled one brings the next draw's: three turns)
+                    Say("  street lamps within 30, 60, 120, 240 m: " + string.Join(", ", new[] { 30f, 60f, 120f, 240f }.Select(r => StreetLights.CountWithin(eye, r, StreetLights.Kind.Street))));
+                    if (rig != null) Object.DestroyImmediate(rig); rig = null;
+                    if (s[0].EndsWith("car"))   // (the driver's own headlights: a car round the eye, its shell not drawn)
                     {
+                        var def = CarModelLibrary.Load(CarModelLibrary.Models[0].key); rig = new GameObject("u4 car") { hideFlags = HideFlags.DontSave };
+                        rig.transform.SetPositionAndRotation(new Vector3(q.x, y, q.y) + Quaternion.LookRotation(new Vector3(t.x, 0f, t.y)) * new Vector3(0.35f, 0f, 0.25f), Quaternion.LookRotation(new Vector3(t.x, 0f, t.y)));
+                        OnFoot.CarShell.Spawn(rig.transform, def, 0, out _, solid: false); var lights = rig.AddComponent<CarLights>(); lights.shellDef = def; lights.shellZ = -def.colliderCenter.z;
+                        lights.PreviewBuild(lit: true, brake: false); foreach (var r in rig.GetComponentsInChildren<Renderer>()) r.enabled = false;
+                    }
+                    for (int turn = 0; warm && turn < 2; turn++)   // (first all asked for, compiled several at once behind stand-ins; then drawn again, waiting for each)
+                    {
+                        ShaderUtil.allowAsyncCompilation = turn == 0;
                         foreach (var h in s.Length > 9 ? s[9].Split(',') : hours)
                         {
                             At(h); foreach (var state in s.Length > 10 ? s[10].Split(',') : states) { Eye(eye, rot, F(6), state); if (h.EndsWith("rain")) WeatherFx.Preview(Weather.Rain, cam, 2.5f); HmPcShot(cam, "u4_warm", eye, rot, log); Save(); }
                         }
-                        Compiled();
+                        Say($"  warm round {turn} done");
                     }
                     if (warm) continue;
                     foreach (var h in s.Length > 9 ? s[9].Split(',') : hours)
@@ -123,11 +167,12 @@ namespace PSXRacing.EditorTools
                         {
                             Eye(eye, rot, F(6), state); if (h.EndsWith("rain")) WeatherFx.Preview(Weather.Rain, cam, 2.5f);
                             HmPcShot(cam, $"u4_{s[0]}_{h}_{state}_{tag}", eye, rot, log);
-                            log.Append(string.Format(I, "    air {0} {1:0.00}, near profiles {2} ({3} triangles, dearest tile {4:0.0} ms)\n", CharlotteAir.On ? "on" : "off", CharlotteAir.Weight, Object.FindObjectsByType<UptownProfiles>(FindObjectsInactive.Exclude).Length, UptownProfiles.Triangles, UptownProfiles.WorstMs)); Save();
+                            var near = world.GetComponentsInChildren<UptownProfiles>().Select(x => x.GetComponent<MeshFilter>()).ToList();   // (FindObjectsByType leaves DontSave out)
+                            log.Append(string.Format(I, "    air {0} {1:0.00}, near profiles {2} ({3} triangles, dearest tile {4:0.0} ms)\n", CharlotteAir.On ? "on" : "off", CharlotteAir.Weight, near.Count, near.Sum(f => f.sharedMesh != null ? (int)f.sharedMesh.GetIndexCount(0) / 3 : 0), UptownProfiles.WorstMs)); Save();
                         }
                         if (cost.Contains(s[0])) { Eye(eye, rot, F(6), "on"); log.Append(UpCost(cam, $"{s[0]} {h}, trees in", Path.Combine(dir, $"cost4_{s[0]}_{h}_{tag}_"))); Save(); }
                     }
-                    CharlotteAir.Wanted = UptownProfiles.Wanted = true;
+                    CharlotteAir.Wanted = false; UptownProfiles.Wanted = true;
                 }
 
                 if (Env("DRIVE", "") != "")
@@ -155,7 +200,7 @@ namespace PSXRacing.EditorTools
             }
             catch (System.OperationCanceledException ex) { log.Append(ex.Message + "\n"); code = 7; }
             catch (System.Exception ex) { log.Append("UPTOWN4 FAILED " + ex + "\n"); Debug.LogException(ex); code = 1; }
-            finally { RaceHandoff.WeatherOverride = -1; CharlotteAir.Wanted = UptownProfiles.Wanted = true; stood = new Vector2Int(int.MinValue, 0); Save(); Debug.Log("[Uptown4]\n" + log); }
+            finally { RaceHandoff.WeatherOverride = -1; CharlotteAir.Wanted = false; UptownProfiles.Wanted = true; Shader.SetGlobalFloat("_UptownFillK", 0f); stood = new Vector2Int(int.MinValue, 0); Save(); Debug.Log("[Uptown4]\n" + log); }
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
         static Vector2Int stood = new Vector2Int(int.MinValue, 0);

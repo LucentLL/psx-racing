@@ -6,15 +6,18 @@ namespace PSXRacing
 {
     /// <summary>
     /// CHARLOTTE'S NIGHT AIR (uptown4 12-29; the look by Codex, Charlotte_PC146_Uptown_R4: PSXCharlotteLight.cginc): deep blue over the
-    /// skyline at dusk, a cold low glow at night, far walls going into it, tungsten and old office tubes behind the glass, sodium and
-    /// mercury street lamps told apart, a wet road that mirrors that sky.
+    /// skyline at dusk, a cold low glow at night, far walls going into it, tungsten and old office tubes behind the glass, a wet road that
+    /// mirrors that sky.
     ///
-    /// It belongs to LAB "UPTOWN LOOK" and is COMPILED OUT with it: two keywords, set while the look is on, in Charlotte, at dusk and
-    /// night, not in fog, on the PC's HD tier. By day, and with the row off, every shader runs the text it ran before.
+    /// It has a LAB row of its own, "UPTOWN NIGHT AIR" (uptownair), OFF, and needs "UPTOWN LOOK" (the coordinator, 12-29: the walls are the
+    /// gain, the air is not judged yet). Two keywords, set while both rows are on, in Charlotte, at dusk and night, not in fog, on the PC's
+    /// HD tier. By day, and with the row off, sky, road, lamps, halos and grade run the text they ran before, and Uptown's walls have the
+    /// air at 0.
     ///   PSX_CLT_NIGHT  everywhere at once: the sky, the lamps' halos, the grade (PSX/Sky, PSX/Halo, PSX/Blit)
     ///   PSX_CLT_AIR    PSX/Lit, on the city's own roads, far land, crowns, houses and walls (<see cref="Wears"/>); Uptown's own walls
     ///                  have the air in their variant (UptownWear)
-    /// The street lamps' colour is made here once and not in a shader for every pixel and lamp (<see cref="Lamp"/>, StreetLights).
+    /// THE STREET LAMPS KEEP THEIR OWN COLOUR (StreetLights: the lighting of 1999). R4 gave sodium half as much blue again: every pool
+    /// within 6 km of Uptown went from yellow to grey-white, an LED street (pictures u4 p1, 12-29).
     ///
     /// IT IS THE GLOW OF A CITY, SO IT HAS AN END: whole to <see cref="WholeM"/> from Uptown, nothing from <see cref="GoneM"/> on, by the
     /// eye's own distance. The keywords stay on out there (nothing compiles on the road); the weight is what goes to nothing.
@@ -22,8 +25,8 @@ namespace PSXRacing
     public static class CharlotteAir
     {
         public const string Keyword = "PSX_CLT_AIR", SkyKeyword = "PSX_CLT_NIGHT";
-        /// <summary>PSX_CLTAIR=0: the look's walls without its air (the pictures, the cost).</summary>
-        public static bool Wanted = System.Environment.GetEnvironmentVariable("PSX_CLTAIR") != "0";
+        /// <summary>LAB "uptownair", OFF. PSX_CLTAIR=1: on.</summary>
+        public static bool Wanted = System.Environment.GetEnvironmentVariable("PSX_CLTAIR") == "1";
         public const float WholeM = 6000f, GoneM = 9000f;
         static readonly Vector2 Uptown = new Vector2(-2400f, 4650f);
         static readonly bool legacyDarks = System.Environment.GetEnvironmentVariable("PSX_COOLDARKS") == "0";
@@ -111,16 +114,6 @@ namespace PSXRacing
             if (clean) UnityEditor.EditorUtility.ClearDirty(m);
 #endif
         }
-
-        /// <summary>A street lamp's light (linear) in this air: sodium's spectrum a little broader, mercury's glass cooler, each at about its
-        /// own brightness. The number PSX/Halo gives the lamp itself (CltLampSpectrum).</summary>
-        public static Vector3 Lamp(Vector3 c)
-        {
-            if (Weight <= 0f || c.x < c.y * 0.8f || c.y < c.x * 0.54f || c.z < c.y * 0.18f) return c;
-            var to = c.y >= c.x * 1.06f ? new Vector3(0.760f, 1.037f, 1.365f) : new Vector3(0.922f, 1.010f, 1.555f);
-            return Vector3.Scale(c, Vector3.Lerp(Vector3.one, to, Weight));
-        }
-        public static Color Lamp(Color c) { if (Weight <= 0f) return c; var v = Lamp(new Vector3(c.r, c.g, c.b)); return new Color(v.x, v.y, v.z, c.a); }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset()

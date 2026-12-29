@@ -39,7 +39,7 @@ namespace PSXRacing
         CityWorld world; bool worn, full; int tiles, frame; EntityId lastTile;
         readonly HashSet<EntityId> known = new HashSet<EntityId>();
         readonly List<Transform> towers = new List<Transform>();   // Uptown's tiles whose profiles are still to be looked for
-        static readonly int AllColsId = Shader.PropertyToID("_UptownAllCols"), R4Id = Shader.PropertyToID("_UptownR4"), ColourId = Shader.PropertyToID("_UptownColour");
+        static readonly int AllColsId = Shader.PropertyToID("_UptownAllCols"), R4Id = Shader.PropertyToID("_UptownR4"), LampsId = Shader.PropertyToID("_UptownLamps"), ColourId = Shader.PropertyToID("_UptownColour");
 
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -85,6 +85,8 @@ namespace PSXRacing
         static void Say()
         {
             float all = TextureHD.BuildingsHD ? 1f : 0f; if (Shader.GetGlobalFloat(AllColsId) != all) Shader.SetGlobalFloat(AllColsId, all);
+            // (the star round a wall lantern is a lamp's, so it goes by the night air's row: UptownFacades sets it with the walls)
+            float lamps = UptownFacades.Lamps && CharlotteAir.Wanted ? 1f : 0f; if (Shader.GetGlobalFloat(LampsId) != lamps) Shader.SetGlobalFloat(LampsId, lamps);
             var c = UptownFacades.Tier == 2 ? Shader.GetGlobalTexture(ColourId) : null; float r4 = c != null && c.wrapModeW == TextureWrapMode.Clamp ? 1f : 0f;
             if (Shader.GetGlobalFloat(R4Id) != r4) Shader.SetGlobalFloat(R4Id, r4);
         }

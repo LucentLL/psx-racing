@@ -485,8 +485,7 @@ Shader "PSX/Halo"
                     vcol = pow(max(vcol, 0.0), 2.2) / pow(m, 1.2);
                 }
               #ifdef PSX_CLT_NIGHT
-                // Never recolour a signal, a beacon or a warm window. A streamed bulb and
-                // its far dot converge on the same air colour before their crossfade.
+                // Never recolour a signal, a beacon, a warm window or a street lamp's bulb (sodium stays sodium: 1999).
                 float3 sourceRGB = _Color.rgb * vcol;
                 float mode = v.uv1.y;
                 bool streetHead = own ? abs(mode+0.5)<0.02 : abs(mode)<0.01;
@@ -494,10 +493,8 @@ Shader "PSX/Halo"
                 bool windowDot = own && ((mode < -0.60 && mode > -0.95)
                                      || abs(mode+0.45)<0.02 || abs(mode+0.55)<0.02);
                 bool homeDot = abs(mode+0.70)<0.02 || abs(mode+0.45)<0.02;
-                sourceRGB = CltLampSpectrum(sourceRGB,streetHead ? 1.0 : 0.0);
                 float whiteSource = step(0.30*sourceRGB.r,sourceRGB.g);
                 float air = (_PSXCharlotteAir.x+_PSXCharlotteAir.y)*whiteSource;
-                float share = streetHead ? 0.54*smoothstep(130.0,640.0,realDist) : 0.0;
                 // Preserve a bright point. Reduce the six hard rays on close street lamps.
                 if (streetHead && !own)
                 {
@@ -506,13 +503,6 @@ Shader "PSX/Halo"
                     o.halo *= 1.0+0.08*local;
                 }
                 float peak = max(sourceRGB.r,max(sourceRGB.g,sourceRGB.b));
-                sourceRGB = lerp(sourceRGB, float3(0.70,0.84,1.0)*peak, air*share);
-                if (windowDot)
-                {
-                    float tubeK = homeDot ? 0.0 : step(0.905*sourceRGB.r,sourceRGB.g);
-                    float3 emission = lerp(CLT_TUNGSTEN,CLT_PHOSPHOR,tubeK);
-                    sourceRGB = lerp(sourceRGB,emission*peak,CltLightWeight());
-                }
                 // Keep the two road spectra separate. Subpixel room lights
                 // still use the same two pre-LED sources chosen above.
                 if (own)

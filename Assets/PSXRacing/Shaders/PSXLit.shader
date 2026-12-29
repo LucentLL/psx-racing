@@ -615,12 +615,19 @@ Shader "PSX/Lit"
                     #define UPTOWN_SAMPLER sampler_UptownColour
                 #endif
                 float _UptownOldArt;   // (for the pictures. 0: the list CLT_NEW; 1: today's art everywhere under the new glass and light; 2: the new art everywhere)
+                float _UptownFillK;   // (for the pictures. 0: a wall at night has only the light that reaches it, unless the night air is on; 1: R4's)
                 float _UptownBaseK;   // (for the pictures. 0: CLT_BASE_K; 0.18 = as it was: the share of the lamps' light a stone ground floor keeps at night)
                 float _UptownStoneK;  // (for the pictures. 0: CLT_STONE_K; 0.1 to 1: that much of a pale stone's tint above 0.80 is kept, 1 = as baked)
                 float _UptownBoxes;   // how many neighbors a pane is tested for (UptownDistrict.cginc). 0, as shipped 12-25: none, the glass mirrors the sky; 3; 8
                 float _UptownSteep;   // (for the pictures. 0: lit rooms calm between ribs; 1: as before that cure)
                 float _UptownRooms;   // (0: the lit panes as Codex drew them; 1: a ceiling line over a dim room, each pane its own)
                 #include "UptownDistrict.cginc"
+                // (light on a wall that no lamp gives: with the night air only, LAB "UPTOWN NIGHT AIR")
+                #ifdef PSX_HD
+                    #define UPT_FILL max(CltLightWeight(),_UptownFillK)
+                #else
+                    #define UPT_FILL _UptownFillK
+                #endif
                 // the nine towers' columns, by tower
                 static const float UPTOWN_COL[10] = {0,5,1,5,1,2,5,2,15,6};
               #ifdef PSX_HD
@@ -1994,13 +2001,8 @@ Shader "PSX/Lit"
             // incandescent. The yellow keeps the owner's vibrant gold
             // (2026-10-26; the print's 0.35 is a faded photograph's), its hue
             // already the photo's (ours graded 41-46).
-          #ifdef CLT_AIR
-            #define FAC_WIN_GOLD       lerp(float3(1.00,0.58,0.09),CLT_TUNGSTEN,CltLightWeight())   // incandescent (linear)
-            #define FAC_WIN_TUBE       lerp(float3(0.87,0.95,0.67),CLT_PHOSPHOR,CltLightWeight())
-          #else
             #define FAC_WIN_GOLD       float3(1.00, 0.58, 0.09)   // incandescent (linear)
             #define FAC_WIN_TUBE       float3(0.87, 0.95, 0.67)   // fluorescent (linear): sRGB (240, 249, 215), hue 76, sat 0.14 - graded ~0.19 (the grade adds ~1.35x)
-          #endif
             #define FLUO_BLDG_YELLOW   0.25   // share of office buildings lit incandescent...
             #define FLUO_BLDG_TUBE     0.40   // ...fluorescent; the rest MIXED...
             #define FLUO_MIX_P         0.70   // ...a mixed building's tenant stack fluorescent this often (the photo's mixed towers 0.73-0.83)
@@ -3257,6 +3259,11 @@ Shader "PSX/Lit"
                     hdUV = float2(uv.x * FACADE_COLS - facCol, uv.y);
                     hdDx = float2(fdx.x * FACADE_COLS * facSub, fdx.y);
                     hdDy = float2(fdy.x * FACADE_COLS * facSub, fdy.y);
+                  #ifdef CLT_FINISH
+                    // (uptown4 12-29) A FOOTBRIDGE'S UNDERSIDE: column 7's v is the height in the world, and on a face that is nearly level one
+                    // 20 mm course joint of the HD set lay across it a metre wide. Such a face reads the middle of one course.
+                    [branch] if (facPartsK*step(0.7,abs(normalize(i.wnrm).y))*step(abs(uv.y*8.0-i.wpos.y),0.35) > 0.5) { hdUV.y = 0.0625; hdDx.y = 0.0; hdDy.y = 0.0; }
+                  #endif
                     [branch] if (facPartsK > 0.5)
                         texF.rgb = PSX_RB_GRAD(_FacadeParts, hdUV, hdDx, hdDy).rgb;
                   #ifdef UNITY_SEPARATE_TEXTURE_SAMPLER
@@ -5413,12 +5420,15 @@ Shader "PSX/Lit"
                     // Preserve the distance rolloff, but retain a directional sky and pavement return.
                     float streetK = cltOn * (1.0 - facCrown) * (1.0 - facPlant);
                     float blueNight = _PSXCharlotteAir.x;
-                    wallKeep = lerp(wallKeep, max(wallKeep, 0.38 - blueNight*facCurt*0.14), streetK);
+                    // (uptown4 12-29) LIGHT THAT NO LAMP GIVES belongs to the night air (LAB "UPTOWN NIGHT AIR"). Without it a wall takes what
+                    // reaches it, as the road before it does: Uptown's walls stood evenly lit over a black street (pictures u4 p1).
+                    float airFill = UPT_FILL;
+                    wallKeep = lerp(wallKeep, max(wallKeep, 0.38 - blueNight*facCurt*0.14), streetK*airFill);
                 #endif
                 lit *= lerp(1.0, wallKeep, _PSXNight);
                 #ifdef CLT_FINISH
                     // Allow a small blue return on otherwise unlit crown cladding too.
-                    lit += float3(0.004,0.005,0.008) * (cltOn * facCrown * _PSXNight);
+                    lit += float3(0.004,0.005,0.008) * (cltOn * facCrown * _PSXNight * airFill);
                     [branch] if (streetK > 0.5)
                     {
                         float fpStreet = max(sFw, bXw);
@@ -5431,12 +5441,12 @@ Shader "PSX/Lit"
                         float topK = overhang * step(0.55,i.fac.z) * step(i.fac.z,127.0);
                         lit *= 1.0 - (1.0-facing)*(0.30*toe+0.22*topK)*housing;
                         lit *= 1.0 - frameK*facReveal*0.23;
-                        if (_PSXNight > 0.001)
+                        if (_PSXNight * airFill > 0.001)
                         {
                             float3 returnLight = CltNightWall(tex.rgb, Ngeo, streetPane, facCurt, facAO,
                                 facYN, ph1, eyeDist, fpStreet, _PSXWetness);
                             returnLight *= lerp(float3(1.0,1.0,1.0),float3(0.25,0.31,0.46),blueNight*lerp(0.34,1.0,facCurt));
-                            lit += returnLight * _PSXNight * (1.0-facing) * (1.0-0.56*facMetal) * lerp(0.80,0.56,facCurt);
+                            lit += returnLight * _PSXNight * airFill * (1.0-facing) * (1.0-0.56*facMetal) * lerp(0.80,0.56,facCurt);
                         }
                     }
                 #endif
@@ -6021,10 +6031,6 @@ Shader "PSX/Lit"
                     // facade's own texel, as sampled above. A facade never takes
                     // the wet darkening (that needs a face looking up), so this
                     // is the painted texel x _Color.
-                  #ifdef CLT_AIR
-                    // Small houses and shops outside the facade atlas.
-                    hue = lerp(hue,lerp(CLT_TUNGSTEN,float3(1.0,0.640,0.203),shop),CltLightWeight()*cityNight);
-                  #endif
                     float3 glow = hue * (bright * on * cover * detail * _PSXNight);
                 #endif
                     // Added after the fog, and fogged only 40% as hard.
@@ -6104,13 +6110,13 @@ Shader "PSX/Lit"
                         float fY=1.0-smoothstep(0.8,7.5,facYN);
                         float3 bounced=lerp(skylight,float3(0.017,0.013,0.011),fY);
                         float val=saturate(dot(tex.rgb,float3(0.49,1.42,0.35)));
-                        col += bounced*(0.29+val+0.19*facCurt)*_PSXNight*(1.0-i.fog)*(1.0-facCrown);
+                        col += bounced*(0.29+val+0.19*facCurt)*_PSXNight*UPT_FILL*(1.0-i.fog)*(1.0-facCrown);
                     }
                     if (i.fac.z < -9000.0) { /* (a modelled profile: shaded above, CltReveal) */ }
                     else if (i.fac.z < -8000.0)
                     {
                         col *= lerp(1.0,0.48,_PSXNight);
-                        col += float3(0.009,0.009,0.010)*(1.0-i.fog)*_PSXNight;
+                        col += float3(0.009,0.009,0.010)*(1.0-i.fog)*_PSXNight*UPT_FILL;
                     }
                     else if (i.fac.z < -3900.0)
                     {

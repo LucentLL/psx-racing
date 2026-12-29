@@ -1465,8 +1465,14 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "uptownr2", group = LabGroup.World, name = "UPTOWN LOOK", when = LabWhen.Now, pcOnly = true, def = () => false,
-                look = "Uptown's towers and the buildings round them: new stone, glass and metal, ribs and slab edges, uneven rooms, lit lobbies, street lamps that differ, modelled fins, belts and roofs on the towers; at dusk and night the city's own sky and air, gone 9 km out. OLD: the walls, lamps and night sky of before. The new ground floors on blank walls are baked in and stay.",
+                look = "Uptown's towers and the buildings round them: new stone, glass and metal, ribs and slab edges, uneven rooms, lit lobbies, modelled fins, belts and roofs on the towers. OLD: the walls of before. Sky, road and lamps are the same in both. The new ground floors on blank walls are baked in and stay.",
                 env = new[] { City.UptownFacades.Env }, members = new[] { "UptownFacades.Look" }, apply = () => City.UptownFacades.Sync(),
+            });
+            Register(new LabRow
+            {
+                id = "uptownair", group = LabGroup.World, name = "UPTOWN NIGHT AIR", when = LabWhen.Now, pcOnly = true, def = () => false,
+                look = "Needs UPTOWN LOOK. Charlotte at dusk and night, gone 9 km out: a blue evening sky, the glow of the city low over it, far towers going into it, softer lamp halos. OLD: the night of before.",
+                env = new[] { "PSX_CLTAIR" }, members = new[] { "CharlotteAir.Wanted" },
             });
             // ---- CARS -----------------------------------------------------------
             Register(new LabRow

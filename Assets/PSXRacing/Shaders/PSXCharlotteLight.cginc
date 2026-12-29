@@ -8,10 +8,11 @@
 float4 _PSXCharlotteAir;
 float CltLightWeight() { return _PSXCharlotteAir.x + _PSXCharlotteAir.y; }
 
-// Linear emission for tungsten and old phosphor office tubes. Keep a
-// chromatic core under exposure. Never mix the blue sky into the emitter.
+// Linear emission for tungsten and old phosphor office tubes, in Uptown's own offices only: every other window keeps the game's
+// colors (FAC_WIN_*). Never mix the blue sky into the emitter. (uptown4 12-29: R4's tube (0.840,0.895,0.348) was lime; half its
+// saturation, a slightly green white)
 #define CLT_TUNGSTEN float3(1.00,0.525,0.088)
-#define CLT_PHOSPHOR float3(0.840,0.895,0.348)
+#define CLT_PHOSPHOR float3(0.846,0.895,0.622)
 
 // The background and both water passes use the same altitude and solar bearing.
 // The road lookup keeps its own horizon occlusion, LOD and reflected direction.
@@ -20,8 +21,8 @@ float3 CltAirColour(float3 col, float3 dir, float2 sunXZ)
     float y = dir.y;
     float alt = max(y,0.0);
     float dusk = _PSXCharlotteAir.y / max(CltLightWeight(), 0.0001);   // (which hour it is, however thin the air has got)
-    float3 deep = lerp(float3(0.0011,0.0020,0.006), float3(0.002,0.016,0.050), dusk);
-    float3 low = lerp(float3(0.011,0.018,0.042), float3(0.026,0.095,0.159), dusk);
+    float3 deep = lerp(float3(0.0011,0.0020,0.006), float3(0.003,0.011,0.046), dusk);
+    float3 low = lerp(float3(0.011,0.018,0.042), float3(0.028,0.062,0.142), dusk);
     float3 air = lerp(deep,low,exp2(-alt*lerp(9.2,4.1,dusk)));
     float2 az = sunXZ;
     float towardSun = saturate(dot(dir.xz,az)*rsqrt(max(0.001,dot(az,az))));
@@ -29,9 +30,10 @@ float3 CltAirColour(float3 col, float3 dir, float2 sunXZ)
     air += float3(0.51,0.155,0.047) * (glow*dusk*_PSXCharlotteAir.z);
     float luma = dot(max(col,0.0), float3(0.2126,0.7152,0.0722));
     float density = luma/(luma+lerp(0.012,0.068,dusk));
-    float3 weatherCol = air*(0.64+0.82*density);
+    float3 weatherCol = air*(0.64+0.82*density)*lerp(1.0,0.74,dusk);
     // Retain thin, bright stars. Keep the lower half dark behind the skyline.
-    float source = lerp(0.017,0.088,dusk)+0.75*smoothstep(0.28,0.85,luma);
+    // (dusk keeps the evening's own clouds and colour under the blue: R4 kept a tenth, and every dusk was one flat teal)
+    float source = lerp(0.017,0.42,dusk)+0.75*smoothstep(0.28,0.85,luma);
     col = (weatherCol + max(0.0,col)*source) * lerp(0.26,1.0,smoothstep(-0.16,0.0,y));
     // The glow of Uptown has a bearing, and it gets narrower as the
     // driver pulls away. The same low band appears in wet asphalt.
@@ -47,14 +49,4 @@ float3 CltAirColour(float3 col, float3 dir, float2 sunXZ)
     return col;
 }
 
-// Keep the two lamp families already placed on the street plan. Slightly
-// broaden sodium's spectrum and give mercury a cooler glass. The multipliers
-// are tuned in linear space for nearly constant photopic luminance.
-float3 CltLampSpectrum(float3 rgb, float street)
-{
-    float mercury = step(rgb.r * 1.06, rgb.g);
-    float bulb = step(rgb.g * 0.8, rgb.r) * step(rgb.r * 0.54, rgb.g) * step(rgb.g * 0.18, rgb.b);
-    float3 shift = lerp(float3(0.922,1.010,1.555),float3(0.760,1.037,1.365),mercury);
-    return rgb * lerp(1.0,shift,CltLightWeight()*street*bulb);
-}
 #endif
