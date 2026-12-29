@@ -744,10 +744,20 @@ namespace PSXRacing.City
             return 0.5f * (bl + br);
         }
 
+        /// <summary>(LANES 145) a road a parking strip touches (CityMeshes.CurbPark.cs), found once per road.</summary>
+        readonly Dictionary<int, bool> curbParkHere = new Dictionary<int, bool>();
+        bool CurbParkHere(CityMap.Edge e)
+        {
+            if (curbParkHere.TryGetValue(e.index, out bool on)) return on; float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
+            for (float s = 0f; s <= e.length + 9f; s += 10f) { var p = PlanPoint(e, Mathf.Min(s, e.length), 0f, out _); x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); z0 = Mathf.Min(z0, p.y); z1 = Mathf.Max(z1, p.y); }
+            return curbParkHere[e.index] = CityMeshes.CurbParkNear(x0 - 12f, x1 + 12f, z0 - 12f, z1 + 12f);
+        }
+
         /// <summary>A lane's width at s (a lane a taper ends: under a lane).</summary>
         float LaneWidth(CityMap.Edge e, int dir, int lane, float s)
         {
-            LaneBounds(e, dir, lane, s, out float bl, out float br);
+            float mid = LaneBounds(e, dir, lane, s, out float bl, out float br);
+            if (CityMeshes.CurbParkOn && CurbParkHere(e) && (CityMeshes.CurbParkAt(PlanPoint(e, s, mid - 0.7f, out _)) || CityMeshes.CurbParkAt(PlanPoint(e, s, mid + 0.7f, out _)))) return 0f;   // (LANES 145) a marked parking lane is shut
             return bl - br;
         }
 

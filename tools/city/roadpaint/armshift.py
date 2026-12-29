@@ -2,7 +2,8 @@
 # traced direction carried straight on to the end of the piece. Lanes are matched from the middle of the street outward.
 import sys,os; WY,CT,PL,D,OUT,*IDS=sys.argv[1:]; IDS=list(map(int,IDS)); os.environ['PAINT_ZONES']=D; sys.argv=['x']; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from street import *; import isl,paintzones as Z
-l=Lanes(PL); c=City(CT); TR=[]
+l=Lanes(PL); c=City(CT); TR=[]; EQ=os.environ.get('EQ')=='1'; ANY=set(map(int,os.environ.get('ANY','').split(',')))if os.environ.get('ANY') else set()   # EQ=1: only where photo and game have the same number of lanes on a side (not for the pieces in ANY)
+LIM={int(q.split(':')[0]):tuple(map(float,q.split(':')[1:])) for q in os.environ.get('LIM','').split()}   # LIM='piece:from:to ..': stations that count, the rest holds the end value
 for q in open(D+'/tracks.txt'):
     if q[0]=='#' or ':' not in q: continue
     if q.split(":")[0].strip() in os.environ.get("SKIP","").split(";"): continue
@@ -27,6 +28,7 @@ print('rule 16 added',rule_add(l,IDS))
 for i in IDS:
     Q=c.P[i]; L=cum(Q)[-1]; s=np.arange(2.5,L-1,5.); p=at(Q,s); p2=at(Q,np.minimum(s+2,L)); p1=at(Q,np.maximum(s-2,0)); t=(p2-p1)/np.hypot(*(p2-p1).T)[:,None]; d=[]; far=0
     for x,a,b in zip(s,p,t):
+        if i in LIM and not LIM[i][0]<=x<=LIM[i][1]: continue
         e=[]
         for sg in (1,-1):
             g=[lat(P,a,b,1) for k,P in sorted(LN.items()) if k[0]==i and k[1]==sg]; g=[v for v in g if v is not None]   # the file has every lane in the piece's own direction
@@ -36,7 +38,7 @@ for i in IDS:
                 if v is not None and all(abs(v-w)>1.5 for w in m): m.append(v)
             if not g or not m: continue
             inner=max if sg>0 else min; g.sort(reverse=sg>0); m.sort(reverse=sg>0)    # a-b: the lane nearest to the middle lies farthest left
-            if c.E[i]['oneway'] and len(g)!=len(m): far+=1; continue
+            if (c.E[i]['oneway'] or EQ and i not in ANY) and len(g)!=len(m): far+=1; continue
             e+=[(v-u) for u,v in zip(g,m)]
         if e: d.append((x,float(np.mean(e)),float(np.ptp(e))))
     if len(d)<4: print(i,'too few stations with traced lanes',len(d)); continue

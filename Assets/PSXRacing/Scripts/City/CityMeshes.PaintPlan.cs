@@ -97,7 +97,7 @@ namespace PSXRacing.City
                 for (int i = 0; i < ppLanes.Count; i++)
                     for (int k = 0; k + 1 < ppLanes[i].Length; k++)
                     {
-                        Vector2 u = ppLanes[i][k], w = ppLanes[i][k + 1]; float a = Vector2.Dot(u - p, t), b = Vector2.Dot(w - p, t); if ((a <= 0f) == (b <= 0f) || (b - a) * sg < 0.5f * (w - u).magnitude) continue;
+                        Vector2 u = ppLanes[i][k], w = ppLanes[i][k + 1]; float a = Vector2.Dot(u - p, t), b = Vector2.Dot(w - p, t); if ((a <= 0f) == (b <= 0f) || (b - a) * sg < 0.7f * (w - u).magnitude) continue;   // (0.7: 45 degrees; the turn lane of a side street that swings in is not this road's lane yet)
                         float lat = Mathf.Lerp(Vector2.Dot(u - p, l), Vector2.Dot(w - p, l), a / (a - b)); if (Mathf.Abs(lat) < 25f) L.Add((lat, i));
                     }
                 L.Sort((x, y) => (x.lat * sg).CompareTo(y.lat * sg)); if (L.Count > 7) L.RemoveRange(7, L.Count - 7); any |= L.Count > 0;

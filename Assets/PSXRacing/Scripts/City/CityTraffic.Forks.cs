@@ -685,7 +685,7 @@ namespace PSXRacing.City
         /// <summary>(tools) Every lane of a street, the car's middle each so many metres: direction, lane, places.</summary>
         public void LanesForAudit(CityMap.Edge e, float every, System.Action<int, int, List<Vector2>> lane)
         {
-            if (!routable[e.index]) return; var p = new List<Vector2>(); for (int d = 1; d >= -1; d -= 2) for (int i = 0; i < Lanes(e.index, d); i++) { p.Clear(); for (float s = 0f; s <= e.length; s += every) p.Add(PlanPoint(e, s, Held(e, s, LaneLat(e, d, i, s), 0.95f), out _)); lane(d, i, p); }
+            if (!routable[e.index]) return; var p = new List<Vector2>(); for (int d = 1; d >= -1; d -= 2) for (int i = 0; i < Lanes(e.index, d); i++) { p.Clear(); for (float s = 0f; s <= e.length; s += every) { if (CityMeshes.PaintPlanOn && LaneWidth(e, d, i, s) < 1.2f) { if (p.Count > 1) lane(d, i, p); p.Clear(); continue; } p.Add(PlanPoint(e, s, Held(e, s, LaneLat(e, d, i, s), 0.95f), out _)); } if (p.Count > 1 || !CityMeshes.PaintPlanOn) lane(d, i, p); }
         }
         /// <summary>(tools) Where the traffic stops on every controlled approach.</summary>
         public IEnumerable<string> StopsForAudit() { var c = System.Globalization.CultureInfo.InvariantCulture; foreach (var kv in new SortedDictionary<int, int>(approachOf)) { var a = apps[kv.Value]; yield return string.Format(c, "S {0} {1:0.000} {2} {3} {4}", kv.Key, a.sStop, a.signal ? 1 : 0, a.group, a.channel); } }
