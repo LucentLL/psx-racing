@@ -45,6 +45,17 @@ for sp in SPEC:
             v=next(q for q in d['parts'] if q['m']=='verge' and q['k']==p['k']); put(v,np.zeros(len(v['t'])//3,bool),A,Z,Q); h2,A,Z,Q=cutpart(p,wedge,False); put(p,h2,A,Z,Q)
         elif p['m'] in('verge','floor'):
             hit,A,Z,Q=cutpart(p,K,False); put(p,hit,A,Z,Q) if hit.any() else None
+    # the land dived under the drive's OLD line, and nothing lies over it there now: up to the survey's ground (it left a pit 5 ft deep beside the new drive)
+    O5=shapely.LineString(old[:max(2,int(np.searchsorted(np.r_[0,np.cumsum(np.hypot(*np.diff(old,axis=0).T))],46.)))]).buffer(5.5); n_=0; dp=0.
+    for p in d['parts']:
+        if p['m'] not in('verge','floor'): continue
+        V=np.array(p['v'],float).reshape(-1,3); i=np.nonzero(shapely.contains_xy(O5,V[:,0],V[:,2]))[0]
+        if not len(i): continue
+        g=lidar(V[i][:,[0,2]])+off; low=V[i,1]<g-.2; j=i[low]
+        if not len(j): continue
+        n_+=len(j); dp=max(dp,(g[low]-V[j,1]).max()); V[j,1]=g[low]-.03; p['v']=[round(float(x),4) for x in V.ravel()]
+        if p.get('w'): w=np.array(p['w'],float); w[j]=0.; p['w']=[round(float(x),4) for x in w]
+    print('  land under its old line raised to the survey: %d corners, %.2f m most'%(n_,dp))
 def turn(P,w):      # sharpest turn: radius of the middle line within 2 m, and what it may be there
     c=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]; s=np.arange(0,min(60,c[-1]),.5); Q=np.stack([np.interp(s,c,P[:,k]) for k in(0,1)],1); A=np.diff(Q,axis=0); h=np.unwrap(np.arctan2(A[:,1],A[:,0])); R=2./np.maximum(np.abs(h[4:]-h[:-4]),1e-3); lim=np.interp(s[:len(R)],[0,16],[w[0],w[1]])/2+1.5; return (R/lim).min()
 for r in d['roads']:      # any other that turns sharper than its own inner edge allows: eased, its first and last point kept

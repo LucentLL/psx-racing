@@ -51,7 +51,8 @@ for x,l,g,h in zip(P,LN,gap,hole):
     if g>.05 or h: w=W[lap(x)+off_(x)]; w[0]+=l; w[1]=max(w[1],9.99 if h else g)
 print('     '+', '.join('%s %.1f m %.0f in'%(k,a,b*39.4) for k,(a,b) in sorted(W.items(),key=lambda q:-q[1][0])[:14]))
 # 3 the stage through the piece
-c=T.mean(1); big=areas(T)>.02; pts=[c[big]]; w=np.array([[.6,.2,.2],[.2,.6,.2],[.2,.2,.6]]); pts+=[np.einsum('k,nkj->nj',q,T[big]) for q in w]; pts=np.concatenate(pts); kk=np.tile(K[big],4); ar=np.tile(areas(T[big])/4,4); ys,_=ST.at(pts[:,[0,2]]); yg,j=OO.at(pts[:,[0,2]]); nS=np.concatenate([[k[0].startswith('SideRoad_') and 'Edge' not in k[0]]*int(soup.up(G[k]).sum()) for k in OTH]); nE=np.zeros(len(j),bool) if wp is None else np.minimum(*[np.hypot(*(pts[:,[0,2]]-wp[int(d[k_]/4),[0,2]]).T) for k_ in('from','to')])<5; lapd=nS[np.maximum(j,0)]&(yg-ys<.08)|nE; up=(yg>ys+.004)&(yg-ys<6)&(ys>-1e8)&~lapd;      # a side road laps its mouth by a hair
+c=T.mean(1); big=areas(T)>.02; pts=[c[big]]; w=np.array([[.6,.2,.2],[.2,.6,.2],[.2,.2,.6]]); pts+=[np.einsum('k,nkj->nj',q,T[big]) for q in w]; pts=np.concatenate(pts); kk=np.tile(K[big],4); ar=np.tile(areas(T[big])/4,4); ys,_=ST.at(pts[:,[0,2]]); yg,j=OO.at(pts[:,[0,2]]); nS=np.concatenate([[k[0].startswith('SideRoad_') and 'Edge' not in k[0]]*int(soup.up(G[k]).sum()) for k in OTH]); nE=np.zeros(len(j),bool) if wp is None else np.minimum(*[np.hypot(*(pts[:,[0,2]]-wp[int(d[k_]/4),[0,2]]).T) for k_ in('from','to')])<5; lapd=nS[np.maximum(j,0)]&(yg-ys<.15)|nE;      # (a drive's own strip goes on level where the laid corner under it falls away: up to 6 in; the wheels' way over it is tested in 'driven over on paper')
+up=(yg>ys+.004)&(yg-ys<6)&(ys>-1e8)&~lapd;      # a side road laps its mouth by a hair
 # at its two ends the new pavement dives 6 in under the old one on purpose, as it does under its own drives: there it is walked over instead
 if wp is not None:
     RD=soup.Top(np.concatenate([G[k] for k in G if k[0]=='Road'])); w_=0;mi_=0
@@ -60,6 +61,7 @@ if wp is not None:
     say('its two ends against the old road',w_>.4 or mi_>0,'greatest step %.1f in, %d places with nothing'%(w_,mi_))
 h=up&np.isin(kk,HARD); say('stage through the pavement',ar[h].sum()>.5,'%.1f m2'%ar[h].sum()+(' at '+', '.join(sorted({lap(x) for x in pts[h][:,[0,2]]})[:10]) if h.any() else ''))
 rim=np.isin(kk,LAND); print('     through the land beside: %.0f of %.0f m2 (its rim goes under on purpose)'%(ar[up&rim].sum(),ar[rim].sum()))
+PITS=[]; fd_={(x,z):y for x,z,y in zip(d['gx'],d['gz'],d['gy'])}; FS=lambda P:np.array([fd_.get((int(round(x/2)),int(round(z/2))),np.nan) for x,z in P])
 # 4 mouths
 HU=unary_union([shapely.Polygon(t) for t in T[hard][:,:,[0,2]]]); shapely.prepare(HU)
 ARMS=[r for r in d['roads'] if r.get('cont')==3]
@@ -81,6 +83,9 @@ if SO:
     q=np.concatenate([G[k] for k in SO]); SR_=soup.Top(q[soup.up(q)])
     for r in ARMS:
         q=np.array(r['xz']).reshape(-1,2); c=np.concatenate([[0],np.cumsum(np.hypot(*np.diff(q,axis=0).T))]); s=np.arange(1.,min(c[-1]-7,45.),.5); C=np.stack([np.interp(s,c,q[:,k]) for k in (0,1)],1); a=np.gradient(C,axis=0); a/=np.linalg.norm(a,axis=1)[:,None]; n=np.stack([a[:,1],-a[:,0]],1); v=np.linspace(-.42,.42,7)*r['w']; P=(C[:,None]+n[:,None]*v[None,:,None]).reshape(-1,2); o=ST.at(P)[0]; me=SR_.at(P)[0]; g=OO.at(P)[0]; b=(me>-1e8)&((o>me+.005)|(g>me+.03))&~shapely.contains_xy(HU,P[:,0],P[:,1]); say('side road %s at %s uncovered'%(r['name'] or r['cls'],lap(q[0])),b.mean()>.005,'%.1f %% of its first %.0f m under land%s'%(b.mean()*100,s[-1],(" at (metres out, metres right) "+str([(round(float(s[z//7]),1),round(float(v[z%7]),1),"laid" if o[z]>me[z]+.005 else "ground",round(float((max(o[z],g[z])-me[z])*39.4),1)) for z in np.nonzero(b)[0][:6]])) if b.any() else ""))
+        if C.shape[0]>8 and shapely.length(shapely.LineString(C))>8:      # no pit beside it: the ground 3 to 7 ft past its edge no more than 20 in lower than the survey has it against the road
+            hw_=r['w']/2; PV=np.array([1.,1.5,2.1]); vv=np.r_[-hw_-PV,hw_+PV]; Q=(C[:,None]+n[:,None]*vv[None,:,None]).reshape(-1,2); tp=np.maximum(np.maximum(ST.at(Q)[0],OO.at(Q)[0]),SR_.at(Q)[0]).reshape(len(C),-1); mid=np.maximum(SR_.at(C)[0],ST.at(C)[0]); sv=FS(Q).reshape(len(C),-1); s0_=FS(C)
+            dr=mid[:,None]-tp; ds=np.nan_to_num(s0_[:,None]-sv,nan=9.); pit=(dr>.5)&(dr-np.maximum(ds,0)>.5)&(mid[:,None]>-1e8)&~shapely.contains_xy(HU,Q[:,0],Q[:,1]).reshape(len(C),-1); PITS.append((pit.any(1).sum()*.5,np.where(pit,dr,0).max()*39.4,r['name'] or r['cls'],lap(q[0]),float(s[pit.any(1)][0]) if pit.any() else 0.))
 # 5 things on the pavement
 HP=unary_union([shapely.Polygon(t) for t in T[hard][:,:,[0,2]]]).buffer(-.15); shapely.prepare(HP); st=defaultdict(int); wh={}
 for (n,m),t in G.items():
@@ -88,6 +93,7 @@ for (n,m),t in G.items():
     b=t.reshape(-1,3); y,_=ST.at(b[:,[0,2]]) if len(b)<200000 else (np.full(len(b),-1e9),0); i=shapely.contains_xy(HP,b[:,0],b[:,2])&(b[:,1]<y+4.5)&(b[:,1]>y+.03)
     if i.any(): st[n]+=int(i.sum()); wh[n]=lap(b[i][0][[0,2]])
 say('things standing on it',st,'none' if not st else ', '.join(f'{n} ({c} corners, {wh[n]})' for n,c in sorted(st.items(),key=lambda q:-q[1])[:12]))
+b_=[p for p in PITS if p[0]>1]; say('no pit beside the side roads',bool(b_),', '.join('%s at %s: %.0f m long from %.0f m out, %.0f in deep'%(p[2],p[3],p[0],p[4],p[1]) for p in sorted(b_,key=lambda p:-p[1])[:8]) or '%d looked at'%len(PITS))
 # 6 paint
 q=np.concatenate([G[k] for k in PN]) if PN else np.zeros((0,3,3)); c=q.mean(1); y,_=ST.at(c[:,[0,2]]); h=c[:,1]-y; b=(h<.004)|(h>.06); say('paint on its surface',b.sum()>5,'%d of %d faces under it or in the air (least %.1f mm, most %.1f)'%(b.sum(),len(q),h.min()*1000 if len(h) else 0,h.max()*1000 if len(h) else 0)+(' at '+', '.join(sorted({lap(x) for x in c[b][:,[0,2]]})[:8]) if b.any() else ''))
 # 7 rock patches
