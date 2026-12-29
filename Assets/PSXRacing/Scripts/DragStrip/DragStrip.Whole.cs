@@ -19,7 +19,7 @@ namespace PSXRacing
         {
             public Mesh mesh; public MeshRenderer r; public Vector3 at; public DragSite.Mat[] mats; public int subs; public bool cast, pieces = true;
             public int[] of; public int[][][] tri;   // (a piece's place in stood; its triangles, a list a material, null where it has none of it)
-            public bool[] seen;
+            public bool[] seen; public int laidFor = -1;   // (the tiles its list of triangles is for)
         }
         static readonly List<Whole> wholes = new List<Whole>(), kept = new List<Whole>();   // (kept: the site's own, made once)
         static readonly bool InOne = System.Environment.GetEnvironmentVariable("PSX_DRAGWHOLE") != "0";
@@ -100,20 +100,22 @@ namespace PSXRacing
             return (bad == "" ? $"every whole holds its standing pieces ({sum / 3} triangles)" : "WRONG:" + bad) + $", tiles {shown:X}";
         }
         /// <summary>For the tools: the pieces drawn one by one, as before.</summary>
-        public static bool PiecesOnly { get => piecesOnly; set { if (piecesOnly == value) return; piecesOnly = value; if (root != null) PickWholes(shown); } }
+        public static bool PiecesOnly { get => piecesOnly; set { if (piecesOnly == value) return; piecesOnly = value; if (root != null) PickWholes(shown, true); } }
         static bool piecesOnly;
 
-        /// <summary>Each whole draws the pieces over the tiles that stand (now), and they themselves no more.</summary>
-        static void PickWholes(int now)
+        /// <summary>Each whole draws the pieces over the tiles that stand (now), and they themselves no more. On the road one whole a frame: a tile comes and
+        /// goes at the edge of what the city draws, a thousand yards off.</summary>
+        static void PickWholes(int now, bool all)
         {
             foreach (var w in wholes)
             {
-                if (w.r == null) continue;
+                if (w.r == null || w.laidFor == now && w.pieces == piecesOnly) continue;
+                w.laidFor = now; var clock = System.Diagnostics.Stopwatch.StartNew();
                 if (w.pieces != piecesOnly)
                 {
                     w.pieces = piecesOnly; foreach (int i in w.of) { var r = stood[i].GetComponent<MeshRenderer>(); if (r == null) continue; r.enabled = piecesOnly; if (w.cast) { if (piecesOnly) SunShadows.ShadowStandIns.Remove(r); else SunShadows.ShadowStandIns.Add(r); } }
                 }
-                Lay(w, now); if (piecesOnly) w.r.enabled = false;
+                Lay(w, now); if (piecesOnly) w.r.enabled = false; DragPace.Note("a list of triangles laid anew", clock.Elapsed.TotalMilliseconds); if (!all) return;
             }
         }
         static void Lay(Whole w, int now)

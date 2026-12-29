@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using PSXRacing.City;
 using PSXRacing.LifeSim;
 using UnityEngine;
@@ -70,20 +71,47 @@ namespace PSXRacing
             var menu = FindAnyObjectByType<PauseMenu>(); if (menu == null) throw new DeskStop("no pause menu for " + how); var old = car; menu.RestartForLab();
             yield return DeskUntil(() => old == null, 60f, how + ": the old drive is gone"); yield return DragArrive(how, true);
         }
-        /// <summary>Part <c>load</c> (the last of a run, needs no card): Charlotte loaded again and again from the pause menu, with the strip and without in turn; from the press to the
-        /// frame the loading screen goes, and until the line's cars are there too. PSX_DRAGSTRIP must not be set: the row is flipped.</summary>
-        IEnumerator DragLoads()
+        /// <summary>Part <c>load</c> (the last of a run, needs no card): Charlotte loaded again and again from the pause menu, with the strip and without in turn: from the press to the
+        /// frame the loading screen goes, and every frame of the first 10 s of the drive, from home. Then <c>near</c>: toward the strip at 120 mph, from the west and from the
+        /// interstate's side, with the strip and without: the longest frames, and whether the cars stand before they could be seen. PSX_DRAGSTRIP must not be set: the row is flipped.</summary>
+        IEnumerator DragLoads(bool loads)
         {
-            DragMarks(false); Time.captureDeltaTime = 0f; var row = LabSwitches.Find(DragStrip.RowId); if (row == null || row.EnvHeld) { DragSay("LOAD: the row is held by PSX_DRAGSTRIP"); yield break; } var took = new[] { new List<float>(), new List<float>() }; bool was = row.chosen;
-            for (int k = -2; k < 12; k++)   // (one of each first, not counted: what is read from the disk once)
+            DragMarks(false); Time.captureDeltaTime = 0f; var row = LabSwitches.Find(DragStrip.RowId); if (row == null || row.EnvHeld) { DragSay("LOAD: the row is held by PSX_DRAGSTRIP"); yield break; } bool was = row.chosen; float took = 0f;
+            var frames = new List<float>(); bool watch = false; IEnumerator Watch() { while (true) { float t = Time.realtimeSinceStartup; yield return null; if (watch) frames.Add((Time.realtimeSinceStartup - t) * 1000f); } } var watcher = StartCoroutine(Watch());
+            string Longest(int n) { var l = new List<float>(frames); l.Sort(); l.Reverse(); return string.Join(" ", l.Take(n).Select(x => DN(x))) + $" (middle {DN(l.Count > 0 ? l[l.Count / 2] : 0f, "0.00")}, {l.Count} frames)"; }
+            float Mid(List<float> l) { var m = new List<float>(l); m.Sort(); int n = m.Count; return n == 0 ? 0f : n % 2 == 1 ? m[n / 2] : 0.5f * (m[n / 2 - 1] + m[n / 2]); }
+            IEnumerator Load(bool on)
             {
-                bool on = k % 4 == 0 || k % 4 == 3 || k == -2; LabSwitches.Set(row, on, false); var menu = FindAnyObjectByType<PauseMenu>(); if (menu == null) throw new DeskStop("no pause menu"); var old = car; System.GC.Collect(); yield return DeskSecs(1f, 10);
-                float t0 = Time.realtimeSinceStartup; menu.RestartForLab(); yield return DeskUntil(() => old == null && !SceneGate.Waiting && CityMode.Instance != null && CityMode.Instance.player != null, 200f, "the city, load " + k); float t = Time.realtimeSinceStartup - t0;
-                car = CityMode.Instance.player; yield return DeskUntil(() => CityMode.Instance.Live, 60f, "load " + k + ": the city lets him drive"); bool there = DragStrip.Open; if (there != on) DragSay("LOAD: asked for the strip " + on + ", it stands " + there); if (k >= 0) took[on ? 0 : 1].Add(t);
-                DragSay($"LOAD {k}: strip {(on ? "on" : "off")} {DN(t, "0.00")} s, the line's cars {(DragLine.Active != null ? DragLine.Filling ? "not all there" : "there" : "none")}"); yield return DeskSecs(1f, 10);
+                LabSwitches.Set(row, on, false); var menu = FindAnyObjectByType<PauseMenu>(); if (menu == null) throw new DeskStop("no pause menu"); var old = car; System.GC.Collect(); yield return DeskSecs(1f, 10);
+                float t0 = Time.realtimeSinceStartup; menu.RestartForLab(); yield return DeskUntil(() => old == null && !SceneGate.Waiting && CityMode.Instance != null && CityMode.Instance.player != null, 200f, "the city"); took = Time.realtimeSinceStartup - t0;
+                DragPace.Reset(); frames.Clear(); watch = true; car = CityMode.Instance.player; if (DragStrip.Open != on) DragSay("LOAD: asked for the strip " + on + ", it stands " + DragStrip.Open);
             }
-            LabSwitches.Set(row, was, false); float Mid(List<float> l) { l.Sort(); int n = l.Count; return n % 2 == 1 ? l[n / 2] : 0.5f * (l[n / 2 - 1] + l[n / 2]); }
-            DragSay($"LOAD: with the strip {DN(Mid(took[0]), "0.00")} s ({DN(took[0][0], "0.00")} to {DN(took[0][took[0].Count - 1], "0.00")}), without {DN(Mid(took[1]), "0.00")} s ({DN(took[1][0], "0.00")} to {DN(took[1][took[1].Count - 1], "0.00")}), {took[0].Count} loads each");
+            if (loads)
+            {
+                var all = new[] { new List<float>(), new List<float>() }; var top = new[] { new List<float>(), new List<float>() };
+                for (int k = -2; k < 12; k++)   // (one of each first, not counted: what is read from the disk once)
+                {
+                    bool on = k % 4 == 0 || k % 4 == 3 || k == -2; yield return Load(on); yield return DeskSecs(10f, 10); watch = false; if (k >= 0) { all[on ? 0 : 1].Add(took); top[on ? 0 : 1].Add(frames.Max()); }
+                    DragSay($"LOAD {k}: strip {(on ? "on" : "off")} {DN(took, "0.00")} s; first 10 s from home, longest frames {Longest(4)}; the strip's own steps {DragPace.Steps}, {DN((float)DragPace.SumMs, "0.0")} ms, the longest {DN((float)DragPace.WorstMs, "0.0")} ms {DragPace.Worst}; cars of the line {(DragLine.Active == null ? "none" : DragLine.Filling ? "not made" : "made")}");
+                }
+                for (int i = 0; i < 2; i++) DragSay($"LOAD {(i == 0 ? "with the strip" : "without")}: {DN(Mid(all[i]), "0.00")} s ({DN(all[i].Min(), "0.00")} to {DN(all[i].Max(), "0.00")}); the longest frame of the first 10 s, middle of {top[i].Count}: {DN(Mid(top[i]))} ms ({DN(top[i].Min())} to {DN(top[i].Max())})");
+            }
+            foreach (var (name, from, to) in new[] { ("from the west", new Vector2(-4600f, -220f), new Vector2(-640f, -150f)), ("from the interstate's side", new Vector2(150f, 4200f), new Vector2(150f, 300f)) })
+                foreach (bool on in new[] { true, false })
+                {
+                    yield return Load(on); yield return DeskUntil(() => CityMode.Instance.Live, 60f, "the city lets him drive"); watch = false; var world = CityMode.Instance.world; var body = car.Body; body.constraints = RigidbodyConstraints.FreezeAll; body.isKinematic = true;
+                    float len = (to - from).magnitude, plane = world.ring * CityMeshes.TileSize - 12f, m = 0f, ready = -1f, early = -1f; Vector3 At(float d) { var q = Vector2.Lerp(from, to, d / len); return dragSite.World(q.x, q.y, 0f) + Vector3.up * 40f; }
+                    var look = Quaternion.LookRotation(Vector3.ProjectOnPlane(At(len) - At(0f), Vector3.up)); car.TeleportTo(At(0f), look); yield return DeskSecs(12f, 60); DragPace.Reset(); frames.Clear(); watch = true; int late = 0;
+                    while (m < len)
+                    {
+                        yield return null; m += 53.6f * Mathf.Min(Time.unscaledDeltaTime, 0.1f); var p = At(Mathf.Min(m, len)); body.position = p; car.transform.SetPositionAndRotation(p, look); if (!on) continue;
+                        var h = Vector2.Lerp(from, to, m / len); float off = Mathf.Max(Mathf.Max(-600f - h.x, h.x - 1165f), Mathf.Abs(h.y) - 240f); var run = DragRun.Active; bool his = run != null && run.rival != null && (run.rival.gameObject.activeSelf || new Vector2(h.x + 59f, h.y + 62f).magnitude > plane);
+                        if (!DragLine.Filling && early < 0f) early = off; if (!DragLine.Missing && ready < 0f) ready = off; if (off < plane && (DragLine.Missing || !his)) late++;
+                    }
+                    watch = false; float grounds = 0f; yield return DeskSecs(1f, 10); body.isKinematic = false; body.constraints = RigidbodyConstraints.None;
+                    DragSay($"NEAR {name}, 120 mph, strip {(on ? "on" : "off")}: longest frames {Longest(6)}" + (on ? $"; the strip's own steps {DragPace.Steps}, {DN((float)DragPace.SumMs, "0.0")} ms, the longest {DN((float)DragPace.WorstMs, "0.0")} ms {DragPace.Worst}; the 8 cars made {DN(early, "0")} m and awake {DN(ready, "0")} m before the grounds, the city is drawn {DN(plane, "0")} m far; frames in which one could have been missed: {late}{(late == 0 && ready > grounds ? "" : " FAULT")}" : ""));
+                }
+            LabSwitches.Set(row, was, false); StopCoroutine(watcher);
         }
         Vector2 DragHere() => dragSite.Strip(car.transform.position.x, car.transform.position.z);
         string DragSeatSaid(out Vector2 q, out float yaw)
