@@ -92,6 +92,7 @@ namespace PSXRacing
             if (!Wanted) { if (armed) { Disarm(); Why = "the row is off"; } return; }
             var map = CityMap.Loaded; var lots = CityWorld.SharedBuildings;
             if (armed && !DragCut.Failed && ReferenceEquals(map, clearedMap) && ReferenceEquals(lots, clearedLots)) return;
+            var clock = Stopwatch.StartNew();
             if (site == null)
             {
                 var t = Resources.Load<TextAsset>(DragSite.ResourcePath);
@@ -102,6 +103,7 @@ namespace PSXRacing
             DragCut.Arm(site); armed = true; Why = "";
             clearedMap = map; clearedLots = lots;
             if (map != null && lots != null) TakeOut(map, lots);
+            readMs += clock.Elapsed.TotalMilliseconds;
         }
 
         static void Disarm() { StreetLights.FieldWhiteOverride = null; PutBack(); DragCut.Arm(null); armed = false; clearedMap = null; clearedLots = null; }
@@ -129,7 +131,7 @@ namespace PSXRacing
         }
 
         // ---- the meshes: made once, kept for every load after ----------------------------------------------------------
-        static Mesh[] meshes; static int madeN; static double madeMs;
+        static Mesh[] meshes; static int madeN; static double madeMs, readMs;
         static bool Collides(DragSite.Kind k) => k == DragSite.Kind.Paving || k == DragSite.Kind.Solid;
 
         static void Make(double ms)
@@ -179,7 +181,7 @@ namespace PSXRacing
             foreach (var go in stood) go.SetActive(false); if (gate != null) gate.SetActive(false);
             Show(w);
             DragRun.Begin(site, root.transform, mats[(int)DragSite.Mat.Lens], mats[(int)DragSite.Mat.Black]);
-            Debug.Log($"[DragStrip] stands: {P.Length} pieces, {site.Lamps.Length} lamps in {clock.Elapsed.TotalMilliseconds:0.0} ms ({madeMs:0} ms of meshes made ahead, {Mathf.Max(0, P.Length - made)} of them only now, {late:0.0} ms), {wholes.Count} wholes; "
+            Debug.Log($"[DragStrip] stands: {P.Length} pieces, {site.Lamps.Length} lamps in {clock.Elapsed.TotalMilliseconds:0.0} ms (before that {readMs:0} ms for its file and the lots that stand aside, {madeMs:0} ms of meshes made ahead, {Mathf.Max(0, P.Length - made)} of them only now, {late:0.0} ms), {wholes.Count} wholes; "
                       + $"tiles cut so far {DragCut.Cuts}, the longest {DragCut.WorstMs:0.0} ms on its worker");
         }
 

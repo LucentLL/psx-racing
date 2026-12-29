@@ -147,10 +147,10 @@ namespace PSXRacing
             {
                 if (oneSet == null) return; bool f = d2 > (farOff ? 280f * 280f : 300f * 300f); if (f && farOff && farFor < 400 && (++farFor == 30 || farFor == 400)) Small(true); if (f == farOff) return; farOff = f; farFor = 0; Small(f); oneSet.enabled = f; foreach (var x in wheels) x.GetComponent<MeshRenderer>().enabled = !f;
             }
-            /// <summary>His plate and the clear covers of his lamps are less than a dot far off (they are hung on in his first frames: looked for again a little later).</summary>
+            /// <summary>His plate, its lamp and the clear covers of his lamps are less than a dot far off (they are hung on in his first frames: looked for again a little later).</summary>
             void Small(bool off)
             {
-                if (off) { small.Clear(); foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true)) if (r.name == "PlateFace" || r.name == "PlateHolder" || r.name == "LampCovers") small.Add(r); }
+                if (off) { small.Clear(); foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true)) if (r.name == "PlateFace" || r.name == "PlateHolder" || r.name == "PlateLamp" || r.name == "LampCovers") small.Add(r); }
                 foreach (var r in small) if (r != null) r.forceRenderingOff = off;
             }
 
@@ -249,7 +249,7 @@ namespace PSXRacing
         readonly List<Duo> duos = new List<Duo>(), order = new List<Duo>(); readonly Duo his = new Duo { player = true };
         readonly Vector2[][] ways = new Vector2[4][], home = new Vector2[4][];
         DragSite site; DragRun run; CarController me; TireSmoke smoke; DragTree.Sign sign; System.Random dice = new System.Random();
-        List<CarSpec> specs; int made; float nextMake, sinceCall = 99f, signT, inT, outT; int lastSide = 1; double before; bool asleep, greeted; float[] pullNow = new float[8];
+        List<CarSpec> specs; int made; double madeMs; float nextMake, sinceCall = 99f, signT, inT, outT; int lastSide = 1; double before; bool asleep, greeted; float[] pullNow = new float[8];
 
         public static void Begin(DragSite site, DragRun run, Transform under, Material lens, Material black)
         {
@@ -273,14 +273,14 @@ namespace PSXRacing
                 if (specs.Count < 2) { Debug.LogWarning("[DragLine] no cars for the line"); enabled = false; return false; }
             }
             if (!SceneGate.Waiting && !(run.Cutting && RaceHandoff.DragSeat != 0)) { if (Time.unscaledTime < nextMake) return false; nextMake = Time.unscaledTime + 0.4f; }
-            int k = made; var duo = k % 2 == 0 ? new Duo() : duos[duos.Count - 1]; if (k % 2 == 0) duos.Add(duo);
+            var clock = System.Diagnostics.Stopwatch.StartNew(); int k = made; var duo = k % 2 == 0 ? new Duo() : duos[duos.Count - 1]; if (k % 2 == 0) duos.Add(duo);
             var spec = specs[Mathf.Min(specs.Count - 1, (int)((k + 0.5f) * specs.Count / (Pairs * 2f)))]; var c = Shown.Make(spec, k * 7 + 3, transform);
             if (c == null) { specs.Remove(spec); if (k % 2 == 0) duos.RemoveAt(duos.Count - 1); if (specs.Count < 2) enabled = false; return false; }
-            duo.car[k % 2] = c; c.Put(site, home[k % 2], home[k % 2].Length - 1 - (k / 2) * Gap); EngineVoiceLibrary.Request(EngineVoiceLibrary.Canonical(spec.engineFamily), EngineVoiceLibrary.Set.Exterior); made++;
+            duo.car[k % 2] = c; c.Put(site, home[k % 2], home[k % 2].Length - 1 - (k / 2) * Gap); EngineVoiceLibrary.Request(EngineVoiceLibrary.Canonical(spec.engineFamily), EngineVoiceLibrary.Set.Exterior); made++; madeMs += clock.Elapsed.TotalMilliseconds;
             if (made < Pairs * 2) return false;
             // (the last one is out on the return road when he comes: the first look already moves)
             order.Clear(); for (int i = 0; i < Pairs - 1; i++) { order.Add(duos[i]); duos[i].Now(Step.Line); } var far = duos[Pairs - 1]; far.Now(Step.Home); far.side = 0; for (int i = 0; i < 2; i++) far.car[i].Put(site, home[i], 1000f + 14f * i);
-            Debug.Log($"[DragLine] {made} cars in the line ({duos.FindAll(d => d.car[0].HasOneSet).Count + duos.FindAll(d => d.car[1].HasOneSet).Count} with one set of wheels for far off): " + string.Join(", ", duos.ConvertAll(d => d.car[0].spec.id + " / " + d.car[1].spec.id)));
+            Debug.Log($"[DragLine] {made} cars in the line in {madeMs:0} ms ({duos.FindAll(d => d.car[0].HasOneSet).Count + duos.FindAll(d => d.car[1].HasOneSet).Count} with one set of wheels for far off): " + string.Join(", ", duos.ConvertAll(d => d.car[0].spec.id + " / " + d.car[1].spec.id)));
             return true;
         }
 
