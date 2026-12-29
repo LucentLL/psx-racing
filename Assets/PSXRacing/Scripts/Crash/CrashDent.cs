@@ -54,6 +54,9 @@ namespace PSXRacing
         public int Kind(int part, Vector3 x, int trunk = 0) => !tail ? part : trunk == 1 ? 1 : 2;
         /// <summary>The trunk's lid is a sheet of its own here (<see cref="TrunkLine"/>); a hatch: its glass keeps it straight, it springs open in one piece.</summary>
         public bool cutLid, hatch;
+        /// <summary>The skin of the tail is a piece of its own as well (<see cref="TrunkLine.seam"/>): its struck end comes off its clips.</summary>
+        public bool cutCover;
+        float asked;      // (the blow's own depth, before this car's tail had its say)
         /// <summary>How much of the last push was the lid's own way, off the body under it.</summary>
         public Vector3 rose;
         /// <summary>By PLACE, not by which way a face looks (that jumps from corner to corner, and the lid was crumpled paper): 1 on
@@ -91,7 +94,7 @@ namespace PSXRacing
 
         public static DentField Of(Dent k)
         {
-            var f = new DentField { P = k.p, D = k.d.normalized, d = k.depth, a = k.a, b = k.b, seed = k.seed, more = 1f };
+            var f = new DentField { P = k.p, D = k.d.normalized, d = k.depth, asked = k.depth, a = k.a, b = k.b, seed = k.seed, more = 1f };
             // across = level where the push is level; a push from above has the car's own sides
             Vector3 up = Mathf.Abs(f.D.y) < 0.8f ? Vector3.up : Vector3.forward;
             f.U = Vector3.Cross(up, f.D).normalized;
@@ -129,8 +132,10 @@ namespace PSXRacing
             // (a trunk's lid is thin and has nothing behind it: it buckles in a hit from behind at half the depth, 12-25: a car
             // struck at 40 mph stood there with a straight tail)
             float q = sH / 1.2f, blow = d * more, one = Smooth(0.37f, 0.45f, blow); two = Smooth(0.44f, 0.53f, blow);
+            // (the first guess, before the car was measured, took every tail for one without a lid: 35 and 45 mph were the same 14 inches)
+            if (tail && cutCover) d = asked;
             float raw = d;
-            if (tail && cutLid && !hatch) d = Mathf.Min(d, 0.62f * sH);      // (a short trunk: past that its lid would lie on itself)
+            if (tail && cutLid && !hatch) d = Mathf.Min(d, (cutCover ? 0.70f : 0.62f) * sH);      // (a short trunk: past that its lid would lie on itself)
             // (no lid to spring open: past 30 mph the frame horns take the rest, the glass behind stays where it was)
             if (tail && !cutLid && d > 0.30f) d = 0.30f + 0.35f * (d - 0.30f);
             if (tail) { one = Smooth(0.14f, 0.28f, d); two = 0f; }      // (one fold across a trunk's lid, there is no room for a second)
@@ -305,6 +310,19 @@ namespace PSXRacing
             float turned = Mathf.Max(-0.12f, (High(0f) - High(0.10f)) / 0.10f) * (1f - Smooth(0.10f, 0.25f, s));
             return Vector3.up * rise - D * (turned * Mathf.Clamp(deck - x.y, -0.3f, 0.5f)) + Vector3.right * (roll * 0.03f * (1f - s / sH));
         }
+        /// <summary>THE STRUCK END OF THE TAIL'S SKIN HANGS (coordinator, 12-28: "cover torn or hanging at one end"): a bumper's skin is held by
+        /// clips along the quarter panels. From about 30 mph those of the struck corner are gone and it drops there and stands off, more
+        /// at 45; the far end holds. It turns as one piece, so nothing on it is drawn out.</summary>
+        public Vector3 Hang(Vector3 x)
+        {
+            if (!tail || !cutCover) return Vector3.zero;
+            float one = Smooth(0.27f, 0.42f, asked), two = Smooth(0.44f, 0.58f, asked);
+            if (one <= 0f) return Vector3.zero;
+            float t = Mathf.Clamp01((x.x * Struck + 0.35f) / 1.2f);
+            return new Vector3(Struck * (0.020f * one + 0.020f * two), -(0.070f * one + 0.060f * two), 0f) * t - D * ((0.030f * one + 0.045f * two) * t);
+        }
+        float Struck => Mathf.Abs(P.x) > 0.15f ? Mathf.Sign(P.x) : Noise(seed * 9.1f, 0.5f, 5f) > 0.5f ? -1f : 1f;
+
         /// <summary>Where the bonnet's own front edge lies at the place being pushed, across the fold lines (set before each <see cref="Push"/>; -10: not the bonnet).</summary>
         public float tip;
         /// <summary>Ahead of this (along the blow) the bonnet's front edge is pressed back as one hand-wide strip; 0: a tail.</summary>
@@ -345,6 +363,9 @@ namespace PSXRacing
             float on = s - Mathf.Lerp(slantF, slantR, s / sH) * x.x, hard = OnLine(on, part);
             float hold = tail && part == 1 ? 1f : Mathf.Clamp01(4f * Mathf.Max(lid, wing)) * ((part & 1) != 0 ? 1f : Mathf.Clamp01(4f * w));
             line = hard * hold; sat = on;
+            // (the panel with the lamps stands upright, and the line at the end of the bumper's depth ran through it beside the third
+            // brake light: single corners with an edge of their own, and it mirrored the sky in rags, 12-28)
+            if (tail && part != 1 && skin && Mathf.Abs(n.y) < 0.70f) line = 0f;
             float full = Back(on, (part & 1) == 0) * w;
             {
                 // the face that met it: flat, a rib or two behind it hold a little (a lamp or a badge that moves as one piece
@@ -394,7 +415,7 @@ namespace PSXRacing
             // (and out there it is a tongue held at one end only: it stays down by the fender and bends up toward the middle; as high
             // as the rest it stood out over the fender like a plank, coordinator 12-26)
             if ((part & 1) != 0 && !tail && tip > 0.25f) high *= 1f - 0.72f * Smooth(0.25f, 0.33f, tip) * Smooth(0.47f, 0.70f, ax);
-            if (sag > 0f && !inner)
+            if (sag > 0f && !inner && !cutCover)
             {
                 // one end of the bumper knocked off its clips: its lines slant (the lid stands up over the end that stayed)
                 float sd = Noise(seed * 9.1f, 0.5f, 5f) > 0.5f ? -1f : 1f;
@@ -598,6 +619,8 @@ namespace PSXRacing
                 float x = Mathf.Abs(l[i].p.x) / half.x, y = l[i].p.y / half.y, z = Mathf.Abs(l[i].p.z) / half.z;
                 // (from below nothing is drawn: a low contact belongs to the end or the side it is nearest)
                 o[i].d = y > x && y > z ? Vector3.down : z >= x ? new Vector3(0f, 0f, -Mathf.Sign(l[i].p.z)) : new Vector3(-Mathf.Sign(l[i].p.x), 0f, 0f);
+                // (what pushed it to the left came from the right: that end was struck more)
+                if (z >= x && Mathf.Abs(d.x) > 0.5f) o[i].p.x = Mathf.Clamp(l[i].p.x - Mathf.Sign(d.x) * 0.35f * half.x, -0.8f * half.x, 0.8f * half.x);
             }
             return o ?? l;
         }
