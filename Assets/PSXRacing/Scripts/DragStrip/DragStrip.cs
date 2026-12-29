@@ -130,6 +130,9 @@ namespace PSXRacing
             hid.Clear(); took.Clear();
         }
 
+        /// <summary>For what is made anew with every city: not saved, and gone with the next scene once nothing shows it (DontSave alone keeps it for good, a load at a time).</summary>
+        internal const HideFlags WithCity = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild;
+
         // ---- the meshes: made once, kept for every load after ----------------------------------------------------------
         static Mesh[] meshes; static int madeN; static double madeMs, readMs;
         static bool Collides(DragSite.Kind k) => k == DragSite.Kind.Paving || k == DragSite.Kind.Solid;

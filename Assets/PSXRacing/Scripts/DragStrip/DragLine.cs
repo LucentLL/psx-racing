@@ -139,7 +139,7 @@ namespace PSXRacing
                     var f = wheels[i].GetComponent<MeshFilter>(); var r = wheels[i].GetComponent<MeshRenderer>(); if (f == null || r == null || f.sharedMesh == null || !f.sharedMesh.isReadable || f.sharedMesh.subMeshCount != 1 || r0 != null && r.sharedMaterial != r0.sharedMaterial) return;
                     r0 = r0 ?? r; parts[i] = new CombineInstance { mesh = f.sharedMesh, transform = shell.worldToLocalMatrix * wheels[i].localToWorldMatrix };
                 }
-                var m = new Mesh { name = "Drag line wheels", hideFlags = HideFlags.DontSave }; m.CombineMeshes(parts, true, true); m.UploadMeshData(true); var g = new GameObject("Wheels far"); g.transform.SetParent(shell, false); g.AddComponent<MeshFilter>().sharedMesh = m; g.AddComponent<DragShade>().mesh = m;
+                var m = new Mesh { name = "Drag line wheels", hideFlags = DragStrip.WithCity }; m.CombineMeshes(parts, true, true); m.UploadMeshData(true); var g = new GameObject("Wheels far"); g.transform.SetParent(shell, false); g.AddComponent<MeshFilter>().sharedMesh = m; g.AddComponent<DragShade>().mesh = m;
                 oneSet = g.AddComponent<MeshRenderer>(); oneSet.sharedMaterial = r0.sharedMaterial; oneSet.lightProbeUsage = r0.lightProbeUsage; oneSet.reflectionProbeUsage = r0.reflectionProbeUsage; oneSet.shadowCastingMode = r0.shadowCastingMode; oneSet.receiveShadows = r0.receiveShadows;
                 var b = new MaterialPropertyBlock(); r0.GetPropertyBlock(b); oneSet.SetPropertyBlock(b); oneSet.enabled = false; SunShadows.Exclude(g);
             }
