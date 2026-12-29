@@ -241,6 +241,7 @@ namespace PSXRacing.City
                     G2Add(e.pts[seg], e.pts[seg + 1], w, G2Mitre(e, seg, w), G2Mitre(e, seg + 1, w), 2);
                 }
             }
+            G2PaveSpots(lo, hi);   // (GROUND 12-28) corners the photo shows paved to the wall (CityMeshes.PavedSpots.cs)
             G2Stats.tiles++; G2Stats.rects += g2Rects.Count;
             G2Stats.ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
         }

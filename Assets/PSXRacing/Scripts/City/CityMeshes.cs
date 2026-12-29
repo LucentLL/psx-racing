@@ -5401,8 +5401,8 @@ namespace PSXRacing.City
                         if (Mathf.Abs(dS) > LampNudgeShare * step || s < lo || s > hi) continue;
                         if (TryLamp(map, trims, tm, e, s, attempt == 0 ? first : -first, height, kind, speed, held) == 0) { placed = true; if (Lamps3) lampPlacedS.Add(s); break; }
                     }
-                if (!placed && !Lamps3 && RwBeside(map, e))   // (12-28) a ramp beside it has its real width now: the mast stands a little farther along
-                    foreach (float dS in RwLampNudges) { float s = s0 + dS; if (s < lo || s > hi || Mathf.Abs(dS) > 0.45f * step) continue; if (TryLamp(map, trims, tm, e, s, first, height, kind, speed) == 0) { placed = true; break; } }
+                if (!placed && RwBeside(map, e))   // (12-28) behind the retaining wall that runs past it now, beside a ramp with its real width
+                    foreach (float dS in LampNudges3) { float s = s0 + dS; if (Mathf.Abs(dS) > 0.45f * step || s < lo || s > hi || !RwBehindWall(first, s - LampRunMarginM, s + LampRunMarginM) || TryLamp(map, trims, tm, e, s, first, height, kind, speed, 0.3f) != 0) continue; placed = true; if (Lamps3) lampPlacedS.Add(s); break; }
                 if (!placed && ol && OlLampNear(map, trims, tm, e, s0, first, height, kind, speed)) { placed = true; if (Lamps3) lampPlacedS.Add(s0); }   // (12-28)
                 if (!placed && why > 0) tm.lampRejects[why]++;
                 LampTrace?.Invoke(e.index, s0, placed ? 0 : why);
