@@ -100,7 +100,20 @@ namespace PSXRacing
             for (int i = 0; i < weld.Length; i++) if (dark[i] >= 2 && dark[i] != Back) black[weld[i]] = true; else lit[weld[i]] = true;
             for (int i = 0; i < wpos.Length; i++) if (black[i] && !lit[i] && wpos[i].z > from) l.Add(i);
             flanges = l.Count > 0 ? l.ToArray() : null;
+            // (the strip behind the trunk's floor up to the body's rim: which of its points stand up, and the floor's beside each)
+            sillTop = sillFloor = null; if (trunkLine == null || !trunkLine.tear) return;
+            var floor = new HashSet<int>(); var strip = new HashSet<int>();
+            for (int i = 0; i < weld.Length; i++) if (dark[i] == 97) strip.Add(weld[i]); else if (dark[i] >= 88 && dark[i] != Back) floor.Add(weld[i]);
+            var top = new List<int>(); var low = new List<int>();
+            foreach (int w in strip)
+            {
+                if (floor.Contains(w)) continue;
+                int near = -1; float best = float.MaxValue; foreach (int o in strip) if (floor.Contains(o)) { float d = (wpos[o] - wpos[w]).sqrMagnitude; if (d < best) { best = d; near = o; } }
+                if (near >= 0) { top.Add(w); low.Add(near); }
+            }
+            if (top.Count > 0) { sillTop = top.ToArray(); sillFloor = low.ToArray(); }
         }
+        internal int[] sillTop, sillFloor;
         /// <summary>...or the back of the skin, painted like its face.</summary>
         /// <summary>How much light the trunk's own walls give back: its floor most, the wall to the cabin and the lid's lining less. All at 9 it was one
         /// black hole under the open lid (coordinator, 12-29). From 88 to 100 only: there PSXCarPaint gives a gray of its own, below that it is times the
@@ -3429,6 +3442,15 @@ namespace PSXRacing
             if (places > 0) Behind(s, null, -1f);
             Part();
             if (TautOn && s.taut != null && places > 0) pull.Finish(s, wnew, moved);
+            // (THE STRIP BEHIND THE TRUNK'S FLOOR LIES DOWN where the tail is torn, coordinator 12-29: it stood up to the body's rim, and where the rim
+            // had gone its end was a dark block in the open trunk)
+            if (s.sillTop != null && places > 0)
+                for (int k = 0; k < s.sillTop.Length; k++)
+                {
+                    int i = s.sillTop[k], o = s.sillFloor[k]; if (!moved[i] && !moved[o]) continue;
+                    float t = Mathf.Clamp01(((wnew[i] - s.wpos[i]).magnitude - 0.02f) / 0.04f), y = wnew[o].y - 0.006f;      // (a hair under the floor: where the two overlap the floor is what one sees)
+                    if (t > 0f && wnew[i].y > y) { wnew[i].y = Mathf.Lerp(wnew[i].y, y, t); moved[i] = true; }
+                }
             Part();
             movedPlaces = places;
             deepest = Mathf.Sqrt(deep);
@@ -3550,7 +3572,7 @@ namespace PSXRacing
                     // (the round the model's normals had over its few triangles went with the curve itself: a face that turned far is lit as it stands)
                     if (FlatOn && !two && S[i] < flat.Length && flat[S[i]]) n = Vector3.Lerp(n, stand[S[i]], far[S[i]].x).normalized;
                 }
-                V[i].n = n; V[i].t = t; V[i].crease = gone[s.wcomp[w]] || s.cornerAt[w] >= 0 && gone[s.cornerAt[w]] ? 2.15f : torn[s.wcomp[w]] > 0.05f ? 3f + 0.95f * torn[s.wcomp[w]] : split != null && s.taut.glassOf[i] >= 0 && split[s.taut.glassOf[i]] > 0.05f ? 3f + 0.95f * split[s.taut.glassOf[i]] : tipped != null && s.taut.well[i] >= 0 && tipped[s.taut.well[i]] ? 2.15f : s.dark[i] == 0 || s.dark[i] == CrashSource.Back || s.dark[i] == 1 && TautOn && w < pull.over.Length && pull.over[w] ? crease : s.dark[i] == 1 ? 2.2f : 2f + (s.dark[i] - 2) * 0.01f;      // (from 2 on: no paint, no sky; how much light gets there)
+                V[i].n = n; V[i].t = t; V[i].crease = gone[s.wcomp[w]] || s.cornerAt[w] >= 0 && gone[s.cornerAt[w]] ? 2.15f : torn[s.wcomp[w]] > 0.05f ? 3f + 0.95f * torn[s.wcomp[w]] : split != null && s.taut.glassOf[i] >= 0 && split[s.taut.glassOf[i]] > 0.05f ? 3f + 0.95f * split[s.taut.glassOf[i]] : tipped != null && s.taut.well[i] >= 0 && tipped[s.taut.well[i]] ? 2.15f : s.dark[i] == 0 || s.dark[i] == CrashSource.Back || s.dark[i] == 1 && TautOn && w < pull.over.Length && pull.over[w] ? crease : s.dark[i] == 1 ? 2.2f : s.trunkLine != null && s.trunkLine.tear && s.dark[i] < 88 && s.wpos[w].z > s.trunkLine.bay && (wnew[w] - s.wpos[w]).sqrMagnitude > 0.0004f ? 2.92f /* (the inner edge of a torn quarter: the trunk's gray, it was a black wedge, 12-29) */ : 2f + (s.dark[i] - 2) * 0.01f;      // (from 2 on: no paint, no sky; how much light gets there)
             }
             if (s.coverPos != null)
                 for (int i = 0; i < cover.Length; i++)
