@@ -92,8 +92,15 @@ namespace PSXRacing
         public byte[] part;
         /// <summary>Per vertex: 1 the bonnet's dark underside, from 2 on the bay under it: how much light falls in there, in hundredths over 2.</summary>
         public byte[] dark;
-        /// <summary>The inner edges of the dark flange behind the tail's cover: they stay a hand's thickness behind the skin.</summary>
-        public List<int> flanges;
+        /// <summary>The dark walls inside the tail (the trunk's box, the flange behind the bumper's cover): they stay behind the skin.</summary>
+        public int[] flanges;
+        void FlangesOf()
+        {
+            var lit = new bool[wpos.Length]; var black = new bool[wpos.Length]; var l = new List<int>(); float from = bounds.max.z - 0.80f;
+            for (int i = 0; i < weld.Length; i++) if (dark[i] >= 2 && dark[i] != Back) black[weld[i]] = true; else lit[weld[i]] = true;
+            for (int i = 0; i < wpos.Length; i++) if (black[i] && !lit[i] && wpos[i].z > from) l.Add(i);
+            flanges = l.Count > 0 ? l.ToArray() : null;
+        }
         /// <summary>...or the back of the skin, painted like its face.</summary>
         public const byte Back = 255;
         /// <summary>A place that goes exactly where another goes (the bonnet's folded edge); -1: its own.</summary>
@@ -1132,7 +1139,7 @@ namespace PSXRacing
                         if (to.TryGetValue(w, out int q)) return q;
                         q = WP.Count; to[w] = q; WP.Add(WP[w] + by); WC.Add(WC[w]);
                         while (par.Count < q) par.Add(-1);
-                        par.Add(rides); if (rides < 0) (flanges ??= new List<int>()).Add(q);
+                        par.Add(rides);
                         return q;
                     }
                     void Quad(int p0, int w0, int p1, int w1, int w2, int w3, Vector3 nn, byte d, byte dl)
@@ -1472,6 +1479,7 @@ namespace PSXRacing
             Grid();
             taut = CrashTaut.Of(this, sheet);
             Neck();
+            FlangesOf();
             // ---- the lamp covers ride on the glass under them
             if (coverPos != null)
             {
@@ -2557,8 +2565,11 @@ namespace PSXRacing
                 if (s.flanges != null)
                     foreach (int i in s.flanges)
                     {
-                        const float Clear = 0.03f; float ask = -1f; Vector3 p = wnew[i];
-                        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { int k = At(p.x + x * G, p.y + y * G); if (k >= 0 && skinNow[k] < 1e6f) ask = Mathf.Max(ask, skinNow[k] + Clear + p.z); }
+                        float clear = 0.03f, ask = -1f; Vector3 p = wnew[i], r = s.wpos[i];
+                        // (as far behind it as on the straight car, an inch at most; one that nothing covered there is left alone)
+                        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { int k = At(r.x + x * G, r.y + y * G); if (k >= 0 && skinWas[k] < 1e6f) clear = Mathf.Min(clear, -r.z - skinWas[k]); }
+                        if (clear <= 0.004f) continue;
+                        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { int k = At(p.x + x * G, p.y + y * G); if (k >= 0 && skinNow[k] < 1e6f) ask = Mathf.Max(ask, skinNow[k] + clear + p.z); }
                         if (ask > 0f && ask < 0.5f) { wnew[i].z -= ask; moved[i] = true; }
                     }
                 // (what hangs on such a wall and is not covered itself stays: the wall goes in from there no steeper than sheet metal can run, or
