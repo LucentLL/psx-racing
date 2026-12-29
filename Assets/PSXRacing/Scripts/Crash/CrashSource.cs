@@ -281,6 +281,10 @@ namespace PSXRacing
             else if (whole == null) hoodLine = HoodLine.For(def.key);
         }
 
+        /// <summary>The skin as it was made, seen from ahead and from behind: how far away it is, square by square, and the triangles it is made of.</summary>
+        internal sealed class SkinMap { public bool[] hid; public float[] was; public int[] tri; public byte[] cut; }
+        internal readonly SkinMap[] maps = new SkinMap[2];
+
         /// <summary>The faces round each smoothing group as the car was made: their sum and their area (worker, once).</summary>
         internal Vector3[] restN; internal float[] restA;
         internal void Rests()
@@ -2580,27 +2584,51 @@ namespace PSXRacing
                 for (int i = 0; i < s.wpos.Length && !touched; i++) touched = moved[i] && s.wpos[i].z > zTail;
                 if (!touched) return;
             }
-            if (skinWas == null) { skinWas = new float[NX * NY]; skinNow = new float[NX * NY]; }
-            for (int i = 0; i < skinWas.Length; i++) skinWas[i] = skinNow[i] = float.MaxValue;
+            if (skinNow == null) { skinNow = new float[NX * NY]; this.skinWas = new float[NX * NY]; }
+            for (int i = 0; i < skinNow.Length; i++) skinNow[i] = float.MaxValue;
             float zEnd = (S > 0f ? s.bounds.min.z : -s.bounds.max.z) + 0.80f; var T = s.tris; var W = s.weld; bool any = false;
             bool Hid(int w) => hid != null && hid[s.wcomp[w]] || s.well != null && s.well[w];
             int At(float x, float y) { int a = Mathf.FloorToInt(x / G + NX * 0.5f), b = Mathf.FloorToInt(y / G); return a < 0 || b < 0 || a >= NX || b >= NY ? -1 : a + NX * b; }
-            for (int i = 0; i + 2 < T.Length; i += 3)
+            // (the car as it was made is the same at every hit: its map, and which triangles are in it, are kept with the shell, 12-29)
+            var map = s.maps[S > 0f ? 0 : 1];
+            if (map == null || map.hid != hid)
             {
-                int a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]], o = s.wcomp[a];
-                if (Hid(a) || Hid(b) || Hid(c) || s.lens[o] || s.stiff[o] || S < 0f && s.inner != null && s.inner[o]) continue;
-                Vector3 pa = s.wpos[a], pb = s.wpos[b], pc = s.wpos[c];
-                if (Mathf.Min(S * pa.z, Mathf.Min(S * pb.z, S * pc.z)) > zEnd) continue;
+                var was = new float[NX * NY]; for (int i = 0; i < was.Length; i++) was[i] = float.MaxValue;
+                var list = new List<int>(); var cuts = new List<byte>();
+                for (int i = 0; i + 2 < T.Length; i += 3)
+                {
+                    int a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]], o = s.wcomp[a];
+                    if (Hid(a) || Hid(b) || Hid(c) || s.lens[o] || s.stiff[o] || S < 0f && s.inner != null && s.inner[o]) continue;
+                    Vector3 pa = s.wpos[a], pb = s.wpos[b], pc = s.wpos[c];
+                    if (Mathf.Min(S * pa.z, Mathf.Min(S * pb.z, S * pc.z)) > zEnd) continue;
+                    int n = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(Mathf.Max((pa - pb).sqrMagnitude, Mathf.Max((pb - pc).sqrMagnitude, (pc - pa).sqrMagnitude))) / (0.8f * G)), 1, 16);
+                    list.Add(i); cuts.Add((byte)n);
+                    for (int u = 0; u <= n; u++)
+                        for (int v = 0; v <= n - u; v++)
+                        {
+                            Vector3 p = pa + (pb - pa) * ((float)u / n) + (pc - pa) * ((float)v / n);
+                            int k = At(p.x, p.y); if (k >= 0 && S * p.z < was[k]) was[k] = S * p.z;
+                        }
+                }
+                map = new CrashSource.SkinMap { hid = hid, was = was, tri = list.ToArray(), cut = cuts.ToArray() };
+                System.Threading.Thread.MemoryBarrier(); s.maps[S > 0f ? 0 : 1] = map;
+            }
+            // (a name of its own on purpose: Bars writes in the field of that name, and this map is the shell's)
+            var skinWas = map.was;
+            for (int j = 0; j < map.tri.Length; j++)
+            {
+                int i = map.tri[j], a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]], n = map.cut[j];
                 Vector3 qa = wnew[a], qb = wnew[b], qc = wnew[c]; any |= moved[a];
-                int n = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(Mathf.Max((pa - pb).sqrMagnitude, Mathf.Max((pb - pc).sqrMagnitude, (pc - pa).sqrMagnitude))) / (0.8f * G)), 1, 16);
+                float bx = qb.x - qa.x, by = qb.y - qa.y, bz = qb.z - qa.z, cx = qc.x - qa.x, cy = qc.y - qa.y, cz = qc.z - qa.z;
                 for (int u = 0; u <= n; u++)
+                {
+                    float fu = (float)u / n;
                     for (int v = 0; v <= n - u; v++)
                     {
-                        float fu = (float)u / n, fv = (float)v / n;
-                        Vector3 p = pa + (pb - pa) * fu + (pc - pa) * fv, q = qa + (qb - qa) * fu + (qc - qa) * fv;
-                        int k = At(p.x, p.y); if (k >= 0 && S * p.z < skinWas[k]) skinWas[k] = S * p.z;
-                        k = At(q.x, q.y); if (k >= 0 && S * q.z < skinNow[k]) skinNow[k] = S * q.z;
+                        float fv = (float)v / n, z = S * (qa.z + bz * fu + cz * fv);
+                        int k = At(qa.x + bx * fu + cx * fv, qa.y + by * fu + cy * fv); if (k >= 0 && z < skinNow[k]) skinNow[k] = z;
                     }
+                }
             }
             if (!any) return;
             float skinDeep = 0f; for (int k = 0; k < skinWas.Length; k++) if (skinWas[k] < 1e6f && skinNow[k] < 1e6f) skinDeep = Mathf.Max(skinDeep, skinNow[k] - skinWas[k]);
