@@ -533,6 +533,7 @@ namespace PSXRacing.City
                 if (rf != null && rf.TryGetValue(mh.index, out bool hf)) fresh = hf;
             }
             if (elevated && DecksOn) fresh = DeckStructureFresh(e, fresh);   // (road decks 12-05, rule 5) one structure, one surface
+            if (rtConcrete.Count > 0 && rtConcrete.Contains(e.index)) elevated = true;   // (GROUND 12-29) a freeway that is concrete in the photos
             return elevated ? (fresh ? Surface.ConcreteNew : Surface.ConcreteOld)
                             : (fresh ? Surface.AsphaltNew : Surface.AsphaltOld);
         }

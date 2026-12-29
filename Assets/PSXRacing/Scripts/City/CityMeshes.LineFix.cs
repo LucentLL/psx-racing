@@ -632,6 +632,7 @@ namespace PSXRacing.City
                 lfSeed[i] = e.hasAgeSeed ? seedOf[Find(i)] : e.ageSeed;
                 if (e.hasAgeSeed && lfSeed[i] != e.ageSeed) LineFixAgeEdges++;
             }
+            RtApply(map, lfSeed);   // (GROUND 12-29) today's age by name and place, the freeways by the photos (PSX_CITY_ROADTONE)
             if (named)
             {
                 double all = 0, was = 0, now = 0; int sw = 0, sn = 0;
