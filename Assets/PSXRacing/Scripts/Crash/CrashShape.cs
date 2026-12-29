@@ -30,6 +30,19 @@ namespace PSXRacing
     public static class CrashShape
     {
         public static bool On = System.Environment.GetEnvironmentVariable("PSX_CRASHBODY") != "0";
+        /// <summary>LAB "tailtear" (12-28, the owner's picture of a struck tail): a hard hit from behind springs the trunk's lid, folds it and takes the
+        /// bumper's skin off its clips at the struck end, deeper with every step of speed. Off: that tail goes in as one piece.</summary>
+        public static bool Tear
+        {
+            get => tear;
+            set
+            {
+                if (tear == value) return;
+                tear = value; CrashBody.Recut();
+                if (On && Application.isPlaying) foreach (var b in Object.FindObjectsByType<CarBody>(FindObjectsInactive.Exclude)) CrashBody.Warm(b.Def);      // (the other cut is ready before the next hit)
+            }
+        }
+        static bool tear = System.Environment.GetEnvironmentVariable("PSX_TAILTEAR") == "1";
         /// <summary>Moves when the switch does: every view reads its car again.</summary>
         public static int Flips;
         public static void Flip()

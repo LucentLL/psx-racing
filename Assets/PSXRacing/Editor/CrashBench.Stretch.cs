@@ -147,18 +147,41 @@ namespace PSXRacing.EditorTools
 
         static void StretchSum()
         {
+            L($"{(coversLost > 0 ? "FAIL" : "ok  ")} CLEAR LAMP COVERS after a hit in front and a hood that springs open: {coversHeld} cars keep the bent ones, {coversLost} do not");
             L($"{(stretchFails > 0 || stretchCars == stretchNone ? "FAIL" : "ok  ")} STRETCH, {stretchCars - stretchNone} of {stretchCars} shells measured ({stretchNone} NOT), taut {CrashWork.TautOn}: {stretchFails} fail; the longest lamp triangle {worstLamp:0.00} times ({worstLampAt}), the longest metal one {worstMetal:0.00} times ({worstMetalAt})");
         }
 
         /// <summary>What one hit costs, the old way and the new in turns (the job runs beside the game, never in its frame), and once per model.</summary>
-        static void Times(CrashBody cb, Matrix4x4 toBox, List<Dent> dents, string word)
+        static void Times(MeshFilter mf, CarModelDef def, Matrix4x4 toBox, List<Dent> dents, string word)
         {
-            var s = cb.Source; var ms = new[] { new List<double>(), new List<double>() }; var pull = new List<double>(); var prep = new List<double>(); var d = dents.ToArray(); bool was = CrashWork.TautOn;
-            var w = new CrashWork { wheels = cb.Work.wheels };
-            for (int i = 0; i < 24; i++) { CrashWork.TautOn = (i & 1) == 1; w.Run(s, toBox, d); if (i < 2) continue; ms[i & 1].Add(w.ms); if (CrashWork.TautOn) pull.Add(w.tautMs); }
-            for (int i = 0; i < 5; i++) { var sw = System.Diagnostics.Stopwatch.StartNew(); CrashTaut.Of(s, s.sheet); prep.Add(sw.Elapsed.TotalMilliseconds); }
-            CrashWork.TautOn = was; double Mid(List<double> l) { l.Sort(); return l[l.Count / 2]; }
-            L($"    COST {word}: one hit old {Mid(ms[0]):0.0} ms, new {Mid(ms[1]):0.0} ms (middle of 11 each, in turns; fastest {ms[0][0]:0.0} and {ms[1][0]:0.0}), of it the pull {Mid(pull):0.0}; once per model {Mid(prep):0.0} ms more, of {s.prepMs:0} ms. All beside the game");
+            // (each turn the whole way of a first hit on this car: the job beside the game, then what the main thread does, in its steps)
+            bool was = CrashWork.TautOn, tear = CrashShape.Tear; var job = new[] { new List<double>(), new List<double>() }; var send = new[] { new List<double>(), new List<double>() }; var step = new[] { new List<double>(), new List<double>() };
+            var pull = new List<double>(); var points = new int[2]; double Mid(List<double> l) { l.Sort(); return l[l.Count / 2]; }
+            for (int i = 0; i < 26; i++)
+            {
+                int k = i & 1; CrashWork.TautOn = CrashShape.Tear = k == 1; CrashBody.Recut();
+                CrashBody.Apply(mf, toBox, dents, true, true, def);
+                var cb = mf.GetComponent<CrashBody>(); points[k] = cb.Source.VertexCount; if (i < 4) continue;
+                var st = CrashBody.LastSteps; int lots = Mathf.CeilToInt(points[k] / 16384f);
+                job[k].Add(CrashBody.LastJobMs); send[k].Add(CrashBody.LastSendMs); step[k].Add(System.Math.Max(System.Math.Max(st[0], st[1] / lots), System.Math.Max(st[2], st[3]))); if (k == 1) pull.Add(cb.Work.tautMs);
+            }
+            CrashWork.TautOn = was; CrashShape.Tear = tear; CrashBody.Recut(); CrashBody.Apply(mf, toBox, dents, true, true, def);
+            L($"    COST {word}, middle of 11 each in turns: beside the game old {Mid(job[0]):0.0} ms, new {Mid(job[1]):0.0} (the pull {Mid(pull):0.0}); main thread, all steps of one hit old {Mid(send[0]):0.00} ms, new {Mid(send[1]):0.00}; its longest single step old {Mid(step[0]):0.00}, new {Mid(step[1]):0.00} (a frame takes about {CrashBody.FrameMs:0.00}); points {points[0]} and {points[1]}");
+        }
+
+        static int coversHeld, coversLost;
+        /// <summary>12-28 (ENGINES): beside the left lamp of a car struck in front a clear cover hung in the air. A hood that springs open dresses the
+        /// body anew, and the covers went back to where the model has them.</summary>
+        static void Covers(string key, CarBody body, CarModelDef def, LifeState st, OwnedCar owned, DamageModel.Shell sh, System.Action dress)
+        {
+            if (CarCovers.For(def, def.bodyMesh) == null) return;
+            int at = log.Length; Wipe(owned); StrikeCase(st, owned, sh, Cases(sh).First(c => c.id == "r45")); log.Length = at; dress();
+            var cb = body.bodyFilter.GetComponent<CrashBody>(); if (cb == null || !cb.Showing) return;
+            CarCovers.Dress(body.bodyFilter, def);
+            var t = body.bodyFilter.transform.Find(CarCovers.ChildName); var worn = t != null ? t.GetComponent<MeshFilter>().sharedMesh : null;
+            bool held = worn != null && CrashBody.Rest(worn) != worn;
+            if (held) coversHeld++; else { coversLost++; L($"FAIL {key}: struck in front, dressed again, its clear lamp covers are back at the straight car's place"); }
+            Wipe(owned); dress();
         }
 
         /// <summary>All the dents of a car out of a save (PSX_CB_ROW), standing or not.</summary>

@@ -191,7 +191,7 @@ namespace PSXRacing
         static readonly bool allFit = Environment.GetEnvironmentVariable("PSX_CRASH_FITS") == "all";
         public static bool Fits(string key) => key == null || allFit || fits.Contains(key);
 
-        static readonly Dictionary<Mesh, CrashSource> made = new Dictionary<Mesh, CrashSource>();
+        static readonly Dictionary<Mesh, CrashSource> asEver = new Dictionary<Mesh, CrashSource>(), torn = new Dictionary<Mesh, CrashSource>();      // (torn: a tail cut only with LAB "tailtear" on)
 
         /// <summary>The source of a body mesh; null when the mesh cannot be read (its importer's Read/Write flag:
         /// the model is not in the prototype). Not <see cref="ready"/> until its worker is done, unless
@@ -202,6 +202,7 @@ namespace PSXRacing
         {
             if (m == null || !m.isReadable || def != null && !Fits(def.key)) return null;
             if (Application.isMobilePlatform) EdgeM = 0.14f;
+            var made = CrashShape.Tear && def != null && TrunkLine.Tears(def.key) ? torn : asEver;
             if (made.TryGetValue(m, out var s))
             {
                 if (now && !s.ready && s.failed == null)
@@ -229,7 +230,7 @@ namespace PSXRacing
         }
 
         /// <summary>This mesh is about to go (CrashWarm's box).</summary>
-        internal static void Forget(Mesh m) { if (m is object) made.Remove(m); }
+        internal static void Forget(Mesh m) { if (m is object) { asEver.Remove(m); torn.Remove(m); } }
 
         bool cornerGoes = true;
         /// <summary>Main thread: what this mesh knows of the car's bonnet.</summary>
@@ -951,6 +952,7 @@ namespace PSXRacing
                 }
             }
             trunk = new byte[WP.Count];
+            var rim2 = new HashSet<int>();      // (the dark wall that hangs from the body's own edge round the lid)
             if (trunkCut)
                 for (int si = 0; si < subs.Length; si++)
                 {
@@ -968,12 +970,13 @@ namespace PSXRacing
                     }
                     if (once.Count == 0) continue;
                     var lip = new Dictionary<int, int>(); var wall = new Dictionary<int, int>();
-                    int In(Dictionary<int, int> to, int w, float by, bool rides)
+                    int In(Dictionary<int, int> to, int w, float by, int rides)
                     {
                         if (to.TryGetValue(w, out int q)) return q;
                         q = WP.Count; to[w] = q; WP.Add(WP[w] + trunkLine.Inward(WP[w]) * by); WC.Add(WC[w]);
                         while (par.Count < q) par.Add(-1);
-                        par.Add(rides ? w : -2 - w);      // (rides: with the lid; else with the body the lid lies on)
+                        par.Add(rides);      // (w: with the lid; -2 - w: with the body the lid lies on; its twin: with the very edge the lid was cut from)
+                        if (rides >= 0 && rides != w) rim2.Add(q);
                         return q;
                     }
                     void Quad(int p0, int w0, int p1, int w1, int w2, int w3, Vector3 nn, byte d, byte dl)
@@ -998,9 +1001,10 @@ namespace PSXRacing
                             if (once[Key(wa, wb)] == -1 || !twin.TryGetValue(wa, out int ta2) || !twin.TryGetValue(wb, out int tb2)) continue;
                             Vector3 along = WP[wb] - WP[wa], n3 = -(trunkLine.Inward(WP[wa]) + trunkLine.Inward(WP[wb])).normalized, away = Vector3.Cross(along, n3).normalized, third = WP[W[l[i + (e + 2) % 3]]] - WP[wa];
                             if (Vector3.Dot(away, third) > 0f) away = -away;
-                            Quad(va, wa, vb, wb, In(lip, wb, 0.020f, true), In(lip, wa, 0.020f, true), away, 0, 0);       // the sheet's edge, turned in
-                            float by = ma.z > trunkLine.bay ? 0.16f : 0.05f;
-                            Quad(va, ta2, vb, tb2, In(wall, wb, by, false), In(wall, wa, by, false), -away, 60, 9);
+                            Quad(va, wa, vb, wb, In(lip, wb, 0.020f, wb), In(lip, wa, 0.020f, wa), away, 0, 0);       // the sheet's edge, turned in
+                            bool own = trunkLine.end != null;      // (12-28: through the finger between this wall and the edge over it one saw the road)
+                            float by = ma.z > trunkLine.bay ? 0.16f : own ? 0.09f : 0.05f;
+                            Quad(va, ta2, vb, tb2, In(wall, wb, by, own ? tb2 : -2 - wb), In(wall, wa, by, own ? ta2 : -2 - wa), -away, 60, 9);
                         }
                     }
                     // THE EMPTY TRUNK: one dark floor and one dark wall behind the lid (12-25: a layer under each of the lid's own
@@ -1190,7 +1194,7 @@ namespace PSXRacing
             {
                 int was = part.Length;
                 Array.Resize(ref part, WP.Count);
-                for (int i = was; i < part.Length; i++) part[i] = (byte)(par[i] >= 0 ? 1 : 2);
+                for (int i = was; i < part.Length; i++) part[i] = (byte)(par[i] >= 0 && !rim2.Contains(i) ? 1 : 2);
             }
             parentOf = par.ToArray(); dark = dk.ToArray();
             pos = P.ToArray(); nrm = N.ToArray(); tan = T.ToArray(); uv = U.ToArray(); weld = W.ToArray();
@@ -2077,6 +2081,9 @@ namespace PSXRacing
         /// <summary>The gap between the tail's own skin (a bumper cover up to the lid) and the quarter panels, x: how high, y: how far back.
         /// null: nobody has read it off this car, its tail stays one piece with the body.</summary>
         public Vector2[] seam;
+        /// <summary>Cut only with the LAB row "tailtear" on (12-28).</summary>
+        public bool tear;
+        public static bool Tears(string key) => key != null && known.TryGetValue(key, out var t) && t.tear;
         public bool Behind(Vector3 p) => p.z > At(seam, p.y);
         public float Seam(Vector3 p) => p.z - At(seam, p.y);
 
@@ -2110,7 +2117,7 @@ namespace PSXRacing
             },
             ["fixed_roof_99"] = new TrunkLine
             {
-                step = 0.80f, edge = 0.80f, hinge = 1.485f, bay = 1.50f,
+                step = 0.80f, edge = 0.80f, hinge = 1.485f, bay = 1.50f, tear = true,
                 side = new[] { new Vector2(1.44f, 0.685f), new Vector2(1.60f, 0.688f), new Vector2(1.70f, 0.703f), new Vector2(2.06f, 0.708f) },
                 end = new[] { new Vector2(0f, 2.052f), new Vector2(0.30f, 2.050f), new Vector2(0.45f, 2.036f), new Vector2(0.60f, 2.022f), new Vector2(0.72f, 2.008f) },
                 seam = new[] { new Vector2(0.42f, 1.700f), new Vector2(0.445f, 1.800f), new Vector2(0.455f, 1.848f), new Vector2(0.535f, 1.853f), new Vector2(0.575f, 1.913f), new Vector2(0.68f, 1.940f), new Vector2(0.78f, 1.965f), new Vector2(0.88f, 1.995f), new Vector2(0.95f, 2.008f) },
@@ -2138,7 +2145,7 @@ namespace PSXRacing
                 side = new[] { new Vector2(0.88f, 0.600f), new Vector2(1.45f, 0.640f), new Vector2(1.78f, 0.664f), new Vector2(1.88f, 0.595f), new Vector2(2.15f, 0.590f) },
             },
         };
-        public static TrunkLine For(string key) => key != null && known.TryGetValue(key, out var t) ? t : null;
+        public static TrunkLine For(string key) => key != null && known.TryGetValue(key, out var t) && (!t.tear || CrashShape.Tear) ? t : null;
 
         static float At(Vector2[] l, float x)
         {

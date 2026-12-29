@@ -223,6 +223,20 @@ namespace PSXRacing
             CarCovers.Dress(f, def);
         }
 
+        /// <summary>A model is cut another way from now on (LAB "tailtear"): every car that wears dents takes them anew, from that cut.</summary>
+        public static void Recut()
+        {
+            foreach (var c in known.ToArray())
+            {
+                if (c == null || c.rest == null) continue;
+                c.Await();
+                c.job = 0; c.stage = 0; c.src = null;
+                if (!c.part) { c.bentFrom = null; c.nextFrom = c.coverNextFrom = null; Kill(ref c.next); Kill(ref c.coverNext); }      // (more points or fewer: a mesh of its own)
+                if (!c.wantAny || c.put) continue;
+                c.doneSig = 0; c.again = 0f; c.enabled = true;
+            }
+        }
+
         /// <summary>For a bench's report: what this body is doing and which dents it wears.</summary>
         public static string Tell(MeshFilter f)
         {
@@ -507,7 +521,7 @@ namespace PSXRacing
         internal static Mesh CoverFor(MeshFilter f, Mesh asMade)
         {
             var c = f != null && live.Count > 0 ? f.GetComponent<CrashBody>() : null;
-            return c != null && c.showing && c.coverBent != null && c.coverRest == asMade && c.bentFrom == c.rest && f.sharedMesh == c.bent ? c.coverBent : asMade;
+            return c != null && c.showing && c.coverBent != null && f.sharedMesh == c.bent ? c.coverBent : asMade;      // (a swap under way: the old shape is still in view, and its covers with it)
         }
 
         void CoverCopy()

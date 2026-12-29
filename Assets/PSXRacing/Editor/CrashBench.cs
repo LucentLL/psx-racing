@@ -118,7 +118,7 @@ namespace PSXRacing.EditorTools
             string outDir = Env("PSX_CB_OUT", Path.Combine(root, "Screenshots", "crashbench"));
             Directory.CreateDirectory(outDir);
             string report = Path.Combine(outDir, "PSXRacing_crashbench.txt");
-            bool keep = CrashShape.On, sides = CrashBody.SidesBend, tautWas = CrashWork.TautOn;
+            bool keep = CrashShape.On, sides = CrashBody.SidesBend, tautWas = CrashWork.TautOn, tearWas = CrashShape.Tear, rowOnly = Env("PSX_CB_OLD", "") == "row";      // (row: "old" is the row off, not the game of PC147)
             if (Env("PSX_CB_SIDES", "0") == "1") CrashBody.SidesBend = true;
             try
             {
@@ -150,7 +150,7 @@ namespace PSXRacing.EditorTools
                 cam.nearClipPlane = 0.05f;
                 var only = Env("PSX_CB_CASES", "").Split(',').Where(x => x.Length > 0).ToArray();
                 var views = Env("PSX_CB_VIEWS", "FR,FL,RL,RR").Split(',');
-                bool stretch = Env("PSX_CB_STRETCH", "0") == "1"; stretchFails = stretchCars = stretchNone = 0; worstLamp = worstMetal = 1f; worstLampAt = worstMetalAt = "-";
+                bool stretch = Env("PSX_CB_STRETCH", "0") == "1"; stretchFails = stretchCars = stretchNone = coversHeld = coversLost = 0; worstLamp = worstMetal = 1f; worstLampAt = worstMetalAt = "-";
                 foreach (var named in StretchCars(Env("PSX_CB_CARS", "gtr_97,sedan_98")))
                 {
                     bool up = named.EndsWith(":up");      // (its lights are on: the pop-up lamps are raised)
@@ -193,7 +193,7 @@ namespace PSXRacing.EditorTools
                         File.WriteAllBytes(Path.Combine(outDir, name + "_" + view + ".png"), tex.EncodeToPNG());
                         Object.DestroyImmediate(tex);
                     }
-                    if (stretch) { try { StretchOf(key, body, st, owned, sh, Dress); } catch (System.Exception e) { stretchFails++; L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
+                    if (stretch) { try { StretchOf(key, body, st, owned, sh, Dress); Covers(key, body, def, st, owned, sh, Dress); } catch (System.Exception e) { stretchFails++; L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
                     // ---- undamaged first, row on: nothing may change on a car nobody hit
                     CrashShape.On = true;
                     Dress();
@@ -205,7 +205,7 @@ namespace PSXRacing.EditorTools
                         bool old = c.id == "medium" || c.id == "heavy" || c.id == "side" || c.id == "crush", taut = c.id[0] == 'k' || c.id == "own0";
                         foreach (bool on in old || taut ? new[] { false, true } : new[] { true })
                         {
-                            if (taut) { Wipe(owned); Dress(); CrashWork.TautOn = on; }
+                            if (taut) { Wipe(owned); Dress(); CrashWork.TautOn = on || rowOnly; CrashShape.Tear = on; }
                             CrashShape.On = on || taut;
                             Wipe(owned);
                             StrikeCase(st, owned, sh, c);
@@ -220,7 +220,7 @@ namespace PSXRacing.EditorTools
                             if (taut && on && cb != null && cb.Showing)
                             {
                                 var given = c.id == "own0" ? RowDents() : new List<Dent>(); if (c.id != "own0") CrashShape.DentsOf(owned, null, float.PositiveInfinity, sh.half, given);
-                                Times(cb, CrashShape.ToBox(t, box.center, body.bodyRenderer.transform.localToWorldMatrix), given, c.word);
+                                Times(body.bodyFilter, def, CrashShape.ToBox(t, box.center, body.bodyRenderer.transform.localToWorldMatrix), given, c.word);
                             }
                             if (on && cb != null && cb.Showing)
                                 L($"    shape: {cb.Work.movedPlaces} of {cb.Source.wpos.Length} places moved, deepest {cb.Work.deepest:0.00} m; whole call {ms:0.0} ms = work {CrashBody.LastJobMs:0.0} + send {CrashBody.LastSendMs:0.00} + the rest; once per model: read {CrashBody.LastReadMs:0.0}, prepare {CrashBody.LastPrepMs:0}; sends {CrashBody.Sends - s0}");
@@ -254,7 +254,7 @@ namespace PSXRacing.EditorTools
             catch (System.Exception e) { L("FAIL " + e); }
             finally
             {
-                CrashShape.On = keep; CrashBody.SidesBend = sides; CrashWork.TautOn = tautWas;
+                CrashShape.On = keep; CrashBody.SidesBend = sides; CrashWork.TautOn = tautWas; CrashShape.Tear = tearWas;
                 L("CRASH BENCH DONE");
                 File.WriteAllText(report, log.ToString());
                 File.WriteAllText(Path.Combine(root, "PSXRacing_crashbench.txt"), log.ToString());

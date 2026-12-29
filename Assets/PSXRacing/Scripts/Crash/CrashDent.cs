@@ -165,7 +165,7 @@ namespace PSXRacing
             if (tail) { h1 = Mathf.Lerp(hE, h2, 0.36f); hV = Mathf.Lerp(hE, h2, 0.68f); }
             if (nose && !tail) { float q2 = Mathf.Lerp(liftK.x, liftK.y, two); hE *= q2; h1 *= q2; hV *= q2; h2 *= q2; }
             sB = Mathf.Clamp(axle > 0f ? axle - 0.05f : 0.62f * sH, 0.35f, sH - 0.15f);
-            hB = tail ? 0.055f * Smooth(0.24f, 0.44f, d) : 0.050f * two; hL = 0.035f * Mathf.Clamp01((d - 0.12f) / 0.30f);
+            hB = tail ? 0.055f * Smooth(0.24f, 0.44f, d) + (cutCover ? 0.045f * Smooth(0.42f, 0.58f, d) : 0f) : 0.050f * two; hL = 0.035f * Mathf.Clamp01((d - 0.12f) / 0.30f);
             slantF = 0.10f * (Noise(seed * 3.1f, 0.5f, 7f) - 0.5f); slantR = -slantF + 0.08f * (Noise(seed * 5.3f, 0.5f, 3f) - 0.5f);
             // (and its fold runs from far back at the struck side out to the front corner on the other)
             aside = tail ? 0f : Smooth(0.15f, 0.45f, Mathf.Abs(P.x)) * Smooth(0.85f, 0.60f, a);
@@ -336,7 +336,7 @@ namespace PSXRacing
             if (part == 4) part = 2;
             Vector3 r = x - P;
             float s = Vector3.Dot(r, D) - s0;
-            line = 0f; sat = s; lineS = 0f;
+            line = 0f; sat = s; lineS = 0f; rose = Vector3.zero;      // (before anything returns: a place out of reach kept the lift of the one before it, and the box under the lid sank there, 12-28)
             if (s >= sL || s < -1.2f) return;
             float w = Across(x), u = Vector3.Dot(r, U);
             bool inner = calm < 0f, skin = n != Vector3.zero;
