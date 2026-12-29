@@ -17,6 +17,7 @@ namespace PSXRacing
     {
         delegate void Kernel(IntPtr args);
         static Kernel[] fast; static int tried;
+        // THE SWITCH: = false here, and every loop runs as ordinary C# (the same shape, a hit takes about twice as long beside the game).
         public static bool On = Environment.GetEnvironmentVariable("PSX_CRASH_FAST") != "0";
         /// <summary>The compiled loops are in use.</summary>
         public static bool Compiled => On && Volatile.Read(ref fast) != null;
@@ -30,6 +31,8 @@ namespace PSXRacing
             if (!On || Interlocked.Exchange(ref tried, 1) != 0) return;
             try
             {
+                // (without it Burst hands back pointers to the plain methods and says nothing: slower than calling them, and no line in the log)
+                if (!BurstCompiler.IsEnabled) { Debug.Log("[CrashFast] plain loops: Burst is off, or not in this build"); return; }
                 var k = new Kernel[]
                 {
                     BurstCompiler.CompileFunctionPointer<Kernel>(PullK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(BlockK).Invoke,
@@ -41,7 +44,7 @@ namespace PSXRacing
                     BurstCompiler.CompileFunctionPointer<Kernel>(NearK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(ChangedK).Invoke,
                     BurstCompiler.CompileFunctionPointer<Kernel>(GatherK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(RoundK).Invoke,
                 };
-                Volatile.Write(ref fast, k);
+                Volatile.Write(ref fast, k); Debug.Log($"[CrashFast] {k.Length} compiled loops");
             }
             catch (Exception e) { Debug.LogWarning("[CrashFast] the plain loops it is: " + e.Message); }
         }

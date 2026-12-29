@@ -96,6 +96,35 @@ namespace PSXRacing.EditorTools
             L($"    COST {word}, middle of 11 each in turns: beside the game old {Mid(job[0]):0.0} ms, new {Mid(job[1]):0.0} (the pull {Mid(pull):0.0}); main thread, all steps of one hit old {Mid(send[0]):0.00} ms, new {Mid(send[1]):0.00}; its longest single step old {Mid(step[0]):0.00}, new {Mid(step[1]):0.00} (a frame takes about {CrashBody.FrameMs:0.00}); points {points[0]} and {points[1]}");
         }
 
+        static int sameFails;
+        /// <summary>The compiled loops and the plain ones give the same car (PSX_CB_SAME=1): every point, every direction it faces, to the last bit.</summary>
+        static void SameLoops(string key, CarBody body, CarModelDef def, LifeState st, OwnedCar owned, DamageModel.Shell sh, System.Action dress)
+        {
+            var mf = body.bodyFilter; bool was = CrashFast.On; int hits = 0, off = 0; float most = 0f; double[] ms = new double[2]; string worst = "-";
+            for (int from = 0; from < From.Length; from++)
+                foreach (float mph in new[] { 20f, 45f })
+                {
+                    var c = Blow(sh, from, mph); int at = log.Length; Wipe(owned); StrikeCase(st, owned, sh, c); log.Length = at;
+                    var P = new Vector3[2][]; var N = new Vector3[2][];
+                    for (int turn = 0; turn < 4; turn++)
+                    {
+                        int k = turn & 1; CrashFast.On = k == 0; CrashBody.Apply(mf, Matrix4x4.identity, null); dress();
+                        var cb = mf.GetComponent<CrashBody>(); if (cb == null || !cb.Showing) { P[0] = null; break; }
+                        P[k] = mf.sharedMesh.vertices; N[k] = mf.sharedMesh.normals; if (turn > 1) ms[k] += CrashBody.LastJobMs;
+                    }
+                    if (P[0] == null || P[1] == null) continue;
+                    hits++; if (P[0].Length != P[1].Length) { off += P[0].Length; worst = c.word + ", another number of points"; continue; }
+                    for (int i = 0; i < P[0].Length; i++)
+                    {
+                        float d = Mathf.Max((P[0][i] - P[1][i]).magnitude, (N[0][i] - N[1][i]).magnitude);
+                        if (P[0][i].Equals(P[1][i]) && N[0][i].Equals(N[1][i])) continue;
+                        off++; if (!(d <= most)) { most = d; worst = c.word; }
+                    }
+                }
+            CrashFast.On = was; Wipe(owned); dress(); if (off > 0 || hits == 0) sameFails++;
+            L($"{(off > 0 || hits == 0 ? "FAIL" : "ok  ")} {key}: compiled loops in use {CrashFast.Compiled}; {hits} hits, {off} points or directions differ, the most by {most:0.0e+0} ({worst}); one hit {ms[0] / Mathf.Max(1, hits):0} ms compiled, {ms[1] / Mathf.Max(1, hits):0} plain");
+        }
+
         static int coversHeld, coversLost;
         /// <summary>12-28 (ENGINES): beside the left lamp of a car struck in front a clear cover hung in the air. A hood that springs open dresses the
         /// body anew, and the covers went back to where the model has them.</summary>
