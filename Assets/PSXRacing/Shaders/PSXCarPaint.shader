@@ -1592,7 +1592,9 @@ Shader "PSX/CarPaint"
                 // DAMAGE-1224: what a folded bonnet opens on (its underside, the bay: CrashSource marks them 2 to 3, by the light that
                 // falls in there) is a dark gray, whatever the lacquer shows
                 float dentShut = _PSXDentOn > 0.5 ? saturate(i.scrape.y * 4.0 - 6.0) * step(i.scrape.y, 2.99) : 0.0;
-                col = lerp(col, lit * lerp(0.012, 0.10, saturate(i.scrape.y - 2.0)), dentShut);
+                // (from 2.86 on: the trunk's own walls, a gray of their own. Times the paint's picture they were black on a dark car, 12-29)
+                float3 shutC = i.scrape.y > 2.855 ? light * lerp(0.035, 0.085, saturate((i.scrape.y - 2.86) * 8.3)) : lit * lerp(0.012, 0.10, saturate(i.scrape.y - 2.0));
+                col = lerp(col, shutC, dentShut);
                 emit *= 1.0 - dentShut;
 
                 // THE LAMP CONTROL MAP (the LAMP_* block above). Skipped by one

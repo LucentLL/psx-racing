@@ -23,6 +23,8 @@ namespace PSXRacing
         /// back in one piece, and the farthest any point went.</summary>
         public static double CrushWorkMs, CrushShapeMs, CrushAskMs, CrushPutMs;
         public static float CrushSlid, CrushMost;
+        /// <summary>For a bench: this point of the engine says where each step put it.</summary>
+        public static int CrushTrace = -1; public static string CrushTraced = "";
         /// <summary>The bay wears a crushed shape now.</summary>
         public bool CrushedNow => crushOn;
         /// <summary>A shape is still on its way (play: a few frames after the body's own).</summary>
@@ -71,7 +73,7 @@ namespace PSXRacing
             var at = Matrix4x4.TRS(engineF.transform.localPosition, engineF.transform.localRotation, engineF.transform.localScale);
             var job = new Crush
             {
-                src = src, toBox = toBoxNow, dents = dents.ToArray(), wheels = WheelsOf(def, toBoxNow), S = body.transform.localScale,
+                src = src, toBox = toBoxNow, dents = dents.ToArray(), wheels = WheelsOf(def, toBoxNow), rolls = CrashShape.Front && CrashWheels.For(body) != null, S = body.transform.localScale,
                 at = at, unat = at.inverse, seat = FrontSeat, room = RoomBehind(),
                 eng = engRest, kit = kitRest, front = frontRest, engNow = engNow, kitNow = kitCrushed, frontNow = frontNow,
                 parts = kitParts.ToArray(), clutchFrom = clutchFrom, clutchCount = clutchCount,
@@ -185,7 +187,7 @@ namespace PSXRacing
         // =====================================================================
         sealed class Crush
         {
-            public CrashSource src; public Matrix4x4 toBox, at, unat; public Dent[] dents; public CrashWork.Wheel[] wheels;
+            public CrashSource src; public Matrix4x4 toBox, at, unat; public Dent[] dents; public CrashWork.Wheel[] wheels; public bool rolls;
             public Vector3 S, seat; public float room;
             public Vector3[] eng, kit, front, engNow, kitNow, frontNow;
             public KitPart[] parts; public int clutchFrom, clutchCount;
@@ -212,6 +214,9 @@ namespace PSXRacing
                 public int kind;      // 0 the end the engine stands at, 1 left, 2 right, 3 above
                 public float end, u0, v0, band; public int nu, nv;
                 public float[] lim, gone, far;      // where the skin is, how far it came in, how far out the bay reaches
+                public float[] raw1;            // (from above: what really is there, holes and all)
+                public float[] own0, own1;      // (from above: the skin itself, straight and bent, a reading per cell and nothing smoothed)
+                public int Place(Vector3 q) { int x = Mathf.FloorToInt((q.x - u0) / Cell), y = Mathf.FloorToInt((q.y - v0) / Cell); return x < 0 || y < 0 || x >= nu || y >= nv ? -1 : y * nu + x; }
                 public Vector3 To(Vector3 p) => kind == 0 ? new Vector3(p.x, p.y, end * p.z) : kind == 3 ? new Vector3(p.x, p.z, p.y) : new Vector3(p.z, p.y, kind == 1 ? -p.x : p.x);
                 public Vector3 From(Vector3 q) => kind == 0 ? new Vector3(q.x, q.y, end * q.z) : kind == 3 ? new Vector3(q.x, q.z, q.y) : new Vector3(kind == 1 ? -q.z : q.z, q.y, q.x);
                 public Vector3 Out => kind == 0 ? new Vector3(0f, 0f, end) : kind == 3 ? Vector3.up : kind == 1 ? Vector3.left : Vector3.right;
@@ -232,7 +237,7 @@ namespace PSXRacing
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 var b = bench ?? (bench = new Bench());
-                b.shape.wheels = wheels;
+                b.shape.wheels = wheels; b.shape.rolls = rolls;
                 b.shape.Run(src, toBox, dents); shapeMs = sw.Elapsed.TotalMilliseconds;
                 // ---- everything in the body's own directions, in metres
                 int ne = eng.Length, nk = kit.Length, nf = front.Length, n = ne + nk + nf, ns = src.pos.Length;
@@ -247,7 +252,18 @@ namespace PSXRacing
                 float end = (elo.z + ehi.z) * 0.5f < src.bounds.center.z * S.z ? -1f : 1f;
                 moved = false; slid = most = 0f;
                 var views = new View[4];
-                bool any = false;
+                bool any = false; int say = CrushTrace; if (say >= 0 && say < ne) CrushTraced = $"point {say}"; else say = -1;
+                void Say(string step)
+                {
+                    if (say < 0) return;
+                    CrushTraced += $"\n          {step}: {P[say]:F3}";
+                    foreach (var w in views)
+                    {
+                        if (w == null) continue;
+                        var q = w.To(P[say]); int c = w.Place(q); float o = w.Over(q, out float on);
+                        CrushTraced += $"; side {w.kind}: out {q.z:F3}, over the limit {o:F3} (counts {on:F2}), limit {(c < 0 ? 9f : w.lim[c]):F3}" + (w.own1 != null && c >= 0 ? $", the skin itself {w.own0[c]:F3} to {w.own1[c]:F3}, what is there {w.raw1[c]:F3}" : "");
+                    }
+                }
                 for (int k = 0; k < 4; k++) { views[k] = Read(k, end, lo, hi, P0, n, R, B, ns, b); any |= views[k] != null; }
                 if (any)
                 {
@@ -273,14 +289,46 @@ namespace PSXRacing
                             Slide(ne + nk, nf, Mathf.Min(0.6f * Need(ne + nk, nf, 0f), Mathf.Max(0f, back - (fore - slid) - 0.01f)));
                         }
                     }
+                    Say("slid");
                     // ---- then what is still too far out, pressed in behind the skin
                     for (int k = 0; k < 4; k++) if (views[k] != null) Press(views[k], P, n);
+                    Say("pressed");
                     // (one way in had opened another: the front once more, then the hood)
                     for (int k = 0; k < 4; k += 3)
                     {
                         var w = views[k]; if (w == null) continue;
                         for (int i = 0; i < n; i++) { var q = w.To(P[i]); float o = w.Over(q, out float on); if (o > 0f && on > 0f) { q.z -= o * on; P[i] = w.From(q); } }
                     }
+                    // (and from above against the skin as it is, not its smoothed reading: a low spot at the bucket of a pop-up lamp left one point of
+                    // the 240SX's engine half an inch over the sheet, 12-29. Only what the straight car covered)
+                    if (views[3] != null)
+                    {
+                        var w = views[3];
+                        for (int i = 0; i < n; i++)
+                        {
+                            // (the reading is the highest of its square: where the bent sheet falls steeply across it a point was under the reading and
+                            // still half an inch over the metal, the '96 fastback's corner. There the lowest round it counts, where the sheet has moved)
+                            var q = w.To(P[i]); int c = w.Place(q); if (c < 0 || w.own1[c] <= None || q.z <= w.own1[c] - 0.034f) continue;
+                            if (q.z <= w.own1[c] - 0.004f && (w.own0[c] <= None || Mathf.Abs(w.own0[c] - w.own1[c]) < 0.004f)) continue;
+                            var q0 = w.To(P0[i]); int c0 = w.Place(q0); if (c0 < 0 || w.own0[c0] <= None || q0.z > w.own0[c0]) continue;
+                            float low = w.own1[c];
+                            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int x = c % w.nu + dx, y = c / w.nu + dy; if (x < 0 || y < 0 || x >= w.nu || y >= w.nv) continue; float z = w.own1[y * w.nu + x]; if (z > None && z < low) low = z; }
+                            low = Mathf.Max(low, w.own1[c] - 0.03f) - 0.004f; if (q.z <= low) continue;
+                            q.z = low; P[i] = w.From(q);
+                        }
+                        // (in a gap wider than a hand the skin counts as standing, Read. But what lies in the gap, a finger under a point's tip, that point
+                        // is under too: one of the '96 fastback's engine, corner at 45 mph)
+                        for (int i = 0; i < n; i++)
+                        {
+                            var q = w.To(P[i]); int c = w.Place(q); if (c < 0 || w.raw1[c] <= None || w.own1[c] <= None || w.own1[c] - w.raw1[c] < 0.04f || q.z <= w.raw1[c]) continue;
+                            var q0 = w.To(P0[i]); int c0 = w.Place(q0); if (c0 < 0 || w.own0[c0] <= None || q0.z > w.own0[c0]) continue;
+                            float top = None;
+                            for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) { int x = c % w.nu + dx, y = c / w.nu + dy; if (x >= 0 && y >= 0 && x < w.nu && y < w.nv) top = Mathf.Max(top, w.raw1[y * w.nu + x]); }
+                            if (top >= q.z || q.z - top > 0.04f) continue;
+                            q.z = Mathf.Min(top, w.raw1[c]) - 0.004f; P[i] = w.From(q);
+                        }
+                    }
+                    Say("at the end");
                     float far = 0f;
                     for (int i = 0; i < n; i++) far = Mathf.Max(far, (P[i] - P0[i]).sqrMagnitude);
                     most = Mathf.Sqrt(far); moved = most > 1e-4f;
@@ -311,6 +359,7 @@ namespace PSXRacing
                 Raster(w, Q, src.tris, from, L0);
                 for (int i = 0; i < ns; i++) Q[i] = w.To(B[i]);
                 Raster(w, Q, src.tris, from, L1);
+                if (kind == 3) w.raw1 = (float[])L1.Clone();
                 bool same = true;
                 for (int i = 0; i < m && same; i++) same = Mathf.Abs(L0[i] - L1[i]) < 1e-5f;
                 if (same) return null;
@@ -342,6 +391,7 @@ namespace PSXRacing
                     if (!there) { if (L0[i] - L1[i] > 0.10f) L1[i] = None; }
                     else if (L1[i] < z - 0.10f) L1[i] = z - 0.03f;
                 }
+                if (kind == 3) { w.own0 = (float[])L0.Clone(); w.own1 = (float[])L1.Clone(); }
                 // ---- where a reading counts: skin in front of the bay, not seen edge-on; the rest takes its neighbours' (mouths, slots, arches)
                 var ok = new bool[m]; int good = 0;
                 for (int i = 0; i < m; i++)
