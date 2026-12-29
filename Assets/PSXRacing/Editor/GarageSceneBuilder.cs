@@ -115,7 +115,7 @@ namespace PSXRacing.EditorTools
             var lineMat = Mat("GarageLine", null, Vector2.one, new Color(0.85f, 0.72f, 0.18f));
             var crateMat = Mat("GarageCrate", "Deposit.jpg", Vector2.one);
             var toolMat = Mat("GarageTool", "Metal_01.jpg", Vector2.one);
-            var fridgeMat = Mat("HomeFridge", "Refrigerator.png", Vector2.one, texDir: HouseDir + "/Textures");
+            var fridgeMat = Mat("HomeFridge", null, Vector2.one, new Color(0.88f, 0.87f, 0.82f));   // (the sheet is the kitchen fridge's, cut for its own model; GarageProps draws this one)
             var rigMat = Mat("GarageRig", null, Vector2.one, new Color(0.62f, 0.15f, 0.12f));
 
             // House first: it MEASURES the garage door, and every slab after
@@ -209,7 +209,7 @@ namespace PSXRacing.EditorTools
                 toolMat = Mat("GarageTool", "Metal_01.jpg", Vector2.one),
                 rigMat = Mat("GarageRig", null, Vector2.one, new Color(0.62f, 0.15f, 0.12f)),
             };
-            var fridgeMat = Mat("HomeFridge", "Refrigerator.png", Vector2.one, texDir: HouseDir + "/Textures");
+            var fridgeMat = Mat("HomeFridge", null, Vector2.one, new Color(0.88f, 0.87f, 0.82f));   // (the sheet is the kitchen fridge's, cut for its own model; GarageProps draws this one)
 
             var rooms = new GameObject("HomeRooms");
             rooms.transform.SetParent(parent, false);
@@ -999,6 +999,7 @@ namespace PSXRacing.EditorTools
                 if (tex == null) Debug.LogWarning("[Home] texture missing: " + texFile);
                 mat.mainTexture = tex;
             }
+            else mat.mainTexture = null;   // (a material asset keeps what an older build gave it)
             mat.mainTextureScale = tiling;
             mat.color = tint ?? Color.white;
             if (mat.HasProperty("_Cutoff")) mat.SetFloat("_Cutoff", 0f);

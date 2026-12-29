@@ -207,13 +207,18 @@ namespace PSXRacing.EditorTools
             var body = world.fridge.Find("FridgeBody");
             Vector3 f = body.position, c = world.crateAnchor.position, t = world.toolAnchor.position;
             Debug.Log("[Life148] fridge " + f + " " + body.lossyScale + ", boxes " + c + ", tools " + t + ", floor 0");
+            At("door", f + new Vector3(1.4f, 1.1f, -5.5f), f + new Vector3(1.2f, 0.4f, 0f));
+            At("room", new Vector3(f.x + 1.6f, 1.62f, f.z + 0.2f), new Vector3(f.x + 1.0f, 0.9f, f.z + 4.5f));
+            // the car out of the way, to see what stands behind it
+            foreach (var bay in world.bays) foreach (var r in bay.GetComponentsInChildren<Renderer>()) r.enabled = false;
+            At("empty", new Vector3(f.x + 1.9f, 1.62f, f.z - 0.4f), new Vector3(f.x + 0.7f, 0.8f, f.z + 4.5f));
+            At("wall", new Vector3(c.x + 2.1f, 1.5f, c.z - 1.4f), new Vector3(c.x, 0.5f, c.z - 1.0f));
+            At("rack", new Vector3(t.x - 1.9f, 1.62f, t.z - 0.2f), new Vector3(t.x, 1.3f, t.z));
             At("fridge", f + new Vector3(1.35f, 0.75f, 0.95f), f + new Vector3(0f, -0.05f, 0f));
             At("fridge_top", f + new Vector3(0.85f, 1.05f, -0.75f), f);
-            At("door", f + new Vector3(1.4f, 1.1f, -5.5f), f + new Vector3(1.2f, 0.4f, 0f));
-            At("boxes", c + new Vector3(1.0f, 1.35f, -2.2f), c + new Vector3(0.6f, 0.55f, 0f));
-            At("boxes_near", c + new Vector3(0.7f, 1.0f, -1.15f), c + new Vector3(0.4f, 0.35f, 0f));
-            At("tools", t + new Vector3(-1.5f, 0.25f, 0.2f), t + new Vector3(0f, 0.1f, 0f));
-            At("room", new Vector3(f.x + 1.6f, 1.62f, f.z + 0.2f), new Vector3(f.x + 1.0f, 0.9f, f.z + 4.5f));
+            At("boxes", c + new Vector3(1.9f, 1.5f, -2.9f), c + new Vector3(0f, 0.45f, -1.3f));
+            At("boxes_near", c + new Vector3(1.2f, 1.2f, -1.0f), c + new Vector3(0f, 0.5f, -1.35f));
+            At("tools", t + new Vector3(-0.95f, 0.15f, 0.35f), t + new Vector3(0.6f, 0.05f, -0.15f));
             Debug.Log("[Life148] ROOM PICTURES DONE");
         }
 

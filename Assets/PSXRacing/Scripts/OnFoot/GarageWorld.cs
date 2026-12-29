@@ -638,6 +638,8 @@ namespace PSXRacing.OnFoot
                           (c.welded ? 1 : 0) + (c.supercharged ? 1 : 0);
             crates += S.pendingParts.Count;
             crates = Mathf.Min(crates, 24);
+            // life148: boxes stacked by the wall, not a store room's sheet on cubes across the floor
+            if (GarageProps.Of(gameObject, rigMaterial) is GarageProps props) { props.Stack(crateAnchor, crates); return; }
 
             // Three shelves of eight, filled from the bottom up the way a shelf
             // actually fills.
@@ -667,6 +669,8 @@ namespace PSXRacing.OnFoot
             foreach (var t in Toolbox.All)
             {
                 if (!Toolbox.Owned(S, t.id)) continue;
+                var props = GarageProps.Of(gameObject, rigMaterial);   // life148: what he bought, not a roller shutter's picture on a cube
+                if (props != null) { props.Tool(t.id, toolAnchor); continue; }
                 var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 go.name = "Tool_" + t.id;
                 Kill(go.GetComponent<Collider>());
@@ -693,6 +697,7 @@ namespace PSXRacing.OnFoot
             benchHook = Hook(workbench, 3.0f);
             doorHook = Hook(exitDoor, 4.0f);
             fridgeHook = Hook(fridge, 3.0f);
+            GarageProps.Of(gameObject, rigMaterial)?.Fridge(fridge);
 
             if (rackHook != null) rackHook.onUse = () => GoHome("tune");
             if (toolHook != null) toolHook.onUse = () => GoHome("toolbox");
