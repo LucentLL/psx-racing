@@ -199,7 +199,37 @@ namespace PSXRacing.LifeSim
         {
             ListItems = items;
             listPages = pages;
-            if (pages > 1) LifeHomeScreen.PagerFootRow(body, ColL, ColR, BodyH, listPage, pages, d => TurnList(d));
+            if (pages > 1) LifeHomeScreen.PagerFootRow(body, ColL, ColR, BodyH, listPage, pages, d => { heldFrom = d; TurnList(d); });
+        }
+
+        // ---- NEXT, PREVIOUS, a shoulder or PAGE UP / DOWN kept down: it runs on through the pages (a phone has 54 of cars)
+        const float HoldFirst = 0.45f, HoldEach = 0.11f;
+        /// <summary>The way the button in hand turns (each turn builds the page anew, so it is not asked for), the way it runs, and when next.</summary>
+        int heldFrom, heldRuns;
+        float heldNext;
+
+        /// <summary>The next page this frame's hold asks for: -1, +1 or 0. The press itself turned the first one.</summary>
+        int HeldTurn(UnityEngine.InputSystem.Gamepad pad, UnityEngine.InputSystem.Keyboard kb)
+        {
+            int way = pad != null && pad.rightShoulder.isPressed || kb != null && kb.pageDownKey.isPressed ? 1
+                    : pad != null && pad.leftShoulder.isPressed || kb != null && kb.pageUpKey.isPressed ? -1 : 0;
+            // a finger or the mouse, set down on one of the two and still on it (its own click comes when it is let go, and only if nothing ran)
+            var hand = UnityEngine.InputSystem.Pointer.current;
+            bool down = hand != null && hand.press.isPressed;
+            if (down && hand.press.wasPressedThisFrame) heldFrom = On("Btn_pager_next") ? 1 : On("Btn_pager_prev") ? -1 : 0;
+            bool On(string name)
+            {
+                var b = body != null ? body.Find(name) as RectTransform : null;
+                return b != null && RectTransformUtility.RectangleContainsScreenPoint(b, hand.position.ReadValue(), null);
+            }
+            bool key = pad != null && pad.buttonSouth.isPressed || kb != null && (kb.enterKey.isPressed || kb.numpadEnterKey.isPressed || kb.spaceKey.isPressed);
+            if (!down && !key) heldFrom = 0;
+            if (way == 0 && heldFrom != 0 && (key || On(heldFrom > 0 ? "Btn_pager_next" : "Btn_pager_prev"))) way = heldFrom;
+            float now = Time.unscaledTime;
+            if (way != heldRuns) { heldRuns = way; heldNext = now + HoldFirst; return 0; }
+            if (way == 0 || now < heldNext) return 0;
+            heldNext = now + HoldEach;
+            return way;
         }
 
         /// <summary>True when the page in hand is a list of more than one (the press is the pager's, turned or not).</summary>
@@ -706,8 +736,9 @@ namespace PSXRacing.LifeSim
         /// one marked.</summary>
         void FilterStrip(ref float y, List<string> labels, int picked, System.Action<int> pick, string prefix)
         {
-            int cols = Mathf.Clamp(Mathf.FloorToInt((ColW + 10f) / 170f), 2, labels.Count);
             const float Gap = 8f, CellH = 42f;
+            // (all of them on one line where each still holds its words: a last one alone on a second line cost a row of cars at 4:3)
+            int cols = (ColW - Gap * (labels.Count - 1)) / labels.Count >= 128f ? labels.Count : Mathf.Clamp(Mathf.FloorToInt((ColW + 10f) / 170f), 2, labels.Count);
             float cellW = (ColW - Gap * (cols - 1)) / cols;
             for (int i = 0; i < labels.Count; i++)
             {
@@ -717,7 +748,9 @@ namespace PSXRacing.LifeSim
                 var b = Named(MenuKit.Button(body, labels[i], new Vector2(0.5f, 1f),
                     new Vector2(MenuKit.ColLeft(ColL + col * (cellW + Gap), cellW), y),
                     new Vector2(cellW, CellH), () => pick(captured), 18), prefix + i);
-                MenuKit.FitOneLine(b.GetComponentInChildren<Text>(), cellW - 14f);
+                var word = b.GetComponentInChildren<Text>();
+                while (word.preferredWidth > cellW - 10f && word.fontSize > 15) word.fontSize--;      // ("60s & EARLIER" at 4:3)
+                MenuKit.FitOneLine(word, cellW - 10f);
                 if (i == picked) MenuKit.MarkTab(b, true);
             }
             y -= CellH + 14f;
@@ -1260,6 +1293,8 @@ namespace PSXRacing.LifeSim
                 int turn = pad != null && pad.rightShoulder.wasPressedThisFrame || kb != null && kb.pageDownKey.wasPressedThisFrame ? 1
                          : pad != null && pad.leftShoulder.wasPressedThisFrame || kb != null && kb.pageUpKey.wasPressedThisFrame ? -1
                          : LifeHomeScreen.PagerWheel(ref wheelAt);
+                int held = HeldTurn(pad, kb);
+                if (turn == 0) turn = held;
                 if (turn != 0) { TurnList(turn); return; }
             }
             bool cancel = (pad != null && pad.buttonEast.wasPressedThisFrame) ||

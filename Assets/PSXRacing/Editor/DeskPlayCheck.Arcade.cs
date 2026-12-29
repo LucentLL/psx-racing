@@ -54,9 +54,46 @@ namespace PSXRacing.EditorTools
             yield return Frames(6);
             Ok(ArcadePage == "cars", "the cars", Listing());
             // (it opens on the car he drives)
+            int his = ListPage; string row = Sel();
             for (int i = 0; i < 200 && ListPage > 0; i++) yield return Press(GamepadButton.LeftShoulder);
             yield return Turns("Btn_model_");
+            yield return Holds();
+            yield return Type(Key.Escape); yield return Frames(6);
+            navFrom = Sel();
+            yield return PadPress("Btn_car"); yield return Frames(6);
+            Ok(ListPage == his && Sel() == row && row.StartsWith("Btn_model_"), "the list opens on the page of the car he drives, the cursor on it", Listing());
             ArcadeMode.Simulate(false);
+        }
+
+        /// <summary>A shoulder, PAGE UP, A on NEXT, a finger and the mouse kept down: it runs on; let go, it stands.</summary>
+        IEnumerator Holds()
+        {
+            int pages = ListPages;
+            IEnumerator Way(string what, System.Action down, System.Action up, int to)
+            {
+                int was = ListPage; float t0 = Time.realtimeSinceStartup;
+                down(); yield return new WaitForSecondsRealtime(0.3f); int soon = Mathf.Abs(ListPage - was);
+                while (ListPage != to && Time.realtimeSinceStartup - t0 < 30f) yield return null;
+                float took = Time.realtimeSinceStartup - t0;
+                yield return new WaitForSecondsRealtime(0.7f); int stood = ListPage;      // (at the end it stays there, whatever is still down)
+                up(); yield return Frames(4); int at = ListPage;
+                yield return new WaitForSecondsRealtime(0.4f);
+                Ok(at == to && stood == to && ListPage == to && soon <= 1, what + ": runs on to page " + (to + 1) + " and stays there", took.ToString("0.0") + " s for " + Mathf.Abs(to - was) + " pages, " + Listing());
+            }
+            Vector2 next = At(Find("Btn_pager_next")), prev = At(Find("Btn_pager_prev"));
+            void Pad(GamepadButton? b) => InputSystem.QueueStateEvent(pad, b.HasValue ? new GamepadState(b.Value) : new GamepadState());
+            void Finger(Vector2 p, bool on) => InputSystem.QueueStateEvent(touch, new TouchState { touchId = 31, phase = on ? UnityEngine.InputSystem.TouchPhase.Began : UnityEngine.InputSystem.TouchPhase.Ended, position = p });
+            void Hand(Vector2 p, bool on) => InputSystem.QueueStateEvent(mouse, new MouseState { position = p }.WithButton(MouseButton.Left, on));
+            while (ListPage > 0) yield return Press(GamepadButton.LeftShoulder);
+            yield return Way("RB kept down", () => Pad(GamepadButton.RightShoulder), () => Pad(null), pages - 1);
+            yield return Way("LB kept down", () => Pad(GamepadButton.LeftShoulder), () => Pad(null), 0);
+            yield return Way("PAGE DOWN kept down", () => InputSystem.QueueStateEvent(keys, new KeyboardState(Key.PageDown)), () => InputSystem.QueueStateEvent(keys, new KeyboardState()), pages - 1);
+            yield return Way("a finger kept on PREVIOUS", () => Finger(prev, true), () => Finger(prev, false), 0);
+            yield return Way("the mouse kept on NEXT", () => Hand(next, true), () => Hand(next, false), pages - 1);
+            yield return Way("the mouse kept on PREVIOUS", () => Hand(prev, true), () => Hand(prev, false), 0);
+            navFrom = Sel();
+            yield return PadTo("Btn_pager_next", v => { });
+            yield return Way("A kept down on NEXT", () => Pad(GamepadButton.South), () => Pad(null), pages - 1);
         }
 
         IEnumerator Turns(string row)

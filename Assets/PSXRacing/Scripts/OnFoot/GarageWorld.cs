@@ -401,17 +401,25 @@ namespace PSXRacing.OnFoot
             // to work on the FD is a number that traps somebody's Land Rover.
             st.liftHeight = Mathf.Clamp(1.95f - floor, 1.55f, 2.15f);
 
-            // The trolley jack, parked at the nose. Always present: it came
-            // with the first car, and a garage with no jack in it cannot
-            // explain where the stands came from. Kept small — the first pass
-            // was a 0.64 x 1.7 m slab with a beam through it, which read as a
-            // pile of scrap rather than as a tool.
-            // Between the engine crane's two legs (it stood in one of them).
-            const float jackX = -1.25f;
-            Prop(bay, "FloorJack", new Vector3(jackX, 0.09f, sillZ + 1.30f - centre),
-                 new Vector3(0.16f, 0.09f, 0.34f));
-            Prop(bay, "JackHandle", new Vector3(jackX, 0.30f, sillZ + 0.92f - centre),
-                 new Vector3(0.03f, 0.03f, 0.36f), pitch: 32f);
+            // The trolley jack. Always present: it came with the first car, and
+            // a garage with no jack in it cannot explain where the stands came
+            // from. Kept small — the first pass was a 0.64 x 1.7 m slab with a
+            // beam through it, which read as a pile of scrap rather than as a
+            // tool. LATER: a proper model (it is a box with a stick).
+            if (st.garage)
+            {
+                // Put away: at the rear wall between its two doors, the handle up. (At the nose it stood between the engine
+                // crane's legs, under the engine.)
+                Prop(bay, "FloorJack", new Vector3(-0.84f, 0.09f, -6.81f), new Vector3(0.16f, 0.09f, 0.34f));
+                Prop(bay, "JackHandle", new Vector3(-0.84f, 0.47f, -6.57f), new Vector3(0.03f, 0.03f, 0.36f), pitch: -100f);
+            }
+            else
+            {
+                Prop(bay, "FloorJack", new Vector3(-1.32f, 0.09f, sillZ + 1.30f - centre),
+                     new Vector3(0.16f, 0.09f, 0.34f));
+                Prop(bay, "JackHandle", new Vector3(-1.32f, 0.30f, sillZ + 0.92f - centre),
+                     new Vector3(0.03f, 0.03f, 0.36f), pitch: 32f);
+            }
 
             // Somewhere to stand while you work the jack: at the front corner,
             // outside the bay lines and well clear of the next car along, so
