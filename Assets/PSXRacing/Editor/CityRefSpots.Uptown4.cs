@@ -20,6 +20,8 @@ namespace PSXRacing.EditorTools
         ///     noair    on, without the night air      noprof   on, without the towers' profiles
         ///     nocols   on, today's art on the four columns of R4
         ///     plain    on, the profiles in the plain wall material (as Codex's package stands them up)
+        ///   PSX_U4_WARM=1 = no pictures kept: every place, hour and state drawn small until each shader it needs is compiled, several at once
+        ///                  (a facade's HD variant takes two minutes; run it on the software renderer, the card is not needed)
         ///   PSX_U4_COST = ids whose price is taken as well (UpCost; PSX_UP_COSTWAYS, _COSTSIZE, _ROUNDS, _COSTRUNS)
         ///   PSX_U4_DRIVE = road;lat;lon;heading;metres;step: a drive along that road, the tiles coming and going round it, and at every
         ///                  step whether a tower's profiles stand twice or not at all (numbers, no pictures)</summary>
@@ -90,6 +92,13 @@ namespace PSXRacing.EditorTools
                     t = e.TangentAt(arc).normalized; if (t.x * Mathf.Sin(hdg * Mathf.Deg2Rad) + t.y * Mathf.Cos(hdg * Mathf.Deg2Rad) < 0f) t = -t; q = e.PointAt(arc); return true;
                 }
 
+                bool warm = Env("WARM", "") == "1"; if (warm) ShaderUtil.allowAsyncCompilation = true;
+                void Compiled()
+                {
+                    var w = System.Diagnostics.Stopwatch.StartNew(); while (ShaderUtil.anythingCompiling && w.Elapsed.TotalMinutes < 40) { Free(); System.Threading.Thread.Sleep(500); }
+                    Say($"  shaders compiled after {w.Elapsed.TotalSeconds:0} s{(ShaderUtil.anythingCompiling ? " - NOT ALL" : "")}");
+                }
+
                 var hours = Env("HOURS", "noon,dusk,night,nightrain").Split(','); var states = Env("STATES", "off,on").Split(','); var cost = Env("COST", "").Split(',');
                 if (Env("SPOTS", "") != "") foreach (var line in File.ReadAllLines(Env("SPOTS", "")))
                 {
@@ -98,6 +107,15 @@ namespace PSXRacing.EditorTools
                     q += new Vector2(t.y, -t.x) * F(7); At("noon"); Ring4(new Vector3(q.x, 0f, q.y)); if (!Ground(q, out float y)) { Say(s[0] + ": no ground under it"); continue; }
                     var eye = new Vector3(q.x, y + F(8), q.y); var rot = Quaternion.LookRotation(new Vector3(t.x, F(5), t.y));
                     Say(string.Format(I, "{0}: eye ({1:0.0}, {2:0.0}, {3:0.0}), {4:0} m from Uptown's middle", s[0], eye.x, eye.y, eye.z, (q - new Vector2(-2400f, 4650f)).magnitude));
+                    for (int turn = 0; warm && turn < 3; turn++)   // (a compiled one brings the next draw's: three turns)
+                    {
+                        foreach (var h in s.Length > 9 ? s[9].Split(',') : hours)
+                        {
+                            At(h); foreach (var state in s.Length > 10 ? s[10].Split(',') : states) { Eye(eye, rot, F(6), state); if (h.EndsWith("rain")) WeatherFx.Preview(Weather.Rain, cam, 2.5f); HmPcShot(cam, "u4_warm", eye, rot, log); Save(); }
+                        }
+                        Compiled();
+                    }
+                    if (warm) continue;
                     foreach (var h in s.Length > 9 ? s[9].Split(',') : hours)
                     {
                         At(h);
