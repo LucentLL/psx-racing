@@ -195,7 +195,7 @@ namespace PSXRacing.LifeSim
         bool RingGate()
         {
             var m = ShopTalk.Ringing;
-            if (OverOn) return false;   // (OverRing, from Update: the page is not taken away for it)
+            if (OverOn || GapAtTrack) return false;   // (OverRing, from Update: the page is not taken away for it; and at a track nobody is home)
             if (!PhoneTalkOn || m == null || m.heard || popup != null || tab == "popup" || tab == "fate" || Town.TownReturn.Pending || CarWhere.HerePlace(S) != null) return false;
             ShopTalk.Ringing = null;
             popup = new HomePopup

@@ -277,7 +277,7 @@ namespace PSXRacing.EditorTools
         {
             Line("before anything booked is skipped - no way past the question:");
             string root = Path.Combine(Application.dataPath, "PSXRacing/Scripts");
-            var movers = new Regex(@"LifeRules\.Sleep\(S\)|LifeRules\.SpendShift\(|SpendActivitySlot\(S,|Inspection\.Enter\(|Inspection\.BookPro\(|HomeCalls\.TaxiTo\(|HomeCalls\.TaxiToPlace\(|HomeCalls\.SwapAndDriveHome\(|HomeCalls\.LeaveAndCabHome\(|Room\.MoveHouse\(|Viewings\.Arrive\(|DynoShop\.Arrive\(|Workbench\.DoRepairStep\(|Workbench\.DoCheck\(|\bBooked\(err|RaceHandoff\.Solo = true|Events\.Begin\(S|Clubs\.BeginRace\(S|Blacklist\.BeginLeg\(S\)|DragVisit\.Ask\(");
+            var movers = new Regex(@"LifeRules\.Sleep\(S\)|SleepToDawn\(S\)|EventGap\.(Drive|Patch|RestOnce|WaitOut)\(S,|LifeRules\.SpendShift\(|SpendActivitySlot\(S,|Inspection\.Enter\(|Inspection\.BookPro\(|HomeCalls\.TaxiTo\(|HomeCalls\.TaxiToPlace\(|HomeCalls\.SwapAndDriveHome\(|HomeCalls\.LeaveAndCabHome\(|Room\.MoveHouse\(|Viewings\.Arrive\(|DynoShop\.Arrive\(|Workbench\.DoRepairStep\(|Workbench\.DoCheck\(|\bBooked\(err|RaceHandoff\.Solo = true|Events\.Begin\(S|Clubs\.BeginRace\(S|Blacklist\.BeginLeg\(S\)|DragVisit\.Ask\(");
             var guard = new Regex(@"AskTime\(|SkipPrompt\.Ask\(|TimedInspect\(|\bTimed\(|BookIt\(|AskShift\(|BenchAsk\(");
             var silent = new (string file, string line, string why)[]
             {

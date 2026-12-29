@@ -689,6 +689,7 @@ namespace PSXRacing.EditorTools
             if (Dyno.Up && only.Contains("dynoshop")) yield return DynoShopPlay();   // DeskPlayCheck.DynoShop.cs
             if (only == "skip") yield return Skip();   // DeskPlayCheck.SkipAsk.cs
             if (only == "body") yield return BodyWork();   // DeskPlayCheck.BodyWork.cs
+            if (only == "gap") yield return GapPlay();   // DeskPlayCheck.EventGap.cs
             if (DeskSet.On && only.Contains("desk"))
             {
                 Call("PcShutDown");

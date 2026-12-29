@@ -110,7 +110,9 @@ namespace PSXRacing.LifeSim
         /// <summary>The best the player owns the gear for. There is no reason
         /// to choose stands over a lift you already paid for, so the garage
         /// offers ONE raise control and this is what it raises to.</summary>
-        public static Raise BestRaise(LifeState s) => Owned(s, Lift) ? Raise.Lift : Raise.Stands;
+        public static Raise BestRaise(LifeState s) => LiftHere(s) ? Raise.Lift : Raise.Stands;
+        /// <summary>(life148) A two-post lift stands in the garage, not in a paddock.</summary>
+        static bool LiftHere(LifeState s) => Owned(s, Lift) && !EventGap.Out(s);
 
         public static Raise RaiseOf(LifeState s, OwnedCar car)
         {
@@ -119,7 +121,7 @@ namespace PSXRacing.LifeSim
             // A save that says LIFT while the toolbox says otherwise is not a
             // car in the air, it is a save that has been edited. Clamp rather
             // than trust it — this value gates the frame rails.
-            if (r == Raise.Lift && !Owned(s, Lift)) r = Raise.Stands;
+            if (r == Raise.Lift && !LiftHere(s)) r = Raise.Stands;
             return r;
         }
 
@@ -128,7 +130,7 @@ namespace PSXRacing.LifeSim
         public static Raise SetRaise(LifeState s, OwnedCar car, Raise want)
         {
             if (car == null) return Raise.Ground;
-            if (want == Raise.Lift && !Owned(s, Lift)) want = Raise.Stands;
+            if (want == Raise.Lift && !LiftHere(s)) want = Raise.Stands;
             car.raised = (int)want;
             return want;
         }
@@ -159,14 +161,13 @@ namespace PSXRacing.LifeSim
         /// the same car in the air, and a signature that let a caller forget to
         /// say which car it meant would quietly answer for a car on the ground.
         /// </summary>
-        public static Access AccessFor(LifeState s, OwnedCar car) => new Access
+        public static Access AccessFor(LifeState s, OwnedCar car)
         {
-            lift = Owned(s, Lift),
-            impact = Owned(s, Impact),
-            scope = Owned(s, Scope),
-            lamp = Owned(s, Lamp),
-            raise = RaiseOf(s, car),
-        };
+            // (life148) between two races, at the track: what he packed
+            var a = EventGap.AccessAt(s, car, EventGap.Out(s) ? EventGap.Place.Track : EventGap.Place.Home);
+            a.raise = RaiseOf(s, car);
+            return a;
+        }
 
         public static List<Tool> Missing(LifeState s)
         {

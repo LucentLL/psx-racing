@@ -495,7 +495,7 @@ namespace PSXRacing.LifeSim
                 if (visit != null) Viewings.ComeDown(visit, asked);
                 return "There is a fresh puddle under the car. " + f.label + ".";
             }
-            return Viewings.VisitOf(s, car) != null ? "No leaks are seen on the ground under it." : "No leaks are seen on the garage floor.";
+            return Viewings.VisitOf(s, car) != null || EventGap.Out(s) ? "No leaks are seen on the ground under it." : "No leaks are seen on the garage floor.";
         }
 
         /// <summary>The access sentence a component opens with — the player

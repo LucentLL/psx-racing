@@ -139,6 +139,8 @@ namespace PSXRacing.LifeSim
             public int looks;
             /// <summary>Every step is done: this is going over the work again (a repair).</summary>
             public bool goOver;
+            /// <summary>(life148) At a track: the part for it that lies in the trunk.</summary>
+            public SparePart trunk;
         }
 
         static int Round5(float pct) => Mathf.Clamp(Mathf.RoundToInt(pct / 5f) * 5, 5, 95);
@@ -385,12 +387,20 @@ namespace PSXRacing.LifeSim
 
             var q = FaultCatalog.GetQuote(s, car, f, FaultCatalog.Venue.Diy);
             e.partCost = job != null && job.partCost > 0 ? job.partCost : q.price;
+            // (life148, EventGap) At a track nobody sells parts: it lies in the trunk or it waits.
+            bool noPart = false;
+            if (at == null && (job == null || !job.partInHand) && EventGap.Out(s))
+            {
+                e.trunk = EventGap.PartFor(s, f.id);
+                if (e.trunk != null) e.partCost = 0; else noPart = true;
+            }
 
             if (CarWhere.Away(s, car)) e.stall = "The car is not here";
             else if (DamageHomes.DealerOnly(f.id)) e.stall = "Dealer parts only";
             else if (sub != null && !Inspection.Reachable(sub, acc)) e.stall = Refusal(sub, acc);
             else if (k + StallGap < e.stepNeed)
                 e.stall = "Needs " + Inspection.Name(c) + " " + (e.stepNeed - StallGap) + " to try";
+            else if (noPart) e.stall = "No part for it with you";
             else if ((job == null || !job.partInHand) && s.money < e.partCost)
                 e.stall = "No part: it costs " + MenuKit.Money(e.partCost);
 
@@ -493,7 +503,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Opens the day's inspection if it is not open (one block), and
         /// takes the minutes off the bench's block, buying the next block when
         /// the work runs past it. Returns the blocks spent.</summary>
-        static int Spend(LifeState s, OwnedCar car, int minutes)
+        internal static int Spend(LifeState s, OwnedCar car, int minutes)
         {
             int blocks = 0;
             if (!Inspection.OpenToday(s, car)) { Inspection.Enter(s, car); blocks++; }
@@ -649,7 +659,12 @@ namespace PSXRacing.LifeSim
             }
             if (!job.partInHand)
             {
-                s.money -= job.partCost;
+                if (e.trunk != null)
+                {
+                    EventGap.TakePart(s, car, f, e.trunk);
+                    job.partCost = FaultCatalog.GetQuote(s, car, f, FaultCatalog.Venue.Diy).price;   // (what another would cost)
+                }
+                else s.money -= job.partCost;
                 job.partInHand = true;
             }
 

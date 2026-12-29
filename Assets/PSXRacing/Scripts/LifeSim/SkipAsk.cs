@@ -46,6 +46,7 @@ namespace PSXRacing.LifeSim
             {
                 int day = ord / LifeRules.SlotCount, slot = ord % LifeRules.SlotCount;
                 EventRace(s, day, slot, attending, list);
+                Road(s, ord, attending, list);
                 OwnRace(s, day, slot, attending, list);
                 bool club = Owed(s, day, slot, now, end, attending, list);
                 Meeting(s, day, slot, attending, club, list);
@@ -71,8 +72,24 @@ namespace PSXRacing.LifeSim
             if (attending == Event || !Events.PendingAt(s, day, slot)) return;
             var d = Events.RaceAt(s, day, slot);
             if (d.entry.inFlight == d.race) return;   // on the grid with it
-            Add(list, new Miss { kind = Event, key = Event + ":" + d.entry.Key + ":" + d.race, ord = Duty.Ord(day, slot),
+            string key = Event + ":" + d.entry.Key + ":" + d.race;
+            if (list.Exists(m => m.key == key)) return;   // (said already: it is the road to it he misses)
+            Add(list, new Miss { kind = Event, key = key, ord = Duty.Ord(day, slot),
                 name = d.ev.shortName + " - " + RaceOf(d), cost = EventCost(d) });
+        }
+
+        /// <summary>(life148, EventGap) The road to the next race of an event he is in the middle of: from home it takes the block
+        /// before the start, and who lets that one go by is not there.</summary>
+        static void Road(LifeState s, int ord, string attending, List<Miss> list)
+        {
+            if (!EventGap.On || attending == Event) return;
+            int day = (ord + 1) / LifeRules.SlotCount, slot = (ord + 1) % LifeRules.SlotCount;
+            if (!Events.PendingAt(s, day, slot)) return;
+            var d = Events.RaceAt(s, day, slot);
+            var g = EventGap.Of(s, d.ev);
+            if (g == null || g.next != d.race || !EventGap.NeedsRoad(s, g)) return;
+            Add(list, new Miss { kind = Event, key = Event + ":" + d.entry.Key + ":" + d.race, ord = ord + 1,
+                name = d.ev.shortName + " - " + RaceOf(d), cost = "The road to the track takes the " + LifeRules.SlotNames[ord % LifeRules.SlotCount] + ": who is not on it by then is not at the start. " + EventCost(d) });
         }
 
         /// <summary>"RACE 1 OF 2", and for an event of one race "THE RACE".</summary>

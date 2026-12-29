@@ -12,6 +12,9 @@ namespace PSXRacing.EditorTools
     ///   PlayBody: body work ordered at the paint shop's counter, pressed (DeskPlayCheck.BodyWork.cs)
     ///   ShotsBody: the wreck at the paint shop, at the mechanic, on the phone, on MY CARS before and after
     ///   PlaySkip: the question before something booked is skipped, pressed (DeskPlayCheck.SkipAsk.cs)
+    ///   PlayGap: the hours between the races of an event and the trunk, pressed (DeskPlayCheck.EventGap.cs)
+    ///   ShotsGap: that page at the track, at home, over a week, and the trunk; the event's page with the way in; MAIN
+    ///   ShotsRoom: the garage's fridge, parts boxes and tool cases (GarageProps), in Garage.unity
     ///   ShotsSkip: that question over the pages it comes from, at a wide window, 4:3 and two phones; the DRIVE line
     /// </summary>
     public static class LifePc148
@@ -21,6 +24,7 @@ namespace PSXRacing.EditorTools
 
         public static void PlaySkip() => Play("skip");
         public static void PlayBody() => Play("body");
+        public static void PlayGap() => Play("gap");
         static void Play(string part)
         {
             Environment.SetEnvironmentVariable("PSX_DESKSHOTS_PLAY", "1");
@@ -107,7 +111,8 @@ namespace PSXRacing.EditorTools
             string dir = Path.Combine(Out, "gap"); Directory.CreateDirectory(dir);
             int cut = 0; bool was = EventGap.On; EventGap.On = true;
             string only = DeskShots.Env("PSX_LIFE148_ONLY", "");
-            void Page(string label, Action<LifeState, OwnedCar, EventEntry> set, params (string, object)[] fields)
+            void Page(string label, Action<LifeState, OwnedCar, EventEntry> set, params (string, object)[] fields) => PageOf("eventgap", label, set, fields);
+            void PageOf(string tab, string label, Action<LifeState, OwnedCar, EventEntry> set, params (string, object)[] fields)
             {
                 if (only != "" && !Array.Exists(only.Split(','), label.Contains)) return;
                 LifeSimManager.StartNewGame("Life148", 25, LifeRules.DefaultJobIndex);
@@ -124,7 +129,7 @@ namespace PSXRacing.EditorTools
                 LifeSimManager.Save();
                 Duty.lastNotice = null;
                 int before = LifeHomePreview.clipCount;
-                LifeHomePreview.Shoot(dir, label, "eventgap", sizes: Sizes, fields: fields);
+                LifeHomePreview.Shoot(dir, label, tab, sizes: Sizes, fields: fields);
                 cut += LifeHomePreview.clipCount - before;
             }
             try
@@ -152,9 +157,64 @@ namespace PSXRacing.EditorTools
                     s.day = Events.RaceDay(ev, e2.edition, 1); s.slotIndex = LifeRules.NoonSlot; s.evTrack = "";
                     e2.plan.Add("alternator"); e2.plan.Add("spark_plugs");
                 });
+                // wired: what is patched, what is all back together, home with the road before him, the short tank
+                Page("gap_patched", (s, c, e) =>
+                {
+                    foreach (var f in c.faults) if (f.id == DamageModel.PanelId || f.id == DamageModel.BarId) f.patched = true;
+                    c.fuel = 4f; e.plan.Add(DamageModel.LampId);
+                    var k = c.faults.Find(f => f.id == "spark_plugs"); var est = Workbench.ForRepair(s, c, k);
+                    c.benchJobs.Add(new BenchJob { faultId = "spark_plugs", steps = est.steps, done = est.steps, partInHand = true, minutes = 200 });
+                });
+                Page("gap_dry", (s, c, e) => { c.fuel = 4f; e.plan.Add("spark_plugs"); });
+                Page("gap_at_home", (s, c, e) => { s.evTrack = ""; s.slotIndex = LifeRules.AfternoonSlot; e.plan.Add("alternator"); });
+                Page("gap_leave", (s, c, e) => { s.evTrack = ""; s.day++; s.slotIndex = LifeRules.DawnSlot; });
+                void Full(LifeState s)
+                {
+                    s.evTrack = ""; s.slotIndex = LifeRules.MorningSlot;
+                    s.tools.Clear(); foreach (var id in new[] { Toolbox.Lamp, Toolbox.Impact, Toolbox.Scope, Toolbox.Lift }) s.tools.Add(id);
+                    int n = 0;
+                    foreach (var (label, add) in new[] { ("USED ALTERNATOR", 10), ("USED RADIATOR", 12), ("PART-WORN PAIR", 20), ("STRAIGHT DOOR", 12), ("MATCHED SET + TYRES", 30) })
+                        s.partsShelf.Add(new SparePart { id = "sp_" + n++, label = label, grade = 62 + n * 4, stat = "engine", add = add, basePrice = 60 });
+                }
+                PageOf("trunk", "trunk", (s, c, e) => { Full(s); e.place[0] = Events.Pending; }, ("trunkEv", Events.ById("rookie")), ("trunkThen", (Action)(() => { })));
+                PageOf("trunk", "trunk_few", (s, c, e) => { s.partsShelf.Clear(); s.tools.Clear(); s.evTrack = ""; s.evPacked.Clear(); }, ("trunkEv", Events.ById("rookie")));
+                PageOf("events", "event_pack", (s, c, e) => { Full(s); e.place[0] = Events.Pending; s.day--; }, ("evView", "rookie"));
+                PageOf("events", "event_between", (s, c, e) => s.evTrack = "", ("evView", "rookie"));
+                PageOf("main", "main_between", (s, c, e) => s.evTrack = "");
+                PageOf("inspect", "bench_at_track", (s, c, e) => { }, ("gapBench", true), ("benchFaultId", "spark_plugs"), ("inspectComp", Inspection.Comp.Engine), ("benchSubKey", Workbench.SubOf("spark_plugs", out _).key));
                 Debug.Log("[Life148] GAP PICTURES DONE, " + cut + " cut texts -> " + dir);
             }
             finally { MenuKit.ScreenSizeOverride = Vector2.zero; EventGap.On = was; }
+        }
+
+        public static void ShotsRoom()
+        {
+            LifeSimManager.UseScratchSave("Life148");
+            LifeSimManager.StartNewGame("Life148", 25, LifeRules.DefaultJobIndex);
+            var s = LifeSimManager.State;
+            LifeRules.SeedFallbackCar(s);
+            var car = s.ActiveCar;
+            car.upPower = 2; car.upTires = 1; car.upSuspension = 1; car.upBrakes = 3; car.upWeight = 2;
+            foreach (var id in new[] { Toolbox.Lamp, Toolbox.Impact, Toolbox.Scope }) if (!s.tools.Contains(id)) s.tools.Add(id);
+            LifeSimManager.Save();
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/PSXRacing/Scenes/Garage.unity", UnityEditor.SceneManagement.OpenSceneMode.Single);
+            var cam = GameObject.Find("PSXCamera")?.GetComponent<Camera>();
+            var world = UnityEngine.Object.FindFirstObjectByType<OnFoot.GarageWorld>();
+            if (cam == null || world == null) { Debug.LogError("[Life148] no camera or no room"); return; }
+            UnityEngine.Object.FindFirstObjectByType<PSXGlobals>()?.SendMessage("Apply", SendMessageOptions.DontRequireReceiver);
+            world.PreviewBuild();
+            void At(string name, Vector3 eye, Vector3 aim) => PSXScreenshotTool.ShotAs(cam, "life148_" + name, eye, Quaternion.LookRotation(aim - eye));
+            var body = world.fridge.Find("FridgeBody");
+            Vector3 f = body.position, c = world.crateAnchor.position, t = world.toolAnchor.position;
+            Debug.Log("[Life148] fridge " + f + " " + body.lossyScale + ", boxes " + c + ", tools " + t + ", floor 0");
+            At("fridge", f + new Vector3(1.35f, 0.75f, 0.95f), f + new Vector3(0f, -0.05f, 0f));
+            At("fridge_top", f + new Vector3(0.85f, 1.05f, -0.75f), f);
+            At("door", f + new Vector3(1.4f, 1.1f, -5.5f), f + new Vector3(1.2f, 0.4f, 0f));
+            At("boxes", c + new Vector3(1.0f, 1.35f, -2.2f), c + new Vector3(0.6f, 0.55f, 0f));
+            At("boxes_near", c + new Vector3(0.7f, 1.0f, -1.15f), c + new Vector3(0.4f, 0.35f, 0f));
+            At("tools", t + new Vector3(-1.5f, 0.25f, 0.2f), t + new Vector3(0f, 0.1f, 0f));
+            At("room", new Vector3(f.x + 1.6f, 1.62f, f.z + 0.2f), new Vector3(f.x + 1.0f, 0.9f, f.z + 4.5f));
+            Debug.Log("[Life148] ROOM PICTURES DONE");
         }
 
         /// <summary>A hard first race: the nose, a lamp, a bumper, and what a tired engine throws.</summary>

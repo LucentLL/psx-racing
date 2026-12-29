@@ -294,8 +294,8 @@ namespace PSXRacing.LifeSim
                 var known = new List<string>();
                 foreach (var s in Inspection.SubsOf(inspectComp))
                     foreach (var f in Workbench.KnownUnder(car, s)) known.Add(f.label);
-                if (known.Count > 0) BLine(Fit("Known here: " + string.Join(", ", known.ToArray())), x, w, ref y, MenuKit.Bad);
-                if (inspectFound.Count > 0) BLine(Fit("Found today: " + string.Join(", ", inspectFound.ToArray())), x, w, ref y, MenuKit.Bad);
+                if (known.Count > 0) BLine(ClipList("Known here: ", known, maxChars), x, w, ref y, MenuKit.Bad);
+                if (inspectFound.Count > 0) BLine(ClipList("Found today: ", inspectFound, maxChars), x, w, ref y, MenuKit.Bad);
                 BLine("Pick a part to see the odds.", x, w, ref y, MenuKit.Dim);
                 if (inspectComp == Inspection.Comp.Wheels && owned)
                 {
@@ -303,7 +303,7 @@ namespace PSXRacing.LifeSim
                     if (can && !car.noWheels)
                         BenchButton(inspectWheelsOff ? "WHEELS BACK ON" : "TAKE WHEELS OFF", x, btnY, bw, btnH,
                             () => { inspectWheelsOff = !inspectWheelsOff; Rebuild(); });
-                    BenchButton("STORED WHEELS (" + S.wheelRack.Count + ")", x + bw + 10f, btnY, bw, btnH,
+                    if (!GapAtTrack) BenchButton("STORED WHEELS (" + S.wheelRack.Count + ")", x + bw + 10f, btnY, bw, btnH,
                         () => { wheelTargetId = car.id; wheelsFromInspect = true; tab = "wheels"; Rebuild(); });
                 }
                 return;
@@ -375,7 +375,7 @@ namespace PSXRacing.LifeSim
             }
             BLine(Fit(Inspection.Name(inspectComp) + " " + Mathf.FloorToInt(k) + " " + Workbench.SkillWord(k) + ", step " + est.stepNo + "/" + est.steps + " needs " + est.stepNeed), x, w, ref y);
             bool inHand = j != null && j.partInHand;
-            BLine(Fit("Part " + MenuKit.Money(est.partCost) + (inHand ? ": on the bench" : ": bought at the start") +
+            BLine(Fit((est.trunk != null ? "Part: out of the trunk" : "Part " + MenuKit.Money(est.partCost) + (inHand ? ": on the bench" : GapAtTrack ? ": not sold here" : ": bought at the start")) +
                       (est.sub != null && est.sub.underside ? ", car " + (acc.raise == Toolbox.Raise.Ground ? "down" : "up") : "")),
                   x, w, ref y, MenuKit.Dim);
             BLine("CHANCE THIS STEP: " + est.need + "%", x, w, ref y, MenuKit.Accent, true, 26f);
@@ -504,6 +504,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Back to the system, the cursor on the part he was at.</summary>
         void BenchLeave(OwnedCar car, Inspection.Sub sub)
         {
+            if (GapFromBench(false)) return;   // life148: a job picked between two races
             benchRoll = null; benchFaultId = "";
             focusAfterRebuild = BenchSubCaption(car, sub);
             benchSubKey = "";
@@ -543,7 +544,7 @@ namespace PSXRacing.LifeSim
                 if (benchRoll == null || benchRoll.line != e.stall) BLine(Clip(e.stall, maxChars), x, w, ref y, MenuKit.Bad);
             }
             else BLine(Clip((e.goOver ? "Going over it: " : "Next step: ") + e.need + "%, " + Workbench.Range(e)
-                     + (j.partInHand ? "" : ", part " + MenuKit.Money(e.partCost)), maxChars), x, w, ref y, MenuKit.Dim);
+                     + (j.partInHand ? "" : e.trunk != null ? ", part in the trunk" : ", part " + MenuKit.Money(e.partCost)), maxChars), x, w, ref y, MenuKit.Dim);
             BenchButton("KEEP WORKING", x, btnY, bw, btnH, e.stall == null
                 ? (System.Action)(() => { benchFaultId = f.id; BenchRepair(car); }) : () => Toast(e.stall),
                 e.stall == null ? BenchGo : MenuKit.BtnBgDisabled);
@@ -561,6 +562,7 @@ namespace PSXRacing.LifeSim
                 {
                     benchRoll = null; benchFaultId = f.id;
                     Toast("stopped - " + j.done + " of " + j.steps + " steps kept");
+                    if (GapFromBench(false)) return;
                     focusAfterRebuild = "KEEP WORKING";
                     Rebuild();
                 });
@@ -575,6 +577,17 @@ namespace PSXRacing.LifeSim
                 Toast("dropped - put back together as it was");
                 Rebuild();
             });
+
+        /// <summary>Names in one line: as many as it holds in full, and how many more there are.</summary>
+        static string ClipList(string head, List<string> names, int max)
+        {
+            for (int n = names.Count; n > 0; n--)
+            {
+                string s = head + string.Join(", ", names.GetRange(0, n).ToArray()) + (n < names.Count ? " + " + (names.Count - n) + " more" : "");
+                if (s.Length <= max) return s;
+            }
+            return names.Count == 1 ? Clip(head + names[0], max) : head + names.Count + " faults";
+        }
 
         string BenchSubCaption(OwnedCar car, Inspection.Sub sub)
         {
@@ -638,6 +651,7 @@ namespace PSXRacing.LifeSim
             }
             // Your own car: the parts shop is a door from the bench too, and BACK comes back to it.
             float pw = visit == null && S.FindCar(car.id) != null ? Mathf.Min(200f, ColW * 0.2f) : 0f;
+            if (GapAtTrack) pw = 0f;   // life148: no parts shop at a track
             if (pw > 0f) BenchButton("PARTS + TUNING", ColR - bw - 10f - pw, y, pw, h, () => OpenParts(car, "inspect"), new Color(0.42f, 0.34f, 0.10f, 1f));
             EvLine(state, 20, ColL + bw + 12f, y, ColW - 2f * bw - 24f - (pw > 0f ? pw + 10f : 0f), h, up ? MenuKit.Good : MenuKit.Dim,
                 TextAnchor.MiddleCenter, true, null, 1f);
@@ -646,6 +660,7 @@ namespace PSXRacing.LifeSim
 
         void BenchFinish()
         {
+            if (GapFromBench(true)) return;   // life148: back to the hours before the next race
             string msg = inspectFound.Count == 0 ? "inspection done - nothing turned up"
                                                  : "INSPECTION: " + string.Join(", ", inspectFound.ToArray());
             inspectFound.Clear();

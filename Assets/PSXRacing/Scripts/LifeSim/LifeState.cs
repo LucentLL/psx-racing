@@ -86,7 +86,8 @@ namespace PSXRacing.LifeSim
         // v34 (2026-12-13): THE YARD'S HOLD - YardPart.heldUntil (see Junkyard.Hold). ADDED field; the step only stamps.
         // v35 (2026-12-23): TRACK RECORDS - recBoards / recMonth / recDay / recResults (see TrackRecords): the player's own times, never the rivals'. ADDED fields; the step starts the month at the day it finds.
         // v36 (2026-12-24): THE PHONE - phone (see ShopTalk): each car's business with the shop it stands at and its open bill, what was done and paid at each place, the answering machine. ADDED field; the step gives an old career an empty one.
-        public int saveVersion = 37;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
+        // v38 (2026-12-28): BETWEEN THE RACES - evTrack / evPacked here, EventEntry.plan / awake / packed, CarFault.patched (see EventGap): what lies in the trunk. ADDED fields; the step gives an old career the floor jack and the hand tools.
+        public int saveVersion = 38;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
 
         /// <summary>
         /// The save version of the BUILD that last wrote this career (R0a,
@@ -825,6 +826,8 @@ namespace PSXRacing.LifeSim
         /// <summary>DAMAGE-1224: what earlier hits had already done to the windscreen when a later one raised this row (DamageGlass:
         /// a crack never heals). ADDED, empty in an old save and with the LAB row "crashbody" off.</summary>
         public List<GlassWas> glassWas = new List<GlassWas>();
+        /// <summary>life148 (EventGap): tape and a hammer hold it for the next race, then no more. The row stands; ADDED, false in an old save.</summary>
+        public bool patched;
     }
 
     /// <summary>One earlier hit on a windscreen: the stage its row stood at, its side, its delta-V and its incident.</summary>

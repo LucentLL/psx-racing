@@ -1679,6 +1679,10 @@ namespace PSXRacing.LifeSim
             if (RaceHandoff.FuelSpent > 0)
                 summary += "  ·  fuel " + MenuKit.Money(RaceHandoff.FuelSpent);
 
+            // 6b. (life148, EventGap) the tape has held for its one race; with the next start a night away he is still at the track
+            if (!RaceHandoff.FreeRoam && !RaceHandoff.Delivery) EventGap.Unpatch(car);
+            if (eventRace) EventGap.AfterRace(s, RaceHandoff.EventKey, car);
+
             // 7. log + clear
             s.calendarLog.Add(LifeRules.LogDate(s.day) + (soloRun ? ": " : ": race ") + summary);
             RaceHandoff.ClearResult();
@@ -2873,6 +2877,25 @@ namespace PSXRacing.LifeSim
         /// race (<see cref="NightHasPlans"/>): from EVENING it is then a nap,
         /// up at NIGHT with the plans still ahead, as any other block would be.
         /// </summary>
+        /// <summary>
+        /// (life148, EventGap) THE NIGHT BEFORE AN EARLY ROAD: to bed in the EVENING whatever else is on, or in the NIGHT, and up at
+        /// DAWN. The same night's sleep as <see cref="Sleep"/> gives, but for the DAWN a NIGHT's sleep would take as well: from
+        /// NIGHT it is a short one, and does not add to his health.
+        /// </summary>
+        public static void SleepToDawn(LifeState s)
+        {
+            if (s == null || s.slotIndex != EveningSlot && s.slotIndex != NightSlot) return;
+            RecordAct(s, s.slotIndex, ActSleep);
+            if (s.slotIndex == EveningSlot)
+            {
+                s.slotIndex = NightSlot;
+                RecordAct(s, s.slotIndex, ActSleep);
+                s.health = Mathf.Min(100f, s.health + 5f);
+            }
+            Rollover(s, sleptTonight: true);
+            Duty.Settle(s);
+        }
+
         public static void Sleep(LifeState s)
         {
             SleepCore(s);

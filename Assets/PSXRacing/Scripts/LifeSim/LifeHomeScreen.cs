@@ -265,8 +265,10 @@ namespace PSXRacing.LifeSim
                 // was called out at a car meet goes BACK to the meet.
                 bool fromMeet = RaceHandoff.MeetRace;
                 soloRun = RaceHandoff.RecordRun && !RaceHandoff.FreeRoam;
+                string eventKey = RaceHandoff.EventKey;
                 raceSummary = LifeRules.ApplyRaceResult(S);   // burns the slot itself
                 if (soloRun) RecordsAfterRun();   // v35: home to the board the time went on (LifeHomeScreen.Records.cs)
+                GapAfterRace(eventKey);   // life148: the hours to the next one
                 RaceHandoff.ClearAll();
                 LifeSimManager.Save();
 
@@ -1441,6 +1443,7 @@ namespace PSXRacing.LifeSim
                 PhoneLine.HangUp();
             }
             DynoGate();   // LifeHomeScreen.DynoShop.cs: his car stands on the rollers
+            GapGate();   // life148: he waits at a track for the next race (LifeHomeScreen.EventGap.cs)
             if (FateDue()) tab = "fate";   // R1c-A: the hospital, a write-off, the obituary come first
             PopupGate();   // v31: a waiting notice takes the page (LifeHomeScreen.HomePC.cs)
             RecordsGate();   // v35: a month's track times, once (LifeHomeScreen.Records.cs)
@@ -1573,6 +1576,7 @@ namespace PSXRacing.LifeSim
                 case "club": BuildClub(); break;
                 case "events": BuildEvents(); break;   // v29: LifeHomeScreen.Events.cs
                 case "eventgap": BuildEventGap(); break;   // life148: LifeHomeScreen.EventGap.cs
+                case "trunk": BuildTrunk(); break;
                 case "records": BuildRecords(); break;   // v35: LifeHomeScreen.Records.cs
                 case "fate": BuildFate(); break;   // R1c-A
                 case "claim": BuildClaim(); break;   // R1c-B: LifeHomeScreen.Insurance.cs
@@ -1629,7 +1633,13 @@ namespace PSXRacing.LifeSim
                 tabButtons[i].gameObject.SetActive(!deep);
                 MenuKit.MarkTab(tabButtons[i], tabIds[i] == root);
             }
-            if (tabBack != null) tabBack.gameObject.SetActive(deep);
+            if (tabBack != null)
+            {
+                tabBack.gameObject.SetActive(deep);
+                var says = tabBack.GetComponentInChildren<Text>(true);
+                if (says != null) says.text = tab == "eventgap" && GapAtTrack ? "OPTIONS" : "<  BACK";   // (life148: a track has no house behind it)
+            }
+            if (phoneKeyBtn != null) phoneKeyBtn.gameObject.SetActive(!GapAtTrack);
             StripMark(deep);   // MENUS-1222
         }
 
@@ -1659,7 +1669,7 @@ namespace PSXRacing.LifeSim
             var tabSel = idx >= 0 ? tabButtons.ConvertAll(b => (Selectable)b)
                                   : new System.Collections.Generic.List<Selectable> { tabBack };
             if (idx < 0 && tabOut != null && tabOut.gameObject.activeSelf) { tabSel.Add(tabOut); MenuNav.Row(tabSel); }   // MENUS-1222
-            if (phoneKeyBtn != null) { tabSel.Add(phoneKeyBtn); MenuNav.Row(tabSel); }
+            if (phoneKeyBtn != null && phoneKeyBtn.gameObject.activeSelf) { tabSel.Add(phoneKeyBtn); MenuNav.Row(tabSel); }
             // Detail pages ("buy", "service", "tune") are reached FROM a tab and
             // are not tabs themselves, so fall back to the tab that owns them.
             Selectable active = idx >= 0 && idx < tabSel.Count ? tabSel[idx] : tabBack;
@@ -1769,6 +1779,10 @@ namespace PSXRacing.LifeSim
             // "carmenu", is the garage page of a car the player owns, which is
             // the reported "back sends me to my home menu and I lose the car".
             if (tab == "inspect" && InspectingAVisit) return "viewing";
+            // (life148) between two races: the bench goes back to the hours, and at the track there is no house behind the page
+            if (gapBench && (tab == "inspect" || tab == "inspectfocus")) return "eventgap";
+            if (tab == "eventgap" && GapAtTrack) return "options";
+            if (tab == "trunk") { trunkThen = null; return trunkFrom; }
             if (tab == "records") return recFrom;   // the race page it was opened from, or the house
             if (tab == "wheels" && wheelsFromInspect) return "inspectfocus";
             string partsParent = PartsParentOf(tab);   // the parts shop: level by level, and back to the counter it was opened at

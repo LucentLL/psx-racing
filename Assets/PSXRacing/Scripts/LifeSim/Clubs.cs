@@ -1434,6 +1434,7 @@ namespace PSXRacing.LifeSim
             }
             if (s.dutyLog != null)
                 s.dutyLog.RemoveAll(r => r == null || r.day < s.day - LifeRules.DayLogKeep);
+            EventGap.Settle(s);   // life148: a race he can no longer reach from home
         }
 
         // ---------------- words ----------------
