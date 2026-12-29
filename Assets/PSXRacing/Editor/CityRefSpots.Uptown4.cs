@@ -119,9 +119,10 @@ namespace PSXRacing.EditorTools
                     if (TimeOfDay.At(TimeOfDay.Current).lightsOn) StreetLights.N4PrepareNow(true, false);
                     StreetLights.Push(eye, rot * Vector3.forward); CarLights.PushGlobals(); world.RefreshSkyline(cam); if (state != "plain" && state != "nocols") UpLook();   // (the far profiles go by the skyline's own hours)
                 }
-                bool Ground(Vector2 q, out float y)
+                bool Ground(Vector2 q, bool deck, out float y)   // (deck: the highest road over the place, a bridge's own; else the lowest)
                 {
                     y = 0f; var hits = Physics.RaycastAll(new Vector3(q.x, 700f, q.y), Vector3.down, 900f).Where(h => h.collider.gameObject.name == "Roads" || h.collider.gameObject.name == "Ground").ToArray(); if (hits.Length == 0) return false;
+                    if (deck) { var up = hits.Where(h => h.collider.gameObject.name == "Roads").ToArray(); if (up.Length == 0) return false; y = up.Max(h => h.point.y); return true; }
                     float low = hits.Min(h => h.point.y); y = hits.Where(h => h.point.y < low + 0.8f).Max(h => h.point.y); return true;
                 }
                 bool OnRoad(string road, double lat, double lon, float hdg, out Vector2 q, out Vector2 t)
@@ -174,7 +175,7 @@ namespace PSXRacing.EditorTools
                 {
                     var s = line.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries); if (s.Length < 9 || s[0].StartsWith("#")) continue; float F(int k) => float.Parse(s[k], I);
                     if (!OnRoad(s[3], double.Parse(s[1], I), double.Parse(s[2], I), F(4), out var q, out var t)) { Say($"{s[0]}: no {s[3]} there"); continue; }
-                    q += new Vector2(t.y, -t.x) * F(7); At("noon"); Ring4(new Vector3(q.x, 0f, q.y)); if (!Ground(q, out float y)) { Say(s[0] + ": no ground under it"); continue; }
+                    q += new Vector2(t.y, -t.x) * F(7); At("noon"); Ring4(new Vector3(q.x, 0f, q.y)); if (!Ground(q, s[0].Contains("deck"), out float y)) { Say(s[0] + ": no ground under it"); continue; }
                     var eye = new Vector3(q.x, y + F(8), q.y); var g = s.Length > 11 ? new Vector2(Mathf.Sin(F(11) * Mathf.Deg2Rad), Mathf.Cos(F(11) * Mathf.Deg2Rad)) : t;
                     var rot = Quaternion.LookRotation(new Vector3(g.x, F(5), g.y));   // (column 12: a bearing to look along, not the road's)
                     Say(string.Format(I, "{0}: eye ({1:0.0}, {2:0.0}, {3:0.0}), {4:0} m from Uptown's middle", s[0], eye.x, eye.y, eye.z, (q - new Vector2(-2400f, 4650f)).magnitude));
@@ -198,7 +199,7 @@ namespace PSXRacing.EditorTools
                         Say($"  warm round {turn} done");
                     }
                     if (warm) continue;
-                    if (price > 0) { foreach (var h in s.Length > 9 ? s[9].Split(',') : hours) { At(h); Price(s[0], h, eye, rot, F(6), price); } continue; }
+                    if (price > 0) { foreach (var h in s.Length > 9 ? s[9].Split(',') : hours) { At(h); foreach (var state in new[] { "off", "on" }) { Eye(eye, rot, F(6), state); HmPcShot(cam, $"u4_{s[0]}_{h}_{state}_{tag}", eye, rot, log); } Price(s[0], h, eye, rot, F(6), price); } continue; }
                     foreach (var h in s.Length > 9 ? s[9].Split(',') : hours)
                     {
                         At(h);
