@@ -244,9 +244,9 @@ namespace PSXRacing
             if (now == shown) { PickWholes(now, false); return; }
             for (int i = 0; i < T.Length; i++)
                 if ((now & ~shown & (1 << i)) != 0 && !DragCut.IsCut(T[i].x, T[i].y)) { Close($"tile {T[i].x},{T[i].y} stands uncleared"); return; }
-            var clock = Stopwatch.StartNew(); shown = now;
+            var clock = DragPace.Begin(); shown = now;
             for (int i = 0; i < stood.Length; i++) { bool up = (under[i] & now) != 0; if (stood[i].activeSelf != up) stood[i].SetActive(up); }
-            DragPace.Note("the pieces over a tile", clock.Elapsed.TotalMilliseconds); if (SceneGate.Waiting) PickWholes(now, true);
+            DragPace.End("the pieces over a tile", clock); if (SceneGate.Waiting) PickWholes(now, true);
             if (gate != null) { bool up = (gateUnder & now) != 0; if (gate.activeSelf != up) gate.SetActive(up); }
         }
 

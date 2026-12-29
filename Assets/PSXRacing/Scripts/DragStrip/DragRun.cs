@@ -209,7 +209,7 @@ namespace PSXRacing
                 rival.Rest(false); if (!rival.Waiting) rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1);
                 go.SetActive(false);
             }
-            else if (away < DragLine.SeenM && Ground(site.World(DragRival.WaitAt.x, DragRival.WaitAt.y, 0f))) { var clock = System.Diagnostics.Stopwatch.StartNew(); go.SetActive(true); rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1); DragPace.Note("the car of the other lane woken", clock.Elapsed.TotalMilliseconds); }   // (before he can see the place)
+            else if (away < DragLine.SeenM && Ground(site.World(DragRival.WaitAt.x, DragRival.WaitAt.y, 0f))) { var clock = DragPace.Begin(); go.SetActive(true); rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1); DragPace.End("the car of the other lane woken", clock); }   // (before he can see the place)
         }
 
         bool Facing => Vector3.Dot(car.transform.forward, site.Down) > 0.8f;

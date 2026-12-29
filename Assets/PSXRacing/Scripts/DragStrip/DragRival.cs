@@ -75,10 +75,10 @@ namespace PSXRacing
         /// <summary>A car worth racing the player's: from the ones the game lines up around his, the nearest in power for its weight.</summary>
         public static CarSpec Pick(CarController player, int seed)
         {
-            var mine = player.activeSpec; if (mine == null || string.IsNullOrEmpty(mine.id)) mine = CarCatalog.Get(RaceHandoff.CarSpecId);
+            var mine = DragField.Mine(player);
             float hpkg = mine == null || mine.hp <= 0 || mine.kg <= 0 ? 0.2f : player.activeSpec == mine ? mine.HpAtStage(player.activeTune.power, player.turboKit) / Mathf.Max(1f, player.massKg) : mine.hp / (float)mine.kg;
             CarSpec best = null; float least = float.MaxValue;
-            foreach (var s in RacerPool.BuiltInField(mine, 6, seed))
+            foreach (var s in DragField.Draw(player, 6, seed))
             {
                 if (s == null || s.hp <= 0 || s.kg <= 0) continue;
                 float off = Mathf.Abs(Mathf.Log(s.hp / (float)s.kg / hpkg)); if (off < least) { least = off; best = s; }
@@ -156,10 +156,10 @@ namespace PSXRacing
         public bool Still { get { if (Resting) return true; stillT = Waiting && car.Body != null && car.Body.linearVelocity.sqrMagnitude < 0.01f ? stillT + Time.deltaTime : 0f; return stillT > 2f; } }
         public void Rest(bool on)
         {
-            if (Resting == on) return; Resting = on; stillT = 0f; var clock = System.Diagnostics.Stopwatch.StartNew();
+            if (Resting == on) return; Resting = on; stillT = 0f; var clock = DragPace.Begin();
             if (works == null) works = new Behaviour[] { car, GetComponent<EngineAudio>(), GetComponent<TireAudio>(), GetComponent<SkidMarks>(), GetComponent<TireSmoke>(), GetComponent<CarBodyLean>(), this };
             foreach (var w in works) if (w != null) w.enabled = !on; foreach (var a in GetComponentsInChildren<AudioSource>(true)) a.mute = on; if (car.Body != null) car.Body.isKinematic = on;
-            DragPace.Note(on ? "the car of the other lane at rest" : "the car of the other lane at work", clock.Elapsed.TotalMilliseconds);
+            DragPace.End(on ? "the car of the other lane at rest" : "the car of the other lane at work", clock);
         }
 
         /// <summary>Set down somewhere on his way, out of sight.</summary>

@@ -37,8 +37,7 @@ namespace PSXRacing
             for (bool on = true; on && cars > 0; cars--)
                 do
                 {
-                    int n = made; var clock = System.Diagnostics.Stopwatch.StartNew(); on = making.MoveNext(); double ms = clock.Elapsed.TotalMilliseconds; madeMs += ms;
-                    if (!Dark) { DragPace.Note(doing, ms); if (ms > longMs) { longMs = ms; longest = doing; } }
+                    int n = made; var clock = DragPace.Begin(); on = making.MoveNext(); double ms = DragPace.End(doing, clock); madeMs += ms; if (!Dark && ms > longMs) { longMs = ms; longest = doing; }
                     if (on && made != n && made < Pairs * 2) break;
                 }
                 while (on && Dark);
@@ -49,8 +48,7 @@ namespace PSXRacing
         IEnumerator MakeAll()
         {
             doing = "who comes";
-            var mine = me.activeSpec != null && !string.IsNullOrEmpty(me.activeSpec.id) ? me.activeSpec : CarCatalog.Get(RaceHandoff.CarSpecId); specs = new List<CarSpec>();
-            foreach (var s in RacerPool.BuiltInField(mine, 14, dice.Next(9999))) if (s != null && s.hp > 0 && s.kg > 0 && s != run.rival.spec && CarModelLibrary.RaceLegal(s)) specs.Add(s);
+            specs = new List<CarSpec>(); foreach (var s in DragField.Draw(me, 14, dice.Next(9999))) if (s != null && s.hp > 0 && s.kg > 0 && s != run.rival.spec) specs.Add(s);
             specs.Sort((a, b) => (a.hp / (float)a.kg).CompareTo(b.hp / (float)b.kg));   // (neighbours race each other)
             while (made < Pairs * 2)
             {
@@ -92,7 +90,7 @@ namespace PSXRacing
             foreach (var d in duos) foreach (var c in d.car)
             {
                 bool up = !away && Stands(w, c); if (c.go.activeSelf == up) continue; if (done) { turning = true; continue; } done = true;
-                var clock = System.Diagnostics.Stopwatch.StartNew(); if (up) c.Back(site); else c.Mute(); c.go.SetActive(up); DragPace.Note(up ? "a car of the line woken" : "a car of the line put to sleep", clock.Elapsed.TotalMilliseconds);
+                var clock = DragPace.Begin(); if (up) c.Back(site); else c.Mute(); c.go.SetActive(up); DragPace.End(up ? "a car of the line woken" : "a car of the line put to sleep", clock);
             }
         }
         bool Stands(CityWorld w, Shown c) { var q = c.Here; var p = site.World(q.x, q.y, 0f); return w.TileLive(new Vector2(p.x, p.z)); }
@@ -108,14 +106,65 @@ namespace PSXRacing
         }
     }
 
-    /// <summary>What the strip does on the main thread while he drives (nothing behind the loading screen counts): every step has its name and its time.</summary>
+    /// <summary>What the strip does on the main thread while he drives (nothing behind the loading screen counts): every step has its name and its time.
+    /// In the editor also the thread's own time beside the clock's: on a busy machine a step is interrupted for longer than it takes.</summary>
     public static class DragPace
     {
-        public static double WorstMs { get; private set; }
-        public static string Worst { get; private set; } = "";
-        public static int Steps { get; private set; }
-        public static double SumMs { get; private set; }
-        public static void Reset() { WorstMs = SumMs = 0; Worst = ""; Steps = 0; }
-        public static void Note(string what, double ms) { if (SceneGate.Waiting) return; Steps++; SumMs += ms; if (ms > WorstMs) { WorstMs = ms; Worst = what; } }
+        public struct Step { public string what; public double ms, own; }
+        public static readonly List<Step> All = new List<Step>();
+        public static void Reset() => All.Clear();
+        public struct Mark { internal long wall; internal double own; }
+        public static Mark Begin() => new Mark { wall = System.Diagnostics.Stopwatch.GetTimestamp(), own = Own };
+        public static double End(string what, Mark m)
+        {
+            double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - m.wall) * 1000.0 / System.Diagnostics.Stopwatch.Frequency, own = Own - m.own;
+            if (!SceneGate.Waiting && All.Count < 4000) All.Add(new Step { what = what, ms = ms, own = own }); return ms;
+        }
+#if UNITY_EDITOR_WIN
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern System.IntPtr GetCurrentThread();
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool QueryThreadCycleTime(System.IntPtr thread, out ulong cycles);
+        static double rate;
+        /// <summary>The main thread's own time, ms (the longest of twelve short looks at the clock gives the rate: the one nobody interrupted).</summary>
+        public static double Own
+        {
+            get
+            {
+                if (rate == 0)
+                    for (int k = 0; k < 12; k++)
+                    {
+                        QueryThreadCycleTime(GetCurrentThread(), out ulong a); long w = System.Diagnostics.Stopwatch.GetTimestamp(); double t; do t = (System.Diagnostics.Stopwatch.GetTimestamp() - w) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; while (t < 3.0);
+                        QueryThreadCycleTime(GetCurrentThread(), out ulong b); rate = System.Math.Max(rate, (b - a) / t);
+                    }
+                QueryThreadCycleTime(GetCurrentThread(), out ulong now); return now / rate;
+            }
+        }
+#else
+        public static double Own => 0;
+#endif
+    }
+
+    /// <summary>Who may come to the strip: the cars the game lines up round his (RacerPool.BuiltInField, the same rule). That asks every car of the catalog which
+    /// shell it wears, a quarter of a second in the editor: asked once for each car he drives, behind the loading screen (the other lane's car needs it there), and kept.</summary>
+    static class DragField
+    {
+        static string of; static List<CarSpec> near; static List<string> shell;
+        public static CarSpec Mine(CarController p) => p.activeSpec != null && !string.IsNullOrEmpty(p.activeSpec.id) ? p.activeSpec : CarCatalog.Get(RaceHandoff.CarSpecId);
+        public static List<CarSpec> Draw(CarController p, int count, int seed)
+        {
+            var res = new List<CarSpec>(); if (!CarCatalog.Ready) return res; var mine = Mine(p); string key = (mine != null ? mine.id : "") + (CarModelLibrary.CarsOwnOn ? "" : " old");
+            if (of != key || near == null)
+            {
+                float cap = mine != null && mine.topSpeedMps > 1f ? mine.topSpeedMps * 1.15f : float.MaxValue; var not = new HashSet<string>(); if (mine != null) not.Add(mine.id);
+                near = RacerPool.NearestByPrice(mine != null && mine.price > 0 ? mine.price : 30000, cap, 28, not); shell = near.ConvertAll(c => CarModelLibrary.KeyFor(c)); of = key;
+            }
+            // (without putting back, each in a shell of his own as long as there is one)
+            var left = new List<int>(); for (int i = 0; i < near.Count && i < Mathf.Max(count * 2, count + 4); i++) left.Add(i); var worn = new HashSet<string>(); var rng = new System.Random(seed); var fresh = new List<int>();
+            while (res.Count < count && left.Count > 0)
+            {
+                fresh.Clear(); for (int i = 0; i < left.Count; i++) if (!worn.Contains(shell[left[i]])) fresh.Add(i);
+                int k = fresh.Count > 0 ? fresh[rng.Next(fresh.Count)] : rng.Next(left.Count), c = left[k]; left.RemoveAt(k); worn.Add(shell[c]); res.Add(near[c]);
+            }
+            return res;
+        }
     }
 }

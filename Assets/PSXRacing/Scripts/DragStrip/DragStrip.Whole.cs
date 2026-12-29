@@ -110,12 +110,12 @@ namespace PSXRacing
             foreach (var w in wholes)
             {
                 if (w.r == null || w.laidFor == now && w.pieces == piecesOnly) continue;
-                w.laidFor = now; var clock = System.Diagnostics.Stopwatch.StartNew();
+                w.laidFor = now; var clock = DragPace.Begin();
                 if (w.pieces != piecesOnly)
                 {
                     w.pieces = piecesOnly; foreach (int i in w.of) { var r = stood[i].GetComponent<MeshRenderer>(); if (r == null) continue; r.enabled = piecesOnly; if (w.cast) { if (piecesOnly) SunShadows.ShadowStandIns.Remove(r); else SunShadows.ShadowStandIns.Add(r); } }
                 }
-                Lay(w, now); if (piecesOnly) w.r.enabled = false; DragPace.Note("a list of triangles laid anew", clock.Elapsed.TotalMilliseconds); if (!all) return;
+                Lay(w, now); if (piecesOnly) w.r.enabled = false; DragPace.End("a list of triangles laid anew", clock); if (!all) return;
             }
         }
         static void Lay(Whole w, int now)
