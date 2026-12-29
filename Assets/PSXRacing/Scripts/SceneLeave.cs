@@ -76,8 +76,8 @@ namespace PSXRacing
 
         static Mesh[] Loose()
         {
-            // (what was held for an earlier leave has long been cooked: it may go with this load)
-            float now = Time.realtimeSinceStartup; var used = kept != null && now - keptAt > 10f ? new HashSet<Mesh>(kept) : new HashSet<Mesh>(); keptAt = now;
+            // (what was held a minute ago and longer has been cooked since: it may go with this load)
+            float now = Time.realtimeSinceStartup; var used = kept != null && now - keptAt > 60f ? new HashSet<Mesh>(kept) : new HashSet<Mesh>(); keptAt = now;
             foreach (var f in Resources.FindObjectsOfTypeAll<MeshFilter>()) if (f.sharedMesh != null) used.Add(f.sharedMesh);
             foreach (var c in Resources.FindObjectsOfTypeAll<MeshCollider>()) if (c.sharedMesh != null) used.Add(c.sharedMesh);
             var loose = new List<Mesh>(); foreach (var m in Resources.FindObjectsOfTypeAll<Mesh>()) if (!used.Contains(m)) loose.Add(m);
