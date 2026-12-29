@@ -39,7 +39,7 @@ namespace PSXRacing
                     BurstCompiler.CompileFunctionPointer<Kernel>(AgreeK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(StandK).Invoke,
                     BurstCompiler.CompileFunctionPointer<Kernel>(ShareK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(TurnedK).Invoke,
                     BurstCompiler.CompileFunctionPointer<Kernel>(NearK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(ChangedK).Invoke,
-                    BurstCompiler.CompileFunctionPointer<Kernel>(GatherK).Invoke,
+                    BurstCompiler.CompileFunctionPointer<Kernel>(GatherK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(RoundK).Invoke,
                 };
                 Volatile.Write(ref fast, k);
             }
@@ -56,7 +56,7 @@ namespace PSXRacing
                 case 0: PullK(p); break; case 1: BlockK(p); break; case 2: CalmK(p); break; case 3: TurnsK(p); break; case 4: SettleK(p); break;
                 case 5: SkinK(p); break; case 6: ReachK(p); break; case 7: FacesK(p); break; case 8: AgreeK(p); break; case 9: StandK(p); break;
                 case 10: ShareK(p); break; case 11: TurnedK(p); break; case 12: NearK(p); break;
-                case 13: ChangedK(p); break; case 14: GatherK(p); break;
+                case 13: ChangedK(p); break; case 14: GatherK(p); break; case 15: RoundK(p); break;
             }
         }
 
@@ -571,6 +571,36 @@ namespace PSXRacing
                 else if (k->dirty[i]) { k->dirty[i] = false; k->back[b++] = i; }
             }
             k->nNow = a; k->nBack = b;
+        }
+
+        struct RoundA { public int* T, W, list; public Vector3* at; public Vector3 c, r, u, n; public float sx, sy, fore, back; public int m, found; }
+
+        /// <summary>The triangles that reach into a box round <paramref name="c"/> along r (sx), u (sy) and n (from -back to fore), in their order (<paramref name="list"/>: the first index of each).</summary>
+        public static int Round(int[] T, int[] W, Vector3[] at, Vector3 c, Vector3 r, Vector3 u, Vector3 n, float sx, float sy, float fore, float back, ref int[] list)
+        {
+            if (list.Length < T.Length / 3) list = new int[T.Length / 3];
+            fixed (int* t = T, w = W, l = list) fixed (Vector3* a = at)
+            { var k = new RoundA { T = t, W = w, list = l, at = a, c = c, r = r, u = u, n = n, sx = sx, sy = sy, fore = fore, back = back, m = T.Length }; Do(15, &k); return k.found; }
+        }
+        static float Along(Vector3 a, Vector3 d) => a.x * d.x + a.y * d.y + a.z * d.z;
+        [BurstCompile(CompileSynchronously = true, DisableDirectCall = true), AOT.MonoPInvokeCallback(typeof(Kernel))]
+        static void RoundK(IntPtr args)
+        {
+            var k = (RoundA*)args; int f = 0; Vector3 c = k->c, r = k->r, u = k->u, n = k->n;
+            for (int t = 0; t + 2 < k->m; t += 3)
+            {
+                int a = k->W[k->T[t]], b = k->W[k->T[t + 1]], d = k->W[k->T[t + 2]];
+                if (a == b || b == d || a == d) continue;
+                Vector3 A = k->at[a] - c, B = k->at[b] - c, D = k->at[d] - c;
+                float p = Along(A, r), q = Along(B, r), s = Along(D, r);
+                if (p > k->sx && q > k->sx && s > k->sx || p < -k->sx && q < -k->sx && s < -k->sx) continue;
+                p = Along(A, u); q = Along(B, u); s = Along(D, u);
+                if (p > k->sy && q > k->sy && s > k->sy || p < -k->sy && q < -k->sy && s < -k->sy) continue;
+                p = Along(A, n); q = Along(B, n); s = Along(D, n);
+                if (p > k->fore && q > k->fore && s > k->fore || p < -k->back && q < -k->back && s < -k->back) continue;
+                k->list[f++] = t;
+            }
+            k->found = f;
         }
 
         struct GatherA { public Vector3* at; public int* list; public Vector3 p, half; public int n, found; }

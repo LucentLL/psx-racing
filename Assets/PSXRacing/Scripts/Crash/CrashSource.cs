@@ -2790,17 +2790,8 @@ namespace PSXRacing
             if (first)
             {
                 plateTris.Clear();
-                for (int t = 0; t + 2 < s.tris.Length; t += 3)
-                {
-                    int a = s.weld[s.tris[t]], b = s.weld[s.tris[t + 1]], d = s.weld[s.tris[t + 2]];
-                    if (a == b || b == d || a == d || s.inner != null && s.inner[s.wcomp[a]]) continue;
-                    Vector3 A = s.wpos[a] - c, B = s.wpos[b] - c, D = s.wpos[d] - c;
-                    float x0 = Mathf.Min(Vector3.Dot(A, r), Mathf.Min(Vector3.Dot(B, r), Vector3.Dot(D, r))), x1 = Mathf.Max(Vector3.Dot(A, r), Mathf.Max(Vector3.Dot(B, r), Vector3.Dot(D, r)));
-                    float y0 = Mathf.Min(Vector3.Dot(A, u), Mathf.Min(Vector3.Dot(B, u), Vector3.Dot(D, u))), y1 = Mathf.Max(Vector3.Dot(A, u), Mathf.Max(Vector3.Dot(B, u), Vector3.Dot(D, u)));
-                    float z0 = Mathf.Min(Vector3.Dot(A, n), Mathf.Min(Vector3.Dot(B, n), Vector3.Dot(D, n))), z1 = Mathf.Max(Vector3.Dot(A, n), Mathf.Max(Vector3.Dot(B, n), Vector3.Dot(D, n)));
-                    if (x0 > plateSize.x + 0.12f || x1 < -plateSize.x - 0.12f || y0 > plateSize.y + 0.12f || y1 < -plateSize.y - 0.12f || z0 > Fore || z1 < -0.15f) continue;
-                    plateTris.Add(t);
-                }
+                int many = CrashFast.Round(s.tris, s.weld, s.wpos, c, r, u, n, plateSize.x + 0.12f, plateSize.y + 0.12f, Fore, 0.15f, ref this.near);
+                for (int j = 0; j < many; j++) if (s.inner == null || !s.inner[s.wcomp[s.weld[s.tris[this.near[j]]]]]) plateTris.Add(this.near[j]);
                 Behind(s, s.wpos, c, n, r, u, plateGap, plateTri, plateW);
             }
             // the flat through the moves of the metal behind it
@@ -3210,6 +3201,27 @@ namespace PSXRacing
                 }
             }
         }
+        /// <summary>How far along the blow the first metal lies: under its middle, and under its rim.</summary>
+        static void First(CrashSource skin, Vector3[] XS, DentField f, int n, out float s0, out float wide)
+        {
+            var sum = new object(); float a0 = float.MaxValue, a1 = float.MaxValue;
+            CrashSplit.Run(n, 4000, (from, to) =>
+            {
+                var g = f; float b0 = float.MaxValue, b1 = float.MaxValue;
+                for (int i = from; i < to; i++)
+                {
+                    if (skin.stiff[skin.wcomp[i]]) continue;
+                    float w = g.Across(XS[i]);
+                    if (w <= 0f) continue;
+                    float d = Vector3.Dot(XS[i] - g.P, g.D);
+                    if (w > 0.75f) { if (d < b0) b0 = d; }
+                    else if (d < b1) b1 = d;
+                }
+                lock (sum) { a0 = Mathf.Min(a0, b0); a1 = Mathf.Min(a1, b1); }
+            });
+            s0 = a0; wide = a1;
+        }
+
         /// <summary>Where the blow puts each place of the skin.</summary>
         void Places(CrashSource s, Vector3[] X, DentField[] F, Wheel[] now, Matrix4x4 back, Matrix4x4 toBox, Vector3[] stiffMove, Vector3[] stiffEnd, Vector3[] lampIn, int from, int to, out int places, out float deep)
         {
@@ -3313,16 +3325,7 @@ namespace PSXRacing
             }
             for (int k = 0; k < F.Length; k++)
             {
-                float s0 = float.MaxValue, wide = float.MaxValue;
-                for (int i = 0; i < xs; i++)
-                {
-                    if (skin.stiff[skin.wcomp[i]]) continue;
-                    float w = F[k].Across(XS[i]);
-                    if (w <= 0f) continue;
-                    float d = Vector3.Dot(XS[i] - F[k].P, F[k].D);
-                    if (w > 0.75f) { if (d < s0) s0 = d; }
-                    else if (d < wide) wide = d;
-                }
+                First(skin, XS, F[k], xs, out float s0, out float wide);
                 F[k].s0 = s0 < 1e8f ? s0 : wide < 1e8f ? wide : 0f;
                 if (F[k].ends || F[k].roof)
                 {
