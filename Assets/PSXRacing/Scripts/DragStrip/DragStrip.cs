@@ -135,7 +135,7 @@ namespace PSXRacing
         static void Make(double ms)
         {
             var P = site.Pieces; if (meshes == null) meshes = new Mesh[P.Length];
-            int all = P.Length + (InOne ? Halves.Length : 0); if (madeN >= all) return;
+            int all = P.Length + (InOne ? Kinds.Length : 0); if (madeN >= all) return;
             var clock = Stopwatch.StartNew();
             while (madeN < all && clock.Elapsed.TotalMilliseconds < ms)
             {

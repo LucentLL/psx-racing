@@ -322,8 +322,9 @@ namespace PSXRacing
                         }
                         kinds[n] = l;
                     }
-                    string how = k == 0 ? $"as it stands ({DragStrip.WholesNow.on} of {DragStrip.WholesNow.of} wholes)" : "in pieces"; DragSay($"DRAWS {where}, {how}: {all} draws, {allT} triangles in view: " + string.Join("; ", kinds.Where(q => q.Value.seen > 0).Select(q => $"{q.Key} {q.Value.seen} of {q.Value.of} = {q.Value.draws} draws, {q.Value.tris} tri")));
-                    yield return DragCalm(1f); DragShot(off, "draws_" + name + (k == 0 ? "_whole" : "_pieces"));
+                    string how = k == 0 ? $"as it stands ({DragStrip.Wholes} wholes, laid {DragStrip.Laid} times, {DragStrip.LaidWorstMs:0.00} ms at most)" : "in pieces"; DragSay($"DRAWS {where}, {how}: {all} draws, {allT} triangles in view: " + string.Join("; ", kinds.Where(q => q.Value.seen > 0).Select(q => $"{q.Key} {q.Value.seen} of {q.Value.of} = {q.Value.draws} draws, {q.Value.tris} tri")));
+                    if (k == 0) DragSay($"DRAWS {where}, the line's: " + string.Join(", ", DragStrip.Root.GetComponentsInChildren<MeshRenderer>(false).Where(r => r.enabled && r.GetComponentInParent<DragLine>() != null && GeometryUtility.TestPlanesAABB(planes, r.bounds)).GroupBy(r => r.name + " x" + r.sharedMaterials.Length).Select(g => g.Count() + " " + g.Key)));
+                    for (int h = 0; h < 2; h++) { DebugWorldOps.SetHour(h == 0 ? 6 : 2); for (float t0 = Time.time; Time.time - t0 < 1.5f;) yield return null; yield return DragCalm(1f); DragShot(off, "draws_" + name + (h == 0 ? "_night" : "_noon") + (k == 0 ? "_whole" : "_pieces")); }
                 }
                 if (timed)
                 {
