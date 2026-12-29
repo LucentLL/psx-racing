@@ -580,6 +580,7 @@ namespace PSXRacing
             if (gut) { Set(m, GutterTexId, gs.col); Set(m, GutterNrmId, gs.nrm); }
             SetV(m, RoadGutterId, new Vector4(gut ? 1f : 0f, r.widthM, 0f, 0f));
             Vector4 pw = map.paintWhite, py = map.paintYellow;
+            if (map.paintWhiteConcrete.a > 0f && !r.track && r.baseKey.EndsWith("concrete_new", System.StringComparison.Ordinal)) pw = map.paintWhiteConcrete;
             var tint = r.tint;
             if (deckGray && IsDeckRow(r)) tint = tint.x > 0f ? Vector3.Scale(tint, DeckTone) : DeckTone;
             if (tint.x > 0f && m.HasProperty(ColorId))

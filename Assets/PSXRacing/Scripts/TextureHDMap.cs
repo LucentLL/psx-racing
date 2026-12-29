@@ -82,6 +82,9 @@ namespace PSXRacing
         /// <summary>The paint colours the masks stand for (linear): the road
         /// painter's white and yellow, so the lines keep the Classic colours.</summary>
         public Color paintWhite, paintYellow;
+        /// <summary>(GROUND 12-29) The white on pale concrete (linear; alpha 0 = the same white as everywhere): the usual one stood on it at
+        /// 1.2 times its light and a driver lost the lanes; on the county's photos the paint has 1.4 times the light of the concrete.</summary>
+        public Color paintWhiteConcrete;
         public const float TileM = 4f;
     }
 }

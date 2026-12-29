@@ -493,6 +493,7 @@ namespace PSXRacing.EditorTools
             map.roads = roads.ToArray();
             map.paintWhite = PSXRacingBuilder.PaintWhiteLinear;
             map.paintYellow = PSXRacingBuilder.PaintYellowLinear;
+            map.paintWhiteConcrete = PSXRacingBuilder.ConcreteLook ? PSXRacingBuilder.PaintWhiteConcreteLinear : default;
             map.facadeParts = facadeParts;
             map.gutter = gutter;
             EditorUtility.SetDirty(map);

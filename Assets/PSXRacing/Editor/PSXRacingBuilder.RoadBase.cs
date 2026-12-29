@@ -24,6 +24,7 @@ namespace PSXRacing.EditorTools
     {
         internal static Color PaintWhiteLinear => ((Color)White).linear;
         internal static Color PaintYellowLinear => ((Color)Yellow).linear;
+        internal static Color PaintWhiteConcreteLinear => ((Color)new Color32(222, 216, 202, 255)).linear;
 
         /// <summary>A road texture's profile and surface from its basename
         /// (city_road_&lt;profile&gt;_&lt;surface&gt;). False for anything else
@@ -159,6 +160,7 @@ namespace PSXRacing.EditorTools
         ///  - The rumble strip was cream and dark bars like a crosswalk; on the photo one hardly sees it. Milled concrete keeps its
         ///    color: the land plain, the groove a little darker. Asphalt keeps its light and dark (there the milling shows the stones).
         ///  - One dark band down the middle of every lane, about 3 ft wide, 2 to 7 percent darker (278 lanes measured on the photos).
+        ///  - The white lines are brighter on it (PaintWhiteConcreteLinear), or they vanish.
         /// </summary>
         internal static readonly bool ConcreteLook = System.Environment.GetEnvironmentVariable("PSX_CONCRETE_LOOK") == "1";
         const byte RumbleGrooveConc = 110;   // factor 0.86
