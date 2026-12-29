@@ -153,6 +153,7 @@ namespace PSXRacing
                     }
                     body.isKinematic = false; body.constraints = RigidbodyConstraints.None; yield return DeskSecs(1f, 10);
                 }
+            if (DragStrip.Open != was) { yield return Load(was); yield return DeskUntil(() => CityMode.Instance.Live, 60f, "the city lets him drive"); watch = false; }   // (what comes after finds the strip as it was)
             LabSwitches.Set(row, was, false); StopCoroutine(watcher);
         }
         Vector2 DragHere() => dragSite.Strip(car.transform.position.x, car.transform.position.z);
