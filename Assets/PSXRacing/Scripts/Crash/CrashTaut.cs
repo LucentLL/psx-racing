@@ -565,6 +565,7 @@ namespace PSXRacing
             Array.Copy(U, U0, N);
             Relax(t.a, t.b, t.way, t.most, U, give, act, lines, Fine, R, t);
             Calm(t);
+            if (Slim < 9f) for (int u = 0; u < t.whole; u++) if (unitOn[u]) InWith(R, t, u);
             foreach (var l in t.rim) foreach (int i in l) give[t.nodeOf[i]] = 0f;
             left = Relax(t.a, t.b, t.way, t.most, U, give, act, lines, Last, null, t);
             Turns(t);
@@ -688,12 +689,34 @@ namespace PSXRacing
             {
                 float was = 0f, now = 0f, side = Mathf.Sign(c0.x);
                 for (int k = 0; k < l.Length; k++) { was = Mathf.Max(was, R[l[k]].x * side); now = Mathf.Max(now, (c + turn[u] * (R[l[k]] - c0)).x * side); }
-                if (now > was + Slim) c.x -= side * 0.85f * (now - was - Slim);
+                if (now > was + Slim) c.x -= side * (now - was - Slim);
             }
             for (int k = 0; k < l.Length; k++) U[t.nodeOf[l[k]]] = c + turn[u] * (R[l[k]] - c0) - R[l[k]];
         }
         /// <summary>How far a hard piece may come to stand outside where it was made (a blow on the nose); 9: no limit.</summary>
         public float Slim = 9f;
+
+        /// <summary>...and the metal's pull brings it out again: then the whole corner round it goes in with it, less and less over a foot (the lamp alone
+        /// was sheared against the fog lamp under it), 12-29.</summary>
+        void InWith(Vector3[] R, CrashTaut t, int u)
+        {
+            var l = t.rim[u]; if (l.Length == 0) return;
+            Vector3 lo = Vector3.one * 9f, hi = -lo; float now = 0f;
+            for (int k = 0; k < l.Length; k++) { lo = Vector3.Min(lo, R[l[k]]); hi = Vector3.Max(hi, R[l[k]]); }
+            float side = Mathf.Sign(lo.x + hi.x), was = Mathf.Max(hi.x * side, lo.x * side);
+            for (int k = 0; k < l.Length; k++) now = Mathf.Max(now, (R[l[k]] + U[t.nodeOf[l[k]]]).x * side);
+            float over = now - was - Slim; if (over < 0.002f) return;
+            float Way(Vector3 p) { float d = Vector3.Distance(p, Vector3.Max(lo, Vector3.Min(hi, p))); return d < CornerM ? over * (1f - Mathf.SmoothStep(0f, 1f, d / CornerM)) : 0f; }
+            for (int k = 0; k < t.nodes; k++) if (t.at[k].x * side > 0f && U[k] != Vector3.zero) U[k].x -= side * Way(t.at[k]);
+            for (int v = 0; v < t.unit.Length; v++)
+            {
+                var r = t.rim[v]; if (r.Length == 0) continue;
+                Vector3 mid = Vector3.zero; for (int k = 0; k < r.Length; k++) mid += R[r[k]]; mid /= r.Length;
+                if (mid.x * side <= 0f || !unitOn[v]) continue;
+                float w = Way(mid); for (int k = 0; k < r.Length; k++) if (U[t.nodeOf[r[k]]] != Vector3.zero) U[t.nodeOf[r[k]]].x += side * (Way(t.at[t.nodeOf[r[k]]]) - w);      // (a hard piece all of one way)
+            }
+        }
+        const float CornerM = 0.30f;
 
         /// <summary>The turn nearest to a spread of points (its three columns), a few steps from the one before.</summary>
         static void Spin(Vector3 a0, Vector3 a1, Vector3 a2, float s0, ref Quaternion q, int steps)

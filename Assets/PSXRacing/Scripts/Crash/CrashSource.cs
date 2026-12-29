@@ -2040,7 +2040,8 @@ namespace PSXRacing
         bool InWell(Vector3 p, float past = 0f) => well != null && Mathf.Abs(p.x) > well[0].x && Mathf.Abs(p.x) < well[well.Length - 1].x && p.y > wellY && p.z * nose < On(well, Mathf.Abs(p.x)) + past;
         /// <summary>Its front wall lies a finger behind the bumper's skin, and is as stiff as the lamp: pushed in, the skin let it through in dark tags.
         /// The cut nose has a flange of its own there instead.</summary>
-        public bool WellFront(Vector3 p, float ahead) => ahead < -0.3f && InWell(p, 0.04f) && !InWell(p, -0.10f);
+        /// (and the front end of its inner side wall, which stood out of the gap beside the hood as a dark tag)
+        public bool WellFront(Vector3 p, float ahead) { bool wall = ahead < 0.3f && Mathf.Abs(p.x) < (well != null ? well[0].x + 0.06f : 0f); return (ahead < -0.3f || wall) && InWell(p, 0.04f) && !InWell(p, wall ? -0.17f : -0.10f); }
         /// <summary>Is this face the bumper's skin? (<paramref name="ahead"/>: how much of its normal looks ahead)</summary>
         public bool Skin(Vector3 p, float ahead)
         {
@@ -3237,7 +3238,7 @@ namespace PSXRacing
                 heavy[i] = h;
             }
             pull.Slim = 9f;
-            if (s.noseCut) for (int k = 0; k < F.Length; k++) if (F[k].ends && !F[k].tail) pull.Slim = BulgeM + Mathf.Max(pull.Slim < 9f ? pull.Slim - BulgeM : 0f, F[k].NoseOut);
+            if (s.noseCut) for (int k = 0; k < F.Length; k++) if (F[k].ends && !F[k].tail) pull.Slim = Mathf.Min(pull.Slim, 0.02f + 0.3f * F[k].NoseOut);
             pull.Run(s, s.taut, wnew, moved, heavy);
             Matrix4x4 back = Back(toBox);
             for (int i = 0; i < n; i++)

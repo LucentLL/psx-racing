@@ -192,6 +192,8 @@ namespace PSXRacing.EditorTools
                         if (view == "door") { eye = new Vector3(-4.6f, 1.35f, 1.9f); at = new Vector3(-0.6f, 0.6f, 0.05f); fov = 34f; }
                         if (view == "tail") { eye = new Vector3(1.7f, 1.25f, -4.7f); at = new Vector3(0.15f, 0.55f, -1.4f); fov = 32f; }
                         if (view == "back") { eye = new Vector3(0f, 1.15f, -5.4f); at = new Vector3(0f, 0.6f, -1.4f); fov = 30f; }
+                        if (view == "ahead") { eye = new Vector3(0f, 1.15f, 5.6f); at = new Vector3(0f, 0.6f, 1.4f); fov = 30f; }
+                        if (view == "flank") { eye = new Vector3(-4.2f, 1.1f, 2.6f); at = new Vector3(-0.6f, 0.55f, 1.35f); fov = 34f; }      // (from the next car, its driver's eye)
                         if (view == "nose") { eye = new Vector3(-1.5f, 1.35f, 4.3f); at = new Vector3(-0.1f, 0.6f, 1.6f); fov = 34f; }
                         Vector3 g = new Vector3(0f, box.center.y - def.colliderCenter.y, 0f);
                         cam.fieldOfView = fov;
