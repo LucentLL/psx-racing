@@ -32,6 +32,9 @@ for i in IDS:
         e=[]
         for sg in (1,-1):
             g=[lat(P,a,b,1) for k,P in sorted(LN.items()) if k[0]==i and k[1]==sg]; g=[v for v in g if v is not None]   # the file has every lane in the piece's own direction
+            g.sort()
+            while len(g)>1 and g[-1]-g[-2]<2.3: g.pop()          # a lane that has not opened yet (no width): not a lane here
+            while len(g)>1 and g[1]-g[0]<2.3: g.pop(0)
             m=[]
             for h,P in TR:
                 v=lat(P,a,b,sg)
@@ -40,7 +43,7 @@ for i in IDS:
             inner=max if sg>0 else min; g.sort(reverse=sg>0); m.sort(reverse=sg>0)    # a-b: the lane nearest to the middle lies farthest left
             if (c.E[i]['oneway'] or EQ and i not in ANY) and len(g)!=len(m): far+=1; continue
             e+=[(v-u) for u,v in zip(g,m)]
-        if e: d.append((x,float(np.mean(e)),float(np.ptp(e))))
+        if e: d.append((x,float(np.median(e)),float(np.ptp(e))))
     if len(d)<4: print(i,'too few stations with traced lanes',len(d)); continue
     d=np.array(d); k=l.get(i,L); K=k[~np.isnan(k[:,3])]; w=np.convolve(np.r_[d[0,1],d[0,1],d[:,1],d[-1,1],d[-1,1]],[.1,.2,.4,.2,.1],'valid'); S=np.c_[s,np.interp(s,K[:,0],K[:,3])+np.interp(s,d[:,0],w)]; S=np.r_[[[0,S[0,1]]],S,[[L,S[-1,1]]]]
     side=lambda j:[(q[0],q[j]) for q in k if q[j]==q[j]] or None

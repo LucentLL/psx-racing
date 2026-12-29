@@ -64,6 +64,7 @@ def polys(it):
     k=it['kind']; X=it['xy']; o=[]
     if k in LINES:
         P=smooth(X,.4 if 'lam' in it else 1.,it.get('lam')); c='Y' if k[0]=='Y' else 'W'; s=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]; L=s[-1]; h={'WW':4*FT/12*1.0}.get(k,2*FT/12*1.0)
+        if 'w' in it: h=float(it['w'])/2/(1.5 if k=='WD' else 1)   # w= : width of the line in meters (rows of white squares beside a bicycle crossing, crossbars before rails)
         if k=='Y2': return [(c,q) for off in (.10,-.10) for q in strip(P,h,off)]
         if k in ('YB','WB','WD'):
             D,G=(10*FT,30*FT) if k!='WD' else (3*FT,9*FT)
@@ -79,6 +80,9 @@ def polys(it):
     if k=='SB': return [('W',q) for q in strip(X[:2],float(it.get('w',.6))/2)]
     if k=='CW':
         a,b,c,d=X[:4]; st=it.get('style','ladder'); w=.15*1.0; n=int(it.get('n',8))
+        if st=='checker':      # white squares of 2 ft like a chess board
+            A,B=np.hypot(*((b-a+c-d)/2)),np.hypot(*((d-a+c-b)/2)); nu,nv=max(2,int(round(A/.61))),max(2,int(round(B/.61))); g=lambda i,j:(a+(b-a)*(i/nu))*(1-j/nv)+(d+(c-d)*(i/nu))*(j/nv)
+            return [('W',np.array([g(i,j),g(i+1,j),g(i+1,j+1),g(i,j+1)])) for i in range(nu) for j in range(nv) if (i+j)%2==0]
         if st in('ladder','ladder2','lines'):
             for p,q,r in ((a,b,d),(d,c,a)): m=r-p; m=m/np.hypot(*m); o.append(('W',np.array([p,q,q+m*w*2,p+m*w*2])))
         if st!='lines':
