@@ -3543,13 +3543,13 @@ namespace PSXRacing
         /// BEHIND A STOPPED CAR IT WAITS FIRST (2026-12-29). Gillespie Gap, race of eight: a traffic car that had pulled onto the
         /// verge came back in and stood for a second and a half; two rivals stood behind it, and the Charger behind them was in
         /// reverse 1.2 s after it had stopped, on full lock, at 24 km/h, across the oncoming lane to its far edge. Now it stands
-        /// <see cref="BackWaitS"/> before it backs up, backs at a walk, <see cref="BackWalkM"/> (15 ft) at most, and never with its
+        /// <see cref="BackWaitS"/> before it backs up, backs at a walk, 15 ft at most (<see cref="BackWalkM"/> and the way it needs to stop), and never with its
         /// tail over the centre line: near it the lock comes off, over it the back-up ends. Its stuck clock stands still meanwhile, or
         /// it would be put back on the road before the six seconds are over. A car pinned against something that is not a stopped car
         /// backs off as before. PSX_AI_BACK_WAIT=0: the old way.
         /// </summary>
         public static bool BackWaitOn = System.Environment.GetEnvironmentVariable("PSX_AI_BACK_WAIT") != "0";
-        const float BackWaitS = 6f, BackWalkMps = 1.4f, BackWalkM = 4.5f, BackWalkMaxS = 6f, BackCentreM = 0.1f;
+        const float BackWaitS = 6f, BackWalkMps = 1.4f, BackWalkM = 3.9f, BackWalkMaxS = 6f, BackCentreM = 0.2f;
         bool BackWaiting => BackWaitOn && !OldRules && backPhase == BackPhase.Off && backStand > 0f && backStand < BackWaitS;
 
         /// <summary>How far right of the centre line (m) the outer corner of its tail is, and how much of its way back goes left.
@@ -3627,7 +3627,8 @@ namespace PSXRacing
                         stuckTimer = 0f;
                         return false;
                     }
-                    throttle = 0f; brake = 0f;
+                    // ...but on a hill it rolls on: the gas is the brake while the box is in reverse (under the 0.3 that puts it back in first)
+                    throttle = BackWaitOn && !OldRules ? 0.29f : 0f; brake = 0f;
                     return true;
                 }
             }

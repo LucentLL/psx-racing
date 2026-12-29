@@ -108,6 +108,7 @@ namespace PSXRacing.EditorTools
             }
 
             var homeAt = new Dictionary<Object, float>(); var late = new HashSet<Object>(); var touch = new Dictionary<Object, float>(); var slow = new Dictionary<Object, float>();
+            bool shot = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_FINISH_SHOT"));
             float t0 = Time.time, next = 0f; int came = 0, through = 0; var seen = new HashSet<Object>(); var gone = new HashSet<Object>();
             while (Time.time - t0 < LastsS)
             {
@@ -122,6 +123,7 @@ namespace PSXRacing.EditorTools
                     if (Time.time - kv.Value > 20f && co > 0.05f && v < 0.7f && late.Add(c)) L($"  STANDS 20 s AFTER ITS FINISH {c.name} at {F(cs, "0")} m, {F(co)} m of it over the road");
                 }
                 if (Time.time < next) continue; next = Time.time + 0.5f;
+                if (shot) foreach (var cam in Camera.allCameras) cam.enabled = false;   // only the one picture at the end is wanted
                 foreach (var c in riv) Look(c, c.name, c.Body, false, 0.9f, fin);
                 var ts = TrafficSystem.Instance; if (ts == null) continue;
                 for (int i = 0; i < ts.Obstacles.Count; i++)
@@ -206,7 +208,7 @@ namespace PSXRacing.EditorTools
                         if (now) { vMax[i] = Mathf.Max(vMax[i], -c.forwardSpeed); dMax[i] = Mathf.Max(dMax[i], (p - from[i]).magnitude); room[i] = Mathf.Min(room[i], tail); }
                         if (!now && was[i])
                         {
-                            ups++; bool wrong = before[i] < 5.9f || vMax[i] > 2.3f || dMax[i] > 5.2f || (room[i] < -0.15f && room[i] < room0[i] - 0.15f); if (wrong) bad++;
+                            ups++; bool wrong = before[i] < 5.9f || vMax[i] > 2.3f || dMax[i] > 4.8f || (room[i] < -0.15f && room[i] < room0[i] - 0.15f); if (wrong) bad++;
                             L($"  {(wrong ? "WRONG " : "")}{c.name} at {F(k * path.spacing, "0")} m: stood {F(before[i])} s, backed {F(dMax[i])} m at most {F(vMax[i])} m/s ({F(vMax[i] * 2.237f, "0")} mph), its tail {F(room[i], "+0.0;-0.0")} m from the centre line (at the start {F(room0[i], "+0.0;-0.0")})");
                         }
                         was[i] = now; stood[i] = c.Body.linearVelocity.magnitude < 0.8f ? stood[i] + Time.fixedDeltaTime : now ? stood[i] : 0f;
