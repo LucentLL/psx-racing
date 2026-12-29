@@ -155,6 +155,16 @@ namespace PSXRacing.City
                 if (!have && at + l >= 0.5f * all) { float f = (0.5f * all - at) / l; var p = Vector3.Lerp(pos[q - 1], pos[q], f); c = new Vector2(p.x + o.x, p.z + o.z); n = Vector2.Lerp(outw[q - 1], outw[q], f).normalized; t = new Vector2(-n.y, n.x); have = true; }
                 at += l;
             }
+            // (12-28) in the bend, not in the middle of the side: half the turn on either hand (Tryon x Catherine: the side runs some 45 ft along Tryon before it bends, and the ramp stood on the straight)
+            if (have && !got)
+            {
+                float all2 = 0f, now = 0f; for (int q = 1; q < pos.Count; q++) all2 += Vector2.Angle(outw[q - 1], outw[q]);
+                if (all2 > 40f) for (int q = 1; q < pos.Count; q++)
+                    {
+                        float turn = Vector2.Angle(outw[q - 1], outw[q]); if (now + turn < 0.5f * all2) { now += turn; continue; } float f = (0.5f * all2 - now) / Mathf.Max(1e-3f, turn); var p = Vector3.Lerp(pos[q - 1], pos[q], f);
+                        c = new Vector2(p.x + o.x, p.z + o.z); n = Vector2.Lerp(outw[q - 1], outw[q], f).normalized; t = new Vector2(-n.y, n.x); break;
+                    }
+            }
             // (12-28) a crosswalk that lands on the arm just beside the curve serves this corner too: the curb looked at straight on past both ends (Tryon x Trade had a third ramp between two)
             for (int z = 0; z < 2 && !got; z++)
             {
