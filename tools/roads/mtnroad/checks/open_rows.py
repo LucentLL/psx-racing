@@ -1,7 +1,7 @@
 # open_rows.py : every old side road that still stands as it was (no laid piece has taken its place), stage by stage, and whether the photo of its mouth is on hand
 import json,os,sys; sys.argv=['x']
 from strip import *; from stages import *
-F=dict(gap='mesh/gap20.json',swiss='swj/mesh/swiss5.json',brock='main/mesh/joined20.json',brp='jn/brp1.json',mtm='jn/mtm1.json',swa='jn/swa2.json',chimney='jn/chimney1.json',beech='jn/beech1.json',lure='jn/lure1.json')
+F=dict(gap='mesh/gap20.json',swiss='swj/mesh/swiss5.json',brock='main/mesh/joined20.json',brp='jn/brp1.json',mtm='jn/mtm1.json',swa='jn/swa2.json',chimney='jn/chimney1.json',beech='jn/beech1.json',lure='jn/lure3.json')
 L=TL(12); tot=0; need={}
 if __name__!="__main__": F0=dict(F)
 def run():

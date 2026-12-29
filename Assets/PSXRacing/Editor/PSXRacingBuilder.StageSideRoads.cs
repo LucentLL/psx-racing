@@ -151,7 +151,7 @@ namespace PSXRacing.EditorTools
             {
                 km += sr.len / 1000f;
                 if (!string.IsNullOrEmpty(sr.Name)) named++;
-                if (sr.r.cont != 0) continue;                      // the road going on past the route's end takes no roadside
+                if (sr.r.cont == 3) WideDriveOpens(sr, sideMouth, sideGap);      if (sr.r.cont != 0) continue;      // the road going on past the route's end takes no roadside; a laid stretch's drive does, beside the plain lap (PSXRacingBuilder.WideRoad.cs)
                 for (int i = SideRow0(sr); i <= SideRow1(sr); i++)
                 {
                     float hl = SideHalfAt(sr, i, -1f) + 1.6f, hr = SideHalfAt(sr, i, 1f) + 1.6f;

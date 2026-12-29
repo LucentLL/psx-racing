@@ -126,8 +126,11 @@ namespace PSXRacing.EditorTools
                 return own + Mathf.Lerp(m[i], m[i + 1], f - i) * (1f - Mathf.SmoothStep(0f, 1f, (s - Mathf.Lerp(e[i], e[i + 1], f - i)) / 10f));
             }
             if (!WideAt(p.x, p.z, out float sd, out float ry, out _) || sd > 10f || !WideAt(sr.c[0].x, sr.c[0].z, out _, out float ry0, out _)) return own;
-            // ... and 10 m along it at the latest: a drive that leaves at a flat angle stays beside the race road for long, and leaned 26 % on its slope (Four Wheel Drive)
-            float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 10f, Mathf.Max(sd, s)));
+            // ... and 10 m along it at the latest: a drive that leaves at a flat angle stays beside the race road for long, and leaned 26 % on its slope (Four Wheel Drive).
+            // Counted from where this row leaves the pavement, not from the road's first point: that may lie 7 m in under the pavement, and the ease was over before
+            // the edge came (Gillespie Gap's gravel track at 5,324 m: a step of 10.7 in; the one at 4,460 m 3 in too low, the land stood over its edge)
+            var (off, _) = WideMouthRows(sr); float across = Mathf.Clamp01(lat / Mathf.Max(sr.r.w0, 0.1f) + 0.5f) * (off.Length - 1); int row = Mathf.Min((int)across, off.Length - 2);
+            float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 10f, Mathf.Max(sd, s - Mathf.Lerp(off[row], off[row + 1], across - row))));
             // a drive that leaves at a flat angle reaches a corner far in over the edge line: inside the outline it goes under, the pavement's edge stays the line one sees
             return Mathf.Lerp(ry + (sr.c[0].y - ry0) + RoadLift + 0.015f - 0.04f * Mathf.InverseLerp(0f, -0.25f, sd), own, w);
         }
@@ -346,6 +349,42 @@ namespace PSXRacing.EditorTools
         {
             if (wide == null) return;
             for (int s = 0; s < 2; s++) for (int i = Mathf.Max(0, wideI0); i <= wideI1 && i < mouth[s].Length; i++) if (!WideRest(i, 1, 1)) mouth[s][i] = gap[s][i] = true;
+        }
+
+        /// <summary>
+        /// From StageSideRoadsLoad: a drive that leaves a laid stretch near its end and runs on beside the PLAIN lap. Only the stations inside the
+        /// stretch were opened (WideMouths), so the lap's own cut slope and earth fill lay over the drive as if it were not there (Gillespie Gap's
+        /// lower road at 2,728, 2,916, 3,136 and 6,344 m: 693 of 693 covered points at stations that were not opened, up to 11 ft of earth).
+        /// The roadside opens wherever the survey's hill stands higher than the drive, as far out as a slope of the lap was found to reach (27.5 m
+        /// from its middle); the rail goes only where the drive passes within 3 m of the pavement, as at every other side road.
+        /// </summary>
+        static void WideDriveOpens(SideRoad sr, bool[][] mouth, bool[][] gap)
+        {
+            const float reach = 28f; float half = RoadWidth * 0.5f, steepest = 0f; int opened = 0, first = -1, last = -1;
+            void Open(bool[][] t, int s, int i) { if (ReferenceEquals(t, mouth) && !t[s][i]) { opened++; if (first < 0) first = i; last = i; } t[s][i] = true; }
+            for (int i = 0; i < sr.Count; i++)
+            {
+                float hw = SideHalfAt(sr, i, 1f) + 1.6f;
+                for (float u = -1f; u <= 1.01f; u += 0.25f)
+                {
+                    Vector3 p = SideC(sr, i) + SideN(sr, i) * (hw * u);
+                    if (!StageCorridor(p.x, p.z, reach, out RoadFoot ft) || ft.d < half - 0.5f || SideFarSide(sr, ft)) continue;
+                    bool close = ft.d < half + 3f;
+                    if (!close && StageDemY(p.x, p.z) < p.y + RoadLift) continue;      // the hill lies lower than the drive: no slope of the lap comes over it
+                    int s = SideIx(ft.side); Open(mouth, s, ft.s0); Open(mouth, s, ft.s1);
+                    if (close) { Open(gap, s, ft.s0); Open(gap, s, ft.s1); }
+                    else steepest = Mathf.Max(steepest, (p.y - ft.roadY) / Mathf.Max(ft.d - half - 1.5f, 1f));
+                }
+            }
+            if (opened > 0) Log($"Wide road: {(string.IsNullOrEmpty(sr.Name) ? sr.r.cls : sr.Name)} at {sr.r.st:0} m runs on beside the plain lap: {opened} station-sides opened for it, {first * Spacing:0} to {last * Spacing:0} m, the land between them rises {steepest * 100f:0} % at most.");
+        }
+
+        /// <summary>From FillGridFor: an earth fill stays under a drive of the laid stretch, and off it no steeper than 1 in 2.5 (it lay 8 ft over the
+        /// one at 2,911 m of Gillespie Gap). Other side roads: as they were.</summary>
+        static float WideFillCap(float x, float z, float y)
+        {
+            if (wide == null || !SideNear(x, z, 12f, out SideRoad sr, out _, out float lat, out float ry) || sr.r.cont != 3) return y;
+            return Mathf.Min(y, ry + RoadLift - SideLandUnderM + 0.4f * Mathf.Max(0f, Mathf.Abs(lat) - sr.r.w * 0.5f - 1f));
         }
 
         /// <summary>Is a place (lap metres) in one of a table's stretches (from, to in pairs)?</summary>

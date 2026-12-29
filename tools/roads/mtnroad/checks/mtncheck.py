@@ -26,7 +26,7 @@ def off_(x):
 def areas(T): a=T[:,1]-T[:,0]; b=T[:,2]-T[:,0]; return np.linalg.norm(np.cross(a,b),axis=1)/2
 cr=(T[:,1,0]-T[:,0,0])*(T[:,2,2]-T[:,0,2])-(T[:,2,0]-T[:,0,0])*(T[:,1,2]-T[:,0,2]); f=cr>2e-2; say('faces turned over',f.any(),'%d'%f.sum()+(' at '+', '.join(sorted({lap(x) for x in T[f].mean(1)[:,[0,2]]})[:8]) if f.any() else ''))
 # 2 open edges: just outside the piece's rim, what lies there
-OTH=[k for k in G if k not in OWN and k[0].startswith(('GroundN','SideRoad_','RoadEdge','Road','Kerb','Shoulder','Bank','Cut','Verge','Rock','Terrain','EndPad'))]; print('     other surfaces:',sorted({k[0].rstrip('0123456789_') for k in OTH})); OT=np.concatenate([G[k] for k in OTH]); OT=OT[soup.up(OT)]; OO=soup.Top(OT)
+OTH=[k for k in G if k not in OWN and k[0].startswith(('GroundN','SideRoad_','SideRoadBridge','RoadEdge','Road','Kerb','Shoulder','Bank','Cut','Verge','Rock','Terrain','EndPad'))]; print('     other surfaces:',sorted({k[0].rstrip('0123456789_') for k in OTH})); OT=np.concatenate([G[k] for k in OTH]); OT=OT[soup.up(OT)]; OO=soup.Top(OT)
 R3=np.round(T[:,:,[0,2]],2); cnt=defaultdict(int); at={}
 for i in range(len(T)):
     for a in range(3): p,q=tuple(R3[i,a]),tuple(R3[i,(a+1)%3]); e=(min(p,q),max(p,q)); cnt[e]+=1; at[e]=(i,a)
@@ -57,7 +57,7 @@ up=(yg>ys+.004)&(yg-ys<6)&(ys>-1e8)&~lapd;      # a side road laps its mouth by 
 if wp is not None:
     RD=soup.Top(np.concatenate([G[k] for k in G if k[0]=='Road'])); w_=0;mi_=0
     for k_ in('from','to'):
-        i0=int(d[k_]/4); a_=(wp[i0+1]-wp[i0-1])[[0,2]]; a_/=np.hypot(*a_); n_=np.array([a_[1],-a_[0]]); o_s=np.arange(-2.8,2.81,.2); t_=np.arange(-.6,.61,.02); X=np.array([[wp[i0,[0,2]]+a_*u_+n_*o for u_ in t_] for o in o_s]).reshape(-1,2); z_=np.maximum(ST.at(X)[0],RD.at(X)[0]).reshape(len(o_s),-1); ok_=z_>-1e8; mi_+=(~ok_).sum(); w_=max(w_,np.abs(np.where(ok_[:,1:]&ok_[:,:-1],np.diff(z_,axis=1),0)).max()*39.4)
+        i0=min(max(int(d[k_]/4),1),len(wp)-2); a_=(wp[i0+1]-wp[i0-1])[[0,2]]; a_/=np.hypot(*a_); n_=np.array([a_[1],-a_[0]]); o_s=np.arange(-2.8,2.81,.2); t_=np.arange(-.6,.61,.02); X=np.array([[wp[i0,[0,2]]+a_*u_+n_*o for u_ in t_] for o in o_s]).reshape(-1,2); z_=np.maximum(ST.at(X)[0],RD.at(X)[0]).reshape(len(o_s),-1); ok_=z_>-1e8; mi_+=(~ok_).sum(); w_=max(w_,np.abs(np.where(ok_[:,1:]&ok_[:,:-1],np.diff(z_,axis=1),0)).max()*39.4)
     say('its two ends against the old road',w_>.4 or mi_>0,'greatest step %.1f in, %d places with nothing'%(w_,mi_))
 h=up&np.isin(kk,HARD); say('stage through the pavement',ar[h].sum()>.5,'%.1f m2'%ar[h].sum()+(' at '+', '.join(sorted({lap(x) for x in pts[h][:,[0,2]]})[:10]) if h.any() else ''))
 rim=np.isin(kk,LAND); print('     through the land beside: %.0f of %.0f m2 (its rim goes under on purpose)'%(ar[up&rim].sum(),ar[rim].sum()))

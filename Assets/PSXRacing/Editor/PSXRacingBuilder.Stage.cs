@@ -4770,7 +4770,7 @@ namespace PSXRacing.EditorTools
                             float h = q.y - FillFall(Mathf.Sqrt(dx * dx + dz * dz));
                             if (h > best) best = h;
                         }
-                    P[v] = best;
+                    P[v] = WideFillCap(x, z, best);     // never over a drive of a laid stretch (PSXRacingBuilder.WideRoad.cs; nothing without one)
                 }
 
             string Where(float x, float z)
