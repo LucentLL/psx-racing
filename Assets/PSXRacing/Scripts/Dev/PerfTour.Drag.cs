@@ -302,30 +302,35 @@ namespace PSXRacing
             PerfClock.FrameDone += take.Take; for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < secs;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; } PerfClock.FrameDone -= take.Take;
         }
 
-        /// <summary>Part <c>draws</c>: what of the strip is before the eye on the boulevard, at the line and in the pits, kind by kind: things, draws (a material each), who casts a
-        /// shadow, triangles; and what the render call takes less when that kind is away.</summary>
+        /// <summary>Part <c>draws</c>: what of the strip is before the eye on the boulevard, at the line and in the pits, kind by kind: things, draws (a material each), triangles; once
+        /// as it stands (the wholes) and once in its pieces, a picture of each, and what the render call takes with the one and the other (PSX_DRAG_DRAWTIME=0: not timed).</summary>
         IEnumerator DragDraws(CityWorld world, OffscreenView off)
         {
-            DebugWorldOps.SetHour(2); var was = ChaseCamera.Current; ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
-            foreach (var (where, cs, ct, cy) in new[] { ("the boulevard, looking in", -586.5f, 42f, -50f), ("the start line", -2.5f, -4.68f, 0f), ("the pits, down the aisle", 24f, -147f, 0f) })
+            DebugWorldOps.SetHour(2); var was = ChaseCamera.Current; ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); bool timed = System.Environment.GetEnvironmentVariable("PSX_DRAG_DRAWTIME") != "0";
+            foreach (var (where, name, cs, ct, cy) in new[] { ("the boulevard, looking in", "boulevard", -586.5f, 42f, -50f), ("the start line", "line", -2.5f, -4.68f, 0f), ("the pits, down the aisle", "pits", 24f, -147f, 0f) })
             {
-                yield return DragStand(world, cs, ct, cy, 4f); if (DragStrip.Root == null || off == null) yield break; var cam = Camera.main; var planes = GeometryUtility.CalculateFrustumPlanes(cam); var kinds = new SortedDictionary<string, List<MeshRenderer>>();
-                foreach (Transform kid in DragStrip.Root.transform) foreach (var r in kid.GetComponentsInChildren<MeshRenderer>(false))
+                yield return DragStand(world, cs, ct, cy, 4f); if (DragStrip.Root == null || off == null) yield break; var free = car.Body.constraints; car.Body.constraints = RigidbodyConstraints.FreezeAll;
+                for (int k = 0; k < 2; k++)
                 {
-                    if (!r.enabled) continue; string k = System.Text.RegularExpressions.Regex.Replace(kid.name, "[ _]?[0-9]+$", ""); if (!kinds.TryGetValue(k, out var l)) kinds[k] = l = new List<MeshRenderer>(); l.Add(r);
-                }
-                foreach (var kv in kinds)
-                {
-                    var seen = kv.Value.Where(r => GeometryUtility.TestPlanesAABB(planes, r.bounds)).ToList(); int draws = seen.Sum(r => r.sharedMaterials.Length), cast = kv.Value.Count(r => r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off); long tris = 0;
-                    foreach (var r in seen) { var m = r.GetComponent<MeshFilter>()?.sharedMesh; if (m != null) for (int s = 0; s < m.subMeshCount; s++) tris += m.GetIndexCount(s) / 3; }
-                    if (seen.Count == 0) continue; string line = $"DRAWS {where}: {kv.Key}: {seen.Count} of {kv.Value.Count} in view, {draws} draws, {tris} triangles, {cast} cast a shadow";
-                    if (draws >= 8)
+                    DragStrip.PiecesOnly = k == 1; for (int i = 0; i < 4; i++) yield return null; var cam = Camera.main; var planes = GeometryUtility.CalculateFrustumPlanes(cam); var kinds = new SortedDictionary<string, (int seen, int of, int draws, long tris)>(); int all = 0; long allT = 0;
+                    foreach (Transform kid in DragStrip.Root.transform) foreach (var r in kid.GetComponentsInChildren<MeshRenderer>(false))
                     {
-                        var takes = new CostTake[8]; for (int k = 0; k < 8; k++) { bool show = k % 4 == 0 || k % 4 == 3; foreach (var r in kv.Value) if (r != null) r.forceRenderingOff = !show; for (int i = 0; i < 4; i++) yield return null; yield return CostFor(0.8f, takes[k] = new CostTake()); }
-                        foreach (var r in kv.Value) if (r != null) r.forceRenderingOff = false; line += "; away: " + CostTake.Diff(takes) + " less";
+                        if (!r.enabled) continue; string n = System.Text.RegularExpressions.Regex.Replace(kid.name, "[ _]?[0-9]+$", ""); kinds.TryGetValue(n, out var l); l.of++;
+                        if (GeometryUtility.TestPlanesAABB(planes, r.bounds))
+                        {
+                            l.seen++; int d = r.sharedMaterials.Length; l.draws += d; all += d; var m = r.GetComponent<MeshFilter>()?.sharedMesh; if (m != null) for (int s = 0; s < m.subMeshCount; s++) { long t = m.GetIndexCount(s) / 3; l.tris += t; allT += t; }
+                        }
+                        kinds[n] = l;
                     }
-                    DragSay(line);
+                    string how = k == 0 ? $"as it stands ({DragStrip.WholesNow.on} of {DragStrip.WholesNow.of} wholes)" : "in pieces"; DragSay($"DRAWS {where}, {how}: {all} draws, {allT} triangles in view: " + string.Join("; ", kinds.Where(q => q.Value.seen > 0).Select(q => $"{q.Key} {q.Value.seen} of {q.Value.of} = {q.Value.draws} draws, {q.Value.tris} tri")));
+                    yield return DragCalm(1f); DragShot(off, "draws_" + name + (k == 0 ? "_whole" : "_pieces"));
                 }
+                if (timed)
+                {
+                    var takes = new CostTake[8]; for (int k = 0; k < 8; k++) { DragStrip.PiecesOnly = !(k % 4 == 0 || k % 4 == 3); for (int i = 0; i < 8; i++) yield return null; yield return CostFor(2f, takes[k] = new CostTake()); DragSay($"DRAWS {where}, {(DragStrip.PiecesOnly ? "pieces" : "wholes")}: {takes[k]}"); }
+                    DragSay($"DRAWS {where}: the wholes against the pieces: {CostTake.Diff(takes)}");
+                }
+                DragStrip.PiecesOnly = false; car.Body.constraints = free;
             }
             DebugWorldOps.SetHour(2); ChaseCamera.PreviewView(was);
         }

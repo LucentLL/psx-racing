@@ -135,10 +135,11 @@ namespace PSXRacing
         static void Make(double ms)
         {
             var P = site.Pieces; if (meshes == null) meshes = new Mesh[P.Length];
-            if (madeN >= P.Length) return;
+            int all = P.Length + (InOne ? Halves.Length : 0); if (madeN >= all) return;
             var clock = Stopwatch.StartNew();
-            while (madeN < P.Length && clock.Elapsed.TotalMilliseconds < ms)
+            while (madeN < all && clock.Elapsed.TotalMilliseconds < ms)
             {
+                if (madeN >= P.Length) { MakeWhole(madeN++ - P.Length); continue; }
                 var p = P[madeN];
                 var m = new Mesh { name = "DragStrip " + p.kind + " " + madeN, hideFlags = HideFlags.DontSave };
                 if (p.v.Length > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
@@ -172,13 +173,13 @@ namespace PSXRacing
             Dress(); worn = SeasonDress.Worn;
             var P = site.Pieces; stood = new GameObject[P.Length]; under = new int[P.Length]; shown = 0;
             for (int i = 0; i < P.Length; i++) { stood[i] = StandPiece(P[i], meshes[i], i); under[i] = TilesUnder(P[i].at, meshes[i].bounds); }
-            StandShade();
-            StandBoxes(); StandLamps(); StandGate(); StandDrive(); StandAhead(); StandPits();
+            StandWhole(); StandShade();
+            StandBoxes(); StandLamps(); StandGate(); StandDrive(); StandAhead(); StandPits(); StandLoose();
             SunShadows.Register(root);   // (it takes what is switched on)
             foreach (var go in stood) go.SetActive(false); if (gate != null) gate.SetActive(false);
             Show(w);
             DragRun.Begin(site, root.transform, mats[(int)DragSite.Mat.Lens], mats[(int)DragSite.Mat.Black]);
-            Debug.Log($"[DragStrip] stands: {P.Length} pieces, {site.Lamps.Length} lamps in {clock.Elapsed.TotalMilliseconds:0.0} ms ({madeMs:0} ms of meshes made ahead, {P.Length - made} of them only now, {late:0.0} ms); "
+            Debug.Log($"[DragStrip] stands: {P.Length} pieces, {site.Lamps.Length} lamps in {clock.Elapsed.TotalMilliseconds:0.0} ms ({madeMs:0} ms of meshes made ahead, {Mathf.Max(0, P.Length - made)} of them only now, {late:0.0} ms), {wholes.Count} wholes; "
                       + $"tiles cut so far {DragCut.Cuts}, the longest {DragCut.WorstMs:0.0} ms on its worker");
         }
 
@@ -236,13 +237,14 @@ namespace PSXRacing
             Windows(); var eye = Camera.main; if (eye != null) { Hue(eye.transform.position); Sheets(eye.transform.position); }
             float ts = CityMeshes.TileSize; int now = 0; var T = site.Tiles;
             for (int i = 0; i < T.Length; i++) if (w.TileLive(new Vector2((T[i].x + 0.5f) * ts, (T[i].y + 0.5f) * ts))) now |= 1 << i;
-            if (worn != SeasonDress.Worn) { worn = SeasonDress.Worn; Dress(); for (int i = 0; i < site.Pieces.Length; i++) { var r = stood[i].GetComponent<MeshRenderer>(); if (r != null) r.sharedMaterials = MaterialsOf(site.Pieces[i]); } }
+            if (worn != SeasonDress.Worn) { worn = SeasonDress.Worn; Dress(); for (int i = 0; i < site.Pieces.Length; i++) { var r = stood[i].GetComponent<MeshRenderer>(); if (r != null) r.sharedMaterials = MaterialsOf(site.Pieces[i]); } DressWholes(); }
             foreach (var (go, on) in ahead) { bool up = w.TileLive(on); if (go != null && go.activeSelf != up) go.SetActive(up); }   // (they stand off the site: by their own tile)
             if (now == shown) return;
             for (int i = 0; i < T.Length; i++)
                 if ((now & ~shown & (1 << i)) != 0 && !DragCut.IsCut(T[i].x, T[i].y)) { Close($"tile {T[i].x},{T[i].y} stands uncleared"); return; }
             shown = now;
             for (int i = 0; i < stood.Length; i++) { bool up = (under[i] & now) != 0; if (stood[i].activeSelf != up) stood[i].SetActive(up); }
+            PickWholes(now);
             if (gate != null) { bool up = (gateUnder & now) != 0; if (gate.activeSelf != up) gate.SetActive(up); }
         }
 
