@@ -290,14 +290,76 @@ Shader "PSX/DeckRoom"
                         }
                         float3 c = PSXTone(r.alb * _Color.rgb * light * expo);
                         c = lerp(c, fogCol * 0.90, r.sky * 0.92);
+                        // the parked cars before all that, in the light where they stand (their pictures hold what the tubes overhead do to a roof and a side)
+                        [branch] if (r.car.a > 0.004)
+                        {
+                            float3 up = float3(0.0, 1.0, 0.0), cl = skyA * (DrOpen(k, r.carAt) * 0.95) + _PSXLightColor.rgb * (saturate(L.y) * DrOpen(k, r.carAt) * 0.05);
+                            [branch] if (lf.y > 0.02 && lf.y < 0.80) cl += _PSXLightColor.rgb * (0.55 * DrSun(k, r.carAt, lf, 0.0) * PSXSunShadow(i.wpos + N * 1.4, N, eyeDist, 0.0));
+                            cl += DR_TUBE_COL * (DR_TUBE_LIGHT * tubes * DrTubeLight(k, r.carAt, up, storey));
+                            [branch] if (storey < 0.5 && eyeDist < 60.0) cl += PSXHeadlights(i.wpos - V * length(r.carAt - p0), V);
+                            c = lerp(c, PSXTone(r.car.rgb / max(r.car.a, 0.004) * _Color.rgb * cl * expo), r.car.a);
+                        }
                         col = lerp(c, col, farK);
-                        glow = DR_TUBE_COL * (DR_TUBE_GLOW * r.glow * tubes * (1.0 - farK));
+                        glow = DR_TUBE_COL * (DR_TUBE_GLOW * r.glow * tubes * (1.0 - farK) * (1.0 - r.car.a));
                     }
                 }
                 col = lerp(col, fogCol, i.fog);
                 float3 add = glow * ((1.0 - 0.6 * i.fog) * adapt);
                 col += add;
                 return fixed4(col, _PSXEmitWrite > 0.5 ? PSXEmitShare(add, col) * 0.25 : 1.0);
+            }
+            ENDCG
+        }
+        // ONE PICTURE OF A PARKED CAR for the sheet _PSXDeckCars (DeckCars.cs asks for this pass by its number, once, when a city loads; no
+        // camera ever draws it: the LightMode is nobody's). Flat from the side it is seen from, in the light of tubes overhead.
+        Pass
+        {
+            Name "DeckCar"
+            Tags { "LightMode"="PSXDeckCarPicture" }
+            Cull Off
+            ZWrite On
+            ZTest LEqual
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.5
+            #include "UnityCG.cginc"
+            #include "PSXTexDecode.cginc"
+            sampler2D _DeckCarSkin;
+            float4 _DeckCarTint;      // rgb, w how the skin's texels are stored (PSXTexDecode.cs)
+            float4 _DeckCarCell;      // column, row, columns, rows
+            float4 _DeckCarSize;      // the cell's width and height, metres; its middle's height; the angle, radians
+
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 p : TEXCOORD1; float3 n : TEXCOORD2; float2 cell : TEXCOORD3; };
+
+            v2f vert (appdata_base v)
+            {
+                v2f o;
+                float3 p = mul(unity_ObjectToWorld, v.vertex).xyz, q = p - float3(0.0, _DeckCarSize.z, 0.0);   // (the car stands at the origin, nose to +z)
+                float sn, cs; sincos(_DeckCarSize.w, sn, cs);
+                float3 e = float3(sn * 0.9962, 0.0872, cs * 0.9962), u = float3(-sn * 0.0872, 0.9962, -cs * 0.0872);
+                o.cell = float2(dot(q.xz, float2(-cs, sn)) / _DeckCarSize.x, dot(q, u) / _DeckCarSize.y) + 0.5;
+                float2 at = (o.cell + _DeckCarCell.xy) / _DeckCarCell.zw * 2.0 - 1.0;
+                float z = saturate(0.5 - dot(q, e) / 16.0);
+                #if UNITY_UV_STARTS_AT_TOP
+                at.y = -at.y;
+                #endif
+                #if UNITY_REVERSED_Z
+                z = 1.0 - z;
+                #endif
+                o.pos = float4(at, z, 1.0); o.uv = v.texcoord.xy; o.p = p; o.n = UnityObjectToWorldNormal(v.normal);
+                return o;
+            }
+
+            float4 frag (v2f i) : SV_Target
+            {
+                clip(0.496 - abs(i.cell - 0.5));
+                float sn, cs; sincos(_DeckCarSize.w, sn, cs);
+                float3 e = float3(sn * 0.9962, 0.0872, cs * 0.9962), n = normalize(i.n); n *= dot(n, e) < 0.0 ? -1.0 : 1.0;
+                float3 alb = PSXTexDecode(tex2D(_DeckCarSkin, i.uv).rgb, _DeckCarTint.w) * _DeckCarTint.rgb;
+                float l = lerp(0.42, 1.0, saturate(n.y * 0.62 + 0.38)) * lerp(0.40, 1.0, saturate(i.p.y / 0.55));
+                float3 g = normalize(e + float3(0.0, 1.0, 0.0)); float gl = saturate(dot(n, g)); gl *= gl; gl *= gl; gl *= gl; gl *= gl;
+                return float4(alb * l + gl * 0.10, 1.0);
             }
             ENDCG
         }

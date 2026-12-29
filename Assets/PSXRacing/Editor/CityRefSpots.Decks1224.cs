@@ -17,7 +17,7 @@ namespace PSXRacing.EditorTools
         /// "call" is the main thread's part (the request itself), "frame" is until the pixel is back; off against off again is the measurement's own noise.</summary>
         static string DeckCost(Camera cam, Vector3 at, Quaternion rot, int rounds, string what)
         {
-            var I = CultureInfo.InvariantCulture; var sb = new StringBuilder(); bool was = CityDeckLook.Rooms;
+            var I = CultureInfo.InvariantCulture; var sb = new StringBuilder(); bool was = CityDeckLook.Rooms, cars = DeckCars.On, ofCars = System.Environment.GetEnvironmentVariable("PSX_DK_COSTOF") == "cars";   // (cars: the parked cars' pictures against empty stalls)
             var p0 = cam.transform.position; var r0 = cam.transform.rotation; cam.transform.SetPositionAndRotation(at, rot);
             var px = new Texture2D(1, 1, TextureFormat.RGBA32, false); var w = new System.Diagnostics.Stopwatch();
             foreach (var size in new[] { new Vector2Int(2572, 1447), new Vector2Int(1916, 1027) })
@@ -27,7 +27,7 @@ namespace PSXRacing.EditorTools
                 for (int i = -6; i < rounds * 3; i++)
                 {
                     // (the order turns with every round: no state always follows the same one)
-                    int round = (i + 6) / 3, k = ((i + 6) % 3 + round) % 3; CityDeckLook.Rooms = k == 2; CityDeckLook.Push();
+                    int round = (i + 6) / 3, k = ((i + 6) % 3 + round) % 3; if (ofCars) { DeckCars.On = k == 2; DeckCars.Push(); } else { CityDeckLook.Rooms = k == 2; CityDeckLook.Push(); }
                     var q = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
                     w.Restart(); UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, q); double a = w.Elapsed.TotalMilliseconds;
                     var act = RenderTexture.active; RenderTexture.active = rt; px.ReadPixels(new Rect(rt.width / 2, rt.height / 2, 1, 1), 0, 0); RenderTexture.active = act; w.Stop();
@@ -40,7 +40,7 @@ namespace PSXRacing.EditorTools
                     frame[0][rounds / 4], frame[0][rounds * 3 / 4], frame[2][rounds / 4], frame[2][rounds * 3 / 4], 0.5 * (M(call[0]) + M(call[1])), M(call[2]), rounds, SystemInfo.graphicsDeviceName));
                 rt.Release(); Object.DestroyImmediate(rt);
             }
-            CityDeckLook.Rooms = was; CityDeckLook.Push(); cam.transform.SetPositionAndRotation(p0, r0); Object.DestroyImmediate(px);
+            CityDeckLook.Rooms = was; CityDeckLook.Push(); DeckCars.On = cars; DeckCars.Push(); cam.transform.SetPositionAndRotation(p0, r0); Object.DestroyImmediate(px);
             return sb.ToString();
         }
 
@@ -58,6 +58,12 @@ namespace PSXRacing.EditorTools
                 var world = Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get(); var sun = NightLookShots.FindSun(); var car = player.GetComponent<CarController>();
                 CityDeckLook.Rooms = System.Environment.GetEnvironmentVariable("PSX_DECKROOMS") != "0";   // (the pictures show the rooms, whatever the build's default)
                 CityDeckLook.Push();   // (in the game CityWorld.OnEnable does; an edit-mode city is never enabled)
+                DeckCars.Make(); log.Append("DECK CARS " + DeckCars.Said + "\n");   // (in the game the scene's load does)
+                if (DeckCars.Sheet != null)
+                {
+                    var s = DeckCars.Sheet; var t = new Texture2D(s.width, s.height, TextureFormat.RGBA32, false); var act = RenderTexture.active; RenderTexture.active = s; t.ReadPixels(new Rect(0, 0, s.width, s.height), 0, 0); t.Apply(); RenderTexture.active = act;
+                    File.WriteAllBytes(Path.Combine(dir, $"sheet_{tag}.png"), t.EncodeToPNG()); Object.DestroyImmediate(t);
+                }
                 // (no car in these pictures: the paint shader's many forms need not be made for them)
                 foreach (var r in player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
                 foreach (var spot in (System.Environment.GetEnvironmentVariable("PSX_DK_SPOTS") ?? "").Split(';'))

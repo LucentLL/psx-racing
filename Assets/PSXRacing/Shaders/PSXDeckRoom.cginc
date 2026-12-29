@@ -247,6 +247,8 @@ struct DrHit
     float t;
     float glow;      // a tube's own light, 0..1
     float sky;       // the far opening, 0..1
+    float4 car;      // the parked cars before it: their paint times the share of the pixel they cover, that share
+    float3 carAt;    // where the first of them stands in the ray
 };
 
 // The kit's surface sheet at plan metres q, one repeat every m metres, ch its channel; w the pixel's width there, metres.
@@ -298,20 +300,90 @@ float DrSun(DrDeck k, float3 p, float3 lf, float spine)
     return smoothstep(DR_PARAPET_M - 0.04, DR_PARAPET_M + 0.04, sy) * smoothstep(k.hc + 0.02, k.hc - 0.10, sy) * bar * (spine > 0.5 && at.y * p.z < 0.0 ? 0.0 : 1.0);
 }
 
-float3 DrCarPaint(float h)
+// ---- THE PARKED CARS (deckcars148, 2026-12-28; the owner: "Not a fan of these lowpoly cars in the parking garage. Should be traffic
+// cars, or just empty"). Until PC147 a car in here was two traced boxes. Now it is the traffic's own car, as pictures: when the city loads
+// DeckCars.cs draws each of the lot's cars from 13 sides (0 to 180 degrees round it, the other half is the mirror image) into one sheet
+// with the pass DeckCar of PSXDeckRoom.shader, and the eye's ray meets the picture that looks its way, standing in the middle of the stall.
+// No sheet (a phone, a build without the cars): the stalls are empty. Never a box again.
+sampler2D _PSXDeckCars;      // rgb the paint times how much of the texel the car covers, a that share
+float4 _PSXDeckCarsOn;       // x 1: the sheet is there; y how many cars; z the pictures round one; w the smallest mip whose cells hold
+#define DR_CAR_W      6.20   // what one cell of the sheet shows, metres (DeckCars.cs has the same three)
+#define DR_CAR_H      2.325
+#define DR_CAR_Y      1.0625 // the cell's middle over the floor
+#define DR_CAR_CELL   320.0  // texels over DR_CAR_W
+#define DR_CAR_SIN    0.0872 // the pictures are taken from 5 degrees up
+#define DR_CAR_COS    0.9962
+
+// The picture `col` of the car in row `row`, met by the ray. c its middle, f its nose (the plan), side 1 or -1 (the mirrored half). rgb covered, a cover.
+float4 DrCarPic(float3 p0, float3 d, float3 c, float2 f, float side, float col, float row, float px, float t0, out float t)
 {
-    // the car parks of 1999: white, silver, black, dark blue, dark green, red, tan
-    return h < 0.24 ? float3(0.56, 0.56, 0.54) : h < 0.42 ? float3(0.30, 0.31, 0.32) : h < 0.58 ? float3(0.022, 0.022, 0.026) : h < 0.72 ? float3(0.03, 0.05, 0.13)
-         : h < 0.82 ? float3(0.02, 0.07, 0.05) : h < 0.92 ? float3(0.26, 0.02, 0.02) : float3(0.30, 0.24, 0.17);
+    float sn, cs; sincos(col * 3.14159265 / (_PSXDeckCarsOn.z - 1.0), sn, cs);
+    float2 h = f * cs + float2(f.y, -f.x) * (side * sn);                       // from the car to where this picture was taken
+    float3 e = float3(h.x * DR_CAR_COS, DR_CAR_SIN, h.y * DR_CAR_COS), u = float3(-h.x * DR_CAR_SIN, DR_CAR_COS, -h.y * DR_CAR_SIN);
+    t = dot(c - p0, e) / min(dot(d, e), -0.08);
+    float3 q = p0 + d * t - c;
+    float2 uv = float2(dot(q.xz, float2(-h.y, h.x)) * side / DR_CAR_W, dot(q, u) / DR_CAR_H) + 0.5;
+    if (any(abs(uv - 0.5) > 0.495)) return 0.0;
+    float w = px * (t0 + max(t, 0.0)) * DR_CAR_CELL / DR_CAR_W;                // texels a pixel
+    float4 s = tex2Dlod(_PSXDeckCars, float4((uv + float2(col, row)) / _PSXDeckCarsOn.zy, 0.0, clamp(log2(max(w, 1e-3)), 0.0, _PSXDeckCarsOn.w)));
+    // seen from nearer than it was drawn its outline is drawn sharp again
+    float a = saturate((s.a - 0.5) * clamp(1.0 / max(w, 1e-3), 1.0, 5.0) + 0.5);
+    return float4(s.rgb * (a / max(s.a, 0.02)), a);
+}
+
+// Is there a car in stall `id` of the row with this key, and which.
+bool DrCarIn(DrDeck k, float id, float ck, float busy) { return abs(id) * DR_STALL_M < k.h.x - 6.8 && DrHash(float2(id + 57.0, ck)) < busy; }
+
+// One row of stalls, nose to the line at zw, q the way into the module: its cars laid over what the ray has met so far. tMax the nearest solid thing.
+void DrCarRow(DrDeck k, float3 p0, float3 d, float3 inv, float zw, float q, float ck, float busy, float px, float t0, float tMax, inout float4 lay, inout float3 at)
+{
+    float a = (zw + q * 0.05 - p0.z) * inv.z, b = (zw + q * 5.75 - p0.z) * inv.z, c = -p0.y * inv.y, e = (2.2 - p0.y) * inv.y;
+    float ta = max(max(min(a, b), min(c, e)), 0.0), tb = min(min(max(a, b), max(c, e)), tMax + 2.6);
+    if (tb <= ta) return;
+    float s = d.x < 0.0 ? -1.0 : 1.0, id = floor((p0.x + d.x * ta) / DR_STALL_M + 0.5), n = min(abs(floor((p0.x + d.x * tb) / DR_STALL_M + 0.5) - id), 5.0);
+    float2 eye = p0.xz - d.xz * t0;
+    [loop] for (int i = 0; i < 6; i++)
+    {
+        if (i > n + 0.5 || lay.a > 0.99) return;
+        float me = id + i * s;
+        [branch] if (DrCarIn(k, me, ck, busy))
+        {
+            float h = DrHash(float2(me + 9.0, ck)), h2 = frac(h * 57.31), h3 = frac(h * 913.7), h4 = frac(h * 331.3);
+            float3 mid = float3(me * DR_STALL_M + (h2 - 0.5) * 0.30, DR_CAR_Y, zw + q * (2.90 + (h3 - 0.5) * 0.35));
+            float2 f = normalize(float2((h4 - 0.5) * 0.07, (h3 < 0.80 ? -q : q)));     // one in five backed in
+            float2 to = normalize(eye - mid.xz + 1e-4);
+            float side = dot(to, float2(f.y, -f.x)) < 0.0 ? -1.0 : 1.0;
+            float g = acos(clamp(dot(to, f), -1.0, 1.0)) / 3.14159265 * (_PSXDeckCarsOn.z - 1.0), g0 = min(floor(g), _PSXDeckCarsOn.z - 2.0);
+            float row = min(floor(frac(h * 71.9) * _PSXDeckCarsOn.y), _PSXDeckCarsOn.y - 1.0), mix_ = smoothstep(0.30, 0.70, g - g0), t = 0.0, t2;
+            float4 l = 0.0;
+            [branch] if (mix_ < 0.999) l = DrCarPic(p0, d, mid, f, side, g0, row, px, t0, t) * (1.0 - mix_);
+            [branch] if (mix_ > 0.001) { l += DrCarPic(p0, d, mid, f, side, g0 + 1.0, row, px, t0, t2) * mix_; t = mix_ > 0.5 ? t2 : t; }
+            if (l.a > 0.003 && t > 0.02 && t < tMax)
+            {
+                if (lay.a < 0.5) at = p0 + d * t;
+                lay += l * (1.0 - lay.a);
+            }
+        }
+    }
+}
+
+// How dark the floor lies under a car: p on the floor.
+float DrCarShade(DrDeck k, float3 p, float key, float busy)
+{
+    float m = floor((p.z + k.h.y) / k.mod), z = p.z + k.h.y - m * k.mod, e = z > k.mod * 0.5 ? 1.0 : 0.0, in0 = e > 0.5 ? k.mod - z : z, id = floor(p.x / DR_STALL_M + 0.5);
+    float ck = key + m * 5.0 + e * 2.3;
+    if (in0 > 5.9 || !DrCarIn(k, id, ck, busy)) return 1.0;
+    float h = DrHash(float2(id + 9.0, ck)), x = abs(p.x - id * DR_STALL_M - (frac(h * 57.31) - 0.5) * 0.30), l = abs(in0 - 2.90 - (frac(h * 913.7) - 0.5) * 0.35);
+    return 1.0 - 0.78 * smoothstep(1.18, 0.62, x) * smoothstep(2.75, 1.95, l);
 }
 
 // The eye's ray into storey `storey` from p0 (deck plan, y over that storey's floor) along d; px: a pixel's width per metre of way; t0: the
-// way from the eye to p0; fine: 1 with the cars and the tees, 0 far out.
+// way from the eye to p0; fine: 1 with the tees, 0 far out.
 DrHit DrTrace(DrDeck k, sampler2D tex, float3 p0, float3 d, float storey, float px, float t0, float fine)
 {
     float3 inv = 1.0 / float3(DrNz(d.x), DrNz(d.y), DrNz(d.z));
     DrHit r;
-    r.glow = 0.0; r.sky = 0.0;
+    r.glow = 0.0; r.sky = 0.0; r.car = 0.0; r.carAt = p0;
     float hc = k.hc;
     // out at the far side
     float tx = ((d.x > 0.0 ? k.h.x : -k.h.x) - p0.x) * inv.x, tz = ((d.z > 0.0 ? k.h.y : -k.h.y) - p0.z) * inv.z;
@@ -319,13 +391,14 @@ DrHit DrTrace(DrDeck k, sampler2D tex, float3 p0, float3 d, float storey, float 
     float tY = (d.y > 0.0 ? hc - p0.y : -p0.y) * inv.y;
     tY = max(tY, 0.0);
     float t = min(tOut, tY);
-    float kind = tOut < tY ? 3.0 : d.y > 0.0 ? 1.0 : 0.0;           // 0 floor, 1 ceiling, 3 the far side, 2 column, 4 car, 5 tube, 6 upstand, 7 tee
+    float kind = tOut < tY ? 3.0 : d.y > 0.0 ? 1.0 : 0.0;           // 0 floor, 1 ceiling, 3 the far side, 2 column, 5 tube, 6 upstand, 7 tee
     float3 n = kind < 0.5 ? float3(0, 1, 0) : kind < 1.5 ? float3(0, -1, 0) : tx < tz ? float3(d.x > 0.0 ? -1 : 1, 0, 0) : float3(0, 0, d.z > 0.0 ? -1 : 1);
     float id = 0.0, i2, row = 0.0; float3 n2; float tt;
     float s = d.z < 0.0 ? -1.0 : 1.0;
     float m0 = clamp(floor((p0.z + k.h.y) / k.mod), 0.0, k.nm - 1.0);
     float busy = lerp(0.72, 0.30, saturate(storey / max(k.levels - 1.0, 1.0))) * lerp(0.75, 1.1, frac(k.seed * 3.7));
     float key = storey * 7.0 + k.seed * 613.0;
+    bool cars = _PSXDeckCarsOn.x > 0.5 && k.mod > 12.0;
     // the tees' stems, square to the aisle (precast): their sides are what makes a deck's ceiling
     if (k.tees > 0.5 && fine > 0.02 && d.y > 0.0)
     {
@@ -358,17 +431,12 @@ DrHit DrTrace(DrDeck k, sampler2D tex, float3 p0, float3 d, float storey, float 
         float zc = zl + 0.5 * k.mod, thick = max(0.055, px * (t0 + abs(zc - p0.z)) * 0.5);
         tt = DrRow(p0, d, inv, zc - 0.13, zc + 0.13, hc - DR_TEE_DROP - 0.06 - thick, hc - DR_TEE_DROP - 0.06, -k.h.x + 0.5 * k.bay, k.bay, 0.62, 1.0, 0.0, 0.0, t, i2, n2);
         if (tt < t) { t = tt; n = n2; kind = 5.0; id = i2; row = m; r.glow = DrTubeOn(k, i2, m, storey) * min(1.0, 0.055 / thick); }
-        // the parked cars, nose to the lines: a body and a cabin
-        if (fine > 0.02 && k.mod > 12.0)
+        // the parked cars, nose to the lines: the nearer row first
+        [branch] if (cars)
         {
-            [unroll] for (int e = 0; e < 2; e++)
-            {
-                float zw = e == 0 ? zl : zh, q = e == 0 ? 1.0 : -1.0, ck = key + m * 5.0 + e * 2.3;
-                tt = DrRow(p0, d, inv, zw + q * 0.55, zw + q * 5.05, 0.20, 0.82, 0.0, DR_STALL_M, 0.87, busy, ck, k.h.x - 6.8, t, i2, n2);
-                if (tt < t) { t = tt; n = n2; kind = 4.0; id = i2; row = ck; }
-                tt = DrRow(p0, d, inv, zw + q * 1.55, zw + q * 4.15, 0.80, 1.38, 0.0, DR_STALL_M, 0.70, busy, ck, k.h.x - 6.8, t, i2, n2);
-                if (tt < t) { t = tt; n = n2; kind = 4.5; id = i2; row = ck; }
-            }
+            float qn = zn < zf ? 1.0 : -1.0, en = s > 0.0 ? 0.0 : 1.0;
+            DrCarRow(k, p0, d, inv, zn, qn, key + m * 5.0 + en * 2.3, busy, px, t0, t, r.car, r.carAt);
+            DrCarRow(k, p0, d, inv, zf, -qn, key + m * 5.0 + (1.0 - en) * 2.3, busy, px, t0, t, r.car, r.carAt);
         }
     }
     float3 p = p0 + d * t;
@@ -378,6 +446,7 @@ DrHit DrTrace(DrDeck k, sampler2D tex, float3 p0, float3 d, float storey, float 
     {
         r.alb = DrAlbFloor(k, tex, p, w, key, DR_STALL_M * 0.5);
         r.alb = lerp(r.alb, float3(0.52, 0.52, 0.49), DrStalls(k, p.xz, w) * 0.75);
+        if (cars) r.alb *= DrCarShade(k, p, key, busy);
     }
     else if (kind < 1.5 || kind > 6.5) r.alb = float3(0.38, 0.375, 0.36) * lerp(1.0, DrLum(tex, kind > 6.5 && abs(n.x) > 0.5 ? p.zy : p.xz, 3.0, float4(0, 1, 0, 0), w), 0.5) * (kind > 6.5 && n.y < -0.5 ? 1.06 : 1.0);
     else if (kind < 2.5)
@@ -390,20 +459,6 @@ DrHit DrTrace(DrDeck k, sampler2D tex, float3 p0, float3 d, float storey, float 
         float open = smoothstep(0.30 - w, 0.30 + w, c) * smoothstep(DR_PARAPET_M - w, DR_PARAPET_M + w, p.y);
         r.sky = open;
         r.alb = DrAlbWall(tex, p, n, w);
-    }
-    else if (kind < 5.0)
-    {
-        float h = DrHash(float2(id + 9.0, row));
-        float3 paint = DrCarPaint(h);
-        if (kind > 4.2) r.alb = n.y > 0.5 ? paint : lerp(float3(0.012, 0.013, 0.015), paint, smoothstep(0.03, 0.0, 1.38 - p.y));
-        else
-        {
-            float under = smoothstep(0.46, 0.30, p.y);
-            r.alb = lerp(paint, float3(0.012, 0.012, 0.012), under);
-            // the lamps at the tail, or the bumper's shade
-            float x = (frac(p.x / DR_STALL_M + 0.5) - 0.5) * DR_STALL_M;
-            if (abs(n.z) > 0.5) r.alb = lerp(r.alb, float3(0.22, 0.008, 0.006), step(0.52, abs(x)) * step(abs(p.y - 0.66), 0.07));
-        }
     }
     else if (kind < 5.5) r.alb = float3(0.62, 0.62, 0.60);
     else r.alb = DrAlbWall(tex, p, n, w);
