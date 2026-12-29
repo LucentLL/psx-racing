@@ -53,6 +53,19 @@ namespace PSXRacing.City
             StripTris(bk, at, at + 1, at + 2, at + 3, noFins); return true;
         }
 
+        /// <summary>(GROUND 12-29, with PSX_CITY_OUTLINEPROFILE=1) A plaza that runs up to the walk (Winona and Carson at South Tryon): no strip of lawn between the two.</summary>
+        static bool PlazaAt(CityMap map, Vector3 p)
+        {
+            if (!OutlineProfileOn || !SurveyLotsOn) return false; var q = new Vector2(p.x, p.z);
+            foreach (int li in tileLots)
+            {
+                var L = map.lots[li]; if (L.survey != 3 || q.x < L.box.x || q.x > L.box.z || q.y < L.box.y || q.y > L.box.w || !InRing(L.ring, q)) continue; bool hole = false;
+                if (L.holes != null) foreach (var h in L.holes) if (InRing(h, q)) { hole = true; break; }
+                if (!hole) return true;
+            }
+            return false;
+        }
+
         /// <summary>(GROUND 12-29) A concrete throat (LotEntConcrete) ends where its lot begins: the bands of it that lie over the lot's asphalt are asphalt. As concrete they stood on the lot as a star.</summary>
         static bool ThroatBandOnLot(CityMap map, Vector3 o, Vector3[] prof, int q, bool noFins)
         {

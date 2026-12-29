@@ -81,7 +81,11 @@ namespace PSXRacing.City
         {
             w = 0f; if (!Outline145On || OlLoad(map) == null || !olCurb.TryGetValue(ei, out var v)) return false;
             int n = v.Length / 5, k = 0, o = plus ? 1 : 2; while (k < n && v[5 * k] < s) k++;
-            int a = Mathf.Clamp(k - 1, 0, n - 1), b = Mathf.Min(k, n - 1); float d = v[5 * b] - v[5 * a], u = d > 1e-4f ? Mathf.Clamp01((s - v[5 * a]) / d) : 0f; w = Mathf.Lerp(v[5 * a + o + 2], v[5 * b + o + 2], u) * Mathf.Clamp01(1f - (Mathf.Max(v[0] - s, s - v[5 * (n - 1)]) - 1.1f) / 4f); if (w < 0.01f) { w = 0f; return false; }   // (behind the row the plan's own value comes back: what stands at the node is the joint with the next piece, and a difference there is eased back along the road)
+            int a = Mathf.Clamp(k - 1, 0, n - 1), b = Mathf.Min(k, n - 1); float d = v[5 * b] - v[5 * a], u = d > 1e-4f ? Mathf.Clamp01((s - v[5 * a]) / d) : 0f; w = Mathf.Lerp(v[5 * a + o + 2], v[5 * b + o + 2], u) * Mathf.Clamp01(1f - (Mathf.Max(v[0] - s, s - v[5 * (n - 1)]) - 1.1f) / 4f); if (w < 0.01f)
+            {
+                // (GROUND 12-29) inside the crossing, behind the row, the plan may know nothing at all: the row's own width goes on to the node. Left unknown, that gap was eased back along the street, over the surveyed curb (Brevard at 6th: 3 ft too wide)
+                w = 0f; if (!float.IsNaN(t)) return false; int z = 5 * (n - 1); if (s < v[0] && v[o + 2] >= 0.99f) { t = v[o]; return true; } if (s > v[z] && v[z + o + 2] >= 0.99f) { t = v[z + o]; return true; } return false;
+            }   // (behind the row the plan's own value comes back: what stands at the node is the joint with the next piece, and a difference there is eased back along the road)
             float x = v[5 * a + o + 2] <= 0f ? v[5 * b + o] : v[5 * b + o + 2] <= 0f ? v[5 * a + o] : Mathf.Lerp(v[5 * a + o], v[5 * b + o], u); t = float.IsNaN(t) ? x : Mathf.Lerp(t, x, w); return true;
         }
 
