@@ -98,6 +98,13 @@ namespace PSXRacing.EditorTools
                     if (!ok.IsMatch(mf.name)) continue; var v = mf.sharedMesh.vertices; var m = mf.transform.localToWorldMatrix; for (int i = 0; i < v.Length; i++) v[i] = m.MultiplyPoint3x4(v[i]); o.WriteLine("M " + mf.name);
                     for (int s = 0; s < mf.sharedMesh.subMeshCount; s++) { var t = mf.sharedMesh.GetTriangles(s); var mt = s < r.sharedMaterials.Length && r.sharedMaterials[s] != null ? r.sharedMaterials[s].name.Replace(' ', '_') : "-"; o.WriteLine("S " + mt); for (int j = 0; j + 2 < t.Length; j += 3) { Vector3 A = v[t[j]], B = v[t[j + 1]], C = v[t[j + 2]]; if (Mathf.Max(A.x, Mathf.Max(B.x, C.x)) < bx[0] || Mathf.Min(A.x, Mathf.Min(B.x, C.x)) > bx[2] || Mathf.Max(A.z, Mathf.Max(B.z, C.z)) < bx[1] || Mathf.Min(A.z, Mathf.Min(B.z, C.z)) > bx[3]) continue; o.WriteLine(string.Join(" ", new[] { A.x, A.y, A.z, B.x, B.y, B.z, C.x, C.y, C.z }.Select(x => x.ToString("0.###", F)))); } }
                 }
+            // the plants: where each one stands (root), its height, its model
+            var mfs = Object.FindFirstObjectByType<PSXRacing.MeshForest>(); if (mfs != null && mfs.inst != null) using (var o = new System.IO.StreamWriter(System.Environment.GetEnvironmentVariable("PSX_MTN_PRINT") + ".plants"))
+                for (int i = 0; i < mfs.inst.Length; i++)
+                {
+                    var p = mfs.transform.TransformPoint(mfs.inst[i]); var bx = Box(); if (p.x < bx[0] || p.x > bx[2] || p.z < bx[1] || p.z > bx[3]) continue; var sv = mfs.instScaleVar[i]; var vr = mfs.variants[(int)sv.y]; string nm = "-"; foreach (var l in vr.lods) if (l != null) { nm = l.name.Replace(' ', '_'); break; }
+                    o.WriteLine(p.x.ToString("0.00", F) + " " + p.y.ToString("0.00", F) + " " + p.z.ToString("0.00", F) + " " + (vr.height * sv.x).ToString("0.00", F) + " " + nm);
+                }
             // how coarse the player's half precision makes the land's texture coordinates (metres of ground a step)
             float worst = 0f; int over = 0, seen_ = 0; string wn = "";
             foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))

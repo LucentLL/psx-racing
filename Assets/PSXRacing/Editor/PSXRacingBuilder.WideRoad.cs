@@ -44,7 +44,7 @@ namespace PSXRacing.EditorTools
         /// <summary>From StageLoadDem, before the side roads: the stage's wide stretch, if it has one.</summary>
         static void WideLoad()
         {
-            wide = null; wideAt = null; wideI0 = wideI1 = -1;
+            wide = null; wideAt = null; wideI0 = wideI1 = -1; wideTop = null; wideRise = 0;
             if (!MtnRoadOn || track == null || !track.stage) return;
             string path = ProjectRootPath(StageArtDir + "/" + StagePrefix + "_wide.json");
             if (!File.Exists(path)) return;
@@ -195,6 +195,47 @@ namespace PSXRacing.EditorTools
                 }
             }
             return inside ? -Mathf.Sqrt(best) : Mathf.Sqrt(best);
+        }
+
+        static Dictionary<long, List<Vector3[]>> wideTop; static int wideRise;
+        const float WideTopCell = 4f;
+
+        /// <summary>
+        /// From StageFillY: the top of the laid land (mown strip, bank, hillside; not the rock, nothing grows on it), or minus infinity.
+        /// THE PLANTS ASK THE STAGE'S LATTICE FOR THEIR HEIGHT, and the lattice lies under all of this: half of the tufts, ferns and
+        /// seedlings of the first two wide stretches stood 0.7 to 0.95 m below the ground one sees, and the roadside read as swept.
+        /// </summary>
+        static float WidePlantY(float x, float z)
+        {
+            if (wideTop == null)
+            {
+                wideTop = new Dictionary<long, List<Vector3[]>>(); var rimLow = WideRimLow();
+                foreach (var p in wide.parts)
+                {
+                    if (p.m != "verge" && p.m != "floor") continue;
+                    for (int k = 0; k + 2 < p.t.Length; k += 3)
+                    {
+                        Vector3 a = WideCorner(p, p.t[k], rimLow), b = WideCorner(p, p.t[k + 1], rimLow), c = WideCorner(p, p.t[k + 2], rimLow);
+                        if (WideSteep(a, b, c)) continue;
+                        var tri = new[] { a, b, c };
+                        int x0 = Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x)) / WideTopCell), x1 = Mathf.FloorToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x)) / WideTopCell);
+                        int z0 = Mathf.FloorToInt(Mathf.Min(a.z, Mathf.Min(b.z, c.z)) / WideTopCell), z1 = Mathf.FloorToInt(Mathf.Max(a.z, Mathf.Max(b.z, c.z)) / WideTopCell);
+                        for (int i = x0; i <= x1; i++) for (int j = z0; j <= z1; j++)
+                            { long key = ((long)i << 32) ^ (uint)j; if (!wideTop.TryGetValue(key, out var l)) wideTop[key] = l = new List<Vector3[]>(); l.Add(tri); }
+                    }
+                }
+            }
+            float best = float.NegativeInfinity;
+            if (!wideTop.TryGetValue(((long)Mathf.FloorToInt(x / WideTopCell) << 32) ^ (uint)Mathf.FloorToInt(z / WideTopCell), out var near)) return best;
+            foreach (var t in near)
+            {
+                float ax = t[0].x - x, az = t[0].z - z, bx = t[1].x - x, bz = t[1].z - z, dx = t[2].x - x, dz = t[2].z - z;
+                float u = bx * dz - dx * bz, v = dx * az - ax * dz, w = ax * bz - bx * az, sum = u + v + w;
+                if (Mathf.Abs(sum) < 1e-6f || u / sum < -1e-3f || v / sum < -1e-3f || w / sum < -1e-3f) continue;
+                best = Mathf.Max(best, (u * t[0].y + v * t[1].y + w * t[2].y) / sum);
+            }
+            if (best > float.NegativeInfinity) wideRise++;
+            return best;
         }
 
         /// <summary>From StageKeepOut: nothing stands on it.</summary>
@@ -391,7 +432,7 @@ namespace PSXRacing.EditorTools
             var lawn = LwOn && wide.wild == 0 ? LwGrass("WideLawn", tile, false) : grass;
             // lay-bys and aprons of gravel as the stage's own gravel roads, the runaway truck's bed in pale sand
             var gravel = MakeMat(MeshPrefix + "SideGravel", StageGravelTexPath, affine: 0f);
-            var sand = MakeMat("WideSand", StageGravelTexPath, affine: 0f, tint: new Color(1.22f, 1.16f, 1.02f));
+            var sand = MakeMat("WideSand", Root + "/Art/Beach/sand_texture_21.png", affine: 0f, tint: new Color(0.96f, 0.93f, 0.88f));      // the coast stages' own sand
             var byK = new SortedDictionary<int, List<WidePart>>();
             foreach (var p in wide.parts) { if (!byK.TryGetValue(p.k, out var l)) byK[p.k] = l = new List<WidePart>(); l.Add(p); }
             int tris = 0, tucked = 0; float worstTuck = 0f; wideLater.Clear();

@@ -1,3 +1,5 @@
+import re
+import os
 # mtncheck.py <wide.json> <dump.txt> [waypoints.npy] : the checks every laid mountain road goes through, on the built stage (dump of MtnBoxRun.DumpGround with PSX_MTN_ALL=1)
 #  1 folded faces, 2 open edges round the piece, 3 the stage's ground through it, 4 side roads' mouths against it, 5 things standing on it, 6 paint off its surface, 7 rock patches in the verge, 8 the lap's line on it: height, room, bumps
 import sys,json,numpy as np,shapely
@@ -110,4 +112,10 @@ if d.get('wild'):
         L=np.linalg.norm(ee[:,1]-ee[:,0],axis=1); ee,L=ee[L>.05],L[L>.05]; u=(ee[:,1]-ee[:,0])/L[:,None]; c=ee.mean(1); from scipy.spatial import cKDTree as KD_; i=np.clip(KD_(wp[:,[0,2]]).query(c)[1],1,len(wp)-2); a=wp[i+1][:,[0,2]]-wp[i-1][:,[0,2]]; a/=np.linalg.norm(a,axis=1)[:,None]; x=np.abs((a*u).sum(1))<.7; say('edge of the grass',L[x].sum()>.05*L.sum(),'%.1f %% of its %.0f m runs across the road%s'%(100*L[x].sum()/L.sum(),L.sum(),', first at '+', '.join(sorted({lap(q) for q in c[x]})[:6]) if x.any() else ''))
 if d.get('wild'):
     q=np.concatenate([np.array(p['v'],float).reshape(-1,3)[np.array(p['t'])].reshape(-1,3,3)[:,:,[0,2]] for p in d['parts'] if p['m']=='verge']); c=q.mean(1); PV=shapely.union_all([shapely.make_valid(shapely.Polygon(t)) for p in d['parts'] if p['m'] in ('asphalt','gravel','sand') for t in np.array(p['v'],float).reshape(-1,3)[np.array(p['t'])].reshape(-1,3,3)[:,:,[0,2]]]); e=shapely.distance(shapely.points(c),PV); ar=np.abs((q[:,1,0]-q[:,0,0])*(q[:,2,1]-q[:,0,1])-(q[:,1,1]-q[:,0,1])*(q[:,2,0]-q[:,0,0]))/2; w=e>3.; say('width of the grass',ar[w].sum()>.02*ar.sum(),'%.0f of %.0f m2 lie further than 10 ft from the pavement%s'%(ar[w].sum(),ar.sum(),' at '+', '.join(sorted({lap(x) for x in c[w]})[:8]) if w.any() else ''))
+PF=sys.argv[2]+'.plants'
+if os.path.exists(PF):
+    # the plants stand on the ground one sees: root against the laid land, small ones (under 1.2 m) and all
+    q=[l.split() for l in open(PF)]; X=np.array([[float(a) for a in l[:4]] for l in q]); nm=np.array([l[4] for l in q]); kf=[k for k in G if k[0].startswith('SideRoad_W') and ('Floor' in k[0] or 'KerbLand' in k[0])]; top_=soup.Top(np.concatenate([G[k][soup.up(G[k])] for k in kf])); y,_=top_.at(X[:,[0,2]])
+    on=(y>-1e8)&(X[:,3]>.05)&~np.array([bool(re.search('cliff|fence|rail|post|chasse',a,re.I)) for a in nm]); d=X[:,1]-y; sm=on&(X[:,3]<1.2); bur=sm&(d<-.6*X[:,3]-.03); air=on&(d>.12)
+    say('plants stand on the laid land',bur.sum()>.05*max(sm.sum(),1) or air.sum()>.01*max(on.sum(),1),'%d on it, %d under 1.2 m tall: %d of those more than half in the ground, root %.2f m (middle) against it; %d in the air%s'%(on.sum(),sm.sum(),bur.sum(),float(np.median(d[sm])) if sm.any() else 0,air.sum(),' at '+', '.join('%.0f,%.0f %s'%(X[j,0],X[j,2],nm[j]) for j in np.nonzero(air)[0][:4]) if air.any() else ''))
 print('CHECKS '+('PASSED' if not fails else f'{fails} FAILED'))
