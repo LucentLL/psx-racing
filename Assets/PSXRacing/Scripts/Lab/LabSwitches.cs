@@ -1040,7 +1040,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "dragstrip", group = LabGroup.World, name = "DRAG STRIP IN CONCORD", when = LabWhen.NextLoad, pcOnly = true, option = true,
-                def = () => false,
+                def = () => true,
                 look = "Charlotte, northeast: a quarter-mile strip off the boulevard, with its pits, stands, line and tree, and its entry in the track lists and on the city map. Changes with the next load of the city.",
                 env = new[] { "PSX_DRAGSTRIP" }, members = new[] { "DragStrip.On" },
             });

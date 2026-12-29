@@ -13,7 +13,7 @@ namespace PSXRacing
     /// line, race). This class stands the place up in the streamed city: the site's own meshes (<see cref="DragSite"/>, made
     /// offline) over the ground <see cref="DragCut"/> cleared for them.
     ///
-    /// WHEN. LAB "dragstrip" (PSX_DRAGSTRIP), default OFF; a flip takes effect with the next load of the city, never in a standing
+    /// WHEN. LAB "dragstrip" (PSX_DRAGSTRIP), default ON since PC148 (=0: off); a flip takes effect with the next load of the city, never in a standing
     /// one. While no city stands (behind the loading screen) the hook on the tiles is armed, the few buildings of the map that stand
     /// on the site are taken out of the far city's lists, and the meshes are made and their colliders cooked, a few ms a frame. When
     /// the city is there everything is at hand: a piece is drawn while one of the city tiles under it stands.
@@ -26,7 +26,7 @@ namespace PSXRacing
     {
         /// <summary>LAB "dragstrip": the choice as of the last load.</summary>
         [UnityEngine.Scripting.Preserve]
-        public static bool On = Environment.GetEnvironmentVariable("PSX_DRAGSTRIP") == "1";
+        public static bool On = Environment.GetEnvironmentVariable("PSX_DRAGSTRIP") != "0";
         public const string RowId = "dragstrip";
 
         /// <summary>The strip stands in this city.</summary>
