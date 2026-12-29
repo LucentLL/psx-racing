@@ -25,4 +25,6 @@ rset(3574,OPEN,[(0,1,11,1.,20.),(0,1,10,0.,8.),(0,2,2,0.,0.),(1,2,2,0.,0.)])
 sset(20217,7,7,[3,0,0,0,0]); rset(20217,OPEN,FULL); rset(9585,OPEN+(1,),[(0,1,11,1.,18.),(0,1,10,0.,20.),(1,2,2,0.,0.)])
 # Park Avenue east of South Tryon: hatched, a middle turn lane over the rails, then the second lane toward Tryon
 sset(23195,0,1,[1,1,18,0,0]); rset(23195,OPEN+(4,20,21,22,23,24,25,26,27),[(0,2,23,0.,25.),(0,2,20,25.,45.),(1,0,4,0.,93.)]+FULL)
+# McDowell at 4th: the turn lanes open on the left, within 8 m (MD, frames MDw MDe2)
+rset(11427,OPEN,[(0,0,11,1.,1.),(0,0,10,0.,8.),(1,2,2,0.,0.)]); rset(7134,OPEN,[(0,0,11,1.,3.),(0,0,10,0.,8.),(1,2,2,0.,0.)]); rset(11706,OPEN,[(0,0,11,1.,1.),(0,0,10,0.,8.),(1,2,2,0.,0.)])
 l.t=b'TRNS'+struct.pack('<i',len(R))+b''.join(struct.pack('<iBBBff',*r) for r in R)+rest; l.write(OUT)

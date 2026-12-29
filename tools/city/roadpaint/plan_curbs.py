@@ -9,9 +9,13 @@ class R:
         v = struct.unpack_from('<' + f, s.b, s.p); s.p += struct.calcsize('<' + f); return v if len(v) > 1 else v[0]
 
 LANES = []   # the middle of every car lane, filled by paint()
+BOX = []
 def lane_over(a, b, on=0.):   # on: the lanes carried on straight by so much at both ends
     d = np.array(b) - a
-    for q in LANES:
+    if len(BOX) != len(LANES): BOX[:] = [(q.min(0) - 16, q.max(0) + 16) for q in LANES]
+    lo, hi = np.minimum(a, b), np.maximum(a, b)
+    for q, (bl, bh) in zip(LANES, BOX):
+        if hi[0] < bl[0] or hi[1] < bl[1] or lo[0] > bh[0] or lo[1] > bh[1]: continue
         if on: e0, e1 = q[0] - q[1], q[-1] - q[-2]; q = np.r_[[q[0] + e0 / np.hypot(*e0) * on], q, [q[-1] + e1 / np.hypot(*e1) * on]]
         p, e = q[:-1], np.diff(q, axis=0); den = d[0] * e[:, 1] - d[1] * e[:, 0]; den = np.where(abs(den) < 1e-9, 1e-9, den); w = p - a
         t, u = (w[:, 0] * e[:, 1] - w[:, 1] * e[:, 0]) / den, (w[:, 0] * d[1] - w[:, 1] * d[0]) / den
@@ -64,9 +68,9 @@ if __name__ == '__main__':
     Z, end, old = paint(sys.argv[1]); I = islands(sys.argv[2]); O = outlines(sys.argv[3])
     lo = np.array([q.min(0) for q in Z]) - 30; hi = np.array([q.max(0) for q in Z]) + 30
     near = lambda s: bool(((np.array(s[0]) > lo) & (np.array(s[0]) < hi)).all(1).any())
-    S = [s for s in I + O if near(s) and s[0] != s[1]]; J = set(O); cut = [s for s in S if lane_over(*s, 15. if s in J else 0.)]; S = [s for s in S if s not in cut]; C = []
+    S = [s for s in I + O if near(s) and s[0] != s[1]]; J = set(O); cut = [s for s in S if lane_over(*s, 15. if s in J else 0.)]; ct = set(cut); S = [s for s in S if s not in ct]; C = []
     # a curb never runs across an island's curb: such a piece of an outline is the side of its polygon under the island
-    Q = np.array([s for s in I if near(s)], float).reshape(-1, 2, 2); under = [s for s in S if s in J and len(Q) and crosses(np.array(s, float), Q)]; S = [s for s in S if s not in under]
+    Q = np.array([s for s in I if near(s)], float).reshape(-1, 2, 2); under = [s for s in S if s in J and len(Q) and crosses(np.array(s, float), Q)]; un = set(under); S = [s for s in S if s not in un]
     for a, b in under: print('under an island, left out: %.1f,%.1f to %.1f,%.1f' % (*a, *b))
     for a, b in cut: print('a car lane crosses this piece, left out: %.1f,%.1f to %.1f,%.1f' % (*a, *b))
     for a, b in S:   # chains
