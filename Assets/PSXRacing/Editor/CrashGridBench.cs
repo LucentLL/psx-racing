@@ -30,7 +30,8 @@ namespace PSXRacing.EditorTools
         {
             if (!TrackCatalog.TryIndexOf(Env("PSX_CG_VENUE", "EmeraldIsle"), out int v)) v = TrackCatalog.CheckVenue;
             LifeSimManager.UseScratchSave("crashgrid");
-            EditorSceneManager.OpenScene(EditorBuildSettings.scenes[TrackCatalog.SceneIndex(v)].path);
+            var built = EditorBuildSettings.scenes; int si = TrackCatalog.SceneIndex(v);
+            EditorSceneManager.OpenScene(si >= 0 && si < built.Length ? built[si].path : TrackCatalog.ScenePathOf(TrackCatalog.At(v).id));      // (a stage a box has baked but does not list)
             RaceHandoff.ClearAll(); RaceHandoff.ClearResult(); RaceHandoff.FromLifeSim = true;
             RaceHandoff.TrackIndex = v; RaceHandoff.CalendarDay = 0; RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
             // (a full grid is eight cars: seven rivals on four shells)
