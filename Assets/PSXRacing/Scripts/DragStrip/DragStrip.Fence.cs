@@ -58,8 +58,8 @@ namespace PSXRacing
                 box.AddComponent<BoxCollider>().size = new Vector3(0.24f, Tall, (q - p).magnitude);
             }
             Take(solid, at, new Bounds(Vector3.zero, new Vector3(1f, 1f, 1f)));
-            Thing("Drag fence posts", at, steel.Mesh("Drag fence posts"), mats[(int)DragSite.Mat.Metal], true);
-            if (wire != null) { var m = mesh.Mesh("Drag fence mesh", true); Thing("Drag fence mesh", at, m, wire, false); }
+            Thing("Drag fence posts", at, steel.Mesh("Drag fence posts"), mats[(int)DragSite.Mat.Metal], true); Loose("fence posts", at, steel.v, steel.n, steel.uv, steel.t, mats[(int)DragSite.Mat.Metal], true);
+            if (wire != null) { var m = mesh.Mesh("Drag fence mesh", true); Thing("Drag fence mesh", at, m, wire, false); Loose("fence mesh", at, mesh.v, mesh.n, mesh.uv, mesh.t, wire, false); }
         }
         const float Tile = 0.1437f;   // (two diamonds of 2 inches, corner to corner)
 

@@ -320,8 +320,9 @@ namespace PSXRacing
         static readonly Vector4[] gWide = new Vector4[MaxLamps];
         static readonly int WideId = Shader.PropertyToID("_PSXLampWide");
 
-        /// <summary>LAB "taillampaim", default OFF until it is seen to cure slide 2 in the game (PSX_TAILLAMP_AIM=1 = on).</summary>
-        public static bool AimedTailLamps = System.Environment.GetEnvironmentVariable("PSX_TAILLAMP_AIM") == "1";
+        /// <summary>LAB "taillampaim", ON since PC148 (PSX_TAILLAMP_AIM=0 = off): shining every way, a car's tail lamps lit its own
+        /// seats, its sills and the ground beside its doors red through the body (seen with the doors open at night, PC147).</summary>
+        public static bool AimedTailLamps = System.Environment.GetEnvironmentVariable("PSX_TAILLAMP_AIM") != "0";
 
         /// <summary>(parkwaytunnel) A street-kind lamp lit at every hour, not on the
         /// hour's switch: a tunnel's wall lamps burn by day (owner 2026-11-23).
