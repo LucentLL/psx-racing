@@ -72,7 +72,7 @@ namespace PSXRacing
             yield return DeskUntil(() => old == null, 60f, how + ": the old drive is gone"); yield return DragArrive(how, true);
         }
         /// <summary>Part <c>load</c> (the last of a run, needs no card): Charlotte loaded again and again from the pause menu, with the strip and without in turn: from the press to the
-        /// frame the loading screen goes, and every frame of the first 10 s of the drive, from home. Then <c>near</c>: toward the strip at 120 mph, from the west and from the
+        /// frame the loading screen goes, and every frame of the first 10 s of the drive, from home. Part <c>near</c>: toward the strip at 120 mph, from the west and from the
         /// interstate's side, with the strip and without: the longest frames, and whether the cars stand before they could be seen. PSX_DRAGSTRIP must not be set: the row is flipped.</summary>
         IEnumerator DragLoads(bool loads)
         {
@@ -97,7 +97,7 @@ namespace PSXRacing
                 }
                 for (int i = 0; i < 2; i++) DragSay($"LOAD {(i == 0 ? "with the strip" : "without")}: {DN(Mid(all[i]), "0.00")} s ({DN(all[i].Min(), "0.00")} to {DN(all[i].Max(), "0.00")}); the longest frame of the first 10 s, middle of {top[i].Count}: {DN(Mid(top[i]))} ms ({DN(top[i].Min())} to {DN(top[i].Max())}), the thread's own time {DN(Mid(mine[i]))} ms ({DN(mine[i].Min())} to {DN(mine[i].Max())})");
             }
-            foreach (var (name, from, to) in new[] { ("from the west", new Vector2(-4600f, -220f), new Vector2(-640f, -150f)), ("from the interstate's side", new Vector2(150f, 4200f), new Vector2(150f, 300f)) })
+            if (!loads) foreach (var (name, from, to) in new[] { ("from the west", new Vector2(-4600f, -220f), new Vector2(-640f, -150f)), ("from the interstate's side", new Vector2(150f, 4200f), new Vector2(150f, 300f)) })
                 foreach (bool on in new[] { true, false })
                 {
                     yield return Load(on); yield return DeskUntil(() => CityMode.Instance.Live, 60f, "the city lets him drive"); watch = false; var world = CityMode.Instance.world; var body = car.Body; body.constraints = RigidbodyConstraints.FreezeAll; body.isKinematic = true;
