@@ -314,7 +314,8 @@ namespace PSXRacing
             {
                 if (!DragWanted(name)) continue; yield return DragStand(world, cs, ct, cy, 4f); if (DragStrip.Root == null || off == null) yield break; var free = car.Body.constraints; car.Body.constraints = RigidbodyConstraints.FreezeAll;
                 int laid = -1, calm = 0; for (float t0 = Time.realtimeSinceStartup, still = t0; Time.realtimeSinceStartup - t0 < 240f && (Time.realtimeSinceStartup - still < 6f || calm < 90);) { calm++; if (laid != DragStrip.Laid) { laid = DragStrip.Laid; still = Time.realtimeSinceStartup; calm = 0; } yield return null; }   // (every tile there)
-                for (int k = 0; k < 3; k++)   // (whole, pieces, whole: what differs in the first pair and not in the second came in between)
+                bool why = System.Environment.GetEnvironmentVariable("PSX_DRAG_DRAWTIME") == "2";   // (only what the parts of the strip take at night)
+                for (int k = 0; k < 3 && !why; k++)   // (whole, pieces, whole: what differs in the first pair and not in the second came in between)
                 {
                     DragStrip.PiecesOnly = k == 1; for (int i = 0; i < 4; i++) yield return null; var cam = Camera.main; var planes = GeometryUtility.CalculateFrustumPlanes(cam); var kinds = new SortedDictionary<string, (int seen, int of, int draws, long tris)>(); int all = 0; long allT = 0;
                     foreach (Transform kid in DragStrip.Root.transform) foreach (var r in kid.GetComponentsInChildren<MeshRenderer>(false))
@@ -330,7 +331,7 @@ namespace PSXRacing
                     if (k == 0) DragSay($"DRAWS {where}, the line's: " + string.Join(", ", DragStrip.Root.GetComponentsInChildren<MeshRenderer>(false).Where(r => r.enabled && !r.forceRenderingOff && r.GetComponentInParent<DragLine>() != null && GeometryUtility.TestPlanesAABB(planes, r.bounds)).GroupBy(r => r.name + " x" + r.sharedMaterials.Length).Select(g => g.Count() + " " + g.Key)));
                     for (int h = 0; h < 2; h++) { DebugWorldOps.SetHour(h == 0 ? 6 : 2); for (float t0 = Time.time; Time.time - t0 < 1.5f;) yield return null; yield return DragCalm(1f); DragShot(off, "draws_" + name + (h == 0 ? "_night" : "_noon") + new[] { "_whole", "_pieces", "_whole2" }[k]); }
                 }
-                if (timed)
+                if (timed && !why)
                 {
                     var takes = new CostTake[8]; for (int k = 0; k < 8; k++) { DragStrip.PiecesOnly = !(k % 4 == 0 || k % 4 == 3); for (int i = 0; i < 8; i++) yield return null; yield return CostFor(2f, takes[k] = new CostTake()); DragSay($"DRAWS {where}, {(DragStrip.PiecesOnly ? "pieces" : "wholes")}: {takes[k]}"); }
                     DragSay($"DRAWS {where}: the wholes against the pieces: {CostTake.Diff(takes)}");
@@ -350,8 +351,8 @@ namespace PSXRacing
             foreach (var g in root.transform.Cast<Transform>().Where(k => k.gameObject.activeSelf).GroupBy(Group).OrderBy(g => g.Key).ToList())
             {
                 var kids = g.Select(k => k.gameObject).ToList(); var takes = new CostTake[8];
-                for (int k = 0; k < 8; k++) { bool show = k % 4 == 0 || k % 4 == 3; foreach (var o in kids) if (o != null) o.SetActive(show); for (int i = 0; i < 6; i++) yield return null; yield return CostFor(1.5f, takes[k] = new CostTake()); }
-                foreach (var o in kids) if (o != null) o.SetActive(true); DragSay($"WHY {where}: {g.Key} ({kids.Count} things): {CostTake.Diff(takes)}");
+                for (int k = 0; k < 8; k++) { bool show = k % 4 == 0 || k % 4 == 3; foreach (var o in kids) if (o != null) o.SetActive(show); for (int i = 0; i < 6; i++) yield return null; yield return CostFor(1.3f, takes[k] = new CostTake()); }
+                foreach (var o in kids) if (o != null) o.SetActive(true); DragSay($"WHY {where}: {g.Key} ({kids.Count} things): {CostTake.Diff(takes)}; card with {CostTake.Each(takes, 2, 0, 3, 4, 7)}, without {CostTake.Each(takes, 2, 1, 2, 5, 6)}; call with {CostTake.Each(takes, 1, 0, 3, 4, 7)}, without {CostTake.Each(takes, 1, 1, 2, 5, 6)}");
             }
         }
 
