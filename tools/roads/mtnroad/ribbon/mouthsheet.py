@@ -2,10 +2,10 @@
 import sys,os; AR=sys.argv[:]; from yframe import *; from PIL import ImageFont
 F=lambda n,b=0: ImageFont.truetype('arialbd.ttf' if b else 'arial.ttf',n); wp=np.load('wp_gap.npy')[:,[0,2]]; OLD,NEW,OUTF=AR[1:4]; pick=AR[4:]
 def pt(s,l): i=int(s//4); f=s/4-i; a=wp[i]*(1-f)+wp[i+1]*f; g=wp[i+1]-wp[i]; g/=np.linalg.norm(g); return a+l*np.array([g[1],-g[0]])
-NAME={'side1':'Gravel track on the left (4,459 m)','side2':'Drive on the right (5,232 m)','side3':'Drive on the right (5,274 m)','side4':'Gravel track on the left (5,329 m)','side5':'Four Wheel Drive, on the right (5,419 m)','pull1':'Truck pull-off 1 (3,858 to 3,995 m)','pull2':'Truck pull-off 2 (4,950 to 5,095 m)','sand':'Sand bed for runaway trucks (from 4,003 m)'}
+NAME={'down':'Down the hill in the inner lane (4,122 m)','side1':'Gravel track on the left (4,459 m)','side2':'Drive on the right (5,232 m)','side3':'Drive on the right (5,274 m)','side4':'Gravel track on the left (5,329 m)','side5':'Four Wheel Drive, on the right (5,419 m)','pull1':'Truck pull-off 1 (3,858 to 3,995 m)','pull2':'Truck pull-off 2 (4,950 to 5,095 m)','sand':'Sand bed for runaway trucks (from 4,003 m)'}
 for k in list(NAME): NAME[k.replace('side','back').replace('pull','pullback') if k!='sand' else k]=NAME[k]
 R=[]; VW,VH=960,540; PH=300
-for l in open('../cams_gap2.txt'):
+for l in open('../cams_gap3.txt'):
     f=l.split(); 
     if pick and f[0] not in pick: continue
     e=toY(pt(float(f[1]),float(f[2]))[None]); q=toY(pt(float(f[4]),float(f[5]))[None]); et,ev,qt,qv=float(e[0][0]),float(e[1][0]),float(q[0][0]),float(q[1][0]); up=qt>et; mid=(et+qt)/2; V0,V1=-26.,22.; h=(V1-V0)*VH/PH/2; a,b=mid-h,mid+h; pp=PH*2/(V1-V0)

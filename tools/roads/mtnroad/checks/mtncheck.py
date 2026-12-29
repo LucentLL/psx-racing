@@ -135,6 +135,6 @@ if d.get('wild') and ROCK:
     A3=np.linalg.norm(np.cross(R[:,1]-R[:,0],R[:,2]-R[:,0]),axis=1)/2; nn=np.cross(R[:,1]-R[:,0],R[:,2]-R[:,0]); sl=np.degrees(np.arccos(np.clip(np.abs(nn[:,1])/np.linalg.norm(nn,axis=1),0,1))); c=R.mean(1)[:,[0,2]]; w=[]
     for g in getattr(u,'geoms',[u]):
         i_=shapely.contains_xy(g.buffer(.05),c[:,0],c[:,1])
-        if A3[i_].sum()>2 and ((sl[i_]*A3[i_]).sum()/A3[i_].sum()<56 or sl[i_].max()<61): w.append('%s (%.0f m2, %.0f deg)'%(lap(np.array(g.centroid.coords[0])),A3[i_].sum(),(sl[i_]*A3[i_]).sum()/A3[i_].sum()))
+        if A3[i_].sum()>2 and ((sl[i_]*A3[i_]).sum()/A3[i_].sum()<56 or sl[i_].max()<61 or A3[i_].sum()<240): w.append('%s (%.0f m2, %.0f deg)'%(lap(np.array(g.centroid.coords[0])),A3[i_].sum(),(sl[i_]*A3[i_]).sum()/A3[i_].sum()))
     say('rock only where no earth holds',len(w)>0,'%d faces of rock, %d too flat for it%s'%(len(getattr(u,'geoms',[u])),len(w),': '+', '.join(w[:10]) if w else ''))
 print('CHECKS '+('PASSED' if not fails else f'{fails} FAILED'))

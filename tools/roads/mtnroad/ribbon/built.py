@@ -2,7 +2,7 @@
 import sys; from yframe import *
 import soup
 G=soup.read(sys.argv[1]); PPM=14; V0,V1=-20.,18.; TA_,TB_=float(YT[0]),float(YT[-1]); W_=int((V1-V0)*PPM); H_=int((TB_-TA_)*PPM); TREE=cKDTree(YL[::4])
-Z=np.full((H_,W_),-1e9,np.float32); C=np.zeros((H_,W_,3),np.uint8); C[:]=(255,0,255); seen={}
+Z=np.full((H_,W_),-1e9,np.float32); C=np.zeros((H_,W_,3),np.uint8); C[:]=(62,52,42); seen={}
 from built_colours import colour
 sun=np.array([-.45,.75,.48]); sun/=np.linalg.norm(sun)
 for (n,m),t in G.items():

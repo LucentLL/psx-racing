@@ -33,7 +33,7 @@ namespace PSXRacing.EditorTools
         [Serializable]
         class WideFile   // wild 1: a mountain road without curbs, its verge is the stage's own
         {
-            public float from, to, cl, band, half0; public int wild; public WidePart[] parts;
+            public float from, to, cl, band, half0; public float[] rest; public int wild; public WidePart[] parts;
             public int[] gx, gz; public float[] sd, ry, gy;
             public int i0; public float[] wl, wr, lf, lb, own, noBack, divided, drop;
             public SideRoadRec[] roads; public WideFence[] fences; public WideMast[] masts; public WideLine[] map, pave, clear;
@@ -57,9 +57,19 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>Is this station between the ends of the wide stretch (the ends themselves are the lap's own rings)?</summary>
-        static bool WideStation(int i) => wide != null && i > wideI0 && i < wideI1;
+        static bool WideStation(int i) => wide != null && i > wideI0 && i < wideI1 && !WideRest(i, 0, 0);
+
+        /// <summary>A stage may have two laid stretches with the plain lap between them (the file's "rest": from, to in lap metres, in pairs):
+        /// is waypoint i in such a rest? The rest's own ends belong to it, or not (in0, in1: how many steps they are drawn in).</summary>
+        static bool WideRest(int i, int in0, int in1)
+        {
+            if (wide.rest == null) return false;
+            for (int k = 0; k + 1 < wide.rest.Length; k += 2)
+                if (i >= Mathf.RoundToInt(wide.rest[k] / Spacing) + in0 && i <= Mathf.RoundToInt(wide.rest[k + 1] / Spacing) - in1) return true;
+            return false;
+        }
         /// <summary>Is the gap after this station laid by the wide stretch?</summary>
-        static bool WideGap(int gap) => wide != null && gap >= wideI0 && gap < wideI1;
+        static bool WideGap(int gap) => wide != null && gap >= wideI0 && gap < wideI1 && !WideRest(gap, 0, 1);
 
         /// <summary>At a point: metres to the outline of the pavement, its islands and its walks (negative inside), the road's
         /// height there (waypoint height, without RoadLift) and the ground's. False further than 46 m off.</summary>
@@ -273,7 +283,7 @@ namespace PSXRacing.EditorTools
         static void WideMouths(bool[][] mouth, bool[][] gap)
         {
             if (wide == null) return;
-            for (int s = 0; s < 2; s++) for (int i = wideI0; i <= wideI1; i++) mouth[s][i] = gap[s][i] = true;
+            for (int s = 0; s < 2; s++) for (int i = wideI0; i <= wideI1; i++) if (!WideRest(i, 1, 1)) mouth[s][i] = gap[s][i] = true;
         }
 
         /// <summary>From BuildTrack: the race's room, lanes and oncoming side, one value a waypoint.</summary>
@@ -283,7 +293,7 @@ namespace PSXRacing.EditorTools
             int n = path.waypoints.Length; path.wideL = new float[n]; path.wideR = new float[n]; path.laneF = new float[n]; path.laneB = new float[n]; path.ownMid = new float[n]; path.wideFlag = new byte[n];
             for (int k = 0; k < wide.wl.Length; k++)
             {
-                int i = wide.i0 + k; if (i < 0 || i >= n) continue;
+                int i = wide.i0 + k; if (i < 0 || i >= n || WideRest(i, 1, 1)) continue;
                 path.wideL[i] = wide.wl[k]; path.wideR[i] = wide.wr[k]; path.laneF[i] = wide.lf[k]; path.laneB[i] = wide.lb[k]; path.ownMid[i] = wide.own[k];
                 float s = i * Spacing; byte f = 1;
                 if (s >= wide.noBack[0] && s <= wide.noBack[1]) f |= 2;
