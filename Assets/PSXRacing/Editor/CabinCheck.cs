@@ -12,8 +12,8 @@ namespace PSXRacing.EditorTools
     /// <summary>
     /// THE CABIN BEHIND AN OPEN DOOR (147b): its lining and its two seats are there while a door or the hatch is open and only then,
     /// nothing of them stands outside the car, straight, crushed, on a dented roof and repaired, and no collider comes with them.
-    /// And the pictures: outdoors and in the garage on foot, on MY CARS, by day and by night, with the old curtain, with the
-    /// lining, with the seats.
+    /// And the pictures: outdoors and in the garage on foot, on MY CARS, by day and by night, as PC147 had it and as it
+    /// is now.
     /// </summary>
     public static class CabinCheck
     {
@@ -25,6 +25,31 @@ namespace PSXRacing.EditorTools
             CarParts.Find(mf) == null ? "shut" : $"lining {(Drawn(mf, "CabinLining") ? MeshOf(Of(mf, "CabinLining")).GetIndexCount(0) / 3 + " triangles" : "off")}, seats {(Drawn(mf, "Seat_L") && Drawn(mf, "Seat_R") ? "in" : "out")}";
 
         public static bool Right(MeshFilter mf, bool seats) => Drawn(mf, "CabinLining") && Drawn(mf, "Seat_L") == seats && Drawn(mf, "Seat_R") == seats;
+
+        /// <summary>The backs of the doors and the hatch: "" when each is drawn exactly while its panel is and wears its panel's own mesh, bent or not.</summary>
+        public static string Backs(MeshFilter mf, bool want)
+        {
+            var bad = new List<string>(); int n = 0;
+            foreach (var t in mf.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name != "Back" || t.parent == null || !t.parent.TryGetComponent(out MeshRenderer front)) continue;
+                n++; var r = t.GetComponent<MeshRenderer>(); bool up = want && front.enabled;
+                if (r.enabled != up) bad.Add($"{t.parent.name}'s back {(r.enabled ? "drawn" : "not drawn")}");
+                else if (up && MeshOf(r) != MeshOf(front)) bad.Add($"{t.parent.name}'s back wears another mesh");
+                if (r.sharedMaterial == null || r.sharedMaterial.GetFloat("_Cull") != 1f) bad.Add($"{t.parent.name}'s back does not draw backs");
+            }
+            return n == 0 && want ? "no backs" : string.Join(", ", bad);
+        }
+
+        /// <summary>The carpet: how much of the lining lies on the floor the seats stand on (under them, half a centimetre at most), m2.</summary>
+        static float CarpetArea(MeshFilter mf)
+        {
+            var lr = Of(mf, "CabinLining"); var seat = Of(mf, "Seat_R"); if (lr == null || seat == null) return 0f;
+            float floor = seat.transform.localPosition.y;
+            var m = MeshOf(lr); var v = m.vertices; var t = m.triangles; float area = 0f;
+            for (int i = 0; i < t.Length; i += 3) { var x = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]); if (x.y > 0.7f * x.magnitude && v[t[i]].y < floor && v[t[i]].y > floor - 0.005f) area += x.magnitude * 0.5f; }
+            return area;
+        }
 
         /// <summary>What of the cabin stands outside the car as it is now (the body it wears, its doors shut): the lining's faces with no skin right
         /// behind them, the seats' points with a skin between them and the middle of the cabin.</summary>
@@ -92,7 +117,7 @@ namespace PSXRacing.EditorTools
             bool parts = CarParts.On, crash = CrashShape.On;
             try
             {
-                CarParts.On = CrashShape.On = CarParts.Lining = CarParts.Seats = true;
+                CarParts.On = CrashShape.On = CarParts.Lining = CarParts.Seats = CarParts.Backs = CarParts.Carpet = true;
                 var shells = CarModelLibrary.RacerKeys.Concat(CarModelLibrary.KeptKeys).Distinct().Select(k => CarModelLibrary.Load(k))
                     .Where(d => d != null && d.HasParts && d.openingParts.Any(o => o.name.StartsWith("Door"))).ToList();
                 line("      shells with doors that open: " + string.Join(", ", shells.Select(d => d.key)));
@@ -116,18 +141,21 @@ namespace PSXRacing.EditorTools
                     if ((avail & bit) == 0 || bit == CarParts.Trunk && !def.openingParts.Any(o => o.name == "Hatch")) continue;
                     CarParts.Set(mf, def, bit, instant: true);
                     check(Right(mf, true), $"{def.key}: {(bit == CarParts.Trunk ? "hatch" : bit == CarParts.DoorL ? "left door" : "right door")} open: the cabin is lined and has its seats", State(mf));
+                    string backs = Backs(mf, true); check(backs == "", $"{def.key}: every door and the hatch shows its back to the cabin", backs);
                     CarParts.Set(mf, def, 0, instant: true);
                     check(CarParts.Find(mf) == null && mf.transform.Find("CarParts") == null, $"{def.key}: shut: all of it gone", State(mf));
                 }
                 if ((avail & CarParts.Hood) != 0)
                 {
                     CarParts.Set(mf, def, CarParts.Hood, instant: true);
-                    check(!Drawn(mf, "CabinLining") && !Drawn(mf, "Seat_L") && !Drawn(mf, "Seat_R"), $"{def.key}: only the hood open: no lining, no seats", State(mf));
+                    check(!Drawn(mf, "CabinLining") && !Drawn(mf, "Seat_L") && !Drawn(mf, "Seat_R") && Backs(mf, false) == "", $"{def.key}: only the hood open: no lining, no seats, no backs", State(mf) + " " + Backs(mf, false));
                 }
                 CarParts.Set(mf, def, CarParts.All, instant: true);
                 check(mf.GetComponentsInChildren<Collider>(true).Length == 0, $"{def.key}: no collider under the body", "");
                 string o = Outside(shell, mf, def, out int n);
                 check(o == "" && n > 0, $"{def.key}: straight: nothing of the cabin outside the car ({n} points)", o == "" ? State(mf) : o);
+                float carpet = CarpetArea(mf); check(carpet > 2f, $"{def.key}: the floor under the seats lies under the lining", $"{carpet:0.0} m2 of floor");
+                check(StreetLights.AimedTailLamps, "a car's tail lamps light what is behind it, not its cabin", "");
                 var seat = Of(mf, "Seat_R"); var rest = MeshOf(Of(mf, "CabinLining"));
                 if (seat != null) line($"      {def.key}: seats {seat.transform.localScale.x:0.00} of their size, {seat.bounds.min.y - shell.position.y:0.00} to {seat.bounds.max.y - shell.position.y:0.00} m up, {Mathf.Abs(seat.transform.localPosition.x):0.00} m from the middle; {MeshOf(seat).GetIndexCount(0) / 3} triangles each");
                 foreach (var (name, dents) in new (string, List<Dent>)[] {
@@ -139,6 +167,7 @@ namespace PSXRacing.EditorTools
                     o = Outside(shell, mf, def, out n);
                     check(o == "" && Drawn(mf, "CabinLining"), $"{def.key}: {name}: nothing of the cabin outside the car ({n} points)", o == "" ? State(mf) + $", lined again in {ms:0.0} ms beside the game, {CarParts.LiningMainMs:0.0} ms in it (editor)" : o);
                     check(CrashBody.VersionOf(mf) == 0 || MeshOf(Of(mf, "CabinLining")) != rest, $"{def.key}: {name}: lined from the bent body", "");
+                    string backs = Backs(mf, true); check(backs == "", $"{def.key}: {name}: the panels' backs bent with them", backs);
                 }
                 Bend(null); CarParts.Set(mf, def, CarParts.All, instant: true); CarParts.Find(mf)?.Step(0.016f);
                 check(Right(mf, true) && MeshOf(Of(mf, "CabinLining")) == rest, $"{def.key}: repaired: the straight lining and the seats again", State(mf));
@@ -148,33 +177,16 @@ namespace PSXRacing.EditorTools
 
         // ================= the pictures =================
 
-        /// <summary>The curtain that stood in the doorway till now, for the "before" pictures: the door's bounding box.</summary>
-        static GameObject Curtain(MeshFilter mf, CarModelDef def)
-        {
-            var v = new List<Vector3>(); var n = new List<Vector3>(); var t = new List<int>(); float cx = def.bodyMesh.bounds.center.x;
-            foreach (var op in def.openingParts)
-            {
-                if (!op.name.StartsWith("Door")) continue;
-                var b = op.mesh.bounds; bool plus = b.center.x > cx; float x = plus ? b.min.x - 0.06f : b.max.x + 0.06f;
-                float y0 = b.min.y + 0.03f, y1 = b.max.y - 0.03f, z0 = b.min.z + 0.03f, z1 = b.max.z - 0.03f; int i = v.Count;
-                for (int s = 0; s < 2; s++) { v.AddRange(new[] { new Vector3(x, y0, z0), new Vector3(x, y1, z0), new Vector3(x, y1, z1), new Vector3(x, y0, z1) }); for (int k = 0; k < 4; k++) n.Add(new Vector3((s == 0) == plus ? 1f : -1f, 0f, 0f)); }
-                t.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3, i + 4, i + 6, i + 5, i + 4, i + 7, i + 6 });
-            }
-            var m = new Mesh(); m.SetVertices(v); m.SetNormals(n); m.SetTriangles(t, 0);
-            var g = new GameObject("Curtain") { layer = mf.gameObject.layer }; g.transform.SetParent(mf.transform, false); g.AddComponent<MeshFilter>().sharedMesh = m;
-            var mat = new Material(Shader.Find("PSX/Lit")); mat.SetColor("_Color", new Color(0.17f, 0.12f, 0.09f)); if (mat.HasProperty("_Affine")) mat.SetFloat("_Affine", 0f);
-            var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.renderingLayerMask = mf.GetComponent<Renderer>().renderingLayerMask;
-            return g;
-        }
+        public static readonly string[] Looks = { "1pc147", "2now" };
 
-        public static readonly string[] Looks = { "1before", "2lined", "3seats" };
-
-        /// <summary>The car with these parts open as one of <see cref="Looks"/>; the caller destroys what comes back.</summary>
-        public static GameObject Wear(MeshFilter mf, CarModelDef def, int mask, string look)
+        /// <summary>The car with these parts open as one of <see cref="Looks"/>: as PC147 had it, or with what came after.</summary>
+        public static void Wear(MeshFilter mf, CarModelDef def, int mask, string look)
         {
-            CarParts.TearDown(mf); CarParts.Lining = look != "1before"; CarParts.Seats = look == "3seats";
-            CarParts.Set(mf, def, mask, instant: true); CarParts.Find(mf)?.Step(0.016f); PSXTexDecode.StampTree(mf.gameObject);
-            return look == "1before" ? Curtain(mf, def) : new GameObject("none");
+            bool now = look != "1pc147"; CarParts.TearDown(mf);
+            CarParts.Backs = CarParts.Carpet = StreetLights.AimedTailLamps = now;
+            ((System.Collections.IDictionary)typeof(CarParts).GetField("cabins", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null)).Clear();
+            if (mask != 0) CarParts.Set(mf, def, mask, instant: true);
+            CarParts.Find(mf)?.Step(0.016f); PSXTexDecode.StampTree(mf.gameObject);
         }
 
         /// <summary>MY CARS: the turntable in the home garage at the angles of z_doors.jpg, and from behind.</summary>
@@ -196,23 +208,22 @@ namespace PSXRacing.EditorTools
                     var mf = v.BodyRenderer.GetComponent<MeshFilter>();
                     foreach (var look in Looks)
                     {
-                        var extra = Wear(mf, def, CarParts.DoorL | CarParts.DoorR, look);
+                        Wear(mf, def, CarParts.DoorL | CarParts.DoorR, look);
                         foreach (float yaw in new[] { 110f, 250f, 30f, 330f, 111f })
                         {
                             // (111: only the near door open: what is seen over it at 110 is the room behind the car, through both doorways)
-                            if (yaw == 111f) { if (look != "3seats") continue; CarParts.Set(mf, def, CarParts.DoorR, instant: true); CarParts.Find(mf)?.Step(0.016f); }
+                            if (yaw == 111f) { CarParts.Set(mf, def, CarParts.DoorR, instant: true); CarParts.Find(mf)?.Step(0.016f); }
                             v.TurnBy(yaw - v.Yaw); v.Tick(0f, 0f); v.RenderNow();
                             var keep = RenderTexture.active; RenderTexture.active = v.StudioTexture; var t = new Texture2D(v.StudioTexture.width, v.StudioTexture.height, TextureFormat.RGB24, false);
                             t.ReadPixels(new Rect(0, 0, t.width, t.height), 0, 0); t.Apply(); RenderTexture.active = keep;
                             File.WriteAllBytes(Path.Combine(outDir, $"cabin_mycars{(hour == TimeOfDay.Night ? "night" : "day")}_{yaw:0}_{look}.png"), t.EncodeToPNG()); Object.DestroyImmediate(t);
                         }
                         line($"MY CARS {(hour == TimeOfDay.Night ? "night" : "day")} {look}: {State(mf)}");
-                        Object.DestroyImmediate(extra);
                     }
                     CarParts.TearDown(mf);
                 }
             }
-            finally { CarViewer.PreviewHour = -1; CarParts.Lining = CarParts.Seats = true; LifeSimManager.UseCareerSave(); }
+            finally { CarViewer.PreviewHour = -1; CarParts.Backs = CarParts.Carpet = StreetLights.AimedTailLamps = true; LifeSimManager.UseCareerSave(); }
         }
     }
 }

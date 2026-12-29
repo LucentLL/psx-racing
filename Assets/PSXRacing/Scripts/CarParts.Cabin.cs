@@ -12,6 +12,11 @@ namespace PSXRacing
     /// bulkhead, pillar trim and door cards of its own; what it lacks is the back of the skin. So the cabin is lined with the
     /// skin itself: the faces of the body it wears that look away from the cabin, turned round, a hair further in, dark and
     /// matte. It has the car's own outline and nothing of it can stand outside. A bent body is lined from its bent mesh.
+    /// The doors and the hatch are such skins too: the rubber lip of a shut door reaches past the door's own trim, and from
+    /// the cabin one looked through it (a bright slit beside the pillar, PC147). Each of them wears its own mesh a second
+    /// time with the backs drawn, so it moves, hangs and bends with its panel.
+    /// The car's own floor, cargo floor and ledges are part of the painted body: under its roof they mirrored the open sky.
+    /// They lie under the lining too, as a carpet.
     ///
     /// TWO SEATS stand in it (the padded seat of the cargo bay, its drawn meshes only: no collider ever comes onto a car). Their
     /// place is read off the car: on its floor, against the rear edge of the door, under its roof. No room: no seats.
@@ -20,12 +25,20 @@ namespace PSXRacing
     public partial class CarParts
     {
         /// <summary>For the pictures and the test, never switched in the game.</summary>
-        public static bool Lining = true, Seats = true;
+        public static bool Lining = true, Seats = true, Backs = true, Carpet = true;
 
         /// <summary>Dark, matte, no colour of its own.</summary>
         public static readonly Color LiningColor = new Color(0.070f, 0.070f, 0.075f);
+        /// <summary>The carpet, charcoal: under the car's own roof a floor gets a tenth of the light the walls get.</summary>
+        public static readonly Color CarpetColor = new Color(0.250f, 0.250f, 0.262f);
         /// <summary>How far inside the skin the lining lies, metres: it never shows past the car's outline.</summary>
         public const float LiningIn = 0.002f;
+        /// <summary>A tenth of a float depth, in the units of Offset (2^-23 of it each).</summary>
+        const float BackFurther = 0.1f * 8388608f;
+        /// <summary>The car's underside is a floor only where it is one: up to so much over the floor of the cabin (a wheel arch is not).</summary>
+        const float UnderOver = 0.05f;
+        /// <summary>Trim lies on one spot of a car's sheet, all its shades beside each other: how far from the floor's own, uv.</summary>
+        const float TrimSpot = 0.025f;
         /// <summary>The padded seat as modelled, metres, from the middle of its cushion's underside: to the back, the front, a side, the top.</summary>
         public const float SeatBack = 0.292f, SeatFront = 0.416f, SeatHalf = 0.270f, SeatTall = 0.944f;
         /// <summary>A hair over the carpet; the air over its headrest; from the door's rear edge to its back; to the door card beside it.</summary>
@@ -54,7 +67,7 @@ namespace PSXRacing
         static readonly Dictionary<Mesh, Cabin> cabins = new Dictionary<Mesh, Cabin>();
         static readonly List<Vector3> doorV = new List<Vector3>();
 
-        static Material liningMat;
+        static Material liningMat, backMat;
         static Mesh seatMesh;
         static Material seatMat;
         static ResourceRequest seatAsk;
@@ -66,6 +79,9 @@ namespace PSXRacing
         MeshRenderer lining;
         MeshFilter liningF;
         readonly MeshRenderer[] seats = new MeshRenderer[2];
+        /// <summary>The backs of the doors' and the hatch's own skins, each a child of its panel.</summary>
+        struct PanelBack { public MeshRenderer r, front; public MeshFilter f, frontF; }
+        PanelBack[] backs = new PanelBack[0];
         Mesh bentLining;
         Cabin cabin;
         Mesh linedMesh;
@@ -82,11 +98,19 @@ namespace PSXRacing
             lining = CabinNode("CabinLining");
             liningF = lining.GetComponent<MeshFilter>();
             seats[0] = CabinNode("Seat_L"); seats[1] = CabinNode("Seat_R");
+            var made = new List<PanelBack>();
+            foreach (var p in parts)
+            {
+                if ((p.bit & cabinBits) == 0) continue;
+                var r = CabinNode("Back", p.part); r.sharedMaterial = BackMaterial;
+                made.Add(new PanelBack { r = r, front = p.r, f = r.GetComponent<MeshFilter>(), frontF = p.part.GetComponent<MeshFilter>() });
+            }
+            backs = made.ToArray();
         }
 
-        MeshRenderer CabinNode(string name)
+        MeshRenderer CabinNode(string name, Transform on = null)
         {
-            var t = NewNode(name, root);
+            var t = NewNode(name, on != null ? on : root);
             t.gameObject.AddComponent<MeshFilter>();
             var r = t.gameObject.AddComponent<MeshRenderer>();
             CopyLook(bodyR, r);
@@ -104,9 +128,29 @@ namespace PSXRacing
                 var sh = Shader.Find("PSX/Lit");
                 if (sh == null) return null;
                 liningMat = new Material(sh) { name = "CarPartsCabinLining", hideFlags = HideFlags.HideAndDontSave };
-                liningMat.SetColor("_Color", LiningColor);
+                // (two texels, the lining's and the carpet's colour: one mesh, one draw)
+                var two = new Texture2D(2, 1, TextureFormat.RGBA32, false) { name = "CarPartsCabinTones", hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+                two.SetPixels(new[] { LiningColor, CarpetColor }); two.Apply(false, true);
+                liningMat.mainTexture = two;
+                liningMat.SetColor("_Color", Color.white);
                 if (liningMat.HasProperty("_Affine")) liningMat.SetFloat("_Affine", 0f);
                 return liningMat;
+            }
+        }
+
+        /// <summary>The same, of a skin's back faces.</summary>
+        static Material BackMaterial
+        {
+            get
+            {
+                if (backMat != null || LiningMaterial == null) return backMat;
+                backMat = new Material(liningMat) { name = "CarPartsPanelBack", hideFlags = HideFlags.HideAndDontSave };
+                backMat.mainTexture = null; backMat.SetColor("_Color", LiningColor);
+                backMat.SetFloat("_Cull", (float)CullMode.Front);
+                // a skin's back is what shows where nothing else of the car does: it stands a tenth of the way further off, or it
+                // came through its own door card where that is hollow (5 cm)
+                backMat.SetFloat("_ZOffU", BackFurther);
+                return backMat;
             }
         }
 
@@ -119,6 +163,14 @@ namespace PSXRacing
             lining.enabled = on && Lining && liningF.sharedMesh != null;
             uint layers = bodyR.renderingLayerMask;
             if (lining.renderingLayerMask != layers) lining.renderingLayerMask = layers;
+            foreach (var b in backs)
+            {
+                if (b.r == null) continue;
+                bool up = on && Lining && Backs && b.front.enabled;
+                if (up && b.f.sharedMesh != b.frontF.sharedMesh) b.f.sharedMesh = b.frontF.sharedMesh;   // (a dent gives the panel another mesh)
+                if (b.r.enabled != up) b.r.enabled = up;
+                if (b.r.renderingLayerMask != layers) b.r.renderingLayerMask = layers;
+            }
             bool sit = on && Seats && seatsFit && cabin != null && SeatReady(!Application.isPlaying);
             foreach (var s in seats)
             {
@@ -204,7 +256,7 @@ namespace PSXRacing
         {
             if (work.owner == this) work.owner = null;
             if (bentLining != null) Kill(bentLining);
-            bentLining = null; lining = null; liningF = null; seats[0] = seats[1] = null;
+            bentLining = null; lining = null; liningF = null; seats[0] = seats[1] = null; backs = new PanelBack[0];
         }
 
         // ---- the car's own measures --------------------------------------------------------------------------------------------
@@ -242,9 +294,10 @@ namespace PSXRacing
 
         /// <summary>
         /// The lining of a body mesh: every face of it, from a little ahead of the doors to the tail, that looks away from the
-        /// middle of the cabin (its back is what the cabin would show). The underside of the car is left out: turned round it
-        /// would be a floor, and rain and snow lie on floors. On the way: the highest floor at the points under a seat, the
-        /// lowest roof at those over the headrests. Read and Into on the game's own thread, Go on any.
+        /// middle of the cabin (its back is what the cabin would show); the underside at the height of the floor is among them, it
+        /// is the floor where the car has none of its own. On the way: the highest floor at the points under a seat, the lowest roof at those over the
+        /// headrests. Then the carpet: every face of the same trim as that floor that looks up inside the cabin, the lining a hair
+        /// over it. Read and Into on the game's own thread, Go on any.
         /// </summary>
         sealed class LiningWork
         {
@@ -257,13 +310,15 @@ namespace PSXRacing
             public float floor, roof;
             public double ms;
             readonly List<Vector3> readV = new List<Vector3>(), v = new List<Vector3>(), n = new List<Vector3>();
-            readonly List<Vector2> uv = new List<Vector2>();
+            readonly List<Vector2> uv = new List<Vector2>(), readUV = new List<Vector2>();
             readonly List<List<int>> readT = new List<List<int>>();
             readonly List<int> t = new List<int>();
             int subs;
             int[] taken = new int[0];
             readonly Vector2[] overFloor = new Vector2[6], underRoof = new Vector2[6];
             readonly float[] floorAt = new float[6], roofAt = new float[6];
+            float carpetAt; Vector2 carpetUV; int feeling;
+            readonly List<Vector2Int> flat = new List<Vector2Int>(), under = new List<Vector2Int>();
 
             public bool Done => task == null || task.IsCompleted;
             public bool Failed
@@ -280,7 +335,7 @@ namespace PSXRacing
             public void Read(Mesh from, Room r, Vector3 seat, float k)
             {
                 room = r; task = null;
-                from.GetVertices(readV);
+                from.GetVertices(readV); from.GetUVs(0, readUV);
                 subs = from.subMeshCount;
                 while (readT.Count < subs) readT.Add(new List<int>());
                 for (int i = 0; i < subs; i++) from.GetTriangles(readT[i], i);
@@ -297,7 +352,7 @@ namespace PSXRacing
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 if (taken.Length < readV.Count) taken = new int[readV.Count];
                 for (int i = 0; i < readV.Count; i++) taken[i] = -1;
-                v.Clear(); n.Clear(); t.Clear(); uv.Clear();
+                v.Clear(); n.Clear(); t.Clear(); uv.Clear(); flat.Clear(); under.Clear(); carpetAt = float.MinValue;
                 for (int i = 0; i < 6; i++) { floorAt[i] = float.MinValue; roofAt[i] = float.MaxValue; }
                 float ahead = room.front * room.nose + 0.25f;
                 Vector3 mid = room.mid;
@@ -312,13 +367,33 @@ namespace PSXRacing
                         Vector3 up = Vector3.Cross(b - a, c - a);
                         float len = up.magnitude;
                         if (len < 1e-9f) continue;
+                        feeling = ia;
                         if (Mathf.Abs(up.y) > 0.1f * len) Feel(a, b, c, up.y > 0f, mid.y);
-                        if (up.y < -0.5f * len) continue;
+                        if (up.y > 0.7f * len && Vector3.Dot(up, mid - (a + b + c) / 3f) > 0.02f * len) { flat.Add(new Vector2Int(sub, i)); continue; }
                         if (Vector3.Dot(up, (a + b + c) / 3f - mid) < 0.02f * len) continue;
+                        if (up.y < -0.5f * len) { under.Add(new Vector2Int(sub, i)); continue; }
                         int va = Take(ia, a, up, mid), vb = Take(ib, b, up, mid), vc = Take(ic, c, up, mid);
                         t.Add(va); t.Add(vc); t.Add(vb);
                     }
                 }
+                if (Backs && carpetAt > float.MinValue)
+                    foreach (var f in under)
+                    {
+                        var tri = readT[f.x]; int ia = tri[f.y], ib = tri[f.y + 1], ic = tri[f.y + 2]; Vector3 a = readV[ia], b = readV[ib], c = readV[ic];
+                        if (a.y + b.y + c.y > 3f * (carpetAt + UnderOver)) continue;
+                        Vector3 up = Vector3.Cross(b - a, c - a); int va = Take(ia, a, up, mid), vb = Take(ib, b, up, mid), vc = Take(ic, c, up, mid);
+                        t.Add(va); t.Add(vc); t.Add(vb);
+                    }
+                if (Carpet && carpetAt > float.MinValue && readUV.Count == readV.Count)
+                    foreach (var f in flat)
+                    {
+                        var tri = readT[f.x]; int at = v.Count; bool same = true;
+                        for (int k = 0; k < 3; k++) { var d = readUV[tri[f.y + k]] - carpetUV; same &= Mathf.Abs(d.x) < TrimSpot && Mathf.Abs(d.y) < TrimSpot; }
+                        if (!same) continue;
+                        Vector3 a = readV[tri[f.y]], b = readV[tri[f.y + 1]], c = readV[tri[f.y + 2]], up = Vector3.Cross(b - a, c - a).normalized, over = up * LiningIn;
+                        v.Add(a + over); v.Add(b + over); v.Add(c + over);
+                        for (int k = 0; k < 3; k++) { n.Add(up); uv.Add(new Vector2(0.75f, 0.5f)); t.Add(at + k); }
+                    }
                 for (int i = 0; i < n.Count; i++) n[i] = n[i].normalized;
                 floor = float.MinValue; roof = float.MaxValue; bool all = true;
                 for (int i = 0; i < 6; i++)
@@ -346,7 +421,7 @@ namespace PSXRacing
                 {
                     taken[i] = at = v.Count;
                     v.Add(p + (mid - p).normalized * LiningIn);
-                    n.Add(-face); uv.Add(new Vector2(0.5f, 0.5f));
+                    n.Add(-face); uv.Add(new Vector2(0.25f, 0.5f));
                 }
                 else n[at] -= face;
                 return at;
@@ -367,7 +442,12 @@ namespace PSXRacing
                     float w = ((b.x - a.x) * (q.y - a.z) - (q.x - a.x) * (b.z - a.z)) / d;
                     if (r < 0f || w < 0f || r + w > 1f) continue;
                     float y = a.y + r * (b.y - a.y) + w * (c.y - a.y);
-                    if (under) { if (up && y < middle) floorAt[k] = Mathf.Max(floorAt[k], y); }
+                    if (under)
+                    {
+                        if (!up || y >= middle) continue;
+                        floorAt[k] = Mathf.Max(floorAt[k], y);
+                        if (y > carpetAt && readUV.Count == readV.Count) { carpetAt = y; carpetUV = readUV[feeling]; }
+                    }
                     else if (y > middle) roofAt[k - 6] = Mathf.Min(roofAt[k - 6], y);
                 }
             }
@@ -381,18 +461,16 @@ namespace PSXRacing
         {
             if (seatMesh != null && seatMat != null) return true;
             if (seatNone) return false;
-            GameObject go;
-            if (now) go = Resources.Load<GameObject>(PizzaCargoBakerNames.Seat);
-            else
+            if (!now)
             {
-                if (seatAsk == null) seatAsk = Resources.LoadAsync<GameObject>(PizzaCargoBakerNames.Seat);
+                if (seatAsk == null) seatAsk = Resources.LoadAsync(PizzaCargoBakerNames.Seat, typeof(GameObject));
                 if (!seatAsk.isDone) return false;
-                go = seatAsk.asset as GameObject;
             }
-            seatAsk = null;
             double t0 = Time.realtimeSinceStartupAsDouble;
+            // (in memory by now: taken through the one door that also tells its materials how their pictures are packed)
+            var go = PSXTexDecode.LoadPrefab(PizzaCargoBakerNames.Seat);
+            seatAsk = null;
             if (go == null) { seatNone = true; return false; }
-            PSXTexDecode.StampTree(go);
             var pieces = new List<CombineInstance>();
             var home = go.transform.worldToLocalMatrix;
             foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true))
