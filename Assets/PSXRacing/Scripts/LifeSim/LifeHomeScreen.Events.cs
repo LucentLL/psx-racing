@@ -369,6 +369,7 @@ namespace PSXRacing.LifeSim
             if (venue < 0 || !VenueHere(venue)) return;
             string wrong = Events.CarRefusal(d.ev, S.ActiveCar);
             if (wrong != null) { Toast("WRONG CAR - " + wrong); return; }
+            if (AskTime("THE RACE", "RACE ANYWAY", () => StartEventRace(d), "race", attending: SkipAsk.Event)) return;
             var field = Events.FieldFor(d.ev, d.entry.edition, d.race);
 
             driveUnpaid = false;

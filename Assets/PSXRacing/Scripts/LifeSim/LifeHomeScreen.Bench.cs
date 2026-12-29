@@ -405,6 +405,7 @@ namespace PSXRacing.LifeSim
             if (f == null && benchRoll != null && benchRoll.est.fault != null) f = Workbench.KnownRow(car, benchRoll.est.fault.id);
             if (f == null) { benchRoll = null; Rebuild(); return; }
             benchFaultId = f.id;
+            if (BenchAsk(car, Workbench.ForRepair(S, car, f), () => BenchRepair(car))) return;
             var r = Workbench.DoRepairStep(S, car, f);
             benchRoll = r;
             LifeSimManager.Save();
@@ -412,8 +413,17 @@ namespace PSXRacing.LifeSim
             Rebuild();
         }
 
+        /// <summary>(life148) A step may run past this block of the day: asked first when something is booked in what it can take
+        /// at worst. Once said yes to, the rest of the block's steps are not asked again.</summary>
+        bool BenchAsk(OwnedCar car, Workbench.Estimate est, System.Action go)
+        {
+            int blocks = Workbench.BlocksAtMost(S, car, est);
+            return blocks > 0 && AskTime("THIS STEP", "CARRY ON ANYWAY", go, "bench", blocks);
+        }
+
         void BenchLook(OwnedCar car, bool owned, Inspection.Sub sub)
         {
+            if (BenchAsk(car, Workbench.ForCheck(S, car, inspectComp, sub), () => BenchLook(car, owned, sub))) return;
             var r = Workbench.DoCheck(S, car, inspectComp, sub);
             foreach (var f in r.revealed) if (!inspectFound.Contains(f)) inspectFound.Add(f);
             benchRoll = r;

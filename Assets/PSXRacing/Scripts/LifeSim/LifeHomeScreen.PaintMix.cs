@@ -43,13 +43,13 @@ namespace PSXRacing.LifeSim
                 : elsewhere != null ? (elsewhere.StartsWith("car is") ? "THE " : "") + elsewhere.ToUpperInvariant()
                 : S.money < price ? "YOU HAVE " + MenuKit.Money(S.money)
                 : "THEY KEEP IT OVERNIGHT  ·  BACK WASHED, PANELS LIKE NEW";
-            CdAction("Btn_SPRAY", label, under, ColL, CdFloor + bh, ColW, bh, MenuKit.Accent, can ? () =>
+            CdAction("Btn_SPRAY", label, under, ColL, CdFloor + bh, ColW, bh, MenuKit.Accent, can ? BookIt(car, () =>
             {
                 int pick = paintPick >= 0 ? paintPick : worn;
                 string err = Paint.Respray(S, car, pick);
                 if (err == null) { paintPick = -1; mixCar = null; }
                 Booked(err, "BOOKED IN — " + Paint.LabelOf(def, pick));
-            } : (UnityEngine.Events.UnityAction)null, null, 26);
+            }) : null, null, 26);
 
             // what is on the car, and what is in the gun
             float half = ColW * 0.5f;

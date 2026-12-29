@@ -509,13 +509,25 @@ namespace PSXRacing.LifeSim
             return blocks;
         }
 
+        /// <summary>The blocks of the day a step can take at worst (<see cref="Spend"/> with the longest time
+        /// <see cref="TimeOf"/> can roll): what the player is asked about before it is started.</summary>
+        public static int BlocksAtMost(LifeState s, OwnedCar car, Estimate e)
+        {
+            if (s == null || car == null || e == null || e.stall != null) return 0;
+            bool open = Inspection.OpenToday(s, car);
+            int most = R5min(e.longPct > 0 ? e.minHi * LongMost : e.minHi), over = most - (open ? Mathf.Max(0, car.benchLeft) : BlockMin);
+            return (open ? 0 : 1) + (over > 0 ? Mathf.CeilToInt(over / (float)BlockMin) : 0);
+        }
+
+        const float LongLeast = 1.25f, LongMost = 1.6f;
+
         /// <summary>How long it took: rolled before and apart from the check, so it says
         /// nothing about how the check went.</summary>
         static int TimeOf(Estimate e)
         {
             bool longer = U01() * 100f < e.longPct;
             float t = longer
-                ? e.minHi * (1.25f + U01() * 0.35f)
+                ? e.minHi * (LongLeast + U01() * (LongMost - LongLeast))
                 : Mathf.Lerp(e.minLo, e.minHi, U01());
             return R5min(t);
         }

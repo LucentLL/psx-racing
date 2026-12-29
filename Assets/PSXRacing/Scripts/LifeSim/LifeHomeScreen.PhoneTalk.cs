@@ -158,6 +158,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The cab to the place this call is with, as the cab company's own number does it.</summary>
         void TalkCab(Place place, string page)
         {
+            if (HomeCalls.TaxiRefusal(S) == null && AskTime("THE CAB THERE AND BACK", "GO ANYWAY", () => TalkCab(place, page))) return;
             string err = HomeCalls.TaxiToPlace(S, place, page);
             if (err != null) { Rebuild(); Toast(err.ToUpperInvariant()); return; }
             LifeSimManager.Save();

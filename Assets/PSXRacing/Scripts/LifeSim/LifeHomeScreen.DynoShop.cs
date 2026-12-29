@@ -51,6 +51,7 @@ namespace PSXRacing.LifeSim
         {
             string no = DynoGoNo(DynoShop.CarOf(S));
             if (no != null) { tab = "dyno"; Rebuild(); Toast(no); return; }
+            if (AskTime("THE DYNO", "GO ANYWAY", DynoGo, "dyno", attending: SkipAsk.Dyno)) return;
             DynoShop.Arrive(S);
             LifeSimManager.Save();
             DynoStop();

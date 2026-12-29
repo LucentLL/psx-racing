@@ -200,6 +200,7 @@ namespace PSXRacing.LifeSim
             if (!VenueHere(venue)) return;
             var opp = Clubs.RaceOpponent(S, c, S.day);
             if (!opp.Valid || opp.spec == null) { Toast("nobody turned up to race"); return; }
+            if (AskTime("THE RACE", "RACE ANYWAY", () => StartClubRace(c), "race", attending: SkipAsk.ClubRace + ":" + c.id)) return;
 
             driveUnpaid = false;
             RaceHandoff.ClearAll();

@@ -420,7 +420,11 @@ namespace PSXRacing.Town
             // paid at the shop door, once, and a town errand's is paid on the
             // way in. Every other exit is a drive that ends here and costs what
             // a drive costs.
-            RaceHandoff.CommuteLeg = commute || tab == "work" || tab == "deliverrun";
+            bool goesOn = commute || tab == "work" || tab == "deliverrun";
+            // (life148) Any other exit is this block of the day (LifeRules.ApplyRaceResult): what is booked in it is asked about first.
+            if (!goesOn && !RaceHandoff.Delivery && !RaceHandoff.MeetRace && RaceHandoff.FromLifeSim && Edition.HasCareer &&
+                SkipPrompt.Ask(LifeSimManager.State, 1, SkipPrompt.Driving("THIS DRIVE", "CALL IT A DRIVE", "STAY OUT"), () => GoHome(car, tab, commute))) return;
+            RaceHandoff.CommuteLeg = goesOn;
 
             // An order still on the seat on any exit that is not the delivery
             // itself went nowhere: parked up for the night, wandered off to

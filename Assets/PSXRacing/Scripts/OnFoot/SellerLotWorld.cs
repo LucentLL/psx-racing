@@ -202,6 +202,7 @@ namespace PSXRacing.OnFoot
         {
             if (visit == null || visit.car == null) return;
             bool wasOpen = Inspection.OpenToday(S, visit.car);
+            if (!wasOpen && SkipPrompt.Ask(S, 1, SkipPrompt.Takes("THE INSPECTION", "INSPECT ANYWAY", "bench"), OpenInspection)) return;
             Inspection.Enter(S, visit.car);
             LifeHomeScreen.PendingInspectCar = visit.car.id;
             // FINISH INSPECTION walks back out here, not into a menu the player

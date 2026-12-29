@@ -59,11 +59,11 @@ namespace PSXRacing.LifeSim
                 bool can = now.ok && elsewhere == null;
                 string does = !can && elsewhere == null && !string.IsNullOrEmpty(now.reason) ? now.reason.ToUpperInvariant()
                     : (plan.what ?? "") + "  ·  " + plan.days + (plan.days == 1 ? " DAY" : " DAYS");
-                JobCard("Btn_OWN_" + part.id, Shown.Of(part.label), does, MenuKit.Money(plan.labour), ColL + (i % cols) * (w + G), y - (i / cols) * (h + G), w, h, can, () =>
+                JobCard("Btn_OWN_" + part.id, Shown.Of(part.label), does, MenuKit.Money(plan.labour), ColL + (i % cols) * (w + G), y - (i / cols) * (h + G), w, h, can, BookIt(car, () =>
                 {
                     string err = Spares.Fit(S, car, part, true);
                     Booked(err, Shown.Of(part.label) + " (spare) booked in");
-                });
+                }));
             }
         }
 
@@ -181,12 +181,12 @@ namespace PSXRacing.LifeSim
                 int fee = Inspection.ProCost(car, who);
                 bool canPay = S.money >= fee && Inspection.ProRefusal(S, car, captured) == null;   // v32: at that place's counter, the car there
                 Card("Btn_JOB_" + who, Inspection.ProLabel(who), tight ? (who == Inspection.Pro.Dealer ? "FINDS ALL" : "FINDS MOST") + (cols < 5 ? ", 1 SLOT" : "")
-                    : (who == Inspection.Pro.Dealer ? "FINDS EVERYTHING" : "FINDS MOST OF IT") + ", TAKES A TIME SLOT", fee, canPay, () =>
+                    : (who == Inspection.Pro.Dealer ? "FINDS EVERYTHING" : "FINDS MOST OF IT") + ", TAKES A TIME SLOT", fee, canPay, Timed("THEIR LOOK AT IT", "HAVE IT LOOKED AT", () =>
                 {
                     string line = Inspection.BookPro(S, car, captured);
                     LifeSimManager.Save(); Rebuild();
                     Toast(line);
-                });
+                }));
             }
         }
 

@@ -269,10 +269,14 @@ namespace PSXRacing.LifeSim
                     armed ? StBadBg : new Color(0.20f, 0.36f, 0.55f, 1f), why != null ? null : (UnityEngine.Events.UnityAction)(() =>
                     {
                         if (armKey != arm) { armKey = arm; Rebuild(); return; }
-                        armKey = null;
-                        string err = Room.MoveHouse(S, key);
-                        LifeSimManager.Save(); Rebuild();
-                        Toast(err ?? "moved - the rent is " + MenuKit.Money(Room.RentOf(key)) + " from the 1st");
+                        void Move()
+                        {
+                            armKey = null;
+                            string err = Room.MoveHouse(S, key);
+                            LifeSimManager.Save(); Rebuild();
+                            Toast(err ?? "moved - the rent is " + MenuKit.Money(Room.RentOf(key)) + " from the 1st");
+                        }
+                        if (!AskTime("THE MOVE", "MOVE ANYWAY", Move)) Move();
                     }), null, 22);
             }
         }

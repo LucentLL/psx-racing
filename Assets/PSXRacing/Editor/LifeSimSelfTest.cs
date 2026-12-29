@@ -293,6 +293,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestArcade), TestArcade);
             RunInsuranceR1cTests();   // R1c-B insurance: LifeSimSelfTest.InsuranceR1c.cs
             RunEventsTests();   // v29 events: LifeSimSelfTest.Events.cs
+            RunSkipAskTests();   // life148: the question before something booked is skipped: LifeSimSelfTest.SkipAsk.cs
             RunTrackRecordTests();   // v35 track records: LifeSimSelfTest.TrackRecords.cs
             RunLaunchTests();   // the standing start: LifeSimSelfTest.Launch.cs
             Guard(nameof(TestLaunchDeckStreets), TestLaunchDeckStreets);

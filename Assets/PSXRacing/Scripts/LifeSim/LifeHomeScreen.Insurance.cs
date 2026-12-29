@@ -115,7 +115,7 @@ namespace PSXRacing.LifeSim
             var fc = f;
             MenuKit.Button(body, "FILE A CLAIM - YOU PAY " + MenuKit.Money(pay.playerOwes), new Vector2(0.5f, 1f),
                 new Vector2(MenuKit.ColLeft(ColL, bw), y), new Vector2(bw, 48f),
-                canClaim ? (UnityEngine.Events.UnityAction)(() =>
+                canClaim ? BookIt(car, () =>
                 {
                     string err = Insurance.OrderRepairOnClaim(S, car, fc, v);
                     tab = claimBack;
@@ -123,7 +123,7 @@ namespace PSXRacing.LifeSim
                 }) : null, 17, canClaim ? GoBg : MenuKit.BtnBgDisabled);
             MenuKit.Button(body, "PAY IT YOURSELF - " + MenuKit.Money(q.price), new Vector2(0.5f, 1f),
                 new Vector2(MenuKit.ColLeft(ColL + bw + 12f, bw), y), new Vector2(bw, 48f),
-                canPay ? (UnityEngine.Events.UnityAction)(() =>
+                canPay ? BookIt(car, () =>
                 {
                     string err = LifeRules.OrderRepair(S, car, fc, v);
                     tab = claimBack;

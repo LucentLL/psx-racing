@@ -687,6 +687,7 @@ namespace PSXRacing.EditorTools
             if (RaceFootage.Up && only.Contains("footage")) yield return Footage();   // DeskPlayCheck.Footage.cs
             if (Dyno.Up && Array.IndexOf(only.Split(','), "dyno") >= 0) yield return DynoFolder();   // DeskPlayCheck.Dyno.cs
             if (Dyno.Up && only.Contains("dynoshop")) yield return DynoShopPlay();   // DeskPlayCheck.DynoShop.cs
+            if (only == "skip") yield return Skip();   // DeskPlayCheck.SkipAsk.cs
             if (DeskSet.On && only.Contains("desk"))
             {
                 Call("PcShutDown");

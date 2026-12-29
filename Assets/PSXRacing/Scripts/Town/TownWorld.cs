@@ -810,6 +810,7 @@ namespace PSXRacing.Town
         void CollectOrder()
         {
             string no = TakeRefusal();
+            if (no == null && AskShift(CollectOrder)) return;
             if (no == null) no = Take(NextOrder());
             if (no != null && no.Length > 0) FindFirstObjectByType<FootScreen>()?.Toast(no);
         }
@@ -913,6 +914,11 @@ namespace PSXRacing.Town
             PizzaRun.Orders.Add(o);
             return o;
         }
+
+        /// <summary>(life148) Clocking on takes the blocks to the shift's end: asked first when something else is booked in them.
+        /// Once on the clock there is nothing left to ask.</summary>
+        public bool AskShift(System.Action go) =>
+            !PizzaRun.ShiftOn && SkipPrompt.Ask(S, WorkSchedule.BlocksToSpend(S), SkipPrompt.Takes("THE SHIFT", "WORK ANYWAY", "shift", blocks: WorkSchedule.BlocksToSpend(S)), go, SkipAsk.Shift);
 
         /// <summary>TAKE IT OUT: clocked on (at the shift's first), the ticket banked, the boxes for the seat. Null when it is
         /// done, else why not.</summary>

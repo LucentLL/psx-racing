@@ -1413,7 +1413,7 @@ namespace PSXRacing.LifeSim
             {
                 o.Add(new PhoneOption(PhoneTalkOn ? "TO " + name : "TO " + name + " AND BACK - " + MenuKit.Money(HomeCalls.TaxiReturnFare) +
                                       (no == null ? ", ONE BLOCK" : " (SHORT)"),
-                    no == null ? (UnityEngine.Events.UnityAction)(() =>
+                    no == null ? Timed("THE CAB THERE AND BACK", "GO ANYWAY", () =>
                     {
                         if (OverOutSays()) return;
                         string err = HomeCalls.TaxiTo(S, page, name);

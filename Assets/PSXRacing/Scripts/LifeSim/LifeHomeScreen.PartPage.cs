@@ -300,7 +300,7 @@ namespace PSXRacing.LifeSim
                 no = noWheels ?? PsUpper(CarWhere.RefuseWork(S, car, CarWhere.VenueMechanic, counter: false)) ?? PsShort(plan.shopPrice),
                 button = "BOOK THE SHOP   " + MenuKit.Money(plan.shopPrice),
                 under = CarWhere.MechanicName + " keeps the car for " + days.ToLowerInvariant() + (HomeMenu.On ? "; you pick it up there." : "."),
-                go = () => PsOrdered(Upgrades.Order(S, car, spec, kind, true, turboKit: startKit), plan.stageName + " ordered"),
+                go = BookIt(car, () => PsOrdered(Upgrades.Order(S, car, spec, kind, true, turboKit: startKit), plan.stageName + " ordered")),
             });
             return ways;
         }

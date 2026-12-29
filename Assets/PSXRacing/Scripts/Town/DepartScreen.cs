@@ -111,7 +111,7 @@ namespace PSXRacing.Town
 
         void Update()
         {
-            if (!IsOpen) return;
+            if (!IsOpen || SkipPrompt.Blocks) return;
             var kb = UnityEngine.InputSystem.Keyboard.current;
             var pad = UnityEngine.InputSystem.Gamepad.current;
             if ((kb != null && kb.escapeKey.wasPressedThisFrame) ||
@@ -479,6 +479,10 @@ namespace PSXRacing.Town
         /// </summary>
         void Leave(string tab)
         {
+            // (life148) Charlotte and somebody else's street are the rest of this block: what is booked in it is asked about
+            // here, where he can still turn back. The town is where a shift or a meet IS, and a race asks at its own line.
+            if ((tab == "charlotte" || tab == "market") &&
+                SkipPrompt.Ask(S, 1, SkipPrompt.Driving("THE DRIVE", "GO ANYWAY", "NOT NOW"), () => Leave(tab))) return;
             IsOpen = false;
             // Leaving for another zone THAT HAS A LINE OF ITS OWN arms the
             // arrival: the far side puts the car through it, rolling, rather

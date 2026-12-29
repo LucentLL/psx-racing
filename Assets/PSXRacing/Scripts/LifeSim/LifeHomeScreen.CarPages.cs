@@ -118,14 +118,14 @@ namespace PSXRacing.LifeSim
                 Toast("DRIVE TO THE SHOPS AND WALK IN AT " + CarWhere.MechanicName);
             }, null, 22);
             CdAction("Btn_TOOLS_CAB", "TAKE A CAB", noCab != null ? noCab.ToUpperInvariant() : MenuKit.Money(HomeCalls.TaxiReturnFare) + ", BOTH WAYS", x + pad + bw + 8f, by, bw, bh,
-                new Color(0.20f, 0.36f, 0.55f, 1f), noCab != null ? (UnityEngine.Events.UnityAction)null : () =>
+                new Color(0.20f, 0.36f, 0.55f, 1f), noCab != null ? null : Timed("THE CAB THERE AND BACK", "GO ANYWAY", () =>
             {
                 string err = HomeCalls.TaxiToPlace(S, Places.ById("mechanic"), "service");
                 LifeSimManager.Save();
                 if (err != null) { Toast(err.ToUpperInvariant()); return; }
                 ToToolCounter();
                 Toast("THE CAB SETS YOU DOWN AT " + CarWhere.MechanicName);
-            }, null, 22);
+            }), null, 22);
         }
 
         /// <summary>The mechanic's page, open at its tools.</summary>

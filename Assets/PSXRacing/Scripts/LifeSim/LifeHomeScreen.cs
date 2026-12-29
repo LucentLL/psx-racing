@@ -1858,6 +1858,7 @@ namespace PSXRacing.LifeSim
             if (spot != null) { SpotTick(); return; }
             TickToast();
             TickScreenWatch();
+            if (SkipPrompt.Blocks) return;   // life148: the question before a skipped event has every key
             TickDevice();   // round PCMODEL-1215: LAB "pcmodel" flipped under the computer's page
             PcSounds.AtDesk(HomeMenu.On && (tab == "computer" || (tab == "popup" && popupReturn == "computer") || (tab == "phone" && phoneFrom == "computer")));
             // The setup screen's steppers do not rebuild the page, so they have
@@ -2025,6 +2026,11 @@ namespace PSXRacing.LifeSim
             // WHAT IS REQUIRED NOW comes first (v23): a scheduled shift, the
             // club's meet or its race. Everything else is an option.
             string required = Duty.RequiredNow(S);
+            // (life148) THE EVENT RACE HE SIGNED UP FOR, due in this block: this line did not know it and said NOTHING BOOKED
+            // under ROOKIE RACE 1 OF 2 (the owner's picture of 2026-12-28).
+            var ev = Events.DueNow(S);
+            if (ev.Valid && required != null) return "CLASH NOW: " + ev.ev.shortName + " RACE + " + required;
+            if (ev.Valid) return "EVENT NOW: " + ev.ev.shortName + " - " + SkipAsk.RaceOf(ev);
             // ALONE: it is the line that matters, and the button has room for
             // one short line and no more (no text may clip).
             if (required != null) return Duty.RequiredLine(S);
@@ -2041,7 +2047,7 @@ namespace PSXRacing.LifeSim
         /// <summary>A meet is the rare one, so it gets the colour; a booked
         /// race is the loud one. Anything else is a note.</summary>
         Color DriveLineInk() =>
-            Duty.RequiredNow(S) != null ? MenuKit.Accent
+            Duty.RequiredNow(S) != null || Events.DueNow(S).Valid ? MenuKit.Accent
             : CarMeets.OnNow(S) || Clubs.AnyMeetNow(S) ? MeetInk
             : LifeRules.BookingAt(S, S.day, S.slotIndex) != null ? MenuKit.Accent
             : MenuKit.Dim;
@@ -2244,11 +2250,13 @@ namespace PSXRacing.LifeSim
             // settled here, before anything reads the clock: spending the block
             // can roll the day, and the calendar below has to be seeded against
             // the day it rolled to.
+            // (life148) unless it runs him past something booked: then he is asked, and a no is the start line again.
             if (driveUnpaid)
             {
-                driveUnpaid = false;
-                LifeRules.SpendActivitySlot(S, LifeRules.ActDrive);
-                LifeSimManager.Save();
+                void Pay() { driveUnpaid = false; LifeRules.SpendActivitySlot(S, LifeRules.ActDrive); LifeSimManager.Save(); }
+                if (!AskTime("THE DRIVE OUT AND BACK", "GO HOME ANYWAY", () => { Pay(); Rebuild(); }, "drive", no: "BACK TO THE LINE",
+                             not: () => { tab = "prerace"; raceFromLine = true; Rebuild(); }))
+                    Pay();
             }
             SeedCalendar();
             // (cars bought and offered before 12-24 carry their maker twice)
@@ -2848,17 +2856,16 @@ namespace PSXRacing.LifeSim
                 new Vector2(0.5f, 1f), new Vector2(cx, y), TextAnchor.MiddleCenter,
                 MenuKit.Dim, w, height: 22f);
             y -= 22f;
-            // Only while today has no shift in it: a driver who worked the
-            // afternoon skips nothing by sleeping the night (ShiftSkipped).
-            // THE SCHEDULE (v23): whatever is REQUIRED now and not yet done.
-            string owedNow = Duty.RequiredNow(S);
-            if (owedNow != null)
+            // (life148) The same list the question before it reads (SkipAsk), so the line and the question name the same things.
+            var asleep = SkipAsk.In(S, LifeRules.SleepBlocks(S));
+            if (asleep.Count > 0)
             {
-                string what = owedNow.StartsWith("SHIFT") ? "THE SHIFT" : "THE " + owedNow;
-                if (owedNow.Contains(" + ")) what = "WHAT IS REQUIRED";
-                MenuKit.Label(body, "SLEEPING NOW MISSES " + what, MenuKit.Tiny,
+                const string Misses = "SLEEPING NOW MISSES ";
+                string what = SkipAsk.Short(asleep);
+                if (EvTextW(Misses + what, 20, false) > w) what = SkipAsk.Brief(asleep);
+                MenuKit.FitOneLine(MenuKit.Label(body, Misses + what, MenuKit.Tiny,
                     new Vector2(0.5f, 1f), new Vector2(cx, y), TextAnchor.MiddleCenter,
-                    MenuKit.Accent, w, height: 22f);
+                    MenuKit.Accent, w, height: 22f), w);
                 y -= 22f;
             }
             y -= 12f;
@@ -4013,7 +4020,7 @@ namespace PSXRacing.LifeSim
                 away ? "CAN'T INSPECT: NOT HERE"
                 : openToday ? "CONTINUE INSPECTION" : "INSPECT (1 TIME SLOT)",
                 new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, gBtnW), y), new Vector2(gBtnW, 44f),
-                away ? (UnityEngine.Events.UnityAction)null : () =>
+                away ? (UnityEngine.Events.UnityAction)null : TimedInspect(car, () =>
                 {
                     bool wasOpen = Inspection.OpenToday(S, car);
                     Inspection.Enter(S, car);
@@ -4030,7 +4037,7 @@ namespace PSXRacing.LifeSim
                     // the calendar over exactly like going to work does.
                     Toast(wasOpen ? "back under " + Clip(car.displayName, 30)
                                   : "inspecting " + Clip(car.displayName, 30));
-                }, 16, away ? MenuKit.BtnBgDisabled : new Color(0.16f, 0.30f, 0.34f, 1f));
+                }), 16, away ? MenuKit.BtnBgDisabled : new Color(0.16f, 0.30f, 0.34f, 1f));
             // (spray-fix2) a clean car can be washed too, and is seen washing on the turntable
             bool clean = car.dirt < 0.02f && !TireSpray.CarDrops2;
             bool canWash = !away && !clean && S.money >= LifeRules.WashCost;
@@ -5199,7 +5206,7 @@ namespace PSXRacing.LifeSim
                 var capturedVenue = v;
                 MenuKit.Button(body, label, new Vector2(0.5f, 1f),
                     new Vector2(x, y), new Vector2(btnW, 40f),
-                    usable ? (UnityEngine.Events.UnityAction)(() =>
+                    usable ? BookIt(capturedVenue == FaultCatalog.Venue.Diy ? null : car, () =>
                     {
                         // R1c-B: a crash repair at a shop on a fully covered car asks
                         // FILE A CLAIM or PAY IT YOURSELF first.
@@ -5229,6 +5236,8 @@ namespace PSXRacing.LifeSim
         /// like any drive that ends — and somebody ran the player home, which
         /// is where this menu is.
         /// </summary>
+        /// <remarks>(life148) From a forecourt that is a block of the day, so the order itself goes through
+        /// <see cref="BookIt"/>: what it would run him past is asked about before anything is paid.</remarks>
         void Booked(string err, string ok)
         {
             string left = LifeRules.lastDropOff;
@@ -6337,6 +6346,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void DriveToSeller(CarListing listing)
         {
+            if (AskTime("THE DRIVE THERE AND BACK", "GO ANYWAY", () => DriveToSeller(listing), "drive")) return;
             if (SeeItInCharlotte(listing)) return;   // LAB "cityvisit": the car stands in the city, he drives there
             var v = Viewings.Open(S, listing, "paper");
             string err = Viewings.Arrive(S, v);
@@ -6509,13 +6519,13 @@ namespace PSXRacing.LifeSim
             // the phantom exists rather than a handful of fields on a listing.
             MenuKit.Button(body, "GET UNDER IT  (the full inspection)",
                 new Vector2(0.5f, 1f), new Vector2(bx, y), new Vector2(bw, 44f),
-                () =>
+                TimedInspect(v.car, () =>
                 {
                     Inspection.Enter(S, v.car);
                     inspectCarId = v.car.id;
                     LifeSimManager.Save();
                     tab = "inspect"; Rebuild();
-                }, 16);
+                }), 16);
             y -= 50f;
 
             // ---- the keys ----
@@ -6977,7 +6987,7 @@ namespace PSXRacing.LifeSim
                     new Vector2(0.5f, 1f),
                     new Vector2(MenuKit.ColLeft(ColL, Mathf.Min(560f, ColW)), y),
                     new Vector2(Mathf.Min(560f, ColW), 44f),
-                    canPay ? (UnityEngine.Events.UnityAction)(() =>
+                    canPay ? Timed("THEIR LOOK AT IT", "HAVE IT LOOKED AT", () =>
                     {
                         string line = Inspection.BookPro(S, car, captured);
                         LifeSimManager.Save(); Rebuild();
@@ -7097,7 +7107,7 @@ namespace PSXRacing.LifeSim
                     : "SPRAY IT " + Paint.LabelOf(def, show) + " — " + MenuKit.Money(price);
             MenuKit.Button(body, label, new Vector2(0.5f, 1f), new Vector2(0f, y),
                 new Vector2(Mathf.Min(ColW, 520f), 50f),
-                afford ? (UnityEngine.Events.UnityAction)(() =>
+                afford ? BookIt(car, () =>
                 {
                     string err = Paint.Respray(S, car, show);
                     if (err == null) paintPick = -1;
@@ -8058,6 +8068,9 @@ namespace PSXRacing.LifeSim
             if (!VenueHere(rival != null ? Blacklist.SeriesTrack(S)
                                          : Mathf.Clamp(S.trackIndex, 0, TrackCatalog.Count - 1)))
                 return;
+            // (life148) What it is run INSTEAD of. A race written into this block is the one being run.
+            if (AskTime("THE RACE", "RACE ANYWAY", () => StartRace(practice, rival, hour, traffic), "race",
+                        attending: rival != null ? SkipAsk.CallOut : SkipAsk.Race)) return;
             // The race is the block. Whatever the drive out to it left owing,
             // ApplyRaceResult is about to charge — see driveUnpaid.
             driveUnpaid = false;
@@ -8411,6 +8424,7 @@ namespace PSXRacing.LifeSim
             // or every tank dry. A job that becomes impossible the moment the
             // player cannot drive is a career that cannot recover, and walking
             // to work is a perfectly ordinary thing to do.
+            if (AskTime("THE SHIFT", "WORK ANYWAY", DoWork, "shift", WorkSchedule.BlocksToSpend(S), SkipAsk.Shift)) return;
             string msg = LifeRules.WorkOneDay(S);
             // ActWork, not the no-arg BUSY it used to pass. ShiftSkipped reads
             // "employed, shift block, spent on anything but WORK", so a walked
@@ -8426,6 +8440,8 @@ namespace PSXRacing.LifeSim
 
         void DoSleep()
         {
+            // (the owner, 2026-12-28: "There should be a confirmation prompt before skipping Events or obligations")
+            if (SkipPrompt.Ask(S, LifeRules.SleepBlocks(S), SkipPrompt.Sleeping(S), DoSleep)) return;
             // Sleeping ends the day, and a car parked outside a body shop is
             // not somewhere you wake up. Whatever errand was open is over.
             Town.TownReturn.Clear();
@@ -8443,6 +8459,25 @@ namespace PSXRacing.LifeSim
             Toast((late ? "SLEPT IT OFF \u2014 " : overnight ? "SLEPT THE NIGHT \u2014 " : "A NAP \u2014 ") +
                   LifeRules.SlotNames[S.slotIndex]);
         }
+
+        // =================== before anything booked is skipped (life148) ===================
+
+        /// <summary><see cref="SkipPrompt.Ask"/> for this menu. True: the question is up, nothing may happen yet.</summary>
+        bool AskTime(string what, string yes, System.Action go, string group = "", int blocks = 1, string attending = null, string no = "NOT NOW", System.Action not = null) =>
+            SkipPrompt.Ask(S, blocks, SkipPrompt.Takes(what, yes, group, no, blocks), go, attending, not);
+
+        /// <summary>A button that takes a block of the day: it asks first when something is booked in it.</summary>
+        UnityEngine.Events.UnityAction Timed(string what, string yes, System.Action act, string group = "", string attending = null) =>
+            () => { if (!AskTime(what, yes, act, group, 1, attending)) act(); };
+
+        /// <summary>INSPECT: a block, unless the day's inspection of this car is open already.</summary>
+        UnityEngine.Events.UnityAction TimedInspect(OwnedCar car, System.Action act) =>
+            () => { if (Inspection.OpenToday(S, car) || !AskTime("THE INSPECTION", "INSPECT ANYWAY", act, "bench")) act(); };
+
+        /// <summary>Work ordered at a counter with the car outside: he waits for it or is run home, and either is a block
+        /// (<see cref="Booked"/>). From the house it costs him no time.</summary>
+        UnityEngine.Events.UnityAction BookIt(OwnedCar car, System.Action order) =>
+            () => { if (car == null || !Town.TownReturn.Pending || Town.TownReturn.CarId != car.id || !AskTime("LEAVING IT WITH THEM", "BOOK IT ANYWAY", order, "shop")) order(); };
 
         // =================== toast ===================
         Text statusText;

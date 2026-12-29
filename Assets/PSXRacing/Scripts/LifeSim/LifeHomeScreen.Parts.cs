@@ -533,7 +533,7 @@ namespace PSXRacing.LifeSim
             PsPanel(ColL, y, ColW, ph, "repairs", EvSilver, "NOTHING FOUND", "That is not the same as nothing wrong: only an inspection says more.");
             bool openToday = Inspection.OpenToday(S, car);
             PsBig(away ? "THE CAR IS NOT HERE" : openToday ? "CONTINUE THE INSPECTION" : "INSPECT THE CAR", away || openToday ? "" : "It takes one block of the day",
-                ColL, y - ph - 14f, ColW, Bh, away ? (UnityEngine.Events.UnityAction)null : () =>
+                ColL, y - ph - 14f, ColW, Bh, away ? (UnityEngine.Events.UnityAction)null : TimedInspect(car, () =>
                 {
                     bool wasOpen = Inspection.OpenToday(S, car);
                     Inspection.Enter(S, car);
@@ -545,7 +545,7 @@ namespace PSXRacing.LifeSim
                     LifeSimManager.Save();
                     Rebuild();
                     Toast(wasOpen ? "back under " + Clip(car.displayName, 30) : "inspecting " + Clip(car.displayName, 30));
-                }, true, "INSPECT");
+                }), true, "INSPECT");
         }
     }
 }

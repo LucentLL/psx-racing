@@ -954,6 +954,7 @@ namespace PSXRacing.OnFoot
         /// </summary>
         void SleepInBed()
         {
+            if (SkipPrompt.Ask(S, LifeRules.SleepBlocks(S), SkipPrompt.Sleeping(S), SleepInBed)) return;
             Town.TownReturn.Clear();
             bool overnight = LifeRules.SleepIsTheNight(S);
             bool late = LifeRules.LateNightOwed(S);
@@ -1107,6 +1108,7 @@ namespace PSXRacing.OnFoot
         {
             if (car == null) return;
             bool wasOpen = Inspection.OpenToday(S, car);
+            if (!wasOpen && SkipPrompt.Ask(S, 1, SkipPrompt.Takes("THE INSPECTION", "INSPECT ANYWAY", "bench"), () => OpenInspection(car))) return;
             Inspection.Enter(S, car);
             LifeHomeScreen.PendingInspectCar = car.id;
             // FINISH INSPECTION walks back in here rather than dropping the
