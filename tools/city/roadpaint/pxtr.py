@@ -39,7 +39,7 @@ for ln,l in enumerate(open(sys.argv[1]),1):
             import math; C=[tuple(map(float,q.split(','))) for q in w[1:5]]; a,b,c_,d_=C; ax=0 if abs(b[0]-a[0])>abs(b[1]-a[1]) else 1; g=[tuple(map(float,(q if ':' in q else q+':'+q).split(':'))) for q in br[0].split(',')]
             La=math.dist(P[0],P[1]); Lb=math.dist(P[3],P[2]); W=[q for q in W if not q.startswith(('bars=','n=','style='))]+['style=ladder2','rungs='+','.join('%.2f'%((x-a[ax])/(b[ax]-a[ax])*La) for x,_ in g),'rungs2='+','.join('%.2f'%((y-d_[ax])/(c_[ax]-d_[ax])*Lb) for _,y in g)]
     if w[0]=='AR':   # the point read is the middle of the SHAFT; the sign's own middle lies half a meter toward its branch
-        import math; q=dict(x.split('=') for x in W); a=math.radians(float(q['dir'])); sg={'RT':-1,'LT':1}.get(q['kind'],0)*.5; P=[(P[0][0]-math.sin(a)*sg,P[0][1]+math.cos(a)*sg)]
+        import math; q=dict(x.split('=') for x in W if '=' in x); a=math.radians(float(q['dir'])); sg={'RT':-1,'LT':1}.get(q['kind'],0)*.5; P=[(P[0][0]-math.sin(a)*sg,P[0][1]+math.cos(a)*sg)]
     add('%s  %s'%(w[0],' '.join([f(p) for p in P]+W))+('   # '+note if note else ''))
 for z,L in out.items(): open(PZ+'/%s.txt'%z,'w',newline='\n').write('# %s, read by LANES 12-28 off strips.py sheets. photo shift: applied\n'%z+'\n'.join(L)+'\n'); print(z,len(L),'items',len(trk[z]),'car lanes')
 T=[l for l in open(PZ+'/tracks.txt').read().split('\n') if l and ZJ.get(l.split()[0],{'file':'?'})['file'] not in out]; open(PZ+'/tracks.txt','w',newline='\n').write('\n'.join(T+[l for z in trk for l in trk[z]])+'\n')

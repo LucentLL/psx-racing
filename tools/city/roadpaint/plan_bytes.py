@@ -90,6 +90,9 @@ def to_rim(it,zp):
 to_rim.n=0
 if __name__=='__main__':
     ZP=[]; SP=[]; rep=[]
+    # a line that a joint carries on past the rim of its own place ends in the next place's area: there it stays whole (T8 at 7th Street, 12-28: 4 ft of the double yellow were missing)
+    import shapely; from shapely.geometry import Polygon
+    U_=shapely.union_all([Polygon(q) for fn in sys.argv[2:] for q in areas(fn.replace('\\','/').split('/')[-1].split('.')[0])[0]]).buffer(.002); shapely.prepare(U_)
     for fn in sys.argv[2:]:
         z=fn.replace('\\','/').split('/')[-1].split('.')[0]
         n0=len(SP); lost=0; part=[]; zp,wedges=areas(z)
@@ -103,6 +106,9 @@ if __name__=='__main__':
                 elif got>.02*A: P=[ccw(m)[0] for m,a in zip(mids,ar) if a>1e-4]
                 else: lost+=1; part.append((it['kind'],0,q.mean(0).round(1).tolist()))
                 if got<.995*A and got>.02*A and sum(a>1e-4 for a in ar)>1 and got>.9*A: P=[q]
+                if got<.995*A and it['kind'] in pp.LINES:
+                    if U_.covers(Polygon(q).buffer(0)): P=[q]; got=A
+                    elif U_.intersects(Polygon(q)): g_=Polygon(q).buffer(0).intersection(U_); P=[ccw(np.array(h_.convex_hull.exterior.coords)[:-1])[0] for h_ in (g_.geoms if hasattr(g_,'geoms') else [g_]) if h_.geom_type=='Polygon' and h_.area>1e-4]
                 if .02*A<got<.995*A: part.append((it['kind'],round(got/A,2),q.mean(0).round(1).tolist()))
                 for p in P: SP.append((c,p,at,dr,h,v0/12.192))
         ZP+=zp; rep.append('%s: %d areas (%d of them wedges), %d shapes, %d outside, %d over the rim'%(z,len(zp),wedges,len(SP)-n0,lost,len(part)-lost))

@@ -2598,7 +2598,7 @@ namespace PSXRacing.City
         static void NarrowStarts(CityMap map, List<Ease>[] add, System.Func<CityMap.Edge, int, int> partner)
         {
             NarrowLaid = NarrowJoint = NarrowNoRoom = NarrowOwn = 0; if (!CityMeshes.SurveyLanesOn) return;
-            var had = new HashSet<int>();                                     // edge ends that ease already, by a joint (2 x edge + end)
+            var cleared = new HashSet<int>(); var had = new HashSet<int>();                                     // edge ends that ease already, by a joint (2 x edge + end)
             foreach (var q in CityMeshes.SlNarrow)
             {
                 var l = q.edge < map.edges.Length ? add[q.edge] : null; if (l == null) continue;
@@ -2608,7 +2608,8 @@ namespace PSXRacing.City
             {
                 if (ei >= map.edges.Length) continue; var e = map.edges[ei]; int n = atA ? e.a : e.b, pi = partner(e, n);
                 bool easy = had.Contains(ei * 2 + (atA ? 0 : 1)), joint = easy || pi >= 0 && pi != ei;
-                if (e.plan == null || joint && !(NarrowJointOn && easy && pi >= 0 && pi != ei)) { NarrowJoint++; continue; }          // a joint the builder mitres, its neighbour as wide: a step
+                bool own = CityMeshes.SlNarrowOwn.Contains(ei * 2 + (atA ? 0 : 1));
+                if (e.plan == null || joint && !own && !(NarrowJointOn && easy && pi >= 0 && pi != ei)) { NarrowJoint++; continue; }          // a joint the builder mitres, its neighbour as wide: a step
                 var pr = RoadProfiles.All[e.profile]; int nF, nB, c;
                 if (e.hasLset) { nF = e.lsNF; nB = e.lsNB; c = e.lsCentre; } else RoadProfiles.DefaultSplit(pr, out nF, out nB, out c);
                 if (e.oneway) { if (lanes >= pr.lanes) { NarrowNoRoom++; continue; } nF = pr.lanes - lanes; nB = 0; c = 0; }
@@ -2617,7 +2618,8 @@ namespace PSXRacing.City
                 if (nF < 1 || (!e.oneway && nB < 1)) { NarrowNoRoom++; continue; }
                 bool hatch = e.lsHatch && side != 2; int count = nF + nB + (!e.oneway && (c == 2 || hatch) ? 1 : 0);
                 int np = RoadProfiles.RowOf(pr.kind, count); if (np < 0) { NarrowNoRoom++; continue; }
-                if (joint)
+                if (own) { if (joint && cleared.Add(ei * 2 + (atA ? 0 : 1)) && add[ei] != null) add[ei].RemoveAll(z => z.fromA == atA && !z.shift && !z.relay && !z.aux && !z.widen && !z.centreOnly && z.dw > 0.5f); if (joint) NarrowOwn++; }
+                else if (joint)
                 {
                     // (LANES 145) the neighbour is exactly as wide as this road's narrow start, but uses its middle for another thing (Colony Road e3342: a left-turn lane before the side street, a painted median behind it).
                     // The joint's own ease took the neighbour's lanes along (two lanes forward where the photograph has one and the median): the plan's start counts, the two meet at the same width.

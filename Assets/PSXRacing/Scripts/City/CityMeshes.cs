@@ -2629,6 +2629,7 @@ namespace PSXRacing.City
             stepItem = 1;
             if (OnePaveOn) OnePaveGrain();   // (ROADS-1220) the plain asphalt's texels square (CityMeshes.OnePave.cs)
             if (DeckKitOn) DkFinish(tm);   // (the road slab's own faces under a deck's floors: their place in the plan)
+            CurbParkTile(tm, min, max);   // (LANES 145) the cars parked at the curb (CityMeshes.CurbPark.cs)
             bool painted = PaintPlanOn && PaintPlanTile(tm, min, max);   // (LANES 145) the paint as the photo shows it, cut into the finished road (CityMeshes.PaintPlan.cs)
             tm.roads = MeshFrom("roads", RoadAndStructureSlots, out var roadSlots, false);
             tm.roadSlots = roadSlots;
