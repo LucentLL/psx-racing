@@ -2864,8 +2864,10 @@ namespace PSXRacing
                 if (Mathf.Abs(s.wnrm[w].z) < 0.6f) return false;      // (on a wing's side it goes with its place)
                 float o = Mathf.Sign(s.wnrm[w].z), n = 0f; m = Vector3.zero;
                 double xx = 0, xy = 0, yy = 0, xz = 0, yz = 0, mx = 0, my = 0;
-                for (int k = 0; k < s.wpos.Length; k++)
+                int got = CrashFast.Gather(s.wpos, p, new Vector3(0.21f, 0.12f, 0.10f), ref near);
+                for (int j = 0; j < got; j++)
                 {
+                    int k = near[j];
                     float dx = s.wpos[k].x - p.x, dy = s.wpos[k].y - p.y;
                     if (Mathf.Abs(dx) > 0.21f || Mathf.Abs(dy) > 0.12f || Mathf.Abs(s.wpos[k].z - p.z) > 0.10f || s.wnrm[k].z * o < 0.4f || s.stiff[s.wcomp[k]]) continue;
                     Vector3 u = wnew[k] - s.wpos[k];
@@ -2878,8 +2880,9 @@ namespace PSXRacing
                 if (det > 1e-10) { bx = Mathf.Clamp((float)((xz * yy - yz * xy) / det), -0.6f, 0.6f); by = Mathf.Clamp((float)((yz * xx - xz * xy) / det), -0.6f, 0.6f); }
                 m.z += -bx * (float)mx - by * (float)my;
                 float off = 0f;
-                for (int k = 0; k < s.wpos.Length; k++)
+                for (int j = 0; j < got; j++)
                 {
+                    int k = near[j];
                     float dx = s.wpos[k].x - p.x, dy = s.wpos[k].y - p.y;
                     if (Mathf.Abs(dx) > 0.21f || Mathf.Abs(dy) > 0.12f || Mathf.Abs(s.wpos[k].z - p.z) > 0.10f || s.wnrm[k].z * o < 0.4f || s.stiff[s.wcomp[k]]) continue;
                     off = Mathf.Max(off, o * (wnew[k].z - s.wpos[k].z - m.z - bx * dx - by * dy));
@@ -2963,27 +2966,7 @@ namespace PSXRacing
             Array.Clear(may, 0, n);
             for (int q = 0; q < hitVerts; q++) { int i = hitVert[q]; if (!(folds && !float.IsNaN(foldAt[W[i]])) && s.n0[S[i]] != Vector3.zero) may[S[i]] = true; }
             // (three corners that the pull moves as one block keep the direction the car had when it was new, whatever the panel does round them)
-            var node = s.taut.nodeOf; bool block = false;
-            for (int j = 0; j < hitTris; j++)
-            {
-                int i = hitTri[j], wa = W[T[i]], wb = W[T[i + 1]], wc = W[T[i + 2]]; int q = node[wa];
-                if (q < 0 || node[wb] != q || node[wc] != q || !moved[wa] || s.taut.unitOf[wa] >= 0) continue;
-                Vector3 f = Vector3.Cross(wnew[wb] - wnew[wa], wnew[wc] - wnew[wa]);
-                n1[S[T[i]]] -= f; n1[S[T[i + 1]]] -= f; n1[S[T[i + 2]]] -= f; block = true;
-            }
-            for (int pass = 0; pass < 4 && block; pass++)
-            {
-                // (one that had no other: from the places next to it)
-                block = false; for (int j = 0; j < groups; j++) sumN[groupList[j]] = sum0[groupList[j]] = Vector3.zero;
-                for (int j = 0; j < hitTris; j++)
-                {
-                    int i = hitTri[j], a = S[T[i]], b = S[T[i + 1]], c = S[T[i + 2]];
-                    if (!may[a] && !may[b] && !may[c]) continue;
-                    void Gives(int to, int from) { float l = n1[from].magnitude; if (l > 3e-6f) { sumN[to] += n1[from]; sum0[to] += s.n0[from] * l; } }
-                    Gives(a, b); Gives(a, c); Gives(b, c); Gives(b, a); Gives(c, a); Gives(c, b);
-                }
-                for (int j = 0, g; j < groups; j++) if (may[g = groupList[j]] && n1[g].sqrMagnitude < 1e-11f && sumN[g].sqrMagnitude > 1e-11f) { n1[g] = Turn(sum0[g].normalized, sumN[g].normalized) * s.n0[g] * (0.1f * sumN[g].magnitude); block = true; }
-            }
+            CrashFast.Block(T, W, S, hitTri, hitTris, groupList, groups, s.taut.nodeOf, s.taut.unitOf, wnew, n1, s.n0, sumN, sum0, may, moved);
             CrashFast.Agree(T, S, hitTri, hitTris, groupList, groups, n1, s.n0, sumN, sum0, one, numN, may);
         }
         Vector3[] sumN = System.Array.Empty<Vector3>(), sum0 = System.Array.Empty<Vector3>(), one = System.Array.Empty<Vector3>(); int[] numN = System.Array.Empty<int>(); bool[] may = System.Array.Empty<bool>();
@@ -3121,7 +3104,7 @@ namespace PSXRacing
         }
 
         /// <summary>For a bench: how long each part of the last shape took, ms (<see cref="PartNames"/>).</summary>
-        bool fresh0;
+        bool fresh0; int[] todo = Array.Empty<int>(), undo = Array.Empty<int>(), near = Array.Empty<int>();
         public readonly double[] parts = new double[9];
         public static readonly string[] PartNames = { "fields", "places", "pull", "bars and what is behind", "last press", "faces", "even light", "points", "riders" };
         System.Diagnostics.Stopwatch clock; int partAt; double partFrom;
@@ -3431,21 +3414,18 @@ namespace PSXRacing
             if (dirty.Length != V.Length || fresh0) { dirty = new bool[V.Length]; for (int i = 0; i < dirty.Length; i++) dirty[i] = true; fresh0 = false; }
             var odd = new bool[s.stiff.Length]; for (int c = 0; c < odd.Length; c++) odd[c] = gone[c] || torn[c] > 0.05f;
             var oddU = new bool[split != null ? split.Length : 0]; for (int u = 0; u < oddU.Length; u++) oddU[u] = split[u] > 0.05f || tipped != null && tipped[u];
-            for (int i = 0; i < V.Length; i++)
+            if (todo.Length < V.Length) { todo = new int[V.Length]; undo = new int[V.Length]; }
+            CrashFast.Changed(W, S, s.wcomp, s.cornerAt, s.taut != null ? s.taut.glassOf : null, s.taut != null ? s.taut.well : null, inHit, moved, wear, odd, gone, oddU, dirty, !ReachOn, todo, undo, out int nTodo, out int nUndo);
+            for (int j = 0; j < nUndo; j++)
             {
-                int w = W[i];
-                bool now1 = !ReachOn || inHit[S[i]] || moved[w] || wear[w] != 0f || odd[s.wcomp[w]] || s.cornerAt[w] >= 0 && gone[s.cornerAt[w]]
-                         || oddU.Length > 0 && (s.taut.glassOf[i] >= 0 && oddU[s.taut.glassOf[i]] || s.taut.well[i] >= 0 && oddU[s.taut.well[i]]);
-                if (!now1)
-                {
-                    // (as it was made; written only where an earlier hit had changed it)
-                    if (!dirty[i]) continue;
-                    dirty[i] = false;
-                    V[i].p = wnew[w]; V[i].uv = s.uv[i]; V[i].rest = new Vector4(s.pos[i].x, s.pos[i].y, s.pos[i].z, 0f); V[i].n = s.nrm[i]; V[i].t = s.tan[i];
-                    V[i].crease = s.dark[i] == 0 || s.dark[i] == CrashSource.Back ? 0f : s.dark[i] == 1 ? 2.2f : 2f + (s.dark[i] - 2) * 0.01f;
-                    continue;
-                }
-                dirty[i] = true;
+                // (as it was made: an earlier hit had changed it, this one does not)
+                int i = undo[j];
+                V[i].p = wnew[W[i]]; V[i].uv = s.uv[i]; V[i].rest = new Vector4(s.pos[i].x, s.pos[i].y, s.pos[i].z, 0f); V[i].n = s.nrm[i]; V[i].t = s.tan[i];
+                V[i].crease = s.dark[i] == 0 || s.dark[i] == CrashSource.Back ? 0f : s.dark[i] == 1 ? 2.2f : 2f + (s.dark[i] - 2) * 0.01f;
+            }
+            for (int j = 0; j < nTodo; j++)
+            {
+                int i = todo[j], w = W[i];
                 V[i].p = wnew[w];
                 V[i].uv = s.uv[i];
                 V[i].rest = new Vector4(s.pos[i].x, s.pos[i].y, s.pos[i].z, wear[w]);
@@ -3522,8 +3502,10 @@ namespace PSXRacing
                 {
                     // (a thing in the bay stays behind everything that stood in front of it, and moves no more than that)
                     Vector3 p = ridePoint[i]; float o = Mathf.Sign(p.z - s.bounds.center.z), wall = float.MaxValue;
-                    for (int k = 0; k < s.wpos.Length; k++)
+                    int got = CrashFast.Gather(s.wpos, p, new Vector3(0.16f, 0.13f, 100f), ref near);
+                    for (int j = 0; j < got; j++)
                     {
+                        int k = near[j];
                         if (!moved[k] || Mathf.Abs(s.wpos[k].x - p.x) > 0.16f || Mathf.Abs(s.wpos[k].y - p.y) > 0.13f || o * (s.wpos[k].z - p.z) < 0.005f) continue;
                         wall = Mathf.Min(wall, o * wnew[k].z);
                     }
@@ -3537,8 +3519,9 @@ namespace PSXRacing
                 if (!(i < rideBody.Length && rideBody[i]) && (rides != null && s.ride != null && wc0 < s.ride.Length && s.ride[wc0] != null && rides[wc0] || !s.stiff[wc0]) && Flat(s, i, w, wc0)) continue;
                 // the turn of the skin round it: the faces within a hand
                 Vector3 a = Vector3.zero, b = Vector3.zero;
-                for (int k = 0; k < V.Length; k++)
-                    if (((Vector3)V[k].rest - ridePoint[i]).sqrMagnitude < 0.02f && Vector3.Dot(s.nrm[k], s.wnrm[w]) > 0.5f) { a += s.nrm[k]; b += V[k].n; }
+                int many = CrashFast.Gather(s.pos, ridePoint[i], new Vector3(0.1415f, 0.1415f, 0.1415f), ref near);
+                for (int j = 0, k; j < many; j++)
+                    if (((Vector3)V[k = near[j]].rest - ridePoint[i]).sqrMagnitude < 0.02f && Vector3.Dot(s.nrm[k], s.wnrm[w]) > 0.5f) { a += s.nrm[k]; b += V[k].n; }
                 if (a.sqrMagnitude > 1e-6f && b.sqrMagnitude > 1e-6f) rideTurn[i] = Turn(a.normalized, b.normalized);
             }
             if (plate >= 0 && plate < rideNear.Length) Plate(s, plate, fresh);

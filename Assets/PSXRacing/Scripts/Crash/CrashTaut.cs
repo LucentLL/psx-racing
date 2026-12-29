@@ -46,6 +46,16 @@ namespace PSXRacing
         public int[] near; public float[] share; public const int Near = 5;
         /// <summary>The hard pieces: their places, the nodes on their rims; per place: its piece or -1.</summary>
         public int[][] unit, rim; public int[] unitOf;
+        /// <summary>The rims once more in one row each (CrashFast.Pull): from where to where, the node of each point, and its place on the car as made.</summary>
+        internal int[] rimAt, rimNode; internal Vector3[] rimRest;
+        internal void Rims(Vector3[] R)
+        {
+            if (rimAt != null) return;
+            var at = new int[rim.Length + 1]; for (int u = 0; u < rim.Length; u++) at[u + 1] = at[u] + rim[u].Length;
+            var node = new int[at[rim.Length]]; var rest = new Vector3[node.Length];
+            for (int u = 0; u < rim.Length; u++) for (int j = 0; j < rim[u].Length; j++) { node[at[u] + j] = nodeOf[rim[u][j]]; rest[at[u] + j] = R[rim[u][j]]; }
+            rimNode = node; rimRest = rest; System.Threading.Thread.MemoryBarrier(); rimAt = at;
+        }
         /// <summary>Per node: how close it lies to a hard piece's bezel, 1 beside it .. 0 a hand away (and on the piece).</summary>
         public float[] beside; const float BesideM = 0.13f;
         /// <summary>Per vertex: the lamp it belongs to and nothing else (its glass can crack), or -1.</summary>
@@ -561,23 +571,10 @@ namespace PSXRacing
 
         float Relax(int[] A, int[] B, Vector3[] V, float[] L, Vector3[] u, float[] w, int[] pick, int m, int most, Vector3[] R, CrashTaut t)
         {
-            float worst = 1f;
-            for (int pass = 0; pass < most; pass++)
-            {
-                bool back = (pass & 1) == 1;
-                worst = CrashFast.Lines(A, B, V, L, u, w, pick, m, back, Over);
-                if (t != null)
-                {
-                    CrashFast.Flats(t.fa, t.fb, t.fc, t.fway, t.fmost, t.ft, u, w, flat, flats, back, Over);
-                    for (int i = 0; i < t.unit.Length && R != null; i++)
-                    {
-                        if (!unitOn[i]) foreach (int p in t.rim[i]) if (u[t.nodeOf[p]].sqrMagnitude > 1e-8f) { unitOn[i] = true; break; }
-                        if (unitOn[i]) Rigid(R, t, i, 3);
-                    }
-                    passes = pass + 1;
-                }
-                if (worst < 1.005f) break;
-            }
+            bool rims = t != null && R != null; if (rims) t.Rims(R);
+            float worst = CrashFast.Pull(A, B, V, L, u, w, pick, m, most, Over, t?.fa, t?.fb, t?.fc, t?.fway, t?.fmost, t?.ft, flat, t != null ? flats : 0,
+                rims ? t.rimAt : null, rims ? t.rimNode : null, rims ? t.rimRest : null, turn, unitOn, t != null ? t.whole : 0, out int did);
+            if (t != null) passes = did;
             return worst;
         }
 

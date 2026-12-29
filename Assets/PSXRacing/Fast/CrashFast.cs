@@ -32,13 +32,14 @@ namespace PSXRacing
             {
                 var k = new Kernel[]
                 {
-                    BurstCompiler.CompileFunctionPointer<Kernel>(LinesK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(FlatsK).Invoke,
+                    BurstCompiler.CompileFunctionPointer<Kernel>(PullK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(BlockK).Invoke,
                     BurstCompiler.CompileFunctionPointer<Kernel>(CalmK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(TurnsK).Invoke,
                     BurstCompiler.CompileFunctionPointer<Kernel>(SettleK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(SkinK).Invoke,
                     BurstCompiler.CompileFunctionPointer<Kernel>(ReachK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(FacesK).Invoke,
                     BurstCompiler.CompileFunctionPointer<Kernel>(AgreeK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(StandK).Invoke,
                     BurstCompiler.CompileFunctionPointer<Kernel>(ShareK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(TurnedK).Invoke,
-                    BurstCompiler.CompileFunctionPointer<Kernel>(NearK).Invoke,
+                    BurstCompiler.CompileFunctionPointer<Kernel>(NearK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(ChangedK).Invoke,
+                    BurstCompiler.CompileFunctionPointer<Kernel>(GatherK).Invoke,
                 };
                 Volatile.Write(ref fast, k);
             }
@@ -52,31 +53,59 @@ namespace PSXRacing
             var p = (IntPtr)a;
             switch (k)
             {
-                case 0: LinesK(p); break; case 1: FlatsK(p); break; case 2: CalmK(p); break; case 3: TurnsK(p); break; case 4: SettleK(p); break;
+                case 0: PullK(p); break; case 1: BlockK(p); break; case 2: CalmK(p); break; case 3: TurnsK(p); break; case 4: SettleK(p); break;
                 case 5: SkinK(p); break; case 6: ReachK(p); break; case 7: FacesK(p); break; case 8: AgreeK(p); break; case 9: StandK(p); break;
                 case 10: ShareK(p); break; case 11: TurnedK(p); break; case 12: NearK(p); break;
+                case 13: ChangedK(p); break; case 14: GatherK(p); break;
             }
         }
 
         // =====================================================================
         //  The pull (CrashPull)
         // =====================================================================
-        struct LinesA { public int* A, B, pick; public Vector3* V, u; public float* L, w; public int m, back; public float over, worst; }
-
-        /// <summary>One pass over the lines: each that is longer than it may be pulls its ends together. The longest is given back.</summary>
-        public static float Lines(int[] A, int[] B, Vector3[] V, float[] L, Vector3[] u, float[] w, int[] pick, int m, bool back, float over)
+        struct PullA
         {
-            if (m <= 0) return 1f;
-            fixed (int* a = A, b = B, p = pick) fixed (Vector3* v = V, x = u) fixed (float* l = L, g = w)
+            public int* A, B, pick, fa, fb, fc, flat, rimAt, rimNode; public Vector3* V, u, fway, rimRest; public float* L, w, fmost, ft; public Quaternion* turn; public bool* on;
+            public int m, n, units, whole, most, passes; public float over, worst;
+        }
+
+        /// <summary>THE PULL: over and over the lines, each that is longer than it may be draws its ends together, then the same from a corner to the side
+        /// across it, and the hard pieces' rims (<paramref name="rimAt"/> given) are laid as they were made where their points went. Up to
+        /// <paramref name="most"/> rounds; the longest line is given back.</summary>
+        public static float Pull(int[] A, int[] B, Vector3[] V, float[] L, Vector3[] u, float[] w, int[] pick, int m, int most, float over,
+            int[] fa, int[] fb, int[] fc, Vector3[] fway, float[] fmost, float[] ft, int[] flat, int n,
+            int[] rimAt, int[] rimNode, Vector3[] rimRest, Quaternion[] turn, bool[] on, int whole, out int passes)
+        {
+            fixed (int* a = A, b = B, p = pick, f0 = fa, f1 = fb, f2 = fc, fl = flat, r0 = rimAt, r1 = rimNode) fixed (Vector3* v = V, x = u, fw = fway, rr = rimRest) fixed (float* l = L, g = w, fm = fmost, t = ft)
+            fixed (Quaternion* q = turn) fixed (bool* o = on)
             {
-                var k = new LinesA { A = a, B = b, pick = p, V = v, u = x, L = l, w = g, m = m, back = back ? 1 : 0, over = over };
-                Do(0, &k); return k.worst;
+                var k = new PullA { A = a, B = b, pick = p, fa = f0, fb = f1, fc = f2, flat = fl, rimAt = r0, rimNode = r1, V = v, u = x, fway = fw, rimRest = rr, L = l, w = g, fmost = fm, ft = t, turn = q, on = o,
+                    m = m, n = n, units = rimAt != null ? rimAt.Length - 1 : 0, whole = whole, most = most, over = over, worst = 1f };
+                Do(0, &k); passes = k.passes; return k.worst;
             }
         }
         [BurstCompile(CompileSynchronously = true, DisableDirectCall = true), AOT.MonoPInvokeCallback(typeof(Kernel))]
-        static void LinesK(IntPtr args)
+        static void PullK(IntPtr args)
         {
-            var k = (LinesA*)args; var u = k->u; var w = k->w; float worst = 1f; int m = k->m; bool back = k->back != 0;
+            var k = (PullA*)args; float worst = 1f;
+            for (int pass = 0; pass < k->most; pass++)
+            {
+                bool back = (pass & 1) == 1;
+                worst = Lines(k, back);
+                if (k->n > 0) Flats(k, back);
+                for (int i = 0; i < k->units; i++)
+                {
+                    if (!k->on[i]) for (int j = k->rimAt[i]; j < k->rimAt[i + 1]; j++) if (k->u[k->rimNode[j]].sqrMagnitude > 1e-8f) { k->on[i] = true; break; }
+                    if (k->on[i]) Rigid(k, i, 3);
+                }
+                k->passes = pass + 1;
+                if (worst < 1.005f) break;
+            }
+            k->worst = worst;
+        }
+        static float Lines(PullA* k, bool back)
+        {
+            var u = k->u; var w = k->w; float worst = 1f; int m = k->m;
             for (int q = 0; q < m; q++)
             {
                 int e = back ? m - 1 - q : q; if (k->pick != null) e = k->pick[e];
@@ -90,25 +119,11 @@ namespace PSXRacing
                 u[a].x += dx * ka; u[a].y += dy * ka; u[a].z += dz * ka;
                 u[b].x -= dx * kb; u[b].y -= dy * kb; u[b].z -= dz * kb;
             }
-            k->worst = worst;
+            return worst;
         }
-
-        struct FlatsA { public int* fa, fb, fc, flat; public Vector3* fway, u; public float* fmost, ft, w; public int n, back; public float over; }
-
-        /// <summary>The same from a corner to the side across it.</summary>
-        public static void Flats(int[] fa, int[] fb, int[] fc, Vector3[] fway, float[] fmost, float[] ft, Vector3[] u, float[] w, int[] flat, int n, bool back, float over)
+        static void Flats(PullA* k, bool back)
         {
-            if (n <= 0) return;
-            fixed (int* a = fa, b = fb, c = fc, p = flat) fixed (Vector3* v = fway, x = u) fixed (float* l = fmost, t = ft, g = w)
-            {
-                var k = new FlatsA { fa = a, fb = b, fc = c, flat = p, fway = v, u = x, fmost = l, ft = t, w = g, n = n, back = back ? 1 : 0, over = over };
-                Do(1, &k);
-            }
-        }
-        [BurstCompile(CompileSynchronously = true, DisableDirectCall = true), AOT.MonoPInvokeCallback(typeof(Kernel))]
-        static void FlatsK(IntPtr args)
-        {
-            var k = (FlatsA*)args; var u = k->u; var w = k->w; int n = k->n; bool back = k->back != 0;
+            var u = k->u; var w = k->w; int n = k->n;
             for (int q = 0; q < n; q++)
             {
                 int e = k->flat[back ? n - 1 - q : q], a = k->fa[e], b = k->fb[e], c = k->fc[e]; float l = k->fmost[e], f1 = k->ft[e], f0 = 1f - f1;
@@ -120,6 +135,44 @@ namespace PSXRacing
                 u[b].x -= dx * kb; u[b].y -= dy * kb; u[b].z -= dz * kb;
                 u[c].x -= dx * kc; u[c].y -= dy * kc; u[c].z -= dz * kc;
             }
+        }
+        // (CrashPull.Rigid and Spin once more, on the flat lists)
+        static void Rigid(PullA* k, int u, int steps)
+        {
+            int from = k->rimAt[u], to = k->rimAt[u + 1], n = to - from; if (n <= 0) return;
+            var U = k->u; var node = k->rimNode; var R = k->rimRest; Vector3 c0 = default, c = default;
+            for (int j = from; j < to; j++) { c0 += R[j]; c += U[node[j]]; }
+            c0 /= n; c = c0 + c / n;
+            Vector3 a0 = default, a1 = default, a2 = default; float s0 = 0f;
+            for (int j = from; j < to; j++)
+            {
+                Vector3 r = R[j] - c0, p = R[j] + U[node[j]] - c; s0 += r.sqrMagnitude;
+                a0 += p * r.x; a1 += p * r.y; a2 += p * r.z;
+            }
+            Spin(a0, a1, a2, s0, k->turn + u, steps);
+            if (u >= k->whole)
+            {
+                const float TipMost = 0.05f;
+                var q = k->turn[u]; float v = Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z);
+                if (v > TipMost) { float f = TipMost / v; k->turn[u] = new Quaternion(q.x * f, q.y * f, q.z * f, Mathf.Sqrt(1f - TipMost * TipMost) * (q.w < 0f ? -1f : 1f)); }
+            }
+            var t = k->turn[u];
+            for (int j = from; j < to; j++) U[node[j]] = c + t * (R[j] - c0) - R[j];
+        }
+        static void Spin(Vector3 a0, Vector3 a1, Vector3 a2, float s0, Quaternion* at, int steps)
+        {
+            float ww = 1e-9f + 1e-6f * s0; var q = *at; Vector3 ex = new Vector3(1f, 0f, 0f), ey = new Vector3(0f, 1f, 0f), ez = new Vector3(0f, 0f, 1f);
+            for (int i = 0; i < steps; i++)
+            {
+                Vector3 r0 = q * ex, r1 = q * ey, r2 = q * ez;
+                Vector3 om = Vector3.Cross(r0, a0) + Vector3.Cross(r1, a1) + Vector3.Cross(r2, a2);
+                om /= Mathf.Abs(Vector3.Dot(r0, a0) + Vector3.Dot(r1, a1) + Vector3.Dot(r2, a2)) + ww;
+                float w = om.magnitude; if (w < 1e-5f) break;
+                if (w > 1.2f) { om *= 1.2f / w; w = 1.2f; }
+                float sn = Mathf.Sin(0.5f * w) / w; var d = new Quaternion(om.x * sn, om.y * sn, om.z * sn, Mathf.Cos(0.5f * w));
+                q = d * q; float len = Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w); q = new Quaternion(q.x / len, q.y / len, q.z / len, q.w / len);
+            }
+            *at = q;
         }
 
         struct CalmA { public int* act, a, b; public float* most, mass, give, beside; public Vector3* U, U0, M; public int lines, n; }
@@ -318,6 +371,49 @@ namespace PSXRacing
             }
         }
 
+        struct BlockA { public int* T, W, S, hitTri, list, node, unit; public Vector3* x, n1, n0, sumN, sum0; public bool* may, moved; public int tris, groups; }
+
+        /// <summary>Three corners that the pull moves as one block keep the direction the car had when it was new (the first part of CrashWork.Lone).</summary>
+        public static void Block(int[] T, int[] W, int[] S, int[] hitTri, int tris, int[] list, int groups, int[] node, int[] unit, Vector3[] x, Vector3[] n1, Vector3[] n0, Vector3[] sumN, Vector3[] sum0, bool[] may, bool[] moved)
+        {
+            fixed (int* t = T, w = W, s = S, h = hitTri, l = list, o = node, u = unit) fixed (Vector3* v = x, n = n1, r = n0, a = sumN, b = sum0) fixed (bool* y = may, m = moved)
+            {
+                var k = new BlockA { T = t, W = w, S = s, hitTri = h, list = l, node = o, unit = u, x = v, n1 = n, n0 = r, sumN = a, sum0 = b, may = y, moved = m, tris = tris, groups = groups };
+                Do(1, &k);
+            }
+        }
+        [BurstCompile(CompileSynchronously = true, DisableDirectCall = true), AOT.MonoPInvokeCallback(typeof(Kernel))]
+        static void BlockK(IntPtr args)
+        {
+            var k = (BlockA*)args; var T = k->T; var W = k->W; var S = k->S; var n1 = k->n1; var n0 = k->n0; var may = k->may; var sumN = k->sumN; var sum0 = k->sum0; bool block = false;
+            for (int j = 0; j < k->tris; j++)
+            {
+                int i = k->hitTri[j], wa = W[T[i]], wb = W[T[i + 1]], wc = W[T[i + 2]]; int q = k->node[wa];
+                if (q < 0 || k->node[wb] != q || k->node[wc] != q || !k->moved[wa] || k->unit[wa] >= 0) continue;
+                Vector3 f = Vector3.Cross(k->x[wb] - k->x[wa], k->x[wc] - k->x[wa]);
+                n1[S[T[i]]] -= f; n1[S[T[i + 1]]] -= f; n1[S[T[i + 2]]] -= f; block = true;
+            }
+            for (int pass = 0; pass < 4 && block; pass++)
+            {
+                // (one that had no other: from the places next to it)
+                block = false; for (int j = 0; j < k->groups; j++) { sumN[k->list[j]] = default; sum0[k->list[j]] = default; }
+                for (int j = 0; j < k->tris; j++)
+                {
+                    int i = k->hitTri[j], a = S[T[i]], b = S[T[i + 1]], c = S[T[i + 2]];
+                    if (!may[a] && !may[b] && !may[c]) continue;
+                    Give(k, a, b); Give(k, a, c); Give(k, b, c); Give(k, b, a); Give(k, c, a); Give(k, c, b);
+                }
+                for (int j = 0; j < k->groups; j++)
+                {
+                    int g = k->list[j]; if (!may[g] || n1[g].sqrMagnitude >= 1e-11f || sumN[g].sqrMagnitude <= 1e-11f) continue;
+                    Vector3 a = sum0[g].normalized, b = sumN[g].normalized, v = Vector3.Cross(a, b); float w = 1f + Vector3.Dot(a, b); var turn = new Quaternion(0f, 0f, 0f, 1f);
+                    if (w >= 1e-4f) { float l = 1f / Mathf.Sqrt(v.sqrMagnitude + w * w); turn = new Quaternion(v.x * l, v.y * l, v.z * l, w * l); }
+                    n1[g] = turn * n0[g] * (0.1f * sumN[g].magnitude); block = true;
+                }
+            }
+        }
+        static void Give(BlockA* k, int to, int from) { float l = k->n1[from].magnitude; if (l > 3e-6f) { k->sumN[to] += k->n1[from]; k->sum0[to] += k->n0[from] * l; } }
+
         struct AgreeA { public int* T, S, hitTri, list, num; public Vector3* n1, n0, sumN, sum0, one; public bool* may; public int tris, groups; }
 
         /// <summary>A corner alone does not face another way (the last part of CrashWork.Lone).</summary>
@@ -449,6 +545,53 @@ namespace PSXRacing
                 k->turned++;
                 if (U1[a] < 0) { k->mark[a] = true; k->any = 1; } if (U1[b] < 0) { k->mark[b] = true; k->any = 1; } if (U1[c] < 0) { k->mark[c] = true; k->any = 1; }
             }
+        }
+
+        struct ChangedA { public int* W, S, comp, corner, glass, well, now, back; public bool* inHit, moved, odd, gone, oddU, dirty; public float* wear; public int n, all, units, nNow, nBack; }
+
+        /// <summary>The vertices to be worked out anew (<paramref name="now"/>), and those an earlier hit had changed that go back to how they were made.</summary>
+        public static void Changed(int[] W, int[] S, int[] comp, int[] corner, int[] glass, int[] well, bool[] inHit, bool[] moved, float[] wear, bool[] odd, bool[] gone, bool[] oddU, bool[] dirty, bool all, int[] now, int[] back, out int nNow, out int nBack)
+        {
+            fixed (int* w = W, s = S, c = comp, d = corner, g = glass, l = well, a = now, b = back) fixed (bool* h = inHit, m = moved, o = odd, e = gone, u = oddU, y = dirty) fixed (float* r = wear)
+            {
+                var k = new ChangedA { W = w, S = s, comp = c, corner = d, glass = g, well = l, now = a, back = b, inHit = h, moved = m, odd = o, gone = e, oddU = u, dirty = y, wear = r, n = W.Length, all = all ? 1 : 0, units = oddU != null ? oddU.Length : 0 };
+                Do(13, &k); nNow = k.nNow; nBack = k.nBack;
+            }
+        }
+        [BurstCompile(CompileSynchronously = true, DisableDirectCall = true), AOT.MonoPInvokeCallback(typeof(Kernel))]
+        static void ChangedK(IntPtr args)
+        {
+            var k = (ChangedA*)args; int a = 0, b = 0;
+            for (int i = 0; i < k->n; i++)
+            {
+                int w = k->W[i];
+                bool now = k->all != 0 || k->inHit[k->S[i]] || k->moved[w] || k->wear[w] != 0f || k->odd[k->comp[w]] || k->corner[w] >= 0 && k->gone[k->corner[w]];
+                if (!now && k->units > 0) now = k->glass[i] >= 0 && k->oddU[k->glass[i]] || k->well[i] >= 0 && k->oddU[k->well[i]];
+                if (now) { k->dirty[i] = true; k->now[a++] = i; }
+                else if (k->dirty[i]) { k->dirty[i] = false; k->back[b++] = i; }
+            }
+            k->nNow = a; k->nBack = b;
+        }
+
+        struct GatherA { public Vector3* at; public int* list; public Vector3 p, half; public int n, found; }
+
+        /// <summary>The places in a box round a point, in their order.</summary>
+        public static int Gather(Vector3[] at, Vector3 p, Vector3 half, ref int[] list)
+        {
+            if (list.Length < at.Length) list = new int[at.Length];
+            fixed (Vector3* a = at) fixed (int* l = list) { var k = new GatherA { at = a, list = l, p = p, half = half, n = at.Length }; Do(14, &k); return k.found; }
+        }
+        [BurstCompile(CompileSynchronously = true, DisableDirectCall = true), AOT.MonoPInvokeCallback(typeof(Kernel))]
+        static void GatherK(IntPtr args)
+        {
+            var k = (GatherA*)args; int f = 0; float px = k->p.x, py = k->p.y, pz = k->p.z, hx = k->half.x, hy = k->half.y, hz = k->half.z;
+            for (int i = 0; i < k->n; i++)
+            {
+                float x = k->at[i].x - px, y = k->at[i].y - py, z = k->at[i].z - pz;
+                if (x > hx || x < -hx || y > hy || y < -hy || z > hz || z < -hz) continue;
+                k->list[f++] = i;
+            }
+            k->found = f;
         }
 
         struct NearA { public Vector3* at; public Vector3 p; public int n, best; }
