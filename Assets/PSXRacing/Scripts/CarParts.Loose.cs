@@ -172,6 +172,7 @@ namespace PSXRacing
                             one[0] = f[i]; for (int s = -1; s <= 1; s++) beside = Mathf.Max(beside, Moved(one, toBox, line + ax * (half * s)));
                         }
                         pops = Mathf.Max(latch, beside);
+                        Told?.Add($"{op.name}: its latch moved {latch:0.000}, its hinges {hinge:0.000} m, {beside:0.000} of it by a blow from the side");
                     }
                     if (hinge > (door ? DoorOff : LidOff)) fate.off |= bit;
                     else if (pops > (door ? DoorPops : bit == Hood ? HoodPops : LidPops)) fate.hang |= bit;

@@ -79,7 +79,8 @@ namespace PSXRacing.EditorTools
         IEnumerator Hit(string key, string how, bool shots, bool whole = true)
         {
             Clear();
-            bool tail = how[0] == 't', left = how[0] == 'l', pole = how[0] == 'p', door = how[0] == 'd', saloon = tail || door; float v = float.Parse(how.Substring(1)) * 0.44704f;
+            bool tail = how[0] == 't', left = how[0] == 'l', pole = how[0] == 'p', door = how[0] == 'd', saloon = tail || door; float v = float.Parse(how.Substring(1).TrimEnd('+')) * 0.44704f;
+            CrashShape.Front = how.EndsWith("+") || EnvOr("PSX_FRONTPUSH", "0") == "1";      // ("l45+": with the row FRONT HIT on)
             if (door)
             {
                 // (it comes level, square on, its nose at the middle of the door)
@@ -101,13 +102,21 @@ namespace PSXRacing.EditorTools
             if (door) orb.linearVelocity = R * v; else if (tail) orb.linearVelocity = F * v; else rb.linearVelocity = F * v;
             CarParts.Told = new List<string>();
             yield return Run(saloon ? 2.4f : 2.0f, saloon ? 0f : v, F);
-            CarParts.Told = null;
+            var told = CarParts.Told.Distinct().ToList(); CarParts.Told = null;
             Say($"{key} {how}:");
+            foreach (var t in told) Say("    " + t);
+            var cp = CarParts.Find(body.bodyFilter);
+            if (cp != null && body.Def.openingParts != null)
+            {
+                string Which(int m) => string.Join(", ", body.Def.openingParts.Concat(body.Def.looseParts ?? new CarModelDef.OpeningPart[0]).Where(p => (CarParts.BitOf(p.name) & m) != 0).Select(p => p.name));
+                Say($"    hanging: {Which(cp.Hanging)}; gone: {Which(cp.Gone)}");
+                if (!saloon) Check(((cp.Hanging | cp.Gone) & CarParts.Doors) == 0, $"{key} {how}: a blow on the nose opens no door");
+            }
             Report(key + " " + how, saloon);
             Memory();
             for (int i = 0; i < 30; i++) yield return null;
             if (!shots) yield break;
-            string to = key + "_" + how;
+            string to = key + "_" + how.Replace('+', 'F');
             if (left || door)
             {
                 Picture(to + "_front", car.transform, M(F1), M(F1At), 38f, block, other); Picture(to + "_side", car.transform, M(S1), M(S1At), 40f, block, other);

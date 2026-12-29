@@ -3225,7 +3225,8 @@ namespace PSXRacing
         public Vector3[] slid = Array.Empty<Vector3>(); readonly List<int> slidAt = new List<int>();
         void Slid(CrashSource s, Vector3[] X, Matrix4x4 back)
         {
-            foreach (int i in slidAt) slid[i] = (s.part[i] & 1) != 0 ? back.MultiplyPoint3x4(X[i]) - s.wpos[i] : Vector3.zero;
+            // (a hard piece is laid down as it was made: nothing of it stands for another place)
+            foreach (int i in slidAt) slid[i] = (s.part[i] & 1) != 0 && !s.stiff[s.wcomp[i]] && (s.taut == null || s.taut.unitOf[i] < 0) ? back.MultiplyPoint3x4(X[i]) - s.wpos[i] : Vector3.zero;
         }
         /// <summary>The picture at such a corner: read off the triangle it is part of.</summary>
         static Vector2 PaintAt(CrashSource s, int i, Vector3 d)
@@ -3376,9 +3377,11 @@ namespace PSXRacing
                 // (its front a little more, and back as far as the edge before it went: or a corner of it came through the bumper's face there)
                 float on = Mathf.Max(0f, -Off(s.lidNose[j]).z), front = 0f, long0 = 9f, rear = -9f; foreach (int i in s.lidAll[j]) { long0 = Mathf.Min(long0, s.wpos[i].z); rear = Mathf.Max(rear, s.wpos[i].z); }
                 front = Mathf.Min(LidNose, 0.8f * d.y) / Mathf.Max(rear - long0, 0.1f);
-                // (the lamp under it with it: the lid alone went down through the lamp)
+                // (the lamp under it with it: the lid alone went down through the lamp; turned about its rear edge, not sheared)
+                Vector3 hinge = Vector3.zero; for (int k = 0; k < r.Length; k += 2) hinge += wnew[r[k]]; hinge /= m;
+                float sn = front / Mathf.Sqrt(1f + front * front), cs = Mathf.Sqrt(1f - sn * sn);
                 for (int q = 0; q < s.lidAll.Length; q++)
-                    if (s.lidTop[q] == j) foreach (int i in s.lidAll[q]) { wnew[i] -= new Vector3(side, down + front * Mathf.Clamp(rear - s.wpos[i].z, 0f, rear - long0), -on); moved[i] = true; }
+                    if (s.lidTop[q] == j) foreach (int i in s.lidAll[q]) { Vector3 v = wnew[i] - hinge; wnew[i] = hinge + new Vector3(v.x - side, v.y * cs + v.z * sn - down, v.z * cs - v.y * sn + on); moved[i] = true; }
             }
         }
 
