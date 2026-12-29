@@ -97,6 +97,11 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < 180; i++) yield return null;
             var rm = RaceManager.Instance; if (rm == null || rm.playerCar == null) { fails++; Say("FAIL no player car"); yield break; }
             var body = rm.playerCar.GetComponent<CarBody>(); var def = body.Def; var mf = body.bodyFilter; var box = rm.playerCar.GetComponent<BoxCollider>();
+            // (the software renderer takes 100 ms a frame here, the game's card 10: without a picture the frames come 60 a second, as they do there)
+            foreach (var c in Camera.allCameras) c.enabled = false;
+            foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) c.enabled = false;
+            for (int i = 0; i < 30; i++) yield return null;
+            { float t0 = Time.realtimeSinceStartup; for (int i = 0; i < 60; i++) yield return null; Say($"without a picture: {60f / (Time.realtimeSinceStartup - t0):0} frames a second"); }
             // ---- the blows
             CrashCost.Cpu = OwnTime.Start();
             Vector3 h2 = box.size * 0.5f; float low = -0.15f * h2.y;
