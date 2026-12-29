@@ -61,6 +61,9 @@ namespace PSXRacing
         /// <summary>No frame gives more than about this to crashes, however many cars met in it (ms): the next step waits for
         /// the next frame. (One step is at most a few tenths.)</summary>
         public static double FrameMs = 0.45;
+        /// <summary>...of a frame at 120 a second. A slower one has as much more room, up to twice at 60 (12-29: on a 60 frames screen the hand-over
+        /// alone was five frames, 80 ms of the time from the blow to the bent car).</summary>
+        internal static double Room => FrameMs * Mathf.Clamp(Time.smoothDeltaTime * 120f, 1f, 2f);
         /// <summary>So many points at a time (about 1 MB).</summary>
         const int Lot = 16384;
         /// <summary>A press that goes on changes the shape with every step of the physics: one body takes a new one this often (s).</summary>
@@ -326,11 +329,11 @@ namespace PSXRacing
             if (!wantAny || put) { job = 0; stage = 0; enabled = false; return; }
             while (job == 2)
             {
-                if (CrashCost.Spent > FrameMs) return;
+                if (CrashCost.Spent > Room) return;
                 Hand();
             }
             if (doneSig == wantSig) { enabled = false; return; }
-            if (CrashCost.Spent > FrameMs || showing && Time.unscaledTime < again) return;
+            if (CrashCost.Spent > Room || showing && Time.unscaledTime < again) return;
             var whole = Whole(false);
             if (src == null) src = CrashSource.Of(rest, CoverMesh(), false, whole != null ? def.bodyMesh : null, def);
             if (src == null) { enabled = false; return; }

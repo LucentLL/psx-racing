@@ -2801,7 +2801,7 @@ namespace PSXRacing
                     if (x0 > plateSize.x + 0.12f || x1 < -plateSize.x - 0.12f || y0 > plateSize.y + 0.12f || y1 < -plateSize.y - 0.12f || z0 > Fore || z1 < -0.15f) continue;
                     plateTris.Add(t);
                 }
-                for (int k = 0; k < plateGap.Length; k++) Behind(s, s.wpos, c + At(k, r, u), n, r, u, out plateGap[k], out plateTri[k], out plateW[k]);
+                Behind(s, s.wpos, c, n, r, u, plateGap, plateTri, plateW);
             }
             // the flat through the moves of the metal behind it
             int on = 0; Vector3 m = Vector3.zero; double xx = 0, xy = 0, yy = 0, xg = 0, yg = 0, mx = 0, my = 0;
@@ -2824,11 +2824,9 @@ namespace PSXRacing
             float to = -9f, near = 9f;
             foreach (float g in plateGap) near = Mathf.Min(near, g);
             near = Mathf.Max(near, 0.004f);
-            for (int k = 0; k < plateGap.Length; k++)
-            {
-                Behind(s, wnew, c + m + At(k, r1, u1), n1, r1, u1, out float g, out _, out _);
-                if (g < 1f) to = Mathf.Max(to, Mathf.Min(plateGap[k], near) - g);
-            }
+            if (plateNow == null) { plateNow = new float[plateGap.Length]; plateNowTri = new int[plateGap.Length]; plateNowW = new Vector2[plateGap.Length]; }
+            Behind(s, wnew, c + m, n1, r1, u1, plateNow, plateNowTri, plateNowW);
+            for (int k = 0; k < plateGap.Length; k++) if (plateNow[k] < 1f) to = Mathf.Max(to, Mathf.Min(plateGap[k], near) - plateNow[k]);
             if (to > -1f) m += n1 * to;
             rideMove[i] = m; rideTurn[i] = turn;
             for (int k = 0; k < rideWith.Length && k < rideMove.Length; k++)
@@ -2838,20 +2836,31 @@ namespace PSXRacing
 
         Vector3 At(int k, Vector3 r, Vector3 u) => r * ((k % PX - (PX - 1) * 0.5f) / ((PX - 1) * 0.5f) * 0.97f * plateSize.x) + u * ((k / PX - (PY - 1) * 0.5f) / ((PY - 1) * 0.5f) * 0.97f * plateSize.y);
 
-        /// <summary>The outermost metal on the line through o along n, up to a hand in front of it: how far behind o it lies.</summary>
-        void Behind(CrashSource s, Vector3[] P, Vector3 o, Vector3 n, Vector3 r, Vector3 u, out float gap, out int tri, out Vector2 at)
+        float[] plateNow; int[] plateNowTri; Vector2[] plateNowW;
+        /// <summary>The outermost metal on the lines along n through the plate's points (<see cref="At"/>) round o, up to a hand in front of them: how far
+        /// behind them it lies. (Triangle by triangle: asked point by point it was half of all that rides on a shape, 27 ms in the exe, 12-29.)</summary>
+        void Behind(CrashSource s, Vector3[] P, Vector3 o, Vector3 n, Vector3 r, Vector3 u, float[] gap, int[] tri, Vector2[] at)
         {
-            gap = 9f; tri = 0; at = Vector2.zero;
+            for (int k = 0; k < gap.Length; k++) { gap[k] = 9f; tri[k] = 0; at[k] = Vector2.zero; }
+            float sx = Mathf.Max(1e-4f, 0.97f * plateSize.x / ((PX - 1) * 0.5f)), sy = Mathf.Max(1e-4f, 0.97f * plateSize.y / ((PY - 1) * 0.5f)), hx = (PX - 1) * 0.5f, hy = (PY - 1) * 0.5f;
             foreach (int t in plateTris)
             {
                 Vector3 A = P[s.weld[s.tris[t]]] - o, B = P[s.weld[s.tris[t + 1]]] - o, D = P[s.weld[s.tris[t + 2]]] - o;
                 float ax = Vector3.Dot(A, r), ay = Vector3.Dot(A, u), bx = Vector3.Dot(B, r), by = Vector3.Dot(B, u), dx = Vector3.Dot(D, r), dy = Vector3.Dot(D, u);
                 float ar = (bx - ax) * (dy - ay) - (dx - ax) * (by - ay);
                 if (Mathf.Abs(ar) < 1e-9f) continue;
-                float w1 = (-ax * (dy - ay) + (dx - ax) * ay) / ar, w2 = (-(bx - ax) * ay + ax * (by - ay)) / ar;
-                if (w1 < 0f || w2 < 0f || w1 + w2 > 1f) continue;
-                float h = -((1f - w1 - w2) * Vector3.Dot(A, n) + w1 * Vector3.Dot(B, n) + w2 * Vector3.Dot(D, n));
-                if (h > -Fore && h < gap) { gap = h; tri = t; at = new Vector2(w1, w2); }
+                int x0 = Mathf.Max(0, Mathf.CeilToInt(Mathf.Min(ax, Mathf.Min(bx, dx)) / sx + hx - 0.01f)), x1 = Mathf.Min(PX - 1, Mathf.FloorToInt(Mathf.Max(ax, Mathf.Max(bx, dx)) / sx + hx + 0.01f));
+                int y0 = Mathf.Max(0, Mathf.CeilToInt(Mathf.Min(ay, Mathf.Min(by, dy)) / sy + hy - 0.01f)), y1 = Mathf.Min(PY - 1, Mathf.FloorToInt(Mathf.Max(ay, Mathf.Max(by, dy)) / sy + hy + 0.01f));
+                if (x0 > x1 || y0 > y1) continue;
+                float an = Vector3.Dot(A, n), bn = Vector3.Dot(B, n), dn = Vector3.Dot(D, n);
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float px = (x - hx) * sx - ax, py = (y - hy) * sy - ay, w1 = (px * (dy - ay) - (dx - ax) * py) / ar, w2 = ((bx - ax) * py - px * (by - ay)) / ar;
+                        if (w1 < 0f || w2 < 0f || w1 + w2 > 1f) continue;
+                        float h = -((1f - w1 - w2) * an + w1 * bn + w2 * dn); int k = y * PX + x;
+                        if (h > -Fore && h < gap[k]) { gap[k] = h; tri[k] = t; at[k] = new Vector2(w1, w2); }
+                    }
             }
         }
 
