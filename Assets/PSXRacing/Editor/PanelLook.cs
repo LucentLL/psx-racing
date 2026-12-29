@@ -104,11 +104,14 @@ namespace PSXRacing.EditorTools
                 else { Write(); CarParts.Set(mf, def, CarParts.All, instant: true); }
                 n += Look(mf, who, bad); shines.Add($"{Gloss(body):0.000}");
                 if (Gloss(body) != PaintGloss.Of(car)) bad.Add($"{who}: the body itself shines {Gloss(body):0.000}, the car {PaintGloss.Of(car):0.000}");
-                // into a wall: panels hang or go, all of them bent; the paint goes on wearing
-                CrashBody.Apply(mf, EngineCrush.ToBox(shell, mf, def, fit), new List<Dent> { EngineCrush.At(def, fit, "corner left", 35f).dent }, true, true, def);
+                // into a wall: panels hang or go, all of them bent and scuffed with its colour; the paint goes on wearing; the air blows from ahead
+                var hit = EngineCrush.At(def, fit, "corner left", 35f).dent; hit.tint = 0x9A9488;
+                CrashBody.Apply(mf, EngineCrush.ToBox(shell, mf, def, fit), new List<Dent> { hit }, true, true, def);
                 if (paint > 10f) { car.paint = paint - 10f; if (!page) Write(); }
-                CarParts.Find(mf)?.Step(0.016f);
+                body.GetPropertyBlock(a); a.SetVector("_PSXCarWind", new Vector4(0.6f, 0f, -0.8f, 0.7f)); a.SetVector("_PSXCarRun", new Vector4(3f, 2f, 1f, 0f)); body.SetPropertyBlock(a);
+                for (int i = 0; i < 5; i++) CarParts.Find(mf)?.Step(0.016f);      // (a number that drifts a little each time it is handed over)
                 if (CarParts.Find(mf) == null) bad.Add(who + ": no panels after the crash");
+                body.GetPropertyBlock(a); if (a.GetVector("_PSXDentRub").x < 0.05f) bad.Add(who + ": the test's scuff has no colour");
                 n += Look(mf, who + ", crashed", bad);
                 // and mended, painted, everything opened again
                 CrashBody.Apply(mf, EngineCrush.ToBox(shell, mf, def, fit), null, true, true, def);
@@ -153,6 +156,7 @@ namespace PSXRacing.EditorTools
         static void Finish()
         {
             CrashPlayCheck.Seen();
+            LifeSimManager.UseScratchSave("panellook");      // (empties the scratch key again)
             UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= Blind;
             CrashPlayCheck.log.AppendLine(CrashPlayCheck.failures == 0 ? "PANELS IN THE DRIVE OK" : "PANELS IN THE DRIVE FAILED " + CrashPlayCheck.failures);
             File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_panellook_drive.txt"), CrashPlayCheck.log.ToString());
@@ -162,7 +166,7 @@ namespace PSXRacing.EditorTools
 
         sealed class Runner : MonoBehaviour
         {
-            CarController car; float hold;
+            CarController car; float hold; bool still = true;
             static void Check(bool ok, string what, object got = null) => CrashPlayCheck.Check(ok, what, got);
             void Update() => CrashPlayCheck.Unseen();
             void FixedUpdate()
@@ -170,7 +174,8 @@ namespace PSXRacing.EditorTools
                 if (car == null) return;
                 float v = Vector3.Dot(car.Body.linearVelocity, car.transform.forward);
                 car.throttleInput = hold > 0f ? Mathf.Clamp01(0.35f + (hold - v) * 0.6f) : 0f;
-                car.brakeInput = hold > 0f ? 0f : 1f; car.steerInput = 0f; car.handbrakeInput = false;
+                car.brakeInput = 0f; car.steerInput = 0f; car.handbrakeInput = hold <= 0f;
+                if (still) { var u = car.Body.linearVelocity; car.Body.linearVelocity = new Vector3(0f, u.y, 0f); }      // (a car that rolls shuts its doors)
             }
             IEnumerator Start()
             {
@@ -203,6 +208,7 @@ namespace PSXRacing.EditorTools
                 var owned = CarMarket.MakeOwnedCar(s, spec, 80, 40000f, spec.price);
                 owned.id = "panels#play"; owned.faults.Clear(); if (s.FindCar(owned.id) == null) s.cars.Add(owned);
                 s.activeCar = owned.id; RaceHandoff.CarId = owned.id; owned = s.FindCar(owned.id); owned.dirt = 0f;
+                LifeSimManager.Save();      // (the scratch career's own key: the shine is read off a car that is saved)
                 var cb = car.GetComponent<CarBody>(); var mf = cb.bodyFilter; var def = cb.Def; var body = mf.GetComponent<Renderer>(); var lights = car.GetComponent<CarLights>();
                 Check(rm.State == RaceManager.RaceState.Racing && def.HasParts, "a career drive under way in a car with panels", $"{def.key}, lamps {(lights != null && lights.LitNow ? "lit" : "out")}");
                 IEnumerator See(string when, int least)
@@ -210,7 +216,7 @@ namespace PSXRacing.EditorTools
                     yield return null;      // (the end of the frame never comes without a graphics device)
                     var bad = new List<string>(); int n = Look(mf, "", bad); float g = Gloss(body), want = PaintGloss.Of(owned);
                     body.GetPropertyBlock(a);
-                    Check(bad.Count == 0 && n >= least && Mathf.Abs(g - want) < 0.006f, $"{when}: {n} panels, each as its body", $"body's shine {g:0.000}, the car's {want:0.000}, lamps {a.GetFloat("_RunningLights"):0.0}, brake {a.GetFloat("_Brake"):0.0}{(bad.Count > 0 ? ";" + string.Join("; ", bad.Take(4)) : "")}");
+                    Check(bad.Count == 0 && n >= least && Mathf.Abs(g - want) < 0.006f, $"{when}: {n} panels, each as its body", $"body's shine {g:0.000}, the car's {want:0.000}, lamps {a.GetFloat("_RunningLights"):0.0}, brake {a.GetFloat("_Brake"):0.0}, {car.speedKmh:0.0} km/h, {(CarParts.Find(mf) == null ? "no part open" : "asked open " + CarParts.MaskOf(mf))}{(bad.Count > 0 ? ";" + string.Join("; ", bad.Take(4)) : "")}");
                 }
                 foreach (float paint in new[] { 100f, 50f, 3f })
                 {
@@ -230,9 +236,9 @@ namespace PSXRacing.EditorTools
                 var strip = new GameObject("Strip") { layer = car.roadLayer }; strip.transform.position = new Vector3(0f, 4000f, 0f); strip.AddComponent<BoxCollider>().size = new Vector3(3000f, 2f, 30000f);
                 var at = new Vector3(-600f, 4001.6f, 0f); var wall = new GameObject("Wall"); wall.transform.position = at + new Vector3(0f, 0.6f, 24f); wall.AddComponent<BoxCollider>().size = new Vector3(6f, 2.4f, 1f);
                 car.TeleportTo(at, Quaternion.identity); yield return For(0.3f);
-                car.SetRolling(18f); hold = 18f;
+                still = false; car.SetRolling(18f); hold = 18f;
                 for (float t = 0f; t < 4f && resp.Damage.incidents.Count == 0; t += Time.fixedDeltaTime) yield return new WaitForFixedUpdate();
-                hold = 0f; yield return For(2.5f);
+                hold = 0f; yield return For(2.5f); still = true;
                 for (float t = 0f; t < 20f && CarParts.Find(mf) == null; t += 0.05f) yield return new WaitForSecondsRealtime(0.05f);
                 yield return For(0.5f);
                 var cp = CarParts.Find(mf);

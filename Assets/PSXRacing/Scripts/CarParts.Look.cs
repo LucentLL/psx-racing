@@ -17,7 +17,7 @@ namespace PSXRacing
         public static bool BodysLook = true;
 
         static MaterialPropertyBlock bodyBlock, panelBlock;
-        static readonly int DentOnId = Shader.PropertyToID("_PSXDentOn"), DentRubId = Shader.PropertyToID("_PSXDentRub"),
+        static readonly int DentOnId = Shader.PropertyToID("_PSXDentOn"),
             CabinOwnId = Shader.PropertyToID("_PSXCabinOwn"), RunningId = Shader.PropertyToID("_RunningLights"), BrakeId = Shader.PropertyToID("_Brake"),
             HeadId = Shader.PropertyToID("_HeadLights"), OwnLampId = Shader.PropertyToID("_PSXOwnLampCol");
 
@@ -40,16 +40,15 @@ namespace PSXRacing
                 }
                 if (p.r == null) continue;
                 if (p.r.renderingLayerMask != layers) p.r.renderingLayerMask = layers;
-                float dent = 0f; Vector4 rub = Vector4.zero;
+                float dent = 0f;
                 if (p.r.HasPropertyBlock())
                 {
                     p.r.GetPropertyBlock(panelBlock);
-                    dent = panelBlock.GetFloat(DentOnId); rub = panelBlock.GetVector(DentRubId);
-                    if (!has && dent < 0.5f) { p.r.SetPropertyBlock(null); continue; }
+                    dent = panelBlock.GetFloat(DentOnId);
+                    if (!has) { if (dent < 0.5f) p.r.SetPropertyBlock(null); continue; }
                 }
                 else if (!has) continue;
-                bodyBlock.SetFloat(DentOnId, dent);
-                bodyBlock.SetVector(DentRubId, rub);
+                bodyBlock.SetFloat(DentOnId, dent);      // (the colour rubbed off on it is the body's: the same dents)
                 if (air != Vector4.zero)
                 {
                     Vector3 a = p.part.InverseTransformDirection(airW);
