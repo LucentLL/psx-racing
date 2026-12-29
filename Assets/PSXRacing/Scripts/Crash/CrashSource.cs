@@ -1464,6 +1464,7 @@ namespace PSXRacing
             }
             Grid();
             taut = CrashTaut.Of(this, sheet);
+            Neck();
             // ---- the lamp covers ride on the glass under them
             if (coverPos != null)
             {
@@ -1654,6 +1655,34 @@ namespace PSXRacing
             }
         }
         readonly HashSet<int> bayWall = new HashSet<int>();
+
+        /// <summary>
+        /// THE NECK OF A LAMP'S BOWL (12-29): on the car the bowl is a part of its own, screwed in under the paint's edge; in the model a ring of
+        /// narrow triangles holds the two together, and when the bowl went back behind the crushed nose the ring was drawn out into bright
+        /// ribbons of paint, up to fifteen inches of them. The ring is the dark wall one sees in such a gap. It takes corners of its own, so no
+        /// paint beside it turns dark with it.
+        /// </summary>
+        void Neck()
+        {
+            if (well == null || taut == null || taut.bowl == null) return;
+            bool In(int w) => taut.unitOf[w] >= 0 && taut.unitOf[w] < taut.bowl.Length && taut.bowl[taut.unitOf[w]] || well[w];
+            int from = pos.Length; var made = new Dictionary<int, int>(); var of = new List<int>();
+            for (int i = 0; i + 2 < tris.Length; i += 3)
+            {
+                bool a = In(weld[tris[i]]), b = In(weld[tris[i + 1]]), c = In(weld[tris[i + 2]]);
+                if (a == b && b == c || dark[tris[i]] != 0 || dark[tris[i + 1]] != 0 || dark[tris[i + 2]] != 0) continue;
+                for (int e = 0; e < 3; e++)
+                {
+                    int v = tris[i + e]; if (!made.TryGetValue(v, out int n)) { made[v] = n = from + of.Count; of.Add(v); }
+                    tris[i + e] = n; if (tris16 != null && n <= 65535) tris16[i + e] = (ushort)n;
+                }
+            }
+            if (of.Count == 0) return;
+            T[] More<T>(T[] l) { var o = new T[from + of.Count]; System.Array.Copy(l, o, from); for (int k = 0; k < of.Count; k++) o[from + k] = l[of[k]]; return o; }
+            pos = More(pos); nrm = More(nrm); tan = More(tan); uv = More(uv); weld = More(weld); smooth = More(smooth); dark = More(dark); ownTri = More(ownTri); taut.glassOf = More(taut.glassOf);
+            for (int k = from; k < dark.Length; k++) { dark[k] = 2 + 3; ownTri[k] = -1; taut.glassOf[k] = -1; }
+            if (pos.Length > 65535) tris16 = null;
+        }
 
         /// <summary>Finds a pop-up lamp's <see cref="well"/>: the lamp is drawn in two boxes, the bowl straight under the one with the lid on
         /// it, and round them the walls are the faces of the body that look AT the bowl (its skin looks away from it).</summary>

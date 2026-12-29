@@ -150,7 +150,7 @@ namespace PSXRacing.EditorTools
                 cam.nearClipPlane = 0.05f;
                 var only = Env("PSX_CB_CASES", "").Split(',').Where(x => x.Length > 0).ToArray();
                 var views = Env("PSX_CB_VIEWS", "FR,FL,RL,RR").Split(',');
-                bool stretch = Env("PSX_CB_STRETCH", "0") == "1"; stretchFails = stretchCars = stretchNone = coversHeld = coversLost = 0; worstLamp = worstMetal = 1f; worstLampAt = worstMetalAt = "-";
+                bool stretch = Env("PSX_CB_STRETCH", "0") == "1"; stretchFails = stretchCars = stretchNone = coversHeld = coversLost = 0; worstLamp = worstMetal = 1f; worstStrip = 0f; worstLampAt = worstMetalAt = worstStripAt = "-";
                 foreach (var named in StretchCars(Env("PSX_CB_CARS", "gtr_97,sedan_98")))
                 {
                     bool up = named.EndsWith(":up");      // (its lights are on: the pop-up lamps are raised)
@@ -224,6 +224,8 @@ namespace PSXRacing.EditorTools
                             }
                             if (on && cb != null && cb.Showing)
                                 L($"    shape: {cb.Work.movedPlaces} of {cb.Source.wpos.Length} places moved, deepest {cb.Work.deepest:0.00} m; whole call {ms:0.0} ms = work {CrashBody.LastJobMs:0.0} + send {CrashBody.LastSendMs:0.00} + the rest; once per model: read {CrashBody.LastReadMs:0.0}, prepare {CrashBody.LastPrepMs:0}; sends {CrashBody.Sends - s0}");
+                            // (the measuring above put other meshes on the body; in the game the cabin behind a gone window looks every frame)
+                            DamageCabin.Step(true);
                             foreach (var v in on || taut ? views : new[] { c.id == "side" || c.id == "crush" ? "FL" : views[0] }) Picture(shot + "_" + c.id + "_" + (on ? "new" : "old"), v);
                             if (on && (c.id == "heavy" || c.id == "crush")) Picture(shot + "_" + c.id + "_new", "top");
                         }

@@ -219,11 +219,14 @@ namespace PSXRacing
         /// <summary>From this piece on they are whole shells.</summary>
         public int whole;
 
+        /// <summary>...the piece is the bowl of a lamp, hidden under its lid or behind the bumper (<see cref="CrashSource.well"/>).</summary>
+        public bool[] bowl;
+
         void Collar(CrashSource s)
         {
             int n = s.wpos.Length; var R = s.wpos; var T = s.tris; var W = s.weld;
             // (not the bowl of a pop-up lamp: it lies under its lid and is driven back by itself, the opening in the paint stays)
-            var bowl = new bool[unit.Length];
+            bowl = new bool[unit.Length];
             if (s.well != null) for (int u = 0; u < whole; u++) { int k = 0; foreach (int i in unit[u]) if (s.well[i]) k++; bowl[u] = 4 * k > unit[u].Length; if (bowl[u]) Free(s, u); }
             var far = new float[n]; var of = new int[n]; for (int i = 0; i < n; i++) { far[i] = unitOf[i] >= 0 && unitOf[i] < whole && !bowl[unitOf[i]] ? 0f : float.MaxValue; of[i] = unitOf[i]; }
             for (bool more = true; more;)
