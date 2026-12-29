@@ -108,6 +108,65 @@ namespace PSXRacing.OnFoot
             b.Round(Black, P(0.288f, 0.655f, 0.078f), P(0.294f, 0.655f, 0.078f), 0.012f, 16, 0.002f);
         }
 
+        // ---------------- the floor ----------------
+
+        /// <summary>
+        /// THE FLOOR UP TO THE WALL (the coordinator, 12-29: "a light blue strip between floor and wall"). The house's concrete ends 42 cm
+        /// short of the wall on the shelves' side, all the way from the big door to the small one, and the yard's grass lay there. The
+        /// rest of the slab is poured here: from its edge to the wall, at its height, in its concrete, the picture running on.
+        /// (LifePc148.FloorGaps looks at the floor of the whole room, wall to wall.)
+        /// </summary>
+        public void Floor(Transform corner)
+        {
+            if (corner == null || corner.Find("GarageFloor") != null) return;
+            // this house's slab, not the neighbours': the one that lies in the middle of this room
+            MeshRenderer slab = null;
+            Vector3 middle = corner.TransformPoint(new Vector3(-1.4f, -0.04f, -1.1f));
+            for (var t = corner.parent; t != null && slab == null; t = t.parent)
+                foreach (var r in t.GetComponentsInChildren<MeshRenderer>())
+                    if (r.name == "ConcreteBare" && Near(r.bounds, middle)) { slab = r; break; }
+            if (slab == null || slab.sharedMaterial == null) return;
+
+            const float Edge = -1.8137f, Wall = -1.37f, Door = -5.325f, Back = 4.557f, Top = 0.0112f;
+            const int Rows = 10;
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
+            for (int i = 0; i <= Rows; i++)
+            {
+                float z = Mathf.Lerp(Door, Back, i / (float)Rows);
+                // (the first point lies under the old slab, so that the two never part by a hair)
+                foreach (var (x, y) in new[] { (Edge - 0.05f, Top - 0.005f), (Edge, Top), (Wall, Top) })
+                {
+                    v.Add(new Vector3(x, y, z));
+                    uv.Add(new Vector2(0.9943f + (x + 1.898f) * 0.28867f, 1.6140f + (z - 4.557f) * 0.29033f));
+                }
+                if (i == 0) continue;
+                for (int k = 0; k < 2; k++)
+                {
+                    int a = (i - 1) * 3 + k, b = i * 3 + k;
+                    tri.Add(a); tri.Add(b); tri.Add(b + 1); tri.Add(a); tri.Add(b + 1); tri.Add(a + 1);
+                }
+            }
+            var mesh = new Mesh { name = "GarageFloor" };
+            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetTriangles(tri, 0);
+            var up = new Vector3[v.Count]; for (int i = 0; i < up.Length; i++) up[i] = Vector3.up;
+            mesh.normals = up; mesh.RecalculateTangents(); mesh.RecalculateBounds();
+            made.Add(mesh);
+
+            var go = new GameObject("GarageFloor") { layer = slab.gameObject.layer };
+            go.transform.SetParent(corner, false);
+            // from the corner back to the room's own zero, in which the numbers above are
+            go.transform.localPosition = new Vector3(-4.81f, -0.05f, -1.09f);
+            go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = slab.sharedMaterial;
+            mr.shadowCastingMode = slab.shadowCastingMode;
+            mr.receiveShadows = slab.receiveShadows;
+            mr.lightProbeUsage = slab.lightProbeUsage;
+        }
+
+        static bool Near(Bounds b, Vector3 p) { b.Expand(0.3f); return b.Contains(p); }
+
         // ---------------- the boxes his parts come in ----------------
 
         static (float w, float h, float d) CartonSize(int i) => (i % 3) switch { 0 => (0.42f, 0.30f, 0.36f), 1 => (0.36f, 0.24f, 0.33f), _ => (0.40f, 0.19f, 0.34f) };
