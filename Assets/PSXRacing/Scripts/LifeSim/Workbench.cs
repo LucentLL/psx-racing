@@ -358,7 +358,9 @@ namespace PSXRacing.LifeSim
 
         /// <summary>A repair's next step, priced before anything is spent - or, with every
         /// step done, going over the whole of it again.</summary>
-        public static Estimate ForRepair(LifeState s, OwnedCar car, CarFault f)
+        /// <param name="at">What there is to work with somewhere else (<see cref="EventGap"/>: at the track, or at home once he
+        /// is there); null = where the car stands now, on what it stands.</param>
+        public static Estimate ForRepair(LifeState s, OwnedCar car, CarFault f, Toolbox.Access? at = null)
         {
             var sub = SubOf(f.id, out var c);
             var e = new Estimate { repair = true, comp = c, sub = sub, fault = f };
@@ -368,7 +370,7 @@ namespace PSXRacing.LifeSim
             int step = job != null ? Mathf.Clamp(job.done, 0, e.steps - 1) : 0;
             e.stepNo = step + 1;
             e.goOver = job != null && job.Assembled;
-            var acc = Toolbox.AccessFor(s, car);
+            var acc = at ?? Toolbox.AccessFor(s, car);
             float k = Skill(s, c);
             e.stepNeed = StepNeed(f, step, e.steps);
             for (int i = step; i < e.steps; i++)

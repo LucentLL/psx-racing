@@ -1572,6 +1572,7 @@ namespace PSXRacing.LifeSim
                 case "jobs": BuildJobs(); break;
                 case "club": BuildClub(); break;
                 case "events": BuildEvents(); break;   // v29: LifeHomeScreen.Events.cs
+                case "eventgap": BuildEventGap(); break;   // life148: LifeHomeScreen.EventGap.cs
                 case "records": BuildRecords(); break;   // v35: LifeHomeScreen.Records.cs
                 case "fate": BuildFate(); break;   // R1c-A
                 case "claim": BuildClaim(); break;   // R1c-B: LifeHomeScreen.Insurance.cs
@@ -1792,6 +1793,7 @@ namespace PSXRacing.LifeSim
                 // The calendar is opened from MAIN rather than from the strip,
                 // so that is where BACK puts you down.
                 case "calendar": return "main";
+                case "eventgap": return "events";   // (on that event's own page: evView)
                 case "prints": return "inventory";
                 case "print": return "prints";
                 // Picking a car to go out in. Backing out of it is deciding not

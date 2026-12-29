@@ -94,6 +94,10 @@ namespace PSXRacing.LifeSim
         public int inFlight = -1;
         public bool withdrawn;
         public bool bonusPaid;
+        /// <summary>life148 (EventGap): what he means to do to the car before the next start, fault ids in order, and whether
+        /// he works through the night.</summary>
+        public List<string> plan = new List<string>();
+        public bool awake;
         /// <summary>Every race settled (or withdrawn).</summary>
         public bool closed;
         /// <summary>The player has owned a car the event takes at some point

@@ -99,6 +99,79 @@ namespace PSXRacing.EditorTools
             finally { MenuKit.ScreenSizeOverride = Vector2.zero; }
         }
 
+        /// <summary>BETWEEN THE RACES (LAB "eventgap"): the ROOKIE CUP after race 1 with a bent and tired car, at the track, at home, over
+        /// a week, with the race on.</summary>
+        public static void ShotsGap()
+        {
+            LifeSimManager.UseScratchSave("Life148");
+            string dir = Path.Combine(Out, "gap"); Directory.CreateDirectory(dir);
+            int cut = 0; bool was = EventGap.On; EventGap.On = true;
+            string only = DeskShots.Env("PSX_LIFE148_ONLY", "");
+            void Page(string label, Action<LifeState, OwnedCar, EventEntry> set, params (string, object)[] fields)
+            {
+                if (only != "" && !Array.Exists(only.Split(','), label.Contains)) return;
+                LifeSimManager.StartNewGame("Life148", 25, LifeRules.DefaultJobIndex);
+                var s = Saturday();
+                var e = s.evEntries[s.evEntries.Count - 1];
+                var car = s.ActiveCar;
+                Bent(s, car);
+                e.place[0] = 3; e.prize[0] = Events.ById(e.id).prizes[2];
+                s.slotIndex = LifeRules.NoonSlot; s.evTrack = e.Key; s.money = 1240;
+                s.tools.Clear(); s.tools.Add(Toolbox.Lamp); s.evPacked.Clear(); s.evPacked.Add(Toolbox.Lamp);
+                var part = new SparePart { id = "sp_gap", label = "USED PLUG SET", grade = 70, stat = "engine", add = 12, basePrice = 30 };
+                s.partsShelf.Clear(); s.partsShelf.Add(part); s.evPacked.Add(EventGap.PartKey(part));
+                set?.Invoke(s, car, e);
+                LifeSimManager.Save();
+                Duty.lastNotice = null;
+                int before = LifeHomePreview.clipCount;
+                LifeHomePreview.Shoot(dir, label, "eventgap", sizes: Sizes, fields: fields);
+                cut += LifeHomePreview.clipCount - before;
+            }
+            try
+            {
+                Page("gap_track", (s, c, e) => { e.plan.Add(DamageModel.PanelId); e.plan.Add("spark_plugs"); });
+                Page("gap_track_empty", null);
+                Page("gap_home", (s, c, e) => { e.plan.Add("spark_plugs"); e.plan.Add("alternator"); }, ("gapPlace", 1));
+                Page("gap_over", (s, c, e) => { s.evTrack = ""; e.awake = false; s.slotIndex = LifeRules.EveningSlot; foreach (var id in new[] { "spark_plugs", "alternator", DamageModel.LampId }) e.plan.Add(id); });
+                Page("gap_wreck", (s, c, e) =>
+                {
+                    foreach (var id in new[] { VisualOnly.PanelId, DamageModel.GlassId, "radiator_leak", "exhaust_damage", "tire_wear", "paint_bubble", "bumper_crack", "strut_wear" })
+                    { var f = FaultCatalog.MakeById(id, FaultCatalog.FamilyOf(c)); if (f == null) continue; f.hidden = false; c.faults.Add(f); }
+                    e.plan.Add(DamageModel.BarId); e.plan.Add(DamageModel.LampId);
+                });
+                Page("gap_sound", (s, c, e) => c.faults.Clear());
+                Page("gap_now", (s, c, e) => { s.day++; s.slotIndex = LifeRules.MorningSlot; });
+                Page("gap_days", (s, c, e) =>
+                {
+                    s.evEntries.Clear(); s.racingRep = 30f; s.money = 3000; s.day = 1; s.slotIndex = LifeRules.MorningSlot;
+                    s.playerJob = LifeRules.DeliveryJobName; s.jobFrom = 0;
+                    var ev = Events.ById("jpcup");
+                    if (!Events.SignUp(s, ev, out string said, 0, true)) Debug.LogError("[Life148] no sign-up: " + said);
+                    var e2 = s.evEntries[s.evEntries.Count - 1];
+                    e2.place[0] = 1; e2.prize[0] = ev.prizes[0]; e2.place[1] = 2; e2.prize[1] = ev.prizes[1];
+                    s.day = Events.RaceDay(ev, e2.edition, 1); s.slotIndex = LifeRules.NoonSlot; s.evTrack = "";
+                    e2.plan.Add("alternator"); e2.plan.Add("spark_plugs");
+                });
+                Debug.Log("[Life148] GAP PICTURES DONE, " + cut + " cut texts -> " + dir);
+            }
+            finally { MenuKit.ScreenSizeOverride = Vector2.zero; EventGap.On = was; }
+        }
+
+        /// <summary>A hard first race: the nose, a lamp, a bumper, and what a tired engine throws.</summary>
+        static void Bent(LifeState s, OwnedCar car)
+        {
+            car.faults.Clear();
+            string family = FaultCatalog.FamilyOf(car);
+            foreach (var id in new[] { DamageModel.PanelId, DamageModel.BarId, DamageModel.LampId, "spark_plugs", "alternator" })
+            {
+                var f = FaultCatalog.MakeById(id, family);
+                f.hidden = false; f.diagnosed = true; f.stage = 2f; f.mag = 5f; f.zone1 = DamageModel.ZFront;
+                car.faults.Add(f);
+            }
+            // (one he has not found: it must not show)
+            var g = FaultCatalog.MakeById("ball_joint", family); if (g != null) { g.hidden = true; car.faults.Add(g); }
+        }
+
         /// <summary>His wreck at the paint shop and at the mechanic: the phone, the pages, MY CARS before and after.</summary>
         public static void ShotsBody()
         {

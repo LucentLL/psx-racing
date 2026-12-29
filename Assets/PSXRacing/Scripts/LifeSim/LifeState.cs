@@ -462,6 +462,12 @@ namespace PSXRacing.LifeSim
         public List<ClubScore> evClubScores = new List<ClubScore>();
         /// <summary>Event results for the EVENTS page, newest last (bounded).</summary>
         public List<string> evNews = new List<string>();
+        /// <summary>life148 (EventGap): the entry (EventEntry.Key) whose next start he is waiting for AT THE TRACK; "" = he has
+        /// driven home. ADDED field: "" on an old save, which is where it is.</summary>
+        public string evTrack = "";
+        /// <summary>life148: what lies in the trunk beside the floor jack, the hand tools and the tape: tool ids (Toolbox) and
+        /// "part:" + a spare's id (Spares). ADDED field: empty on an old save.</summary>
+        public List<string> evPacked = new List<string>();
         /// <summary>Printed pages (round MENUS-1217, LAB pcsites): a ranking or a track map, newest last, the last
         /// <see cref="LifeHomeScreen.PrintsKept"/> kept. A LIST (JsonUtility).</summary>
         public List<Printout> prints = new List<Printout>();

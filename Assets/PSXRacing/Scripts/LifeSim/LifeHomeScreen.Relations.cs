@@ -230,6 +230,7 @@ namespace PSXRacing.LifeSim
             if (sale != null && sale.source != "lot") return "AT A PRIVATE SELLER'S";
             if (sale != null || tab == "dealer") return "AT " + CarWhere.DealerName;
             if (tab == "dyno" && DynoShop.There(S)) return "AT THE DYNO";
+            if (GapAtTrack) return "AT THE TRACK";   // life148 (LAB "eventgap")
             if (tab == "videostore") return "VIDEO STORE";   // (short: a notice stands beside it on a 4:3 screen)
             if (Town.TownReturn.Pending)
             {
