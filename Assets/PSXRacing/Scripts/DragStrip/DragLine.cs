@@ -173,8 +173,13 @@ namespace PSXRacing
                 Take(w, from); v = 0f; loose = false; looseT = 0f; box.center = c0; box.size = s0; rb.useGravity = false; yKeep = float.NaN; Pose(site, true, out var at, out var rot);
                 go.transform.SetPositionAndRotation(at, rot); rb.position = at; rb.rotation = rot; rb.linearVelocity = rb.angularVelocity = told = Vector3.zero;
             }
-            /// <summary>The ground under him is back: he stands where his way has taken him meanwhile.</summary>
-            public void Back(DragSite site) { float was = v; Put(site, way, m); v = was; }
+            internal int up = 3;
+            /// <summary>He goes with the ground under him, a part a frame: his place (where his way has taken him meanwhile), then what works in him, then what is seen of him.</summary>
+            internal void Turn(bool on, DragSite site)
+            {
+                if (!on) { if (up == 3) { Mute(); shell.gameObject.SetActive(false); up = 2; } else { go.SetActive(false); up = 0; } return; }
+                if (up == 0) { float was = v; Put(site, way, m); v = was; } else if (up == 1) go.SetActive(true); else shell.gameObject.SetActive(true); up++;
+            }
             public void Step(DragSite site, float dt, bool near)
             {
                 if (!go.activeSelf) { m = Mathf.Min(m + v * dt, Len); return; }   // (no ground under him: he only goes on along his way)
@@ -197,6 +202,7 @@ namespace PSXRacing
             /// <summary>What is seen: wheels, the body's squat, the lamps, the voice.</summary>
             public void Look(float dt, float pull, bool brake)
             {
+                if (lights != null) lights.externalBrake = brake; if (farOff) return;   // (his wheels are one still piece there)
                 spin = Mathf.Repeat(spin + (v / radius * dt) * Mathf.Rad2Deg, 360f); burnSpin = Mathf.Repeat(burnSpin + ((v + burn) / radius * dt) * Mathf.Rad2Deg, 360f);
                 bool front = spec.drv == "FF", all = spec.drv == "4WD" || spec.drv == "AWD";
                 for (int i = 0; i < wheels.Length; i++)
@@ -205,7 +211,6 @@ namespace PSXRacing
                     wheels[i].localRotation = Quaternion.Euler(0f, left ? 180f : 0f, 0f) * Quaternion.Euler(left ? -a : a, 0f, 0f);
                 }
                 pitch = Mathf.Lerp(pitch, Mathf.Clamp(-pull * 0.32f, -2.4f, 1.8f), 1f - Mathf.Exp(-dt * 7f)); shell.localRotation = Quaternion.Euler(pitch, 0f, 0f) * rest;
-                if (lights != null) lights.externalBrake = brake;
             }
             float burnSpin;
             public void Mute() { voice?.Off(); voice = null; }
@@ -335,11 +340,13 @@ namespace PSXRacing
         }
 
         // ---- every physics step --------------------------------------------------------------------------------------------------------
+        int beat; float tick;
         void FixedUpdate()
         {
             if (made < Pairs * 2) return;
-            float dt = Time.fixedDeltaTime; double now = Time.fixedTimeAsDouble, then = before > 0 && now - before < 0.2 ? before : now - dt; before = now;
-            var pp = me.transform.position; var q = site.Strip(pp.x, pp.z); if (asleep) return;
+            if (asleep) return; var pp = me.transform.position; var q = site.Strip(pp.x, pp.z);
+            // (three hundred yards outside the grounds every fourth step will do)
+            bool far = Off(q) > 300f; if (far && (++beat & 3) != 0) return; float dt = tick = Time.fixedDeltaTime * (far ? 4f : 1f); double now = Time.fixedTimeAsDouble, then = before > 0 && now - before < 0.2 ? before : now - dt; before = now;
             sinceCall += dt; Player(q, dt); if (!Hold(q)) Call();
             for (int k = 0; k < duos.Count; k++) Drive(duos[k], k, then, now, dt, pp);
         }
@@ -365,16 +372,16 @@ namespace PSXRacing
             if (order.Contains(his)) { homeward = false; holdLeft = HoldS; return false; }
             if (holdLeft <= 0f || !homeward && !(q.x > -625f && q.x < -64f && Mathf.Abs(q.y) < 170f)) return false;
             int wait = 0; foreach (var d in order) if (!d.player && d.step == Step.Line) wait++; if (wait > 2) return false;
-            holdLeft -= Time.fixedDeltaTime; return true;
+            holdLeft -= tick; return true;
         }
         /// <summary>The front of the line drives in.</summary>
         void Call()
         {
-            if (signT > 0f && (signT -= Time.fixedDeltaTime) <= 0f) sign.Post("");
+            if (signT > 0f && (signT -= tick) <= 0f) sign.Post("");
             if (order.Count == 0 || sinceCall < 7f) return; var d = order[0]; int side = Next();
             if (d.player)
             {
-                if (side >= 0) { sign.Post(side == 0 ? "<12" : "34>"); signT = 1f; his.t += Time.fixedDeltaTime; } else his.t = 0f;
+                if (side >= 0) { sign.Post(side == 0 ? "<12" : "34>"); signT = 1f; his.t += tick; } else his.t = 0f;
                 if (!InRows() && (his.t > 25f || !run.rival.Waiting && side >= 0) && order.Count > 1 && !order[1].player && order[1].step == Step.Line) { order[0] = order[1]; order[1] = his; his.t = 0f; }   // (he sleeps beside the rows, or his other car is not back yet: the next pair goes first. In the rows nobody gets past him)
                 return;
             }
@@ -504,7 +511,7 @@ namespace PSXRacing
                 One(o.car[k].Here, o.car[k].halfL, o == d && d.step != Step.Home);
             }
             // (two that wait for each other: the second gives way after a while)
-            c.stuck = want < 0.05f && v < 0.05f && d.step == Step.Home ? c.stuck + Time.fixedDeltaTime : 0f; if (c.stuck > 20f && (player - c.go.transform.position).sqrMagnitude > 120f * 120f) { c.stuck = 0f; c.Put(site, c.way, Mathf.Min(c.Len, c.m + 12f)); }
+            c.stuck = want < 0.05f && v < 0.05f && d.step == Step.Home ? c.stuck + tick : 0f; if (c.stuck > 20f && (player - c.go.transform.position).sqrMagnitude > 120f * 120f) { c.stuck = 0f; c.Put(site, c.way, Mathf.Min(c.Len, c.m + 12f)); }
             return want;
         }
         void Smoke(Shown c, float dt, bool near)

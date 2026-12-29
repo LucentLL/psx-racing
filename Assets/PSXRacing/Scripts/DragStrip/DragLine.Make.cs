@@ -23,7 +23,9 @@ namespace PSXRacing
         /// <summary>How far outside the strip's grounds (no car of the line ever leaves them).</summary>
         static float Off(Vector2 q) => Mathf.Max(Mathf.Max(-600f - q.x, q.x - 1165f), Mathf.Abs(q.y) - 240f);
 
-        IEnumerator making; static string doing = ""; double madeMs, longMs; string longest = "";
+        IEnumerator making; static string doing = "";
+        /// <summary>For the tools: what is being made now.</summary>
+        public static string Doing => Filling && Active.making != null ? doing : ""; double madeMs, longMs; string longest = "";
         readonly List<ResourceRequest> kept = new List<ResourceRequest>();
 
         /// <summary>Every frame until they are all there.</summary>
@@ -55,6 +57,7 @@ namespace PSXRacing
                 if (specs.Count < 2) { Debug.LogWarning("[DragLine] no cars for the line"); enabled = false; yield break; }
                 yield return null; int k = made; var spec = specs[Mathf.Min(specs.Count - 1, (int)((k + 0.5f) * specs.Count / (Pairs * 2f)))];
                 if (!Dark) { var read = Read(CarModelLibrary.KeyFor(spec)); while (!Dark && read.MoveNext()) yield return null; }
+                { string key = CarModelLibrary.KeyFor(spec); var put = CarModelLibrary.LoadInSteps(key); doing = "the sheets of the model " + key; while (put.MoveNext()) yield return null; }
                 Shown c = null; var build = Shown.Make(spec, k * 7 + 3, transform, x => c = x); while (build.MoveNext()) yield return null;
                 kept.Clear(); if (c == null) { specs.Remove(spec); continue; }
                 Duo duo; if (k % 2 == 0) duos.Add(duo = new Duo()); else duo = duos[duos.Count - 1];
@@ -74,9 +77,12 @@ namespace PSXRacing
         /// <summary>What a model will ask for when it is put together, read beside the game: the model, its masks, its HD sheets.</summary>
         IEnumerator Read(string key)
         {
-            doing = "asking for " + key; kept.Clear();
-            kept.Add(Resources.LoadAsync<GameObject>(CarModelLibrary.ResourceDir + key)); kept.Add(Resources.LoadAsync<Texture2D>(CarMatMask.ResourceDir + key + CarMatMask.Suffix)); kept.Add(Resources.LoadAsync<Texture2D>(CarLights.LampMapDir + "/" + key + CarLights.LampMapSuffix));
-            foreach (var r in kept) while (!r.isDone) { yield return null; doing = "reading " + key; }
+            kept.Clear();
+            foreach (var (what, path) in new[] { ("the model", CarModelLibrary.ResourceDir + key), ("the mask", CarMatMask.ResourceDir + key + CarMatMask.Suffix), ("the lamp map", CarLights.LampMapDir + "/" + key + CarLights.LampMapSuffix) })
+            {
+                doing = "asking for " + what + " of " + key; var q = kept.Count == 0 ? Resources.LoadAsync<GameObject>(path) : Resources.LoadAsync<Texture2D>(path); kept.Add(q); yield return null;
+                doing = "reading " + what + " of " + key; while (!q.isDone) yield return null;
+            }
             var go = kept[0].asset as GameObject; var def = go != null ? go.GetComponent<CarModelDef>() : null; doing = "the sheets of " + key;
             while (!CarHD.Ahead(def)) yield return null;
         }
@@ -89,8 +95,8 @@ namespace PSXRacing
             if (away && !asleep) { order.Remove(his); greeted = false; homeward = false; holdLeft = HoldS; } asleep = away; turning = false; bool done = false;
             foreach (var d in duos) foreach (var c in d.car)
             {
-                bool up = !away && Stands(w, c); if (c.go.activeSelf == up) continue; if (done) { turning = true; continue; } done = true;
-                var clock = DragPace.Begin(); if (up) c.Back(site); else c.Mute(); c.go.SetActive(up); DragPace.End(up ? "a car of the line woken" : "a car of the line put to sleep", clock);
+                bool up = !away && Stands(w, c); if (c.up == (up ? 3 : 0)) continue; if (done) { turning = true; continue; } done = true; turning = true;
+                var clock = DragPace.Begin(); c.Turn(up, site); DragPace.End("a car of the line " + (up ? "woken, " : "put to sleep, ") + c.up, clock);
             }
         }
         bool Stands(CityWorld w, Shown c) { var q = c.Here; var p = site.World(q.x, q.y, 0f); return w.TileLive(new Vector2(p.x, p.z)); }
@@ -101,7 +107,7 @@ namespace PSXRacing
         {
             var l = Active; var w = CityWorld.Active; float near = 1e9f; if (l == null || !l.isActiveAndEnabled || w == null || l.run.Player == null) return near; var p = l.run.Player.transform.position;
             void One(Vector2 q) { var g = l.site.World(q.x, q.y, 0f); if (w.TileLive(new Vector2(g.x, g.z))) near = Mathf.Min(near, new Vector2(g.x - p.x, g.z - p.z).magnitude); }
-            if (Filling) One(new Vector2(Rows[0], Front)); else foreach (var d in l.duos) foreach (var c in d.car) if (!c.go.activeSelf) One(c.Here);
+            if (Filling) One(new Vector2(Rows[0], Front)); else foreach (var d in l.duos) foreach (var c in d.car) if (c.up < 3) One(c.Here);
             var his = l.run.rival; if (his == null || !his.gameObject.activeSelf) One(DragRival.WaitAt); return near;
         }
     }

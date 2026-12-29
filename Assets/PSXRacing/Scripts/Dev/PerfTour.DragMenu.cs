@@ -77,7 +77,8 @@ namespace PSXRacing
         IEnumerator DragLoads(bool loads)
         {
             DragMarks(false); Time.captureDeltaTime = 0f; var row = LabSwitches.Find(DragStrip.RowId); if (row == null || row.EnvHeld) { DragSay("LOAD: the row is held by PSX_DRAGSTRIP"); yield break; } bool was = row.chosen; float took = 0f;
-            var frames = new List<float>(); bool watch = false; var own = new List<float>(); IEnumerator Watch() { while (true) { float t = Time.realtimeSinceStartup; double o = DragPace.Own; yield return null; if (watch) { frames.Add((Time.realtimeSinceStartup - t) * 1000f); own.Add((float)(DragPace.Own - o)); } } } var watcher = StartCoroutine(Watch());
+            var frames = new List<float>(); bool watch = false; var own = new List<float>(); var during = new List<string>(); IEnumerator Watch() { while (true) { float t = Time.realtimeSinceStartup; double o = DragPace.Own; string d = DragLine.Doing; yield return null; if (watch) { frames.Add((Time.realtimeSinceStartup - t) * 1000f); own.Add((float)(DragPace.Own - o)); during.Add(d); } } }
+            string Named(int n) => string.Join(", ", Enumerable.Range(0, own.Count).OrderByDescending(i => own[i]).Take(n).Select(i => $"{own[i]:0} {(during[i] == "" ? "-" : during[i])}")); var watcher = StartCoroutine(Watch());
             string Longest(int n) { string One(List<float> k) { var l = new List<float>(k); l.Sort(); l.Reverse(); return string.Join(" ", l.Take(n).Select(x => DN(x))) + $" (middle {DN(l.Count > 0 ? l[l.Count / 2] : 0f, "0.00")})"; } return $"by the clock {One(frames)}, the thread's own time {One(own)}, {frames.Count} frames"; }
             string Steps(int n) { var l = DragPace.All.OrderByDescending(x => x.own).Take(n).Select(x => $"{x.own:0.0} ({x.ms:0.0}) {x.what}"); return $"the strip's own steps {DragPace.All.Count}, own time {DragPace.All.Sum(x => x.own):0.0} ms, by the clock {DragPace.All.Sum(x => x.ms):0.0} ms, over 4 ms {DragPace.All.Count(x => x.own > 4.0)} ({DragPace.All.Count(x => x.ms > 4.0)}); the longest: {string.Join(", ", l)}"; }
             float Mid(List<float> l) { var m = new List<float>(l); m.Sort(); int n = m.Count; return n == 0 ? 0f : n % 2 == 1 ? m[n / 2] : 0.5f * (m[n / 2 - 1] + m[n / 2]); }
@@ -85,7 +86,7 @@ namespace PSXRacing
             {
                 LabSwitches.Set(row, on, false); var menu = FindAnyObjectByType<PauseMenu>(); if (menu == null) throw new DeskStop("no pause menu"); var old = car; System.GC.Collect(); yield return DeskSecs(1f, 10);
                 float t0 = Time.realtimeSinceStartup; menu.RestartForLab(); yield return DeskUntil(() => old == null && !SceneGate.Waiting && CityMode.Instance != null && CityMode.Instance.player != null, 200f, "the city"); took = Time.realtimeSinceStartup - t0;
-                DragPace.Reset(); frames.Clear(); own.Clear(); watch = true; car = CityMode.Instance.player; if (DragStrip.Open != on) DragSay("LOAD: asked for the strip " + on + ", it stands " + DragStrip.Open);
+                DragPace.Reset(); frames.Clear(); own.Clear(); during.Clear(); watch = true; car = CityMode.Instance.player; if (DragStrip.Open != on) DragSay("LOAD: asked for the strip " + on + ", it stands " + DragStrip.Open);
             }
             if (loads)
             {
@@ -102,7 +103,7 @@ namespace PSXRacing
                 {
                     yield return Load(on); yield return DeskUntil(() => CityMode.Instance.Live, 60f, "the city lets him drive"); watch = false; var world = CityMode.Instance.world; var body = car.Body; body.constraints = RigidbodyConstraints.FreezeAll; body.isKinematic = true;
                     float len = (to - from).magnitude, plane = world.ring * CityMeshes.TileSize - 12f, m = 0f, made = -1f, up = -1f, miss = 1e9f; Vector3 At(float d) { var q = Vector2.Lerp(from, to, d / len); return dragSite.World(q.x, q.y, 0f) + Vector3.up * 40f; }
-                    var look = Quaternion.LookRotation(Vector3.ProjectOnPlane(At(len) - At(0f), Vector3.up)); car.TeleportTo(At(0f), look); yield return DeskSecs(12f, 60); DragPace.Reset(); frames.Clear(); own.Clear(); watch = true; int lag = 0, worst = 0;
+                    var look = Quaternion.LookRotation(Vector3.ProjectOnPlane(At(len) - At(0f), Vector3.up)); car.TeleportTo(At(0f), look); yield return DeskSecs(12f, 60); DragPace.Reset(); frames.Clear(); own.Clear(); during.Clear(); watch = true; int lag = 0, worst = 0;
                     while (m < len)
                     {
                         yield return null; m += 53.6f * Mathf.Min(Time.unscaledDeltaTime, 0.1f); var p = At(Mathf.Min(m, len)); body.position = p; car.transform.SetPositionAndRotation(p, look); if (!on) continue;
@@ -110,23 +111,23 @@ namespace PSXRacing
                         if (!DragLine.Filling && made < 0f) made = off; if (DragRun.Active != null && DragRun.Active.rival != null && DragRun.Active.rival.gameObject.activeSelf && up < 0f) up = off;
                         lag = at < 1e8f ? lag + 1 : 0; worst = Mathf.Max(worst, lag); if (lag > 1) miss = Mathf.Min(miss, at);   // (a tile stands in one frame, its car in the next)
                     }
-                    watch = false; string line = $"NEAR {name}, 120 mph, strip {(on ? "on" : "off")}: longest frames {Longest(6)}";
+                    watch = false; string line = $"NEAR {name}, 120 mph, strip {(on ? "on" : "off")}: longest frames {Longest(6)}; while: {(on ? Named(14) : "-")}";
                     if (on) line += $"; {Steps(12)}; the 8 cars made {DN(made, "0")} m before the grounds, the other lane's car up {DN(up, "0")} m before; {(miss < 1e8f ? $"ground stood without its car for {worst} frames, at the nearest {DN(miss, "0")} m from him" : "no ground stood without its car")} (drawn {DN(plane, "0")} m deep){(miss > plane && made > 0f && up > 0f ? "" : " FAULT")}";
                     DragSay(line);
                     if (on)   // what the cars cost out there, where they stand and are hardly seen: with them and without, 12 times
                     {
                         var h = new Vector2(name == "from the west" ? -1500f : 150f, name == "from the west" ? -220f : 1140f); foreach (var (where, d) in new[] { ("900 m from the grounds", h), ("where the way ends", to) })
                         {
-                            var p = dragSite.World(d.x, d.y, 0f) + Vector3.up * 40f; body.position = p; car.transform.SetPositionAndRotation(p, look); yield return DeskSecs(8f, 60); var lineGo = DragLine.Active; var rivalGo = DragRun.Active.rival.gameObject; bool his = rivalGo.activeSelf;
+                            var p = dragSite.World(d.x, d.y, 0f) + Vector3.up * 40f; body.position = p; car.transform.SetPositionAndRotation(p, look); yield return DeskSecs(8f, 60); string rests = DragRun.Active.rival.Resting ? "rests" : "works"; var lineGo = DragLine.Active; var rivalGo = DragRun.Active.rival.gameObject; bool his = rivalGo.activeSelf;
                             // (the main thread's own time: with all of it; the cars there, nobody drives them; none of them)
                             var three = new[] { new List<float>(), new List<float>(), new List<float>() };
                             for (int k = 0; k < 36; k++)
                             {
-                                int which = new[] { 0, 1, 2, 2, 1, 0 }[k % 6]; lineGo.gameObject.SetActive(which < 2); lineGo.enabled = which == 0; if (his) rivalGo.SetActive(which < 2);
-                                for (int i = 0; i < 8; i++) yield return null; frames.Clear(); own.Clear(); watch = true; for (int i = 0; i < 90; i++) yield return null; watch = false; three[which].Add(Mid(own));
+                                int which = new[] { 0, 1, 2, 2, 1, 0 }[k % 6]; lineGo.gameObject.SetActive(which < 2); lineGo.enabled = which == 0; DragRun.Active.enabled = which == 0; if (his) rivalGo.SetActive(which < 2);
+                                for (int i = 0; i < 8; i++) yield return null; frames.Clear(); own.Clear(); during.Clear(); watch = true; for (int i = 0; i < 90; i++) yield return null; watch = false; three[which].Add(Mid(own));
                             }
-                            lineGo.enabled = true; lineGo.gameObject.SetActive(true); if (his) rivalGo.SetActive(true);
-                            DragSay($"NEAR {name}, {where}: the main thread's own time a frame, all of it {DN(Mid(three[0]), "0.00")} ms, the cars there and nobody driving {DN(Mid(three[1]), "0.00")}, without them {DN(Mid(three[2]), "0.00")} (takes {DN(three[2].Min(), "0.00")} to {DN(three[2].Max(), "0.00")}); the nine cars {DN(Mid(three[0]) - Mid(three[2]), "+0.00;-0.00")} ms, {lineGo.Cars.Sum(x => x.car.Count(c => c.go.activeSelf))} of 8 stand, the other lane's car {(his ? DragRun.Active.rival.Resting ? "rests" : "works" : "is not there")}");
+                            lineGo.enabled = true; lineGo.gameObject.SetActive(true); DragRun.Active.enabled = true; if (his) rivalGo.SetActive(true);
+                            DragSay($"NEAR {name}, {where}: the main thread's own time a frame, all of it {DN(Mid(three[0]), "0.00")} ms, the cars there and nobody driving {DN(Mid(three[1]), "0.00")}, without them {DN(Mid(three[2]), "0.00")} (takes {DN(three[2].Min(), "0.00")} to {DN(three[2].Max(), "0.00")}); the nine cars {DN(Mid(three[0]) - Mid(three[2]), "+0.00;-0.00")} ms, {lineGo.Cars.Sum(x => x.car.Count(c => c.go.activeSelf))} of 8 stand, the other lane's car {(his ? rests : "is not there")}");
                         }
                     }
                     body.isKinematic = false; body.constraints = RigidbodyConstraints.None; yield return DeskSecs(1f, 10);
