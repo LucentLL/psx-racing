@@ -620,8 +620,57 @@ namespace PSXRacing
 
         /// <summary>THE LAST STROKES: a node carries points up to an inch apart, and what is between two nodes gets all that they disagree about. So
         /// at the end the points themselves settle, line by line (the errors are an inch long, so a few rounds do; the hard pieces stand).</summary>
-        public static int Rounds = 16;
-        public void Finish(CrashTaut t, Vector3[] x, bool[] moved)
+        public static int Rounds = 12;
+        public void Finish(CrashSource s, Vector3[] x, bool[] moved)
+        {
+            var t = s.taut; Settle(t, x, moved, Rounds);
+            for (int k = 0; k < Unfold && LieDown(s, x, moved) > 0; k++) Settle(t, x, moved, 16);
+            // (what lies on its face all the same is seen from behind: that side is paint there, CrashWork)
+            var T = s.tris; var W = s.weld; var R = s.wpos; if (over.Length < R.Length) over = new bool[R.Length]; else Array.Clear(over, 0, over.Length);
+            for (int i = 0; i + 2 < T.Length; i += 3)
+            {
+                if (s.dark[T[i]] != 0) continue;
+                int a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]]; if (!moved[a] && !moved[b] && !moved[c]) continue;
+                Vector3 n0 = Vector3.Cross(R[b] - R[a], R[c] - R[a]), n1 = Vector3.Cross(x[b] - x[a], x[c] - x[a]);
+                if (Vector3.Dot(n0, n1) < 0.15f * n0.magnitude * n1.magnitude) over[a] = over[b] = over[c] = true;
+            }
+        }
+        public static int Unfold = 1; public int turned;
+        /// <summary>Per place: a triangle of the skin there lies on its face.</summary>
+        public bool[] over = Array.Empty<bool>();
+
+        /// <summary>WHAT TURNED OVER LIES DOWN AGAIN (12-29): at the sharpest folds a few triangles of the skin came to lie on their face, and one
+        /// saw the black underside of the bumper through the paint, a piece as big as a hand beside the lamp. Their points take the way that
+        /// the points round them went.</summary>
+        int LieDown(CrashSource s, Vector3[] x, bool[] moved)
+        {
+            var T = s.tris; var W = s.weld; var R = s.wpos; var U1 = s.taut.unitOf; var t = s.taut; int N = R.Length;
+            if (hot == null || hot.Length < N) { hot = new bool[N]; way0 = new Vector3[N]; ways = new int[N]; } else Array.Clear(hot, 0, N);
+            turned = 0; bool any = false;
+            for (int i = 0; i + 2 < T.Length; i += 3)
+            {
+                if (s.dark[T[i]] != 0) continue;
+                int a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]]; if (!moved[a] && !moved[b] && !moved[c]) continue;
+                Vector3 n0 = Vector3.Cross(R[b] - R[a], R[c] - R[a]), n1 = Vector3.Cross(x[b] - x[a], x[c] - x[a]);
+                float m0 = n0.magnitude; if (m0 < 6e-5f || Vector3.Dot(n0, n1) >= -0.1f * m0 * n1.magnitude) continue;      // (a third of a square centimetre)
+                turned++; if (U1[a] < 0) any = hot[a] = true; if (U1[b] < 0) any = hot[b] = true; if (U1[c] < 0) any = hot[c] = true;
+            }
+            if (!any) return 0;
+            for (int pass = 0; pass < 4; pass++)
+            {
+                for (int e = 0; e < t.pa.Length; e++) { if (hot[t.pa[e]]) { way0[t.pa[e]] = Vector3.zero; ways[t.pa[e]] = 0; } if (hot[t.pb[e]]) { way0[t.pb[e]] = Vector3.zero; ways[t.pb[e]] = 0; } }
+                for (int e = 0; e < t.pa.Length; e++)
+                {
+                    int a = t.pa[e], b = t.pb[e]; if (!hot[a] && !hot[b]) continue;
+                    if (hot[a]) { way0[a] += x[b] - R[b]; ways[a]++; } if (hot[b]) { way0[b] += x[a] - R[a]; ways[b]++; }
+                }
+                for (int i = 0; i < N; i++) if (hot[i] && ways[i] > 0) { x[i] = R[i] + way0[i] / ways[i]; moved[i] = true; }
+            }
+            return turned;
+        }
+        bool[] hot; Vector3[] way0; int[] ways;
+
+        void Settle(CrashTaut t, Vector3[] x, bool[] moved, int rounds)
         {
             if (pact.Length < t.pa.Length) pact = new int[t.pa.Length]; if (qact.Length < t.qa.Length) qact = new int[t.qa.Length];
             int m = 0, n = 0; var U1 = t.unitOf;
@@ -629,7 +678,7 @@ namespace PSXRacing
             bool Bowl(int i) => U1[i] >= 0 && U1[i] < t.bowl.Length && t.bowl[U1[i]];
             for (int e = 0; e < t.pa.Length; e++) if ((moved[t.pa[e]] || moved[t.pb[e]]) && Bowl(t.pa[e]) == Bowl(t.pb[e])) pact[m++] = e;
             for (int e = 0; e < t.qa.Length; e++) if ((moved[t.qa[e]] || moved[t.qb[e]] || moved[t.qc[e]]) && !Bowl(t.qa[e]) && !Bowl(t.qb[e]) && !Bowl(t.qc[e])) qact[n++] = e;
-            for (int pass = 0; pass < Rounds; pass++)
+            for (int pass = 0; pass < rounds; pass++)
             {
                 bool back = (pass & 1) == 1; int bad = 0;
                 for (int q = 0; q < m; q++)

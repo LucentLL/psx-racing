@@ -17,7 +17,7 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static partial class CrashBench
     {
-        internal static IEnumerable<string> StretchCars(string named) => named != "all" ? named.Split(',')
+        internal static IEnumerable<string> StretchCars(string named) => named == "rows" ? Rows().Keys : named != "all" ? named.Split(',')
             : Directory.GetFiles(Path.Combine(Application.dataPath, "PSXRacing/Resources/CarMatMask"), "*mask.png").Select(f => Path.GetFileNameWithoutExtension(f)).Select(f => f.Substring(0, f.LastIndexOf('_'))).Distinct().OrderBy(f => f);
 
         static readonly string[] From = { "front", "side", "rear", "front corner", "rear corner", "side at the rear wheel" };
@@ -108,12 +108,23 @@ namespace PSXRacing.EditorTools
             Wipe(owned); dress();
         }
 
-        /// <summary>All the dents of a car out of a save (PSX_CB_ROW), standing or not.</summary>
-        static List<Dent> RowDents()
+        /// <summary>All the dents of a car out of a save, standing or not. PSX_CB_ROW: that car's file, or a folder with one file per car
+        /// (then each shell takes its own, and PSX_CB_CARS=rows means those shells).</summary>
+        static List<Dent> RowDents(string key)
         {
-            var l = new List<Dent>(); string f = Env("PSX_CB_ROW", ""); if (!File.Exists(f)) return l;
+            var l = new List<Dent>(); string f = Env("PSX_CB_ROW", ""); if (Directory.Exists(f) && !Rows().TryGetValue(key, out f) || !File.Exists(f)) return l;
             var car = JsonUtility.FromJson<OwnedCar>(File.ReadAllText(f)); foreach (var e in car.history) if (e.dents != null) l.AddRange(e.dents);
             return l;
+        }
+        static Dictionary<string, string> Rows()
+        {
+            var o = new Dictionary<string, string>(); string d = Env("PSX_CB_ROW", ""); if (!Directory.Exists(d)) return o;
+            foreach (var f in Directory.GetFiles(d, "*.json"))
+            {
+                var car = JsonUtility.FromJson<OwnedCar>(File.ReadAllText(f)); var spec = CarCatalog.Get(car.specId); string key = spec != null ? CarModelLibrary.KeyFor(spec) : null;
+                if (key != null) { o[key] = f; L($"{car.displayName}: shell {key}"); }
+            }
+            return o;
         }
     }
 }

@@ -212,6 +212,8 @@ namespace PSXRacing
                 public int kind;      // 0 the end the engine stands at, 1 left, 2 right, 3 above
                 public float end, u0, v0, band; public int nu, nv;
                 public float[] lim, gone, far;      // where the skin is, how far it came in, how far out the bay reaches
+                public float[] own0, own1;      // (from above: the skin itself, straight and bent, a reading per cell and nothing smoothed)
+                public int Place(Vector3 q) { int x = Mathf.FloorToInt((q.x - u0) / Cell), y = Mathf.FloorToInt((q.y - v0) / Cell); return x < 0 || y < 0 || x >= nu || y >= nv ? -1 : y * nu + x; }
                 public Vector3 To(Vector3 p) => kind == 0 ? new Vector3(p.x, p.y, end * p.z) : kind == 3 ? new Vector3(p.x, p.z, p.y) : new Vector3(p.z, p.y, kind == 1 ? -p.x : p.x);
                 public Vector3 From(Vector3 q) => kind == 0 ? new Vector3(q.x, q.y, end * q.z) : kind == 3 ? new Vector3(q.x, q.z, q.y) : new Vector3(kind == 1 ? -q.z : q.z, q.y, q.x);
                 public Vector3 Out => kind == 0 ? new Vector3(0f, 0f, end) : kind == 3 ? Vector3.up : kind == 1 ? Vector3.left : Vector3.right;
@@ -281,6 +283,20 @@ namespace PSXRacing
                         var w = views[k]; if (w == null) continue;
                         for (int i = 0; i < n; i++) { var q = w.To(P[i]); float o = w.Over(q, out float on); if (o > 0f && on > 0f) { q.z -= o * on; P[i] = w.From(q); } }
                     }
+                    // (and from above against the skin as it is, not its smoothed reading: a low spot at the bucket of a pop-up lamp left one point of
+                    // the 240SX's engine half an inch over the sheet, 12-29. Only what the straight car covered)
+                    if (views[3] != null)
+                    {
+                        var w = views[3];
+                        for (int i = 0; i < n; i++)
+                        {
+                            var q = w.To(P[i]); int c = w.Place(q); if (c < 0 || w.own1[c] <= None || q.z <= w.own1[c] - 0.004f) continue;
+                            var q0 = w.To(P0[i]); int c0 = w.Place(q0); if (c0 < 0 || w.own0[c0] <= None || q0.z > w.own0[c0]) continue;
+                            float low = w.own1[c];
+                            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int x = c % w.nu + dx, y = c / w.nu + dy; if (x < 0 || y < 0 || x >= w.nu || y >= w.nv) continue; float z = w.own1[y * w.nu + x]; if (z > None && z < low) low = z; }
+                            q.z = Mathf.Max(low, w.own1[c] - 0.03f) - 0.004f; P[i] = w.From(q);
+                        }
+                    }
                     float far = 0f;
                     for (int i = 0; i < n; i++) far = Mathf.Max(far, (P[i] - P0[i]).sqrMagnitude);
                     most = Mathf.Sqrt(far); moved = most > 1e-4f;
@@ -342,6 +358,7 @@ namespace PSXRacing
                     if (!there) { if (L0[i] - L1[i] > 0.10f) L1[i] = None; }
                     else if (L1[i] < z - 0.10f) L1[i] = z - 0.03f;
                 }
+                if (kind == 3) { w.own0 = (float[])L0.Clone(); w.own1 = (float[])L1.Clone(); }
                 // ---- where a reading counts: skin in front of the bay, not seen edge-on; the rest takes its neighbours' (mouths, slots, arches)
                 var ok = new bool[m]; int good = 0;
                 for (int i = 0; i < m; i++)

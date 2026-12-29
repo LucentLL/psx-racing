@@ -92,6 +92,10 @@ namespace PSXRacing
         public byte[] part;
         /// <summary>Per vertex: 1 the bonnet's dark underside, from 2 on the bay under it: how much light falls in there, in hundredths over 2.</summary>
         public byte[] dark;
+        /// <summary>The inner edges of the dark flange behind the tail's cover: they stay a hand's thickness behind the skin.</summary>
+        public List<int> flanges;
+        /// <summary>...or the back of the skin, painted like its face.</summary>
+        public const byte Back = 255;
         /// <summary>A place that goes exactly where another goes (the bonnet's folded edge); -1: its own.</summary>
         public int[] parentOf;
         /// <summary>Per vertex of the bonnet's skin: the first index of its own triangle, which shares no vertex: the two sides of a fold keep
@@ -1128,7 +1132,7 @@ namespace PSXRacing
                         if (to.TryGetValue(w, out int q)) return q;
                         q = WP.Count; to[w] = q; WP.Add(WP[w] + by); WC.Add(WC[w]);
                         while (par.Count < q) par.Add(-1);
-                        par.Add(rides);
+                        par.Add(rides); if (rides < 0) (flanges ??= new List<int>()).Add(q);
                         return q;
                     }
                     void Quad(int p0, int w0, int p1, int w1, int w2, int w3, Vector3 nn, byte d, byte dl)
@@ -1143,13 +1147,16 @@ namespace PSXRacing
                         if (tags[si][i / 3] != 3) continue;
                         int a = l[i], b = l[i + 1], c = l[i + 2];
                         Vector3 m = (WP[W[a]] + WP[W[b]] + WP[W[c]]) / 3f;
-                        if (trunkLine.Seam(m) < 0.30f && Mathf.Abs(m.x) > 0.45f) { l.Add(Add(P[c], -N[c], c, W[c], 1)); l.Add(Add(P[b], -N[b], b, W[b], 1)); l.Add(Add(P[a], -N[a], a, W[a], 1)); }
+                        // (and the corner's own end, by the wheel: folded over it stood open like a crack beside the lamp, 12-29. That back is paint)
+                        byte back = trunkLine.Seam(m) < 0.30f && Mathf.Abs(m.x) > 0.45f ? (byte)1 : Mathf.Abs(m.x) > 0.75f ? Back : (byte)0;
+                        if (back != 0) { l.Add(Add(P[c], -N[c], c, W[c], back)); l.Add(Add(P[b], -N[b], b, W[b], back)); l.Add(Add(P[a], -N[a], a, W[a], back)); }
                         for (int e = 0; e < 3; e++)
                         {
                             int va = l[i + e], vb = l[i + (e + 1) % 3], wa = W[va], wb = W[vb];
                             if (once[Key(wa, wb)] == -1 || !twin.TryGetValue(wa, out int ta2) || !twin.TryGetValue(wb, out int tb2)) continue;
                             Vector3 ia = Into(WP[wa]), ib = Into(WP[wb]);
                             Quad(va, wa, vb, wb, To(lip, wb, ib * 0.022f, wb), To(lip, wa, ia * 0.022f, wa), Vector3.back, 0, 0);
+                            Quad(va, wa, vb, wb, lip[wb], lip[wa], Vector3.forward, Back, Back);      // (torn off its line it is seen from behind as well)
                             Quad(va, ta2, vb, tb2, To(under, wb, ib * 0.09f + Vector3.forward * 0.11f, -1), To(under, wa, ia * 0.09f + Vector3.forward * 0.11f, -1), -(ia + ib), 26, 14);
                             Quad(va, ta2, vb, tb2, under[wb], under[wa], ia + ib, 14, 9);      // (seen from the other side of the car, past the lid)
                             // (and on from there into the car: a skin that hangs a hand away from its clips showed the road past the flange)
@@ -1234,7 +1241,7 @@ namespace PSXRacing
             for (int i = 0; i < n0.Length; i++) { even[i] = even[i] > 1e-12f ? n0[i].magnitude / even[i] : 1f; n0[i] = n0[i].normalized; }
             // ---- outward, per place
             wnrm = new Vector3[wpos.Length];
-            for (int i = 0; i < pos.Length; i++) if (dark[i] != 1) wnrm[weld[i]] += nrm[i];
+            for (int i = 0; i < pos.Length; i++) if (dark[i] != 1 && dark[i] != Back) wnrm[weld[i]] += nrm[i];
             // (both sides of the trunk's cut look the same way: a blow from the side bends them alike)
             if (trunkCut) foreach (var q in twin) if ((trunk[q.Key] == 1 || trunk[q.Key] == 3) && part[q.Key] != 1 && part[q.Key] != 3) wnrm[q.Key] = wnrm[q.Value] = wnrm[q.Key] + wnrm[q.Value];
             for (int i = 0; i < wnrm.Length; i++) wnrm[i] = stiff[wcomp[i]] || beam[wcomp[i]] ? Vector3.zero : wnrm[i].normalized;
@@ -1626,7 +1633,7 @@ namespace PSXRacing
                         int s = (p.x > 0f ? NZ * NY : 0) + z + NZ * y; beside[s] = Mathf.Max(beside[s], Mathf.Abs(p.x));
                     }
             }
-            var near = new bool[wpos.Length]; var inBay = new bool[wpos.Length]; for (int i = 0; i < weld.Length; i++) if (dark[i] >= 2) inBay[weld[i]] = true;
+            var near = new bool[wpos.Length]; var inBay = new bool[wpos.Length]; for (int i = 0; i < weld.Length; i++) if (dark[i] >= 2 && dark[i] != Back) inBay[weld[i]] = true;
             for (int i = 0; i < wpos.Length; i++)
             {
                 Vector3 p = wpos[i]; int z = Z(p.z); if (p.z > end || z < 0 || z >= NZ || parentOf[i] != -1 || wcomp[i] != body || (part[i] & 1) != 0) continue;
@@ -2546,6 +2553,14 @@ namespace PSXRacing
                     float by = Mathf.Min(ask, 0.75f) - (p.z - wnew[i].z);
                     if (all && by > 0f) { if (asked == null) asked = new Dictionary<int, float>(); asked[i] = by; }
                 }
+                // (the dark flange behind the cover's edge: at a deep corner it lay a millimetre behind the paint, and stood in it as black flecks)
+                if (s.flanges != null)
+                    foreach (int i in s.flanges)
+                    {
+                        const float Clear = 0.03f; float ask = -1f; Vector3 p = wnew[i];
+                        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { int k = At(p.x + x * G, p.y + y * G); if (k >= 0 && skinNow[k] < 1e6f) ask = Mathf.Max(ask, skinNow[k] + Clear + p.z); }
+                        if (ask > 0f && ask < 0.5f) { wnew[i].z -= ask; moved[i] = true; }
+                    }
                 // (what hangs on such a wall and is not covered itself stays: the wall goes in from there no steeper than sheet metal can run, or
                 // the '97 liftback had a ribbon of paint twenty inches long under its spoiler, 12-29)
                 if (asked != null)
@@ -3265,7 +3280,7 @@ namespace PSXRacing
                 if ((s.hull != null || s.well != null) && places > 0) Behind(s, s.hull);
             }
             if (places > 0) Behind(s, null, -1f);
-            if (TautOn && s.taut != null && places > 0) pull.Finish(s.taut, wnew, moved);
+            if (TautOn && s.taut != null && places > 0) pull.Finish(s, wnew, moved);
             movedPlaces = places;
             deepest = Mathf.Sqrt(deep);
             // ---- the faces round the moved places: how far has each shading group turned
@@ -3363,7 +3378,7 @@ namespace PSXRacing
                     // (the round the model's normals had over its few triangles went with the curve itself: a face that turned far is lit as it stands)
                     if (FlatOn && !two && S[i] < flat.Length && flat[S[i]]) n = Vector3.Lerp(n, stand[S[i]], far[S[i]].x).normalized;
                 }
-                V[i].n = n; V[i].t = t; V[i].crease = gone[s.wcomp[w]] || s.cornerAt[w] >= 0 && gone[s.cornerAt[w]] ? 2.15f : torn[s.wcomp[w]] > 0.05f ? 3f + 0.95f * torn[s.wcomp[w]] : split != null && s.taut.glassOf[i] >= 0 && split[s.taut.glassOf[i]] > 0.05f ? 3f + 0.95f * split[s.taut.glassOf[i]] : s.dark[i] == 0 ? crease : s.dark[i] == 1 ? 2.2f : 2f + (s.dark[i] - 2) * 0.01f;      // (from 2 on: no paint, no sky; how much light gets there)
+                V[i].n = n; V[i].t = t; V[i].crease = gone[s.wcomp[w]] || s.cornerAt[w] >= 0 && gone[s.cornerAt[w]] ? 2.15f : torn[s.wcomp[w]] > 0.05f ? 3f + 0.95f * torn[s.wcomp[w]] : split != null && s.taut.glassOf[i] >= 0 && split[s.taut.glassOf[i]] > 0.05f ? 3f + 0.95f * split[s.taut.glassOf[i]] : s.dark[i] == 0 || s.dark[i] == CrashSource.Back || s.dark[i] == 1 && TautOn && w < pull.over.Length && pull.over[w] ? crease : s.dark[i] == 1 ? 2.2f : 2f + (s.dark[i] - 2) * 0.01f;      // (from 2 on: no paint, no sky; how much light gets there)
             }
             if (s.coverPos != null)
                 for (int i = 0; i < cover.Length; i++)

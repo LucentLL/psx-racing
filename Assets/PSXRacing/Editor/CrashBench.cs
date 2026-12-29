@@ -212,14 +212,14 @@ namespace PSXRacing.EditorTools
                             int s0 = CrashBody.Sends;
                             var sw = System.Diagnostics.Stopwatch.StartNew();
                             Dress();
-                            if (c.id == "own0") CrashBody.Apply(body.bodyFilter, CrashShape.ToBox(t, box.center, body.bodyRenderer.transform.localToWorldMatrix), RowDents(), true, true, def);
+                            if (c.id == "own0") CrashBody.Apply(body.bodyFilter, CrashShape.ToBox(t, box.center, body.bodyRenderer.transform.localToWorldMatrix), RowDents(key), true, true, def);
                             double ms = sw.Elapsed.TotalMilliseconds;
                             var cb = body.bodyFilter.GetComponent<CrashBody>();
                             if (on && (cb == null || !cb.Showing)) L("FAIL " + key + " " + c.id + ": the body is not bent");
                             if (taut && cb != null) L($"    {(on ? "new" : "old")}: the skin's pull {cb.Work.tautMs:0.0} ms, {cb.Work.pull.lines} lines; job {CrashBody.LastJobMs:0.0} ms beside the game, send {CrashBody.LastSendMs:0.00} ms on its main thread");
                             if (taut && on && cb != null && cb.Showing)
                             {
-                                var given = c.id == "own0" ? RowDents() : new List<Dent>(); if (c.id != "own0") CrashShape.DentsOf(owned, null, float.PositiveInfinity, sh.half, given);
+                                var given = c.id == "own0" ? RowDents(key) : new List<Dent>(); if (c.id != "own0") CrashShape.DentsOf(owned, null, float.PositiveInfinity, sh.half, given);
                                 Times(body.bodyFilter, def, CrashShape.ToBox(t, box.center, body.bodyRenderer.transform.localToWorldMatrix), given, c.word);
                             }
                             if (on && cb != null && cb.Showing)
