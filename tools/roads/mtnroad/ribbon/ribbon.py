@@ -154,9 +154,9 @@ for r in range(len(rows)-1):
         if a is None and b is None: continue
         a=A['asphalt'][[e]] if a is None else a; b=B['asphalt'][[e]] if b is None else b; TRI.setdefault(kind(Kk,tm),[]).extend(zipper(a,b,frac))
     for nm,s in (('ll',-1),('lr',1)):
-        a,b=A[nm],B[nm]; mk='verge'
+        a,b=A[nm],B[nm]; col={x:(len(q)-1-i if s<0 else i) for q in (a,b) for i,x in enumerate(q)}      # the grass is the first two strips, from end to end: chosen by strip, never by triangle (that gave saw teeth)
         for q in zipper(a,b,frac):
-            d=np.mean([abs(VV[x]-(VV[a[-1]] if s<0 else VV[a[0]])) if VT[x]==rows[r] else abs(VV[x]-(VV[b[-1]] if s<0 else VV[b[0]])) for x in q]); TRI.setdefault('verge' if d<2.6 else 'floor',[]).append(q)
+            TRI.setdefault('verge' if max(col[x] for x in q)<=2 else 'floor',[]).append(q)
 for k,q in TRI.items():
     q=np.array(q); P=X[q]; ar=(P[:,1,0]-P[:,0,0])*(P[:,2,1]-P[:,0,1])-(P[:,1,1]-P[:,0,1])*(P[:,2,0]-P[:,0,0]); bad=ar>1e-3; print(k,len(q),'triangles, thin',(np.abs(ar)<=1e-3).sum(),'folded over',bad.sum(),'at',np.unique(np.round(VT[q[bad][:,0]]/10)*10)[:12] if bad.any() else ''); TRI[k]=q[np.abs(ar)>1e-3]; [print('   fold',np.round(VT[x],1),np.round(VV[x],1),round(float(a_),2)) for x,a_ in zip(q[bad],ar[bad])]
 # ---- paint, on the very faces of the pavement

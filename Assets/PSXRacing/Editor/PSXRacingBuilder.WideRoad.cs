@@ -110,7 +110,7 @@ namespace PSXRacing.EditorTools
             if (!WideAt(p.x, p.z, out float sd, out float ry, out _) || sd > 10f || !WideAt(sr.c[0].x, sr.c[0].z, out _, out float ry0, out _)) return own;
             float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 10f, sd));
             // a drive that leaves at a flat angle reaches a corner far in over the edge line: inside the outline it goes under, the pavement's edge stays the line one sees
-            return Mathf.Lerp(ry + (sr.c[0].y - ry0) + RoadLift + 0.02f - 0.07f * Mathf.InverseLerp(0f, -0.25f, sd), own, w);
+            return Mathf.Lerp(ry + (sr.c[0].y - ry0) + RoadLift + 0.015f - 0.04f * Mathf.InverseLerp(0f, -0.25f, sd), own, w);
         }
 
         static readonly Dictionary<SideRoadRec, float[]> wideMouthLat = new Dictionary<SideRoadRec, float[]>();
@@ -139,6 +139,9 @@ namespace PSXRacing.EditorTools
             }
             for (int k = 0; k < 9; k++)      // past the mouth's corner: as the nearest place that has pavement
                 if (!hit[k]) for (int o = 1; o < 9; o++) { int j = k - o >= 0 && hit[k - o] ? k - o : k + o < 9 && hit[k + o] ? k + o : -1; if (j >= 0) { m[k] = m[j]; break; } }
+            // a corner that meets the walk or a curb's top: the road stays at the pavement beside it
+            for (int k = 5; k < 9; k++) if (m[k] > m[k - 1] + 0.05f) m[k] = m[k - 1];
+            for (int k = 3; k >= 0; k--) if (m[k] > m[k + 1] + 0.05f) m[k] = m[k + 1];
             return wideMouthLat[sr.r] = m;
         }
 
@@ -507,7 +510,7 @@ namespace PSXRacing.EditorTools
                 // a rail is set to a string along the road, not to every hollow in the bank under it
                 var foot = new float[at.Count]; for (int i = 0; i < at.Count; i++) foot[i] = at[i].y;
                 if (rail) for (int i = 1; i + 1 < at.Count; i++) { float a = foot[i - 1], b = foot[i], c = foot[i + 1]; var p = at[i]; p.y = Mathf.Max(Mathf.Min(a, b), Mathf.Min(Mathf.Max(a, b), c)); at[i] = p; }
-                for (int turn = 0; rail && turn < 6; turn++)
+                for (int turn = 0; rail && turn < 16; turn++)
                     for (int i = 1, odd = turn & 1; i + 1 < at.Count; i++) if ((i & 1) == odd) { var p = at[i]; p.y = p.y * 0.4f + (at[i - 1].y + at[i + 1].y) * 0.3f; at[i] = p; }
                 for (int i = 0; i < at.Count; i++)
                 {

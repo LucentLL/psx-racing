@@ -175,7 +175,7 @@ namespace PSXRacing.EditorTools
         static void Views()
         {
             var log = new System.Text.StringBuilder();
-            var def = System.Array.Find(TrackCatalog.All, x => x.id == "BlowingRock");
+            var def = System.Array.Find(TrackCatalog.All, x => x.id == (System.Environment.GetEnvironmentVariable("PSX_MTN_SCENE") ?? "BlowingRock"));
             if (def == null || !PSXScreenshotTool.Open(def, out var cam, out var player)) { Debug.LogError("[MtnBox] no scene"); return; }
             foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None)) c.enabled = false;
             foreach (var cv in Object.FindObjectsByType<CockpitView>(FindObjectsSortMode.None)) cv.PreviewShow(false);
@@ -203,7 +203,7 @@ namespace PSXRacing.EditorTools
                     System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, $"{kv[1]}_{nm}.png"), tex.EncodeToPNG()); Object.DestroyImmediate(tex);
                 }
             }
-            string cf = System.Environment.GetEnvironmentVariable("PSX_MTN_WORK") + "/cams.txt"; var ic = System.Globalization.CultureInfo.InvariantCulture;
+            string cf = System.Environment.GetEnvironmentVariable("PSX_MTN_WORK") + "/" + (System.Environment.GetEnvironmentVariable("PSX_MTN_CAMFILE") ?? "cams.txt"); var ic = System.Globalization.CultureInfo.InvariantCulture;
             if (System.IO.File.Exists(cf) && System.Environment.GetEnvironmentVariable("PSX_MTN_CAMS") == "1") foreach (var l in System.IO.File.ReadLines(cf))
             {
                 // name, station, metres right of the line, metres up; the point looked at the same way; field of view

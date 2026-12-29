@@ -46,13 +46,13 @@ rim=np.isin(kk,LAND); print('     through the land beside: %.0f of %.0f m2 (its 
 HU=unary_union([shapely.Polygon(t) for t in T[hard][:,:,[0,2]]]); shapely.prepare(HU)
 ARMS=[r for r in d['roads'] if r.get('cont')==3]
 for r in ARMS:
-    q=np.array(r['xz']).reshape(-1,2); y=np.array(r['y']); a=(q[1]-q[0])/np.hypot(*(q[1]-q[0])); n=np.array([a[1],-a[0]]); hw=r['w0']/2*.9; v=np.linspace(-hw,hw,9); B=q[0]+n*v[:,None]; ins=ST.at(B-a*.35)[0]; out=np.maximum(OO.at(B+a*.35)[0],ST.at(B+a*.35)[0]); g=out-ins; ok=(ins>-1e8)&(out>-1e8); m=np.abs(g[ok]).max() if ok.any() else 9; say('mouth of %s at %s'%(r['name'] or r['cls'],lap(q[0])),m>.10,'step over 28 in of way: most %.1f in, %d of 9 places there'%(m*39.4,ok.sum()))
+    q=np.array(r['xz']).reshape(-1,2); y=np.array(r['y']); a=(q[1]-q[0])/np.hypot(*(q[1]-q[0])); n=np.array([a[1],-a[0]]); hw=max(r['w']*.42,r['w0']*.3); v=np.linspace(-hw,hw,9); B=q[0]+n*v[:,None]; X_=np.arange(-1.2,1.201,.05); H=np.stack([np.maximum(OO.at(B+a*x)[0],ST.at(B+a*x)[0]) for x in X_]); ok=(H>-1e8).all(0); J=np.abs(np.diff(H[:,ok],axis=0)); J=np.maximum(J-.05*.3,0); gi,go=(H[12]-H[0])/.6,(H[-1]-H[36])/.6; k=np.abs(go-gi)[ok].max() if ok.any() else 9; m=J.max() if ok.any() else 9; say('mouth of %s at %s'%(r['name'] or r['cls'],lap(q[0])),m>.05 or ok.sum()<5,'walked every 2 in, 4 ft before to 4 ft after: greatest step %.1f in; change of grade most %.0f %%; %d of 9 lines over the way itself (its flared corners may be curb)'%(m*39.4,k*100,ok.sum()))
 # 4b the laid land over a side road
 SO=[k for k in OTH if k[0].startswith('SideRoad_') and 'Edge' not in k[0]]
 if SO:
     q=np.concatenate([G[k] for k in SO]); SR_=soup.Top(q[soup.up(q)])
     for r in ARMS:
-        q=np.array(r['xz']).reshape(-1,2); c=np.concatenate([[0],np.cumsum(np.hypot(*np.diff(q,axis=0).T))]); s=np.arange(1.,min(c[-1]-7,45.),.5); C=np.stack([np.interp(s,c,q[:,k]) for k in (0,1)],1); a=np.gradient(C,axis=0); a/=np.linalg.norm(a,axis=1)[:,None]; n=np.stack([a[:,1],-a[:,0]],1); v=np.linspace(-.42,.42,7)*r['w']; P=(C[:,None]+n[:,None]*v[None,:,None]).reshape(-1,2); o=ST.at(P)[0]; me=SR_.at(P)[0]; g=OO.at(P)[0]; b=((o>me+.005)|(g>me+.03))&~shapely.contains_xy(HU,P[:,0],P[:,1]); say('side road %s at %s uncovered'%(r['name'] or r['cls'],lap(q[0])),b.mean()>.005,'%.1f %% of its first %.0f m under land%s'%(b.mean()*100,s[-1],(" at (metres out, metres right) "+str([(round(float(s[z//7]),1),round(float(v[z%7]),1),"laid" if o[z]>me[z]+.005 else "ground",round(float((max(o[z],g[z])-me[z])*39.4),1)) for z in np.nonzero(b)[0][:6]])) if b.any() else ""))
+        q=np.array(r['xz']).reshape(-1,2); c=np.concatenate([[0],np.cumsum(np.hypot(*np.diff(q,axis=0).T))]); s=np.arange(1.,min(c[-1]-7,45.),.5); C=np.stack([np.interp(s,c,q[:,k]) for k in (0,1)],1); a=np.gradient(C,axis=0); a/=np.linalg.norm(a,axis=1)[:,None]; n=np.stack([a[:,1],-a[:,0]],1); v=np.linspace(-.42,.42,7)*r['w']; P=(C[:,None]+n[:,None]*v[None,:,None]).reshape(-1,2); o=ST.at(P)[0]; me=SR_.at(P)[0]; g=OO.at(P)[0]; b=(me>-1e8)&((o>me+.005)|(g>me+.03))&~shapely.contains_xy(HU,P[:,0],P[:,1]); say('side road %s at %s uncovered'%(r['name'] or r['cls'],lap(q[0])),b.mean()>.005,'%.1f %% of its first %.0f m under land%s'%(b.mean()*100,s[-1],(" at (metres out, metres right) "+str([(round(float(s[z//7]),1),round(float(v[z%7]),1),"laid" if o[z]>me[z]+.005 else "ground",round(float((max(o[z],g[z])-me[z])*39.4),1)) for z in np.nonzero(b)[0][:6]])) if b.any() else ""))
 # 5 things on the pavement
 HP=unary_union([shapely.Polygon(t) for t in T[hard][:,:,[0,2]]]).buffer(-.15); shapely.prepare(HP); st=defaultdict(int); wh={}
 for (n,m),t in G.items():
@@ -95,4 +95,17 @@ if wp is not None:
 PO=[k for k in G if k[1]=='RailPost' and k[0]=='WideFences']
 if PO:
     q=np.concatenate([G[k] for k in PO]).reshape(-1,36,3); c=q.mean(1)[:,[0,2]]; lo,hi=q[:,:,1].min(1),q[:,:,1].max(1); g=np.maximum(ST.at(c)[0],OO.at(c)[0]); L=np.hypot(*(np.diff(c,axis=0)).T); j=np.nonzero((L[1:]<2.6)&(L[:-1]<2.6))[0]; k=np.abs(hi[j]-2*hi[j+1]+hi[j+2]); f_=lo-g; b=(f_>-.1)|(hi-g<.40)|(hi-g>1.35); say('rails',(k>.12).any() or b.mean()>.01,'%d posts; sharpest bend between three %.1f in%s; feet in the air, or tops under 16 or over 53 in: %d%s'%(len(c),k.max()*39.4,' at '+lap(c[j[k.argmax()]+1]),b.sum(),' at '+', '.join(sorted({lap(x) for x in c[b]})[:8]) if b.any() else ''))
+# 13 the edge between grass and soil: a line along the road, no saw teeth
+def edges_(m):
+    e={}
+    for p in d['parts']:
+        if p['m']!=m: continue
+        v=np.round(np.array(p['v'],float).reshape(-1,3)[:,[0,2]],2); t=np.array(p['t']).reshape(-1,3)
+        for a,b in ((0,1),(1,2),(2,0)):
+            for x,y in zip(v[t[:,a]],v[t[:,b]]): k=tuple(sorted((tuple(x),tuple(y)))); e[k]=e.get(k,0)+1
+    return {k for k,n in e.items() if n==1}
+if d.get('wild'):
+    ee=np.array(sorted(edges_('verge')&edges_('floor')))
+    if len(ee):
+        L=np.linalg.norm(ee[:,1]-ee[:,0],axis=1); ee,L=ee[L>.05],L[L>.05]; u=(ee[:,1]-ee[:,0])/L[:,None]; c=ee.mean(1); from scipy.spatial import cKDTree as KD_; i=np.clip(KD_(wp[:,[0,2]]).query(c)[1],1,len(wp)-2); a=wp[i+1][:,[0,2]]-wp[i-1][:,[0,2]]; a/=np.linalg.norm(a,axis=1)[:,None]; x=np.abs((a*u).sum(1))<.7; say('edge of the grass',L[x].sum()>.05*L.sum(),'%.1f %% of its %.0f m runs across the road%s'%(100*L[x].sum()/L.sum(),L.sum(),', first at '+', '.join(sorted({lap(q) for q in c[x]})[:6]) if x.any() else ''))
 print('CHECKS '+('PASSED' if not fails else f'{fails} FAILED'))
