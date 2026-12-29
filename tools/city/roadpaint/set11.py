@@ -10,6 +10,8 @@ def prof(p0,n):
 hands=set(int(x) for x in re.findall(r'^\s*(\d+)',open('C:/Users/mcgee/PSXWork/batch1/from_lanes/hands_off.txt').read(),re.M))
 NOV={9712,9713,9714,3166,3167,3182,10103,3187,284,1464,10102,9393,6287,6286,10118,6288}   # University City x W.T. Harris, measured by hand in November: the program does not read the plan there
 hands|=NOV
+HOLD=set(json.load(open('tmp/hold.json'))) if __name__=='__main__' and len(sys.argv)<2 and __import__('os').environ.get('HOLD') else set()   # two readers differ: today's lanes
+KEEP={10453:"three through lanes as today; exit and entrance lane at the ends belong to the ramps",13877:"three through lanes as today; exit and entrance lane at the ends belong to the ramps",1137:"38 m under a bridge, five lanes on the photo, neighbors not read yet"}
 def ccount(x):
     t=[z for z in x.split() if z.startswith('>')]
     ll=0
@@ -127,6 +129,8 @@ if __name__=='__main__':
     for i in sorted(R):
         e=c.E[i]
         if not e['oneway']: continue
+        if i in KEEP: p,st=game(i); table.append((i,e['name'],cum(c.P[i])[-1],PR[p][2],'','today' if i!=1137 else 'stay',KEEP[i],None)); continue
+        if i in HOLD: p,st=game(i); table.append((i,e['name'],cum(c.P[i])[-1],PR[p][2],'','stay','held: my count and the machine differ, waits for the third reader',None)); continue
         k,d=make(i); p,st=game(i); N0=PR[p][2]; Lp=cum(c.P[i])[-1]; miss0=[r for r in TR.get(i,[]) if 11<=r[2]<=15]
         if k!='ok':
             _,o=segs(i); same=bool(o) and all(sum(q[2:5])==N0 for q in o) and not miss0
@@ -151,7 +155,7 @@ if __name__=='__main__':
         l.r[i]=bytes([frm,pn if pn!=frm else 255,(r[2] if r else 0)|8])+bytes(w)+o32+(r[h:] if r else b'')
         Rn=[q for q in Rn if not(q[0]==i and q[3] in(0,1,2,4,10,11,12,13,14,15))]+[(i,)+q for q in rw]; done.append(i); Lp=cum(c.P[i])[-1]
         table.append((i,e['name'],Lp,PR[p][2],n,'apply','two-way, set by hand '+str(list(w)),None))
-    for i in(701,1764,3814,6093,7326,7805,10493,13706,16672,18845):
+    for i in(701,1764,3814,6093,7326,7805,10493,13706,16672,18845,13652):
         if i in R: table.append((i,c.E[i]['name'],cum(c.P[i])[-1],PR[game(i)[0]][2],'','today','two-way, the photo has the lanes of today',None))
     _,rest=rules(l); l.t=b'TRNS'+struct.pack('<i',len(Rn))+b''.join(struct.pack('<iBBBff',*q) for q in Rn)+rest; l.write(OA[0])
     for k,v in CT.most_common(): print('%-46s %4d pieces %.1f km %s'%(k,v,KM[k]/1000,sk.get(k,[])[:10]))

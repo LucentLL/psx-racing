@@ -22,6 +22,7 @@ for f in glob.glob('C:/Users/mcgee/PSXWork/batch1/from_medians/midblock/machine/
         if q[0]!='LINE': continue
         p=[z.split(':') for z in q[6].split()]; D[int(q[1])].append((q[3],[(float(a),float(b),h=='seen') for a,b,h in p]))
 print(len(D),'pieces read by the machine')
+WALL={10453:6.0,13877:6.5}   # lines further left than this lie beyond the median wall (bus and express lanes), seen on the photo
 C=collections.Counter(); out=[]
 for i in sorted(D):
     if not c.E[i]['oneway'] or i not in R: continue
@@ -31,7 +32,7 @@ for i in sorted(D):
         for k,P in D[i]:
             v=[(o,h) for s,o,h in P if a+3<=s<=b-3]
             if len(v)*2>=.4*(b-a) and sum(h for o,h in v)>=.35*len(v): L.append((float(np.median([o for o,h in v])),k))
-        L=sorted(L,reverse=True); best=[]
+        L=[z for z in L if z[0]<WALL.get(i,99)]; L=sorted(L,reverse=True); best=[]
         tw=twin(i,a,b); L=[z for z in L if abs(z[0])<13 and (tw is None or (z[0]<tw/2+.6 if tw>0 else z[0]>tw/2-.6))]
         cur=[]
         for z in L:

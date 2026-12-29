@@ -1,9 +1,9 @@
 # out10.py LANEPLAN : hands over the lane sets of the ten streets: laneplan, one row a piece (apply / today / stay) with the pavement each stretch needs, and the readings
-import sys,csv,shutil,json; LPN=sys.argv[1]; sys.argv=['x','tmp/x.bytes','tmp/x.tsv']; exec(open('set11.py').read().split("\nif __name__=='__main__':")[0])
-F='C:/Users/mcgee/PSXWork/batch1/from_lanes/'; shutil.copy(LPN,F+'charlotte_laneplan_ten.bytes'); shutil.copy('rd10_all.tsv',F+'lanes_read_ten.tsv')
-T=list(csv.DictReader(open('tmp/lanes_ten_pieces.tsv',encoding='utf-8'),delimiter='\t')); two={(int(r[1]),int(r[3]),int(r[4])):r[0] for r in csv.reader(open('tmp/two10.tsv',encoding='utf-8'),delimiter='\t')}
-o=open(F+'lanes_ten.tsv','w',encoding='utf-8',newline='\n')
-o.write('# one row a stretch. do: apply = lane set new in charlotte_laneplan_ten.bytes, today = photo has the lanes of today, stay = not read, leave lanes and curb. lanes from the median outward, >l left turn, > straight, >r right turn, J junction or opening\n')
+import sys,csv,shutil,json; LPN=sys.argv[1]; SFX=sys.argv[2]; TAB=sys.argv[3]; sys.argv=['x','tmp/x.bytes','tmp/x.tsv']; exec(open('set11.py').read().split("\nif __name__=='__main__':")[0])
+F='C:/Users/mcgee/PSXWork/batch1/from_lanes/'; shutil.copy(LPN,F+'charlotte_laneplan_'+SFX+'.bytes'); shutil.copy('rd10_all.tsv',F+'lanes_read_'+SFX+'.tsv')
+T=list(csv.DictReader(open(TAB,encoding='utf-8'),delimiter='\t')); two={(int(r[1]),int(r[3]),int(r[4])):r[0] for r in csv.reader(open('tmp/two10.tsv',encoding='utf-8'),delimiter='\t')}
+o=open(F+'lanes_'+SFX+'.tsv','w',encoding='utf-8',newline='\n')
+o.write('# one row a stretch. do: apply = lane set new in charlotte_laneplan_'+SFX+'.bytes, today = photo has the lanes of today, stay = not read, leave lanes and curb. lanes from the median outward, >l left turn, > straight, >r right turn, J junction or opening\n')
 o.write('piece\tstreet\tdo\tlanes_today\tlanes_set\ts0\ts1\tphoto\tleft_missing\tright_missing\tturn_bay_without_a_lane\tnote\tgrade\tmachine\n')
 n=collections.Counter()
 for r in T:

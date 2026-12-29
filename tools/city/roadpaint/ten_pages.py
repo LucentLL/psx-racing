@@ -6,10 +6,11 @@ need=collections.OrderedDict()
 for r in R:
     if r['state'].startswith('read needed'): need.setdefault(int(r['piece']),r['name'])
 def mids(i,st=20.): Q=c.P[i]; L=cum(Q)[-1]; s=np.arange(min(5,L/2),L,st); return s,at(Q,s)
+EXTRA=set(open('qnames.txt',encoding='utf-8').read().split('\n'))-{''} if os.path.exists('qnames.txt') else set()   # streets of the queue
 # twin: the other half of the same name running the other way within 45 m
-cell=collections.defaultdict(list)
+cell=collections.defaultdict(list); NMS=set(need.values())|EXTRA
 for i,e in enumerate(c.E):
-    if e['name'] in set(need.values()) and not e['link']:
+    if (e['name'] in NMS) and not e['link']:
         s,p=mids(i,10.)
         for a,q in zip(s,p): cell[(e['name'],int(q[0]//50),int(q[1]//50))].append((i,a,q))
 def beside(i,q,t):
