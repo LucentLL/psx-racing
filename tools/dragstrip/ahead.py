@@ -1,5 +1,5 @@
 # The two signs ahead of the turn (600 ft before it, on the driver's own side): green guide panels, the arrow to the right (upper face) and to the left
-# (lower face). 1024 x 1024: each face 1024 x 448 for 3.66 x 1.60 m; the lowest eighth is bare metal (posts, backs), so that the shader's sheeting
+# (lower face). 1024 x 1024: each face 1024 x 448 for 5.02 x 2.20 m; the lowest eighth is bare metal (posts, backs), so that the shader's sheeting
 # rule (PSXLit RETRO_GUIDE_V) lights the faces only. Font: tools/city/fonts/Overpass-Variable.ttf (open font license). An invented name, no brand.
 import os
 import numpy as np

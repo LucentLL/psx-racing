@@ -14,7 +14,7 @@ namespace PSXRacing
     public sealed partial class DragStrip
     {
         static readonly List<(GameObject go, Vector2 on)> ahead = new List<(GameObject, Vector2)>(); static Material aheadFace;
-        const float AheadM = 183f, AheadWide = 3.66f, AheadHigh = 1.60f, AheadClear = 2.13f, AheadOff = 2.6f;
+        const float AheadM = 183f, AheadWide = 5.02f, AheadHigh = 2.20f, AheadClear = 2.13f, AheadOff = 1.9f;   // (16 inch letters: read from 330 ft on his screen)
 
         static void StandAhead()
         {
@@ -36,15 +36,15 @@ namespace PSXRacing
             }
             var go2 = site.Right * way; if (Vector2.Dot(dir, new Vector2(go2.x, go2.z)) < 0f) dir = -dir; var right = new Vector2(dir.y, -dir.x); var at2 = mid + right * (0.5f * edge.width + AheadOff + 0.5f * AheadWide);
             var at = new Vector3(at2.x, CityElevation.GroundY(map, at2.x, at2.y), at2.y); Vector3 f = -new Vector3(dir.x, 0f, dir.y), r = new Vector3(right.x, 0f, right.y), up = Vector3.up; float y0 = AheadClear, y1 = AheadClear + AheadHigh;
-            var form = new Form(); for (int i = -1; i <= 1; i += 2) form.Pole(r * (1.15f * i) - up * 0.8f - f * 0.06f, r * (1.15f * i) + up * (y1 - 0.05f) - f * 0.06f, 0.044f);
+            var form = new Form(); for (int i = -1; i <= 1; i += 2) form.Pole(r * (1.5f * i) - up * 0.8f - f * 0.07f, r * (1.5f * i) + up * (y1 - 0.05f) - f * 0.07f, 0.052f);
             form.Block(up * (0.5f * (y0 + y1)) - f * 0.008f, r * (0.5f * AheadWide), up * (0.5f * AheadHigh), f * 0.006f); for (int i = 0; i < form.uv.Count; i++) form.uv[i] = new Vector2(0.5f, 0.05f);   // (bare metal)
             int k = form.v.Count; float v0 = way < 0 ? 0.5625f : 0.125f, v1 = v0 + 0.4375f; var x = r * (0.5f * AheadWide);
             form.v.Add(up * y0 - x); form.v.Add(up * y1 - x); form.v.Add(up * y1 + x); form.v.Add(up * y0 + x); form.uv.Add(new Vector2(0f, v0)); form.uv.Add(new Vector2(0f, v1)); form.uv.Add(new Vector2(1f, v1)); form.uv.Add(new Vector2(1f, v0));
             for (int q = 0; q < 4; q++) form.n.Add(f); form.t.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
             var m = new Mesh { name = "Drag ahead sign", hideFlags = HideFlags.DontSave }; m.SetVertices(form.v); m.SetNormals(form.n); m.SetUVs(0, form.uv); m.SetTriangles(form.t, 0); m.RecalculateBounds();   // (readable: it may be knocked down)
             var go = new GameObject("Drag ahead sign"); go.transform.SetParent(root.transform, false); go.transform.position = at; go.AddComponent<MeshFilter>().sharedMesh = m; var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = aheadFace;
-            mr.lightProbeUsage = LightProbeUsage.Off; mr.reflectionProbeUsage = ReflectionProbeUsage.Off; go.SetActive(false); ahead.Add((go, at2)); KnockWorld.StandOwn(mr, at - r * 1.15f, at + r * 1.15f, y1);
-            var st = site.Strip(at.x, at.z); Debug.Log($"[DragStrip] sign ahead of the turn at s {st.x:0.0} t {st.y:0.0} on {edge.name}, ground {at.y:0.00} (the site's file {site.CityGround(st.x, st.y):0.00})");
+            mr.lightProbeUsage = LightProbeUsage.Off; mr.reflectionProbeUsage = ReflectionProbeUsage.Off; go.SetActive(false); ahead.Add((go, at2)); KnockWorld.StandOwn(mr, at - r * 1.5f, at + r * 1.5f, y1);
+            var st = site.Strip(at.x, at.z); Debug.Log($"[DragStrip] sign ahead of the turn at s {st.x:0.0} t {st.y:0.0} on {edge.name} ({edge.width:0.0} m wide, its middle at s {site.Strip(mid.x, mid.y).x:0.0}), ground {at.y:0.00} (the site's file {site.CityGround(st.x, st.y):0.00})");
         }
     }
 }
