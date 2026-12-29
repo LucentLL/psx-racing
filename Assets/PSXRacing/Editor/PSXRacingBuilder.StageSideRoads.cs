@@ -368,7 +368,7 @@ namespace PSXRacing.EditorTools
             int i = Mathf.Clamp(Mathf.FloorToInt(at), 0, sr.Count - 2);
             float t = Mathf.Clamp01(at - i);
             float own = Mathf.Lerp(sr.c[i].y, sr.c[i + 1].y, t) + RoadLift + 0.012f - 0.015f * Mathf.Min(Mathf.Abs(lat), sr.r.w * 0.5f);
-            if (sr.r.cont == 3) return WideMouthY(sr, p, own);
+            if (sr.r.cont == 3) return WideMouthY(sr, p, at * SideStepM, lat, own);
             float half = RoadWidth * 0.5f;
             if (sr.r.cont != 0)
             {

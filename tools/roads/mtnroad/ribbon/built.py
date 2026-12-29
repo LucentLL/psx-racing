@@ -3,10 +3,7 @@ import sys; from yframe import *
 import soup
 G=soup.read(sys.argv[1]); PPM=14; V0,V1=-20.,18.; TA_,TB_=float(YT[0]),float(YT[-1]); W_=int((V1-V0)*PPM); H_=int((TB_-TA_)*PPM); TREE=cKDTree(YL[::4])
 Z=np.full((H_,W_),-1e9,np.float32); C=np.zeros((H_,W_,3),np.uint8); C[:]=(255,0,255); seen={}
-def colour(n,m):
-    for k,c in (('Paint',(236,234,226)),('SideAsphalt',(118,117,113)),('Sand',(214,200,170)),('Gravel',(178,172,160)),('Rail',(196,198,200)),('Post',(40,42,46)),('Bank',(120,104,92)),('Rock',(120,104,92)),('RoadEdge',(139,128,78)),('Lawn',(110,128,70)),('Ground',(138,100,66)),('Floor',(138,100,66)),('Road',(112,111,108)),('Kerb',(150,146,136))):
-        if k in m: return c
-    return (200,60,200)
+from built_colours import colour
 sun=np.array([-.45,.75,.48]); sun/=np.linalg.norm(sun)
 for (n,m),t in G.items():
     a=t.reshape(-1,3); d,_=TREE.query(a[:,[0,2]]); near=(d<24).reshape(-1,3).all(1)

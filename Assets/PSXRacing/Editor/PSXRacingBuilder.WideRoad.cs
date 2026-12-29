@@ -49,7 +49,7 @@ namespace PSXRacing.EditorTools
             string path = ProjectRootPath(StageArtDir + "/" + StagePrefix + "_wide.json");
             if (!File.Exists(path)) return;
             var f = JsonUtility.FromJson<WideFile>(File.ReadAllText(path));
-            wideAt = new Dictionary<long, int>(f.gx.Length);
+            wideMouthLat.Clear(); wideAt = new Dictionary<long, int>(f.gx.Length);
             for (int i = 0; i < f.gx.Length; i++) wideAt[SideKey(f.gx[i], f.gz[i])] = i;
             wideI0 = Mathf.RoundToInt(f.from / Spacing); wideI1 = Mathf.RoundToInt(f.to / Spacing);
             wide = f;
@@ -97,18 +97,57 @@ namespace PSXRacing.EditorTools
         /// <summary>From SideSurfaceY: a side road that leaves the wide stretch begins as wide as its mouth, and the stretch climbs
         /// along it (13 % on the Gillespie Gap road: 10 in from corner to corner): at the mouth every row takes the stretch's own
         /// height and slope, 10 m out it is the side road's own cross-section.</summary>
-        static float WideMouthY(SideRoad sr, Vector3 p, float own)
+        static float WideMouthY(SideRoad sr, Vector3 p, float s, float lat, float own)
         {
+            if (wide.wild == 0)
+            {
+                // a town's arms end level across, whatever the highway's grade is: the laid pavement itself is asked, across the mouth
+                if (s > 10f) return own;
+                float[] m = WideMouthLat(sr); float f = Mathf.Clamp01(lat / Mathf.Max(sr.r.w0, 0.1f) + 0.5f) * (m.Length - 1); int i = Mathf.Min((int)f, m.Length - 2);
+                float across = Mathf.Lerp(m[i], m[i + 1], f - i) + 0.015f * Mathf.Min(Mathf.Abs(lat), sr.r.w * 0.5f);
+                return own + across * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 10f, s)));
+            }
             if (!WideAt(p.x, p.z, out float sd, out float ry, out _) || sd > 10f || !WideAt(sr.c[0].x, sr.c[0].z, out _, out float ry0, out _)) return own;
             float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 10f, sd));
             return Mathf.Lerp(ry + (sr.c[0].y - ry0) + RoadLift + 0.02f, own, w);     // 8 mm over the pavement it laps
         }
 
-        /// <summary>From StageGroundHeightAt: the ground lies a hand under the laid land, and is itself again 20 m out.</summary>
+        static readonly Dictionary<SideRoadRec, float[]> wideMouthLat = new Dictionary<SideRoadRec, float[]>();
+
+        /// <summary>The laid pavement across a mouth, a foot inside its edge, against the side road's own middle: nine places.</summary>
+        static float[] WideMouthLat(SideRoad sr)
+        {
+            if (wideMouthLat.TryGetValue(sr.r, out var m)) return m;
+            m = new float[9]; var hit = new bool[9]; Vector3 c = SideC(sr, 0f), n = SideN(sr, 0f), back = new Vector3(n.z, 0f, -n.x) * 0.3f; float mid = sr.c[0].y + RoadLift + 0.012f;
+            for (int k = 0; k < 9; k++)
+            {
+                Vector3 q = c + back + n * (sr.r.w0 * (k / 8f - 0.5f)); float best = float.MinValue;
+                foreach (var p in wide.parts)
+                {
+                    if (p.m != "asphalt" && p.m != "gutter" && p.m != "walk" && p.m != "concrete" && p.m != "gravel") continue;
+                    for (int t = 0; t + 2 < p.t.Length; t += 3)
+                    {
+                        int a = 3 * p.t[t], b = 3 * p.t[t + 1], d = 3 * p.t[t + 2];
+                        float ax = p.v[a] - q.x, az = p.v[a + 2] - q.z, bx = p.v[b] - q.x, bz = p.v[b + 2] - q.z, dx = p.v[d] - q.x, dz = p.v[d + 2] - q.z;
+                        float u = bx * dz - dx * bz, v = dx * az - ax * dz, w = ax * bz - bx * az, sum = u + v + w;
+                        if (Mathf.Abs(sum) < 1e-6f || u / sum < -1e-3f || v / sum < -1e-3f || w / sum < -1e-3f) continue;
+                        best = Mathf.Max(best, (u * p.v[a + 1] + v * p.v[b + 1] + w * p.v[d + 1]) / sum);
+                    }
+                }
+                if (best > mid - 1.5f && best < mid + 1.5f) { m[k] = best - mid; hit[k] = true; }
+            }
+            for (int k = 0; k < 9; k++)      // past the mouth's corner: as the nearest place that has pavement
+                if (!hit[k]) for (int o = 1; o < 9; o++) { int j = k - o >= 0 && hit[k - o] ? k - o : k + o < 9 && hit[k + o] ? k + o : -1; if (j >= 0) { m[k] = m[j]; break; } }
+            return wideMouthLat[sr.r] = m;
+        }
+
+        /// <summary>From StageGroundHeightAt: the ground lies a hand under the laid land, and is itself again 20 m out (in the mountains
+        /// 44 m: the stage's own ground is dug out beside the road, up to 15 m under the hill of the survey, and the laid slope ended in
+        /// a crest with a trench behind it).</summary>
         static float WideGround(float x, float z, float g)
         {
             if (!WideAt(x, z, out float sd, out _, out float gy)) return g;
-            return Mathf.Lerp(g, gy - 0.30f, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(9f, 20f, sd)));
+            return Mathf.Lerp(g, gy - 0.30f, 1f - Mathf.SmoothStep(0f, 1f, wide.wild != 0 ? Mathf.InverseLerp(15f, 44f, sd) : Mathf.InverseLerp(9f, 20f, sd)));
         }
 
         /// <summary>From ForEachStageLatticeSample: the lattice stays under all of it.</summary>
@@ -215,6 +254,7 @@ namespace PSXRacing.EditorTools
         {
             if (!MtnRoadOn || track == null || !track.stage) return;
             if (!name.Contains("SideRoad") && !name.Contains("RoadEdge") && !name.Contains("StageGroundN")) return;
+            if (name.Contains("SideRoad_W") && !name.Contains("KerbLand") && !name.Contains("_Floor") && !name.Contains("_Bed")) return;     // pavement and curbs: BuildWideRoad
             var uv = m.uv; if (uv == null || uv.Length == 0) return;
             Vector2 a = uv[0], b = uv[0]; foreach (var q in uv) { a = Vector2.Min(a, q); b = Vector2.Max(b, q); }
             var off = new Vector2(Mathf.Round((a.x + b.x) * 0.125f) * 4f, Mathf.Round((a.y + b.y) * 0.125f) * 4f);
@@ -286,6 +326,47 @@ namespace PSXRacing.EditorTools
             return low;
         }
 
+        /// <summary>A corner of the laid land as it is built: its outer rim goes down under (or up to) the stage's own ground, the two
+        /// cross, no edge stands open.</summary>
+        static Vector3 WideCorner(WidePart p, int i, Dictionary<long, float> rimLow)
+        {
+            var q = new Vector3(p.v[3 * i], p.v[3 * i + 1], p.v[3 * i + 2]);
+            if ((p.m == "verge" || p.m == "floor") && p.w[i] > 0f)
+                q.y = Mathf.Lerp(q.y, StageLatticeY(q.x, q.z) - 0.07f - (rimLow.TryGetValue(RimKey(q.x, q.z), out float low) ? low : 0f), p.w[i]);
+            return q;
+        }
+
+        /// <summary>Soil lies to 45 degrees or so; what stands steeper is rock.</summary>
+        static bool WideSteep(Vector3 a, Vector3 b, Vector3 c)
+        {
+            Vector3 nn = Vector3.Cross(b - a, c - a);
+            return nn.sqrMagnitude > 1e-10f && Mathf.Abs(nn.normalized.y) < 0.66f;
+        }
+
+        /// <summary>Steep faces that stand alone, under 15 m2 together: a rough spot in the grass, no outcrop (owner's road: "rock patch"
+        /// at 7,760 m of Blowing Rock, 17 such beside the Gillespie Gap climb). They stay soil. Counted over all pieces.</summary>
+        static HashSet<(WidePart, int)> WideLoneRock(Dictionary<long, float> rimLow)
+        {
+            var up = new Dictionary<long, long>(); var tri = new List<(WidePart p, int k, long key, float m2)>();
+            long Top(long x) { while (up[x] != x) { up[x] = up[up[x]]; x = up[x]; } return x; }
+            foreach (var p in wide.parts)
+            {
+                if (p.m != "verge" && p.m != "floor") continue;
+                for (int k = 0; k + 2 < p.t.Length; k += 3)
+                {
+                    Vector3 a = WideCorner(p, p.t[k], rimLow), b = WideCorner(p, p.t[k + 1], rimLow), c = WideCorner(p, p.t[k + 2], rimLow);
+                    if (!WideSteep(a, b, c)) continue;
+                    long ka = RimKey(a.x, a.z), kb = RimKey(b.x, b.z), kc = RimKey(c.x, c.z);
+                    foreach (long q in new[] { ka, kb, kc }) if (!up.ContainsKey(q)) up[q] = q;
+                    up[Top(kb)] = Top(ka); up[Top(kc)] = Top(ka);
+                    tri.Add((p, k, ka, Vector3.Cross(b - a, c - a).magnitude * 0.5f));
+                }
+            }
+            var sum = new Dictionary<long, float>(); foreach (var t in tri) { long r = Top(t.key); sum.TryGetValue(r, out float s); sum[r] = s + t.m2; }
+            var lone = new HashSet<(WidePart, int)>(); foreach (var t in tri) if (sum[Top(t.key)] < 15f) lone.Add((t.p, t.k));
+            return lone;
+        }
+
         /// <summary>After the verge strips: the piece itself.</summary>
         static void BuildWideRoad(List<Vector3> pts, Transform parent)
         {
@@ -310,7 +391,10 @@ namespace PSXRacing.EditorTools
             var byK = new SortedDictionary<int, List<WidePart>>();
             foreach (var p in wide.parts) { if (!byK.TryGetValue(p.k, out var l)) byK[p.k] = l = new List<WidePart>(); l.Add(p); }
             int tris = 0, tucked = 0; float worstTuck = 0f; wideLater.Clear();
-            var rimLow = WideRimLow();
+            var rimLow = WideRimLow(); var lone = WideLoneRock(rimLow);
+            float asphLo = float.MaxValue, asphHi = float.MinValue;
+            foreach (var p in wide.parts) if (p.m == "asphalt") for (int i = 1; i < p.u.Length; i += 2) { asphLo = Mathf.Min(asphLo, p.u[i]); asphHi = Mathf.Max(asphHi, p.u[i]); }
+            float asphMid = asphHi > asphLo ? (asphLo + asphHi) * 0.5f : 0f;
             foreach (var kv in byK)
             {
                 var hard = new List<(SideBuf, Material)>(); var kerbs = new List<(SideBuf, Material)>(); var soft = new List<(SideBuf, Material)>(); var bed = new List<(SideBuf, Material)>(); var hardCol = new SideBuf();
@@ -319,29 +403,30 @@ namespace PSXRacing.EditorTools
                     var b = new SideBuf(); int n = p.v.Length / 3; bool land = p.m == "verge" || p.m == "median" || p.m == "floor";
                     float su = p.m == "asphalt" ? SidePlainW : 2.4f, sv = p.m == "asphalt" ? TrackRoadVTile : 2.4f;
                     float paintU = p.m == "yellow" ? sideYellowU : sideWhiteU;
+                    // whole tiles off, as UvNearZero: every curb, walk and bed its own; pavement and paint all the same, their wear runs on from piece to piece
+                    bool line = p.m == "white" || p.m == "yellow"; float v0 = 0f, vt = line ? TrackRoadVTile : sv;
+                    if (!land && n > 0)
+                    {
+                        if (line || p.m == "asphalt") v0 = asphMid; else { float lo = float.MaxValue, hi = float.MinValue; for (int i = 0; i < n; i++) { lo = Mathf.Min(lo, p.u[2 * i + 1]); hi = Mathf.Max(hi, p.u[2 * i + 1]); } v0 = (lo + hi) * 0.5f; }
+                        v0 = Mathf.Round(v0 / vt / 4f) * 4f;
+                    }
                     for (int i = 0; i < n; i++)
                     {
-                        var q = new Vector3(p.v[3 * i], p.v[3 * i + 1], p.v[3 * i + 2]);
-                        // the outer rim of the land goes down under (or up to) the stage's own ground: the two cross, no edge stands open
-                        if ((p.m == "verge" || p.m == "floor") && p.w[i] > 0f)
-                        {
-                            float y = StageLatticeY(q.x, q.z) - 0.07f - (rimLow.TryGetValue(RimKey(q.x, q.z), out float low) ? low : 0f); float ny = Mathf.Lerp(q.y, y, p.w[i]);
-                            worstTuck = Mathf.Max(worstTuck, Mathf.Abs(ny - q.y)); q.y = ny; tucked++;
-                        }
+                        var q = WideCorner(p, i, rimLow);
+                        if (land && p.m != "median" && p.w[i] > 0f) { worstTuck = Mathf.Max(worstTuck, Mathf.Abs(q.y - p.v[3 * i + 1])); tucked++; }
                         if (land) b.Add(q, (q.x - uox) / tile, (q.z - uoz) / tile);
-                        else if (p.m == "white" || p.m == "yellow") b.Add(q, paintU + (p.u[2 * i] - 0.5f) * 0.004f, p.u[2 * i + 1] / TrackRoadVTile);
-                        else b.Add(q, p.u[2 * i] / su, p.u[2 * i + 1] / sv);
+                        else if (p.m == "white" || p.m == "yellow") b.Add(q, paintU + (p.u[2 * i] - 0.5f) * 0.004f, p.u[2 * i + 1] / TrackRoadVTile - v0);
+                        else b.Add(q, p.u[2 * i] / su, p.u[2 * i + 1] / sv - v0);
                     }
                     b.t.AddRange(p.t); tris += p.t.Length / 3;
                     if (land)
                     {
-                        // soil lies to 45 degrees or so; what stands steeper is rock, and past the mown strip the hillside's own floor
+                        // what stands steep is rock (WideSteep, but for lone faces), and past the mown strip the hillside's own floor
                         // goes on (both materials are made after this: WideLandLater)
                         var soil = new List<int>(p.t.Length); var steep = new List<int>();
                         for (int k = 0; k + 2 < p.t.Length; k += 3)
                         {
-                            Vector3 nn = Vector3.Cross(b.v[p.t[k + 1]] - b.v[p.t[k]], b.v[p.t[k + 2]] - b.v[p.t[k]]);
-                            (nn.sqrMagnitude > 1e-10f && Mathf.Abs(nn.normalized.y) < 0.66f && p.m != "median" ? steep : soil).AddRange(new[] { p.t[k], p.t[k + 1], p.t[k + 2] });
+                            (p.m != "median" && WideSteep(b.v[p.t[k]], b.v[p.t[k + 1]], b.v[p.t[k + 2]]) && !lone.Contains((p, k)) ? steep : soil).AddRange(new[] { p.t[k], p.t[k + 1], p.t[k + 2] });
                         }
                         b.t.Clear();
                         if (steep.Count > 0) wideLater.Add((kv.Key, true, Pick(b, steep)));

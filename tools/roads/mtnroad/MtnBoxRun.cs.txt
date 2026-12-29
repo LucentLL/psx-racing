@@ -102,7 +102,7 @@ namespace PSXRacing.EditorTools
             float worst = 0f; int over = 0, seen_ = 0; string wn = "";
             foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
             {
-                if (mf.sharedMesh == null || !mf.sharedMesh.isReadable || !System.Text.RegularExpressions.Regex.IsMatch(mf.name, "^(GroundN|SideRoad_|RoadEdge)")) continue; float mx = 0f; foreach (var q in mf.sharedMesh.uv) mx = Mathf.Max(mx, Mathf.Max(Mathf.Abs(q.x), Mathf.Abs(q.y)));
+                if (mf.sharedMesh == null || !mf.sharedMesh.isReadable || !System.Text.RegularExpressions.Regex.IsMatch(mf.name, "^(GroundN|SideRoad_[0-9]|SideRoad_W[0-9]+_(KerbLand|Floor|Bed)|RoadEdge)")) continue; float mx = 0f; foreach (var q in mf.sharedMesh.uv) mx = Mathf.Max(mx, Mathf.Max(Mathf.Abs(q.x), Mathf.Abs(q.y)));
                 float st = Mathf.Pow(2f, Mathf.Floor(Mathf.Log(Mathf.Max(mx, 1f), 2f)) - 10f) * 13f; seen_++; if (st > 0.45f) over++; if (st > worst) { worst = st; wn = mf.name; }
             }
             Debug.Log($"[MtnBox] UVCHECK {(over == 0 ? "ok" : "FAIL")}: {over} of {seen_} land meshes with steps over 18 in in the player, worst {worst:0.00} m ({wn})");
