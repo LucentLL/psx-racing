@@ -28,3 +28,82 @@ nodrive	-2017.1	4313.6	Caldwell x 4th, north	planted strip; the driveway is the 
 nodrive	-2012.5	4237.2	Caldwell x 4th, east	planted strip and a wall
 nodrive	-1987.7	4338.7	Caldwell x Trade, southwest	planted strip
 nodrive	-1803.1	4590.4	Brevard x 6th, south	a row of planters on the walk
+plaza	-3646.2	3427.9	South Tryon x West Park, east	concrete walk and cafe court round the building, no driveway
+walk	-2029.2	4145.7	East 4th x Davidson, west	light paved yard with trees and planted beds in front of the parking deck
+walk	-1943.4	4076.8	East 4th x Davidson, south	paved court of the government building with planted beds, a concrete drive to the door from Davidson
+nodrive	-1682.2	4733.9	Brevard x 7th, east	planted strip, cars parked at the curb in front of it
+nodrive	-1702.4	4691.5	Brevard x 7th, east	shrubs and a row of stalls behind the walk
+nodrive	-1769.3	4667.2	Brevard x 7th, south	a fence and a row of stalls behind the walk
+nodrive	-1545.9	4888.2	Brevard x 9th, north	the corner itself, walk before the building
+nodrive	-1743.2	5045.4	College x 9th, west	walk along a row of stalls, the way in is 30 ft farther south
+nodrive	-1967.3	4150.2	East 4th x Davidson, south	walk with tree squares before the building
+nodrive	-1971.6	4199.6	East 4th x Davidson, north	walk before a high wall
+nodrive	-3658.5	3405.8	South Tryon x West Park, east	planted strip with trees
+nodrive	-3667.6	3411.0	South Tryon x West Park, east	planted strip with trees
+nodrive	-2998.9	3724.8	Carson x South Boulevard, north	a fence behind the walk
+nodrive	-2964.3	3729.8	Carson x South Boulevard, north	a belt of trees
+nodrive	-2939.9	3694.9	Carson x South Boulevard, east	planted strip, walk and a hedge
+nodrive	-2936.5	3632.9	Carson x South Boulevard, south	a strip of lawn behind the walk
+nodrive	-2930.6	3625.1	Carson x South Boulevard, south	planters and trees behind the walk
+nodrive	-3367.8	3352.5	Rensselaer x South Boulevard, north	planted beds and steps along the walk
+nodrive	-3338.0	3369.8	Rensselaer x South Boulevard, north	a belt of trees
+nodrive	-3326.0	3314.6	Rensselaer x South Boulevard, east	strip of grass along the curb
+plaza	-3837.3	2831.2	East Tremont x South Boulevard, north	brick terrace and wooden deck round a restaurant, no cars
+nodrive	-3174.4	3473.7	South Boulevard x Arlington, south	trees and a hedge behind the curb
+nodrive	-3137.7	3553.3	South Boulevard x Arlington, north	planted bed along the building
+nodrive	-3500.7	3196.1	East Park x South Boulevard, west	strip of grass and shrubs, the way in is 45 ft farther south
+nodrive	-3459.0	3253.0	East Park x South Boulevard, north	brick plaza at the corner
+nodrive	-3467.9	3196.2	East Park x South Boulevard, south	trees and a hedge behind the walk
+nodrive	-3470.9	3193.0	East Park x South Boulevard, south	trees and a hedge behind the walk
+nodrive	-3477.8	3253.4	East Park x South Boulevard, west	planted bed between curb and walk
+nodrive	-3509.2	3109.2	East Kingston x South Boulevard, east	planted strip with trees, cars parked at the curb
+nodrive	-3560.0	3138.3	East Kingston x South Boulevard, west	building site behind a fence
+nodrive	-3564.1	3125.2	East Kingston x South Boulevard, west	building site behind a covered walk
+nodrive	-3575.7	3112.3	East Kingston x South Boulevard, west	building site behind a covered walk
+nodrive	-3800.9	3301.1	South Tryon x West Kingston, southeast	planted strip before a new walk
+nodrive	-3860.5	3334.6	South Tryon x West Kingston, south	planted strip before a new walk
+nodrive	-4025.8	3256.8	South Tryon x West Boulevard, south	a railing along the walk
+nodrive	-3979.6	3277.4	South Tryon x West Boulevard, east	paved corner of a new building
+nodrive	-4110.1	3236.2	South Tryon x West Boulevard, west	head-in stalls end at the walk, no opening
+nodrive	-4180.7	3178.6	South Tryon x West Worthington, south	street trees and a planted slope
+nodrive	-3795.7	2864.2	East Worthington x South Boulevard, west	grass and shrubs along the curb
+nodrive	-3776.4	2885.2	East Worthington x South Boulevard, west	shrubs, the way in is 40 ft farther north
+nodrive	-3781.3	2879.9	East Worthington x South Boulevard, west	shrubs along the curb
+nodrive	-3768.3	2866.3	East Worthington x South Boulevard, south	bushes between the walk and a gravel lot
+nodrive	-3846.7	2830.9	East Tremont x South Boulevard, north	a tree and the terrace of a restaurant
+nodrive	-3826.7	2833.1	East Tremont x South Boulevard, north	shrubs before a wooden deck
+nodrive	-3780.6	2769.6	East Tremont x South Boulevard, east	street trees, the way in is 50 ft farther north
+nodrive	-3881.6	2857.6	East Tremont at the light rail	walk of the rail trail beside the tracks
+nodrive	-3109.1	3848.9	Carson x Morehead Square, north	planted strip and walk round a fenced slab
+nodrive	-4430.6	2947.3	South Tryon x West Tremont, east	the corner itself, walk and a wall
+nodrive	-1508.2	4900.6	10th x Brevard, north	poles, a planted strip and stalls behind the walk, no opening
+nodrive	-1545.9	4888.2	10th x Brevard, north	a building stands right behind the walk
+plaza	-3948.1	2621.4	South Boulevard x McDonald, west	walk and planters round an apartment building
+plaza	-3946.3	2516.6	South Boulevard x Magnolia, north	concrete before a parking garage
+plaza	-3946.0	2459.6	South Boulevard x Magnolia, east	terrace with umbrellas
+nodrive	-3593.9	2962.9	East Boulevard x South Boulevard, southeast	trees along the walk
+nodrive	-3606.3	3078.8	South Boulevard x East Boulevard, north	site fence and a barrier
+nodrive	-3953.5	2461.2	South Boulevard x Magnolia, east	planted strip before a terrace
+nodrive	-3932.9	2467.1	Magnolia x South Boulevard, southeast	walk along a building
+nodrive	-3922.3	2474.3	Magnolia x South Boulevard, east	a tree and a brick walk
+nodrive	-3980.5	2464.8	South Boulevard x Magnolia, west	walk between planted beds
+nodrive	-4314.2	2029.5	South Boulevard x Remount, north	planted strip, the way in is 45 ft farther north
+nodrive	-4354.1	2016.4	Remount x South Boulevard, west	lawn strip before a store
+nodrive	-4688.6	2301.3	Remount x South Tryon, southeast	grass and a fence before parked cars
+nodrive	-4665.7	2280.6	Remount x South Tryon, southeast	grass strip and poles
+nodrive	-4734.8	2282.6	South Tryon x Remount, south	grass and walk
+nodrive	-4720.8	2301.7	South Tryon x Remount, south	grass and walk
+nodrive	-4689.0	2353.5	South Tryon x Remount, east	a wall and poles
+nodrive	-4683.6	2324.5	Remount x South Tryon, east	a wall and shrubs
+nodrive	-4734.4	2378.7	Remount x South Tryon, northwest	hedge and a pole
+nodrive	-4236.2	3148.2	South Tryon x Woodcrest, south	a building stands behind the walk
+nodrive	-4299.1	3091.1	Doggett x South Tryon, south	planted corner
+nodrive	-4263.5	3074.8	Doggett x South Tryon, southeast	planted strip and cars at the curb
+nodrive	-4282.0	3092.1	Doggett x South Tryon, east	planted strip
+nodrive	-4325.4	3080.8	South Tryon x Doggett, southwest	grass strip and a building
+nodrive	-4353.8	3091.3	South Tryon x Doggett, west	only a footpath to a house
+nodrive	-4435.7	2759.0	Rampart x South Tryon, east	a fence and cars at the curb
+nodrive	-3845.6	2560.9	McDonald x South Boulevard, east	a wall along the curb
+nodrive	-3865.6	2594.4	South Boulevard x McDonald, north	walk and a strip of grass, no opening
+nodrive	-3859.2	2617.7	South Boulevard x Cleveland, east	curb and walk before a store
+nodrive	-3863.3	2573.7	McDonald x South Boulevard, east	walk, the way in is 25 ft farther east
