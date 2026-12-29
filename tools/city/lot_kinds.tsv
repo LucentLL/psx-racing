@@ -1,0 +1,30 @@
+# plazas and driveways that are not there, read on the State's overhead photo (NC OneMap, latest) by GROUND; see lot_kinds.py
+plaza	-3390.2	3661.7	South Tryon x Bland, west	concrete walk between the building and Bland Street, street trees in it, no driveway
+plaza	-3505.6	3635.7	South Tryon x Winona, north	concrete round the building with street trees; cars are parked at the curb in front, no driveway
+plaza	-3105.7	3991.6	South Tryon x Morehead, west	concrete before the apartment building on both streets, trees in it, no driveway
+plaza	-3311.3	3760.0	South Tryon x Carson, west	paved yard of the building behind a planted strip, no driveway from either street
+plaza	-3441.1	3629.7	South Tryon x Winona, north, second building	court with planted beds, tables and umbrellas between two buildings, lettering on the walk in front, no driveway
+walk	-1270.0	5622.7	North Tryon x Liddell, east	concrete drive
+walk	-3293.0	3872.4	South Tryon, Carson to Morehead	concrete walk and court round two towers and a parking deck, street trees and planted beds in it; two drives from Morehead stay
+nodrive	-3037.4	4074.5	South Tryon x Morehead, north	trees and lawn between the lot and Morehead
+nodrive	-3065.1	4083.6	South Tryon x Morehead, north	trees and lawn between the lot and South Tryon
+nodrive	-3225.2	3841.5	South Tryon x Carson, north	walk with street trees before the building
+nodrive	-3296.2	3766.6	South Tryon x Carson, north	the corner itself, walk before the building
+nodrive	-3315.5	3782.9	South Tryon x Carson, north	walk between two planted beds before the parking deck
+nodrive	-1784.4	5132.3	North Tryon x 9th, east	a hedge the whole length of the lot
+nodrive	-1786.9	5128.3	North Tryon x 9th, south	a wall and a row of stalls along the walk
+nodrive	-3477.7	3592.6	South Tryon x Winona, west	a row of parked cars along the walk
+nodrive	-3434.3	3566.7	South Tryon x Winona, east	a belt of trees
+nodrive	-3153.4	3903.9	South Tryon x South College, south	the corner beside the crosswalk, a bare field behind the walk
+nodrive	-1603.1	5302.7	North Tryon x 12th, south	trees and a fence
+nodrive	-1410.6	5527.0	North Tryon x 13th, east	trees; the lot stands over the street that goes down under the railroad
+nodrive	-2180.1	4396.5	Brevard x 4th, west	planted strip with trees
+nodrive	-2168.7	4382.9	Brevard x 4th, west	planted strip with trees
+nodrive	-2167.3	4325.7	Brevard x 4th, south	planted strip along the walk
+nodrive	-2110.2	4324.7	Brevard x 4th, south	planted strip along Brevard
+nodrive	-2203.8	4251.7	Brevard x 3rd, east	planted strip with trees, stalls behind the walk
+nodrive	-2193.1	4240.2	Brevard x 3rd, east	planted strip with trees, stalls behind the walk
+nodrive	-2017.1	4313.6	Caldwell x 4th, north	planted strip; the driveway is the gap 50 ft nearer the corner
+nodrive	-2012.5	4237.2	Caldwell x 4th, east	planted strip and a wall
+nodrive	-1987.7	4338.7	Caldwell x Trade, southwest	planted strip
+nodrive	-1803.1	4590.4	Brevard x 6th, south	a row of planters on the walk
