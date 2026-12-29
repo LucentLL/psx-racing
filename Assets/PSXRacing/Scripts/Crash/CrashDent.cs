@@ -148,6 +148,9 @@ namespace PSXRacing
             hE = (0.010f * Mathf.Clamp01((d - 0.05f) / 0.15f) + 0.040f * Smooth(0.35f, 0.45f, blow)) * q;
             h2 = Mathf.Lerp(0.026f * Smooth(0.14f, 0.28f, d), Mathf.Lerp(0.155f, 0.175f, two), one) * q;
             sag = bow = roll = 0f;
+            // (55 mph, 12-29: it was the 45 mph nose to the last point. The two folds stand up steeper, the front edge comes up with them)
+            float three = !tail && CrashShape.Front ? Smooth(0.66f, 0.82f, blow) : 0f;
+            if (three > 0f) { hE += 0.030f * q * three; h2 += 0.075f * q * three; }
             if (tail)
             {
                 // struck from behind: the latch is torn out, the lid's rear edge stands up, more on one side, and from about 35 mph
@@ -161,7 +164,7 @@ namespace PSXRacing
                 // the Charger's deck was a rubber hump, the Civic's roof tore along the hatch)
                 if (!cutLid) { hE *= 0.16f; h2 *= 0.16f; }
             }
-            h1 = Mathf.Lerp(Mathf.Lerp(hE, h2, 0.36f), 0.145f * q, two); hV = Mathf.Lerp(Mathf.Lerp(hE, h2, 0.68f), 0.035f * q, two);
+            h1 = Mathf.Lerp(Mathf.Lerp(hE, h2, 0.36f), (0.145f + 0.060f * three) * q, two); hV = Mathf.Lerp(Mathf.Lerp(hE, h2, 0.68f), 0.035f * q, two);
             if (tail) { h1 = Mathf.Lerp(hE, h2, 0.36f); hV = Mathf.Lerp(hE, h2, 0.68f); }
             if (nose && !tail) { float q2 = Mathf.Lerp(liftK.x, liftK.y, two); hE *= q2; h1 *= q2; hV *= q2; h2 *= q2; }
             sB = Mathf.Clamp(axle > 0f ? axle - 0.05f : 0.62f * sH, 0.35f, sH - 0.15f);
@@ -579,7 +582,7 @@ namespace PSXRacing
     /// takes; the game's delta-V is read the same way, a little softer so that a race is not over at every touch.</summary>
     public static class DentRules
     {
-        public const float FrontPerMps = 0.037f, FrontFrom = 2.0f, FrontMax = 0.54f, FrontDeep = 0.66f;      // (deep: with the wheels giving way, LAB "frontpush")
+        public const float FrontPerMps = 0.037f, FrontFrom = 2.0f, FrontMax = 0.54f, FrontDeep = 0.84f, FrontPole = 0.92f;      // (deep: with the wheels giving way, LAB "frontpush": 55 mph; FrontPole: round a tree)
         /// <summary>A tail has no engine in it, only an empty trunk: the same push goes much deeper (12-25: struck at 40 mph both cars
         /// looked almost new from the chase camera).</summary>
         public const float RearPerMps = 0.062f, RearFrom = 1.6f, RearMax = 0.60f;
@@ -593,6 +596,7 @@ namespace PSXRacing
                     : zone == DamageModel.ZRoof ? Mathf.Min(RoofMax, RoofPerMps * (dv - RoofFrom))
                     : zone == DamageModel.ZSide || zone == DamageModel.ZCorner ? Mathf.Min(SideMax, SidePerMps * (dv - SideFrom)) : 0f;
             if (narrow) d *= 1.35f;
+            if (zone == DamageModel.ZFront && CrashShape.Front) d = Mathf.Min(d, FrontPole);
             if (glancing) d *= 0.45f;
             return Mathf.Max(0f, d);
         }

@@ -2348,7 +2348,7 @@ namespace PSXRacing
         /// <summary>How far each wheel was driven, as last worked out: x and y metres in the box frame (across, along), z its turn about the upright, degrees; null: none.</summary>
         public Vector3[] shoved;
         Wheel[] now = Array.Empty<Wheel>();
-        const float ShoveM = 0.12f, ShoveDeg = 11f;
+        const float ShoveM = 0.12f, ShoveDeg = 11f, ShoveMore = 0.075f, ShoveMoreDeg = 6f;      // (more: from 45 to 55 mph)
         /// <summary>
         /// A HARD HIT INTO THE FRONT DRIVES THE WHEEL BACK (12-29: with the tires standing where they were, 35, 45 and 55 mph into a wall came
         /// to the same nose). From about 33 mph the arms give: up to a hand's breadth back at 45, the wheel behind the struck end more, and its
@@ -2363,7 +2363,7 @@ namespace PSXRacing
             {
                 var f = DentField.Of(dents[k]);
                 if (!f.ends || f.tail || f.d <= 0.48f) continue;
-                float t = Mathf.Clamp01((f.d - 0.48f) / 0.18f); t = t * t * (3f - 2f * t);
+                float t = Mathf.Clamp01((f.d - 0.48f) / 0.18f), u = Mathf.Clamp01((f.d - 0.66f) / 0.18f); t = t * t * (3f - 2f * t); u = u * u * (3f - 2f * u);
                 for (int i = 0; i < 4; i++)
                 {
                     var c = wheels[i].c;
@@ -2373,9 +2373,9 @@ namespace PSXRacing
                     if (w == null) { w = (Wheel[])wheels.Clone(); shoved = new Vector3[4]; }
                     // (a blow in the middle: one side gives more all the same, no two arms are alike)
                     float side = Mathf.Abs(f.P.x) > 0.2f ? Mathf.Sign(f.P.x) : f.seed * 3.7f % 1f > 0.5f ? 1f : -1f, more = c.x * side > 0f ? 1f : 0.62f;
-                    float go = ShoveM * on * more;
+                    float go = (ShoveM + ShoveMore * u) * on * more;
                     if (go <= Mathf.Abs(shoved[i].y)) continue;
-                    shoved[i] = new Vector3(0f, Mathf.Sign(f.D.z) * go, Mathf.Sign(c.x) * ShoveDeg * on * more * more);
+                    shoved[i] = new Vector3(0f, Mathf.Sign(f.D.z) * go, Mathf.Sign(c.x) * (ShoveDeg + ShoveMoreDeg * u) * on * more * more);
                     w[i].c = c + new Vector3(0f, 0f, shoved[i].y);
                 }
             }
