@@ -3969,7 +3969,8 @@ namespace PSXRacing.City
         {
             var result = new List<Seat>();
             BesideSeatAt.Clear();
-            if (!BesideSeatOn || !SeatIntoOnly || (!BesideSeatAll && map.listHash != BesideSeatGraph)) return result;
+            if (!BesideSeatOn || !SeatIntoOnly || (!BesideSeatAll && map.listHash != BesideSeatGraph && !MouthSeatOn)) return result;
+            HashSet<int> olArm = MouthSeatOn && !BesideSeatAll ? OlArms(map) : null; bool old = map.listHash == BesideSeatGraph;   // (GROUND 12-29, PSX_CITY_MOUTHSEAT=1) and at the crossings on their surveyed outline: a turn lane had no tie to its street at a fan node and stood 1.8 in over it (South Caldwell at East 4th, -2029.8,4294.4)
             float DistTo(CityMap.Edge M, Vector2 q)
             {
                 float best = float.MaxValue;
@@ -3980,7 +3981,7 @@ namespace PSXRacing.City
             {
                 var arms = map.nodeEdges[n];
                 if (arms == null || arms.Count < 3 || !trims.patch[n] || (trims.bulb != null && trims.bulb[n]) || skipNodes.Contains(n)) continue;
-                if (!BesideSeatAll && !BesideSeatNodes.Contains(n)) continue;
+                bool named = BesideSeatAll || old && BesideSeatNodes.Contains(n); if (!named && olArm == null) continue;
                 foreach (int ei in arms)
                 {
                     var L = map.edges[ei];
@@ -4003,7 +4004,7 @@ namespace PSXRacing.City
                         float d = DistTo(M, pt);
                         if (d <= M.HalfMax + L.HalfMax + 1.5f && d < bestD) { bestD = d; host = M; }
                     }
-                    if (host == null) continue;
+                    if (host == null || !named && !olArm.Contains(ei) && !olArm.Contains(host.index)) continue;
                     var seat = SeatOf(map, trims, L, host, n, true);
                     if (seat == null) continue;
                     result.Add(seat);
