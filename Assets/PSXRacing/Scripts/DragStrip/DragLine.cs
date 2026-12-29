@@ -173,12 +173,12 @@ namespace PSXRacing
                 Take(w, from); v = 0f; loose = false; looseT = 0f; box.center = c0; box.size = s0; rb.useGravity = false; yKeep = float.NaN; Pose(site, true, out var at, out var rot);
                 go.transform.SetPositionAndRotation(at, rot); rb.position = at; rb.rotation = rot; rb.linearVelocity = rb.angularVelocity = told = Vector3.zero;
             }
-            internal int up = 3;
+            internal const int Up = 4; internal int up = Up;
             /// <summary>He goes with the ground under him, a part a frame: his place (where his way has taken him meanwhile), then what works in him, then what is seen of him.</summary>
             internal void Turn(bool on, DragSite site)
             {
-                if (!on) { if (up == 3) { Mute(); shell.gameObject.SetActive(false); up = 2; } else { go.SetActive(false); up = 0; } return; }
-                if (up == 0) { float was = v; Put(site, way, m); v = was; } else if (up == 1) go.SetActive(true); else shell.gameObject.SetActive(true); up++;
+                if (!on) { if (up == Up) { Mute(); shell.gameObject.SetActive(false); up = Up - 1; } else if (up == Up - 1) { lights.enabled = false; up--; } else { go.SetActive(false); up = 0; } return; }
+                if (up == 0) { float was = v; Put(site, way, m); v = was; } else if (up == 1) go.SetActive(true); else if (up == 2) lights.enabled = true; else shell.gameObject.SetActive(true); up++;
             }
             public void Step(DragSite site, float dt, bool near)
             {
@@ -340,8 +340,10 @@ namespace PSXRacing
         }
 
         // ---- every physics step --------------------------------------------------------------------------------------------------------
-        int beat; float tick;
-        void FixedUpdate()
+        int beat; float tick; Action step, frame;
+        void FixedUpdate() => DragPace.Run("the line driving", step ??= Fixed);
+        void Update() => DragPace.Run("the line seen", frame ??= Frame);
+        void Fixed()
         {
             if (made < Pairs * 2) return;
             if (asleep) return; var pp = me.transform.position; var q = site.Strip(pp.x, pp.z);
@@ -521,7 +523,7 @@ namespace PSXRacing
         }
 
         // ---- every frame ------------------------------------------------------------------------------------------------------------
-        void Update()
+        void Frame()
         {
             if (made < Pairs * 2) Make(); if (made < Pairs * 2) return; Stand(); if (asleep) return; float dt = Time.deltaTime; if (dt <= 0f) return; var ear = Camera.main != null ? Camera.main.transform.position : me.transform.position;
             for (int k = 0; k < duos.Count; k++)

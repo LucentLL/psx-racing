@@ -95,7 +95,7 @@ namespace PSXRacing
             if (away && !asleep) { order.Remove(his); greeted = false; homeward = false; holdLeft = HoldS; } asleep = away; turning = false; bool done = false;
             foreach (var d in duos) foreach (var c in d.car)
             {
-                bool up = !away && Stands(w, c); if (c.up == (up ? 3 : 0)) continue; if (done) { turning = true; continue; } done = true; turning = true;
+                bool up = !away && Stands(w, c); if (c.up == (up ? Shown.Up : 0)) continue; if (done) { turning = true; continue; } done = true; turning = true;
                 var clock = DragPace.Begin(); c.Turn(up, site); DragPace.End("a car of the line " + (up ? "woken, " : "put to sleep, ") + c.up, clock);
             }
         }
@@ -107,7 +107,7 @@ namespace PSXRacing
         {
             var l = Active; var w = CityWorld.Active; float near = 1e9f; if (l == null || !l.isActiveAndEnabled || w == null || l.run.Player == null) return near; var p = l.run.Player.transform.position;
             void One(Vector2 q) { var g = l.site.World(q.x, q.y, 0f); if (w.TileLive(new Vector2(g.x, g.z))) near = Mathf.Min(near, new Vector2(g.x - p.x, g.z - p.z).magnitude); }
-            if (Filling) One(new Vector2(Rows[0], Front)); else foreach (var d in l.duos) foreach (var c in d.car) if (c.up < 3) One(c.Here);
+            if (Filling) One(new Vector2(Rows[0], Front)); else foreach (var d in l.duos) foreach (var c in d.car) if (c.up < Shown.Up) One(c.Here);
             var his = l.run.rival; if (his == null || !his.gameObject.activeSelf) One(DragRival.WaitAt); return near;
         }
     }
@@ -119,6 +119,9 @@ namespace PSXRacing
         public struct Step { public string what; public double ms, own; }
         public static readonly List<Step> All = new List<Step>();
         public static void Reset() => All.Clear();
+        /// <summary>For the tools: what the strip's scripts take in all, by name (off in the game).</summary>
+        public static bool Watching; public static readonly Dictionary<string, double> Took = new Dictionary<string, double>();
+        public static void Run(string who, System.Action what) { if (!Watching) { what(); return; } double o = Own; what(); Took.TryGetValue(who, out double t); Took[who] = t + Own - o; }
         public struct Mark { internal long wall; internal double own; }
         public static Mark Begin() => new Mark { wall = System.Diagnostics.Stopwatch.GetTimestamp(), own = Own };
         public static double End(string what, Mark m)

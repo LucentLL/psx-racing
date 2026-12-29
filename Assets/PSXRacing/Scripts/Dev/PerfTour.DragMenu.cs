@@ -78,6 +78,7 @@ namespace PSXRacing
         {
             DragMarks(false); Time.captureDeltaTime = 0f; var row = LabSwitches.Find(DragStrip.RowId); if (row == null || row.EnvHeld) { DragSay("LOAD: the row is held by PSX_DRAGSTRIP"); yield break; } bool was = row.chosen; float took = 0f;
             var frames = new List<float>(); bool watch = false; var own = new List<float>(); var during = new List<string>(); IEnumerator Watch() { while (true) { float t = Time.realtimeSinceStartup; double o = DragPace.Own; string d = DragLine.Doing; yield return null; if (watch) { frames.Add((Time.realtimeSinceStartup - t) * 1000f); own.Add((float)(DragPace.Own - o)); during.Add(d); } } }
+            string Scripts(int n) { var l = DragPace.Took.Select(k => $"{k.Key} {k.Value / Mathf.Max(1, n):0.000}").ToList(); return l.Count == 0 ? "nothing" : string.Join(", ", l); }
             string Named(int n) => string.Join(", ", Enumerable.Range(0, own.Count).OrderByDescending(i => own[i]).Take(n).Select(i => $"{own[i]:0} {(during[i] == "" ? "-" : during[i])}")); var watcher = StartCoroutine(Watch());
             string Longest(int n) { string One(List<float> k) { var l = new List<float>(k); l.Sort(); l.Reverse(); return string.Join(" ", l.Take(n).Select(x => DN(x))) + $" (middle {DN(l.Count > 0 ? l[l.Count / 2] : 0f, "0.00")})"; } return $"by the clock {One(frames)}, the thread's own time {One(own)}, {frames.Count} frames"; }
             string Steps(int n) { var l = DragPace.All.OrderByDescending(x => x.own).Take(n).Select(x => $"{x.own:0.0} ({x.ms:0.0}) {x.what}"); return $"the strip's own steps {DragPace.All.Count}, own time {DragPace.All.Sum(x => x.own):0.0} ms, by the clock {DragPace.All.Sum(x => x.ms):0.0} ms, over 4 ms {DragPace.All.Count(x => x.own > 4.0)} ({DragPace.All.Count(x => x.ms > 4.0)}); the longest: {string.Join(", ", l)}"; }
@@ -93,8 +94,8 @@ namespace PSXRacing
                 var all = new[] { new List<float>(), new List<float>() }; var top = new[] { new List<float>(), new List<float>() }; var mine = new[] { new List<float>(), new List<float>() };
                 for (int k = -2; k < 12; k++)   // (one of each first, not counted: what is read from the disk once)
                 {
-                    bool on = k % 4 == 0 || k % 4 == 3 || k == -2; yield return Load(on); yield return DeskSecs(10f, 10); watch = false; if (k >= 0) { all[on ? 0 : 1].Add(took); top[on ? 0 : 1].Add(frames.Max()); mine[on ? 0 : 1].Add(own.Max()); }
-                    DragSay($"LOAD {k}: strip {(on ? "on" : "off")} {DN(took, "0.00")} s; first 10 s from home, longest frames {Longest(4)}; {Steps(2)}; cars of the line {(DragLine.Active == null ? "none" : DragLine.Filling ? "not made" : "made")}");
+                    bool on = k % 4 == 0 || k % 4 == 3 || k == -2; yield return Load(on); DragPace.Took.Clear(); DragPace.Watching = true; yield return DeskSecs(10f, 10); watch = DragPace.Watching = false; if (k >= 0) { all[on ? 0 : 1].Add(took); top[on ? 0 : 1].Add(frames.Max()); mine[on ? 0 : 1].Add(own.Max()); }
+                    DragSay($"LOAD {k}: strip {(on ? "on" : "off")} {DN(took, "0.00")} s; first 10 s from home, longest frames {Longest(4)}; {Steps(2)}; its scripts, ms a frame: {Scripts(frames.Count)}; cars of the line {(DragLine.Active == null ? "none" : DragLine.Filling ? "not made" : "made")}");
                 }
                 for (int i = 0; i < 2; i++) DragSay($"LOAD {(i == 0 ? "with the strip" : "without")}: {DN(Mid(all[i]), "0.00")} s ({DN(all[i].Min(), "0.00")} to {DN(all[i].Max(), "0.00")}); the longest frame of the first 10 s, middle of {top[i].Count}: {DN(Mid(top[i]))} ms ({DN(top[i].Min())} to {DN(top[i].Max())}), the thread's own time {DN(Mid(mine[i]))} ms ({DN(mine[i].Min())} to {DN(mine[i].Max())})");
             }
@@ -118,7 +119,7 @@ namespace PSXRacing
                     {
                         var h = new Vector2(name == "from the west" ? -1500f : 150f, name == "from the west" ? -220f : 1140f); foreach (var (where, d) in new[] { ("900 m from the grounds", h), ("where the way ends", to) })
                         {
-                            var p = dragSite.World(d.x, d.y, 0f) + Vector3.up * 40f; body.position = p; car.transform.SetPositionAndRotation(p, look); yield return DeskSecs(8f, 60); string rests = DragRun.Active.rival.Resting ? "rests" : "works"; var lineGo = DragLine.Active; var rivalGo = DragRun.Active.rival.gameObject; bool his = rivalGo.activeSelf;
+                            var p = dragSite.World(d.x, d.y, 0f) + Vector3.up * 40f; body.position = p; car.transform.SetPositionAndRotation(p, look); yield return DeskSecs(8f, 60); DragPace.Took.Clear(); int f0 = Time.frameCount; DragPace.Watching = true; yield return DeskSecs(3f, 60); DragPace.Watching = false; string scripts = Scripts(Time.frameCount - f0); string rests = DragRun.Active.rival.Resting ? "rests" : "works"; var lineGo = DragLine.Active; var rivalGo = DragRun.Active.rival.gameObject; bool his = rivalGo.activeSelf;
                             // (the main thread's own time: with all of it; the cars there, nobody drives them; none of them)
                             var three = new[] { new List<float>(), new List<float>(), new List<float>() };
                             for (int k = 0; k < 36; k++)
@@ -127,7 +128,7 @@ namespace PSXRacing
                                 for (int i = 0; i < 8; i++) yield return null; frames.Clear(); own.Clear(); during.Clear(); watch = true; for (int i = 0; i < 90; i++) yield return null; watch = false; three[which].Add(Mid(own));
                             }
                             lineGo.enabled = true; lineGo.gameObject.SetActive(true); DragRun.Active.enabled = true; if (his) rivalGo.SetActive(true);
-                            DragSay($"NEAR {name}, {where}: the main thread's own time a frame, all of it {DN(Mid(three[0]), "0.00")} ms, the cars there and nobody driving {DN(Mid(three[1]), "0.00")}, without them {DN(Mid(three[2]), "0.00")} (takes {DN(three[2].Min(), "0.00")} to {DN(three[2].Max(), "0.00")}); the nine cars {DN(Mid(three[0]) - Mid(three[2]), "+0.00;-0.00")} ms, {lineGo.Cars.Sum(x => x.car.Count(c => c.go.activeSelf))} of 8 stand, the other lane's car {(his ? rests : "is not there")}");
+                            DragSay($"NEAR {name}, {where}: the main thread's own time a frame, all of it {DN(Mid(three[0]), "0.00")} ms, the cars there and nobody driving {DN(Mid(three[1]), "0.00")}, without them {DN(Mid(three[2]), "0.00")} (takes {DN(three[2].Min(), "0.00")} to {DN(three[2].Max(), "0.00")}); its scripts, ms a frame: {scripts}; the nine cars {DN(Mid(three[0]) - Mid(three[2]), "+0.00;-0.00")} ms, {lineGo.Cars.Sum(x => x.car.Count(c => c.go.activeSelf))} of 8 stand, the other lane's car {(his ? rests : "is not there")}");
                         }
                     }
                     body.isKinematic = false; body.constraints = RigidbodyConstraints.None; yield return DeskSecs(1f, 10);

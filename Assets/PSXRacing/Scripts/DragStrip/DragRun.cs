@@ -176,7 +176,9 @@ namespace PSXRacing
         [NonSerialized] public Action Tool;
         /// <summary>A measuring run's choice for the other lane; null in the game.</summary>
         [NonSerialized] public CarSpec ToolSpec;
-        void Update()
+        Action frame;
+        void Update() => DragPace.Run("the run", frame ??= Frame);
+        void Frame()
         {
             if (cutting && input != null) input.inputEnabled = false;   // (the city hands him the wheel 1.6 s after its start, black or not)
             if (!Rival() || cutting) return;
