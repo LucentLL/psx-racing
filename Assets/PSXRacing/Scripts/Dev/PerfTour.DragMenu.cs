@@ -77,9 +77,9 @@ namespace PSXRacing
         {
             var run = DragRun.Active; yield return DragStand(world, 150f, -158f, 150f, 0.2f); float gas = 0f, brk = 1f, wheel = 0f; bool lever = false, wasRev = car.allowReverse; car.allowReverse = true; var spec = car.activeSpec;
             run.Tool = () => { car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = lever; }; DragSay($"FEET {(spec != null ? spec.id : "?")}, {(spec != null ? spec.drv : "?")}, front share {DN(car.frontDriveShare, "0.00")}, help {!DragRun.ByHand}; the engine gives {DN(car.faultAccelMult * 100f, "0")} % of its sheet as the car stands"); int good = 0; if (System.Environment.GetEnvironmentVariable("PSX_FEET_SOUND") == "1") { car.faultAccelMult = 1f; DragSay("FEET a sound engine from here on"); }
-            var ways = new[] { "stops, lever or brake with gas, then half gas", "walks up, foot down in the last 4 m", "walks up with a light foot", "gas with the lever while rolling, then half gas", "half gas all the way", "foot down all the way", "set down 8 m past the beam: back up", "set down 45 m past the beam, then behind the line again: SKIP", "as before, but he only waits there until he is called", "rolls into the beam, does nothing for 70 s, then goes", "comes from the line at his turn, gas with the lever while rolling", "drives into a free lane, the other car in its place, gas with the lever while rolling", "stands in a lane that a pair has already, in front of them" };
+            var ways = new[] { "stops, lever or brake with gas, then half gas", "walks up, foot down in the last 4 m", "walks up with a light foot", "gas with the lever while rolling, then half gas", "half gas all the way", "foot down all the way", "set down 8 m past the beam: back up", "set down 45 m past the beam, then behind the line again: SKIP", "as before, but he only waits there until he is called", "rolls into the beam, does nothing for 70 s, then goes", "comes from the line at his turn, gas with the lever while rolling", "drives into a free lane, the other car in its place, gas with the lever while rolling", "stands in a lane that a pair has already, in front of them", "from the line, but he goes 30 s after his turn came, and at 4 mph" };
             string only = System.Environment.GetEnvironmentVariable("PSX_FEET"); int asked = 0;   // PSX_FEET=4,5: these ways alone
-            foreach (string one in string.IsNullOrEmpty(only) ? new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13" } : only.Split(','))
+            foreach (string one in string.IsNullOrEmpty(only) ? new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14" } : only.Split(','))
             {
                 int w = int.Parse(one.Trim()) - 1; asked++;
                 if (w < 10) { run.ToolRun(1); yield return null; while (run.Cutting) yield return null; }
@@ -88,7 +88,7 @@ namespace PSXRacing
                     for (int i = 0; i < 3; i++) { DragSet(1, -60f); yield return null; }   // (behind the lanes: what was before is over)
                     run.rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1); if (w == 11) DragSet(1, -44f); else if (w == 12) { bool Pair13() { foreach (var d in DragLine.Active.Cars) if (d.side == 1 && d.step == DragLine.Step.ToBox && d.t < 6f) return true; return false; } DragSet(1, -110f); for (float w0 = Time.time; !Pair13() && Time.time - w0 < 90f;) yield return null; if (!Pair13()) DragSay("FEET 13: no pair came to the right side in 90 s"); DragSet(3, -9f); } else yield return DragStand(world, -53.25f, -98f, 90f, 0.2f);
                 }
-                Vector2[] track = null; int near = 0, left = 0; float went = float.NaN, limit = w == 10 ? 330f : 200f; var steps = new Dictionary<DragLine.Duo, DragLine.Step>(); bool roll = w == 3 || w >= 10;
+                Vector2[] track = null; int near = 0, left = 0; float went = float.NaN, limit = w == 10 || w == 13 ? 330f : 200f, turnAt = float.NaN; bool line = w == 10 || w == 13; string sides = ""; var steps = new Dictionary<DragLine.Duo, DragLine.Step>(); bool roll = w == 3 || w >= 10;
                 var last = run.Last; int lane = run.lane >= 0 ? run.lane : 1; float t0 = Time.time, burn = 0f, most = -99f, atFour = float.NaN, pastT = 0f, backAt = float.NaN, again = float.NaN, staged = float.NaN, inBeam = float.NaN; string words = "", prev = null; bool front = car.frontDriveShare > 0.999f, stood = false; int past = 0; bool put = false; float pressed = float.NaN; int pairs = DragLine.Active != null ? DragLine.Active.Runs : 0; float called = float.NaN, heat = 0f, slip = 0f, burnt = 0f, trace = 0f; bool asked1 = false;
                 while (Time.time - t0 < limit && ReferenceEquals(run.Last, last))
                 {
@@ -120,18 +120,18 @@ namespace PSXRacing
                     }
                     if (w >= 10 && run.lane < 0 && run.phase == DragRun.Phase.Open && x > -20f && (DragRun.Prompt ?? "").StartsWith("A PAIR IS ON THIS SIDE")) { gas = 0f; brk = 1f; if (Mathf.Abs(v) < 0.3f) { brk = 0f; lever = true; } continue; }   // (he reads it, and waits)
                     if (w == 12 && run.lane >= 0) lane = run.lane; if (w == 12 && run.phase == DragRun.Phase.Open) { gas = brk = 0f; lever = true; continue; }
-                    if (w == 10 && (run.lane < 0 || x < -15.5f))   // in the line, then by the line's own way into the lane he is given
+                    if (line && (run.lane < 0 || x < -15.5f))   // in the line, then by the line's own way into the lane he is given
                     {
                         Vector2 aim; float want; lever = false;
                         if (track == null)
                         {
                             float goal = -62f - 7f * Mathf.Max(0, DragLine.Active.Ahead); aim = new Vector2(-53.25f, q.y + 7f); want = Mathf.Min(4f, DragRival.Creep(goal - q.y)); string hud = DragRun.Prompt ?? "";
-                            if (hud.StartsWith("YOUR TURN") && goal - q.y < 1.5f) { lane = hud.Contains("LANE 1") ? 1 : 3; track = DragFine(new List<Vector2>(DragLine.WayIn(lane))).ToArray(); near = 0; }
+                            if (hud.StartsWith("YOUR TURN")) { if (float.IsNaN(turnAt)) turnAt = t; } if (hud.StartsWith("YOUR TURN") && goal - q.y < 1.5f && (w == 10 || t - turnAt > 30f)) { lane = hud.Contains("LANE 1") ? 1 : 3; track = DragFine(new List<Vector2>(DragLine.WayIn(lane))).ToArray(); near = 0; }
                         }
                         else
                         {
                             float best = 1e9f; for (int i = near; i < Mathf.Min(track.Length, near + 40); i++) { float e = (track[i] - q).sqrMagnitude; if (e < best) { best = e; near = i; } }
-                            int to = near; for (float l = 0f; to + 1 < track.Length && l < 5f; to++) l += (track[to + 1] - track[to]).magnitude; aim = track[to]; want = 5f; if (run.lane >= 0) lane = run.lane;
+                            int to = near; for (float l = 0f; to + 1 < track.Length && l < 5f; to++) l += (track[to + 1] - track[to]).magnitude; aim = track[to]; want = w == 13 ? 2.2f : 5f; string sign = DragRun.Prompt ?? ""; if (sign.StartsWith("YOUR TURN") && !sides.EndsWith(sign)) sides += (sides == "" ? "" : " -> ") + sign; if (run.lane >= 0) lane = run.lane;
                         }
                         var h = new Vector2(Vector3.Dot(f, dragSite.Down), Vector3.Dot(f, dragSite.Right)); var g = aim - q; float turn = Mathf.Atan2(h.x * g.y - h.y * g.x, Vector2.Dot(h, g)); wheel = Mathf.Clamp(Mathf.Atan(2f * car.wheelbase * Mathf.Sin(turn) / Mathf.Max(3f, g.magnitude)) * Mathf.Rad2Deg / 26f, -1f, 1f);
                         if (want < 0.05f) { gas = 0f; brk = 0.7f; } else if (v > want + 0.2f) { gas = 0f; brk = Mathf.Clamp01((v - want) * 0.25f); } else { brk = 0f; gas = Mathf.Clamp01((want - v) * 0.3f + 0.06f); }
@@ -154,7 +154,7 @@ namespace PSXRacing
                     else gas = w == 4 ? 0.5f : 1f;
                 }
                 bool ok = !ReferenceEquals(run.Last, last); if (ok) good++;
-                DragSay($"FEET {w + 1} {ways[w]}: {(ok ? "RUN AND SLIP" : "NO RUN, phase " + run.phase)} after {DN(Time.time - t0)} s; {DN(atFour)} m/s at 4 m; {(most > 0.15f ? $"THROUGH, {DN(most, "0.00")} m past; behind the line again at {DN(backAt)} s, called again at {DN(again)} s" : "stopped by the help")}{(w == 8 ? $"; called at {DN(called)} s" : "")}; {(DragLine.Active != null ? DragLine.Active.Runs : 0) - pairs} pairs ran meanwhile, {left} left the line while the other car was on its way in; tree at {DN(went)} s; staged at {DN(staged)} s, {DN(inBeam * 100f, "0")} cm; burnout asked {asked1}, tires at most {DN(heat, "0.00")}, {DN(burnt)} s of burnout, wheels {DN(slip)} m/s{(ok ? "; " + run.Last.OneLine : "")}{words}");
+                DragSay($"FEET {w + 1} {ways[w]}: {(ok ? "RUN AND SLIP" : "NO RUN, phase " + run.phase)} after {DN(Time.time - t0)} s; {DN(atFour)} m/s at 4 m; {(most > 0.15f ? $"THROUGH, {DN(most, "0.00")} m past; behind the line again at {DN(backAt)} s, called again at {DN(again)} s" : "stopped by the help")}{(w == 8 ? $"; called at {DN(called)} s" : "")}; {(DragLine.Active != null ? DragLine.Active.Runs : 0) - pairs} pairs ran meanwhile, {left} left the line while the other car was on its way in{(line ? $"; his turn at {DN(turnAt)} s, told on his way in: {sides}" : "")}; tree at {DN(went)} s; staged at {DN(staged)} s, {DN(inBeam * 100f, "0")} cm; burnout asked {asked1}, tires at most {DN(heat, "0.00")}, {DN(burnt)} s of burnout, wheels {DN(slip)} m/s{(ok ? "; " + run.Last.OneLine : "")}{words}");
             }
             DragSay($"FEET {good} of {asked} have their run"); run.Tool = null; car.allowReverse = wasRev;
         }
