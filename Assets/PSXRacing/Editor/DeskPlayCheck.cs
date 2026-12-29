@@ -690,6 +690,7 @@ namespace PSXRacing.EditorTools
             if (only == "skip") yield return Skip();   // DeskPlayCheck.SkipAsk.cs
             if (only == "body") yield return BodyWork();   // DeskPlayCheck.BodyWork.cs
             if (only == "gap") yield return GapPlay();   // DeskPlayCheck.EventGap.cs
+            if (only == "gaprace") yield return GapRacePlay();
             if (DeskSet.On && only.Contains("desk"))
             {
                 Call("PcShutDown");

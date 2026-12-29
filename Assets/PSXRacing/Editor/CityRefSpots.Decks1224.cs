@@ -17,7 +17,7 @@ namespace PSXRacing.EditorTools
         /// "call" is the main thread's part (the request itself), "frame" is until the pixel is back; off against off again is the measurement's own noise.</summary>
         static string DeckCost(Camera cam, Vector3 at, Quaternion rot, int rounds, string what)
         {
-            var I = CultureInfo.InvariantCulture; var sb = new StringBuilder(); bool was = CityDeckLook.Rooms;
+            var I = CultureInfo.InvariantCulture; var sb = new StringBuilder(); bool was = CityDeckLook.Rooms, cars = DeckCars.On, ofCars = System.Environment.GetEnvironmentVariable("PSX_DK_COSTOF") == "cars";   // (cars: the parked cars' pictures against empty stalls)
             var p0 = cam.transform.position; var r0 = cam.transform.rotation; cam.transform.SetPositionAndRotation(at, rot);
             var px = new Texture2D(1, 1, TextureFormat.RGBA32, false); var w = new System.Diagnostics.Stopwatch();
             foreach (var size in new[] { new Vector2Int(2572, 1447), new Vector2Int(1916, 1027) })
@@ -27,7 +27,7 @@ namespace PSXRacing.EditorTools
                 for (int i = -6; i < rounds * 3; i++)
                 {
                     // (the order turns with every round: no state always follows the same one)
-                    int round = (i + 6) / 3, k = ((i + 6) % 3 + round) % 3; CityDeckLook.Rooms = k == 2; CityDeckLook.Push();
+                    int round = (i + 6) / 3, k = ((i + 6) % 3 + round) % 3; if (ofCars) { DeckCars.On = k == 2; DeckCars.Push(); } else { CityDeckLook.Rooms = k == 2; CityDeckLook.Push(); }
                     var q = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
                     w.Restart(); UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, q); double a = w.Elapsed.TotalMilliseconds;
                     var act = RenderTexture.active; RenderTexture.active = rt; px.ReadPixels(new Rect(rt.width / 2, rt.height / 2, 1, 1), 0, 0); RenderTexture.active = act; w.Stop();
@@ -40,7 +40,7 @@ namespace PSXRacing.EditorTools
                     frame[0][rounds / 4], frame[0][rounds * 3 / 4], frame[2][rounds / 4], frame[2][rounds * 3 / 4], 0.5 * (M(call[0]) + M(call[1])), M(call[2]), rounds, SystemInfo.graphicsDeviceName));
                 rt.Release(); Object.DestroyImmediate(rt);
             }
-            CityDeckLook.Rooms = was; CityDeckLook.Push(); cam.transform.SetPositionAndRotation(p0, r0); Object.DestroyImmediate(px);
+            CityDeckLook.Rooms = was; CityDeckLook.Push(); DeckCars.On = cars; DeckCars.Push(); cam.transform.SetPositionAndRotation(p0, r0); Object.DestroyImmediate(px);
             return sb.ToString();
         }
 
@@ -49,6 +49,14 @@ namespace PSXRacing.EditorTools
             var I = CultureInfo.InvariantCulture; int code = 0, shots = 0; var log = new StringBuilder();
             string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "decks"); Directory.CreateDirectory(dir); Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(dir), "bldg"));
             string tag = System.Environment.GetEnvironmentVariable("PSX_DK_TAG") ?? "new"; bool pc = System.Environment.GetEnvironmentVariable("PSX_DK_PC") != "0";   // (as the PC player's window: HmPcShot, Screenshots/bldg/deck_*.jpg)
+            void Sheet()
+            {
+                DeckCars.Make(); log.Append("DECK CARS " + DeckCars.Said + "\n"); var s = DeckCars.Sheet; if (s == null) return;   // (in the game the scene's load makes it)
+                var t = new Texture2D(s.width, s.height, TextureFormat.RGBA32, false); var act = RenderTexture.active; RenderTexture.active = s; t.ReadPixels(new Rect(0, 0, s.width, s.height), 0, 0); t.Apply(); RenderTexture.active = act;
+                File.WriteAllBytes(Path.Combine(dir, $"sheet_{tag}.png"), t.EncodeToPNG()); Object.DestroyImmediate(t);
+            }
+            // (PSX_DK_SPOTS=sheet: the sheet alone, no city)
+            if (System.Environment.GetEnvironmentVariable("PSX_DK_SPOTS") == "sheet") { TexturePrefs.Enhanced = true; Sheet(); File.WriteAllText(Path.Combine(dir, $"log_{tag}.txt"), log.ToString()); EditorApplication.Exit(DeckCars.Sheet != null ? 0 : 1); return; }
             try
             {
                 var def = TrackCatalog.At(TrackCatalog.IndexOf("Charlotte"));
@@ -58,9 +66,22 @@ namespace PSXRacing.EditorTools
                 var world = Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get(); var sun = NightLookShots.FindSun(); var car = player.GetComponent<CarController>();
                 CityDeckLook.Rooms = System.Environment.GetEnvironmentVariable("PSX_DECKROOMS") != "0";   // (the pictures show the rooms, whatever the build's default)
                 CityDeckLook.Push();   // (in the game CityWorld.OnEnable does; an edit-mode city is never enabled)
+                Sheet();
                 // (no car in these pictures: the paint shader's many forms need not be made for them)
                 foreach (var r in player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
-                foreach (var spot in (System.Environment.GetEnvironmentVariable("PSX_DK_SPOTS") ?? "").Split(';'))
+                string spots = System.Environment.GetEnvironmentVariable("PSX_DK_SPOTS") ?? ""; if (spots == "street") { spots = DeckStreet(map, log); File.WriteAllText(Path.Combine(dir, $"log_{tag}.txt"), log.ToString()); }
+                // (PSX_DK_NEXT = a file: when the list is done the job waits, half an hour at most, for more views to be written there, "end" ends it; a load of the city is dear)
+                IEnumerable<string> Views()
+                {
+                    foreach (var s in spots.Split(';')) yield return s;
+                    string next = System.Environment.GetEnvironmentVariable("PSX_DK_NEXT"); if (string.IsNullOrEmpty(next)) yield break;
+                    for (var t0 = System.DateTime.Now; (System.DateTime.Now - t0).TotalMinutes < 30.0; System.Threading.Thread.Sleep(1000))
+                    {
+                        if (!File.Exists(next)) continue; string more = File.ReadAllText(next).Trim(); File.Delete(next); if (more == "end") yield break;
+                        foreach (var s in more.Split(';')) yield return s; t0 = System.DateTime.Now;
+                    }
+                }
+                foreach (var spot in Views())
                 {
                     var q = spot.Split(' '); if (q.Length < 7) continue;
                     float F(int k) => float.Parse(q[k], I);
@@ -70,9 +91,9 @@ namespace PSXRacing.EditorTools
                     at.y = Ground(at, 2.5f) + F(3); to.y = Ground(to, 2.5f) + F(6);
                     // (the car itself out of the picture, behind the eye)
                     var back = at - Vector3.ProjectOnPlane(to - at, Vector3.up).normalized * 9f; if (car != null) car.TeleportTo(back, Quaternion.LookRotation(Vector3.ProjectOnPlane(to - at, Vector3.up)));
-                    foreach (var h in Pick("PSX_DK_HOURS", "noon"))
+                    foreach (var h in q.Length > 8 ? q[8].Split(',') : Pick("PSX_DK_HOURS", "noon"))
                     {
-                        int hour = HourOf(h); RaceHandoff.CalendarDay = 0; TimeOfDay.Apply(hour, sun);
+                        bool rain = h == "nightrain"; int hour = HourOf(rain ? "night" : h); RaceHandoff.CalendarDay = 0; RaceHandoff.WeatherOverride = rain ? (int)Weather.Rain : -1; TimeOfDay.Apply(hour, sun);
                         var globals = Object.FindAnyObjectByType<PSXGlobals>(); if (globals != null) globals.Apply();
                         var hd = TimeOfDay.At(hour); NightGlow.PreviewAll(hd.lightsOn);
                         foreach (var lights in Object.FindObjectsByType<CarLights>(FindObjectsInactive.Exclude)) lights.PreviewBuild(hd.lightsOn && System.Environment.GetEnvironmentVariable("PSX_DK_HEAD") != "0");
@@ -80,7 +101,12 @@ namespace PSXRacing.EditorTools
                         float was = cam.fieldOfView; if (q.Length > 7) cam.fieldOfView = F(7);
                         cam.transform.SetPositionAndRotation(at, Quaternion.LookRotation(to - at)); CityPropKit.DrawBldg(cam);   // (edit mode runs no LateUpdate)
                         void Shoot(string suffix) { if (pc) HmPcShot(cam, $"deck_{q[0]}_{h}_{tag}{suffix}", at, Quaternion.LookRotation(to - at), log); else PSXScreenshotTool.ShotAs(cam, $"decks/{q[0]}_{h}_{tag}{suffix}", at, Quaternion.LookRotation(to - at)); shots++; }
+                        if (rain) WeatherFx.Preview(Weather.Rain, cam, 2.5f);
                         Shoot("");
+                        // (PSX_DK_OLD=1 and the shader of PC147 beside the new one in a test box: the same view as it was)
+                        var before = System.Environment.GetEnvironmentVariable("PSX_DK_OLD") == "1" && !q[0].Contains("pass") && !q[0].Contains("look") ? Shader.Find("PSX/DeckRoomOld") : null; var now = Shader.Find("PSX/DeckRoom");
+                        if (before != null) { var swap = new List<Material>(); foreach (var m in Resources.FindObjectsOfTypeAll<Material>()) if (m.shader == now) { m.shader = before; swap.Add(m); } CityDeckLook.Push(); Shoot("_old"); foreach (var m in swap) m.shader = now; }
+                        if (rain) WeatherFx.PreviewClear();
                         if (System.Environment.GetEnvironmentVariable("PSX_DK_FLAT") == "1")
                         {
                             // (the LAB row's other side, by the row itself)

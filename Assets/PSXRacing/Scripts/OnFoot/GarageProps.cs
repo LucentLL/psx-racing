@@ -112,13 +112,23 @@ namespace PSXRacing.OnFoot
 
         static (float w, float h, float d) CartonSize(int i) => (i % 3) switch { 0 => (0.42f, 0.30f, 0.36f), 1 => (0.36f, 0.24f, 0.33f), _ => (0.40f, 0.19f, 0.34f) };
 
-        /// <summary>The boxes, stacked along the wall under the hoses: three beside each other, four high, the label to the car. (They
-        /// stood in a row across the room, through the wall and under the car, the next row in the air above it.)</summary>
+        /// <summary>The boxes, stacked on the bare wall behind the shelf, short of the small door: three beside each other, four high,
+        /// the label into the room. (They stood in a row across the room, through the wall and under the car, the next row in the air
+        /// above it. Under the hoses, beside the car, a solid stack left 27 cm to pass: LifePc148.RoomWay walks the room.)</summary>
         public const int Cartons = 12;
+        /// <summary>Where the PARTS RACK prompt hangs, from the same corner: before the boxes and the shelf. (It hung under the hoses,
+        /// half a meter from the workbench's.)</summary>
+        public static readonly Vector3 RackAim = new Vector3(-2.71f, 0.85f, -3.19f);
         public void Stack(Transform corner, int count)
         {
-            // the corner's own axes: +X to the wall, +Z to the garage door
-            const float Wall = 0.05f, First = 0.86f, Step = 0.47f, Floor = -0.04f;
+            // the stack's own place, from the corner the room was built with: +X to the wall, +Z to the small door
+            const float Wall = 0f, First = 0f, Step = 0.47f, Floor = -0.04f;
+            if (count <= 0) return;
+            var place = new GameObject("CratePlace") { layer = corner.gameObject.layer }.transform;
+            place.SetParent(corner, false);
+            place.localPosition = new Vector3(-3.20f, 0f, -3.44f);
+            place.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            corner = place;
             var top = new float[3];
             for (int i = 0; i < Mathf.Min(count, Cartons); i++)
             {
@@ -127,6 +137,14 @@ namespace PSXRacing.OnFoot
                 Carton(corner, new Vector3(Wall - Mathf.Abs(off), Floor + top[col], First + col * Step + off), Quaternion.Euler(0f, -90f + ((i * 5) % 7 - 3) * 1.3f, 0f), kind);
                 top[col] += CartonSize(kind).h + 0.0015f;
             }
+            // Solid as one block, or he walks through them. Not in the way of a look (Ignore Raycast): a hook behind them keeps
+            // its prompt (FootInteractor.sightBlockers).
+            int wide = Mathf.Min(3, count);
+            var solid = new GameObject("CrateSolid") { layer = 2 };
+            solid.transform.SetParent(corner, false);
+            var box = solid.AddComponent<BoxCollider>();
+            box.size = new Vector3(0.38f, Mathf.Max(top[0], top[1], top[2]), (wide - 1) * Step + 0.44f);
+            box.center = new Vector3(Wall, Floor + box.size.y * 0.5f, First + (wide - 1) * Step * 0.5f);
         }
 
         /// <summary>One of the parts boxes: brown board, tape over the lid, a label. Three sizes. <paramref name="foot"/>: where it stands.</summary>

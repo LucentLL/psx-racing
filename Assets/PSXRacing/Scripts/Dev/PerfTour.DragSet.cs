@@ -16,6 +16,7 @@ namespace PSXRacing
     ///   plate   the back of his car at eleven places, once for every way of keeping the license plate off its panel (PlateLamps.SetPull, where
     ///           the code under test has it: PSX_PLATE_TELL=1 writes how far off it is)
     ///   slip    the time slip over the game from the seat and from outside, and a minute on brake and gas at the line
+    ///   his     the owner's own picture of 2026-12-28 (grass between two long brick blocks), from where he stood, and the boulevard both ways: strip on or off
     ///   still   no card needed: brake and gas at the line and in the water box, a wait in the line, a stand in the pits; nobody calls him stuck
     ///   wheels  no card needed: every parked car and every car of the line has four wheels, and they stand on the ground
     /// </summary>
@@ -58,6 +59,41 @@ namespace PSXRacing
             ChaseCamera.PreviewView(was); DebugWorldOps.SetHour(2);
         }
 
+        /// <summary>His picture 05 of 2026-12-28, "it is not fully loaded": he stood between the stands' places, looking down the track and a little
+        /// left, at 8:30 in the morning. Then what a driver sees of the place from the boulevard, from either side.</summary>
+        IEnumerator DragHis(CityWorld world, OffscreenView off)
+        {
+            var was = ChaseCamera.Current; ChaseCamera.PreviewView(ChaseCamera.View.Chase); DebugWorldOps.SetHour(1); for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 4f;) yield return null;
+            foreach (var (name, s, t, yaw) in new[] { ("picture05", -43f, 21f, -17f), ("boulevard_from_east", -586.5f, -40f, -86f), ("boulevard_from_west", -596f, -262f, 88f) })
+            {
+                yield return DragStand(world, s, t, yaw, 3f); yield return DragCalm(1f); DragShot(off, "his_" + (DragStrip.Open ? "on_" : "off_") + name);
+                DragSay($"HIS {name}: strip {(DragStrip.Open ? "OPEN" : "closed")}, the car at s {DN(dragSite.Strip(car.transform.position.x, car.transform.position.z).x)} t {DN(dragSite.Strip(car.transform.position.x, car.transform.position.z).y)}");
+            }
+            ChaseCamera.PreviewView(was); DebugWorldOps.SetHour(2);
+        }
+
+        /// <summary>The two signs 600 ft before the drive as a driver meets them (330 and 150 ft before the sign, the round map in the picture), by day and by
+        /// night; the round map where the free drive begins, 13 miles away.</summary>
+        IEnumerator DragAhead(CityWorld world, OffscreenView off)
+        {
+            var was = ChaseCamera.Current; ChaseCamera.PreviewView(ChaseCamera.View.Chase); float gate = -153f;
+            string few = System.Environment.GetEnvironmentVariable("PSX_DRAG_AHEAD");   // (the names of the wanted ones, without the card each takes minutes)
+            foreach (var (hn, hi) in new[] { ("noon", 2), ("night", 6) })
+            {
+                DebugWorldOps.SetHour(hi); for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 3f;) yield return null;
+                foreach (var (name, t, way) in new[] { ("east_330ft", gate + DragStrip.AheadM + 100f, -1), ("east_150ft", gate + DragStrip.AheadM + 46f, -1), ("west_330ft", gate - DragStrip.AheadM - 100f, 1), ("west_150ft", gate - DragStrip.AheadM - 46f, 1) })
+                {
+                    if (!string.IsNullOrEmpty(few) && !few.Contains(hn + "_" + name)) continue;
+                    // (in the right lane of the road as it runs there)
+                    if (!DragStrip.Boulevard(CityMap.Get(), t, way, out var road, out var mid, out var dir)) continue; var lane = mid + new Vector2(dir.y, -dir.x) * (0.27f * road.width); var st = dragSite.Strip(lane.x, lane.y);
+                    yield return DragStand(world, st.x, st.y, Vector3.SignedAngle(dragSite.Down, new Vector3(dir.x, 0f, dir.y), Vector3.up), 2f); yield return DragCalm(1f); DragShot(off, "ahead_" + hn + "_" + name);
+                }
+            }
+            if (!string.IsNullOrEmpty(few)) { ChaseCamera.PreviewView(was); yield break; }
+            DebugWorldOps.SetHour(2); world.EnsureRing(dragHome, 1); yield return null; car.TeleportTo(dragHome + Vector3.up * 0.1f, dragHomeTurn); for (float t0 = Time.time; Time.time - t0 < 5f;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; } DragShot(off, "ahead_map_from_home");
+            ChaseCamera.PreviewView(was);
+        }
+
         IEnumerator DragSlips(CityWorld world, OffscreenView off, PopRig rig)
         {
             yield return DragRace(world, off, true, true, 4, rig); var run = DragRun.Active; if (run == null || run.Last == null) yield break;
@@ -75,7 +111,7 @@ namespace PSXRacing
             // (ten seconds each: the watch speaks after four. The brake does not turn into reverse here, so he really stands on it)
             IEnumerator Hold(string name, float g, float b, bool l, bool called, float secs = 10f, string shot = null)
             {
-                gas = g; brk = b; lever = l; car.allowReverse = false; string seen = null; float w0 = Time.time; var hands = car.GetComponent<PlayerCarInput>(); while (!Awake() && Time.time - w0 < 30f) { Feet(); yield return null; }
+                gas = g; brk = b; lever = l; car.allowReverse = false; string seen = null; float w0 = Time.time; var hands = car.GetComponent<PlayerCarInput>(); while (!Awake() && Time.time - w0 < 5f) { Feet(); yield return null; }
                 var from = car.Body.position; float t0 = Time.time, far = 0f, top = 0f; int frames = 0, awake = 0; bool Awake() => DriveSession.Live && (hands == null || hands.inputEnabled) && !PauseMenu.IsOpen;   // (the watch's own condition: while it sleeps its silence proves nothing)
                 while (Time.time - t0 < secs) { Feet(); yield return null; frames++; if (Awake()) awake++; far = Mathf.Max(far, (car.Body.position - from).magnitude); top = Mathf.Max(top, Mathf.Abs(car.speedKmh)); if (seen == null && watch.Prompt != null) seen = watch.Prompt.Replace("\n", " / ") + " after " + DN(Time.time - t0) + " s"; }
                 if (shot != null && off != null) DragShot(off, shot);
@@ -83,6 +119,7 @@ namespace PSXRacing
                 DragSay($"STILL {(ok ? "ok   " : "FAULT")} {name}, {DN(secs, "0")} s: {(seen ?? "nothing said")}; the watch awake in {awake} of {frames} frames; moved {DN(far, "0.00")} m, {DN(top)} km/h at most, line {DragLine.InLine}, phase {run.phase}, on the mark {car.OnMark}, the strip says \"{(DragRun.Prompt ?? "").Replace("\n", " / ")}\"");
                 gas = 0f; brk = 1f; lever = false; for (t0 = Time.time; Time.time - t0 < 0.5f;) { Feet(); yield return null; }
             }
+            { var h = car.GetComponent<PlayerCarInput>(); if (h != null) { h.enabled = false; h.inputEnabled = true; } }   // (the tour takes the wheel from him at the start, and the watch sleeps while he has none)
             ChaseCamera.PreviewView(ChaseCamera.View.Chase);
             yield return DragStand(world, -586.5f, -84f, -84f, 2f); yield return Hold("the boulevard, brake and gas (here it must speak)", 0.6f, 1f, false, true);
             yield return DragStand(world, -53.25f, -97f, 90f, 2f); yield return Hold("in the line, brake", 0f, 1f, false, false); yield return Hold("in the line, no pedal", 0f, 0f, false, false); yield return Hold("in the line, brake and gas", 0.6f, 1f, false, false);

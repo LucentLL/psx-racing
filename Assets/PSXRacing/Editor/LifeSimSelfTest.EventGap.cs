@@ -30,6 +30,7 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestEventGapSecret), TestEventGapSecret);
                 EventGap.On = false;
                 Guard(nameof(TestEventGapOff), TestEventGapOff);
+                Guard(nameof(TestEventGapRealSave), TestEventGapRealSave);
             }
             finally { EventGap.On = was; Workbench.D100 = d; Workbench.U01 = u; Workbench.Slip = sl; Workbench.Hunch = hu; Duty.lastNotice = null; SkipAsk.ForgetYes(); }
         }
@@ -53,6 +54,41 @@ namespace PSXRacing.EditorTools
         static void FedAndWell(this LifeState s) { s.health = 90f; s.daysSinceEat = 0; s.ateToday = true; }
 
         static LifeState GapCopy(LifeState s, out EventEntry e) { var c = JsonUtility.FromJson<LifeState>(JsonUtility.ToJson(s)); e = c.evEntries[0]; return c; }
+
+        /// <summary>A real save of the build before (PSX_GAP_SAVE = a COPY of it; without it nothing is run): read, brought to v38,
+        /// written, read again. What was written lies beside the copy (.v38.json), to be held against it field by field.</summary>
+        static void TestEventGapRealSave()
+        {
+            string from = System.Environment.GetEnvironmentVariable("PSX_GAP_SAVE");
+            if (string.IsNullOrEmpty(from) || !System.IO.File.Exists(from)) return;
+            string raw = System.IO.File.ReadAllText(from);
+            foreach (bool on in new[] { false, true })
+            {
+                EventGap.On = on;
+                string row = on ? "[row on] " : "[row off] ";
+                Line("between the races - a real save of the build before " + row + ":");
+                try
+                {
+                    LifeSimManager.UseScratchSave("selftest.gapsave");
+                    PlayerPrefs.SetString(LifeSimManager.SaveKey, raw);
+                    var old = JsonUtility.FromJson<LifeState>(raw);
+                    var s = LifeSimManager.Reload();
+                    Check(old.saveVersion == 37 && s.saveVersion == 38 && LifeSimManager.Trouble == LifeSimManager.SaveTrouble.None && !LifeSimManager.ReadOnly, row + "read and brought up to date", "v" + old.saveVersion + " -> v" + s.saveVersion);
+                    var kept = LifeSimManager.BackupKeys();
+                    Check(kept.Count == 1 && LifeSimManager.ReadCopy(kept[0]) == raw, row + "the save as it was is kept whole", kept.Count + " copies");
+                    Check(s.evPacked != null && s.evPacked.Count == 0 && s.evTrack == "" && s.cars.TrueForAll(c => c.faults.TrueForAll(f => !f.patched)), row + "at home, nothing in the trunk but what is always in it, nothing patched");
+                    LifeSimManager.Save();
+                    string one = PlayerPrefs.GetString(LifeSimManager.SaveKey);
+                    System.IO.File.WriteAllText(from + (on ? ".on" : ".off") + ".v38.json", one);
+                    s = LifeSimManager.Reload();
+                    LifeSimManager.Save();
+                    string two = PlayerPrefs.GetString(LifeSimManager.SaveKey);
+                    Check(one == two, row + "written, read and written again it is the same, letter for letter", one == two ? one.Length + " letters" : FirstDifference(one, two));
+                    Check(LifeSimManager.BackupKeys().Count == 1 && s.saveVersion == 38, row + "and no second copy is made");
+                }
+                finally { LifeSimManager.UseScratchSave("selftest.gapsave"); LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
+            }
+        }
 
         static void TestEventGapHours()
         {
