@@ -576,6 +576,32 @@ namespace PSXRacing
             return Mathf.Max(0f, d);
         }
 
+        /// <summary>
+        /// A BLOW GOES INTO THE CAR (owner, 12-28, "unrealistic stretching": the second blow of his crash lay under the tail and pushed
+        /// down and sideways, 60 cm out of the car, and drew the corner's lamps out with it). Two boxes that have sunk into each other
+        /// are pushed apart by the shortest way, which can be any way at all. Where there is less than an arm's length of car ahead of
+        /// the push it came from the nearest side instead. Done where the shape is worked out, so a car banked before is right too.
+        /// <paramref name="half"/>: half the body, box frame. The list that came in is not touched.
+        /// </summary>
+        public static Dent[] Inward(Dent[] l, Vector3 half)
+        {
+            Dent[] o = null;
+            for (int i = 0; i < l.Length; i++)
+            {
+                if (l[i].kind == 2) continue;
+                Vector3 p = l[i].p, d = l[i].d.normalized;
+                p = new Vector3(Mathf.Clamp(p.x, -half.x, half.x), Mathf.Clamp(p.y, -half.y, half.y), Mathf.Clamp(p.z, -half.z, half.z));
+                float way = float.MaxValue;
+                for (int k = 0; k < 3; k++) if (Mathf.Abs(d[k]) > 1e-4f) way = Mathf.Min(way, ((d[k] > 0f ? half[k] : -half[k]) - p[k]) / d[k]);
+                if (way >= Mathf.Min(0.6f, half.y)) continue;
+                if (o == null) o = (Dent[])l.Clone();
+                float x = Mathf.Abs(l[i].p.x) / half.x, y = l[i].p.y / half.y, z = Mathf.Abs(l[i].p.z) / half.z;
+                // (from below nothing is drawn: a low contact belongs to the end or the side it is nearest)
+                o[i].d = y > x && y > z ? Vector3.down : z >= x ? new Vector3(0f, 0f, -Mathf.Sign(l[i].p.z)) : new Vector3(-Mathf.Sign(l[i].p.x), 0f, 0f);
+            }
+            return o ?? l;
+        }
+
         /// <summary>RUBBED ALONG something (a car's side, a wall, a rail): <paramref name="rub"/> = the push of each contact step
         /// (m/s of this car's mass) times how fast the two slid past each other, added up. Friction's work on the metal, of
         /// which about a quarter bends this car, given as the hit that does as much. A touch at walking pace is nothing; a

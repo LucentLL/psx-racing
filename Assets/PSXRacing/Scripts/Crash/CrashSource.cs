@@ -100,6 +100,8 @@ namespace PSXRacing
         Vector3[] grid; float[] gridArea; Vector3Int gridN; Vector3 gridAt;
         const float GridM = 0.09f;
         public float[] calm;             // per place: 1 = in the windows' band, where nothing folds
+        /// <summary>What of its sheet is lamp, trim and glass (null: not known), and what holds its skin together (<see cref="CrashTaut"/>).</summary>
+        public CrashHard sheet; public CrashTaut taut;
         public bool[] stiff;             // per loose shell
         /// <summary>
         /// Per stiff shell on the tail (a plate, a lamp, a badge): the places of the skin round it. It goes where THEY went and
@@ -232,6 +234,7 @@ namespace PSXRacing
         void HoodOf(Mesh m, Mesh whole, CarModelDef def)
         {
             if (def == null) return;
+            sheet = CrashHard.For(def.key);
             cornerGoes = def.key == "gtr_97" || def.key == "sedan_98" || def.key != null && def.key.StartsWith("test5");
             var pd = CarParts.PartsDef(def) ?? def;
             Mesh hood = null;
@@ -1340,6 +1343,7 @@ namespace PSXRacing
                 if (wcomp[i] == most && (part[i] & 1) == 0) housed[i] = Round(wpos[i], out housing[i]);
             }
             Grid();
+            taut = CrashTaut.Of(this, sheet);
             // ---- the lamp covers ride on the glass under them
             if (coverPos != null)
             {
@@ -2064,6 +2068,12 @@ namespace PSXRacing
         public Vector3 plateOut; public Vector2 plateSize;
         public bool[] rideWith = Array.Empty<bool>();
         public double ms;
+        /// <summary>...of them for the sheet (<see cref="CrashPull"/>).</summary>
+        public double tautMs;
+        public readonly CrashPull pull = new CrashPull();
+        /// <summary>PSX_CRASH_TAUT=0: the skin stretches as far as the blows ask, as it did until 12-28.</summary>
+        public static bool TautOn = System.Environment.GetEnvironmentVariable("PSX_CRASH_TAUT") != "0";
+        float[] heavy; Vector3[] raw, shift; Quaternion[] tilt; bool[] shifts;
         public int movedPlaces;
         public float deepest;
 
@@ -2213,6 +2223,12 @@ namespace PSXRacing
                 int c = s.wcomp[i]; if (!rides[c]) continue;
                 Vector3 at = (s.lampLo[c] + s.lampHi[c]) * 0.5f, m = rideA[c];
                 if (s.flank[c] != null) { Vector3 v = s.wpos[i] - at, k = rideQ[c], kv = Vector3.Cross(k, v); wnew[i] = at + m + v + kv + Vector3.Cross(k, kv) * rideQ[c].w; moved[i] = true; continue; }
+                if (TautOn)
+                {
+                    // (turned onto that flat; sheared onto it, a plate on a steep one grew by a sixth)
+                    Vector3 v = s.wpos[i] - at, k = new Vector3(rideS[c].y, -rideS[c].x, 0f), kv; float w = Mathf.Sqrt(1f + k.sqrMagnitude); k /= w; kv = Vector3.Cross(k, v);
+                    wnew[i] = at + m + v + kv + Vector3.Cross(k, kv) / (1f + 1f / w); moved[i] = true; continue;
+                }
                 m.z += rideS[c].x * (s.wpos[i].x - at.x) + rideS[c].y * (s.wpos[i].y - at.y);
                 wnew[i] = s.wpos[i] + m; moved[i] = true;
             }
@@ -2332,7 +2348,11 @@ namespace PSXRacing
             if (!any) return;
             float skinDeep = 0f; for (int k = 0; k < skinWas.Length; k++) if (skinWas[k] < 1e6f && skinNow[k] < 1e6f) skinDeep = Mathf.Max(skinDeep, skinNow[k] - skinWas[k]);
             // (how far back a point at this depth has to go so that it is covered as it was; under 0: nothing asks)
-            float Needs(int k, float z) => k < 0 || skinWas[k] > 1e6f || skinNow[k] > 1e6f || z < skinWas[k] - 0.03f ? -1f : skinNow[k] + Air - Mathf.Max(z, skinWas[k] + Air);
+            // (12-28: a blow at a corner moves the skin sideways too, and what was behind it with it: what covers a point NOW is over where the
+            // point is now, not over where it was: an inside wall was thrust in by ten inches at a spot the skin beside it had come to)
+            float NeedsAt(int k, int j, float z) => k < 0 || j < 0 || skinWas[k] > 1e6f || skinNow[j] > 1e6f || z < skinWas[k] - 0.03f ? -1f : skinNow[j] + Air - Mathf.Max(z, skinWas[k] + Air);
+            float Needs(float x, float y, float z, float dx, float dy) { int k = At(x, y); return NeedsAt(k, TautOn ? At(x + dx, y + dy) : k, z); }
+            if (TautOn) { if (after == null || after.Length != s.wpos.Length) after = new float[s.wpos.Length]; for (int i = 0; i < after.Length; i++) after[i] = wnew[i].z; }
             int shells = s.stiff.Length;
             if (needs.Length < shells) { needs = new float[shells]; shellLo = new Vector3[shells]; shellHi = new Vector3[shells]; }
             for (int c = 0; c < shells; c++) { needs[c] = 0f; shellLo[c] = Vector3.one * 1e6f; shellHi[c] = -Vector3.one * 1e6f; }
@@ -2350,11 +2370,12 @@ namespace PSXRacing
                         {
                             int k = At(p.x + x * G, p.y + y * G);
                             all = k >= 0 && skinWas[k] < 1e6f && -p.z > skinWas[k] + 0.025f;
-                            if (all) ask = Mathf.Max(ask, Needs(k, -p.z));
+                            if (all) ask = Mathf.Max(ask, Needs(p.x + x * G, p.y + y * G, -p.z, wnew[i].x - p.x, wnew[i].y - p.y));
                         }
                     float by = Mathf.Min(ask, 0.75f) - (p.z - wnew[i].z);
                     if (all && by > 0f) { wnew[i].z -= by; moved[i] = true; }
                 }
+                Whole(s);
                 return;
             }
             for (int i = 0; i < s.wpos.Length; i++)
@@ -2363,7 +2384,7 @@ namespace PSXRacing
                 Vector3 p = s.wpos[i]; shellLo[c] = Vector3.Min(shellLo[c], p); shellHi[c] = Vector3.Max(shellHi[c], p);
                 if (s.stiff[c] || p.z > zEnd || skinDeep <= 0f) continue;
                 // (a hand round it: its triangles are long, and their middles cut the skin when only the corners were clear of it)
-                float ask = 0f; for (int y = -4; y <= 4; y++) for (int x = -4; x <= 4; x++) ask = Mathf.Max(ask, Needs(At(p.x + x * G, p.y + y * G), p.z));
+                float ask = 0f; for (int y = -4; y <= 4; y++) for (int x = -4; x <= 4; x++) ask = Mathf.Max(ask, Needs(p.x + x * G, p.y + y * G, p.z, wnew[i].x - p.x, wnew[i].y - p.y));
                 if (ask <= 0f) continue;
                 float by = Mathf.Min(ask, 0.75f) - (wnew[i].z - p.z);
                 if (by > 0f) { wnew[i].z += by; moved[i] = true; }
@@ -2372,7 +2393,8 @@ namespace PSXRacing
             {
                 if (hid == null || !hid[c] || !s.stiff[c] || shellLo[c].z > zEnd) continue;
                 int x0 = Mathf.FloorToInt(shellLo[c].x / G) - 1, x1 = Mathf.FloorToInt(shellHi[c].x / G) + 1, y0 = Mathf.FloorToInt(shellLo[c].y / G) - 1, y1 = Mathf.FloorToInt(shellHi[c].y / G) + 1;
-                for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) needs[c] = Mathf.Max(needs[c], Needs(At((x + 0.5f) * G, (y + 0.5f) * G), shellLo[c].z));
+                Vector3 go = shifts != null && shifts[c] ? Back(box).MultiplyVector(shift[c]) : Vector3.zero;
+                for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) needs[c] = Mathf.Max(needs[c], Needs((x + 0.5f) * G, (y + 0.5f) * G, shellLo[c].z, go.x, go.y));
                 needs[c] = Mathf.Min(needs[c], 0.75f);
             }
             for (int i = 0; i < s.wpos.Length; i++)
@@ -2381,7 +2403,27 @@ namespace PSXRacing
                 float by = needs[c] - (wnew[i].z - s.wpos[i].z);
                 if (by > 0f) { wnew[i].z += by; moved[i] = true; }
             }
+            Whole(s);
         }
+        float[] after; Matrix4x4 box;
+
+        /// <summary>A hard piece of the skin that has to go further in to stay covered goes as a whole, by what the point that needs it most needs;
+        /// and points that move as one (<see cref="CrashTaut.nodeOf"/>) go on doing so.</summary>
+        void Whole(CrashSource s)
+        {
+            if (!TautOn || s.taut == null) return;
+            var t = s.taut; float More(int i) => wnew[i].z - after[i];
+            foreach (var l in t.unit)
+            {
+                float most = 0f; foreach (int i in l) { float d = More(i); if (Mathf.Abs(d) > Mathf.Abs(most)) most = d; }
+                if (most != 0f) foreach (int i in l) { wnew[i].z = after[i] + most; moved[i] = true; }
+            }
+            if (nodeMore == null || nodeMore.Length < t.nodes) nodeMore = new float[t.nodes];
+            Array.Clear(nodeMore, 0, t.nodes);
+            for (int i = 0; i < t.nodeOf.Length; i++) { int k = t.nodeOf[i]; if (k < 0) continue; float d = More(i); if (Mathf.Abs(d) > Mathf.Abs(nodeMore[k])) nodeMore[k] = d; }
+            for (int i = 0; i < t.nodeOf.Length; i++) { int k = t.nodeOf[i]; if (k >= 0 && nodeMore[k] != 0f && t.unitOf[i] < 0) { wnew[i].z = after[i] + nodeMore[k]; moved[i] = true; } }
+        }
+        float[] nodeMore;
 
         /// <summary>The same of a hood that is a part of its own: its ribs and its underside stay under its skin (they cut through at the
         /// folds, dark dashed lines on white paint).</summary>
@@ -2686,6 +2728,62 @@ namespace PSXRacing
             }
         }
 
+        /// <summary>The skin takes back what steel cannot do (<see cref="CrashTaut"/>), and what is fixed to it comes along.</summary>
+        void Taut(CrashSource s, Vector3[] stiffMove, Vector3[] stiffEnd, Vector3[] X, DentField[] F, Matrix4x4 toBox)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            int n = s.wpos.Length;
+            if (raw == null || raw.Length != n) { raw = new Vector3[n]; heavy = new float[n]; }
+            Array.Copy(wnew, raw, n);
+            // (glass and what lies flat against the thing it met give least; the panel between gives)
+            for (int i = 0; i < n; i++)
+            {
+                float h = 0.8f * Mathf.Clamp01(s.calm[i]);
+                if (moved[i])
+                    for (int k = 0; k < F.Length; k++)
+                    {
+                        if (F[k].groove) continue;
+                        float at = Vector3.Dot(X[i] - F[k].P, F[k].D) - F[k].s0;
+                        if (at < 0.5f * F[k].d) h = Mathf.Max(h, 0.6f * F[k].Across(X[i]));
+                    }
+                heavy[i] = h;
+            }
+            pull.Run(s, s.taut, wnew, moved, heavy);
+            Matrix4x4 back = Back(toBox);
+            for (int i = 0; i < n; i++)
+            {
+                int p = s.parentOf[i];
+                if (p >= 0) { wnew[i] = s.wpos[i] + (wnew[p] - s.wpos[p]); moved[i] = moved[p]; }
+                else if (p <= -2) { Vector3 d = wnew[-2 - p] - raw[-2 - p]; if (d.sqrMagnitude > 1e-10f) { wnew[i] += d; moved[i] = true; } }
+            }
+            // a loose lamp, a mirror, a badge: one piece, where the skin that holds it went
+            if (shift == null || shift.Length < s.stiff.Length) { shift = new Vector3[s.stiff.Length]; tilt = new Quaternion[s.stiff.Length]; shifts = new bool[s.stiff.Length]; }
+            for (int c = 0; c < s.stiff.Length; c++)
+            {
+                shifts[c] = false; tilt[c] = Quaternion.identity; shift[c] = Vector3.zero;
+                if (!s.stiff[c]) continue;
+                var h = s.taut.held[c]; Vector3 d = Vector3.zero;
+                if (h != null) { foreach (int i in h) d += wnew[i] - raw[i]; d /= h.Length; }
+                if (s.wide[c] > 0f)
+                {
+                    // (moved by its two ends it was drawn out between them: the way from one to the other keeps its length and turns)
+                    Vector3 r = toBox.MultiplyVector(new Vector3(2f * s.wide[c], 0f, 2f * s.wide[c] * s.slope[c])), q = r + stiffEnd[c] - stiffMove[c];
+                    if (stiffEnd[c] != stiffMove[c] && q.sqrMagnitude > 1e-6f) { tilt[c] = Turn(r.normalized, q.normalized); shifts[c] = true; }
+                }
+                if (d.sqrMagnitude < 1e-8f && !shifts[c]) continue;
+                shifts[c] = true;
+                d = toBox.MultiplyVector(d); shift[c] = 0.5f * (stiffMove[c] + stiffEnd[c]) + d;
+                stiffMove[c] += d; stiffEnd[c] += d;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                int c = s.wcomp[i]; if (!shifts[c] || s.parentOf[i] != -1) continue;
+                Vector3 at = toBox.MultiplyPoint3x4(s.anchor[c]);
+                wnew[i] = back.MultiplyPoint3x4(at + shift[c] + tilt[c] * (X[i] - at)); moved[i] = true;
+            }
+            tautMs = sw.Elapsed.TotalMilliseconds;
+        }
+
         public void Run(CrashSource s, Matrix4x4 toBox, Dent[] dents, CrashSource whole = null)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -2699,8 +2797,13 @@ namespace PSXRacing
                 rideNear = Array.Empty<int>();
                 if (s.coverPos != null) { cover = new Vector3[s.coverPos.Length]; coverN = new Vector3[s.coverPos.Length]; }
             }
-            Matrix4x4 back = Back(toBox);
+            Matrix4x4 back = Back(toBox); box = toBox;
             var F = new DentField[dents.Length];
+            if (TautOn)
+            {
+                Vector3 e = (whole ?? s).bounds.extents; e = toBox.MultiplyVector(e); e = new Vector3(Mathf.Abs(e.x), Mathf.Abs(e.y), Mathf.Abs(e.z));
+                dents = DentRules.Inward(dents, e);
+            }
             for (int k = 0; k < F.Length; k++)
             {
                 F[k] = DentField.Of(dents[k]);
@@ -2891,6 +2994,15 @@ namespace PSXRacing
                     if (!moved[a] && !moved[b] && !moved[c] && !moved[i]) continue;
                     wnew[i] = s.wpos[i] + (wnew[a] - s.wpos[a]) * (1f - t.x - t.y) + (wnew[b] - s.wpos[b]) * t.x + (wnew[c] - s.wpos[c]) * t.y; moved[i] = true;
                 }
+            if (TautOn && places > 0) Taut(s, stiffMove, stiffEnd, X, F, toBox);
+            // (the same of a lamp that is a part of the body's own skin: how far the blow would have bent it, and how deep it sits now)
+            float[] split = TautOn && s.taut != null ? new float[s.taut.unit.Length] : null;
+            for (int u = 0; split != null && u < split.Length; u++)
+            {
+                if (u < pull.strain.Length && places > 0) split[u] = Mathf.Clamp01((pull.strain[u] - 0.05f) / 0.20f);
+                Vector3 at = toBox.MultiplyPoint3x4(s.taut.mid[u]);
+                for (int k = 0; k < F.Length; k++) if (F[k].ends && at.z * F[k].D.z < 0f) split[u] = Mathf.Max(split[u], F[k].Shatter(at));
+            }
             if (s.bar != null && places > 0) Bars(s);
             if (s.ride != null) Ride(s, stiffMove, stiffEnd, toBox);
             if (s.inner != null && places > 0) { if (s.role == 1) Under(s); else Behind(s, s.hid ?? s.inner); }
@@ -2996,7 +3108,7 @@ namespace PSXRacing
                     // (the round the model's normals had over its few triangles went with the curve itself: a face that turned far is lit as it stands)
                     if (FlatOn && !two && S[i] < flat.Length && flat[S[i]]) n = Vector3.Lerp(n, stand[S[i]], far[S[i]].x).normalized;
                 }
-                V[i].n = n; V[i].t = t; V[i].crease = gone[s.wcomp[w]] || s.cornerAt[w] >= 0 && gone[s.cornerAt[w]] ? 2.15f : torn[s.wcomp[w]] > 0.05f ? 3f + 0.95f * torn[s.wcomp[w]] : s.dark[i] == 0 ? crease : s.dark[i] == 1 ? 2.2f : 2f + (s.dark[i] - 2) * 0.01f;      // (from 2 on: no paint, no sky; how much light gets there)
+                V[i].n = n; V[i].t = t; V[i].crease = gone[s.wcomp[w]] || s.cornerAt[w] >= 0 && gone[s.cornerAt[w]] ? 2.15f : torn[s.wcomp[w]] > 0.05f ? 3f + 0.95f * torn[s.wcomp[w]] : split != null && s.taut.glassOf[i] >= 0 && split[s.taut.glassOf[i]] > 0.05f ? 3f + 0.95f * split[s.taut.glassOf[i]] : s.dark[i] == 0 ? crease : s.dark[i] == 1 ? 2.2f : 2f + (s.dark[i] - 2) * 0.01f;      // (from 2 on: no paint, no sky; how much light gets there)
             }
             if (s.coverPos != null)
                 for (int i = 0; i < cover.Length; i++)
