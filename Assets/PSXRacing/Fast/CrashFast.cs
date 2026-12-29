@@ -9,7 +9,7 @@ namespace PSXRacing
     /// THE CRASH'S INNER LOOPS, COMPILED (12-29, coordinator: the bent shape was there 0.27 to 0.52 s after the hit, the car had stopped by then).
     /// The game runs on Mono, and the pull, the light and the maps of the skin are plain loops over arrays: four fifths of a hit's time.
     /// Here they are as Burst compiles them, called from the crash worker through function pointers. The same loops in the same order, so the same
-    /// shape; where Burst is not there (or with PSX_CRASH_FAST=0) the very same methods run as ordinary code.
+    /// shape (measured 12-29: 0.004 mm apart at most, Mono reckons floats in doubles); where Burst is not there (or with PSX_CRASH_FAST=0) the very same methods run as ordinary code.
     /// An assembly of its own only because of the pointers: the game's own code stays without them.
     /// </summary>
     [BurstCompile(CompileSynchronously = true)]
@@ -17,6 +17,7 @@ namespace PSXRacing
     {
         delegate void Kernel(IntPtr args);
         static Kernel[] fast; static int tried;
+        // THE SWITCH: = false here, and every loop runs as ordinary C# (the same shape, a hit takes two to four times as long beside the game).
         public static bool On = Environment.GetEnvironmentVariable("PSX_CRASH_FAST") != "0";
         /// <summary>The compiled loops are in use.</summary>
         public static bool Compiled => On && Volatile.Read(ref fast) != null;
@@ -28,8 +29,11 @@ namespace PSXRacing
         public static void Ready()
         {
             if (!On || Interlocked.Exchange(ref tried, 1) != 0) return;
+            var sw = System.Diagnostics.Stopwatch.StartNew();      // (a player only looks them up; the editor compiles them here, once after each change)
             try
             {
+                // (without it Burst hands back pointers to the plain methods and says nothing: slower than calling them, and no line in the log)
+                if (!BurstCompiler.IsEnabled) { Debug.Log("[CrashFast] plain loops: Burst is off, or not in this build"); return; }
                 var k = new Kernel[]
                 {
                     BurstCompiler.CompileFunctionPointer<Kernel>(PullK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(BlockK).Invoke,
@@ -41,7 +45,7 @@ namespace PSXRacing
                     BurstCompiler.CompileFunctionPointer<Kernel>(NearK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(ChangedK).Invoke,
                     BurstCompiler.CompileFunctionPointer<Kernel>(GatherK).Invoke, BurstCompiler.CompileFunctionPointer<Kernel>(RoundK).Invoke,
                 };
-                Volatile.Write(ref fast, k);
+                Volatile.Write(ref fast, k); Debug.Log($"[CrashFast] {k.Length} compiled loops, there in {sw.ElapsedMilliseconds} ms");
             }
             catch (Exception e) { Debug.LogWarning("[CrashFast] the plain loops it is: " + e.Message); }
         }

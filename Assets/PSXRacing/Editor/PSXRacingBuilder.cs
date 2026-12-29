@@ -2007,6 +2007,7 @@ namespace PSXRacing.EditorTools
                 m.subMeshCount = subs.Length;
                 for (int sIdx = 0; sIdx < subs.Length; sIdx++) m.SetTriangles(subs[sIdx], sIdx);
             }
+            UvNearZero(m, name);
             if (CompressibleMesh(name))
                 MeshUtility.SetMeshCompression(m, ModelImporterMeshCompression.Medium);
             // Guard: this exact failure shipped once already. Double-sided

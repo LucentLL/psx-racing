@@ -37,7 +37,7 @@ namespace PSXRacing
         {
             var root = new GameObject("Drag tree"); root.transform.SetParent(under, false);
             var o = site.World(TreeS, 0f, 0f); root.transform.position = o;
-            lamps = new Texture2D(32, 1, TextureFormat.RGBA32, false) { name = "DragStrip tree", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+            lamps = new Texture2D(32, 1, TextureFormat.RGBA32, false) { name = "DragStrip tree", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = DragStrip.WithCity };
             var L = new Solid(); var V = new Solid(); var at = new List<Vector3>();
             for (int tree = 0; tree < 2; tree++)
             {
@@ -57,10 +57,10 @@ namespace PSXRacing
                         at.Add(site.World(TreeS - Face - 0.05f, t, y) - o);
                     }
             }
-            var mat = new Material(lens) { name = "DragStrip tree lamps", hideFlags = HideFlags.DontSave, mainTexture = lamps };
+            var mat = new Material(lens) { name = "DragStrip tree lamps", hideFlags = DragStrip.WithCity, mainTexture = lamps };
             mat.SetColor("_Color", Color.white); mat.SetFloat("_Emission", 1f);
             Stand(root.transform, "lamps", L.Mesh("Drag tree lamps"), mat); Stand(root.transform, "visors", V.Mesh("Drag tree visors"), black);
-            haloMesh = NightGlow.BuildHaloMesh(at, HaloMul); haloMesh.hideFlags = HideFlags.DontSave;
+            haloMesh = NightGlow.BuildHaloMesh(at, HaloMul); haloMesh.hideFlags = DragStrip.WithCity;
             // (each glow only toward the start: PSX/Halo's own cut, as a traffic signal's)
             float yaw = Mathf.Atan2(-site.Down.x, -site.Down.z); var uv1 = new Vector2[haloMesh.vertexCount]; for (int i = 0; i < uv1.Length; i++) uv1[i] = new Vector2(HaloMul, 10f + yaw);
             haloMesh.uv2 = uv1; haloCols = new Color32[haloMesh.vertexCount];
@@ -113,7 +113,7 @@ namespace PSXRacing
             public readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>(); public readonly List<Vector2> uv = new List<Vector2>(); public readonly List<int> t = new List<int>();
             public Mesh Mesh(string name)
             {
-                var m = new Mesh { name = name, hideFlags = HideFlags.DontSave }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(t, 0); m.RecalculateBounds(); m.UploadMeshData(true); return m;
+                var m = new Mesh { name = name, hideFlags = DragStrip.WithCity }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(t, 0); m.RecalculateBounds(); m.UploadMeshData(true); return m;
             }
         }
         static MeshRenderer Stand(Transform under, string name, Mesh m, Material mat)
@@ -169,12 +169,12 @@ namespace PSXRacing
             public Board(DragSite site, Transform under, Material lens, int pair)
             {
                 float t = pair == 0 ? -28f : 26f, s = 412.5f, y = Foot(site, s, t) + 5.3f; const float hw = 3.8f, h = 5.5f;
-                tex = new Texture2D(W * Dot, H * Dot, TextureFormat.RGBA32, true) { name = "DragStrip board " + pair, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, hideFlags = HideFlags.DontSave };
+                tex = new Texture2D(W * Dot, H * Dot, TextureFormat.RGBA32, true) { name = "DragStrip board " + pair, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, hideFlags = DragStrip.WithCity };
                 var m = new Solid(); var o = under.position;
                 m.v.Add(site.World(s, t - hw, y) - o); m.v.Add(site.World(s, t - hw, y + h) - o); m.v.Add(site.World(s, t + hw, y + h) - o); m.v.Add(site.World(s, t + hw, y) - o);
                 m.uv.Add(new Vector2(0f, 0f)); m.uv.Add(new Vector2(0f, 1f)); m.uv.Add(new Vector2(1f, 1f)); m.uv.Add(new Vector2(1f, 0f)); for (int i = 0; i < 4; i++) m.n.Add(-site.Down);
                 m.t.AddRange(new[] { 0, 1, 2, 0, 2, 3 });
-                var mat = new Material(lens) { name = tex.name, hideFlags = HideFlags.DontSave, mainTexture = tex }; mat.SetColor("_Color", Color.white); mat.SetFloat("_Emission", 1f);
+                var mat = new Material(lens) { name = tex.name, hideFlags = DragStrip.WithCity, mainTexture = tex }; mat.SetColor("_Color", Color.white); mat.SetFloat("_Emission", 1f);
                 Stand(under, "board " + pair, m.Mesh(tex.name), mat);
                 Post("", "", "", "");
             }
@@ -216,10 +216,10 @@ namespace PSXRacing
             {
                 var root = new GameObject("Drag line sign"); root.transform.SetParent(under, false); float foot = Foot(site, s, t); var o = site.World(s, t, foot); root.transform.position = o;
                 var n = (site.Down * 6.5f - site.Right * 16.5f).normalized; var right = Vector3.Cross(Vector3.up, -n); const float hw = 0.95f, y0 = 1.75f, h = 0.855f;
-                tex = new Texture2D(W * Dot, H * Dot, TextureFormat.RGBA32, true) { name = "DragStrip line sign", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, hideFlags = HideFlags.DontSave };
+                tex = new Texture2D(W * Dot, H * Dot, TextureFormat.RGBA32, true) { name = "DragStrip line sign", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, hideFlags = DragStrip.WithCity };
                 var m = new Solid(); m.v.Add(-right * hw + Vector3.up * y0); m.v.Add(-right * hw + Vector3.up * (y0 + h)); m.v.Add(right * hw + Vector3.up * (y0 + h)); m.v.Add(right * hw + Vector3.up * y0);
                 m.uv.Add(new Vector2(0f, 0f)); m.uv.Add(new Vector2(0f, 1f)); m.uv.Add(new Vector2(1f, 1f)); m.uv.Add(new Vector2(1f, 0f)); for (int i = 0; i < 4; i++) m.n.Add(n); m.t.AddRange(new[] { 0, 1, 2, 0, 2, 3 });
-                var mat = new Material(lens) { name = tex.name, hideFlags = HideFlags.DontSave, mainTexture = tex }; mat.SetColor("_Color", Color.white); mat.SetFloat("_Emission", 1f);
+                var mat = new Material(lens) { name = tex.name, hideFlags = DragStrip.WithCity, mainTexture = tex }; mat.SetColor("_Color", Color.white); mat.SetFloat("_Emission", 1f);
                 Stand(root.transform, "line sign", m.Mesh(tex.name), mat);
                 var b = new Solid(); Block(b, -n * 0.10f + Vector3.up * (y0 + 0.5f * h), right * (hw + 0.06f), Vector3.up * (0.5f * h + 0.06f), n * 0.085f);
                 for (int i = -1; i <= 1; i += 2) Block(b, -n * 0.13f + right * (i * 0.6f) + Vector3.up * (0.5f * y0 - 0.15f), right * 0.045f, Vector3.up * (0.5f * y0 + 0.15f), n * 0.045f);
