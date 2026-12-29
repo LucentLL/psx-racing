@@ -702,13 +702,13 @@ namespace PSXRacing.City
                     var ed = S.Edge(side);
                     float wx = ed.x + o.x, wz = ed.z + o.z;
                     if (wx < min.x - near || wx > max.x + near || wz < min.y - near || wz > max.y + near) continue;
-                    if (k > 0 && !WalkableSpan(k, side)) continue;
-                    if (k + 1 < n && !WalkableSpan(k + 1, side)) continue;
+                    if (k > 0 && !WalkableSpan(k, side)) { WkWhy(e, S.s, side, "no walk, span before not a plain verge"); continue; }
+                    if (k + 1 < n && !WalkableSpan(k + 1, side)) { WkWhy(e, S.s, side, "no walk, span after not a plain verge"); continue; }
                     // Five Points round 2: no walk along a branch apron's wide part
                     // (its ramp end stood on the merging branch's corner)
-                    if (ApronWidenAt(e, S.s, side) > ApronWalkM) continue;
+                    if (ApronWidenAt(e, S.s, side) > ApronWalkM) { WkWhy(e, S.s, side, "no walk, branch apron"); continue; }
                     // Five Points round 3: none past where a branch leaves this side
-                    if (S.s > walkStopHi[side < 0 ? 0 : 1] + 0.01f || S.s < walkStopLo[side < 0 ? 0 : 1] - 0.01f) continue;
+                    if (S.s > walkStopHi[side < 0 ? 0 : 1] + 0.01f || S.s < walkStopLo[side < 0 ? 0 : 1] - 0.01f) { WkWhy(e, S.s, side, "no walk, past a branch"); continue; }
                     if (MedianSolidOn && (MsStripAt(new Vector2(wx, wz) + S.Out(side) * 0.35f, ed.y) || (MouthPlanOn && side > 0 && e.oneway && MsOwns(e, S.s)))) continue;   // (MEDIANS-1222) the median pass lays the land there: a street that turns back beside itself kept its own kerb along the island's pavement
                     walkMed[k] = 1; if (inner) { if (!MsLeaves(e, S.s) || SurveyWalkW(map, e, -1, S.s, Cs3WalkW(map, e)) < CurbOnlyMinM) walkMed[k] = 0; continue; }
                     // Five Points: a median keeps its verge, a cross street's side in the gap too
@@ -749,7 +749,7 @@ namespace PSXRacing.City
                     }
                     float w = WalkClear(map, trims, pw, outw, ed.y + CurbH, SurveyWalkW(map, e, side, S.s, Cs3WalkW(map, e)));   // (curbs 3) a roll curb alone is CurbOnlyW; (truth-1220) the survey's width here
                     if (WalkStripOn) { float w0 = w; w = WsFit(map, trims, e, side, S.s, pw, outw, ed.y, w); if (WsTellEdge == e.index) WsTell(map, trims, e, side, S.s, pw, outw, ed.y, w0, w); }
-                    if (w < SurveyWalkMin(map, e, side, S.s, Cs3WalkMin(map, e)) || WalkOnPavement(map, trims, pw, outw, w, ed.y, e.index)) continue;
+                    if (w < SurveyWalkMin(map, e, side, S.s, Cs3WalkMin(map, e)) || WalkOnPavement(map, trims, pw, outw, w, ed.y, e.index)) { WkWhy(e, S.s, side, $"no walk, width {w:0.00} of {SurveyWalkW(map, e, side, S.s, Cs3WalkW(map, e)):0.00}, on pavement {WalkOnPavement(map, trims, pw, outw, w, ed.y, e.index)}"); continue; }
                     arr[k] = w;
                 }
                 if (WalkStripOn && !inner) WsPlanSide(map, e, side, arr, n);
@@ -763,8 +763,21 @@ namespace PSXRacing.City
                     var om = (A.Out(side) + B.Out(side)).normalized;
                     if (WalkStripOn && !inner) WsNarrow(map, trims, e, side, arr, k, new Vector2(em.x + o.x, em.z + o.z), om, em.y);   // (the walk at the curb there, before none at all)
                     if (WalkOnPavement(map, trims, new Vector2(em.x + o.x, em.z + o.z), om, Mathf.Max(arr[k - 1], arr[k]), em.y, e.index))
-                        arr[k - 1] = arr[k] = 0f;
+                        { WkWhy(e, sections[k].s, side, "no walk, on pavement at the span's middle"); arr[k - 1] = arr[k] = 0f; }
                 }
+            }
+        }
+        /// <summary>Tools: PSX_WALK_TELL=piece[,piece]: why a section of that street has no walk.</summary>
+        static readonly HashSet<string> wkTell = new HashSet<string>((System.Environment.GetEnvironmentVariable("PSX_WALK_TELL") ?? "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries));
+        static void WkWhy(CityMap.Edge e, float s, int side, string why) { if (wkTell.Count > 0 && wkTell.Contains(e.index.ToString())) Debug.Log($"[WalkTell] street {e.index} at {s:0.0} m side {side}: {why}"); }
+        /// <summary>Tools: which driveway, entrance or opening lowers the curb of this span.</summary>
+        static void WkWhyCut(CityMap map, CityMap.Edge e, float s, int side, Vector2 a, Vector2 b, Vector2 outw, float w)
+        {
+            for (int k = 0; k <= 4; k++)
+            {
+                var q = Vector2.Lerp(a, b, k / 4f) + outw.normalized * w * 0.5f; string by = DriveApronAt(q.x, q.y) ? " driveway" : ""; int file = copnFile != null ? copnFile.Count : 0;
+                if (apronQuads != null) for (int i = 0; i < apronQuads.Length; i++) if (apronQuads[i] != null && CoIn(apronQuads[i], q)) by += map.lotEntrances != null && i < map.lotEntrances.Length ? $" lot entrance {i} (street {map.lotEntrances[i].edge} at {map.lotEntrances[i].s:0.0} m)" : i >= apronQuads.Length - file ? $" photo opening {i - apronQuads.Length + file}" : $" lot mouth {i}";
+                WkWhy(e, s, side, $"curb lowered, at {q.x:0.0},{q.y:0.0}:{(by == "" ? " not here" : by)}");
             }
         }
 
@@ -1629,6 +1642,7 @@ namespace PSXRacing.City
             if (walkEdgeNow != e.index || i < 1 || i >= sections.Count) return false;
             var arr = WalkArr(side);
             float wA = arr[i - 1], wB = arr[i];
+            if (wkTell.Count > 0) WkWhy(e, sA, side, $"span to {sB:0.0} m, walk {wA:0.00} to {wB:0.00} m wide, edge {eA.x + tm.origin.x:0.0},{eA.z + tm.origin.z:0.0} to {eB.x + tm.origin.x:0.0},{eB.z + tm.origin.z:0.0}");
             if (wA <= 0f && wB <= 0f) return false;
             SurveySquareEnds(ref wA, ref wB);   // (truth-1220) a walk meets the curb alone square, not in a tapered pad
             {
@@ -1682,6 +1696,7 @@ namespace PSXRacing.City
                     }
                 cutWingNow = CutWingOf(map, e.index);
                 wsNow = strip; anyCut = CurbCutWings(map, o, eA, eB, outA, outB, wA, wB, len, steps); wsNow = false;
+                if (anyCut && wkTell.Count > 0) WkWhyCut(map, e, sA, side, new Vector2(eA.x + o.x, eA.z + o.z), new Vector2(eB.x + o.x, eB.z + o.z), outA, wA);
             }
             else
             for (int j = 0; j <= steps; j++)
