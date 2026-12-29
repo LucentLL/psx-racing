@@ -13,7 +13,7 @@ K=collections.Counter(); R=[]
 for r in T:
     K['rows']+=1
     if r['sure']!='1': continue
-    i=int(r['edge']); s=float(r['s_from_a_m']); ph=[float(v) for v in r['lines_between_lanes_m'].split()]; y=sorted((float(np.interp(s,q[:,0],q[:,1])) for q in LN.get((i,r['direction']=='ab'),[]) if q[0,0]-.6<=s<=q[-1,0]+.6),reverse=True); ln=[(a+b)/2 for a,b in zip(y,y[1:])]; K['sure']+=1
+    i=int(r['edge']); s=float(r['s_from_a_m']); ph=sorted((float(v) for v in r['lines_between_lanes_m'].split()),reverse=True); y=sorted((float(np.interp(s,q[:,0],q[:,1])) for q in LN.get((i,r['direction']=='ab'),[]) if q[0,0]-.6<=s<=q[-1,0]+.6),reverse=True); ln=[(a+b)/2 for a,b in zip(y,y[1:])]; K['sure']+=1
     if not y: K['no lanes']+=1; continue
     if len(ln)!=len(ph): K['other number']+=1; R.append((99,i,s,r['direction'],r['lines_between_lanes_m'],' '.join('%+.2f'%v for v in ln),'other number')); continue
     d=[a-b for a,b in zip(ln,ph)]; m=max(d,key=abs); K['a' if abs(m)<=.3 else 'b' if abs(m)<=.6 else 'c' if abs(m)<=1.2 else 'd']+=1; R.append((abs(m),i,s,r['direction'],r['lines_between_lanes_m'],' '.join('%+.2f'%v for v in ln),'%+.2f'%m))
