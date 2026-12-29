@@ -64,8 +64,8 @@ namespace PSXRacing
                 yield return DeckStand(world, d.at, DeckTurn(d.way, 34f), 1.2f); yield return DragCalm(close ? 1f : 0.2f); DragShot(off, $"deck_{d.row}_{tell}_night");
                 DragSay($"DECK {d.row} on {d.street}: wall {DN(d.len, "0")} m, the car at {DN(d.at.x)} {DN(d.at.y)}"); if (!close) continue;
                 // the price of the cars in the stalls, here: with them, with empty stalls, and with the shader of PC147 (a test box has it as PSX/DeckRoomOld: code that is
-                // switched off can cost too), there and back three times, so that a slow drift of the machine falls on all alike
-                var now = Shader.Find("PSX/DeckRoom"); var old = Shader.Find("PSX/DeckRoomOld"); var mats = Resources.FindObjectsOfTypeAll<Material>().Where(m => m.shader == now).ToList(); bool on = DeckCars.On;
+                // switched off can cost too; its name stands in a variable, because the build wants every shader that Find names itself), there and back three times, so that a slow drift of the machine falls on all alike
+                var now = Shader.Find("PSX/DeckRoom"); string boxOnly = "PSX/DeckRoomOld"; var old = Shader.Find(boxOnly); var mats = Resources.FindObjectsOfTypeAll<Material>().Where(m => m.shader == now).ToList(); bool on = DeckCars.On;
                 var takes = new CostTake[24];
                 void Side(int k) { foreach (var m in mats) if (m != null) m.shader = k == 2 ? old : now; DeckCars.On = on && k == 0; DeckCars.Push(); CityDeckLook.Push(); }
                 for (int r = 0; r < 24 && off != null; r++)
