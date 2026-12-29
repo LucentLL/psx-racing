@@ -181,6 +181,8 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
     float3 c = DmgCar(bpos);
     float seed = _PSXDmgB.w;
     float alive = 1.0;
+    float4 m = tex2D(_LightMask, uv);
+    float lens = saturate(max(max(m.r, m.g), max(m.b, m.a)) * 2.5);
     if (dot(_PSXLampOut, float4(1, 1, 1, 1)) > 0.0)
     {
         float dead = c.z > 0.0 ? (c.x < 0.0 ? _PSXLampOut.x : _PSXLampOut.y)
@@ -188,8 +190,6 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
         alive = saturate(2.0 - 2.0 * dead);      // 0 -> 1, 0.5 -> 1, 1 -> 0 (VisualOnly.cs)
         if (dead > 0.0 && _PSXGlsEdge * _PSXGlsOn < 0.5)      // (else its shards keep their own color, PSXCarGlass2)
         {
-            float4 m = tex2D(_LightMask, uv);
-            float lens = saturate(max(max(m.r, m.g), max(m.b, m.a)) * 2.5);
             float shard = DmgNoise(bpos * 55.0 + seed);
             albedo *= lerp(1.0, lerp(0.10, 0.40, shard * shard), lens);
         }
@@ -217,7 +217,7 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
     float3 was = albedo;
     float rubbed = _PSXDentOn > 0.5 ? a : saturate(a * 1.6) * hitFace;
     DentScuffs(albedo, matte, along + across, dot(bpos, _PSXDmgU.xyz), rubbed, seed);
-    albedo = lerp(albedo, was, glassM); matte *= 1.0 - glassM;
+    albedo = lerp(albedo, was, max(glassM, lens)); matte *= 1.0 - max(glassM, 0.6 * lens);      // (a lamp's lens is scratched, its mirror shows it: no paint on it)
     if (_PSXDentOn > 0.5) hitFace = 0.0;      // (the cracks below are the unbent body's)
     // CRACKS: thin dark lines on the faces that met it (a cracked cover) - round 2 only (_PSXDmgLines)
     if (_PSXDmgLines > 0.5)
@@ -226,14 +226,24 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
         float crack1 = 1.0 - smoothstep(0.0, 0.022, abs(r0 - 0.5));
         albedo *= 1.0 - crack1 * hitFace * saturate(a * 3.0) * 0.5 * (1.0 - glassM);
     }
-    // DENTS AND CRUMPLE: ridged folds that run ACROSS the crush (an accordioned bonnet, a
-    // creased door), sharper and closer as it worsens; the reflections show them
-    float dent = _PSXDentOn > 0.5 ? 0.0 : max(saturate(a * 1.5 - 0.3), saturate(roof * 1.5 - 0.45));   // (a bent body has its folds)
+    // A BODY WITHOUT A BENT MESH: a struck zone has a hollow or two, wide and shallow, no ridge in them (12-29: folds a hand wide hung in a
+    // flat tail like a curtain, nobody took them for a dent)...
+    float hollow = _PSXDentOn > 0.5 ? 0.0 : saturate(a * 1.5 - 0.3);
+    if (hollow > 0.0)
+    {
+        float3 q = bpos * 2.3 + seed * 0.7;
+        float n0 = DmgNoise(q);
+        float3 gB = float3(DmgNoise(q + float3(0.2, 0, 0)), DmgNoise(q + float3(0, 0.2, 0)), DmgNoise(q + float3(0, 0, 0.2))) - n0;
+        N = normalize(N - mul((float3x3)unity_ObjectToWorld, gB / axisL) * (hollow * 0.29));      // (2.5 cm deep at the worst)
+        matte = max(matte, hollow * 0.15);
+    }
+    // ...and a crushed roof its folds, sharper and closer as it worsens; the reflections show them
+    float dent = _PSXDentOn > 0.5 ? 0.0 : saturate(roof * 1.5 - 0.45);   // (a bent body has its folds)
     if (dent > 0.0)
     {
         float upw = dot(bpos, _PSXDmgU.xyz);
         float ends = (zw.x + zw.y) / max(dot(zw, float4(1, 1, 1, 1)), 1e-3);
-        float fine = saturate(max(a, roof) * 1.5 - 0.5);
+        float fine = saturate(roof * 1.5 - 0.5);
         float3 fq = float3(lerp(6.0, 1.6, ends), 3.0, lerp(1.6, 6.0, ends)) * lerp(0.8, 1.4, fine);
         float3 q = float3(across, upw, along) * fq + seed;
         float n0 = abs(DmgNoise(q) - 0.5);
