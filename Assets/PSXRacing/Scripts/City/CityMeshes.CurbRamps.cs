@@ -143,7 +143,8 @@ namespace PSXRacing.City
             Vector3 a0 = At(pa, x0), a1 = At(pa, x0 + CrPlateM), b1 = At(pb, x0 + CrPlateM), b0 = At(pb, x0); bk.Up(a0, a1, b1, b0, U(a0), U(a1), U(b1), U(b0)); Bucket.NoCollide = nc;
         }
 
-        /// <summary>A corner's side (pos in tile space, the way out at each point): its own ramp in the middle where both its streets have a sidewalk and no crosswalk lands on it.</summary>
+        const float CrStraightDeg = 40f;
+        /// <summary>A corner's side (pos in tile space, the way out at each point): its own ramp in the bend where both its streets have a sidewalk and no crosswalk lands on it.</summary>
         static void CrCorner(CityMap map, Trims trims, List<Vector3> pos, List<Vector2> outw, float w0, float w1, Vector3 o)
         {
             crMidOn = false; if (!CurbRampOn || pos.Count < 2 || w0 < WalkMinM || w1 < WalkMinM) return; float all = 0f; for (int q = 1; q < pos.Count; q++) all += Flat(pos[q] - pos[q - 1]); if (all < 3f) return;
@@ -156,10 +157,11 @@ namespace PSXRacing.City
                 at += l;
             }
             // (12-28) in the bend, not in the middle of the side: half the turn on either hand (Tryon x Catherine: the side runs some 45 ft along Tryon before it bends, and the ramp stood on the straight)
+            float all2 = 0f;
             if (have && !got)
             {
-                float all2 = 0f, now = 0f; for (int q = 1; q < pos.Count; q++) all2 += Vector2.Angle(outw[q - 1], outw[q]);
-                if (all2 > 40f) for (int q = 1; q < pos.Count; q++)
+                float now = 0f; for (int q = 1; q < pos.Count; q++) all2 += Vector2.Angle(outw[q - 1], outw[q]);
+                if (all2 >= CrStraightDeg) for (int q = 1; q < pos.Count; q++)
                     {
                         float turn = Vector2.Angle(outw[q - 1], outw[q]); if (now + turn < 0.5f * all2) { now += turn; continue; } float f = (0.5f * all2 - now) / Mathf.Max(1e-3f, turn); var p = Vector3.Lerp(pos[q - 1], pos[q], f);
                         c = new Vector2(p.x + o.x, p.z + o.z); n = Vector2.Lerp(outw[q - 1], outw[q], f).normalized; t = new Vector2(-n.y, n.x); break;
@@ -172,7 +174,8 @@ namespace PSXRacing.City
                 dir = (dir - ow * Vector2.Dot(dir, ow)); if (dir.sqrMagnitude < 1e-6f) continue; dir.Normalize(); var e0 = new Vector2(pos[i0].x + o.x, pos[i0].z + o.z);
                 for (float x = 0.3f; x <= CrBesideM && !got; x += 0.3f) got = CrAt(e0 + dir * x, ow) > 0.9f;
             }
-            if (got || !have) return; crMidC = c; crMidT = t; crMidN = n; crMidOn = true; CrMids++;
+            if (got || !have || all2 < CrStraightDeg) return;   // (12-28) the straight curb across from a side street has a ramp only where a crosswalk lands (South Tryon x South College, x Winona, North Tryon x 10th: a ramp to nowhere, none on the photo)
+            crMidC = c; crMidT = t; crMidN = n; crMidOn = true; CrMids++;
             float Way(Vector3 p) => Mathf.Abs(Vector2.Dot(new Vector2(p.x + o.x, p.z + o.z) - c, t)); crMidF = Mathf.Clamp(Mathf.Min(Way(pos[0]), Way(pos[pos.Count - 1])) - CrHalfM - 0.02f, 0.3f, CrFlareM);   // (its flares end inside the curve: the street's walk knows nothing of them)
         }
         static readonly List<Vector3> crPos = new List<Vector3>(24); static readonly List<Vector2> crOut = new List<Vector2>(24);
