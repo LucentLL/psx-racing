@@ -223,6 +223,20 @@ namespace PSXRacing
             CarCovers.Dress(f, def);
         }
 
+        /// <summary>A model is cut another way from now on (LAB "tailtear"): every car that wears dents takes them anew, from that cut.</summary>
+        public static void Recut()
+        {
+            foreach (var c in known.ToArray())
+            {
+                if (c == null || c.rest == null) continue;
+                c.Await();
+                c.job = 0; c.stage = 0; c.src = null;
+                if (!c.part) { c.bentFrom = null; c.nextFrom = c.coverNextFrom = null; Kill(ref c.next); Kill(ref c.coverNext); }      // (more points or fewer: a mesh of its own)
+                if (!c.wantAny || c.put) continue;
+                c.doneSig = 0; c.again = 0f; c.enabled = true;
+            }
+        }
+
         /// <summary>For a bench's report: what this body is doing and which dents it wears.</summary>
         public static string Tell(MeshFilter f)
         {
@@ -340,6 +354,7 @@ namespace PSXRacing
             doneSig = wantSig;
             Riders();
             work.wheels = WheelsOf(def, toBox);
+            work.rolls = CrashShape.Front && CrashWheels.For(filter) != null;
             job = 1;
         }
 
@@ -459,7 +474,7 @@ namespace PSXRacing
                     CarCovers.Dress(filter, def);
                     CoverMesh();
                 }
-                if (work.cover != null && coverF != null && coverRest == src.coverRest)
+                if (work.cover != null && coverF != null && coverRest != null && coverRest == src.coverRest)
                 {
                     if (coverBent == null)
                     {
@@ -478,6 +493,7 @@ namespace PSXRacing
                 if (other) Kill(ref was); else { next = was; nextFrom = rest; }      // (the next dent goes into the one it wore)
                 Kill(ref wasCover);
                 Ride();
+                if (!part) CrashWheels.Put(filter, work.shoved);
                 stage = 3;
                 LastSteps[2] = sw.Elapsed.TotalMilliseconds;
             }
@@ -501,6 +517,13 @@ namespace PSXRacing
             if (coverNext != null && coverNextFrom == coverRest || coverBent != null && bentFrom == rest) return false;
             CoverCopy();
             return true;
+        }
+
+        /// <summary>The covers over this body as it is now: the bent ones, where it wears a shape made with these.</summary>
+        internal static Mesh CoverFor(MeshFilter f, Mesh asMade)
+        {
+            var c = f != null && live.Count > 0 ? f.GetComponent<CrashBody>() : null;
+            return c != null && c.showing && c.coverBent != null && f.sharedMesh == c.bent ? c.coverBent : asMade;      // (a swap under way: the old shape is still in view, and its covers with it)
         }
 
         void CoverCopy()
@@ -567,6 +590,7 @@ namespace PSXRacing
             if (filter != null && bent != null && filter.sharedMesh == bent) filter.sharedMesh = rest;
             if (coverF != null && coverBent != null && coverF.sharedMesh == coverBent) coverF.sharedMesh = coverRest;
             Mark(0f);
+            if (!part) CrashWheels.Put(filter, null);
             for (int i = 0; i < riders.Count; i++) riders[i].Back();
             riders.Clear();
             work.ridePoint = System.Array.Empty<Vector3>();

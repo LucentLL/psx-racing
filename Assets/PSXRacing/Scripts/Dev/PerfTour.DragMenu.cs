@@ -70,6 +70,21 @@ namespace PSXRacing
             var menu = FindAnyObjectByType<PauseMenu>(); if (menu == null) throw new DeskStop("no pause menu for " + how); var old = car; menu.RestartForLab();
             yield return DeskUntil(() => old == null, 60f, how + ": the old drive is gone"); yield return DragArrive(how, true);
         }
+        /// <summary>Part <c>load</c> (the last of a run, needs no card): Charlotte loaded again and again from the pause menu, with the strip and without in turn; from the press to the
+        /// frame the loading screen goes, and until the line's cars are there too. PSX_DRAGSTRIP must not be set: the row is flipped.</summary>
+        IEnumerator DragLoads()
+        {
+            DragMarks(false); Time.captureDeltaTime = 0f; var row = LabSwitches.Find(DragStrip.RowId); if (row == null || row.EnvHeld) { DragSay("LOAD: the row is held by PSX_DRAGSTRIP"); yield break; } var took = new[] { new List<float>(), new List<float>() }; bool was = row.chosen;
+            for (int k = -2; k < 12; k++)   // (one of each first, not counted: what is read from the disk once)
+            {
+                bool on = k % 4 == 0 || k % 4 == 3 || k == -2; LabSwitches.Set(row, on, false); var menu = FindAnyObjectByType<PauseMenu>(); if (menu == null) throw new DeskStop("no pause menu"); var old = car; System.GC.Collect(); yield return DeskSecs(1f, 10);
+                float t0 = Time.realtimeSinceStartup; menu.RestartForLab(); yield return DeskUntil(() => old == null && !SceneGate.Waiting && CityMode.Instance != null && CityMode.Instance.player != null, 200f, "the city, load " + k); float t = Time.realtimeSinceStartup - t0;
+                car = CityMode.Instance.player; yield return DeskUntil(() => CityMode.Instance.Live, 60f, "load " + k + ": the city lets him drive"); bool there = DragStrip.Open; if (there != on) DragSay("LOAD: asked for the strip " + on + ", it stands " + there); if (k >= 0) took[on ? 0 : 1].Add(t);
+                DragSay($"LOAD {k}: strip {(on ? "on" : "off")} {DN(t, "0.00")} s, the line's cars {(DragLine.Active != null ? DragLine.Filling ? "not all there" : "there" : "none")}"); yield return DeskSecs(1f, 10);
+            }
+            LabSwitches.Set(row, was, false); float Mid(List<float> l) { l.Sort(); int n = l.Count; return n % 2 == 1 ? l[n / 2] : 0.5f * (l[n / 2 - 1] + l[n / 2]); }
+            DragSay($"LOAD: with the strip {DN(Mid(took[0]), "0.00")} s ({DN(took[0][0], "0.00")} to {DN(took[0][took[0].Count - 1], "0.00")}), without {DN(Mid(took[1]), "0.00")} s ({DN(took[1][0], "0.00")} to {DN(took[1][took[1].Count - 1], "0.00")}), {took[0].Count} loads each");
+        }
         Vector2 DragHere() => dragSite.Strip(car.transform.position.x, car.transform.position.z);
         string DragSeatSaid(out Vector2 q, out float yaw)
         {
@@ -116,7 +131,7 @@ namespace PSXRacing
             ArcadeMode.Simulate(true); ArcadeFrontEnd.PendingPage = "course:" + TrackCatalog.StripId + ":race"; RaceHandoff.ClearAll(); RaceHandoff.ClearResult(); SceneManager.LoadScene(0); yield return null; yield return null;
             yield return DragPress("Btn_start_tree", true); yield return DragArrive("arcade, to the tree", true);
             at = DragSeatSaid(out q, out yaw); DeskCheck(q.x > -34f && q.x < -20f && Mathf.Abs(yaw) < 5f && DragRun.Active.lane >= 0, "straight before the water box", at); DragHands(true);
-            yield return DragAgain("RESTART at the tree"); at = DragSeatSaid(out q, out yaw); DeskCheck(q.x > -34f && q.x < -20f && Mathf.Abs(yaw) < 5f && DragRun.Active.lane >= 0, "after a restart he is before the water box again", at); DragHands(true);
+            yield return DragAgain("the restart at the tree"); at = DragSeatSaid(out q, out yaw); DeskCheck(q.x > -34f && q.x < -20f && Mathf.Abs(yaw) < 5f && DragRun.Active.lane >= 0, "after a restart he is before the water box again", at); DragHands(true);
             Time.captureDeltaTime = 0.02f; yield return DragQuarter(); Time.captureDeltaTime = 0f; DragRun.Active.OpenSlip(); yield return DeskFrames(6); yield return DragPress("Btn_LEAVE", true);
             yield return DeskUntil(() => SceneManager.GetActiveScene().buildIndex == 0 && FindFirstObjectByType<ArcadeFrontEnd>() != null, 120f, "the arcade again after LEAVE"); yield return DeskSecs(0.5f, 30);
             float b = ArcadeMode.Best(TrackCatalog.StripId); bool told = false; foreach (var t in FindObjectsByType<Text>()) if (t.isActiveAndEnabled && t.text != null && t.text.Contains(DragRun.Place)) told = true; DeskCheck(b > 5f && told, "the result names the strip and the time", DN(b, "0.000"));

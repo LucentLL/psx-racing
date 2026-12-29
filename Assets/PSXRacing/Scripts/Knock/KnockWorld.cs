@@ -314,6 +314,16 @@ namespace PSXRacing
             foreach (var t in s.kit) if (!t.down) Off(t);
         }
 
+        // ------------------------------------------------------------------ signs that are objects of their own (the drag strip's two on the boulevard)
+        static readonly List<KnockThing> owned = new List<KnockThing>();
+        /// <summary>A sign on two posts that is an object of its own, its mesh readable: it gives way like the city's. Before or after the scene is gathered.</summary>
+        public static void StandOwn(Renderer r, Vector3 foot, Vector3 foot2, float height)
+        {
+            owned.RemoveAll(q => q.own == null);
+            var t = new KnockThing { kind = KnockKind.RoadSign, own = r, mats = r.sharedMaterials, foot = foot, foot2 = foot2, two = true, height = height };
+            owned.Add(t); if (on && me != null) { me.stage.Add(t); me.Add(t); }
+        }
+
         /// <summary>A stage's own signs (its one sign mesh) and what stands in the town as an object of its own.</summary>
         void GatherScene()
         {
@@ -339,6 +349,7 @@ namespace PSXRacing
                     stage.Add(new KnockThing { kind = KnockKind.Drum, own = r, mats = r.sharedMaterials, foot = new Vector3(b.center.x, b.min.y, b.center.z), height = b.size.y, radius = b.extents.x, off = f.GetComponents<Collider>() });
                 }
             }
+            foreach (var t in owned) if (t.own != null && !t.down) stage.Add(t);
             foreach (var t in stage) Add(t);
             // the first look into a scene's mesh is the dear one: it is had now
             foreach (var t in stage) if (t.mesh != null) { var s = Shell(false); verts.Clear(); mats.Clear(); KnockCut.Copy(t, Vector3.zero, verts, mats, s.mesh); t.kept = null; signShells.Push(s); break; }

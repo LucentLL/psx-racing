@@ -106,13 +106,16 @@
 // and a tail lamp's 4.5 m pool still reached FORWARD over its own car: the raised pop-up pods' backs, the bonnet and
 // its mirror image in the paint glowed red in the hood view, brighter under braking. A car's tail lamp shines out of
 // the back of the car, so its entry carries its heading (colour w = 2 + heading / 360, StreetLights.SetAim) and lights
-// the half of the world behind it: full straight back, about a third beside it, none ahead. w 0 / 1 are as before.
-inline float PSXLampAim(float w, float3 l)
+// the half of the world behind it. w 0 / 1 are as before.
+// (148) The cut is in METRES, not in degrees (L: from the surface to the lamp), and the lower a surface lies under the
+// lamp the further ahead it reaches: the road at the bumper and beside the rear wheels is red as it was (it is all a chase
+// camera sees of the road behind its own car, and by the angle it went dark), a cargo floor fades out within 0.3 m of the
+// bumper (the entry hangs 0.25 m behind it), and no seat, no sill at a door, no hood, no open hatch over the lamps glows.
+inline float PSXLampAim(float w, float3 L)
 {
-    if (w < 1.5) return 1.0;
     float a = (w - 2.0) * 6.2831853;
-    float3 dir = float3(sin(a), 0.0, cos(a));
-    return saturate(dot(-l, dir) * 1.6 + 0.35);
+    float back = -(L.x * sin(a) + L.z * cos(a));
+    return w < 1.5 ? 1.0 : saturate(back * 1.6 + L.y * 3.0 - 0.15);   // (1 for every other lamp: no branch)
 }
 
 // THE LAMP FIELD (the city-night pass, 2026-10-05; StreetLights.Field.cs
@@ -396,7 +399,7 @@ void PSXLampsCore(float3 wpos, float3 N, float3 V, float power, float specOn, fl
         att *= att;
         // Not its own car (see POINT_NEAR_M); street lamps are never that close.
         float nearCut = lerp(saturate((d - POINT_NEAR_M) / POINT_NEAR_RAMP), 1.0, street);
-        nearCut *= PSXLampAim(C.w, l);   // (AIMED POINT) a tail lamp lights only behind its car
+        nearCut *= PSXLampAim(C.w, L);   // (AIMED POINT) a tail lamp lights only behind its car
         att *= nearCut;
         // Aimed down: full under the head, a quarter level with it, none
         // above it. A point lamp lights every way.

@@ -36,6 +36,20 @@ namespace PSXRacing
                 }
             }
         }
+        /// <summary>(strip148) Where to turn in: a small start tree at the mouth of the drive, held on the rim while it is further than the map reaches, as
+        /// the race gates are. Gone once he is on the grounds: the drives and the track are drawn there.</summary>
+        void StripMark(VertexHelper vh, float px, float edge)
+        {
+            if (!DragStrip.Open) return; var here = DragStrip.Site.Strip(car.position.x, car.position.z); if (here.x > -578f && here.x < 1260f && Mathf.Abs(here.y) < 230f) return;
+            var at = LiveLocal(DragVisit.Gate); bool far = at.magnitude > edge; if (far) at *= edge / at.magnitude; float k = (far ? 0.85f : 1f) * px;
+            Plate(vh, at, 4.4f * k, 8.2f * k, ColDotEdge); Plate(vh, at, 3.4f * k, 7.2f * k, StripPost);
+            Dot(vh, at + new Vector2(0f, 4.4f * k), 2.1f * k, StripAmber); Dot(vh, at, 2.1f * k, StripAmber); Dot(vh, at - new Vector2(0f, 4.4f * k), 2.1f * k, StripGreen);
+        }
+        static readonly Color32 StripPost = new Color32(58, 62, 70, 255), StripAmber = new Color32(255, 176, 32, 255), StripGreen = new Color32(64, 226, 96, 255);
+        static void Plate(VertexHelper vh, Vector2 c, float w, float h, Color32 col)
+        {
+            Set(0, c + new Vector2(-w, -h), col); Set(1, c + new Vector2(-w, h), col); Set(2, c + new Vector2(w, h), col); Set(3, c + new Vector2(w, -h), col); vh.AddUIVertexQuad(quad);
+        }
         static byte Rim(float r, float lim, byte a)
         {
             float k = Mathf.Clamp01((r - lim * FadeInFrac) / Mathf.Max(1e-3f, lim * (1f - FadeInFrac)));

@@ -126,7 +126,9 @@ namespace PSXRacing.EditorTools
                 }
                 bool OnRoad(string road, double lat, double lon, float hdg, out Vector2 q, out Vector2 t)
                 {
-                    q = t = Vector2.zero; if (!Snap(map, LL(lat, lon), road == "-" ? "" : road.Replace('_', ' '), out var e, out float arc, out bool named) || !named && road != "-") return false;
+                    q = t = Vector2.zero; CityMap.Edge e = null; float arc = 0f; bool found = false;
+                    foreach (var name in road.Split('/')) if (Snap(map, LL(lat, lon), name == "-" ? "" : name.Replace('_', ' '), out e, out arc, out bool named) && (named || name == "-")) { found = true; break; }
+                    if (!found) return false;
                     t = e.TangentAt(arc).normalized; if (t.x * Mathf.Sin(hdg * Mathf.Deg2Rad) + t.y * Mathf.Cos(hdg * Mathf.Deg2Rad) < 0f) t = -t; q = e.PointAt(arc); return true;
                 }
 
@@ -177,6 +179,7 @@ namespace PSXRacing.EditorTools
                     var rot = Quaternion.LookRotation(new Vector3(g.x, F(5), g.y));   // (column 12: a bearing to look along, not the road's)
                     Say(string.Format(I, "{0}: eye ({1:0.0}, {2:0.0}, {3:0.0}), {4:0} m from Uptown's middle", s[0], eye.x, eye.y, eye.z, (q - new Vector2(-2400f, 4650f)).magnitude));
                     Say("  street lamps within 30, 60, 120, 240 m: " + string.Join(", ", new[] { 30f, 60f, 120f, 240f }.Select(r => StreetLights.CountWithin(eye, r, StreetLights.Kind.Street))));
+                    foreach (int side in new[] { -1, 1 }) if (Physics.Raycast(eye, rot * Vector3.right * side, out var wall, 6f)) Say(string.Format(I, "  {0} of the eye: {1} {2:0.0} m off, at ({3:0.0}, {4:0.0}, {5:0.0})", side < 0 ? "left" : "right", wall.collider.name, wall.distance, wall.point.x, wall.point.y, wall.point.z));
                     if (rig != null) Object.DestroyImmediate(rig); rig = null;
                     if (s[0].EndsWith("car"))   // (the driver's own headlights: a car round the eye, its shell not drawn)
                     {

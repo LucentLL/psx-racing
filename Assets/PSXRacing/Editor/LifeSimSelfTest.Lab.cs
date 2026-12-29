@@ -146,6 +146,15 @@ namespace PSXRacing.EditorTools
                 Check(!TireSpray.Spray2, "a saved NEXT LOAD choice is written at boot, before the first level builds anything");
                 PlayerPrefs.DeleteKey(Scratch + "spray2");
                 TireSpray.Spray2 = true;
+                // (owner 12-26 and 12-28: the drag strip was not to be found; it is there without a visit to this page, and gone for whoever says so)
+                if (string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_DRAGSTRIP")))
+                {
+                    LabSwitches.Boot(false);
+                    Check(LabSwitches.Find("dragstrip").Default && DragStrip.Chosen, "the drag strip is on with nothing saved");
+                    PlayerPrefs.SetInt(Scratch + "dragstrip", 0); LabSwitches.Boot(false);
+                    Check(!DragStrip.Chosen && !DragVisit.InMenu, "a saved OFF keeps the drag strip out of the city and the menus");
+                    PlayerPrefs.DeleteKey(Scratch + "dragstrip"); DragStrip.On = true; LabSwitches.Boot(false);
+                }
 
                 // ---- a set variable wins ------------------------------------------
                 PlayerPrefs.SetInt(Scratch + "night3", 0);

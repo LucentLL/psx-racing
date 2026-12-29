@@ -692,12 +692,14 @@ namespace PSXRacing.OnFoot
         // ------------------------------------------------------------------
         void BuildFixtures()
         {
+            if (partsRack != null && crateAnchor != null && GarageProps.Of(gameObject, rigMaterial) != null) partsRack.position = crateAnchor.TransformPoint(GarageProps.RackAim);
             rackHook = Hook(partsRack, 3.4f);
             toolHook = Hook(toolBoard, 3.0f);
             benchHook = Hook(workbench, 3.0f);
             doorHook = Hook(exitDoor, 4.0f);
             fridgeHook = Hook(fridge, 3.0f);
             GarageProps.Of(gameObject, rigMaterial)?.Fridge(fridge);
+            GarageProps.Of(gameObject, rigMaterial)?.Floor(crateAnchor);
 
             if (rackHook != null) rackHook.onUse = () => GoHome("tune");
             if (toolHook != null) toolHook.onUse = () => GoHome("toolbox");
