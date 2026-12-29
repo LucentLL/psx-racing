@@ -94,6 +94,7 @@ namespace PSXRacing.EditorTools
             var cars = FindObjectsByType<CarBody>(FindObjectsSortMode.None);
             Say($"cars on the road: {cars.Length}, shells: {string.Join(", ", cars.Where(c => c.Def != null).Select(c => c.Def.key).GroupBy(k => k).Select(g => g.Count() > 1 ? g.Key + " x" + g.Count() : g.Key))}");
             Check(Line() != null, "the grid's line is in the log");
+            if (CrashGrid.Env("PSX_CG_BLOWS", "1") == "0") yield break;      // (only the start)
             for (int i = 0; i < 180; i++) yield return null;
             var rm = RaceManager.Instance; if (rm == null || rm.playerCar == null) { fails++; Say("FAIL no player car"); yield break; }
             var body = rm.playerCar.GetComponent<CarBody>(); var def = body.Def; var mf = body.bodyFilter; var box = rm.playerCar.GetComponent<BoxCollider>();
@@ -127,14 +128,18 @@ namespace PSXRacing.EditorTools
             {
                 bool stop = false; var busy = new List<Thread>();
                 if (load == 1) for (int i = 0; i < System.Environment.ProcessorCount; i++) { var t = new Thread(() => { double x = 1; while (!Volatile.Read(ref stop)) x = System.Math.Sqrt(x + 1.0); }) { IsBackground = true, Priority = System.Threading.ThreadPriority.Normal }; t.Start(); busy.Add(t); }
-                for (int round = 0; round < 7; round++)
+                for (int round = 0; round < (load == 0 ? 7 : 11); round++)
                     for (int which = 0; which < 2; which++)
                     {
                         // (in turns, and who begins changes: old, new, new, old)
                         bool fresh = (which == 1) ^ (round % 2 == 1);
                         CrashWork.TautOn = CrashShape.Tear = fresh; CrashBody.Recut(); CrashBody.Apply(mf, M(), null, true, false, def);
-                        float till = Time.realtimeSinceStartup + 6f; CrashBody.Warm(def);
+                        float till = Time.realtimeSinceStartup + 90f; CrashBody.Warm(def);
+                        // (a scratch first: then the shell of this look is certainly there)
+                        CrashBody.Apply(mf, M(), new List<Dent> { D(new Vector3(h2.x, 0f, 0f), Vector3.left, 0.1f, 0.1f, 0.02f) }, true, false, def); yield return null;
                         while (!CrashBody.Ready(mf) && Time.realtimeSinceStartup < till) yield return null;
+                        if (!CrashBody.Ready(mf)) Say("    (the other cut was not ready in 90 s: the next blow counts its making)");
+                        CrashBody.Apply(mf, M(), null, true, false, def);
                         for (int i = 0; i < 12; i++) yield return null;
                         foreach (var (word, dent) in blows)
                         {
@@ -154,7 +159,7 @@ namespace PSXRacing.EditorTools
                 string Mid2(string k) { var l = of(k); l.Sort(); return l.Count == 0 ? "-" : $"{l[l.Count / 2]:0.00}"; }
                 double Least(string k) { var l = of(k); return l.Count == 0 ? 9999 : l.Min(); }
                 double Most(string k) { var l = of(k); return l.Count == 0 ? 9999 : l.Max(); }
-                Say(load == 0 ? "THE MACHINE AS IT IS (medians of 6, in turns):" : $"A BUSY THREAD ON EVERY PROCESSOR ({System.Environment.ProcessorCount}):");
+                Say(load == 0 ? "THE MACHINE AS IT IS (medians of 6, in turns):" : $"A BUSY THREAD ON EVERY PROCESSOR ({System.Environment.ProcessorCount}; medians of 10, in turns):");
                 foreach (var (word, _) in blows)
                 {
                     string o = load + "0" + word, n = load + "1" + word;
@@ -162,6 +167,12 @@ namespace PSXRacing.EditorTools
                         $"main thread per hit old {Mid2(o + "m")}, new {Mid2(n + "m")} ms, own time in its worst frame old {Mid2(o + "o")}, new {Mid2(n + "o")}");
                     var nl = of(n); Check(nl.Count > 0 && nl[nl.Count / 2] < (load == 0 ? 300 : 1000), $"{word}: {(load == 0 ? "under 0.3 s" : "on a full machine under a second")}, median {Mid(n)} ms");
                 }
+            }
+            for (int which = 0; which < 2; which++)
+            {
+                var l = new List<double>(); foreach (var (word, _) in blows) l.AddRange(of("1" + which + word)); l.Sort();
+                Say($"FULL MACHINE, {(which == 0 ? "old" : "new")} look, all {l.Count} hits: the longest {l[l.Count - 1]:0} ms, then {string.Join(", ", l.AsEnumerable().Reverse().Skip(1).Take(4).Select(x => x.ToString("0")))}; over 1 s: {l.Count(x => x > 1000)}");
+                if (which == 1) Check(l[l.Count - 1] < 2000, "on a full machine no hit of the new look takes 2 s");
             }
             CrashWork.TautOn = taut; CrashShape.Tear = tear; CrashBody.Recut(); Time.timeScale = went;
             foreach (var h in heard.Where(x => !x.Contains("the grid:")).Distinct().Take(8)) Say("  log: " + h);
