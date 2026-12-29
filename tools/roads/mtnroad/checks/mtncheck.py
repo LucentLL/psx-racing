@@ -47,8 +47,18 @@ rim=np.isin(kk,LAND); print('     through the land beside: %.0f of %.0f m2 (its 
 # 4 mouths
 HU=unary_union([shapely.Polygon(t) for t in T[hard][:,:,[0,2]]]); shapely.prepare(HU)
 ARMS=[r for r in d['roads'] if r.get('cont')==3]
+PV_=shapely.union_all([shapely.make_valid(shapely.Polygon(t)) for p in d['parts'] if p['m'] in ('asphalt','gravel','sand','gutter') for t in np.array(p['v'],float).reshape(-1,3)[np.array(p['t'])].reshape(-1,3,3)[:,:,[0,2]]]).buffer(.02); shapely.prepare(PV_)
+DR=[k for k in OTH if k[0].startswith('SideRoad_') and 'Edge' not in k[0]]; DR_=None
+if DR: q=np.concatenate([G[k] for k in DR]); DR_=soup.Top(q[soup.up(q)])
 for r in ARMS:
-    q=np.array(r['xz']).reshape(-1,2); y=np.array(r['y']); a=(q[1]-q[0])/np.hypot(*(q[1]-q[0])); n=np.array([a[1],-a[0]]); hw=max(r['w']*.42,r['w0']*.3); v=np.linspace(-hw,hw,9); B=q[0]+n*v[:,None]; X_=np.arange(-1.2,1.201,.05); H=np.stack([np.maximum(OO.at(B+a*x)[0],ST.at(B+a*x)[0]) for x in X_]); ok=(H>-1e8).all(0); J=np.abs(np.diff(H[:,ok],axis=0)); J=np.maximum(J-.05*.3,0); gi,go=(H[12]-H[0])/.6,(H[-1]-H[36])/.6; k=np.abs(go-gi)[ok].max() if ok.any() else 9; m=J.max() if ok.any() else 9; say('mouth of %s at %s'%(r['name'] or r['cls'],lap(q[0])),m>.05 or ok.sum()<5,'walked every 2 in, 4 ft before to 4 ft after: greatest step %.1f in; change of grade most %.0f %%; %d of 9 lines over the way itself (its flared corners may be curb)'%(m*39.4,k*100,ok.sum()))
+    # nine lines along the way, each walked across the very edge of the pavement (a drive may start under it)
+    q=np.array(r['xz']).reshape(-1,2); a=(q[1]-q[0])/np.hypot(*(q[1]-q[0])); n=np.array([a[1],-a[0]]); hw=max(r['w']*.42,r['w0']*.3); v=np.linspace(-hw,hw,9); B=q[0]+n*v[:,None]; xs=np.arange(-1.,8.,.05); In=np.stack([shapely.contains_xy(PV_,*(B+a*x).T) for x in xs]); xc=np.array([xs[np.nonzero(In[:,i])[0].max()] if In[:,i].any() else 0. for i in range(9)])
+    X_=np.arange(-1.2,1.201,.05); H=np.stack([np.maximum(OO.at(B+a*(xc+x)[:,None])[0],ST.at(B+a*(xc+x)[:,None])[0]) for x in X_]); ok=(H>-1e8).all(0); J=np.abs(np.diff(H[:,ok],axis=0)); J=np.maximum(J-.05*.3,0); gi,go=(H[12]-H[0])/.6,(H[-1]-H[36])/.6; k=np.abs(go-gi)[ok].max() if ok.any() else 9; m=J.max() if ok.any() else 9
+    say('mouth of %s at %s'%(r['name'] or r['cls'],lap(q[0])),m>.05 or ok.sum()<5,'walked every 2 in, 4 ft before to 4 ft after: greatest step %.1f in; change of grade most %.0f %%; %d of 9 lines over the way itself (its flared corners may be curb)'%(m*39.4,k*100,ok.sum()))
+    if DR_ is not None and d.get('wild'):      # earth between the pavement and the drive
+        w=[]; B2=q[0]+n*(np.linspace(-.45,.45,9)*r['w0'])[:,None]; In=np.stack([shapely.contains_xy(PV_,*(B2+a*x).T) for x in xs]); xc=np.array([xs[np.nonzero(In[:,i])[0].max()] if In[:,i].any() else 0. for i in range(9)])
+        for i in range(9): P=B2[i]+a*np.arange(xc[i]+.05,xc[i]+2.,.05)[:,None]; me=DR_.at(P)[0]; o=np.maximum(ST.at(P)[0],OO.at(P)[0]); w.append(float(((me<-1e8)|(o>me+.01)).sum()*.05))
+        say('earth in the mouth of %s at %s'%(r['name'] or r['cls'],lap(q[0])),max(w)>.25,'%.1f ft at the widest of 9 lines'%(max(w)*3.28))
 # 4b the laid land over a side road
 SO=[k for k in OTH if k[0].startswith('SideRoad_') and 'Edge' not in k[0]]
 if SO:
@@ -116,6 +126,13 @@ PF=sys.argv[2]+'.plants'
 if os.path.exists(PF):
     # the plants stand on the ground one sees: root against the laid land, small ones (under 1.2 m) and all
     q=[l.split() for l in open(PF)]; X=np.array([[float(a) for a in l[:4]] for l in q]); nm=np.array([l[4] for l in q]); kf=[k for k in G if k[0].startswith('SideRoad_W') and ('Floor' in k[0] or 'KerbLand' in k[0])]; top_=soup.Top(np.concatenate([G[k][soup.up(G[k])] for k in kf])); y,_=top_.at(X[:,[0,2]])
-    on=(y>-1e8)&(X[:,3]>.05)&~np.array([bool(re.search('cliff|fence|rail|post|chasse',a,re.I)) for a in nm]); d=X[:,1]-y; sm=on&(X[:,3]<1.2); bur=sm&(d<-.6*X[:,3]-.03); air=on&(d>.12)
-    say('plants stand on the laid land',bur.sum()>.05*max(sm.sum(),1) or air.sum()>.01*max(on.sum(),1),'%d on it, %d under 1.2 m tall: %d of those more than half in the ground, root %.2f m (middle) against it; %d in the air%s'%(on.sum(),sm.sum(),bur.sum(),float(np.median(d[sm])) if sm.any() else 0,air.sum(),' at '+', '.join('%.0f,%.0f %s'%(X[j,0],X[j,2],nm[j]) for j in np.nonzero(air)[0][:4]) if air.any() else ''))
+    all_=soup.Top(np.concatenate([G[k][soup.up(G[k])] for k in G if k[0].startswith(('SideRoad_','GroundN','RoadEdge','Bank'))])); y=np.where(y>-1e8,np.maximum(y,all_.at(X[:,[0,2]])[0]),y)      # at the rim the land dips under the stage's own ground: the uppermost of both
+    on=(y>-1e8)&(X[:,3]>.05)&~np.array([bool(re.search('cliff|fence|rail|post|chasse',a,re.I)) for a in nm]); dy=X[:,1]-y; sm=on&(X[:,3]<1.2); bur=sm&(dy<-.6*X[:,3]-.03); air=on&(dy>.12)
+    say('plants stand on the laid land',bur.sum()>.05*max(sm.sum(),1) or air.sum()>.01*max(on.sum(),1),'%d on it, %d under 1.2 m tall: %d of those more than half in the ground, root %.2f m (middle) against it; %d in the air%s'%(on.sum(),sm.sum(),bur.sum(),float(np.median(dy[sm])) if sm.any() else 0,air.sum(),' at '+', '.join('%.0f,%.0f %s %.2f m'%(X[j,0],X[j,2],nm[j],dy[j]) for j in np.nonzero(air)[0][::max(1,air.sum()//12)][:12]) if air.any() else ''))
+if d.get('wild') and land:
+    A3=np.linalg.norm(np.cross(R[:,1]-R[:,0],R[:,2]-R[:,0]),axis=1)/2; nn=np.cross(R[:,1]-R[:,0],R[:,2]-R[:,0]); sl=np.degrees(np.arccos(np.clip(np.abs(nn[:,1])/np.linalg.norm(nn,axis=1),0,1))); c=R.mean(1)[:,[0,2]]; w=[]
+    for g in getattr(u,'geoms',[u]):
+        i_=shapely.contains_xy(g.buffer(.05),c[:,0],c[:,1])
+        if A3[i_].sum()>2 and ((sl[i_]*A3[i_]).sum()/A3[i_].sum()<56 or sl[i_].max()<61): w.append('%s (%.0f m2, %.0f deg)'%(lap(np.array(g.centroid.coords[0])),A3[i_].sum(),(sl[i_]*A3[i_]).sum()/A3[i_].sum()))
+    say('rock only where no earth holds',len(w)>0,'%d faces of rock, %d too flat for it%s'%(len(getattr(u,'geoms',[u])),len(w),': '+', '.join(w[:10]) if w else ''))
 print('CHECKS '+('PASSED' if not fails else f'{fails} FAILED'))

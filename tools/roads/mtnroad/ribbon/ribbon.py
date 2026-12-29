@@ -91,7 +91,10 @@ for n,s in enumerate(D.SIDE):
     # it starts on the outline of the laid ground
     ln=LineString(q); ins=shapely.contains_xy(OUTL,q[:,0],q[:,1]); 
     if ins.any(): cutp=ln.difference(OUTL); cutp=max(getattr(cutp,'geoms',[cutp]),key=lambda g:g.length); q=np.array(cutp.coords)
-    e0=OUTL.boundary.project(shapely.Point(*q[0])); B0=np.array(OUTL.boundary.interpolate(e0).coords[0]); print('   mouth %.2f m from the outline'%np.linalg.norm(B0-q[0])); a=(q[1]-q[0])/np.linalg.norm(q[1]-q[0]); q=np.vstack([B0+a*.1,q[np.hypot(*(q-B0).T)>1.5]])
+    e0=OUTL.boundary.project(shapely.Point(*q[0])); B0=np.array(OUTL.boundary.interpolate(e0).coords[0]); print('   mouth %.2f m from the outline'%np.linalg.norm(B0-q[0])); a=(q[1]-q[0])/np.linalg.norm(q[1]-q[0]); n_=np.array([a[1],-a[0]]); back=-.1
+    # a drive that leaves at a flat angle: it starts far enough in that both corners of its square end lie under the pavement, or a wedge of earth stays between the two
+    while back<7. and not all(shapely.contains_xy(OUTL,*(B0-a*back+n_*x)) for x in np.linspace(-.5,.5,5)*float(s['w0'])): back+=.1
+    print('   starts %.1f m in'%back); q=np.vstack([B0-a*back,q[np.hypot(*(q-B0).T)>1.5]])
     t0_,v0_=toY(q[:1]); yA=float(surf(t0_,np.clip(v0_,loose('GL',t0_),loose('GR',t0_)))[0])-.132; t_q,_=toY(q); yq=lidarx(q,f's{n}')+offt(np.clip(t_q,T0,T1))-.132; dd=np.concatenate([[0],np.cumsum(np.hypot(*np.diff(q,axis=0).T))]); yq=gaussian_filter1d(yq,2.2,mode='nearest'); yy=yA+(yq-yA)*sm(np.clip(dd/14.,0,1)); gr=np.abs(np.diff(yy)/np.maximum(np.diff(dd),.1))
     s1=float(np.interp(t0_[0],_wt,SS)); side=1 if v0_[0]>0 else -1; print('side road',n,s['name'],'at lap %.0f'%s1,'side',side,'%.0f m long, steepest %.0f %%'%(dd[-1],gr.max()*100))
     SR.append(dict(st=s1,side=side,angle=90.,cls=s['cls'],name=s['name'],ref='',w=float(s['w']),w0=float(s['w0']),gravel=s['gravel'],centre=0,edge=0,stop=0,through=0,oneway=0,st2=-1.,side2=0,cont=3,lenM=float(dd[-1]),meet=0,bridges=[],xz=[round(float(q_),2) for q_ in q.ravel()],y=[round(float(q_),3) for q_ in yy]))

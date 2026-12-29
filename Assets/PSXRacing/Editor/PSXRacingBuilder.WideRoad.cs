@@ -197,6 +197,9 @@ namespace PSXRacing.EditorTools
             return inside ? -Mathf.Sqrt(best) : Mathf.Sqrt(best);
         }
 
+        /// <summary>Pale dirt, pale gravel and ridged sand, made from the stage's own gravel picture (tools/roads/mtnroad).</summary>
+        static string WideLooseDir => Root + "/Art/Gillespie/";
+
         static Dictionary<long, List<Vector3[]>> wideTop; static int wideRise;
         const float WideTopCell = 4f;
 
@@ -392,7 +395,7 @@ namespace PSXRacing.EditorTools
         /// at 7,760 m of Blowing Rock, 17 such beside the Gillespie Gap climb). They stay soil. Counted over all pieces.</summary>
         static HashSet<(WidePart, int)> WideLoneRock(Dictionary<long, float> rimLow)
         {
-            var up = new Dictionary<long, long>(); var tri = new List<(WidePart p, int k, long key, float m2)>();
+            var up = new Dictionary<long, long>(); var tri = new List<(WidePart p, int k, long key, float m2, float deg)>();
             long Top(long x) { while (up[x] != x) { up[x] = up[up[x]]; x = up[x]; } return x; }
             foreach (var p in wide.parts)
             {
@@ -404,11 +407,16 @@ namespace PSXRacing.EditorTools
                     long ka = RimKey(a.x, a.z), kb = RimKey(b.x, b.z), kc = RimKey(c.x, c.z);
                     foreach (long q in new[] { ka, kb, kc }) if (!up.ContainsKey(q)) up[q] = q;
                     up[Top(kb)] = Top(ka); up[Top(kc)] = Top(ka);
-                    tri.Add((p, k, ka, Vector3.Cross(b - a, c - a).magnitude * 0.5f));
+                    Vector3 cr = Vector3.Cross(b - a, c - a); tri.Add((p, k, ka, cr.magnitude * 0.5f, Mathf.Acos(Mathf.Clamp01(Mathf.Abs(cr.normalized.y))) * Mathf.Rad2Deg));
                 }
             }
             var sum = new Dictionary<long, float>(); foreach (var t in tri) { long r = Top(t.key); sum.TryGetValue(r, out float s); sum[r] = s + t.m2; }
-            var lone = new HashSet<(WidePart, int)>(); foreach (var t in tri) if (sum[Top(t.key)] < 15f) lone.Add((t.p, t.k));
+            // up the mountain the survey's banks lie at 49 to 56 degrees for long stretches and the photo shows earth and leaves on them; what
+            // no earth holds (57 degrees over the whole face, 62 somewhere in it) is the cut in the rock
+            var mean = new Dictionary<long, float>(); var most = new Dictionary<long, float>();
+            foreach (var t in tri) { long r = Top(t.key); mean.TryGetValue(r, out float s); mean[r] = s + t.m2 * t.deg; most.TryGetValue(r, out float d); most[r] = Mathf.Max(d, t.deg); }
+            bool Earth(long r) => sum[r] < 15f || (wide.wild != 0 && (mean[r] / Mathf.Max(sum[r], 0.01f) < 57f || most[r] < 62f));
+            var lone = new HashSet<(WidePart, int)>(); foreach (var t in tri) if (Earth(Top(t.key))) lone.Add((t.p, t.k));
             return lone;
         }
 
@@ -431,8 +439,9 @@ namespace PSXRacing.EditorTools
             // the photo shows mown grass on the medians, the islands and the strip beside the curb: the towns' lawn, not the forest's floor
             var lawn = LwOn && wide.wild == 0 ? LwGrass("WideLawn", tile, false) : grass;
             // lay-bys and aprons of gravel as the stage's own gravel roads, the runaway truck's bed in pale sand
-            var gravel = MakeMat(MeshPrefix + "SideGravel", StageGravelTexPath, affine: 0f);
-            var sand = MakeMat("WideSand", Root + "/Art/Beach/sand_texture_21.png", affine: 0f, tint: new Color(0.96f, 0.93f, 0.88f));      // the coast stages' own sand
+            // (on the photo the lay-bys are a third brighter than the pavement: the stage's gravel, paler; the sand has a ridge across every 1.77 m: two to a tile)
+            var gravel = wide.wild != 0 ? MakeMat("WideGravel", WideLooseDir + "WideGravel.png", affine: 0f) : MakeMat(MeshPrefix + "SideGravel", StageGravelTexPath, affine: 0f);
+            var sand = MakeMat("WideSand", WideLooseDir + "WideSand.png", affine: 0f);
             var byK = new SortedDictionary<int, List<WidePart>>();
             foreach (var p in wide.parts) { if (!byK.TryGetValue(p.k, out var l)) byK[p.k] = l = new List<WidePart>(); l.Add(p); }
             int tris = 0, tucked = 0; float worstTuck = 0f; wideLater.Clear();
@@ -446,7 +455,7 @@ namespace PSXRacing.EditorTools
                 foreach (var p in kv.Value)
                 {
                     var b = new SideBuf(); int n = p.v.Length / 3; bool land = p.m == "verge" || p.m == "median" || p.m == "floor";
-                    float su = p.m == "asphalt" ? SidePlainW : 2.4f, sv = p.m == "asphalt" ? TrackRoadVTile : 2.4f;
+                    float su = p.m == "asphalt" ? SidePlainW : p.m == "sand" ? 3.54f : 2.4f, sv = p.m == "asphalt" ? TrackRoadVTile : p.m == "sand" ? 3.54f : 2.4f;
                     float paintU = p.m == "yellow" ? sideYellowU : sideWhiteU;
                     // whole tiles off, as UvNearZero: every curb, walk and bed its own; pavement and paint all the same, their wear runs on from piece to piece
                     bool line = p.m == "white" || p.m == "yellow"; float v0 = 0f, vt = line ? TrackRoadVTile : sv;
