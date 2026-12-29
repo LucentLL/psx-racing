@@ -124,7 +124,7 @@ namespace PSXRacing
                     if (PlateLamps.On && PlateLamps.For(shells[c].name, out var at, out var n, out var size, out var holder))
                     {
                         var turn = Quaternion.LookRotation(-n, Vector3.up);
-                        if (holder.x > size.x + 0.01f || holder.y > size.y + 0.01f) Sides19(PlateLamps.PlateMesh, Matrix4x4.TRS(at + n * 0.010f, turn, new Vector3(Mathf.Max(holder.x, size.x + 0.02f), Mathf.Max(holder.y, size.y + 0.02f), 1f)), 0, null, new Color(0.004f, 0.004f, 0.005f));
+                        if (holder.x > size.x + 0.01f || holder.y > size.y + 0.01f) Sides19(PlateLamps.PlateMesh, Matrix4x4.TRS(at + n * 0.010f, turn, new Vector3(Mathf.Max(holder.x, size.x) + 0.06f, Mathf.Max(holder.y, size.y) + 0.02f, 1f)), 0, null, new Color(0.004f, 0.004f, 0.005f));
                         Sides19(PlateLamps.PlateMesh, Matrix4x4.TRS(at + n * 0.016f, turn, new Vector3(size.x, size.y, 1f)), 0, PlateLamps.FaceTex(PlateLamps.NumberFor(c * 7907 + 31)), Color.white);
                     }
                     cb.Blit(big, row); cb.CopyTexture(row, 0, 0, 0, 0, CellW * Sides, CellH, sheet, 0, 0, 0, c * CellH);
