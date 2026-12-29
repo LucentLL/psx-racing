@@ -29,13 +29,23 @@ namespace PSXRacing
         /// <param name="way">1: for who drives toward +t (the strip on his left), -1: for who comes the other way (on his right).</param>
         public static bool Boulevard(CityMap map, float t, int way, out CityMap.Edge edge, out Vector2 mid, out Vector2 dir)
         {
-            var p = DragVisit.Plan(-591.5f, t); mid = p; dir = Vector2.right; edge = default; if (!map.NearestRoadPoint(p, 40f, true, out int e, out _, out _)) return false; edge = map.edges[e]; float best = float.MaxValue;
+            var p = DragVisit.Plan(-591.5f, t); mid = p; dir = Vector2.right; edge = default; if (!map.NearestRoadPoint(p, 40f, true, out int e, out _, out _)) return false; edge = map.edges[e];
+            var go2 = site.Right * way; var to = new Vector2(go2.x, go2.z); Nearest(edge, p, out mid, out dir); if (Vector2.Dot(dir, to) >= 0f) return true; if (!edge.oneway) { dir = -dir; return true; }
+            // (where the boulevard runs in two halves with grass between them, the nearest may be the half that comes toward him: his own is the one that runs his way)
+            float best = 90f * 90f; string name = edge.name; bool found = false;
+            foreach (var o in map.edges) { if (!o.oneway || o.link || o.name != name) continue; float far = Nearest(o, p, out var q, out var d); if (far < best && Vector2.Dot(d, to) > 0.5f) { best = far; mid = q; dir = d; edge = o; found = true; } }
+            return found;
+        }
+        /// <summary>The point of the edge nearest to p, the way its points run there; the square of the distance.</summary>
+        static float Nearest(CityMap.Edge edge, Vector2 p, out Vector2 mid, out Vector2 dir)
+        {
+            float best = float.MaxValue; mid = p; dir = Vector2.right;
             for (int i = 1; i < edge.pts.Length; i++)
             {
                 Vector2 a = edge.pts[i - 1], d = edge.pts[i] - a; float len = d.magnitude; if (len < 0.01f) continue; d /= len; var q = a + d * Mathf.Clamp(Vector2.Dot(p - a, d), 0f, len); float far = (p - q).sqrMagnitude;
                 if (far < best) { best = far; mid = q; dir = d; }
             }
-            var go2 = site.Right * way; if (Vector2.Dot(dir, new Vector2(go2.x, go2.z)) < 0f) dir = -dir; return true;
+            return best;
         }
 
         static void StandOne(CityMap map, float t, int way)
