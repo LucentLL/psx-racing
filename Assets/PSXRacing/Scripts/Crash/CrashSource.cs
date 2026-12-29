@@ -2696,22 +2696,24 @@ namespace PSXRacing
             // dark splinters. What the skin covered all round it covers again; not the bonnet, whose folds go over it, and nothing hidden, which is next)
             if (TautOn && skinDeep > 0.03f)
             {
+                // (only what stands close behind it, and not far: a wing's own skin further back is seen from the side, and it was drawn out)
+                const float Near = 0.16f, Far = 0.14f;
                 Dictionary<int, float> asked = null;
                 for (int i = 0; i < s.wpos.Length; i++)
                 {
                     int c = s.wcomp[i]; Vector3 p = s.wpos[i];
-                    if (p.z > zEnd || Hid(i) || s.stiff[c] || s.lens[c] || s.part[i] == 1 || s.part[i] == 3 || s.parentOf[i] != -1) continue;
+                    if (p.z > zEnd || Hid(i) || s.stiff[c] || s.lens[c] || s.part[i] == 1 || s.part[i] == 3 || s.parentOf[i] != -1 || s.taut != null && s.taut.unitOf[i] >= 0) continue;
                     if (Needs(p.x, p.y, p.z, wnew[i].x - p.x, wnew[i].y - p.y) <= wnew[i].z - p.z) continue;
                     float ask = 0f; bool all = true;
                     for (int y = -1; y <= 1 && all; y++)
                         for (int x = -1; x <= 1 && all; x++)
                         {
                             int k = At(p.x + x * G, p.y + y * G);
-                            all = k >= 0 && skinWas[k] < 1e6f && p.z > skinWas[k] + 0.02f;
+                            all = k >= 0 && skinWas[k] < 1e6f && p.z > skinWas[k] + 0.02f && p.z < skinWas[k] + Near;
                             if (all) ask = Mathf.Max(ask, Needs(p.x + x * G, p.y + y * G, p.z, wnew[i].x - p.x, wnew[i].y - p.y));
                         }
                     float by = Mathf.Min(ask, 0.75f) - (wnew[i].z - p.z);
-                    if (all && by > 0f) { if (asked == null) asked = new Dictionary<int, float>(); asked[i] = by; }
+                    if (all && by > 0f) { if (asked == null) asked = new Dictionary<int, float>(); asked[i] = Mathf.Min(by, Far); }
                 }
                 Slope(asked);
             }
