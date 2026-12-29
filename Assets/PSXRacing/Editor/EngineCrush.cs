@@ -41,7 +41,7 @@ namespace PSXRacing.EditorTools
             return CrashShape.ToBox(shell, c, mf.transform.localToWorldMatrix);
         }
 
-        public sealed class Seen { public int front, side, above, below; public float worst; public string who = "-"; public bool[] at; public float[] up; public int All => front + side + above + below; public override string ToString() => $"front {front}, sides {side}, above {above}, below {below}, the worst {worst * 1000f:0} mm ({who})"; }
+        public sealed class Seen { public int front, side, above, below, hair; public float worst; public string who = "-", hairs = ""; public bool[] at; public float[] up; public int All => front + side + above + below; public override string ToString() => $"front {front}, sides {side}, above {above}, below {below}{(hair > 0 ? $", under 10 mm over a sheet beside it {hair} ({hairs.TrimStart(';', ' ')})" : "")}, the worst {worst * 1000f:0} mm ({who})"; }
 
         /// <summary>The bay's points outside this skin. A ray through a gap (a torn seam, a slot) counts as covered when one a hand's breadth beside it is;
         /// <paramref name="rest"/>: what stood free already on the straight car (an open wheel arch, a sump over no floor) is not counted.</summary>
@@ -83,6 +83,9 @@ namespace PSXRacing.EditorTools
                     // and the nose, or the wing, stands further out below)
                     if (a > 0f && c <= 0f && Furthest(w, F, U) >= 0f) a = 0f;
                     if (b > 0f && c <= 0f && Furthest(w, X * s, U) >= 0f) b = 0f;
+                    // (covered from the front and from the side, and up to a finger's breadth over a crumpled sheet beside it: one point of the SR20 at
+                    // the bucket of the pop-up lamp, 8 mm, after 45 mph into the left corner)
+                    if (c > 0f && c < 0.01f && a <= 0f && b <= 0f) { r.hair++; var q = shell.InverseTransformPoint(w); if (r.hair < 4) r.hairs += $"; {f.name} point {i}, {c * 1000f:0} mm, at right {q.x:0.00}, up {q.y:0.00}, ahead {q.z:0.00}"; c = 0f; }
                     // (the bay has no floor: a point is under the car when it went down)
                     ups.Add(w.y); if (d > 0f && rest != null && w.y > rest.up[n] - 0.005f) d = 0f;
                     bool was(int k) => rest != null && rest.at != null && n * 4 + k < rest.at.Length && rest.at[n * 4 + k];

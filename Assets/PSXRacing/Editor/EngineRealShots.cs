@@ -43,6 +43,14 @@ namespace PSXRacing.EditorTools
                 l.AppendLine(fails == 0 ? "CRUSH OK" : "CRUSH FAILED " + fails);
                 UnityEngine.Object.DestroyImmediate(go); File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_enginecrush.txt"), l.ToString());
             }
+            if (what.Contains("panels"))
+            {
+                var l = new StringBuilder(); var go = new GameObject("PL_Test"); int fails = 0;
+                try { PanelLook.Test(go.transform, (ok, w, d) => { if (!ok) fails++; l.AppendLine((ok ? "  ok   " : "  FAIL ") + w + (d != "" ? " (" + d + ")" : "")); }, t => l.AppendLine(t)); } catch (Exception e) { fails++; l.AppendLine("EXCEPTION " + e); }
+                l.AppendLine(fails == 0 ? "PANELS OK" : "PANELS FAILED " + fails);
+                UnityEngine.Object.DestroyImmediate(go); File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_panellook.txt"), l.ToString());
+            }
+            if (what.Contains("look")) Looks();
             if (what.Contains("wreck")) Wrecks();
             if (what.Contains("shots")) Run(); else if (Application.isBatchMode) EditorApplication.Exit(0);
         }
@@ -110,6 +118,47 @@ namespace PSXRacing.EditorTools
                 catch (Exception e) { Line("EXCEPTION " + one + ": " + e); }
             EngineReal.On = keep; CarParts.On = parts; CrashShape.On = crash; CarDotsShots.W = kw; CarDotsShots.H = kh;
             Line("WRECKS DONE");
+        }
+
+        /// <summary>147b's other pictures: a car in tired paint with its hood and doors open, the panels before the cure and after it, under the garage's
+        /// lamps and outdoors. PSX_ENG_LOOKS = name:shell:paint, comma separated.</summary>
+        static void Looks()
+        {
+            outDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "engines147" + Env("PSX_ENG_TAG", "b"));
+            Directory.CreateDirectory(outDir); log.Clear();
+            bool parts = CarParts.On; int kw = CarDotsShots.W, kh = CarDotsShots.H; CarDotsShots.W = W; CarDotsShots.H = H; CarParts.On = true;
+            foreach (var place in Env("PSX_ENG_PLACES", "garage,drive").Split(','))
+                foreach (var one in Env("PSX_ENG_LOOKS", "civic30:civic_eg:30").Split(','))
+                    try
+                    {
+                        var c = one.Split(':');
+                        if (!Place(place)) break;
+                        var def = CarModelLibrary.Load(c[1]); var spec = CarCatalog.All.FirstOrDefault(s => CarModelLibrary.KeyFor(s) == c[1]);
+                        var shell = CarShell.Spawn(spot, def, 0, out _, solid: false, spec: spec, owned: new LifeSim.OwnedCar { id = "look", specId = spec.id, paint = float.Parse(c[2]) });
+                        var mf = shell.Find("Body").GetComponent<MeshFilter>(); CarEngineBay.Preload(mf, def, spec);
+                        foreach (bool cured in new[] { false, true })
+                        {
+                            CarParts.BodysLook = cured;
+                            CarParts.TearDown(mf); CarParts.Set(mf, def, CarParts.Hood | CarParts.DoorL, instant: true); PSXTexDecode.StampTree(shell.gameObject);
+                            var bay = CarEngineBay.Of(mf); if (bay != null) { EngineReal.Dress(CarEngineBay.EngineAssets.Get(bay.EngineAsset)); EngineReal.Dress(CarEngineBay.EngineAssets.Get(bay.KitAsset)); }
+                            var br = mf.GetComponent<Renderer>();
+                            Line($"{place} {c[0]} {(cured ? "after" : "before")}: the body's shine {PanelLook.Gloss(br):0.000}, its panels' {string.Join(", ", CarParts.Find(mf).Renderers.Where(r => r.sharedMaterial == br.sharedMaterial).Select(r => r.name + " " + PanelLook.Gloss(r).ToString("0.000")))}");
+                            Vector3 f = shell.forward, r0 = shell.right; float nose = def.colliderSize.z * 0.5f; var o = shell.position;
+                            foreach (var (vn, side, ahead, up, aimSide, aim, aimUp, fov) in new[] { ("quarter", -2.4f, nose + 0.9f, 1.55f, -0.25f, 0.35f, 0.72f, 58f), ("door", -2.7f, 0.9f, 1.35f, -0.4f, 0.2f, 0.75f, 58f) })
+                            {
+                                var eye = o + f * ahead + r0 * side + Vector3.up * up;
+                                cam.fieldOfView = fov; cam.nearClipPlane = 0.03f; cam.aspect = W / (float)H;
+                                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(o + f * aim + r0 * aimSide + Vector3.up * aimUp - eye));
+                                var tex = CarDotsShots.Render(cam, output, true);
+                                File.WriteAllBytes(Path.Combine(outDir, $"look_{c[0]}_{place}_{vn}_{(cured ? "after" : "before")}.png"), tex.EncodeToPNG());
+                                UnityEngine.Object.DestroyImmediate(tex);
+                            }
+                        }
+                        CarParts.TearDown(mf); CarEngineBay.Release(mf); UnityEngine.Object.DestroyImmediate(shell.gameObject);
+                    }
+                    catch (Exception e) { Line("EXCEPTION " + one + ": " + e); }
+            CarParts.BodysLook = true; CarParts.On = parts; CarDotsShots.W = kw; CarDotsShots.H = kh;
+            Line("LOOKS DONE");
         }
 
         /// <summary>What each model costs: a cold load (nothing of it in memory), its pictures and its meshes.</summary>

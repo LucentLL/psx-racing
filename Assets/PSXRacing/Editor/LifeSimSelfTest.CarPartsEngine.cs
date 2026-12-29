@@ -162,6 +162,8 @@ namespace PSXRacing.EditorTools
                 TestFinishedEngines(anchor.transform);
                 Line("  THE ENGINE FOLLOWS THE CRUSH (147b)");
                 if (PlatformProfile.PC) EngineCrush.Test(anchor.transform, (ok, what, detail) => Check(ok, what, detail), Line);
+                Line("  THE PANELS WEAR THE BODY'S FINISH (147b)");
+                PanelLook.Test(anchor.transform, (ok, what, detail) => Check(ok, what, detail), Line);
                 if (CarEngineBay.FitFails.Count > 0) Line("    still too big for their clear box at 0.92: " + string.Join(", ", CarEngineBay.FitFails));
 
                 // ---- a car without parts: nothing --------------------------------
