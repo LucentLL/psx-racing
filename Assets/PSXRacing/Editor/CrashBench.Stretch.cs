@@ -81,11 +81,12 @@ namespace PSXRacing.EditorTools
             return seen;
         }
 
-        static float worstLamp, worstMetal; static string worstLampAt, worstMetalAt; static int stretchFails, stretchCars;
+        static float worstLamp, worstMetal; static string worstLampAt, worstMetalAt; static int stretchFails, stretchCars, stretchNone;
         static void StretchOf(string key, CarBody body, LifeState st, OwnedCar owned, DamageModel.Shell sh, System.Action dress)
         {
             var sheet = CrashHard.For(key); bool[] seen = null; byte[] kind = null; stretchCars++;
-            float carLamp = 1f, carMetal = 1f, carCm2 = 0f, carMs = 0f; string lampAt = "-", metalAt = "-"; int hits = 0;
+            float carLamp = 1f, carMetal = 1f, carCm2 = 0f, carMs = 0f, carPull = 0f, carLampCm2 = 0f; string lampAt = "-", metalAt = "-"; int hits = 0;
+            CrashSource of = null; var known = new Dictionary<CrashSource, (bool[] seen, byte[] kind)>();
             for (int from = 0; from < From.Length; from++)
                 foreach (float mph in new[] { 20f, 35f, 45f, 55f })
                 {
@@ -93,7 +94,9 @@ namespace PSXRacing.EditorTools
                     Wipe(owned); StrikeCase(st, owned, sh, c); log.Length = at;
                     dress();
                     var cb = body.bodyFilter.GetComponent<CrashBody>(); if (cb == null || !cb.Showing) continue;      // (only a side blow: the doors keep the shader's dent)
-                    var s = cb.Source; var w = cb.Work; var T = s.tris; var W = s.weld; var R = s.wpos; hits++; carMs = Mathf.Max(carMs, (float)CrashBody.LastJobMs);
+                    var s = cb.Source; var w = cb.Work; var T = s.tris; var W = s.weld; var R = s.wpos; hits++; carMs = Mathf.Max(carMs, (float)CrashBody.LastJobMs); carPull = Mathf.Max(carPull, (float)w.tautMs);
+                    // (another blow can stand on another cut of the same car: its triangles are its own)
+                    if (s != of) { of = s; if (known.TryGetValue(s, out var k0)) { seen = k0.seen; kind = k0.kind; } else seen = null; }
                     if (seen == null)
                     {
                         seen = Seen(s); kind = new byte[T.Length / 3]; float floor = s.bounds.min.y + 0.10f * s.bounds.size.y;
@@ -107,15 +110,20 @@ namespace PSXRacing.EditorTools
                             bool well = s.well != null && (s.well[W[a]] || s.well[W[b]] || s.well[W[d]]);
                             if (well || s.dark[a] != 0 || kind[i] == CrashHard.Piece && (f.y < -0.7f * f.magnitude || R[W[a]].y < floor)) kind[i] = 9;      // (the pan, the bowl under a pop-up lamp's lid, our own bay)
                         }
+                        known[s] = (seen, kind);
                     }
-                    float lamp = 1f, metal = 1f, over = 0f;
+                    float lamp = 1f, metal = 1f, over = 0f, lampCm2 = 0f; string where = "";
                     for (int i = 0; i < kind.Length; i++)
                     {
                         if (!seen[i] || kind[i] == 9) continue;
                         int a = W[T[3 * i]], b = W[T[3 * i + 1]], d = W[T[3 * i + 2]]; Vector3 ma = w.Move(a), mb = w.Move(b), md = w.Move(d);
                         if (ma == mb && mb == md) continue;
                         float l = Longer(R[a], R[b], R[d], R[a] + ma, R[b] + mb, R[d] + md);
-                        if (kind[i] == CrashHard.Piece) lamp = Mathf.Max(lamp, l);
+                        if (kind[i] == CrashHard.Piece)
+                        {
+                            if (l > LampMost) lampCm2 += 0.5e4f * Vector3.Cross(R[b] - R[a], R[d] - R[a]).magnitude;
+                            if (l > lamp) { lamp = l; Vector3 q = (R[a] + R[b] + R[d]) / 3f; where = $"at {q.x:0.00} {q.y:0.00} {q.z:0.00}, pieces {s.taut.unitOf[a]} {s.taut.unitOf[b]} {s.taut.unitOf[d]}, stiff {s.stiff[s.wcomp[a]]}"; }
+                        }
                         else if (kind[i] == CrashHard.Metal)
                         {
                             float ar = Vector3.Cross(R[b] - R[a], R[d] - R[a]).magnitude, side = Mathf.Max((R[b] - R[a]).magnitude, Mathf.Max((R[d] - R[b]).magnitude, (R[a] - R[d]).magnitude));
@@ -123,20 +131,23 @@ namespace PSXRacing.EditorTools
                             if (l > MetalMost) over += 0.5e4f * ar;
                         }
                     }
-                    if (lamp > carLamp) { carLamp = lamp; lampAt = c.word; }
+                    if (lamp > carLamp) { carLamp = lamp; lampAt = c.word + ", " + where; }
+                    carLampCm2 = Mathf.Max(carLampCm2, lampCm2);
                     if (metal > carMetal) { carMetal = metal; metalAt = c.word; }
                     carCm2 = Mathf.Max(carCm2, over);
                 }
             Wipe(owned); dress();
+            // (no hit bent this shell: nothing was measured, and that is not a pass)
+            if (hits == 0) { stretchNone++; L($"NOT MEASURED {key}: no hit bent this shell ({body.bodyFilter.sharedMesh.vertexCount} vertices, mesh readable {body.bodyFilter.sharedMesh.isReadable})"); return; }
             bool bad = carLamp > LampMost || carCm2 > MetalMostCm2; if (bad) stretchFails++;
             if (carLamp > worstLamp) { worstLamp = carLamp; worstLampAt = key + ", " + lampAt; }
             if (carMetal > worstMetal) { worstMetal = carMetal; worstMetalAt = key + ", " + metalAt; }
-            L($"{(bad ? "FAIL" : "ok  ")} {key}: lamp {carLamp:0.00} ({lampAt}), metal {carMetal:0.00} ({metalAt}), metal over {MetalMost} at most {carCm2:0} cm2, {hits} hits, longest {carMs:0} ms beside the game");
+            L($"{(bad ? "FAIL" : "ok  ")} {key}: lamp {carLamp:0.00} ({lampAt}; {carLampCm2:0.0} cm2 over {LampMost}), metal {carMetal:0.00} ({metalAt}), metal over {MetalMost} at most {carCm2:0} cm2, {hits} hits, longest {carMs:0} ms beside the game, of it the pull at most {carPull:0}");
         }
 
         static void StretchSum()
         {
-            L($"{(stretchFails > 0 ? "FAIL" : "ok  ")} STRETCH, {stretchCars} shells, taut {CrashWork.TautOn}: {stretchFails} fail; the longest lamp triangle {worstLamp:0.00} times ({worstLampAt}), the longest metal one {worstMetal:0.00} times ({worstMetalAt})");
+            L($"{(stretchFails > 0 || stretchCars == stretchNone ? "FAIL" : "ok  ")} STRETCH, {stretchCars - stretchNone} of {stretchCars} shells measured ({stretchNone} NOT), taut {CrashWork.TautOn}: {stretchFails} fail; the longest lamp triangle {worstLamp:0.00} times ({worstLampAt}), the longest metal one {worstMetal:0.00} times ({worstMetalAt})");
         }
 
         /// <summary>What one hit costs, the old way and the new in turns (the job runs beside the game, never in its frame), and once per model.</summary>

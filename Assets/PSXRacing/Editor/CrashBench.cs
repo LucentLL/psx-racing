@@ -150,7 +150,7 @@ namespace PSXRacing.EditorTools
                 cam.nearClipPlane = 0.05f;
                 var only = Env("PSX_CB_CASES", "").Split(',').Where(x => x.Length > 0).ToArray();
                 var views = Env("PSX_CB_VIEWS", "FR,FL,RL,RR").Split(',');
-                bool stretch = Env("PSX_CB_STRETCH", "0") == "1"; stretchFails = stretchCars = 0; worstLamp = worstMetal = 1f; worstLampAt = worstMetalAt = "-";
+                bool stretch = Env("PSX_CB_STRETCH", "0") == "1"; stretchFails = stretchCars = stretchNone = 0; worstLamp = worstMetal = 1f; worstLampAt = worstMetalAt = "-";
                 foreach (var named in StretchCars(Env("PSX_CB_CARS", "gtr_97,sedan_98")))
                 {
                     bool up = named.EndsWith(":up");      // (its lights are on: the pop-up lamps are raised)
@@ -193,7 +193,7 @@ namespace PSXRacing.EditorTools
                         File.WriteAllBytes(Path.Combine(outDir, name + "_" + view + ".png"), tex.EncodeToPNG());
                         Object.DestroyImmediate(tex);
                     }
-                    if (stretch) { StretchOf(key, body, st, owned, sh, Dress); st.cars.Remove(owned); continue; }
+                    if (stretch) { try { StretchOf(key, body, st, owned, sh, Dress); } catch (System.Exception e) { stretchFails++; L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
                     // ---- undamaged first, row on: nothing may change on a car nobody hit
                     CrashShape.On = true;
                     Dress();
