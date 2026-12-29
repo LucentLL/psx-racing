@@ -205,27 +205,20 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
     float lum = dot(albedo, float3(0.30, 0.59, 0.11));
     float hi3 = max(albedo.r, max(albedo.g, albedo.b)), lo3 = min(albedo.r, min(albedo.g, albedo.b));
     float glassM = saturate((0.16 - lum) / 0.16) * (1.0 - saturate((hi3 - lo3) / max(hi3, 0.04) * 2.5 - 0.75));
-    // SCRAPES: streaks along the panel, down to grey primer and bare steel, over more of it as it worsens
+    // SCRAPES: scuffed along the panel, down to bare steel, over more of it as it worsens
     float along = dot(bpos, _PSXDmgF.xyz), across = dot(bpos, _PSXDmgR.xyz);
-    float streak = DmgNoise(float3((along + across) * 1.3, bpos.y * 24.0, seed));
     // ...on the faces that met it: the nose's front, a door's side
     float3 nB = normalize(bnrm);
     float fF = dot(nB, _PSXDmgF.xyz), fR = dot(nB, _PSXDmgR.xyz);
     float4 align = saturate(float4(fF, -fF, -fR, fR) * 1.8 - 0.35);
     float hitFace = _PSXDentOn > 0.5 ? 1.0 : dot(zw, align) / max(dot(zw, float4(1, 1, 1, 1)), 1e-3);
-    if (_PSXDentOn > 0.5)
-    {
-        float3 was = albedo;
-        DentScuffs(albedo, matte, along + across, dot(bpos, _PSXDmgU.xyz), a, seed);
-        albedo = lerp(albedo, was, glassM); matte *= 1.0 - glassM;
-        hitFace = 0.0;      // (the streaks below are the unbent body's)
-    }
-    float blot = DmgNoise(bpos * 3.0 + seed * 1.7);
-    float cover = smoothstep(0.62 - 0.30 * a, 0.80 - 0.30 * a, blot);   // more of the face as it worsens
-    float scrape = smoothstep(0.55, 0.80, streak) * cover * hitFace * saturate(a * 3.0) * (1.0 - glassM);
-    float3 primer = lerp(float3(0.50, 0.50, 0.48), float3(0.72, 0.72, 0.70), DmgNoise(bpos * 37.0 + seed));
-    albedo = lerp(albedo, primer, scrape * 0.85);
-    matte = max(matte, scrape);
+    // (12-29: a body that was rubbed and not bent had flat gray strips here, 4 cm high and 70 long, one of them from lamp to lamp on a tail; at
+    // night they were red in its own lamps and read as stretched lights. It gets the lines of a bent one, by how struck the zone is)
+    float3 was = albedo;
+    float rubbed = _PSXDentOn > 0.5 ? a : saturate(a * 1.6) * hitFace;
+    DentScuffs(albedo, matte, along + across, dot(bpos, _PSXDmgU.xyz), rubbed, seed);
+    albedo = lerp(albedo, was, glassM); matte *= 1.0 - glassM;
+    if (_PSXDentOn > 0.5) hitFace = 0.0;      // (the cracks below are the unbent body's)
     // CRACKS: thin dark lines on the faces that met it (a cracked cover) - round 2 only (_PSXDmgLines)
     if (_PSXDmgLines > 0.5)
     {
