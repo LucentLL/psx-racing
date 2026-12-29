@@ -333,10 +333,12 @@ Shader "PSX/CarPaint"
             // water film on every car (_PSXCarWet, global, CarLights).
             float _PSXCarWet;
             // One tail lens's pool on its own body: windowed falloff to its
-            // reach, on the faces turned toward it.
-            float OwnLamp(float4 P, float3 wpos, float3 N)
+            // reach, on the faces turned toward it. The lens is a strip across the car, `along` its half length and its direction
+            // (12-29: one point in its middle had to reach 0.95 m to light its ends, and a light car's whole tail was red).
+            float OwnLamp(float4 P, float3 along, float3 wpos, float3 N)
             {
                 float3 L = P.xyz - wpos;
+                L -= along * clamp(dot(L, along) / max(dot(along, along), 1e-5), -1.0, 1.0);
                 float d = max(length(L), 0.02);
                 float a = 1.0 - saturate(d / max(P.w, 0.1));
                 return a * a * saturate(dot(N, L / d));
@@ -1064,7 +1066,11 @@ Shader "PSX/CarPaint"
                 // edge (owner, 2026-10-19; CarLights.OwnSpillBack): the table's
                 // tail lamp never lights its own car, so each lens does here.
                 if (_PSXOwnLampCol.w > 0.5)
-                    rawLight += (OwnLamp(_PSXOwnLampA, i.wpos, N) + OwnLamp(_PSXOwnLampB, i.wpos, N)) * _PSXOwnLampCol.rgb;
+                {
+                    float3 across = _PSXOwnLampB.xyz - _PSXOwnLampA.xyz;
+                    across *= (_PSXOwnLampCol.w - 1.0) / max(length(across), 0.05);
+                    rawLight += (OwnLamp(_PSXOwnLampA, across, i.wpos, N) + OwnLamp(_PSXOwnLampB, across, i.wpos, N)) * _PSXOwnLampCol.rgb;
+                }
                 // THE COLOUR PASS: every light the paint receives through the
                 // hour's exposure, BEFORE the knee - the knee is this paint's
                 // own response to light, and it is fed the light the rest of
