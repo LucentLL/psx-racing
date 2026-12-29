@@ -2528,6 +2528,7 @@ namespace PSXRacing
             for (int c = 0; c < shells; c++) { needs[c] = 0f; shellLo[c] = Vector3.one * 1e6f; shellHi[c] = -Vector3.one * 1e6f; }
             if (S < 0f)
             {
+                Dictionary<int, float> asked = null;
                 // (the tail, 12-26, the Miata: the body's own wall behind the bumper stood in the red skin as a black block, the bumper had
                 // bowed in further than the wall. Whatever looks to the rear and was covered all round is covered again)
                 for (int i = 0; i < s.wpos.Length; i++)
@@ -2543,7 +2544,26 @@ namespace PSXRacing
                             if (all) ask = Mathf.Max(ask, Needs(p.x + x * G, p.y + y * G, -p.z, wnew[i].x - p.x, wnew[i].y - p.y));
                         }
                     float by = Mathf.Min(ask, 0.75f) - (p.z - wnew[i].z);
-                    if (all && by > 0f) { wnew[i].z -= by; moved[i] = true; }
+                    if (all && by > 0f) { if (asked == null) asked = new Dictionary<int, float>(); asked[i] = by; }
+                }
+                // (what hangs on such a wall and is not covered itself stays: the wall goes in from there no steeper than sheet metal can run, or
+                // the '97 liftback had a ribbon of paint twenty inches long under its spoiler, 12-29)
+                if (asked != null)
+                {
+                    const float Steep = 0.6f; var near = new List<int>();
+                    for (int i = 0; i + 2 < T.Length; i += 3) if (asked.ContainsKey(W[T[i]]) || asked.ContainsKey(W[T[i + 1]]) || asked.ContainsKey(W[T[i + 2]])) near.Add(i);
+                    bool more = true;
+                    for (int pass = 0; pass < 60 && more; pass++)
+                    {
+                        more = false;
+                        foreach (int i in near)
+                            for (int e = 0; e < 3; e++)
+                            {
+                                int a = W[T[i + e]], b = W[T[i + (e + 1) % 3]]; asked.TryGetValue(a, out float ga); asked.TryGetValue(b, out float gb); if (ga < gb) { int o = a; a = b; b = o; float g = ga; ga = gb; gb = g; }
+                                float to = gb + Steep * (s.wpos[a] - s.wpos[b]).magnitude; if (ga > to + 0.001f) { asked[a] = to; more = true; }
+                            }
+                    }
+                    foreach (var q in asked) { wnew[q.Key].z -= q.Value; moved[q.Key] = true; }
                 }
                 Whole(s);
                 return;
@@ -2583,8 +2603,7 @@ namespace PSXRacing
             for (int i = 0; i < after.Length; i++) after[i] = wnew[i].z;
         }
 
-        /// <summary>A hard piece of the skin that has to go further in to stay covered goes as a whole, by what the point that needs it most needs;
-        /// and points that move as one (<see cref="CrashTaut.nodeOf"/>) go on doing so.</summary>
+        /// <summary>A hard piece of the skin that has to go further in to stay covered goes as a whole, by what the point that needs it most needs.</summary>
         void Whole(CrashSource s)
         {
             if (!TautOn || s.taut == null) return;
@@ -2594,12 +2613,7 @@ namespace PSXRacing
                 float most = 0f; foreach (int i in l) { float d = More(i); if (Mathf.Abs(d) > Mathf.Abs(most)) most = d; }
                 if (most != 0f) foreach (int i in l) { wnew[i].z = after[i] + most; moved[i] = true; }
             }
-            if (nodeMore == null || nodeMore.Length < t.nodes) nodeMore = new float[t.nodes];
-            Array.Clear(nodeMore, 0, t.nodes);
-            for (int i = 0; i < t.nodeOf.Length; i++) { int k = t.nodeOf[i]; if (k < 0) continue; float d = More(i); if (Mathf.Abs(d) > Mathf.Abs(nodeMore[k])) nodeMore[k] = d; }
-            for (int i = 0; i < t.nodeOf.Length; i++) { int k = t.nodeOf[i]; if (k >= 0 && nodeMore[k] != 0f && t.unitOf[i] < 0) { wnew[i].z = after[i] + nodeMore[k]; moved[i] = true; } }
         }
-        float[] nodeMore;
 
         /// <summary>The same of a hood that is a part of its own: its ribs and its underside stay under its skin (they cut through at the
         /// folds, dark dashed lines on white paint).</summary>
@@ -3251,6 +3265,7 @@ namespace PSXRacing
                 if ((s.hull != null || s.well != null) && places > 0) Behind(s, s.hull);
             }
             if (places > 0) Behind(s, null, -1f);
+            if (TautOn && s.taut != null && places > 0) pull.Finish(s.taut, wnew, moved);
             movedPlaces = places;
             deepest = Mathf.Sqrt(deep);
             // ---- the faces round the moved places: how far has each shading group turned

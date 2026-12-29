@@ -39,6 +39,8 @@ namespace PSXRacing
         public int[] a, b; public Vector3[] way; public float[] most;
         /// <summary>...and across the flat triangles: from a corner to the long side opposite it (between two nodes, how far along it).</summary>
         public int[] fa, fb, fc; public float[] ft, fmost; public Vector3[] fway;
+        /// <summary>The same between the points themselves: their lines, and the heights of the flat triangles.</summary>
+        public int[] pa, pb; public float[] pmost; public int[] qa, qb, qc; public float[] qt, qmost;
         /// <summary>The coarse net: which cell a node is in, the cells' middles and lines, and which cells carry a node how much.</summary>
         public int[] cellOf; public int cells; public int[] ca, cb; public Vector3[] cway; public float[] cmost;
         public int[] near; public float[] share; public const int Near = 5;
@@ -248,6 +250,9 @@ namespace PSXRacing
         /// <summary>The lip of the opening a pop-up lamp lies in is paint: from the opening's edge down to here (m) it goes with the skin,
         /// only the bowl under it is driven back.</summary>
         const float LipM = 0.05f;
+        /// <summary>A triangle's height is held as a line of its own up to here (the height over its shortest side; 1 = the side IS the height).
+        /// At 0.75 a half-inch band along a sill or a wheel well could slide along itself by its own width and no line said so (12-29).</summary>
+        const float Steep = 0.95f;
         void Free(CrashSource s, int u)
         {
             var R = s.wpos; var T = s.tris; var W = s.weld; var far = new Dictionary<int, float>();
@@ -316,29 +321,24 @@ namespace PSXRacing
             for (int i = 0; i < nodes; i++) at[i] /= count[i];
             rim = new int[unit.Length][];
             for (int u = 0; u < unit.Length; u++) { var l = new List<int>(); foreach (int i in unit[u]) if (onRim[i]) l.Add(i); rim[u] = l.ToArray(); }
-            // ---- of several lines between the same two only the shortest and the longest
-            var k2 = new long[m]; var at2 = new int[m]; int m2 = 0;
+            // ---- the points' own lines, for the last strokes (CrashPull.Finish)
+            pa = new int[m]; pb = new int[m]; pmost = new float[m];
+            for (int e = 0; e < m; e++) { pa[e] = (int)(key[e] >> 32); pb[e] = (int)(key[e] & 0xffffffffL); pmost[e] = Mathf.Max(0.001f, (R[pa[e]] - R[pb[e]]).magnitude) * (lim[e] == CrashHard.Pane ? PaneMost : lim[e] == CrashHard.Metal ? MetalMost : TrimMost); }
+            // ---- one line between two nodes, from middle to middle: a node's points turn with the sheet round it (CrashPull), so nothing between
+            // them is asked twice (moved without a turn, all the turning of a fold fell on the narrow triangles between two nodes, 12-29)
+            var k2 = new long[m]; var l2 = new byte[m]; int m2 = 0;
             for (int e = 0; e < m; e++)
             {
                 int p = nodeOf[(int)(key[e] >> 32)], r = nodeOf[(int)(key[e] & 0xffffffffL)]; if (p < 0 || r < 0 || p == r) continue;
-                k2[m2] = p < r ? ((long)p << 32) | (uint)r : ((long)r << 32) | (uint)p; at2[m2++] = e;
+                k2[m2] = p < r ? ((long)p << 32) | (uint)r : ((long)r << 32) | (uint)p; l2[m2++] = lim[e];
             }
-            Array.Sort(k2, at2, 0, m2);
+            Array.Sort(k2, l2, 0, m2);
             var A = new List<int>(m2); var B = new List<int>(m2); var V = new List<Vector3>(m2); var M = new List<float>(m2);
             for (int i = 0; i < m2;)
             {
-                int j = i, s0 = -1, s1 = -1; float d0 = float.MaxValue, d1 = -1f;
-                for (; j < m2 && k2[j] == k2[i]; j++)
-                {
-                    int e = at2[j]; float d = (R[(int)(key[e] >> 32)] - R[(int)(key[e] & 0xffffffffL)]).sqrMagnitude;
-                    if (d < d0) { d0 = d; s0 = e; } if (d > d1) { d1 = d; s1 = e; }
-                }
-                for (int q = 0; q < (s0 == s1 || d1 < 1.3f * d0 ? 1 : 2); q++)
-                {
-                    int e = q == 0 ? s0 : s1, p = (int)(key[e] >> 32), r = (int)(key[e] & 0xffffffffL);
-                    A.Add(nodeOf[p]); B.Add(nodeOf[r]); V.Add(R[r] - R[p]);
-                    M.Add((R[r] - R[p]).magnitude * (lim[e] == CrashHard.Pane ? PaneMost : lim[e] == CrashHard.Metal ? MetalMost : TrimMost));
-                }
+                int j = i; bool steel = false, pane = false; for (; j < m2 && k2[j] == k2[i]; j++) { steel |= l2[j] == CrashHard.Metal; pane |= l2[j] == CrashHard.Pane; }
+                int p = (int)(k2[i] >> 32), r = (int)(k2[i] & 0xffffffffL); Vector3 v = at[r] - at[p];
+                A.Add(p); B.Add(r); V.Add(v); M.Add(Mathf.Max(0.0005f, v.magnitude) * (steel ? MetalMost : pane ? PaneMost : TrimMost));
                 i = j;
             }
             a = A.ToArray(); b = B.ToArray(); way = V.ToArray(); most = M.ToArray();
@@ -347,21 +347,33 @@ namespace PSXRacing
         /// <summary>A long flat triangle can grow three times as wide while none of its sides gets longer by a hair: its height is a line too.</summary>
         void Flats(CrashSource s, byte[] kind)
         {
-            var R = s.wpos; var T = s.tris; var W = s.weld;
-            var A = new List<int>(); var B = new List<int>(); var C = new List<int>(); var X = new List<float>(); var V = new List<Vector3>(); var M = new List<float>();
+            var T = s.tris; var W = s.weld;
+            var A = new List<int>(); var B = new List<int>(); var C = new List<int>(); var X = new List<float>(); var V = new List<Vector3>(); var M = new List<float>(); var had = new HashSet<(int, int, int)>();
             for (int i = 0; i + 2 < T.Length; i += 3)
             {
-                int p = W[T[i]], q = W[T[i + 1]], r = W[T[i + 2]];
-                float lp = (R[q] - R[r]).sqrMagnitude, lq = (R[r] - R[p]).sqrMagnitude, lr = (R[p] - R[q]).sqrMagnitude;
-                if (lq > lp && lq >= lr) { int o = p; p = q; q = r; r = o; } else if (lr > lp && lr > lq) { int o = r; r = q; q = p; p = o; }      // (p: the corner opposite the longest side)
-                int a0 = nodeOf[p], b0 = nodeOf[q], c0 = nodeOf[r];
-                if (a0 < 0 || b0 < 0 || c0 < 0 || a0 == b0 || b0 == c0 || a0 == c0 || unitOf[p] >= 0 && unitOf[p] == unitOf[q] && unitOf[q] == unitOf[r]) continue;
-                Vector3 e = R[r] - R[q]; float l = e.sqrMagnitude; if (l < 1e-8f) continue;
-                float t = Vector3.Dot(R[p] - R[q], e) / l; if (t < 0.02f || t > 0.98f) continue;
-                Vector3 way = R[q] + e * t - R[p]; float h = way.magnitude; if (h > 0.75f * Mathf.Sqrt(Mathf.Min((R[p] - R[q]).sqrMagnitude, (R[p] - R[r]).sqrMagnitude))) continue;
+                int p = W[T[i]], q = W[T[i + 1]], r = W[T[i + 2]]; if (unitOf[p] >= 0 && unitOf[p] == unitOf[q] && unitOf[q] == unitOf[r]) continue;
+                int a0 = nodeOf[p], b0 = nodeOf[q], c0 = nodeOf[r]; if (a0 < 0 || b0 < 0 || c0 < 0 || a0 == b0 || b0 == c0 || a0 == c0) continue;
+                float lp = (at[b0] - at[c0]).sqrMagnitude, lq = (at[c0] - at[a0]).sqrMagnitude, lr = (at[a0] - at[b0]).sqrMagnitude;
+                if (lq > lp && lq >= lr) { int o = a0; a0 = b0; b0 = c0; c0 = o; } else if (lr > lp && lr > lq) { int o = c0; c0 = b0; b0 = a0; a0 = o; }      // (a0: the corner opposite the longest side)
+                if (!had.Add((a0, Mathf.Min(b0, c0), Mathf.Max(b0, c0)))) continue;
+                Vector3 e = at[c0] - at[b0]; float l = e.sqrMagnitude; if (l < 1e-8f) continue;
+                float t = Vector3.Dot(at[a0] - at[b0], e) / l; if (t < 0.02f || t > 0.98f) continue;
+                Vector3 way = at[b0] + e * t - at[a0]; float h = way.magnitude; if (h > Steep * Mathf.Sqrt(Mathf.Min((at[a0] - at[b0]).sqrMagnitude, (at[a0] - at[c0]).sqrMagnitude))) continue;
                 byte k = kind[i / 3];
                 A.Add(a0); B.Add(b0); C.Add(c0); X.Add(t); V.Add(way); M.Add(Mathf.Max(h, 0.002f) * (k == CrashHard.Pane ? PaneMost : k == CrashHard.Metal ? MetalMost + 0.01f : TrimMost));
             }
+            var a1 = new List<int>(); var b1 = new List<int>(); var c1 = new List<int>(); var t1 = new List<float>(); var m1 = new List<float>(); var R = s.wpos;
+            for (int i = 0; i + 2 < T.Length; i += 3)
+            {
+                int p = W[T[i]], q = W[T[i + 1]], r = W[T[i + 2]]; if (nodeOf[p] < 0 || nodeOf[q] < 0 || nodeOf[r] < 0 || unitOf[p] >= 0 && unitOf[p] == unitOf[q] && unitOf[q] == unitOf[r]) continue;
+                float lp = (R[q] - R[r]).sqrMagnitude, lq = (R[r] - R[p]).sqrMagnitude, lr = (R[p] - R[q]).sqrMagnitude;
+                if (lq > lp && lq >= lr) { int o = p; p = q; q = r; r = o; } else if (lr > lp && lr > lq) { int o = r; r = q; q = p; p = o; }
+                Vector3 e = R[r] - R[q]; float l = e.sqrMagnitude; if (l < 1e-8f) continue;
+                float t = Vector3.Dot(R[p] - R[q], e) / l; if (t < 0.02f || t > 0.98f) continue;
+                float h = (R[q] + e * t - R[p]).magnitude; if (h > Steep * Mathf.Sqrt(Mathf.Min((R[p] - R[q]).sqrMagnitude, (R[p] - R[r]).sqrMagnitude))) continue;
+                byte k = kind[i / 3]; a1.Add(p); b1.Add(q); c1.Add(r); t1.Add(t); m1.Add(Mathf.Max(h, 0.002f) * (k == CrashHard.Pane ? PaneMost : k == CrashHard.Metal ? MetalMost + 0.01f : TrimMost));
+            }
+            qa = a1.ToArray(); qb = b1.ToArray(); qc = c1.ToArray(); qt = t1.ToArray(); qmost = m1.ToArray();
             fa = A.ToArray(); fb = B.ToArray(); fc = C.ToArray(); ft = X.ToArray(); fway = V.ToArray(); fmost = M.ToArray();
         }
 
@@ -522,10 +534,12 @@ namespace PSXRacing
             Calm(t);
             foreach (var l in t.rim) foreach (int i in l) give[t.nodeOf[i]] = 0f;
             left = Relax(t.a, t.b, t.way, t.most, U, give, act, lines, Last, null, t);
+            Turns(t);
             for (int i = 0; i < n; i++)
             {
                 int k = t.nodeOf[i]; if (k < 0) continue;
-                if (U[k].sqrMagnitude > 1e-8f) { x[i] = R[i] + U[k]; moved[i] = true; } else { x[i] = R[i]; }
+                if (U[k].sqrMagnitude <= 1e-8f) { x[i] = R[i]; continue; }
+                x[i] = t.count[k] > 1 && t.unitOf[i] < 0 ? t.at[k] + U[k] + way[k] * (R[i] - t.at[k]) : R[i] + U[k]; moved[i] = true;
             }
             // (and what lies inside a rim, exactly where the piece is)
             for (int u = 0; u < t.unit.Length; u++)
@@ -603,6 +617,61 @@ namespace PSXRacing
                 }
             }
         }
+
+        /// <summary>THE LAST STROKES: a node carries points up to an inch apart, and what is between two nodes gets all that they disagree about. So
+        /// at the end the points themselves settle, line by line (the errors are an inch long, so a few rounds do; the hard pieces stand).</summary>
+        public static int Rounds = 16;
+        public void Finish(CrashTaut t, Vector3[] x, bool[] moved)
+        {
+            if (pact.Length < t.pa.Length) pact = new int[t.pa.Length]; if (qact.Length < t.qa.Length) qact = new int[t.qa.Length];
+            int m = 0, n = 0; var U1 = t.unitOf;
+            // (a lamp's bowl is driven back on its own: the neck that holds it in the model is no sheet, CrashSource.Neck)
+            bool Bowl(int i) => U1[i] >= 0 && U1[i] < t.bowl.Length && t.bowl[U1[i]];
+            for (int e = 0; e < t.pa.Length; e++) if ((moved[t.pa[e]] || moved[t.pb[e]]) && Bowl(t.pa[e]) == Bowl(t.pb[e])) pact[m++] = e;
+            for (int e = 0; e < t.qa.Length; e++) if ((moved[t.qa[e]] || moved[t.qb[e]] || moved[t.qc[e]]) && !Bowl(t.qa[e]) && !Bowl(t.qb[e]) && !Bowl(t.qc[e])) qact[n++] = e;
+            for (int pass = 0; pass < Rounds; pass++)
+            {
+                bool back = (pass & 1) == 1; int bad = 0;
+                for (int q = 0; q < m; q++)
+                {
+                    int e = pact[back ? m - 1 - q : q], a = t.pa[e], b = t.pb[e]; float l = t.pmost[e], dx = x[b].x - x[a].x, dy = x[b].y - x[a].y, dz = x[b].z - x[a].z, d2 = dx * dx + dy * dy + dz * dz;
+                    if (d2 <= l * l) continue;
+                    float d = Mathf.Sqrt(d2), wa = U1[a] >= 0 ? 0f : 1f, wb = U1[b] >= 0 ? 0f : 1f; if (wa + wb <= 0f) continue;
+                    if (d > 1.02f * l) bad++;
+                    float k = 1.1f * (d - l) / (d * (wa + wb)), ka = k * wa, kb = k * wb;
+                    x[a].x += dx * ka; x[a].y += dy * ka; x[a].z += dz * ka; x[b].x -= dx * kb; x[b].y -= dy * kb; x[b].z -= dz * kb; moved[a] |= wa > 0f; moved[b] |= wb > 0f;
+                }
+                for (int q = 0; q < n; q++)
+                {
+                    int e = qact[back ? n - 1 - q : q], a = t.qa[e], b = t.qb[e], c = t.qc[e]; float l = t.qmost[e], f1 = t.qt[e], f0 = 1f - f1;
+                    float dx = x[b].x * f0 + x[c].x * f1 - x[a].x, dy = x[b].y * f0 + x[c].y * f1 - x[a].y, dz = x[b].z * f0 + x[c].z * f1 - x[a].z, d2 = dx * dx + dy * dy + dz * dz;
+                    if (d2 <= l * l) continue;
+                    float d = Mathf.Sqrt(d2), wa = U1[a] >= 0 ? 0f : 1f, wb = U1[b] >= 0 ? 0f : 1f, wc = U1[c] >= 0 ? 0f : 1f, all = wa + wb * f0 * f0 + wc * f1 * f1; if (all <= 0f) continue;
+                    if (d > 1.02f * l) bad++;
+                    float k = 1.1f * (d - l) / (d * all), ka = k * wa, kb = k * wb * f0, kc = k * wc * f1;
+                    x[a].x += dx * ka; x[a].y += dy * ka; x[a].z += dz * ka; x[b].x -= dx * kb; x[b].y -= dy * kb; x[b].z -= dz * kb; x[c].x -= dx * kc; x[c].y -= dy * kc; x[c].z -= dz * kc;
+                    moved[a] |= wa > 0f; moved[b] |= wb > 0f; moved[c] |= wc > 0f;
+                }
+                if (bad == 0) break;
+            }
+        }
+        int[] pact = Array.Empty<int>(), qact = Array.Empty<int>();
+
+        /// <summary>How the sheet turned at each node: what its lines to its neighbours did, as one turn.</summary>
+        void Turns(CrashTaut t)
+        {
+            int N = t.nodes; if (way.Length != N) { way = new Quaternion[N]; T0 = new Vector3[N]; T1 = new Vector3[N]; T2 = new Vector3[N]; }
+            Array.Clear(T0, 0, N); Array.Clear(T1, 0, N); Array.Clear(T2, 0, N); Array.Clear(mass, 0, N);
+            for (int q = 0; q < lines; q++)
+            {
+                int e = act[q], a = t.a[e], b = t.b[e]; if (t.count[a] < 2 && t.count[b] < 2) continue;
+                Vector3 r = t.way[e], p = r + U[b] - U[a]; float l2 = r.sqrMagnitude, w = 1f / (0.004f + Mathf.Sqrt(l2)); p *= w;
+                Vector3 px = p * r.x, py = p * r.y, pz = p * r.z; l2 *= w;
+                T0[a] += px; T1[a] += py; T2[a] += pz; mass[a] += l2; T0[b] += px; T1[b] += py; T2[b] += pz; mass[b] += l2;
+            }
+            for (int k = 0; k < N; k++) { way[k] = Quaternion.identity; if (t.count[k] > 1 && mass[k] > 0f && U[k].sqrMagnitude > 1e-8f) Spin(T0[k], T1[k], T2[k], mass[k], ref way[k], 6); }
+        }
+        Quaternion[] way = Array.Empty<Quaternion>(); Vector3[] T0, T1, T2;
 
         const float TipMost = 0.05f;      // (the sine of half the angle: 6 degrees)
         void Middle(Vector3[] R, CrashTaut t, int u, out Vector3 c0, out Vector3 c)
