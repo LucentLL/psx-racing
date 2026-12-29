@@ -12,19 +12,19 @@ namespace PSXRacing
     /// MAIN MENU while one was at it: the scene load threw away every mesh nobody held any more, and what a worker has in hand is held by nothing but the worker.
     /// With the cook made slow (150 ms a mesh, editor) 11 of 16 leaves said "Failed to resolve instance id", and the 16th fell over inside the cook
     /// (Mesh::GetTriangles under Physics.BakeMesh). So nothing goes until the workers' hands are empty: no new work for them from the moment a scene is asked
-    /// for, what they have is finished and handed over, then the load begins. Should that take too long, the loose meshes are held here until the next time.
+    /// for, what they have is finished and handed over, then the load begins. After a tenth of a second it begins anyway: the loose meshes are held here instead.
     /// Scripts/City itself stays as it is (the baked tiles carry the number of its code).
     /// One place for every SceneManager.LoadScene of the game: the scene manager's own hook. PSX_SCENELEAVE=0: as before.
     /// </summary>
     public static class SceneLeave
     {
         /// <summary>He never waits longer than this for them, s (when the game closes: <see cref="QuitS"/>, nothing holds a mesh then).</summary>
-        public static float LongestS = 0.5f;
+        public static float LongestS = 0.1f;
         const float QuitS = 3f;
         static readonly bool On = System.Environment.GetEnvironmentVariable("PSX_SCENELEAVE") != "0";
         static bool held, before;
         /// <summary>Time was up: every mesh that nothing in the scene shows or collides with, among them the ones being cooked. A worker's tile destroys its own when it comes back.</summary>
-        static Mesh[] kept;
+        static Mesh[] kept; static float keptAt;
 
         /// <summary>For the tools: the last wait, the longest, how many there were, and jobs left when the time was up.</summary>
         public static double LastMs { get; private set; }
@@ -76,7 +76,8 @@ namespace PSXRacing
 
         static Mesh[] Loose()
         {
-            var used = new HashSet<Mesh>();
+            // (what was held for an earlier leave has long been cooked: it may go with this load)
+            float now = Time.realtimeSinceStartup; var used = kept != null && now - keptAt > 10f ? new HashSet<Mesh>(kept) : new HashSet<Mesh>(); keptAt = now;
             foreach (var f in Resources.FindObjectsOfTypeAll<MeshFilter>()) if (f.sharedMesh != null) used.Add(f.sharedMesh);
             foreach (var c in Resources.FindObjectsOfTypeAll<MeshCollider>()) if (c.sharedMesh != null) used.Add(c.sharedMesh);
             var loose = new List<Mesh>(); foreach (var m in Resources.FindObjectsOfTypeAll<Mesh>()) if (!used.Contains(m)) loose.Add(m);
