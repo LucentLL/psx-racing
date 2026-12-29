@@ -56,7 +56,8 @@ namespace PSXRacing.EditorTools
             Log($"Wide road: {f.from:0} to {f.to:0} m of the lap laid from the photo (PSX_MTNROAD), {f.parts.Length} parts, {f.gx.Length} field nodes.");
         }
 
-        /// <summary>Is this station between the ends of the wide stretch (the ends themselves are the lap's own rings)?</summary>
+        /// <summary>Is this station between the ends of the wide stretch (the ends themselves are the lap's own rings)? A stretch that
+        /// begins before the lap does (from under 0: Gillespie Gap starts inside a junction) has the lap's first ring in it.</summary>
         static bool WideStation(int i) => wide != null && i > wideI0 && i < wideI1 && !WideRest(i, 0, 0);
 
         /// <summary>A stage may have two laid stretches with the plain lap between them (the file's "rest": from, to in lap metres, in pairs):
@@ -228,6 +229,39 @@ namespace PSXRacing.EditorTools
             return inside ? -Mathf.Sqrt(best) : Mathf.Sqrt(best);
         }
 
+        /// <summary>The top of the laid pavement at a place, or minus infinity. For a handful of asks (every triangle is looked at).</summary>
+        static float WideRoadY(float x, float z)
+        {
+            float best = float.NegativeInfinity;
+            foreach (var p in wide.parts)
+            {
+                if (p.m != "asphalt" && p.m != "gutter") continue;
+                for (int k = 0; k + 2 < p.t.Length; k += 3)
+                {
+                    int a = p.t[k] * 3, b = p.t[k + 1] * 3, c = p.t[k + 2] * 3; float ax = p.v[a] - x, az = p.v[a + 2] - z, bx = p.v[b] - x, bz = p.v[b + 2] - z, cx = p.v[c] - x, cz = p.v[c + 2] - z;
+                    float u = bx * cz - cx * bz, v = cx * az - ax * cz, w = ax * bz - bx * az, sum = u + v + w;
+                    if (Mathf.Abs(sum) < 1e-6f || u / sum < -1e-3f || v / sum < -1e-3f || w / sum < -1e-3f) continue;
+                    best = Mathf.Max(best, (u * p.v[a + 1] + v * p.v[b + 1] + w * p.v[c + 1]) / sum);
+                }
+            }
+            return best;
+        }
+
+        /// <summary>The start or finish band of a lap whose line lies on a laid stretch: the same squares, 3 cm over the pavement that is really there.</summary>
+        static void WideBand(string name, int idx, List<Vector3> pts, Vector3 fwd, Transform parent, Material mat)
+        {
+            Vector3 f = new Vector3(fwd.x, 0f, fwd.z).normalized, r = new Vector3(f.z, 0f, -f.x), o = pts[idx]; const int nx = 12, nz = 6; float w = RoadWidth;
+            var v = new Vector3[(nx + 1) * (nz + 1)]; var u = new Vector2[v.Length]; var t = new List<int>();
+            for (int j = 0; j <= nz; j++) for (int i = 0; i <= nx; i++)
+            {
+                Vector3 q = r * ((i / (float)nx - 0.5f) * w) + f * ((j / (float)nz - 0.5f) * 3f); float y = WideRoadY(o.x + q.x, o.z + q.z); q.y = (float.IsInfinity(y) ? o.y + RoadLift : y) + 0.03f - o.y;
+                v[j * (nx + 1) + i] = q; u[j * (nx + 1) + i] = new Vector2(i / (float)nx, j / (float)nz);
+                if (i < nx && j < nz) { int a = j * (nx + 1) + i, b = a + nx + 1; t.AddRange(new[] { a, b, b + 1, a, b + 1, a + 1 }); }
+            }
+            var m = new Mesh { vertices = v, uv = u, triangles = t.ToArray() }; m.RecalculateNormals(); m.RecalculateBounds(); SaveMesh(m, name + "Band");
+            var go = new GameObject(name); go.transform.SetParent(parent, false); go.transform.position = o; go.AddComponent<MeshFilter>().sharedMesh = m; go.AddComponent<MeshRenderer>().sharedMaterial = mat; go.isStatic = true;
+        }
+
         /// <summary>Pale dirt, pale gravel and ridged sand, made from the stage's own gravel picture (tools/roads/mtnroad).</summary>
         static string WideLooseDir => Root + "/Art/Gillespie/";
 
@@ -304,7 +338,7 @@ namespace PSXRacing.EditorTools
         static void WideMouths(bool[][] mouth, bool[][] gap)
         {
             if (wide == null) return;
-            for (int s = 0; s < 2; s++) for (int i = wideI0; i <= wideI1; i++) if (!WideRest(i, 1, 1)) mouth[s][i] = gap[s][i] = true;
+            for (int s = 0; s < 2; s++) for (int i = Mathf.Max(0, wideI0); i <= wideI1 && i < mouth[s].Length; i++) if (!WideRest(i, 1, 1)) mouth[s][i] = gap[s][i] = true;
         }
 
         /// <summary>Is a place (lap metres) in one of a table's stretches (from, to in pairs)?</summary>
@@ -762,9 +796,9 @@ namespace PSXRacing.EditorTools
                 WideBox(st, a + Vector3.up * (H * 0.5f), d * 0.13f, Vector3.up * (H * 0.5f + 0.1f), n * 0.13f, 1f); WideBox(col, a + Vector3.up * 1.5f, d * 0.13f, Vector3.up * 1.6f, n * 0.13f, 1f);
                 if (L > 1.5f) WideBox(st, a + Vector3.up * (H - 0.1f) + d * (L * 0.5f), d * (L * 0.5f), Vector3.up * 0.08f, n * 0.08f, 1f);
                 if (m.at == null) continue;
-                int near = wideI0; float best = float.MaxValue; Vector3 mid = (a + b) * 0.5f;
-                for (int i = wideI0; i <= wideI1; i++) { float q = (pts[i].x - mid.x) * (pts[i].x - mid.x) + (pts[i].z - mid.z) * (pts[i].z - mid.z); if (q < best) { best = q; near = i; } }
-                int back = Mathf.Max(wideI0 + 1, near - 15); Vector3 way = pts[back + 1] - pts[back - 1]; way.y = 0f; way.Normalize(); bool green = Mathf.Abs(Vector3.Dot(n, way)) > 0.6f;
+                int near = Mathf.Max(0, wideI0); float best = float.MaxValue; Vector3 mid = (a + b) * 0.5f;
+                for (int i = Mathf.Max(0, wideI0); i <= wideI1 && i < pts.Count; i++) { float q = (pts[i].x - mid.x) * (pts[i].x - mid.x) + (pts[i].z - mid.z) * (pts[i].z - mid.z); if (q < best) { best = q; near = i; } }
+                int back = Mathf.Max(Mathf.Max(wideI0, 0) + 1, near - 15); Vector3 way = pts[back + 1] - pts[back - 1]; way.y = 0f; way.Normalize(); bool green = Mathf.Abs(Vector3.Dot(n, way)) > 0.6f;
                 // a mast stands beyond the junction and faces the drivers coming at it: the side away from the arm's own corner
                 foreach (float s in m.at)
                 {

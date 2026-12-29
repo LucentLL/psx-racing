@@ -3,7 +3,7 @@ d=json.load(open(sys.argv[1])); T=[]
 for p in d['parts']:
     if p['m'] in('white','yellow'): continue
     v=np.array(p['v'],float).reshape(-1,3)[:,[0,2]]; T.append(v[np.array(p['t']).reshape(-1,3)])
-T=np.concatenate(T); a=shapely.polygons(T); a=a[shapely.area(a)>1e-7]; U=shapely.union_all(shapely.make_valid(a)).buffer(5e-4,join_style=2).buffer(-5e-4,join_style=2); wp=np.load('waypoints.npy')[:,[0,2]]; o=[]
+T=np.concatenate(T); a=shapely.polygons(T); a=a[shapely.area(a)>1e-7]; U=shapely.union_all(shapely.make_valid(a)).buffer(5e-4,join_style=2).buffer(-5e-4,join_style=2); wp=np.load(__import__('os').environ.get('MTN_WP','waypoints.npy') if 1 else 'waypoints.npy')[:,[0,2]]; o=[]
 for g in getattr(U,'geoms',[U]):
     for r in g.interiors:
         P=shapely.Polygon(r)

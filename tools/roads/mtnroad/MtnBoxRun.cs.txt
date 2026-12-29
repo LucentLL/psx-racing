@@ -7,7 +7,9 @@ namespace PSXRacing.EditorTools
     public static class MtnBoxRun
     {
         static string Sc() => "Assets/PSXRacing/Scenes/" + (System.Environment.GetEnvironmentVariable("PSX_MTN_SCENE") ?? "BlowingRock") + ".unity";
-        static float[] Box() => (System.Environment.GetEnvironmentVariable("PSX_MTN_BOX") ?? "540,-1000,1580,520").Split(',').Select(q => float.Parse(q, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        static float[][] boxes; static float[][] Boxes() => boxes ??= (System.Environment.GetEnvironmentVariable("PSX_MTN_BOX") ?? "540,-1000,1580,520").Split('|').Select(b => b.Split(',').Select(q => float.Parse(q, System.Globalization.CultureInfo.InvariantCulture)).ToArray()).ToArray();
+        /// <summary>Outside every box (PSX_MTN_BOX: "x0,z0,x1,z1;...").</summary>
+        static bool Out(float x0, float x1, float z0, float z1) { foreach (var b in Boxes()) if (!(x1 < b[0] || x0 > b[2] || z1 < b[1] || z0 > b[3])) return false; return true; }
         public static int Alive()
         {
             int n = 0, all = 0;
@@ -94,15 +96,15 @@ namespace PSXRacing.EditorTools
             var all = new System.Collections.Generic.HashSet<string>(); using (var o = new System.IO.StreamWriter(System.Environment.GetEnvironmentVariable("PSX_MTN_PRINT")))
                 foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
                 {
-                    var r = mf.GetComponent<MeshRenderer>(); if (r == null || !r.enabled || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue; var b = r.bounds; var bx = Box(); if (b.max.x < bx[0] || b.min.x > bx[2] || b.max.z < bx[1] || b.min.z > bx[3]) continue; all.Add(System.Text.RegularExpressions.Regex.Replace(mf.name, "[-0-9_]+", "#"));
+                    var r = mf.GetComponent<MeshRenderer>(); if (r == null || !r.enabled || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue; var b = r.bounds; if (Out(b.min.x, b.max.x, b.min.z, b.max.z)) continue; all.Add(System.Text.RegularExpressions.Regex.Replace(mf.name, "[-0-9_]+", "#"));
                     if (!ok.IsMatch(mf.name)) continue; var v = mf.sharedMesh.vertices; var m = mf.transform.localToWorldMatrix; for (int i = 0; i < v.Length; i++) v[i] = m.MultiplyPoint3x4(v[i]); o.WriteLine("M " + mf.name);
-                    for (int s = 0; s < mf.sharedMesh.subMeshCount; s++) { var t = mf.sharedMesh.GetTriangles(s); var mt = s < r.sharedMaterials.Length && r.sharedMaterials[s] != null ? r.sharedMaterials[s].name.Replace(' ', '_') : "-"; o.WriteLine("S " + mt); for (int j = 0; j + 2 < t.Length; j += 3) { Vector3 A = v[t[j]], B = v[t[j + 1]], C = v[t[j + 2]]; if (Mathf.Max(A.x, Mathf.Max(B.x, C.x)) < bx[0] || Mathf.Min(A.x, Mathf.Min(B.x, C.x)) > bx[2] || Mathf.Max(A.z, Mathf.Max(B.z, C.z)) < bx[1] || Mathf.Min(A.z, Mathf.Min(B.z, C.z)) > bx[3]) continue; o.WriteLine(string.Join(" ", new[] { A.x, A.y, A.z, B.x, B.y, B.z, C.x, C.y, C.z }.Select(x => x.ToString("0.###", F)))); } }
+                    for (int s = 0; s < mf.sharedMesh.subMeshCount; s++) { var t = mf.sharedMesh.GetTriangles(s); var mt = s < r.sharedMaterials.Length && r.sharedMaterials[s] != null ? r.sharedMaterials[s].name.Replace(' ', '_') : "-"; o.WriteLine("S " + mt); for (int j = 0; j + 2 < t.Length; j += 3) { Vector3 A = v[t[j]], B = v[t[j + 1]], C = v[t[j + 2]]; if (Out(Mathf.Min(A.x, Mathf.Min(B.x, C.x)), Mathf.Max(A.x, Mathf.Max(B.x, C.x)), Mathf.Min(A.z, Mathf.Min(B.z, C.z)), Mathf.Max(A.z, Mathf.Max(B.z, C.z)))) continue; o.WriteLine(string.Join(" ", new[] { A.x, A.y, A.z, B.x, B.y, B.z, C.x, C.y, C.z }.Select(x => x.ToString("0.###", F)))); } }
                 }
             // the plants: where each one stands (root), its height, its model
             var mfs = Object.FindFirstObjectByType<PSXRacing.MeshForest>(); if (mfs != null && mfs.inst != null) using (var o = new System.IO.StreamWriter(System.Environment.GetEnvironmentVariable("PSX_MTN_PRINT") + ".plants"))
                 for (int i = 0; i < mfs.inst.Length; i++)
                 {
-                    var p = mfs.transform.TransformPoint(mfs.inst[i]); var bx = Box(); if (p.x < bx[0] || p.x > bx[2] || p.z < bx[1] || p.z > bx[3]) continue; var sv = mfs.instScaleVar[i]; var vr = mfs.variants[(int)sv.y]; string nm = "-"; foreach (var l in vr.lods) if (l != null) { nm = l.name.Replace(' ', '_'); break; }
+                    var p = mfs.transform.TransformPoint(mfs.inst[i]); if (Out(p.x, p.x, p.z, p.z)) continue; var sv = mfs.instScaleVar[i]; var vr = mfs.variants[(int)sv.y]; string nm = "-"; foreach (var l in vr.lods) if (l != null) { nm = l.name.Replace(' ', '_'); break; }
                     o.WriteLine(p.x.ToString("0.00", F) + " " + p.y.ToString("0.00", F) + " " + p.z.ToString("0.00", F) + " " + (vr.height * sv.x).ToString("0.00", F) + " " + nm);
                 }
             // how coarse the player's half precision makes the land's texture coordinates (metres of ground a step)

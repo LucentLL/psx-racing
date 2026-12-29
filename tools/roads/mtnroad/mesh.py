@@ -11,7 +11,7 @@ LIFT=0.12; CURB=0.14; BAND=14.; GUT=0.45; CT=0.16
 for i in FULL.interiors: print('hole in the outline',round(Polygon(i).area,1),np.round(Polygon(i).centroid.coords[0]))
 ends={}      # the open ends: where the traced road goes on into a side road or out of sight; no curb there
 def endbox(P,w=1.2): q=PG(P); return q.buffer(w)
-END=_REG.END if OWN else [('drive 9335l',Gf((9.2,-55),(16.2,-55))),('flat top',Ff((9.6,-57),(18,-57))),('south',V((-500,-14),(-500,11))),('w',Sf((S0+.5,-6),(S0+.5,6))),('wl',Sf((S0,-3.2),(7790,-3.4))),('e',Sf((S1,-6),(S1,6))),('hws',H((170,-22),(170,-11))),('hwn',H((170,-9),(170,5))),('west view',V((-148,20.5),(-148,28.2))),('store',V((-406.5,34),(-393.3,34))),
+NE0=getattr(_REG,'NOEND0',False); END=_REG.END if OWN else [('drive 9335l',Gf((9.2,-55),(16.2,-55))),('flat top',Ff((9.6,-57),(18,-57))),('south',V((-500,-14),(-500,11))),('w',Sf((S0+.5,-6),(S0+.5,6))),('wl',Sf((S0,-3.2),(7790,-3.4))),('e',Sf((S1,-6),(S1,6))),('hws',H((170,-22),(170,-11))),('hwn',H((170,-9),(170,5))),('west view',V((-148,20.5),(-148,28.2))),('store',V((-406.5,34),(-393.3,34))),
      ('mall road',V((104,-62),(124.3,-62))),('possum',V((92.6,33.8),(99.2,40.8))),('inn',V((240.3,-27),(249.2,-27))),('works',V((262.8,-25.9),(269.3,-27.1))),('8465',Sf((8462.2,16),(8472.5,18.2))),('8925',Sf((8921.2,14),(8930,14))),('8945l',Sf((8942.6,-25.0),(8947.4,-26.6))),('9025',Sf((9016.2,13),(9028.8,13))),('9088',Sf((9073.4,12.2),(9080.6,16.4))),('yard',V((-354.6,-28),(-372.6,-28))),('lot',V((-58.0,-30.4),(-63.5,-30.4)))]
 OPEN=_REG.OPEN if OWN else unary_union([LineString(M(p)).buffer(0.8) for k,p in END])
 # low curbs across drives do not matter here: the photo shows the gutter running through at the lots' aprons; the lots are open to the road
@@ -36,8 +36,8 @@ rs=np.append(np.arange(RS0 if OWN else 7734.,S1-0.5,2.),S1); RP=S.at(rs); RY=np.
 TR=cKDTree(RP)
 # the last metres of both ends run onto the lap's own ring: its height and its bank there
 if not OWN: from ends import I0,I1,WS
-_WP=np.load(W+'waypoints.npy'); _bk=json.load(open(R+'Assets/PSXRacing/Art/BlowingRock/brock_bank.json')); _ends=[]
-for _a,_b,_len,_s in ((I0,I0+8,14.,S0),(I1-10,I1,30.,S1)):
+_WP=_REG.WPA[_REG.WPN:] if hasattr(_REG,'WPN') else np.load(W+'waypoints.npy'); _bk=json.load(open(getattr(_REG,'BANKF',R+'Assets/PSXRacing/Art/BlowingRock/brock_bank.json'))); _ends=[]
+for _a,_b,_len,_s in ((I0,I0+8,14.,S0),(I1-10,I1,30.,S1))[1 if NE0 else 0:]:
     _k=np.arange(_a,_b+1); _q=np.arange(WS[_a],WS[_b]+.01,.25); _ends.append(dict(len=_len,s=_s,st=np.array([WS[i] for i in _k]),y=_WP[_k,1]+LIFT,l=np.array(_bk['left'])[_k]/1000*_bk['halfWidthM'],r=np.array(_bk['right'])[_k]/1000*_bk['halfWidthM'],q=_q,P=S.at(_q),R=S.right(_q)))
 def surf(Q):
     Q=np.asarray(Q,float); y=surf0(Q)
@@ -113,7 +113,7 @@ def strip_q(name,A,ya,B,yb,mask,flip=False,uvs=None):   # quads between two ring
     add(name,np.vstack([A,B]),np.concatenate([ya,yb]),t,uvs)
 def curbh(p):
     h=np.full(len(p),CURB)
-    for s_,sg in ((S0,1),(S1,-1)):
+    for s_,sg in ((S0,1),(S1,-1))[1 if NE0 else 0:]:
         P=S.at(s_); r=S.right(s_); t=np.array([-r[1],r[0]])*sg; a=(p-P)@t; v=(p-P)@r; n=(np.abs(v)<9)&(a<3)&(a>-1); h[n]=np.minimum(h[n],0.002+CURB*np.clip(a[n]/3,0,1))
     return h
 NOROAD=_REG.NOROAD if OWN else unary_union([LineString(M(p)).buffer(0.8) for k,p in END if k in ('9025','yard','lot','south','wl')])   # lots and ends without a road that goes on: closed against the land behind
@@ -145,7 +145,7 @@ else:
         l_=LineString(np.array(rd['xz']).reshape(-1,2)[:60]); sideP.append(l_.buffer(rd['w']/2+0.9,cap_style=2)) if rd['name']!='Flat Top Road' else None
         if rd['name']!='Flat Top Road': q_=np.array(l_.coords)[:3]; OPENR.append(LineString([q_[0],q_[0]+(q_[1]-q_[0])/np.linalg.norm(q_[1]-q_[0])*1.6]).buffer(max(rd['w0'],rd['w'])/2+0.02,cap_style=2))
 SIDEB=unary_union(sideP); OPENR=unary_union(OPENR)
-BANDP=FULL.buffer(BAND).difference(PAVE.buffer(CTI)).difference(ISLU.buffer(-CTI)).difference(SIDEB.difference(FULL.buffer(1.0))).difference(OPENR).difference(cutbox(S0,False,17.5)).difference(cutbox(S1,True,17.5))     # past the ends the lap's own shoulder and ground lie
+BANDP=FULL.buffer(BAND).difference(PAVE.buffer(CTI)).difference(ISLU.buffer(-CTI)).difference(SIDEB.difference(FULL.buffer(1.0))).difference(OPENR).difference(shapely.Polygon() if NE0 else cutbox(S0,False,17.5)).difference(cutbox(S1,True,17.5))     # past the ends the lap's own shoulder and ground lie
 ISLIN=ISLU.buffer(-CTI+0.001)
 HARDW=unary_union([PAVE,W2]); 
 stats_=[]
@@ -229,7 +229,7 @@ def under(P,y):     # the raised land's edge along a curb never stands above the
     d,i=_cK.query(P); m=(np.abs(shapely.distance(CURBB,shapely.points(P))-CTI)<0.03)&(d<(.2 if OWN else .12)); z=np.minimum(y[m],_ch[i[m]]-0.008); _lift.append((y[m]-_ch[i[m]]).max() if m.any() else 0.); y=y.copy(); y[m]=z; return y
 def cutw(P):      # 1 on the two cut lines: the land goes down into the lap's own ground there
     w=np.zeros(len(P))
-    for s_,sg in ((S0,1),(S1,-1)):
+    for s_,sg in ((S0,1),(S1,-1))[1 if NE0 else 0:]:
         C=S.at(s_); r=S.right(s_); t=np.array([-r[1],r[0]])*sg; a=(P-C)@t; v=np.abs((P-C)@r); w=np.maximum(w,np.where((v<18.5)&(a<3)&(a>-1),np.clip(1-a/3,0,1)*np.clip((v-3.5)/1.0,0,1),0))
     P1=S.at(S1); w=w if OWN else np.where((np.hypot(*(P-P1).T)<9.5),0,w)     # there it meets the lap's shoulder instead (tolap)
     return w

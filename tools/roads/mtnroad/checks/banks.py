@@ -1,6 +1,9 @@
 # banks.py <in.json> <out.json> : the land beside every side road of a laid stretch graded to it, as far as the road goes: a shoulder, 7 ft of 1 in 4, then a bank until the survey's ground is met; the laid land AND the field the stage's own
 # ground follows past its rim (12-29: pits and drops of 2 to 5 ft where the laid land ended, 40 to 50 ft out). Cuts stay as the survey has them, but no ground stands over the road's edge within 3 ft.
 import sys; AR=sys.argv[:]; src=open('rearm.py').read(); sys.argv=['rearm.py',AR[1],AR[1]]; exec(src[:src.index("SPEC=[")])
+if len(AR)>3 and AR[3]!='-':
+    from stages import Stage; S=Stage(AR[3])
+if not any(r.get('cont')==3 for r in d['roads']): json.dump(d,open(AR[2],'w'),separators=(',',':'),allow_nan=False); print('banks: no side roads'); sys.exit()
 tri=lambda p:np.array(p['v'],float).reshape(-1,3)[np.array(p['t'])].reshape(-1,3,3); LIFT=.132
 HA=shapely.union_all(shapely.buffer(shapely.polygons(np.concatenate([tri(p) for p in d['parts'] if p['m'] not in('white','yellow','verge','floor','median')])[:,:,[0,2]]),.03)); shapely.prepare(HA); hv=np.concatenate([np.array(p['v'],float).reshape(-1,3) for p in d['parts'] if p['m'] in('asphalt','gutter','walk','curb')]); from scipy.spatial import cKDTree; HK=cKDTree(hv[:,[0,2]])
 RO=[]

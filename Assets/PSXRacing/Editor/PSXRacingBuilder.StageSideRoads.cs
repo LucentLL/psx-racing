@@ -417,6 +417,7 @@ namespace PSXRacing.EditorTools
         /// <summary>Does the road itself go on past this end of the route (no end pad there)?</summary>
         static bool SideRoadGoesOn(int end)
         {
+            if (end == 0 && wide != null && wideI0 < 0) return true;     // laid from before the lap's start: the road behind it is an arm of that
             if (sideRoads != null) foreach (var sr in sideRoads) if (sr.r.cont == end + 1) return true;
             return false;
         }

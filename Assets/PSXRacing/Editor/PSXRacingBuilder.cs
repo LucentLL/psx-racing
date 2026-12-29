@@ -5517,6 +5517,7 @@ namespace PSXRacing.EditorTools
             {
                 Vector3 fwd = pts[Mathf.Min(idx + 1, pts.Count - 1)] - pts[idx];
                 if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.forward;
+                if (WideStation(idx)) { WideBand(name, idx, pts, fwd, parent, mat); return; }   // on a laid stretch (WideRoad.cs)
                 if (Banked)
                 {
                     // ON A BANKED ROAD the band is laid over the road's own

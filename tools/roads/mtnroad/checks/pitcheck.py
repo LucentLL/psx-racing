@@ -1,5 +1,7 @@
 # pitcheck.py <json> : the pits beside side roads as the file has them (before a build): the laid land 3 to 7 ft past the asphalt against the road and the survey
 import sys; AR=sys.argv[:]; src=open('rearm.py').read(); sys.argv=['rearm.py',AR[1],AR[1]]; exec(src[:src.index("SPEC=[")])
+if len(AR)>2:
+    from stages import Stage; S=Stage(AR[2])
 tri=lambda p:np.array(p['v'],float).reshape(-1,3)[np.array(p['t'])].reshape(-1,3,3); H=lambda *m:np.concatenate([tri(p) for p in d['parts'] if p['m'] in m]); up=lambda t:t[soup.up(t)]
 LA=soup.Top(up(H('verge','floor'))); HD=soup.Top(up(H('asphalt','gutter')))
 for r in d['roads']:
