@@ -17,9 +17,12 @@ for n,E in ND.items():
                 if not M: continue
                 o=[]
                 for k,P in L:
+                    if min(np.hypot(*(P[-1]-c.N[n])),np.hypot(*(P[0]-c.N[n])))>12: continue
                     P=P if np.hypot(*(P[-1]-c.P[i][-1 if x else 0]))<np.hypot(*(P[0]-c.P[i][-1 if x else 0])) else P[::-1]; a=P[-1]; t=P[-1]-P[-3]; t=t/np.hypot(*t); b=[]
                     for _,Q in M:
+                        if min(np.hypot(*(Q[-1]-c.N[n])),np.hypot(*(Q[0]-c.N[n])))>12: continue
                         Q=Q if np.hypot(*(Q[0]-c.P[j][-1 if y else 0]))<np.hypot(*(Q[-1]-c.P[j][-1 if y else 0])) else Q[::-1]; d=Q[0]-a; b.append(d[1]*t[0]-d[0]*t[1])
+                    if not b: continue
                     o.append((k[2] if len(k)>2 else 0,round(float(min(b,key=abs)),2)))
                 w=[q for q in o if abs(q[1])>(LM if pl else 3*LM)]
                 if w: print('plain' if pl else 'junction','node',n,c.E[i]['name'],i,'->',j,'lanes',len(L),'->',len(M),'beside',o)

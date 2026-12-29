@@ -32,6 +32,8 @@ sset(17592,2,3,[3,2,17,0,0]); rset(17592,OPEN,[(0,0,11,1.,10.),(0,0,10,0.,6.),(1
 sset(3499,1,1,[1,1,18,0,0]); rset(3499,OPEN+(0,4,20,21,22,23,24,25,26,27),[(0,2,22,0.,50.),(0,2,21,63.,128.),(0,0,4,0.,50.),(1,0,4,0.,65.)]+FULL)
 # Brevard south of it: one lane south, two north
 sset(3507,0,1,[1,2,17,0,0]); rset(3507,OPEN,FULL)
+# Trade between the two Caldwells: the left turn lane's width goes on in the middle
+sset(15290,2,3,[2,2,18,0,0]); rset(15290,OPEN,FULL)
 # a lane that is there from the block's start, not opened over half the block
 rset(6041,OPEN,FULL)
 for i in (16608,16587,11417): rset(i,OPEN,[(0,0,11,1.,10.),(0,0,10,0.,6.),(1,2,2,0.,0.)])

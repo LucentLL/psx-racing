@@ -685,7 +685,15 @@ namespace PSXRacing.City
         /// <summary>(tools) Every lane of a street, the car's middle each so many metres: direction, lane, places.</summary>
         public void LanesForAudit(CityMap.Edge e, float every, System.Action<int, int, List<Vector2>> lane)
         {
-            if (!routable[e.index]) return; var p = new List<Vector2>(); for (int d = 1; d >= -1; d -= 2) for (int i = 0; i < Lanes(e.index, d); i++) { p.Clear(); for (float s = 0f; s <= e.length; s += every) { if (CityMeshes.PaintPlanOn && LaneWidth(e, d, i, s) < 1.2f) { if (p.Count > 1) lane(d, i, p); p.Clear(); continue; } p.Add(PlanPoint(e, s, Held(e, s, LaneLat(e, d, i, s), 0.95f), out _)); } if (p.Count > 1 || !CityMeshes.PaintPlanOn) lane(d, i, p); }
+            if (!routable[e.index]) return; NarrowForAudit(e); var p = new List<Vector2>(); for (int d = 1; d >= -1; d -= 2) for (int i = 0; i < Lanes(e.index, d); i++) { p.Clear(); for (float s = 0f; s <= e.length; s += every) { if (CityMeshes.PaintPlanOn && LaneWidth(e, d, i, s) < 2f) { if (p.Count > 1) lane(d, i, p); p.Clear(); continue; } p.Add(PlanPoint(e, s, Held(e, s, LaneLat(e, d, i, s), 0.95f), out _)); } if (p.Count > 1 || !CityMeshes.PaintPlanOn) lane(d, i, p); }
+        }
+        /// <summary>(tools) A lane between 2 ft and 7.9 ft wide for more than 25 ft: cars take it for a lane that ends (LaneShutAhead).</summary>
+        void NarrowForAudit(CityMap.Edge e)
+        {
+            for (int d = 1; d >= -1; d -= 2) for (int i = 0; i < Lanes(e.index, d); i++)
+                {
+                    float a = -1f, low = 9f; for (float s = 0f; s <= e.length + 1f; s += 2f) { float w = s <= e.length ? LaneWidth(e, d, i, s) : 0f; if (w > 0.6f && w < 2.4f) { if (a < 0f) a = s; low = Mathf.Min(low, w); continue; } if (a >= 0f && s - a >= 8f) Debug.Log($"[NARROW] road {e.index} {e.name} dir {d} lane {i} s {a:0} to {s - 2f:0} of {e.length:0}, {low:0.00} m"); a = -1f; low = 9f; }
+                }
         }
         /// <summary>(tools) Where the traffic stops on every controlled approach.</summary>
         public IEnumerable<string> StopsForAudit() { var c = System.Globalization.CultureInfo.InvariantCulture; foreach (var kv in new SortedDictionary<int, int>(approachOf)) { var a = apps[kv.Value]; yield return string.Format(c, "S {0} {1:0.000} {2} {3} {4}", kv.Key, a.sStop, a.signal ? 1 : 0, a.group, a.channel); } }

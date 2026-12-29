@@ -771,7 +771,7 @@ namespace PSXRacing.City
             if (CityMeshes.PaintPlanOn)
             {
                 var ow = new List<bool>(pts.Count); for (int i = 0; i < onE.Count; i++) ow.Add(map.edges[onE[i]].oneway);
-                var lf = new List<float>(); TrafficSystem.LaneCentres(route.roadWidth, false, lf, new List<float>());
+                var lf = new List<float>(); TrafficSystem.LaneCentres(route.roadWidth, route.oneway, lf, new List<float>());   // (on a one-way route the cars drive on the line itself)
                 if (CityMeshes.PpRaceLine(pts, ow, lf.Count > 0 ? 0.5f * (lf[0] + lf[lf.Count - 1]) : 1.8f, null))
                 { arcs.Clear(); acc = 0f; for (int i = 0; i < pts.Count; i++) { if (i > 0) acc += Vector2.Distance(pts[i - 1], pts[i]); arcs.Add(acc); } }
             }

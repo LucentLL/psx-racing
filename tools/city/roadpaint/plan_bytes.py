@@ -60,13 +60,24 @@ def dashes(it):
         o[-1].append(x)
     return o
 def share(g,zp): A=[ccw(x[1]) for x in g]; return sum(union_part(q,zp) for q,_ in A)/max(1e-9,sum(a for _,a in A))
+PLACES=[p.replace('\\','/').split('/')[-1].split('.')[0] for p in sys.argv[2:]]
+def next_place(z,p):
+    """the other place of this plan in whose area p lies"""
+    for y in PLACES:
+        if y==z or y not in ZONES: continue
+        for fr,S in ZONES[y]:
+            O,d,n=Z.frame(fr); u=(p-O)@d; v=(p-O)@n; q=np.array([x[:3] for x in S],float)
+            if q[0,0]<=u<=q[-1,0] and np.interp(u,q[:,0],q[:,1])<=v<=np.interp(u,q[:,0],q[:,2]): return y
+    return None
 def areas(z):
     """The areas of a place (convex, anticlockwise): the pieces along its roads, then the wedges between them. Two legs that meet at an angle leave a wedge
     where the game's own paint stayed and the traced marks were cut (Camden Road, 12-26): what closing the union by 8 m adds, in triangles, 5 cm over the rim."""
     import shapely; from shapely.geometry import Polygon
     zp=[]
     for fr,S in ZONES[z]:
-        O,d,n=Z.frame(fr)
+        O,d,n=Z.frame(fr); S=[list(q) for q in S]
+        for e,sg in ((-1,1),(0,-1)):      # (LANES 12-29) where the next place begins less than 0.5 m on, the two areas overlap by a hand: in the gap of 3 to 6 in between them the game's own yellow showed, beside the traced one
+            if next_place(z,O+d*(S[e][0]+sg*.5)+n*(S[e][1]+S[e][2])/2) and not next_place(z,O+d*(S[e][0]-sg*.5)+n*(S[e][1]+S[e][2])/2): S[e][0]+=sg*.3
         for a,b in zip(S,S[1:]):
             if b[0]-a[0]>=.1: zp.append(ccw([O+d*a[0]+n*a[1],O+d*b[0]+n*b[1],O+d*b[0]+n*b[2],O+d*a[0]+n*a[2]])[0])
     U=shapely.union_all([Polygon(q) for q in zp]); C=U.buffer(8,join_style=2).buffer(-8,join_style=2); G=lambda g:[p for p in (g.geoms if hasattr(g,'geoms') else [g]) if p.geom_type=='Polygon' and p.area>1e-3]
@@ -98,16 +109,58 @@ def to_rim(it,zp):
     # (the ends are put on after the smoothing, 'done': put on before it they bent the whole line by some 5 cm)
     it=dict(it); it['xy']=np.array(([add[0]] if add[0] is not None else [])+list(P)+([add[1]] if add[1] is not None else [])); it['done']=True; to_rim.n+=1; return it
 to_rim.n=0
+def meet(IT,AR):
+    """(LANES 12-29) A line that runs from one place into the next is ONE line: read twice, smoothed twice, its two ends lay 1 to 5 in beside each other at the joint and ran on beside each other for up to 3 m (the driver's view
+    of 10th Street). Both take the middle there, eased in over 20 m, and each ends at the joint. Works on the finished (smoothed) lines."""
+    import shapely; from shapely.geometry import Polygon,Point
+    U={z:shapely.union_all([Polygon(q) for q in zp]).buffer(.002) for z,(zp,_) in AR.items()}; E=[]; rep=[]
+    for z,L in IT.items():
+        shapely.prepare(U[z])
+        for i,it in enumerate(L):
+            if it['kind'] not in ('Y1','Y2','W1','WW') or 'fix' in it: continue
+            P=np.array(it['xy'],float) if it.get('done') else pp.smooth(np.array(it['xy'],float),.4 if 'lam' in it else 1.,it.get('lam')); s=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]
+            if s[-1]<8: continue
+            q=np.unique(np.r_[s,np.arange(0,s[-1],.25)]); P=np.c_[np.interp(q,s,P[:,0]),np.interp(q,s,P[:,1])]; s=q; on=shapely.covers(U[z],shapely.points(P))
+            if not on.any(): continue
+            for e in (0,-1):
+                k=int(np.flatnonzero(on)[0 if e==0 else -1]); d=P[k]-P[int(np.clip(k+(12 if e==0 else -12),0,len(P)-1))]
+                if np.hypot(*d)<.5 or (s[-1]-s[k] if e else s[k])>6: continue
+                E.append(dict(z=z,i=i,e=e,k=k,P=P,s=s,p=P[k],t=d/np.hypot(*d),c=it['kind']))
+    C=[]
+    for a in range(len(E)):
+        for b in range(a+1,len(E)):
+            A,B=E[a],E[b]
+            if (A['z'],A['i'])==(B['z'],B['i']) or A['c']!=B['c'] or A['t']@B['t']>-.985: continue
+            r=B['p']-A['p']; al=r@A['t']; la=float(r@np.array([-A['t'][1],A['t'][0]]))
+            if (abs(al)<1.6 and abs(la)<.6) if A['z']!=B['z'] else (abs(al)<.3 and .01<abs(la)<.2): C.append((abs(la),abs(al),a,b,la))   # one line written in two pieces of the same place: only where they touch
+    used=set(); new={}
+    for w,_,a,b,la in sorted(C):
+        if a in used or b in used: continue
+        used|={a,b}; A,B=E[a],E[b]; M=(A['p']+B['p'])/2
+        if w>.03: rep.append('   %s of %s and %s: %.0f in beside each other at %.1f,%.1f'%(A['c'],A['z'],B['z'],w/.0254,*M))
+        for X in (A,B):
+            r=M-X['p']; q=X['t']*(r@X['t']); new.setdefault((X['z'],X['i']),[]).append((X,r-q,r@X['t']))
+    for (z,i),v in new.items():
+        P=v[0][0]['P'].copy(); s=v[0][0]['s']; lo,hi=0,len(P)
+        for X,side,al in v:      # the whole end sideways by half the step, fading over 20 m; cut at the joint, a hand's breadth over it
+            x=np.abs(s-s[X['k']]); out=(s>s[X['k']]) if X['e'] else (s<s[X['k']]); t=np.where(out,0,np.clip(x/20,0,1)); P=P+side*(1-t*t*(3-2*t))[:,None]
+            if X['e']: hi=X['k']+1
+            else: lo=X['k']
+        Q=[P[lo:hi]]
+        for X,side,al in v: e=X['p']+side+X['t']*(al+.02); (Q.append([e]) if X['e'] else Q.insert(0,[e]))
+        it=dict(IT[z][i]); it['xy']=np.concatenate(Q); it['done']=True; IT[z][i]=it
+    return ['%d lines meet their other half in the next place, %d of them moved'%(len(used)//2,len(rep))]+rep
 if __name__=='__main__':
     ZP=[]; SP=[]; rep=[]
     # a line that a joint carries on past the rim of its own place ends in the next place's area: there it stays whole (T8 at 7th Street, 12-28: 4 ft of the double yellow were missing)
     import shapely; from shapely.geometry import Polygon
-    U_=shapely.union_all([Polygon(q) for fn in sys.argv[2:] for q in areas(fn.replace('\\','/').split('/')[-1].split('.')[0])[0]]).buffer(.002); shapely.prepare(U_)
+    NM=lambda f:f.replace('\\','/').split('/')[-1].split('.')[0]; AR={NM(f):areas(NM(f)) for f in sys.argv[2:]}; IT={NM(f):[to_rim(it,AR[NM(f)][0]) for it in pp.load(f)] for f in sys.argv[2:]}; mt=meet(IT,AR)
+    U_=shapely.union_all([Polygon(q) for zp,_ in AR.values() for q in zp]).buffer(.002); shapely.prepare(U_)
     for fn in sys.argv[2:]:
         z=fn.replace('\\','/').split('/')[-1].split('.')[0]
-        n0=len(SP); lost=0; part=[]; zp,wedges=areas(z)
-        for it in pp.load(fn):
-            it=to_rim(it,zp); SH=items(it)
+        n0=len(SP); lost=0; part=[]; zp,wedges=AR[z]
+        for it in IT[z]:
+            SH=items(it)
             if it['kind'] in ('WB','WD','YB'): SH=[x for g in dashes(it) for x in g if share(g,zp)>=.5 or all(U_.covers(Polygon(y[1]).buffer(0)) for y in g)]
             for c,q,at,dr,h,v0 in SH:
                 got=0.; q,A=ccw(q); P=[]
@@ -129,11 +182,9 @@ if __name__=='__main__':
         b+=struct.pack('<i',len(L))
         for c,p,at,dr,h,v0 in L: b+=struct.pack('<BB',len(p),c)+b''.join(struct.pack('<ff',*q) for q in p)+struct.pack('<ffffff',at[0],at[1],dr[0],dr[1],h,v0)
     LN=[]
-    rep.append('%d lines led on to the rim of their area'%to_rim.n)
+    rep.append('%d lines led on to the rim of their area'%to_rim.n); rep+=mt
     for fn in sys.argv[2:]:
-        zp,_=areas(fn.replace('\\','/').split('/')[-1].split('.')[0])
-        for it in pp.load(fn):
-            it=to_rim(it,zp)
+        for it in IT[NM(fn)]:
             if it['kind'] in ('Y2','Y1','W1','WB','WW') or it['kind']=='WD' and 'fix' not in it:
                 X=simplify(np.array(it['xy']) if it.get('done') else pp.smooth(it['xy'],1.,it.get('lam')),.03)
                 if np.hypot(*np.diff(X,axis=0).T).sum()>2.4: LN.append(X)

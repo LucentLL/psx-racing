@@ -13,7 +13,7 @@ for q in open(D+'/tracks.txt'):
         if abs(w[0,0])>abs(w[-1,0]): X=np.r_[[on(X[0],X[1])],X]
         else: X=np.r_[X,[on(X[-1],X[-2])]]
     TR.append((h.strip(),X))
-LN={}
+LN={}; RL=rules(l)[0]
 for t,k,_,P in isl.ways(WY):
     if t=='L': LN[k]=P
 def lat(P,p,t,sg,lim=16.):   # sideways place of a line at the station p with direction t; it must run the same way
@@ -33,8 +33,9 @@ for i in IDS:
         for sg in (1,-1):
             g=[lat(P,a,b,1) for k,P in sorted(LN.items()) if k[0]==i and k[1]==sg]; g=[v for v in g if v is not None]   # the file has every lane in the piece's own direction
             g.sort()
-            while len(g)>1 and g[-1]-g[-2]<2.3: g.pop()          # a lane that has not opened yet (no width): not a lane here
-            while len(g)>1 and g[1]-g[0]<2.3: g.pop(0)
+            if len(g)>1 and min(np.diff(g))<2.3:      # a lane that has not opened yet (no width) is not a lane here: the left one or the right one, as the plan's opening rule says
+                if any(q[0]==i and q[2]==0 and q[3]==11 for q in RL): g.pop()
+                elif any(q[0]==i and q[2]==1 and q[3]==11 for q in RL): g.pop(0)
             m=[]
             for h,P in TR:
                 v=lat(P,a,b,sg)
