@@ -173,16 +173,17 @@ namespace PSXRacing
                 Take(w, from); v = 0f; loose = false; looseT = 0f; box.center = c0; box.size = s0; rb.useGravity = false; yKeep = float.NaN; Pose(site, true, out var at, out var rot);
                 go.transform.SetPositionAndRotation(at, rot); rb.position = at; rb.rotation = rot; rb.linearVelocity = rb.angularVelocity = told = Vector3.zero;
             }
-            internal const int Up = 4; internal int up = Up;
-            /// <summary>He goes with the ground under him, a part a frame: his place (where his way has taken him meanwhile), then what works in him, then what is seen of him.</summary>
-            internal void Turn(bool on, DragSite site)
+            internal const int Up = 3; internal int up = Up; public bool Seen => up == Up;
+            /// <summary>He goes with the ground under him, a part a frame. 1 his place, where his way has taken him meanwhile; 2 what works in him: both before there is ground;
+            /// 3 what is seen of him, in the frame after his tile. Down the same way.</summary>
+            internal void Turn(int to, DragSite site)
             {
-                if (!on) { if (up == Up) { Mute(); shell.gameObject.SetActive(false); up = Up - 1; } else if (up == Up - 1) { lights.enabled = false; up--; } else { go.SetActive(false); up = 0; } return; }
-                if (up == 0) { float was = v; Put(site, way, m); v = was; } else if (up == 1) go.SetActive(true); else if (up == 2) lights.enabled = true; else shell.gameObject.SetActive(true); up++;
+                if (up > to) { if (up == Up) { Mute(); shell.gameObject.SetActive(false); lights.enabled = false; up = 2; } else { go.SetActive(false); up = 0; } return; }
+                if (up == 0) { float was = v; Put(site, way, m); v = was; } else if (up == 1) go.SetActive(true); else { lights.enabled = true; shell.gameObject.SetActive(true); } up++;
             }
             public void Step(DragSite site, float dt, bool near)
             {
-                if (!go.activeSelf) { m = Mathf.Min(m + v * dt, Len); return; }   // (no ground under him: he only goes on along his way)
+                if (!go.activeSelf) { m = Mathf.Min(m + v * dt, Len); return; }   // (switched off: he only goes on along his way)
                 if (!loose && Time.time - touch.TouchAt < 0.1f && (rb.linearVelocity - told).magnitude > 0.8f) { loose = true; looseT = 0f; box.center = c1; box.size = s1; rb.useGravity = true; }
                 if (loose)
                 {
@@ -531,7 +532,7 @@ namespace PSXRacing
                 var d = duos[k]; if (d.step >= Step.ToBeam && d.step <= Step.Race) { double now = Time.timeAsDouble; bool over = d.clock.Running && now > d.clock.Green + 6.0; if (over) { if (d.step == Step.Race && d.t < 7f) run.tree.Dim(d.side); } else for (int i = 0; i < 2; i++) run.tree.Show(d.side, i, d.clock.Shown(i, now)); }
                 for (int i = 0; i < 2; i++)
                 {
-                    var c = d.car[i]; if (!c.go.activeSelf) continue; c.Far((ear - c.go.transform.position).sqrMagnitude); c.Look(dt, pullNow[k * 2 + i], pullNow[k * 2 + i] < 0f); bool loud = d.step != Step.Line && (d.step != Step.Home || d.t < 8f) && (ear - c.go.transform.position).sqrMagnitude < 260f * 260f;
+                    var c = d.car[i]; if (c.up < Shown.Up) continue; c.Far((ear - c.go.transform.position).sqrMagnitude); c.Look(dt, pullNow[k * 2 + i], pullNow[k * 2 + i] < 0f); bool loud = d.step != Step.Line && (d.step != Step.Home || d.t < 8f) && (ear - c.go.transform.position).sqrMagnitude < 260f * 260f;
                     if (loud && c.voice == null) c.voice = Voice.Of(c); if (c.voice == null) continue; c.voice.Play(c.revs, c.foot, !loud, dt); if (!loud && c.voice.Silent) c.Mute();
                 }
             }

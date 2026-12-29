@@ -93,10 +93,11 @@ namespace PSXRacing
         {
             var w = CityWorld.Active; if (w == null) return; var p = me.transform.position; bool away = Off(site.Strip(p.x, p.z)) > SeenM + (asleep ? 0f : 60f);
             if (away && !asleep) { order.Remove(his); greeted = false; homeward = false; holdLeft = HoldS; } asleep = away; turning = false; bool done = false;
-            foreach (var d in duos) foreach (var c in d.car)
+            // (first whoever has ground and is not seen yet)
+            for (int pass = 0; pass < 2 && !done; pass++) foreach (var d in duos) foreach (var c in d.car)
             {
-                bool up = !away && Stands(w, c); if (c.up == (up ? Shown.Up : 0)) continue; if (done) { turning = true; continue; } done = true; turning = true;
-                var clock = DragPace.Begin(); c.Turn(up, site); DragPace.End("a car of the line " + (up ? "woken, " : "put to sleep, ") + c.up, clock);
+                int to = away ? 0 : Stands(w, c) ? Shown.Up : 2; if (c.up == to) continue; turning = true; if (done || pass == 0 && !(c.up == 2 && to == Shown.Up)) continue; done = true;
+                var clock = DragPace.Begin(); c.Turn(to, site); DragPace.End("a car of the line " + (c.up <= to && to > 0 ? "woken, " : "put to sleep, ") + c.up, clock);
             }
         }
         bool Stands(CityWorld w, Shown c) { var q = c.Here; var p = site.World(q.x, q.y, 0f); return w.TileLive(new Vector2(p.x, p.z)); }

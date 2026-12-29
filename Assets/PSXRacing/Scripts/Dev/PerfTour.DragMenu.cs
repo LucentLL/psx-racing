@@ -128,7 +128,7 @@ namespace PSXRacing
                                 for (int i = 0; i < 8; i++) yield return null; frames.Clear(); own.Clear(); during.Clear(); watch = true; for (int i = 0; i < 90; i++) yield return null; watch = false; three[which].Add(Mid(own));
                             }
                             lineGo.enabled = true; lineGo.gameObject.SetActive(true); DragRun.Active.enabled = true; if (his) rivalGo.SetActive(true);
-                            DragSay($"NEAR {name}, {where}: the main thread's own time a frame, all of it {DN(Mid(three[0]), "0.00")} ms, the cars there and nobody driving {DN(Mid(three[1]), "0.00")}, without them {DN(Mid(three[2]), "0.00")} (takes {DN(three[2].Min(), "0.00")} to {DN(three[2].Max(), "0.00")}); its scripts, ms a frame: {scripts}; the nine cars {DN(Mid(three[0]) - Mid(three[2]), "+0.00;-0.00")} ms, {lineGo.Cars.Sum(x => x.car.Count(c => c.go.activeSelf))} of 8 stand, the other lane's car {(his ? rests : "is not there")}");
+                            DragSay($"NEAR {name}, {where}: the main thread's own time a frame, all of it {DN(Mid(three[0]), "0.00")} ms, the cars there and nobody driving {DN(Mid(three[1]), "0.00")}, without them {DN(Mid(three[2]), "0.00")} (takes {DN(three[2].Min(), "0.00")} to {DN(three[2].Max(), "0.00")}); its scripts, ms a frame: {scripts}; the nine cars {DN(Mid(three[0]) - Mid(three[2]), "+0.00;-0.00")} ms, {lineGo.Cars.Sum(x => x.car.Count(c => c.Seen))} of 8 stand, the other lane's car {(his ? rests : "is not there")}");
                         }
                     }
                     body.isKinematic = false; body.constraints = RigidbodyConstraints.None; yield return DeskSecs(1f, 10);
