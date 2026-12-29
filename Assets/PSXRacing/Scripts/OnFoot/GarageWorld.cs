@@ -137,6 +137,8 @@ namespace PSXRacing.OnFoot
 
         System.Collections.IEnumerator Start()
         {
+            // (the engine on the hoist comes in beside the game while the room is still empty)
+            HoistLook.Expect(bays.Length > 0 ? bays[0] : null, S);
             // In the street, wait for the arrival to put the car where it is
             // going (the garage, or nowhere) - whether the live car is here
             // decides which bays the others stand in.
@@ -404,9 +406,11 @@ namespace PSXRacing.OnFoot
             // explain where the stands came from. Kept small — the first pass
             // was a 0.64 x 1.7 m slab with a beam through it, which read as a
             // pile of scrap rather than as a tool.
-            Prop(bay, "FloorJack", new Vector3(-1.32f, 0.09f, sillZ + 1.30f - centre),
+            // Between the engine crane's two legs (it stood in one of them).
+            const float jackX = -1.25f;
+            Prop(bay, "FloorJack", new Vector3(jackX, 0.09f, sillZ + 1.30f - centre),
                  new Vector3(0.16f, 0.09f, 0.34f));
-            Prop(bay, "JackHandle", new Vector3(-1.32f, 0.30f, sillZ + 0.92f - centre),
+            Prop(bay, "JackHandle", new Vector3(jackX, 0.30f, sillZ + 0.92f - centre),
                  new Vector3(0.03f, 0.03f, 0.36f), pitch: 32f);
 
             // Somewhere to stand while you work the jack: at the front corner,

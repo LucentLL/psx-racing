@@ -17,7 +17,7 @@ namespace PSXRacing.EditorTools
     ///   ShotsRoom: the garage's fridge, parts boxes and tool cases (GarageProps), in Garage.unity
     ///   ShotsSkip: that question over the pages it comes from, at a wide window, 4:3 and two phones; the DRIVE line
     /// </summary>
-    public static class LifePc148
+    public static partial class LifePc148
     {
         static readonly (string, int, int)[] Sizes = { ("16x9", 1920, 1080), ("4x3", 1024, 768), ("phone", 2340, 1080), ("phone_wide", 1998, 891) };
         internal static string Out => DeskShots.Env("PSX_LIFE148_OUT", Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "life148"));
@@ -26,6 +26,8 @@ namespace PSXRacing.EditorTools
         public static void PlayBody() => Play("body");
         public static void PlayGap() => Play("gap");
         public static void PlayGapRace() => Play("gaprace");
+        public static void PlayArcade() => Play("arcade");
+        public static void PlayHoist() => Play("hoist");
         static void Play(string part)
         {
             Environment.SetEnvironmentVariable("PSX_DESKSHOTS_PLAY", "1");

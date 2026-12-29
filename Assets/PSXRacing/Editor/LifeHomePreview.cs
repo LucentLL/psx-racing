@@ -801,6 +801,7 @@ namespace PSXRacing.EditorTools
 
         static void ShootArcade(string outDir, (string name, int w, int h)[] sizes)
         {
+            pagesTo = outDir;
             var was = Edition.Simulated;
             Edition.Simulate(EditionKind.All);
             string[] keys = { "psx.arcade.car", "psx.arcade.hour", "psx.arcade.weather", "psx.arcade.traffic",
@@ -819,23 +820,23 @@ namespace PSXRacing.EditorTools
                 Shoot(outDir, "arcade_mode", arcadePage: "mode", mustFit: true, sizes: sizes);
                 Shoot(outDir, "arcade_resize_mode", arcadePage: "mode", sizes: new[] { sizes[sizes.Length - 1] },
                       resizeFrom: sizes[0]);
-                Shoot(outDir, "arcade_courses_race", arcadePage: "courses:race", sizes: sizes);
+                Shoot(outDir, "arcade_courses_race", arcadePage: "courses:race", mustFit: true, probe: WalkArcade, sizes: sizes);
                 string bestOn = stage >= 0 ? TrackCatalog.At(stage).id : null;
                 if (bestOn != null) ArcadeMode.OfferBest(bestOn, 412.37f, CarCatalog.Get(CityFrontEnd.DefaultCarId())?.name);
-                Shoot(outDir, "arcade_courses_trial", arcadePage: "courses:trial", sizes: sizes);
+                Shoot(outDir, "arcade_courses_trial", arcadePage: "courses:trial", mustFit: true, probe: WalkArcade, sizes: sizes);
                 if (stage >= 0)
                 {
-                    Shoot(outDir, "arcade_card_stage", arcadePage: "course:" + TrackCatalog.At(stage).id + ":race", sizes: sizes);
-                    Shoot(outDir, "arcade_card_stage_trial", arcadePage: "course:" + TrackCatalog.At(stage).id + ":trial", sizes: sizes);
+                    Shoot(outDir, "arcade_card_stage", arcadePage: "course:" + TrackCatalog.At(stage).id + ":race", mustFit: true, sizes: sizes);
+                    Shoot(outDir, "arcade_card_stage_trial", arcadePage: "course:" + TrackCatalog.At(stage).id + ":trial", mustFit: true, sizes: sizes);
                 }
                 if (city >= 0)
-                    Shoot(outDir, "arcade_card_city", arcadePage: "course:" + TrackCatalog.At(city).id + ":race", sizes: sizes);
-                Shoot(outDir, "arcade_cars", arcadePage: "cars", sizes: sizes);
-                Shoot(outDir, "arcade_carcard", arcadePage: "carcard", sizes: sizes);
-                Shoot(outDir, "arcade_options_race", arcadePage: "options:race", sizes: sizes);
-                Shoot(outDir, "arcade_options_cruise", arcadePage: "options:cruise", sizes: sizes);
+                    Shoot(outDir, "arcade_card_city", arcadePage: "course:" + TrackCatalog.At(city).id + ":race", mustFit: true, sizes: sizes);
+                Shoot(outDir, "arcade_cars", arcadePage: "cars", mustFit: true, probe: WalkArcade, sizes: sizes);
+                Shoot(outDir, "arcade_carcard", arcadePage: "carcard", mustFit: true, sizes: sizes);
+                Shoot(outDir, "arcade_options_race", arcadePage: "options:race", mustFit: true, sizes: sizes);
+                Shoot(outDir, "arcade_options_cruise", arcadePage: "options:cruise", mustFit: true, sizes: sizes);
                 int race = stage >= 0 ? stage : 0;
-                Shoot(outDir, "arcade_result_race", arcadePage: "result", sizes: sizes, before: () =>
+                Shoot(outDir, "arcade_result_race", arcadePage: "result", mustFit: true, sizes: sizes, before: () =>
                 {
                     RaceHandoff.ClearAll();
                     RaceHandoff.FromLifeSim = true;
@@ -846,7 +847,7 @@ namespace PSXRacing.EditorTools
                     RaceHandoff.RaceTimeSeconds = 401.82f;
                     RaceHandoff.HardHits = 1;
                 });
-                Shoot(outDir, "arcade_result_trial", arcadePage: "result", sizes: sizes, before: () =>
+                Shoot(outDir, "arcade_result_trial", arcadePage: "result", mustFit: true, sizes: sizes, before: () =>
                 {
                     RaceHandoff.ClearAll();
                     RaceHandoff.FromLifeSim = true;
@@ -859,7 +860,7 @@ namespace PSXRacing.EditorTools
                     RaceHandoff.RaceTimeSeconds = 398.05f;
                 });
                 int roam = TrackCatalog.IndexOf("Charlotte");
-                Shoot(outDir, "arcade_result_cruise", arcadePage: "result", sizes: sizes, before: () =>
+                Shoot(outDir, "arcade_result_cruise", arcadePage: "result", mustFit: true, sizes: sizes, before: () =>
                 {
                     RaceHandoff.ClearAll();
                     RaceHandoff.FromLifeSim = true;
