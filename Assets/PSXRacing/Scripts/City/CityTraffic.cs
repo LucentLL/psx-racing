@@ -753,11 +753,21 @@ namespace PSXRacing.City
             return curbParkHere[e.index] = CityMeshes.CurbParkNear(x0 - 12f, x1 + 12f, z0 - 12f, z1 + 12f);
         }
 
+        /// <summary>(LANES 145) A lane the narrow end of a road does not have (plan: missing there, SlNarrowOwn): it would lie behind the curb. In the last 30 m, where the mouth of a side street opens beside it, the place 30 m before counts.</summary>
+        bool NarrowShut(CityMap.Edge e, int dir, int lane, float s, float mid)
+        {
+            bool a = CityMeshes.SlNarrowOwn.Contains(e.index * 2), b = CityMeshes.SlNarrowOwn.Contains(e.index * 2 + 1); if (!a && !b) return false;
+            if (Mathf.Abs(Held(e, s, mid, 0.95f) - mid) > 1f) return true;
+            float q = a && s < 30f ? 30f : b && s > e.length - 30f ? e.length - 30f : -1f; if (q < 0f || q > e.length) return false;
+            float m = LaneBounds(e, dir, lane, q, out _, out _); return Mathf.Abs(Held(e, q, m, 0.95f) - m) > 1f;
+        }
+
         /// <summary>A lane's width at s (a lane a taper ends: under a lane).</summary>
         float LaneWidth(CityMap.Edge e, int dir, int lane, float s)
         {
             float mid = LaneBounds(e, dir, lane, s, out float bl, out float br);
             if (CityMeshes.CurbParkOn && CurbParkHere(e) && (CityMeshes.CurbParkAt(PlanPoint(e, s, mid - 0.7f, out _)) || CityMeshes.CurbParkAt(PlanPoint(e, s, mid + 0.7f, out _)))) return 0f;   // (LANES 145) a marked parking lane is shut
+            if (CityMeshes.PaintPlanOn && NarrowShut(e, dir, lane, s, mid)) return 0f;
             return bl - br;
         }
 
