@@ -19,7 +19,7 @@ namespace PSXRacing.EditorTools
     ///   -executeMethod PSXRacing.EditorTools.SamplerBudgetCheck.Run
     ///   PSX_SAMPLER_OUT = the report (default: the project's folder, sampler_budget.txt)
     ///   PSX_SAMPLER_SET = all (default: every material kind x HD x ground x sky x instancing) | rock (the rock
-    ///                     and ground variants only)
+    ///                     and ground variants only) | look (the UPTOWN LOOK's and the night air's only)
     /// Ends with "SAMPLER BUDGET OK" (every variant compiled) or "SAMPLER BUDGET FAIL n".
     /// </summary>
     public static class SamplerBudgetCheck
@@ -39,7 +39,7 @@ namespace PSXRacing.EditorTools
                 else
                 {
                     var pass = ShaderUtil.GetShaderData(sh).GetSubshader(0).GetPass(0);
-                    var kinds = set == "rock" ? new[] { "" } : new[] { "", "PSX_FACADE", "PSX_FACADE+PSX_UPTOWN_LOOK", "PSX_ATLAS_RECT", "PSX_FURNITURE" };
+                    var kinds = set == "rock" ? new[] { "" } : set == "look" ? new[] { "PSX_FACADE", "PSX_FACADE+PSX_UPTOWN_LOOK", "PSX_FACADE+PSX_CLT_AIR", "PSX_CLT_AIR" } : new[] { "", "PSX_FACADE", "PSX_FACADE+PSX_UPTOWN_LOOK", "PSX_FACADE+PSX_CLT_AIR", "PSX_CLT_AIR", "PSX_ATLAS_RECT", "PSX_FURNITURE" };
                     var grounds = new[] { "", "PSX_GROUNDBLEND", "PSX_ROCKFACE", "PSX_GROUNDBLEND+PSX_ROCKFACE" };
                     foreach (var kind in kinds)
                     foreach (var ground in grounds)
@@ -50,6 +50,7 @@ namespace PSXRacing.EditorTools
                         foreach (var inst in new[] { "", "PROCEDURAL_INSTANCING_ON" })
                         foreach (var fade in new[] { "", "PSX_LODFADE" })
                         {
+                            if (inst.Length > 0 && kind.Contains("PSX_CLT_AIR")) continue;   // (CharlotteAir.Wears: nothing drawn in instances)
                             var kw = new List<string>();
                             foreach (var part in new[] { kind, ground, hd, sky, inst, fade })
                                 if (part.Length > 0) kw.AddRange(part.Split('+'));

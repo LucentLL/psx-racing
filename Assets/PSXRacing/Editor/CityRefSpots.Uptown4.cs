@@ -14,9 +14,8 @@ namespace PSXRacing.EditorTools
         /// <summary>THE UPTOWN LOOK WITH R4 IN THE WHOLE CITY (uptown4 12-29): the baked city as the PC game stands it up, trees, signs and
         /// far copies with it, the same place OFF beside ON. Edit mode on the card, silent.
         ///   PSX_TILECACHE=1, PSX_TILECACHE_DIR = a bake of this city (only read)   PSX_U4_TAG
-        ///   PSX_U4_SPOTS = a file, a line a place: id lat lon road(_ for a blank, - for any) heading up(slope) fov side(m, right of the line) eye(m)
-        ///   PSX_U4_HOURS noon,dusk,night,nightrain (id:hour,hour in PSX_U4_ONLY narrows one place)
-        ///   PSX_U4_STATES
+        ///   PSX_U4_SPOTS = a file, a line a place: id lat lon road(_ for a blank, - for any) heading up(slope) fov side(m, right of the line) eye(m) [hours] [states]
+        ///   PSX_U4_HOURS noon,dusk,night,nightrain   PSX_U4_STATES (both for the places whose line has none of its own)
         ///     off      the row off                    on       the row on
         ///     noair    on, without the night air      noprof   on, without the towers' profiles
         ///     nocols   on, today's art on the four columns of R4
@@ -92,7 +91,6 @@ namespace PSXRacing.EditorTools
                 }
 
                 var hours = Env("HOURS", "noon,dusk,night,nightrain").Split(','); var states = Env("STATES", "off,on").Split(','); var cost = Env("COST", "").Split(',');
-                var only = Env("ONLY", "").Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split(':')).ToDictionary(x => x[0], x => x[1].Split(','));
                 if (Env("SPOTS", "") != "") foreach (var line in File.ReadAllLines(Env("SPOTS", "")))
                 {
                     var s = line.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries); if (s.Length < 9 || s[0].StartsWith("#")) continue; float F(int k) => float.Parse(s[k], I);
@@ -100,10 +98,10 @@ namespace PSXRacing.EditorTools
                     q += new Vector2(t.y, -t.x) * F(7); At("noon"); Ring4(new Vector3(q.x, 0f, q.y)); if (!Ground(q, out float y)) { Say(s[0] + ": no ground under it"); continue; }
                     var eye = new Vector3(q.x, y + F(8), q.y); var rot = Quaternion.LookRotation(new Vector3(t.x, F(5), t.y));
                     Say(string.Format(I, "{0}: eye ({1:0.0}, {2:0.0}, {3:0.0}), {4:0} m from Uptown's middle", s[0], eye.x, eye.y, eye.z, (q - new Vector2(-2400f, 4650f)).magnitude));
-                    foreach (var h in only.TryGetValue(s[0], out var mine) ? mine : hours)
+                    foreach (var h in s.Length > 9 ? s[9].Split(',') : hours)
                     {
                         At(h);
-                        foreach (var state in states)
+                        foreach (var state in s.Length > 10 ? s[10].Split(',') : states)
                         {
                             Eye(eye, rot, F(6), state); if (h.EndsWith("rain")) WeatherFx.Preview(Weather.Rain, cam, 2.5f);
                             HmPcShot(cam, $"u4_{s[0]}_{h}_{state}_{tag}", eye, rot, log);
