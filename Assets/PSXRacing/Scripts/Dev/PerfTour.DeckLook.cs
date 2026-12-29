@@ -15,9 +15,9 @@ namespace PSXRacing
     /// </summary>
     public partial class PerfTour
     {
-        struct DeckSpot { public int row; public Vector2 at, way, n; public float len; public string street; }
+        public struct DeckSpot { public int row; public Vector2 at, way, n; public float len; public string street; }
 
-        static List<DeckSpot> DeckSpots(CityMap map)
+        public static List<DeckSpot> DeckSpots(CityMap map)
         {
             var l = new List<DeckSpot>();
             foreach (var d in CityMeshes.DeckRows(map))
@@ -51,7 +51,7 @@ namespace PSXRacing
             Put(); for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 60f && !(CityUp(world, at) && Time.realtimeSinceStartup - t0 > 1.5f);) { car.throttleInput = 0f; car.brakeInput = 1f; car.handbrakeInput = true; yield return null; }
             Put(); for (float t0 = Time.time; Time.time - t0 < settle;) { car.throttleInput = 0f; car.brakeInput = 1f; car.handbrakeInput = true; yield return null; }
         }
-        static Vector2 DeckTurn(Vector2 v, float right) { float r = -right * Mathf.Deg2Rad, c = Mathf.Cos(r), s = Mathf.Sin(r); return new Vector2(v.x * c - v.y * s, v.x * s + v.y * c); }
+        public static Vector2 DeckTurn(Vector2 v, float right) { float r = -right * Mathf.Deg2Rad, c = Mathf.Cos(r), s = Mathf.Sin(r); return new Vector2(v.x * c - v.y * s, v.x * s + v.y * c); }
 
         IEnumerator DeckLook(CityWorld world, OffscreenView off, PopRig rig)
         {

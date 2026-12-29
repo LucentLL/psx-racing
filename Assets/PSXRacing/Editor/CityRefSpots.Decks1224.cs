@@ -66,7 +66,8 @@ namespace PSXRacing.EditorTools
                 }
                 // (no car in these pictures: the paint shader's many forms need not be made for them)
                 foreach (var r in player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
-                foreach (var spot in (System.Environment.GetEnvironmentVariable("PSX_DK_SPOTS") ?? "").Split(';'))
+                string spots = System.Environment.GetEnvironmentVariable("PSX_DK_SPOTS") ?? ""; if (spots == "street") { spots = DeckStreet(map, log); File.WriteAllText(Path.Combine(dir, $"log_{tag}.txt"), log.ToString()); }
+                foreach (var spot in spots.Split(';'))
                 {
                     var q = spot.Split(' '); if (q.Length < 7) continue;
                     float F(int k) => float.Parse(q[k], I);
@@ -78,7 +79,7 @@ namespace PSXRacing.EditorTools
                     var back = at - Vector3.ProjectOnPlane(to - at, Vector3.up).normalized * 9f; if (car != null) car.TeleportTo(back, Quaternion.LookRotation(Vector3.ProjectOnPlane(to - at, Vector3.up)));
                     foreach (var h in Pick("PSX_DK_HOURS", "noon"))
                     {
-                        int hour = HourOf(h); RaceHandoff.CalendarDay = 0; TimeOfDay.Apply(hour, sun);
+                        bool rain = h == "nightrain"; int hour = HourOf(rain ? "night" : h); RaceHandoff.CalendarDay = 0; RaceHandoff.WeatherOverride = rain ? (int)Weather.Rain : -1; TimeOfDay.Apply(hour, sun);
                         var globals = Object.FindAnyObjectByType<PSXGlobals>(); if (globals != null) globals.Apply();
                         var hd = TimeOfDay.At(hour); NightGlow.PreviewAll(hd.lightsOn);
                         foreach (var lights in Object.FindObjectsByType<CarLights>(FindObjectsInactive.Exclude)) lights.PreviewBuild(hd.lightsOn && System.Environment.GetEnvironmentVariable("PSX_DK_HEAD") != "0");
@@ -86,7 +87,12 @@ namespace PSXRacing.EditorTools
                         float was = cam.fieldOfView; if (q.Length > 7) cam.fieldOfView = F(7);
                         cam.transform.SetPositionAndRotation(at, Quaternion.LookRotation(to - at)); CityPropKit.DrawBldg(cam);   // (edit mode runs no LateUpdate)
                         void Shoot(string suffix) { if (pc) HmPcShot(cam, $"deck_{q[0]}_{h}_{tag}{suffix}", at, Quaternion.LookRotation(to - at), log); else PSXScreenshotTool.ShotAs(cam, $"decks/{q[0]}_{h}_{tag}{suffix}", at, Quaternion.LookRotation(to - at)); shots++; }
+                        if (rain) WeatherFx.Preview(Weather.Rain, cam, 2.5f);
                         Shoot("");
+                        // (PSX_DK_OLD=1 and the shader of PC147 beside the new one in a test box: the same view as it was)
+                        var before = System.Environment.GetEnvironmentVariable("PSX_DK_OLD") == "1" && !q[0].Contains("pass") ? Shader.Find("PSX/DeckRoomOld") : null; var now = Shader.Find("PSX/DeckRoom");
+                        if (before != null) { var swap = new List<Material>(); foreach (var m in Resources.FindObjectsOfTypeAll<Material>()) if (m.shader == now) { m.shader = before; swap.Add(m); } CityDeckLook.Push(); Shoot("_old"); foreach (var m in swap) m.shader = now; }
+                        if (rain) WeatherFx.PreviewClear();
                         if (System.Environment.GetEnvironmentVariable("PSX_DK_FLAT") == "1")
                         {
                             // (the LAB row's other side, by the row itself)
