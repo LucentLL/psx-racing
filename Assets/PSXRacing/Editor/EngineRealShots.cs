@@ -227,6 +227,7 @@ namespace PSXRacing.EditorTools
             outDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "engines148" + Env("PSX_ENG_TAG", ""));
             Directory.CreateDirectory(outDir); log.Clear();
             bool parts = CarParts.On; int kw = CarDotsShots.W, kh = CarDotsShots.H; CarDotsShots.W = W; CarDotsShots.H = H; CarParts.On = true;
+            Line($"profile {(PlatformProfile.PC ? "PC" : "NOT PC: the stand-in engines (set PSX_PROFILE=PC)")}, real engines {EngineReal.Active}");
             foreach (var place in Env("PSX_ENG_PLACES", "day,night,mycars").Split(','))
                 try
                 {
@@ -245,6 +246,8 @@ namespace PSXRacing.EditorTools
                         var car = new GameObject("CabinCar"); car.transform.SetParent(spot, false);
                         var shell = CarShell.Spawn(car.transform, def, 0, out _, solid: false, spec: spec, owned: new LifeSim.OwnedCar { id = "cabin", specId = spec.id, paint = 80f }); var mf = shell.Find("Body").GetComponent<MeshFilter>(); CarEngineBay.Preload(mf, def, spec);
                         var lamps = night ? car.AddComponent<CarLights>() : null; if (lamps != null) { lamps.shellDef = def; lamps.shellZ = -def.colliderCenter.z; }
+                        // (a street lamp over the kerb ahead of the car: without one a night picture shows nothing to judge)
+                        if (night) StreetLights.Add(car, shell.position + shell.rotation * new Vector3((DriveSide.IsRHD(spec.id) ? 1f : -1f) * 3.2f, 6.5f, 1.6f), 22f, new Color(1f, 0.80f, 0.55f), 1.4f, StreetLights.Kind.Street);
                         float s = DriveSide.IsRHD(spec.id) ? 1f : -1f; int door = s > 0f ? CarParts.DoorR : CarParts.DoorL; float nose = def.colliderSize.z * 0.5f; Line($"{place} {key} {spec.id}: driven from the {(s > 0f ? "right" : "left")}");
                         var views = new List<(string n, int mask, Vector3 eye, Vector3 aim, float fov)>();
                         if ((CarParts.Available(def) & door) != 0) views.AddRange(new[] {
@@ -259,6 +262,8 @@ namespace PSXRacing.EditorTools
                             foreach (var v in views)
                             {
                                 CabinCheck.Wear(mf, def, v.mask, look);
+                                var bay = v.n == "hood" ? CarEngineBay.Of(mf) : null;
+                                if (bay != null) { EngineReal.Dress(CarEngineBay.EngineAssets.Get(bay.EngineAsset)); EngineReal.Dress(CarEngineBay.EngineAssets.Get(bay.KitAsset)); if (look != CabinCheck.Looks[0]) Line($"{place} {key}: {bay.EngineAsset} and {bay.KitAsset} in the bay"); }
                                 if (lamps != null) { lamps.PreviewBuild(true, true); CarParts.Find(mf)?.Step(0.016f); CarParts.LookOf(mf.GetComponent<Renderer>()); }
                                 cam.fieldOfView = v.fov; cam.nearClipPlane = 0.03f; cam.aspect = W / (float)H;
                                 cam.transform.SetPositionAndRotation(At(v.eye), Quaternion.LookRotation(At(v.aim) - At(v.eye)));
@@ -271,7 +276,7 @@ namespace PSXRacing.EditorTools
                                 UnityEngine.Object.DestroyImmediate(tex);
                             }
                         }
-                        CarParts.TearDown(mf); CarEngineBay.Release(mf); UnityEngine.Object.DestroyImmediate(car);
+                        CarParts.TearDown(mf); CarEngineBay.Release(mf); StreetLights.RemoveAll(car); UnityEngine.Object.DestroyImmediate(car);
                     }
                 }
                 catch (Exception e) { Line("EXCEPTION " + place + ": " + e); }
