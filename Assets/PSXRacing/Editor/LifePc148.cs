@@ -25,6 +25,7 @@ namespace PSXRacing.EditorTools
         public static void PlaySkip() => Play("skip");
         public static void PlayBody() => Play("body");
         public static void PlayGap() => Play("gap");
+        public static void PlayGapRace() => Play("gaprace");
         static void Play(string part)
         {
             Environment.SetEnvironmentVariable("PSX_DESKSHOTS_PLAY", "1");
@@ -187,6 +188,13 @@ namespace PSXRacing.EditorTools
             finally { MenuKit.ScreenSizeOverride = Vector2.zero; EventGap.On = was; }
         }
 
+        /// <summary>PSX_LIFE148_ROOM=Town: the same rooms in the house at the end of the street; without it the garage's own scene.</summary>
+        static void OpenRoom() => UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/PSXRacing/Scenes/" + DeskShots.Env("PSX_LIFE148_ROOM", "Garage") + ".unity", UnityEditor.SceneManagement.OpenSceneMode.Single);
+
+        /// <summary>From the garage scene's own metres to where the same room stands in this scene (in the town it is turned and up a hill).</summary>
+        static Matrix4x4 RoomIn(OnFoot.GarageWorld world) =>
+            Matrix4x4.TRS(world.crateAnchor.position, world.crateAnchor.rotation, Vector3.one) * Matrix4x4.TRS(new Vector3(-4.81f, 0.05f, -1.09f), Quaternion.Euler(0f, 180f, 0f), Vector3.one).inverse;
+
         public static void ShotsRoom()
         {
             LifeSimManager.UseScratchSave("Life148");
@@ -197,29 +205,147 @@ namespace PSXRacing.EditorTools
             car.upPower = 2; car.upTires = 1; car.upSuspension = 1; car.upBrakes = 3; car.upWeight = 2;
             foreach (var id in new[] { Toolbox.Lamp, Toolbox.Impact, Toolbox.Scope }) if (!s.tools.Contains(id)) s.tools.Add(id);
             LifeSimManager.Save();
-            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/PSXRacing/Scenes/Garage.unity", UnityEditor.SceneManagement.OpenSceneMode.Single);
-            var cam = GameObject.Find("PSXCamera")?.GetComponent<Camera>();
+            OpenRoom();
+            var cam = GameObject.Find("PSXCamera")?.GetComponent<Camera>(); if (cam == null) cam = Camera.main;
             var world = UnityEngine.Object.FindFirstObjectByType<OnFoot.GarageWorld>();
             if (cam == null || world == null) { Debug.LogError("[Life148] no camera or no room"); return; }
             UnityEngine.Object.FindFirstObjectByType<PSXGlobals>()?.SendMessage("Apply", SendMessageOptions.DontRequireReceiver);
             world.PreviewBuild();
-            void At(string name, Vector3 eye, Vector3 aim) => PSXScreenshotTool.ShotAs(cam, "life148_" + name, eye, Quaternion.LookRotation(aim - eye));
+            var room = RoomIn(world); var back = room.inverse;
+            void At(string name, Vector3 eye, Vector3 aim) => PSXScreenshotTool.ShotAs(cam, "life148_" + (DeskShots.Env("PSX_LIFE148_ROOM", "") + "_").TrimStart('_') + name, room.MultiplyPoint3x4(eye), Quaternion.LookRotation(room.MultiplyVector(aim - eye)));
             var body = world.fridge.Find("FridgeBody");
-            Vector3 f = body.position, c = world.crateAnchor.position, t = world.toolAnchor.position;
+            Vector3 f = back.MultiplyPoint3x4(body.position), c = back.MultiplyPoint3x4(world.crateAnchor.position), t = back.MultiplyPoint3x4(world.toolAnchor.position);
             Debug.Log("[Life148] fridge " + f + " " + body.lossyScale + ", boxes " + c + ", tools " + t + ", floor 0");
             At("door", f + new Vector3(1.4f, 1.1f, -5.5f), f + new Vector3(1.2f, 0.4f, 0f));
             At("room", new Vector3(f.x + 1.6f, 1.62f, f.z + 0.2f), new Vector3(f.x + 1.0f, 0.9f, f.z + 4.5f));
+            // from the garage door, past the car; from the small door
+            At("from_door", new Vector3(-2.45f, 1.68f, -4.9f), new Vector3(-1.95f, 0.75f, 2.4f));
+            At("from_door_high", new Vector3(-3.0f, 2.05f, -5.4f), new Vector3(-2.2f, 0.6f, 2.4f));
+            At("from_small_door", new Vector3(-2.6f, 1.68f, 4.2f), new Vector3(-1.7f, 0.5f, 2.3f));
             // the car out of the way, to see what stands behind it
             foreach (var bay in world.bays) foreach (var r in bay.GetComponentsInChildren<Renderer>()) r.enabled = false;
             At("empty", new Vector3(f.x + 1.9f, 1.62f, f.z - 0.4f), new Vector3(f.x + 0.7f, 0.8f, f.z + 4.5f));
+            At("from_door_no_car", new Vector3(-3.0f, 1.68f, -5.4f), new Vector3(-2.2f, 0.6f, 2.4f));
             At("wall", new Vector3(c.x + 2.1f, 1.5f, c.z - 1.4f), new Vector3(c.x, 0.5f, c.z - 1.0f));
             At("rack", new Vector3(t.x - 1.9f, 1.62f, t.z - 0.2f), new Vector3(t.x, 1.3f, t.z));
+            At("back", new Vector3(c.x + 1.3f, 1.62f, c.z + 0.3f), new Vector3(c.x + 1.3f, 0.6f, c.z + 5f));
+            At("back_left", new Vector3(c.x + 2.6f, 1.62f, c.z + 1.0f), new Vector3(c.x, 0.5f, c.z + 3.6f));
+            At("back_right", new Vector3(c.x + 0.4f, 1.62f, c.z + 1.0f), new Vector3(c.x + 3.0f, 0.5f, c.z + 3.6f));
             At("fridge", f + new Vector3(1.35f, 0.75f, 0.95f), f + new Vector3(0f, -0.05f, 0f));
             At("fridge_top", f + new Vector3(0.85f, 1.05f, -0.75f), f);
-            At("boxes", c + new Vector3(1.9f, 1.5f, -2.9f), c + new Vector3(0f, 0.45f, -1.3f));
-            At("boxes_near", c + new Vector3(1.2f, 1.2f, -1.0f), c + new Vector3(0f, 0.5f, -1.35f));
+            At("boxes", c + new Vector3(1.0f, 1.57f, 1.2f), c + new Vector3(3.2f, 0.5f, 3.9f));
+            At("boxes_near", c + new Vector3(1.9f, 1.4f, 3.0f), c + new Vector3(3.2f, 0.45f, 3.9f));
             At("tools", t + new Vector3(-0.95f, 0.15f, 0.35f), t + new Vector3(0.6f, 0.05f, -0.15f));
             Debug.Log("[Life148] ROOM PICTURES DONE");
+        }
+
+        /// <summary>
+        /// THE WAY ROUND THE CAR (coordinator, 12-29: the parts boxes are solid, "but leave a way around the car"): the room walked
+        /// by the walker's own capsule against its own colliders, from the car's tail, without the boxes and with them, beside the
+        /// car that stands there and beside the widest and longest there is. Every place he got to before he still gets to, but for
+        /// where the boxes stand. The map: # solid, . he gets there, o free and out of reach, X lost to the boxes, B the boxes.
+        /// </summary>
+        public static void RoomWay()
+        {
+            LifeSimManager.UseScratchSave("Life148");
+            LifeSimManager.StartNewGame("Life148", 25, LifeRules.DefaultJobIndex);
+            var s = LifeSimManager.State;
+            LifeRules.SeedFallbackCar(s);
+            var car = s.ActiveCar;
+            car.upPower = 3; car.upTires = 3; car.upSuspension = 3; car.upBrakes = 3; car.upWeight = 3;   // (all the boxes there can be)
+            LifeSimManager.Save();
+            OpenRoom();
+            var world = UnityEngine.Object.FindFirstObjectByType<OnFoot.GarageWorld>(FindObjectsInactive.Include);
+            var me = UnityEngine.Object.FindFirstObjectByType<CharacterController>(FindObjectsInactive.Include);
+            if (world == null) { Debug.LogError("[Life148] WAY FAILED: no room"); return; }
+            // (on the street he is made when he gets out of the car: the size he has in the garage)
+            float r = me != null ? me.radius : 0.26f, tall = me != null ? me.height : 1.83f, step = me != null ? me.stepOffset : 0.15f; if (me != null) me.enabled = false;
+            world.PreviewBuild();
+            var room = RoomIn(world);
+            var solid = Array.Find(world.bays[0].GetComponentsInChildren<BoxCollider>(true), x => x.name == "Solid");
+            if (solid == null)
+            {   // (and the car in it is the one he drives: a block of a car's size on the bay)
+                solid = new GameObject("Solid").AddComponent<BoxCollider>();
+                solid.transform.SetPositionAndRotation(world.bays[0].position + Vector3.up * 0.6f, room.rotation);
+                solid.size = new Vector3(1.72f, 1.2f, 4.10f);
+            }
+            var boxes = world.crateAnchor.GetComponentsInChildren<BoxCollider>();
+            Physics.SyncTransforms();
+            Vector3 c = room.inverse.MultiplyPoint3x4(solid.bounds.center), own = solid.size, big = own;
+            foreach (var spec in CarCatalog.All)
+            {
+                var def = CarModelLibrary.LoadFor(spec);
+                if (def == null) continue;
+                var fit = CarModelLibrary.Fit(def, spec);
+                big = Vector3.Max(big, new Vector3(def.colliderSize.x * fit.sx, own.y, def.colliderSize.z * fit.sz));
+            }
+            const float G = 0.05f; const int NX = 96, NZ = 200;
+            float x0 = c.x - 1.9f, z0 = c.z - 3.2f;
+            Vector3 At(int x, int z, float y) => room.MultiplyPoint3x4(new Vector3(x0 + x * G, y, z0 + z * G));
+            bool failed = false;
+            foreach (var (name, size) in new[] { ("his car", own), ("the widest and longest", big) })
+            {
+                solid.size = size;
+                bool[][] free = new bool[2][], got = new bool[2][];
+                for (int k = 0; k < 2; k++)
+                {
+                    foreach (var b in boxes) b.enabled = k == 1;
+                    Physics.SyncTransforms();
+                    free[k] = new bool[NX * NZ]; got[k] = new bool[NX * NZ];
+                    for (int z = 0; z < NZ; z++) for (int x = 0; x < NX; x++)
+                        free[k][z * NX + x] = !Physics.CheckCapsule(At(x, z, 0.02f + step + r), At(x, z, 0.02f + tall - r), r, ~0, QueryTriggerInteraction.Ignore) &&
+                                              Physics.Raycast(At(x, z, 1f), Vector3.down, 1.3f, ~0, QueryTriggerInteraction.Ignore);
+                    // he starts behind the car, in the first free place there
+                    var todo = new System.Collections.Generic.Queue<int>();
+                    for (int z = Mathf.RoundToInt((c.z + size.z * 0.5f + r + 0.05f - z0) / G); z < NZ && todo.Count == 0; z++) { int i = z * NX + Mathf.RoundToInt((c.x - x0) / G); if (free[k][i]) { got[k][i] = true; todo.Enqueue(i); } }
+                    while (todo.Count > 0)
+                    {
+                        int i = todo.Dequeue(), x = i % NX, z = i / NX;
+                        foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                        {
+                            int nx = x + dx, nz = z + dz, n = nz * NX + nx;
+                            if (nx < 0 || nz < 0 || nx >= NX || nz >= NZ || got[k][n] || !free[k][n]) continue;
+                            got[k][n] = true; todo.Enqueue(n);
+                        }
+                    }
+                }
+                int lost = 0, before = 0;
+                var map = new System.Text.StringBuilder();
+                for (int z = NZ - 1; z >= 0; z--)
+                {
+                    bool line = z % 2 == 0;
+                    if (line) map.Append((z0 + z * G).ToString("0.0").PadLeft(6)).Append(' ');
+                    for (int x = 0; x < NX; x++)
+                    {
+                        int i = z * NX + x;
+                        bool gone = got[0][i] && !got[1][i], under = !free[1][i] && free[0][i];
+                        if (got[0][i]) before++;
+                        if (gone && !under) lost++;
+                        if (line) map.Append(under ? 'B' : gone ? 'X' : got[1][i] ? '.' : free[1][i] ? 'o' : '#');
+                    }
+                    if (line) map.Append('\n');
+                }
+                failed |= lost > 0 || before == 0;
+                // and every prompt of these rooms is still seen from somewhere he can stand
+                foreach (var h in UnityEngine.Object.FindObjectsByType<OnFoot.FootTarget>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    Vector3 to = h.transform.position, inRoom = room.inverse.MultiplyPoint3x4(to);
+                    if (inRoom.x < x0 || inRoom.x > x0 + NX * G || inRoom.z < z0 || inRoom.z > z0 + NZ * G || inRoom.y < 0f || inRoom.y > 2.5f) continue;
+                    int near = 0, seen = 0;
+                    for (int z = 0; z < NZ; z += 2) for (int x = 0; x < NX; x += 2)
+                    {
+                        if (!got[1][z * NX + x]) continue;
+                        Vector3 eye = At(x, z, 1.62f), d = to - eye;
+                        if (d.magnitude > h.range) continue;
+                        near++;
+                        if (!Physics.Raycast(eye, d.normalized, Mathf.Max(0f, d.magnitude - 0.25f), Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) seen++;
+                    }
+                    Debug.Log("[Life148] PROMPT " + h.title + " at " + inRoom.ToString("0.00") + ": seen from " + seen + " of " + near + " places in reach");
+                }
+                Debug.Log("[Life148] WAY " + (lost > 0 || before == 0 ? "FAILED" : "ok") + ", " + name + " " + size.x.ToString("0.00") + " x " + size.z.ToString("0.00") + ": " + (before * G * G).ToString("0.0") +
+                          " m2 walked before, " + (lost * G * G).ToString("0.00") + " m2 cut off by " + boxes.Length + " solid; walker " + r + " / " + tall + " / " + step + ", x from " + x0.ToString("0.00") + "\n" + map);
+            }
+            Debug.Log("[Life148] WAY " + (failed ? "FAILED" : "ALL OK"));
         }
 
         /// <summary>A hard first race: the nose, a lamp, a bumper, and what a tired engine throws.</summary>
