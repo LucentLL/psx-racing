@@ -1194,7 +1194,7 @@ namespace PSXRacing.City
                                        CityMeshes.TileMeshes tm, RoadsideOccupancy occ, int tx, int tz)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var st = new SignalTile { tx = tx, tz = tz };
+            var st = new SignalTile { tx = tx, tz = tz }; WoodStart(tx, tz);
             if (!Enabled || map == null) return st;
             Ensure(map, trims);
             if (!byTile.TryGetValue(Key(tx, tz), out var list)) { if (!CityMeshes.RoundaboutOn) return st; list = new List<Junction>(); }
@@ -1273,8 +1273,9 @@ namespace PSXRacing.City
                     try { for (int i = 0; i < n; i++) if (FarCorner(j, j.approaches[i], out var f)) wireCorner[i] = f; }
                     finally { cornerAny = false; }
                 }
+                int kind = WirePlace(j); woodNow = kind == 2;   // (MEDIANS, 12-28) wires and no arms where the photo shows them (CitySignals.WireKind.cs)
                 if (!j.uptown && SpanWire(j, wireCorner, st)) st.spanWires++;
-                else
+                else if (kind == 0)
                 {
                     howNow = HowMast;
                     for (int i = 0; i < n; i++)
@@ -1294,7 +1295,7 @@ namespace PSXRacing.City
             }
             finally
             {
-                if (!HeadsEvery)
+                woodNow = false; if (!HeadsEvery)
                     for (int i = 0; i < n; i++)
                         st.approachHeads.Add(new ApproachHeads { junction = j.id, approach = i, heads = furnishHeads[i], view = furnishView[i], how = furnishHow[i] });
                 furnishJ = null;
@@ -1317,6 +1318,7 @@ namespace PSXRacing.City
                 {
                     // suburban and arterial (span wires): the set-back wire first;
                     // uptown (mast arms): the arms and posts first, the wire last
+                    int kind = WirePlace(j); woodNow = kind == 2; if (kind != 0) WirePlaceHang(j, st);
                     if (!j.uptown) BackSpan(j, st);
                     for (int i = 0; i < n; i++)
                         if (furnishView[i] < 2)
@@ -1353,7 +1355,7 @@ namespace PSXRacing.City
             }
             finally
             {
-                CornerWireNow(j, st);
+                CornerWireNow(j, st); woodNow = false;
                 for (int i = 0; i < n; i++)
                     st.approachHeads.Add(new ApproachHeads { junction = j.id, approach = i, heads = furnishHeads[i], view = furnishView[i], how = furnishHow[i] });
                 if (DiagNoHead && HeadsEvery)
@@ -2123,7 +2125,7 @@ namespace PSXRacing.City
                     {
                         float g = Ground(P);
                         var f3 = new Vector3(P.x, g - FootSinkM, P.y);
-                        Box(new Vector3(P.x, (f3.y + top) * 0.5f, P.y), Vector3.right * (PoleW * 0.5f), Vector3.up * ((top - f3.y) * 0.5f), Vector3.forward * (PoleW * 0.5f), CellMetal, true);
+                        WirePole(P, f3.y, top);
                         st.poles.Add((f3, top));
                         Claim(P, PoleW);
                     }

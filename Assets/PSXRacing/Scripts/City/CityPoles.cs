@@ -723,6 +723,7 @@ namespace PSXRacing.City
             // THE MESH: the poles, their wires and heads, and the tile's lamps
             Begin();
             foreach (var p in pt.poles) EmitPole(p);
+            if (CitySignals.WoodPoles(tx, tz) is { } wood) foreach (var (foot, top) in wood) Box(new Vector3(foot.x, (foot.y + top) * 0.5f, foot.z), Vector3.right * (PoleW * 0.5f), Vector3.up * ((top - foot.y) * 0.5f), Vector3.forward * (PoleW * 0.5f), CellWood, true);   // (MEDIANS, 12-28) a signal wire's wooden poles
             foreach (var (a, b) in pt.spans) pt.wires += EmitSpan(a, b);
             if (tm != null)
                 foreach (var l in tm.lamps)

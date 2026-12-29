@@ -92,7 +92,7 @@ namespace PSXRacing.City
             foreach (var P in new[] { W.A, W.B })
             {
                 int at = jPoles.IndexOf(P); bool used = wire; foreach (int k in poleUsed) used |= k / 64 == at; foreach (var w in jWires) used |= w.kind != 0 && (w.a == P || w.b == P); if (!used) { OwnBare++; continue; }
-                var f3 = new Vector3(P.x, Ground(P) - FootSinkM, P.y); Box(new Vector3(P.x, (f3.y + W.top) * 0.5f, P.y), Vector3.right * (PoleW * 0.5f), Vector3.up * ((W.top - f3.y) * 0.5f), Vector3.forward * (PoleW * 0.5f), CellMetal, true); st.poles.Add((f3, W.top));
+                var f3 = new Vector3(P.x, Ground(P) - FootSinkM, P.y); WirePole(P, f3.y, W.top); st.poles.Add((f3, W.top));
             }
             if (!wire) { OwnGone++; return; }
             var wa = new Vector3(W.A.x, W.attach, W.A.y); var wb = new Vector3(W.B.x, W.attach, W.B.y); Wire(wa, wb, W.sag, 0.012f); headCounted = true; try { HangHeads(j, wa, wb, W.sag, W.hangs, st); } finally { headCounted = false; } LogWire(j, "corner", W.A, W.B, W.hangs);
@@ -156,7 +156,7 @@ namespace PSXRacing.City
             foreach (var P in new[] { fa, fb })
             {
                 if (jPoles.Contains(P)) continue; var f3 = new Vector3(P.x, Ground(P) - FootSinkM, P.y);
-                Box(new Vector3(P.x, (f3.y + top) * 0.5f, P.y), Vector3.right * (PoleW * 0.5f), Vector3.up * ((top - f3.y) * 0.5f), Vector3.forward * (PoleW * 0.5f), CellMetal, true); st.poles.Add((f3, top)); Claim(P, PoleW); jPoles.Add(P);
+                WirePole(P, f3.y, top); st.poles.Add((f3, top)); Claim(P, PoleW); jPoles.Add(P);
             }
             var wa = new Vector3(fa.x, attach, fa.y); var wb = new Vector3(fb.x, attach, fb.y); if (how != 2) { Wire(wa, wb, sag, 0.012f); st.spanWires++; OwnWires++; jWires.Add((fa, fb, 2)); } else OwnShared++; LogWire(j, how == 2 ? "own shared" : "own", fa, fb, hangs); HangHeads(j, wa, wb, sag, hangs, st);
             return true;
