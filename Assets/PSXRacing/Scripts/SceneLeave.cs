@@ -22,7 +22,7 @@ namespace PSXRacing
         public static float LongestS = 0.1f;
         const float QuitS = 3f;
         static readonly bool On = System.Environment.GetEnvironmentVariable("PSX_SCENELEAVE") != "0";
-        static bool held, before;
+        static bool held, before, told;
         /// <summary>Time was up: every mesh that nothing in the scene shows or collides with, among them the ones being cooked. A worker's tile destroys its own when it comes back.</summary>
         static Mesh[] kept; static float keptAt;
 
@@ -35,7 +35,7 @@ namespace PSXRacing
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook()
         {
-            held = false; kept = null; LastMs = WorstMs = 0; Waits = Left = 0; if (!On) return;
+            held = told = false; kept = null; LastMs = WorstMs = 0; Waits = Left = 0; if (!On) return;
             if (SceneManagerAPI.overrideAPI == null) SceneManagerAPI.overrideAPI = new Api();
             SceneManager.sceneUnloaded -= Gone; SceneManager.sceneUnloaded += Gone;   // (the old city is gone: the next one stands up with its workers)
             SceneManager.sceneLoaded -= Back; SceneManager.sceneLoaded += Back;
@@ -46,7 +46,13 @@ namespace PSXRacing
         {
             protected override AsyncOperation LoadSceneAsyncByNameOrIndex(string sceneName, int sceneBuildIndex, LoadSceneParameters parameters, bool mustCompleteNextFrame)
             {
-                if (parameters.loadSceneMode == LoadSceneMode.Single) Settle(string.IsNullOrEmpty(sceneName) ? "scene " + sceneBuildIndex : sceneName);
+                if (parameters.loadSceneMode == LoadSceneMode.Single)
+                {
+                    string what = string.IsNullOrEmpty(sceneName) ? "scene " + sceneBuildIndex : sceneName; var clock = Stopwatch.StartNew();
+                    Settle(what);
+                    // (once a start, in every scene: whether the scene manager asks here at all can only be seen in the finished game)
+                    if (!told) { told = true; UnityEngine.Debug.Log($"[SceneLeave] the hook is in place: {what} asked for, {clock.Elapsed.TotalMilliseconds:0.0} ms until its load begins"); }
+                }
                 var op = base.LoadSceneAsyncByNameOrIndex(sceneName, sceneBuildIndex, parameters, mustCompleteNextFrame);
                 if (op == null) Free();   // (no such scene: the city goes on)
                 return op;
