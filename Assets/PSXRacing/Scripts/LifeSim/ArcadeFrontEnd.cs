@@ -406,9 +406,9 @@ namespace PSXRacing.LifeSim
                 room = Room();
                 if (Whole(name, room, height)) return;
             }
-            // (a dozen of the longest names on a 4:3 screen: a little smaller)
+            // (ten of the longest names on a 4:3 screen: smaller)
             int size = name.fontSize;
-            while (--name.fontSize >= 16) if (Whole(name, room, height)) return;
+            while (--name.fontSize >= 14) if (Whole(name, room, height)) return;
             name.fontSize = size;
             name.horizontalOverflow = HorizontalWrapMode.Overflow;
             name.lineSpacing = 1f;

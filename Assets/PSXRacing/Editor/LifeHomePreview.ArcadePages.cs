@@ -118,7 +118,8 @@ namespace PSXRacing.EditorTools
             pagesTo = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots");
             Directory.CreateDirectory(pagesTo);
             clipCount = 0; pageFaults = 0;
-            ShootArcade(pagesTo, EditionSizes);
+            string only = System.Environment.GetEnvironmentVariable("PSX_ARCADE_SIZE");   // (one size alone: tablet_4x3)
+            ShootArcade(pagesTo, string.IsNullOrEmpty(only) ? EditionSizes : System.Array.FindAll(EditionSizes, s => s.name == only));
             Debug.Log("[HomePreview] CLIP TOTAL " + clipCount + "  ARCADE PAGES " + (pageFaults == 0 ? "ALL OK" : pageFaults + " FAULTS"));
         }
     }
