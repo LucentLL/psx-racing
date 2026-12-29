@@ -42,6 +42,8 @@ namespace PSXRacing
         public int[] near; public float[] share; public const int Near = 5;
         /// <summary>The hard pieces: their places, the nodes on their rims; per place: its piece or -1.</summary>
         public int[][] unit, rim; public int[] unitOf;
+        /// <summary>Per node: how close it lies to a hard piece's bezel, 1 beside it .. 0 a hand away (and on the piece).</summary>
+        public float[] beside; const float BesideM = 0.13f;
         /// <summary>Per vertex: the lamp it belongs to and nothing else (its glass can crack), or -1.</summary>
         public int[] glassOf;
         /// <summary>Per piece: its middle at rest, how big it is.</summary>
@@ -145,6 +147,7 @@ namespace PSXRacing
             t.Beads(s, key, lim, m, Skin);
             t.Flats(s, kind);
             t.Net();
+            t.Beside();
             t.Hold(s);
             return t;
         }
@@ -318,6 +321,23 @@ namespace PSXRacing
             fa = A.ToArray(); fb = B.ToArray(); fc = C.ToArray(); ft = X.ToArray(); fway = V.ToArray(); fmost = M.ToArray();
         }
 
+        void Beside()
+        {
+            var far = new float[nodes]; for (int i = 0; i < nodes; i++) far[i] = float.MaxValue;
+            for (int u = 0; u < whole; u++) foreach (int i in rim[u]) far[nodeOf[i]] = 0f;
+            for (bool more = true; more;)
+            {
+                more = false;
+                for (int e = 0; e < a.Length; e++)
+                {
+                    float d = way[e].magnitude; int p = far[a[e]] <= far[b[e]] ? a[e] : b[e], q = p == a[e] ? b[e] : a[e];
+                    if (far[p] > BesideM || far[p] + d >= far[q] - 1e-6f) continue;
+                    far[q] = far[p] + d; more = true;
+                }
+            }
+            beside = new float[nodes]; for (int i = 0; i < nodes; i++) beside[i] = far[i] <= 0f || far[i] >= BesideM ? 0f : 1f - far[i] / BesideM;
+        }
+
         /// <summary>The same skin in cells of a hand's breadth: what lies in one and hangs together there.</summary>
         void Net()
         {
@@ -386,8 +406,8 @@ namespace PSXRacing
     /// <summary>One car's sheet being pulled straight (its arrays are kept for the next hit). Off the main thread.</summary>
     public sealed class CrashPull
     {
-        Vector3[] U = Array.Empty<Vector3>(), C = Array.Empty<Vector3>(), C0 = Array.Empty<Vector3>();
-        float[] give = Array.Empty<float>(), cgive = Array.Empty<float>(); int[] act = Array.Empty<int>(), flat = Array.Empty<int>(), cnum = Array.Empty<int>(); int flats; bool[] on = Array.Empty<bool>();
+        Vector3[] U = Array.Empty<Vector3>(), U0 = Array.Empty<Vector3>(), M = Array.Empty<Vector3>(), C = Array.Empty<Vector3>(), C0 = Array.Empty<Vector3>();
+        float[] give = Array.Empty<float>(), mass = Array.Empty<float>(), cgive = Array.Empty<float>(); int[] act = Array.Empty<int>(), flat = Array.Empty<int>(), cnum = Array.Empty<int>(); int flats; bool[] on = Array.Empty<bool>();
         Quaternion[] turn = Array.Empty<Quaternion>(); bool[] unitOn = Array.Empty<bool>();
         /// <summary>How much each hard piece would have been bent by the blow (a part of its size; 0: not at all): what cracks its glass.</summary>
         public float[] strain = Array.Empty<float>();
@@ -403,7 +423,7 @@ namespace PSXRacing
             var R = s.wpos; int n = R.Length, N = t.nodes;
             if (U.Length != N || strain.Length != t.unit.Length)
             {
-                U = new Vector3[N]; give = new float[N]; on = new bool[N]; act = new int[t.a.Length]; flat = new int[t.fa.Length];
+                U = new Vector3[N]; U0 = new Vector3[N]; M = new Vector3[N]; mass = new float[N]; give = new float[N]; on = new bool[N]; act = new int[t.a.Length]; flat = new int[t.fa.Length];
                 C = new Vector3[t.cells]; C0 = new Vector3[t.cells]; cgive = new float[t.cells]; cnum = new int[t.cells];
                 turn = new Quaternion[t.unit.Length]; unitOn = new bool[t.unit.Length]; strain = new float[t.unit.Length];
             }
@@ -453,7 +473,9 @@ namespace PSXRacing
             }
             // (the metal comes to the lamp more than the lamp to the metal; and at the end only the metal still moves)
             foreach (var l in t.rim) foreach (int i in l) give[t.nodeOf[i]] = 0.2f;
+            Array.Copy(U, U0, N);
             Relax(t.a, t.b, t.way, t.most, U, give, act, lines, Fine, R, t);
+            Calm(t);
             foreach (var l in t.rim) foreach (int i in l) give[t.nodeOf[i]] = 0f;
             left = Relax(t.a, t.b, t.way, t.most, U, give, act, lines, Last, null, t);
             for (int i = 0; i < n; i++)
@@ -512,6 +534,30 @@ namespace PSXRacing
                 if (worst < 1.005f) break;
             }
             return worst;
+        }
+
+        /// <summary>What was pulled is pulled as a sheet: point by point it left small torn-looking kinks (bright splinters along the lip over the
+        /// third brake lamp, at 20 mph already). The pull is evened out over the neighbours, and beside a hard piece so is the whole way, from
+        /// where the piece went to where the panel is.</summary>
+        void Calm(CrashTaut t)
+        {
+            for (int turn = 0; turn < 8; turn++)
+            {
+                Array.Clear(M, 0, M.Length); Array.Clear(mass, 0, mass.Length); bool all = turn < 5;
+                for (int q = 0; q < lines; q++)
+                {
+                    int e = act[q], a = t.a[e], b = t.b[e]; float w = 1f / (0.004f + t.most[e]);
+                    M[a] += U[b] * w; mass[a] += w; M[b] += U[a] * w; mass[b] += w;
+                    if (all) { M[a] -= U0[b] * w; M[b] -= U0[a] * w; }
+                }
+                for (int i = 0; i < M.Length; i++)
+                {
+                    if (mass[i] <= 0f || give[i] == 0.2f) continue;
+                    float s = t.beside[i];
+                    if (all) { U[i] += 0.5f * (U0[i] + M[i] / mass[i] - U[i]); continue; }
+                    if (s > 0f) U[i] += 0.6f * Mathf.Min(1f, 1.5f * s) * (M[i] / mass[i] - U[i]);
+                }
+            }
         }
 
         const float TipMost = 0.05f;      // (the sine of half the angle: 6 degrees)

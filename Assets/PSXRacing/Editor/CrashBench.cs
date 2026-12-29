@@ -217,6 +217,11 @@ namespace PSXRacing.EditorTools
                             var cb = body.bodyFilter.GetComponent<CrashBody>();
                             if (on && (cb == null || !cb.Showing)) L("FAIL " + key + " " + c.id + ": the body is not bent");
                             if (taut && cb != null) L($"    {(on ? "new" : "old")}: the skin's pull {cb.Work.tautMs:0.0} ms, {cb.Work.pull.lines} lines; job {CrashBody.LastJobMs:0.0} ms beside the game, send {CrashBody.LastSendMs:0.00} ms on its main thread");
+                            if (taut && on && cb != null && cb.Showing)
+                            {
+                                var given = c.id == "own0" ? RowDents() : new List<Dent>(); if (c.id != "own0") CrashShape.DentsOf(owned, null, float.PositiveInfinity, sh.half, given);
+                                Times(cb, CrashShape.ToBox(t, box.center, body.bodyRenderer.transform.localToWorldMatrix), given, c.word);
+                            }
                             if (on && cb != null && cb.Showing)
                                 L($"    shape: {cb.Work.movedPlaces} of {cb.Source.wpos.Length} places moved, deepest {cb.Work.deepest:0.00} m; whole call {ms:0.0} ms = work {CrashBody.LastJobMs:0.0} + send {CrashBody.LastSendMs:0.00} + the rest; once per model: read {CrashBody.LastReadMs:0.0}, prepare {CrashBody.LastPrepMs:0}; sends {CrashBody.Sends - s0}");
                             foreach (var v in on || taut ? views : new[] { c.id == "side" || c.id == "crush" ? "FL" : views[0] }) Picture(shot + "_" + c.id + "_" + (on ? "new" : "old"), v);

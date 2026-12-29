@@ -139,6 +139,17 @@ namespace PSXRacing.EditorTools
             L($"{(stretchFails > 0 ? "FAIL" : "ok  ")} STRETCH, {stretchCars} shells, taut {CrashWork.TautOn}: {stretchFails} fail; the longest lamp triangle {worstLamp:0.00} times ({worstLampAt}), the longest metal one {worstMetal:0.00} times ({worstMetalAt})");
         }
 
+        /// <summary>What one hit costs, the old way and the new in turns (the job runs beside the game, never in its frame), and once per model.</summary>
+        static void Times(CrashBody cb, Matrix4x4 toBox, List<Dent> dents, string word)
+        {
+            var s = cb.Source; var ms = new[] { new List<double>(), new List<double>() }; var pull = new List<double>(); var prep = new List<double>(); var d = dents.ToArray(); bool was = CrashWork.TautOn;
+            var w = new CrashWork { wheels = cb.Work.wheels };
+            for (int i = 0; i < 24; i++) { CrashWork.TautOn = (i & 1) == 1; w.Run(s, toBox, d); if (i < 2) continue; ms[i & 1].Add(w.ms); if (CrashWork.TautOn) pull.Add(w.tautMs); }
+            for (int i = 0; i < 5; i++) { var sw = System.Diagnostics.Stopwatch.StartNew(); CrashTaut.Of(s, s.sheet); prep.Add(sw.Elapsed.TotalMilliseconds); }
+            CrashWork.TautOn = was; double Mid(List<double> l) { l.Sort(); return l[l.Count / 2]; }
+            L($"    COST {word}: one hit old {Mid(ms[0]):0.0} ms, new {Mid(ms[1]):0.0} ms (middle of 11 each, in turns; fastest {ms[0][0]:0.0} and {ms[1][0]:0.0}), of it the pull {Mid(pull):0.0}; once per model {Mid(prep):0.0} ms more, of {s.prepMs:0} ms. All beside the game");
+        }
+
         /// <summary>All the dents of a car out of a save (PSX_CB_ROW), standing or not.</summary>
         static List<Dent> RowDents()
         {
