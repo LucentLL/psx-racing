@@ -126,8 +126,8 @@ namespace PSXRacing.EditorTools
             List<double> of(string k) { if (!all.TryGetValue(k, out var l)) all[k] = l = new List<double>(); return l; }
             for (int load = 0; load < 2; load++)
             {
-                bool stop = false; var busy = new List<Thread>();
-                if (load == 1) for (int i = 0; i < System.Environment.ProcessorCount; i++) { var t = new Thread(() => { double x = 1; while (!Volatile.Read(ref stop)) x = System.Math.Sqrt(x + 1.0); }) { IsBackground = true, Priority = System.Threading.ThreadPriority.Normal }; t.Start(); busy.Add(t); }
+                bool stop = false, on = false; var busy = new List<Thread>();
+                if (load == 1) for (int i = 0; i < System.Environment.ProcessorCount; i++) { var t = new Thread(() => { double x = 1; while (!Volatile.Read(ref stop)) { if (Volatile.Read(ref on)) x = System.Math.Sqrt(x + 1.0); else Thread.Sleep(2); } }) { IsBackground = true, Priority = System.Threading.ThreadPriority.Normal }; t.Start(); busy.Add(t); }
                 for (int round = 0; round < (load == 0 ? 7 : 11); round++)
                     for (int which = 0; which < 2; which++)
                     {
@@ -141,6 +141,8 @@ namespace PSXRacing.EditorTools
                         if (!CrashBody.Ready(mf)) Say("    (the other cut was not ready in 90 s: the next blow counts its making)");
                         CrashBody.Apply(mf, M(), null, true, false, def);
                         for (int i = 0; i < 12; i++) yield return null;
+                        // (the other look's shell is made while the processors are free, as in the game behind the loading screen: only the blows meet the load)
+                        Volatile.Write(ref on, true); for (int i = 0; i < 20; i++) yield return null;
                         foreach (var (word, dent) in blows)
                         {
                             CrashCost.Reset(); double t0 = Time.realtimeSinceStartupAsDouble; int f0 = Time.frameCount;
@@ -152,7 +154,9 @@ namespace PSXRacing.EditorTools
                             if (round > 0) { of(k + "m").Add(CrashCost.Total); of(k + "o").Add(CrashCost.WorstCpu); }
                             CrashBody.Apply(mf, M(), null, true, false, def);
                             for (int i = 0; i < 8; i++) yield return null;
+                            if (load == 1) Say($"      round {round} {(fresh ? "new" : "old")} {word}: {ms:0} ms, the work {CrashBody.LastJobMs:0}");
                         }
+                        Volatile.Write(ref on, false);
                     }
                 stop = true; foreach (var t in busy) t.Join();
                 string Mid(string k) { var l = of(k); l.Sort(); return l.Count == 0 ? "-" : $"{l[l.Count / 2]:0}"; }
