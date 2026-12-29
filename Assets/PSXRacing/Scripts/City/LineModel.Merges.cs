@@ -32,7 +32,7 @@ namespace PSXRacing.City
             int at = -1;
             for (int i = 0; i < ez.Length; i++)
             {
-                if (ez[i].aux || ez[i].widen || ez[i].shift || ez[i].measure || ez[i].relay || ez[i].centreOnly || ez[i].prof != null) continue;
+                if (ez[i].aux || ez[i].widen || ez[i].shift || ez[i].measure || ez[i].relay || ez[i].centreOnly || ez[i].prof != null || ez[i].win != null) continue;
                 if ((ez[i].side > 0) != (side > 0) || ez[i].fromA != firstFromA || Mathf.Abs(ez[i].d0) > 0.5f || ez[i].len < 1f) continue;
                 if (ez[i].dw < 0.5f * target || ez[i].dw > target + 1.5f) continue;
                 if (Mathf.Abs(ez[i].len - lt) < 0.01f) continue;   // mirrored already (the trims are solved more than once a map)
@@ -48,7 +48,7 @@ namespace PSXRacing.City
                 if (a == null) continue;
                 for (int i = 0; i < a.Length; i++)
                 {
-                    if (a[i].tag != tag || a[i].aux || a[i].widen || a[i].prof != null) continue;
+                    if (a[i].tag != tag || a[i].aux || a[i].widen || a[i].prof != null || a[i].win != null) continue;
                     a[i].d0 += xf; a[i].len = lt; n++;
                 }
             }

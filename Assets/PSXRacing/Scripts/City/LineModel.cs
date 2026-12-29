@@ -104,6 +104,8 @@ namespace PSXRacing.City
             /// lane: the lanes, the lines and traffic never see it) - the
             /// centre lane's space beside the island.</summary>
             public float[] prof; public float profD0, profDs; public bool widen;
+            /// <summary>(LANES 145) A CLOSED STRETCH: the narrow road runs from win[0] to win[1] (metres of this edge), the lane closes over the first win[2] of it and opens over the last win[3] (0: at a joint, narrow right up to it).</summary>
+            public float[] win;
             /// <summary>Road-surface stage 1 (JunctionMeasures.FeedLineModel): a MEASURED edge's profile ease. Its widen
             /// is SUMMED on its side (it is what is left to the measured pavement edge after everything the rule
             /// widens or trims there, aux lanes included; it may be negative), pavement only; no island's.</summary>
@@ -436,10 +438,18 @@ namespace PSXRacing.City
         {
             float d = z.d0 + (z.fromA ? s : e.length - s);
             if (z.prof != null) return ProfAt(z, d);
+            if (z.win != null) return z.dw * ShutAt(z.win, s);
             if (d >= z.len) return 0f;
             return z.dw * (1f - Smooth(Mathf.Max(0f, d - z.hold) / (z.len - z.hold)));   // (hold: LANES-8, the narrow road goes on that far past the joint; 0 without a photograph)
         }
 
+        /// <summary>How far a closed stretch is closed at s: 0 open, 1 shut.</summary>
+        static float ShutAt(float[] w, float s)
+        {
+            if (w[2] <= 0f ? s < w[0] - 1f : s <= w[0]) return 0f; if (w[3] <= 0f ? s > w[1] + 1f : s >= w[1]) return 0f;
+            float k = 1f; if (w[2] > 0f) k = Mathf.Min(k, Smooth(Mathf.Clamp01((s - w[0]) / w[2]))); if (w[3] > 0f) k = Mathf.Min(k, Smooth(Mathf.Clamp01((w[1] - s) / w[3])));
+            return k;
+        }
         /// <summary>A profile ease's value at chain distance d (linear between
         /// its samples, held past its ends).</summary>
         static float ProfAt(in Ease z, float d)
@@ -693,7 +703,7 @@ namespace PSXRacing.City
                     Propagate(map, add, partner, W, n, wSide, Mathf.Abs(d), len, 0f, N, flip, 0);
                 }
             }
-            NarrowStarts(map, add, partner);
+            NarrowStarts(map, add, partner); ShutStretches(map, add);
             // THE MEDIAN TAPERS (critic C11, section SPLT): each carriageway
             // starts where its lanes are in the undivided road and eases onto
             // its own line over the MUTCD shifting taper - two carriageways,
@@ -2639,7 +2649,45 @@ namespace PSXRacing.City
                 NarrowLaid++;
             }
         }
-        public static int NarrowLaid, NarrowJoint, NarrowNoRoom, NarrowOwn;
+        public static int NarrowLaid, NarrowJoint, NarrowNoRoom, NarrowOwn, ShutLaid, ShutNoRoom, ShutOpen;
+        /// <summary>The length a bay takes to open or close where the plan names none (kind 10): 50 ft.</summary>
+        const float ShutTaperM = 15f;
+        /// <summary>(LANES 145, 12-29) TURN LANES WITH A START AND AN END. A block of a mile has a left-turn lane at every opening of its median; the plan's old rows knew one a side and end, so the others were missing (Providence Road e7311,
+        /// Albemarle Road e6644), and two that begin together at a joint opened one after the other, each on the joint's own taper. One ease a closed stretch, against the same road with that many lanes less. A stretch that touches an end
+        /// takes the joint's own easing there away: the lane is shut right up to the joint.</summary>
+        static void ShutStretches(CityMap map, List<Ease>[] add)
+        {
+            ShutLaid = ShutNoRoom = ShutOpen = 0; if (!CityMeshes.SurveyLanesOn) return; var cleared = new HashSet<int>(); var why = new SortedDictionary<string, List<int>>(System.StringComparer.Ordinal);
+            void Bad(string w, int ei) { ShutNoRoom++; if (!why.TryGetValue(w, out var l)) why[w] = l = new List<int>(); l.Add(ei); }
+            foreach (var (ei, side, lanes, r0, r1) in CityMeshes.SlShut)
+            {
+                if (ei < 0 || ei >= map.edges.Length) continue; var e = map.edges[ei]; float a0 = Mathf.Max(0f, r0), a1 = Mathf.Min(e.length, r1); bool atA = a0 < 1f, atB = a1 > e.length - 1f;
+                // the joint's own easing at that end goes, and with it what it carried on into the pieces behind (one tag: 7952's ran through 7954 into Eastway e7989 and opened its left lane 13 m late)
+                void Clear(bool fa)
+                {
+                    if (!cleared.Add(ei * 2 + (fa ? 0 : 1)) || add[ei] == null) return;
+                    bool Joint(Ease z) => z.win == null && !z.shift && !z.relay && !z.aux && !z.widen && !z.centreOnly && z.dw > 0.5f;
+                    foreach (var z in add[ei].FindAll(z => Joint(z) && z.fromA == fa))
+                        if (taggedEdges != null && taggedEdges.TryGetValue(z.tag, out var run)) { long tg = z.tag; foreach (int o in run) if (o != ei) add[o]?.RemoveAll(y => y.tag == tg && Joint(y)); }
+                    add[ei].RemoveAll(z => Joint(z) && z.fromA == fa);
+                }
+                if (lanes == 0) { if (atA) Clear(true); if (atB) Clear(false); ShutOpen++; continue; }   // the photograph has every lane right up to this end
+                if (a1 - a0 < 6f) { Bad("under 6 m", ei); continue; }   // (a street without curb stations closes too: its pavement then narrows with the lane)
+                var pr = RoadProfiles.All[e.profile]; int nF, nB, c; if (e.hasLset) { nF = e.lsNF; nB = e.lsNB; c = e.lsCentre; } else RoadProfiles.DefaultSplit(pr, out nF, out nB, out c);
+                if (e.oneway) { nF = pr.lanes - lanes; nB = 0; c = 0; } else if (side == 1) nF -= lanes; else nB -= lanes;
+                if (nF < 1 || (!e.oneway && nB < 1)) { Bad("no lane left", ei); continue; }
+                bool hatch = e.lsHatch; int np = RoadProfiles.RowOf(pr.kind, nF + nB + (!e.oneway && (c == 2 || hatch) ? 1 : 0)); if (np < 0) { Bad("no profile", ei); continue; }
+                if (atA) Clear(true); if (atB) Clear(false);
+                // the taper inside the stretch, at every end that is no end of the piece
+                float room = a1 - a0, tO = atB ? 0f : CityMeshes.SurveyTaperM(ei, true, out float m0) ? m0 : ShutTaperM, tC = atA ? 0f : CityMeshes.SurveyTaperM(ei, false, out float m1) ? m1 : ShutTaperM;
+                if (tO + tC > room) { float k = room / (tO + tC); tO *= k; tC *= k; }
+                int sd = side == 0 ? 1 : -1; var lay = LayoutFor(np, nF, nB, c, hatch, CityMeshes.LfMarked(e, (e.lsFlags & 1) != 0));
+                var x = new Ease { side = (sbyte)sd, fromA = !(atB && !atA), dw = lanes * RoadProfiles.LaneM, len = e.length, d0 = 0f, narrow = np, narrowLay = lay, win = new[] { a0, a1, tC, tO }, tag = atA || atB ? EaseTag(atA ? e.a : e.b, ei, sd) : 0 };
+                var L = LayoutOf(e); x.partner = new float[L.m.Length]; for (int k = 0; k < L.m.Length; k++) x.partner[k] = PartnerLat(e, L, k, x);
+                (add[ei] ??= new List<Ease>(2)).Add(x); ShutLaid++;
+            }
+            if (ShutLaid + ShutNoRoom + ShutOpen > 0) Debug.Log($"[LineModel] closed stretches of turn lanes: {ShutLaid} laid, {ShutNoRoom} refused, {ShutOpen} ends open to the joint" + string.Concat(System.Linq.Enumerable.Select(why, kv => $"; {kv.Key} {kv.Value.Count} ({string.Join(" ", kv.Value.GetRange(0, Mathf.Min(12, kv.Value.Count)))})")));
+        }
         /// <summary>(LANES 145) a road that starts narrower than it goes on keeps its own start at a joint with a road of that same width. PSX_CITY_NARROWJOINT=1; off: the joint's ease, as before (not yet seen as a picture).</summary>
         public static bool NarrowJointOn = System.Environment.GetEnvironmentVariable("PSX_CITY_NARROWJOINT") == "1";
 
@@ -2730,6 +2778,15 @@ namespace PSXRacing.City
             {
                 if (z.aux) { AuxSamples(e, z, sMin, sMax, into); continue; }
                 if (z.prof != null) { ProfSamples(e, z, sMin, sMax, into); continue; }
+                if (z.win != null)
+                {
+                    for (int q = 0; q < 2; q++)
+                    {
+                        float t = z.win[2 + q], from = q == 0 ? z.win[0] : z.win[1] - t; if (t <= 0f) continue; float kw = 6f * Mathf.Abs(z.dw) / (t * t), st = Mathf.Sqrt(8f * TaperSagM / Mathf.Max(1e-6f, kw));
+                        int nw = Mathf.Max(1, Mathf.CeilToInt(t / Mathf.Max(0.5f, st))); for (int i = 0; i <= nw; i++) { float sv = from + t * i / nw; if (sv > sMin + 0.3f && sv < sMax - 0.3f) into.Add(sv); }
+                    }
+                    continue;
+                }
                 // the full-width end, in edge s
                 float sEnd = z.fromA ? z.len - z.d0 : e.length - (z.len - z.d0);
                 float sJoin = z.fromA ? -z.d0 : e.length + z.d0;

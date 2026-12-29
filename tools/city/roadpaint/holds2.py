@@ -3,12 +3,13 @@
 import sys,csv,json,collections,os,re
 sys.argv=['x']; exec(open('rdplan.py').read().split("\nif __name__=='__main__':")[0])
 BL=collections.defaultdict(list); BD={}
-for T,K in(('tmp/blind_table%s.tsv'%n,'tmp/blind_key%s.tsv'%('' if n==1 else n)) for n in(1,2,3,4,5)):
+for T,K in(('tmp/blind_table%s.tsv'%n,'tmp/blind_key%s.tsv'%('' if n==1 else n)) for n in range(1,10)):
     if not(os.path.exists(T) and os.path.exists(K)): continue
     k={r[0]:r for r in csv.reader(open(K),delimiter='\t')}
     for r in csv.DictReader(open(T,encoding='utf-8'),delimiter='\t'):
         v=re.match(r'\d+',r['lanes_with_arrow'] or ''); g=re.match(r'\d+',r['lanes_against_arrow'] or '')
         if v and k[r['stretch']][0:1] and not(r['stretch']=='25' and '5' not in K): _,i,a,b,kd=k[r['stretch']]; BL[int(i)].append((float(a),float(b),int(v.group(0)),int(g.group(0)) if g else None,r['sure'].strip().lower()=='yes',r['stretch']))
+for r in csv.reader(open('tmp/blind_more.tsv',encoding='utf-8'),delimiter='\t'): BL[int(r[0])].append((float(r[1]),float(r[2]),int(r[3]),None,True,'part'))   # where his remark names the place a lane is fully open, or only the oncoming side was cut off
 M=collections.defaultdict(list)
 for r in csv.reader(open('tmp/two12.tsv',encoding='utf-8'),delimiter='\t'): M[int(r[1])].append((int(r[3]),int(r[4]),r[0],r[6],r[7]))
 hold={}; weak=[]; st={}; blind_against=[]

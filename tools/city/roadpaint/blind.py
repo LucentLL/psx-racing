@@ -24,6 +24,11 @@ if {'third','fourth','fifth'}&set(ONLY):   # list in tmp/blind_todo.tsv: piece s
     D2=[(int(q[0]),float(q[1]),float(q[2]),'open') for q in csv.reader(open('tmp/blind_todo.tsv',encoding='utf-8'),delimiter='\t') if (int(q[0]),round(float(q[1]))) not in seen]
     G=[r for r in csv.reader(open('tmp/two10b.tsv',encoding='utf-8'),delimiter='\t') if r[0]=='agree' and 50<=int(r[4])-int(r[3])<=200 and r[8]=='S' and int(r[1]) not in {q[0] for q in D2} and (int(r[1]),int(r[3])) not in seen]
     rnd.shuffle(G); B=[(int(r[1]),float(r[3]),float(r[4]),'known') for r in G[:6]]; ALL=D2+B; rnd.shuffle(ALL); print(len(D2),len(B),round(sum(t[2]-t[1] for t in ALL)))
+if 'batch' in ONLY:   # batch N TODO : folder N, numbers from (N-1)*100+1, stretches of the file TODO, controls = my count fixed by the machine
+    BN=int(ONLY[1]); import glob; rnd=random.Random(20261229+BN); seen=set(); [seen.add((int(q[1]),round(float(q[2])))) for f in glob.glob('tmp/blind_key*.tsv') if os.path.abspath(f)!=os.path.abspath(KEY) for q in csv.reader(open(f,encoding='utf-8'),delimiter='\t')]
+    D2=[(int(q[0]),float(q[1]),float(q[2]),'open') for q in csv.reader(open(ONLY[2],encoding='utf-8'),delimiter='\t')]; ASK={int(q[0]) for q in csv.reader(open('tmp/ask.tsv',encoding='utf-8'),delimiter='\t')}
+    G=[r for r in csv.reader(open('tmp/two12.tsv',encoding='utf-8'),delimiter='\t') if r[0]=='fits, number fixed' and 45<=int(r[4])-int(r[3])<=160 and int(r[1]) not in ASK and (int(r[1]),int(r[3])) not in seen]
+    rnd.shuffle(G); B=[(int(r[1]),float(r[3]),float(r[4]),'known') for r in G[:6]]; ALL=D2+B; rnd.shuffle(ALL); print('batch',BN,len(D2),len(B),round(sum(t[2]-t[1] for t in ALL)))
 EX=[(1413,0.,110.,'ex'),(13652,0.,85.,'ex')]
 def cell(no,i,s0,s1,a,b,part,parts):
     """one strip with its title bar: number, metres from the stretch's own start, end marks, 10 m scale, north"""
@@ -61,8 +66,8 @@ def pages(items,name,RWM=150.,per=7):
     return wh
 os.makedirs(OUT,exist_ok=True)
 if not ONLY or 'ex' in ONLY: pages([('Example %d'%(j+1),e) for j,e in enumerate(EX)],'example')
-if not ONLY or {'main','second','third','fourth','fifth'}&set(ONLY):
-    NR={'second':(101,'2'),'third':(201,'3'),'fourth':(301,'4'),'fifth':(401,'5')}.get(ONLY[0] if ONLY else '',(1,'')); it=list(enumerate(ALL,NR[0])); wh=collections.OrderedDict()
+if not ONLY or {'main','second','third','fourth','fifth','batch'}&set(ONLY):
+    NR={'second':(101,'2'),'third':(201,'3'),'fourth':(301,'4'),'fifth':(401,'5')}.get(ONLY[0] if ONLY else '',(1,'')) if 'batch' not in ONLY else ((BN-1)*100+1,str(BN)); it=list(enumerate(ALL,NR[0])); wh=collections.OrderedDict()
     csv.writer(open(KEY,'w',newline='',encoding='utf-8'),delimiter='\t').writerows([(no,)+t for no,t in it])
     for no,f in pages(it,'page'+NR[1]): wh.setdefault(no,[]).append(f)
     H_=['stretch','page','lanes_with_arrow','lanes_against_arrow','middle','turn_lanes_at_start_left','turn_lanes_at_start_right','turn_lanes_at_end_left','turn_lanes_at_end_right','parking_or_bike_lane','share_seen_percent','sure','remark']
