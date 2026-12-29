@@ -9,7 +9,7 @@ namespace PSXRacing
     /// THE CARS BEHIND A PARKING DECK'S OPENINGS (deckcars148; the owner, 2026-12-28, under a picture of a deck at night: "Not a fan of these
     /// lowpoly cars in the parking garage. Should be traffic cars, or just empty"). PSX/DeckRoom works out what the eye sees behind an opening,
     /// pixel by pixel, and until PC147 it drew two boxes for a car. Here the traffic's own cars are drawn once, while the city loads, from
-    /// thirteen sides each, small, into one sheet (_PSXDeckCars); the shader stands these pictures in the stalls (PSXDeckRoom.cginc,
+    /// nineteen sides each, small, into one sheet (_PSXDeckCars); the shader stands these pictures in the stalls (PSXDeckRoom.cginc,
     /// DrCarRow). No mesh, no draw and no object a car, and the city's baked tiles are as they were: the stalls that were taken are taken.
     /// Without the sheet (a phone draws no rooms; no card; a car that is not in the build) the stalls stand empty.
     /// PSX_DECKCARS=0: empty stalls everywhere.
@@ -27,9 +27,9 @@ namespace PSXRacing
             ("bmw_e30", "ash_mist"), ("jdm_pickup", "white"), ("crown_victoria", "fullsize_01_dark_red_512x256"),
             ("sedan_98", "sedan_98_blue_512x256"), ("landrover", "moorland_green"), ("volvo_estate", "onyx_black"),
         };
-        public const int Sides = 13, CellW = 320, CellH = 120;
+        public const int Sides = 19, CellW = 304, CellH = 114;
         const float WideM = 6.20f, HighM = 2.325f, MidM = 1.0625f;   // (PSXDeckRoom.cginc: DR_CAR_W, _H, _Y)
-        const int Mips = 5;                                          // (a cell of the smallest is 20 x 7)
+        const int Mips = 5;                                          // (a cell of the smallest is 19 x 7)
 
         static readonly int SheetId = Shader.PropertyToID("_PSXDeckCars"), OnId = Shader.PropertyToID("_PSXDeckCarsOn"), SkinId = Shader.PropertyToID("_DeckCarSkin"),
             TintId = Shader.PropertyToID("_DeckCarTint"), CellId = Shader.PropertyToID("_DeckCarCell"), SizeId = Shader.PropertyToID("_DeckCarSize");

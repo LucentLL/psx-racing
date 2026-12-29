@@ -14,7 +14,7 @@ namespace PSXRacing
     public sealed partial class DragStrip
     {
         static readonly List<(GameObject go, Vector2 on)> ahead = new List<(GameObject, Vector2)>(); static Material aheadFace;
-        const float AheadM = 183f, AheadWide = 5.02f, AheadHigh = 2.20f, AheadClear = 2.13f, AheadOff = 1.9f;   // (16 inch letters: read from 330 ft on his screen)
+        const float AheadM = 189f, AheadWide = 5.02f, AheadHigh = 2.20f, AheadClear = 2.13f, AheadOff = 1.9f;   // (16 inch letters: read from 330 ft on his screen)
 
         static void StandAhead()
         {

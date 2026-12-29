@@ -310,19 +310,23 @@ float4 _PSXDeckCarsOn;       // x 1: the sheet is there; y how many cars; z the 
 #define DR_CAR_W      6.20   // what one cell of the sheet shows, metres (DeckCars.cs has the same three)
 #define DR_CAR_H      2.325
 #define DR_CAR_Y      1.0625 // the cell's middle over the floor
-#define DR_CAR_CELL   320.0  // texels over DR_CAR_W
+#define DR_CAR_CELL   304.0  // texels over DR_CAR_W
 #define DR_CAR_SIN    0.0872 // the pictures are taken from 5 degrees up
 #define DR_CAR_COS    0.9962
 
+// How wide a car 4.6 m long and 1.8 m wide stands before an eye whose way to it makes this angle with its nose.
+float DrCarWide(float sn, float cs) { return 4.6 * abs(sn) + 1.8 * abs(cs); }
+
 // The picture `col` of the car in row `row`, met by the ray. c its middle, f its nose (the plan), side 1 or -1 (the mirrored half). rgb covered, a cover.
-float4 DrCarPic(float3 p0, float3 d, float3 c, float2 f, float side, float col, float row, float px, float t0, out float t)
+float4 DrCarPic(float3 p0, float3 d, float3 c, float2 f, float side, float col, float row, float wide, float px, float t0, out float t)
 {
     float sn, cs; sincos(col * 3.14159265 / (_PSXDeckCarsOn.z - 1.0), sn, cs);
     float2 h = f * cs + float2(f.y, -f.x) * (side * sn);                       // from the car to where this picture was taken
     float3 e = float3(h.x * DR_CAR_COS, DR_CAR_SIN, h.y * DR_CAR_COS), u = float3(-h.x * DR_CAR_SIN, DR_CAR_COS, -h.y * DR_CAR_SIN);
     t = dot(c - p0, e) / min(dot(d, e), -0.08);
     float3 q = p0 + d * t - c;
-    float2 uv = float2(dot(q.xz, float2(-h.y, h.x)) * side / DR_CAR_W, dot(q, u) / DR_CAR_H) + 0.5;
+    // (as wide as the car is from where the eye is, not from where the picture was taken: the two pictures of a turn have one outline, and none shines through the other)
+    float2 uv = float2(dot(q.xz, float2(-h.y, h.x)) * side * DrCarWide(sn, cs) / (DR_CAR_W * wide), dot(q, u) / DR_CAR_H) + 0.5;
     if (any(abs(uv - 0.5) > 0.495)) return 0.0;
     float w = px * (t0 + max(t, 0.0)) * DR_CAR_CELL / DR_CAR_W;                // texels a pixel
     float4 s = tex2Dlod(_PSXDeckCars, float4((uv + float2(col, row)) / _PSXDeckCarsOn.zy, 0.0, clamp(log2(max(w, 1e-3)), 0.0, _PSXDeckCarsOn.w)));
@@ -354,10 +358,10 @@ void DrCarRow(DrDeck k, float3 p0, float3 d, float3 inv, float zw, float q, floa
             float2 to = normalize(eye - mid.xz + 1e-4);
             float side = dot(to, float2(f.y, -f.x)) < 0.0 ? -1.0 : 1.0;
             float g = acos(clamp(dot(to, f), -1.0, 1.0)) / 3.14159265 * (_PSXDeckCarsOn.z - 1.0), g0 = min(floor(g), _PSXDeckCarsOn.z - 2.0);
-            float row = min(floor(frac(h * 71.9) * _PSXDeckCarsOn.y), _PSXDeckCarsOn.y - 1.0), mix_ = smoothstep(0.30, 0.70, g - g0), t = 0.0, t2;
+            float row = min(floor(frac(h * 71.9) * _PSXDeckCarsOn.y), _PSXDeckCarsOn.y - 1.0), mix_ = smoothstep(0.35, 0.65, g - g0), t = 0.0, t2, wide = DrCarWide(dot(to, float2(f.y, -f.x)), dot(to, f));
             float4 l = 0.0;
-            [branch] if (mix_ < 0.999) l = DrCarPic(p0, d, mid, f, side, g0, row, px, t0, t) * (1.0 - mix_);
-            [branch] if (mix_ > 0.001) { l += DrCarPic(p0, d, mid, f, side, g0 + 1.0, row, px, t0, t2) * mix_; t = mix_ > 0.5 ? t2 : t; }
+            [branch] if (mix_ < 0.999) l = DrCarPic(p0, d, mid, f, side, g0, row, wide, px, t0, t) * (1.0 - mix_);
+            [branch] if (mix_ > 0.001) { l += DrCarPic(p0, d, mid, f, side, g0 + 1.0, row, wide, px, t0, t2) * mix_; t = mix_ > 0.5 ? t2 : t; }
             if (l.a > 0.003 && t > 0.02 && t < tMax)
             {
                 if (lay.a < 0.5) at = p0 + d * t;
