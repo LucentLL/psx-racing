@@ -521,6 +521,7 @@ namespace PSXRacing.City
                 SlEnd(pl.p, e.length); SlEnd(pl.m, e.length); SlEnd(pl.sh, e.length); SlEnd(pl.tp, e.length); SlEnd(pl.tm, e.length);
                 e.plan = pl; SlPlanned++;
             }
+            PcBuild(map);
             Debug.Log($"[SurveyLanes] planned pavement: {SlPlanned} edges (their trims, corners, kerbs and clearances read the plan)");
         }
 

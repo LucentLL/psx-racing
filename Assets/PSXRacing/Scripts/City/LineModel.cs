@@ -151,7 +151,7 @@ namespace PSXRacing.City
         public static float AuxAt(CityMap.Edge e, in Ease z, float s)
         {
             float d = z.d0 + (z.fromA ? s : e.length - s);
-            return AuxProfile(z, z.auxArm * d);
+            return AuxProfile(z, z.auxArm * d) * CityMeshes.PcFree(e.index, s, z.side > 0);   // (GROUND 12-29) none where the plan holds the curb: pavement, edge line and marks alike
         }
 
         /// <summary>The aux widening at host-chain distance x (see
@@ -325,7 +325,7 @@ namespace PSXRacing.City
                     if (w < 0f) { if (ez[i].side > 0) { if (w < np) np = w; } else if (w < nm) nm = w; continue; }
                     // (LANES-4) on a planned road the exit or turn lane lies on the surveyed pavement: past it only where it is wider
                     if (planned && ez[i].aux) { if (!survey) continue; w *= CityMeshes.CtFree(e.index, s, ez[i].side > 0); if (ez[i].side > 0) { if (w > xp) xp = w; } else if (w > xm) xm = w; continue; }
-                    if (planned && ez[i].widen && ez[i].tag == CityMeshes.ApronTag) w *= CityMeshes.CtFree(e.index, s, ez[i].side > 0);   // (LANES 145) nor does a ramp's apron where the curb is traced (W.T. Harris at I-85: 12 ft too wide past the ramp)
+                    if (planned && ez[i].widen && ez[i].tag == CityMeshes.ApronTag) w *= CityMeshes.CtFree(e.index, s, ez[i].side > 0) * CityMeshes.PcFree(e.index, s, ez[i].side > 0);   // (LANES 145) nor does a ramp's apron where the curb is traced (W.T. Harris at I-85: 12 ft too wide past the ramp)
                     if (ez[i].side > 0) { if (w > ap) ap = w; } else if (w > am) am = w;
                     continue;
                 }
