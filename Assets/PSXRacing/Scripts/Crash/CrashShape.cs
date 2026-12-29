@@ -44,11 +44,17 @@ namespace PSXRacing
         }
         static bool tear = System.Environment.GetEnvironmentVariable("PSX_TAILTEAR") != "0";
         /// <summary>LAB "frontpush" (12-29): from about 35 mph into the front the wheel behind the struck end is driven back in its arch and stands
-        /// askew, and the nose goes in as much further. Off: 35, 45 and 55 mph look the same, the tire stops the metal where it stood. Looks only, the car drives as before.</summary>
+        /// askew, the nose goes in as much further, and the bumper's skin comes off its clips at that end. Off: 35, 45 and 55 mph look the same, the tire
+        /// stops the metal where it stood. Looks only, the car drives as before.</summary>
         public static bool Front
         {
             get => front;
-            set { if (front == value) return; front = value; CrashBody.Recut(); }
+            set
+            {
+                if (front == value) return;
+                front = value; CrashBody.Recut();
+                if (On && Application.isPlaying) foreach (var b in Object.FindObjectsByType<CarBody>(FindObjectsInactive.Exclude)) CrashBody.Warm(b.Def);
+            }
         }
         static bool front = System.Environment.GetEnvironmentVariable("PSX_FRONTPUSH") == "1";
         /// <summary>Moves when the switch does: every view reads its car again.</summary>

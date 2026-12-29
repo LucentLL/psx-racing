@@ -324,6 +324,17 @@ namespace PSXRacing
             float t = Mathf.Clamp01((x.x * Struck + 0.35f) / 1.2f);
             return new Vector3(Struck * (0.020f * one + 0.020f * two), -(0.070f * one + 0.060f * two), 0f) * t - D * ((0.030f * one + 0.045f * two) * t);
         }
+        /// <summary>...how far out that end of the nose's skin comes to stand (<see cref="HangNose"/>).</summary>
+        public float NoseOut => nose ? 0.020f * Smooth(0.28f, 0.44f, d) + 0.030f * Smooth(0.50f, 0.72f, d) : 0f;
+        /// <summary>...and that of the nose (12-29): the corner with the loose lower edge is the one that is off its clips. The wall pressed it on, so
+        /// under 30 mph it only gapes; harder, it drops and stands out beside the wheel.</summary>
+        public Vector3 HangNose(Vector3 x)
+        {
+            float one = Smooth(0.28f, 0.44f, d), two = Smooth(0.50f, 0.72f, d), side = Mathf.Sign(bX);
+            if (!nose || one <= 0f) return Vector3.zero;
+            float t = Mathf.Clamp01((x.x * side + 0.35f) / 1.2f);
+            return new Vector3(side * NoseOut, -(0.055f * one + 0.065f * two), 0f) * t - D * ((0.020f * one + 0.035f * two) * t);
+        }
         float Struck => Mathf.Abs(P.x) > 0.15f ? Mathf.Sign(P.x) : Noise(seed * 9.1f, 0.5f, 5f) > 0.5f ? -1f : 1f;
 
         /// <summary>Where the bonnet's own front edge lies at the place being pushed, across the fold lines (set before each <see cref="Push"/>; -10: not the bonnet).</summary>

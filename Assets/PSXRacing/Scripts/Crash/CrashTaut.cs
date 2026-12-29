@@ -682,8 +682,18 @@ namespace PSXRacing
             Spin(a0, a1, a2, s0, ref turn[u], steps);
             // (an exhaust hangs on rubbers along its whole length: it is shoved, it hardly tips)
             if (u >= t.whole) { var q = turn[u]; float v = Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z); if (v > TipMost) { float k = TipMost / v; turn[u] = new Quaternion(q.x * k, q.y * k, q.z * k, Mathf.Sqrt(1f - TipMost * TipMost) * (q.w < 0f ? -1f : 1f)); } }
+            // (a lamp that goes round the corner lies flat against a wall, and stiff as it is its outer end stood out beyond the wing like a beak,
+            // 12-29: then it goes in between the grille and the wing instead)
+            if (Slim < 9f && u < t.whole)
+            {
+                float was = 0f, now = 0f, side = Mathf.Sign(c0.x);
+                for (int k = 0; k < l.Length; k++) { was = Mathf.Max(was, R[l[k]].x * side); now = Mathf.Max(now, (c + turn[u] * (R[l[k]] - c0)).x * side); }
+                if (now > was + Slim) c.x -= side * 0.85f * (now - was - Slim);
+            }
             for (int k = 0; k < l.Length; k++) U[t.nodeOf[l[k]]] = c + turn[u] * (R[l[k]] - c0) - R[l[k]];
         }
+        /// <summary>How far a hard piece may come to stand outside where it was made (a blow on the nose); 9: no limit.</summary>
+        public float Slim = 9f;
 
         /// <summary>The turn nearest to a spread of points (its three columns), a few steps from the one before.</summary>
         static void Spin(Vector3 a0, Vector3 a1, Vector3 a2, float s0, ref Quaternion q, int steps)
