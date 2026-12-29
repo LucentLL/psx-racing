@@ -16,6 +16,7 @@ namespace PSXRacing
     ///   plate   the back of his car at eleven places, once for every way of keeping the license plate off its panel (PlateLamps.SetPull, where
     ///           the code under test has it: PSX_PLATE_TELL=1 writes how far off it is)
     ///   slip    the time slip over the game from the seat and from outside, and a minute on brake and gas at the line
+    ///   his     the owner's own picture of 2026-12-28 (grass between two long brick blocks), from where he stood, and the boulevard both ways: strip on or off
     ///   still   no card needed: brake and gas at the line and in the water box, a wait in the line, a stand in the pits; nobody calls him stuck
     ///   wheels  no card needed: every parked car and every car of the line has four wheels, and they stand on the ground
     /// </summary>
@@ -55,6 +56,19 @@ namespace PSXRacing
                 if (yard) { if (hn == "noon") yield return DragRubber(world, off, rig); } else foreach (int k in hn == "noon" ? new[] { 4 } : new[] { 1, 2 }) yield return DragRace(world, off, true, true, k, rig);
             }
             if (yard) DragSay("SET pit places dressed: " + DragStrip.PitPlaces + " of " + stalls.Count); else yield return DragRace(world, off, true, true, 3, rig);
+            ChaseCamera.PreviewView(was); DebugWorldOps.SetHour(2);
+        }
+
+        /// <summary>His picture 05 of 2026-12-28, "it is not fully loaded": he stood between the stands' places, looking down the track and a little
+        /// left, at 8:30 in the morning. Then what a driver sees of the place from the boulevard, from either side.</summary>
+        IEnumerator DragHis(CityWorld world, OffscreenView off)
+        {
+            var was = ChaseCamera.Current; ChaseCamera.PreviewView(ChaseCamera.View.Chase); DebugWorldOps.SetHour(1); for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 4f;) yield return null;
+            foreach (var (name, s, t, yaw) in new[] { ("picture05", -43f, 21f, -17f), ("boulevard_from_east", -586.5f, -40f, -86f), ("boulevard_from_west", -596f, -262f, 88f) })
+            {
+                yield return DragStand(world, s, t, yaw, 3f); yield return DragCalm(1f); DragShot(off, "his_" + (DragStrip.Open ? "on_" : "off_") + name);
+                DragSay($"HIS {name}: strip {(DragStrip.Open ? "OPEN" : "closed")}, the car at s {DN(dragSite.Strip(car.transform.position.x, car.transform.position.z).x)} t {DN(dragSite.Strip(car.transform.position.x, car.transform.position.z).y)}");
+            }
             ChaseCamera.PreviewView(was); DebugWorldOps.SetHour(2);
         }
 
