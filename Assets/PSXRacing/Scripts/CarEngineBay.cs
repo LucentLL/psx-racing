@@ -33,7 +33,7 @@ namespace PSXRacing
     /// The loader is one function (<see cref="EngineAssets"/>) so the real
     /// engines can move to an on-demand bundle like cockpit.bundle.
     /// </summary>
-    public class CarEngineBay : MonoBehaviour
+    public partial class CarEngineBay : MonoBehaviour
     {
         // =====================================================================
         //  The assets: one loader, a use count each
@@ -165,7 +165,7 @@ namespace PSXRacing
         {
             get
             {
-                if (frontF == null && Ready && !disposed) { splitFront = true; Place(); }
+                if (frontF == null && Ready && !disposed) { splitFront = true; Place(); if (!Application.isPlaying) Follow(); }
                 return frontF != null ? frontF.transform : null;
             }
         }
@@ -184,6 +184,7 @@ namespace PSXRacing
         /// against the engine, then it is pressed flat between the two, and last it is driven a little way into it.</summary>
         public void Pressed(Vector3 move, Transform f)
         {
+            if (crushOn) return;      // (the whole bay wears its crushed shape: CarEngineBay.Crush)
             float w = Mathf.Max(0f, -FrontAhead * move.z);
             float slide = Mathf.Min(w, FrontRoom);
             float flat = Mathf.Max(0.3f, 1f - (w - slide) / FrontDepth);
@@ -199,15 +200,17 @@ namespace PSXRacing
         public Vector3 KitFace(int i) => new Vector3(kitParts[i].mid.x, FrontSeat.y, FrontFace.z);
         public void KitPressed(int i, Vector3 move)
         {
+            if (crushOn) return;
             var k = kitParts[i];
-            float room = FrontAhead * (FrontFace.z - k.mid.z) - k.half.z, back = Mathf.Clamp(-FrontAhead * move.z - room, 0f, 0.60f);
-            if (Mathf.Abs(back - k.back) < 0.002f) return;
+            // (nothing pushed: at its rest, also a piece that stands ahead of the radiator there)
+            float w = -FrontAhead * move.z, room = Mathf.Max(0f, FrontAhead * (FrontFace.z - k.mid.z) - k.half.z), back = w <= 0f ? 0f : Mathf.Clamp(w - room, 0f, 0.60f);
+            if (back == k.back || back != 0f && Mathf.Abs(back - k.back) < 0.002f) return;
             k.back = back; kitParts[i] = k; kitMoved = true;
         }
         /// <summary>After all of them: into the one mesh they share.</summary>
         public void KitDone()
         {
-            if (!kitMoved || kitF == null || kitF.sharedMesh == null) return;
+            if (crushOn || !kitMoved || kitF == null || kitF.sharedMesh == null) return;
             kitMoved = false;
             if (kitNow == null || kitNow.Length != kitRest.Length) kitNow = (Vector3[])kitRest.Clone();
             foreach (var k in kitParts)
@@ -253,6 +256,7 @@ namespace PSXRacing
             if (nextEngine != null) TrySwap();
             if (!Ready) TryAssemble();
             if (Ready && body != null && body.transform.localScale != solvedS) Place();
+            Follow();
         }
 
         /// <summary>Called by CarParts while a hood waits: ready yet? (and the wait logged)</summary>
@@ -264,6 +268,8 @@ namespace PSXRacing
                 TryAssemble();
                 if (!Ready) return false;
             }
+            Follow();
+            if (crushJob != null && !crushOn) return false;      // (a crushed car: nor onto an engine that still stands ahead of its nose)
             if (requestedAt >= 0f)
             {
                 // the lid waited from its first ask to now
@@ -313,6 +319,7 @@ namespace PSXRacing
         /// <summary>Out of the bay: the node, its meshes, the holds on the assets.</summary>
         void Strip()
         {
+            Uncrush(true);
             if (engineF != null) Kill(engineF.sharedMesh);
             if (kitF != null) Kill(kitF.sharedMesh);
             if (frontF != null) Kill(frontF.sharedMesh);
@@ -371,6 +378,7 @@ namespace PSXRacing
                 if (p.inFit) { mn = Vector3.Min(mn, p.min); mx = Vector3.Max(mx, p.max); }
             }
             if (Reflected) { float a = -mx.x, b = -mn.x; mn.x = a; mx.x = b; }
+            fitMin = mn; fitMax = mx;
             float s = Choice.scale;
             var cb = pdef.engineClearBox;
             Why = "";
@@ -400,6 +408,7 @@ namespace PSXRacing
             kitF = NewRenderer("BayKit", kit.material, out kitR);
             Place();
             Show(shown);
+            if (!Application.isPlaying) { Ready = true; Follow(); }
         }
 
         MeshFilter NewRenderer(string name, Material mat, out MeshRenderer r)
@@ -449,6 +458,7 @@ namespace PSXRacing
         /// cancelled; the kit at its seats (rebuilt: its seats go through S).</summary>
         void Place()
         {
+            Uncrush(false);
             var S = body.transform.localScale;
             solvedS = S;
             node.localPosition = Vector3.zero;
@@ -464,7 +474,7 @@ namespace PSXRacing
             var parts = new List<CombineInstance>(); var front = new List<CombineInstance>();
             bool split = splitFront || CrashShape.On;
             Vector3 seat = Vector3.zero;
-            KitPieces.Clear(); kitParts.Clear(); kitMoved = false; kitNow = null; int kitAt = 0;
+            KitPieces.Clear(); kitParts.Clear(); kitMoved = false; kitNow = null; int kitAt = 0; clutchFrom = clutchCount = 0;
             foreach (var p in kit.pieces)
             {
                 if (!Wanted(p)) continue;
@@ -494,7 +504,7 @@ namespace PSXRacing
                 }
                 if (ahead && (front.Count == 0 || p.name == "Bay_Radiator")) seat = pos + new Vector3(0f, 0.2f, 0f);
                 (ahead ? front : parts).Add(new CombineInstance { mesh = m, transform = how });
-                if (split && !ahead && p.name == "Bay_Fan_Clutch") kitAt += m.vertexCount;   // (bolted to the engine: the nose does not push it)
+                if (split && !ahead && p.name == "Bay_Fan_Clutch") { clutchFrom = kitAt; clutchCount = m.vertexCount; kitAt += m.vertexCount; }   // (bolted to the engine: the nose does not push it)
                 else if (split && !ahead)
                 {
                     var mb = m.bounds; Vector3 lo = Vector3.one * 1e6f, hi = -lo;
@@ -531,6 +541,7 @@ namespace PSXRacing
         public void Show(bool on)
         {
             shown = on;
+            on &= crushJob == null || crushOn;      // (a crushed car's engine is drawn from its first crushed shape on, a few frames later)
             if (engineR != null) engineR.enabled = on;
             if (kitR != null) kitR.enabled = on;
             if (frontR != null) frontR.enabled = on;

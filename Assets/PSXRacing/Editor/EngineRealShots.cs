@@ -36,6 +36,14 @@ namespace PSXRacing.EditorTools
             if (what.Contains("test")) try { LifeSimSelfTest.RunCarParts(); } catch (Exception e) { Debug.LogException(e); }
             if (what.Contains("lab")) try { LifeSimSelfTest.RunLab(); } catch (Exception e) { Debug.LogException(e); }
             if (what.Contains("measure")) Measure();
+            if (what.Contains("crush"))
+            {
+                var l = new StringBuilder(); var go = new GameObject("EC_Test"); int fails = 0;
+                try { EngineCrush.Test(go.transform, (ok, w, d) => { if (!ok) fails++; l.AppendLine((ok ? "  ok   " : "  FAIL ") + w + (d != "" ? " (" + d + ")" : "")); }, t => l.AppendLine(t)); } catch (Exception e) { l.AppendLine("EXCEPTION " + e); }
+                l.AppendLine(fails == 0 ? "CRUSH OK" : "CRUSH FAILED " + fails);
+                UnityEngine.Object.DestroyImmediate(go); File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_enginecrush.txt"), l.ToString());
+            }
+            if (what.Contains("wreck")) Wrecks();
             if (what.Contains("shots")) Run(); else if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
@@ -60,6 +68,48 @@ namespace PSXRacing.EditorTools
             finally { EngineReal.On = keep; CarParts.On = parts; CarDotsShots.W = kw; CarDotsShots.H = kh; }
             Line("DONE");
             if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        /// <summary>147b's pictures on the drive: PSX_ENG_WRECKS = name:shell:catalog id or -:forced engine or -:where:mph:- or hood (torn off).</summary>
+        static void Wrecks()
+        {
+            outDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "engines147" + Env("PSX_ENG_TAG", "b"));
+            Directory.CreateDirectory(outDir); log.Clear();
+            bool keep = EngineReal.On, parts = CarParts.On, crash = CrashShape.On; int kw = CarDotsShots.W, kh = CarDotsShots.H; CarDotsShots.W = W; CarDotsShots.H = H;
+            EngineReal.On = CarParts.On = CrashShape.On = true;
+            foreach (var one in Env("PSX_ENG_WRECKS", "civic35:civic_eg:-:-:straight:35:-,civic45:civic_eg:-:-:straight:45:-").Split(','))
+                try
+                {
+                    var c = one.Split(':');
+                    if (!Place(Env("PSX_ENG_PLACES", "drive"))) break;
+                    var def = CarModelLibrary.Load(c[1]); var spec = c[2] != "-" ? CarCatalog.Get(c[2]) : CarCatalog.All.FirstOrDefault(s => CarModelLibrary.KeyFor(s) == c[1]);
+                    if (c[3] != "-") { EngineLibrary.Table[def.key] = new EngineLibrary.Row { key = c[3] }; if (spec != null) EngineLibrary.Table[spec.id] = EngineLibrary.Table[def.key]; }
+                    var shell = CarShell.Spawn(spot, def, 0, out _, solid: false); PSXTexDecode.StampTree(shell.gameObject);
+                    var mf = shell.Find("Body").GetComponent<MeshFilter>(); var fit = CarModelLibrary.Fit(def, CarModelLibrary.SpecGeometry.WidthOnly(0));
+                    var bay = CarEngineBay.Preload(mf, def, spec);
+                    if (c[4] != "none") CrashBody.Apply(mf, EngineCrush.ToBox(shell, mf, def, fit), new List<Dent> { EngineCrush.At(def, fit, c[4], float.Parse(c[5])).dent }, true, true, def);
+                    if (c[6] == "hood") EngineCrush.TearOff(mf, def, CarParts.Hood); else if (c[6] == "open") CarParts.Set(mf, def, CarParts.Hood, instant: true);
+                    bay = CarEngineBay.Of(mf); PSXTexDecode.StampTree(shell.gameObject);
+                    EngineReal.Dress(CarEngineBay.EngineAssets.Get(bay.EngineAsset)); EngineReal.Dress(CarEngineBay.EngineAssets.Get(bay.KitAsset));
+                    var cp = CarParts.Find(mf);
+                    Line($"{c[0]}: {bay.EngineAsset} + {bay.KitAsset}, drawn {bay.EngineRenderer.enabled}, crushed {bay.CrushedNow}, the engine back {CarEngineBay.CrushSlid * 100f:0.0} cm, the farthest point {CarEngineBay.CrushMost * 100f:0} cm; hanging {(cp != null ? cp.Hanging : 0)}, gone {(cp != null ? cp.Gone : 0)}");
+                    Vector3 f = shell.forward, r = shell.right; var b = mf.GetComponent<Renderer>().bounds; float floor = shell.position.y, nose = def.colliderSize.z * 0.5f;
+                    var o = new Vector3(shell.position.x, floor, shell.position.z);
+                    foreach (var (vn, side, ahead, up, aim, aimUp, fov) in new[] { ("quarter", 2.3f, nose + 2.3f, 1.35f, nose - 0.9f, 0.55f, 34f), ("front", 0f, nose + 3.1f, 1.45f, nose - 0.8f, 0.55f, 34f), ("side", 3.0f, nose - 0.2f, 1.05f, nose - 0.7f, 0.55f, 34f), ("over", 0.5f, nose + 0.45f, 1.7f, nose - 0.75f, 0.55f, 44f) })
+                    {
+                        var eye = o + f * ahead + r * side + Vector3.up * up;
+                        cam.fieldOfView = fov; cam.nearClipPlane = 0.03f; cam.aspect = W / (float)H;
+                        cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(o + f * aim + Vector3.up * aimUp - eye));
+                        var tex = CarDotsShots.Render(cam, output, true);
+                        File.WriteAllBytes(Path.Combine(outDir, $"wreck_{c[0]}_{vn}.png"), tex.EncodeToPNG());
+                        UnityEngine.Object.DestroyImmediate(tex);
+                    }
+                    CarParts.TearDown(mf); CarEngineBay.Release(mf); UnityEngine.Object.DestroyImmediate(shell.gameObject);
+                    EngineLibrary.Table.Remove(def.key); if (spec != null) EngineLibrary.Table.Remove(spec.id);
+                }
+                catch (Exception e) { Line("EXCEPTION " + one + ": " + e); }
+            EngineReal.On = keep; CarParts.On = parts; CrashShape.On = crash; CarDotsShots.W = kw; CarDotsShots.H = kh;
+            Line("WRECKS DONE");
         }
 
         /// <summary>What each model costs: a cold load (nothing of it in memory), its pictures and its meshes.</summary>

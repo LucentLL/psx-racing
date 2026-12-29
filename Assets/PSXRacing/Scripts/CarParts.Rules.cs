@@ -115,8 +115,12 @@ namespace PSXRacing
             var car = CarOf(body);
             return RequestAt(body, def, mask, player, car != null ? Mathf.Abs(car.speedKmh) : 0f,
                              car != null && !PlaceAllows(),
-                             car != null && player && ChaseCamera.Current == ChaseCamera.View.Cockpit);
+                             car != null && player && InTheCabin(ChaseCamera.Current, OnFoot.ForecourtMode.OnFoot));
         }
+
+        /// <summary>The player looks out of the car's own cabin. (The view stays Cockpit when he parks in it and gets out: on foot
+        /// his doors open as always. 147's exe: "PARTS Doors on civic_eg: granted False".)</summary>
+        public static bool InTheCabin(ChaseCamera.View view, bool onFoot) => view == ChaseCamera.View.Cockpit && !onFoot;
 
         /// <summary>The player's car (its CarBody), the common case.</summary>
         public static bool Request(CarBody b, int mask, bool player = true) =>
@@ -207,7 +211,7 @@ namespace PSXRacing
             var car = Car;
             if (car == null) return;
             if (SpeedShuts(car.speedKmh) && target != 0) { int was = target; target = 0; Sound(was, 0); }
-            if ((target & Doors) != 0 && audible && ChaseCamera.Current == ChaseCamera.View.Cockpit &&
+            if ((target & Doors) != 0 && audible && InTheCabin(ChaseCamera.Current, OnFoot.ForecourtMode.OnFoot) &&
                 PlayerCarInput.Active != null && PlayerCarInput.Active.Car == car)
             {
                 int was = target; target &= ~Doors; Sound(was, target);
