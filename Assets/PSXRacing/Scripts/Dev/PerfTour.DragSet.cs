@@ -72,6 +72,23 @@ namespace PSXRacing
             ChaseCamera.PreviewView(was); DebugWorldOps.SetHour(2);
         }
 
+        /// <summary>The two signs 600 ft before the drive as a driver meets them (330 and 150 ft before the sign, the round map in the picture), by day and by
+        /// night; the round map where the free drive begins, 13 miles away.</summary>
+        IEnumerator DragAhead(CityWorld world, OffscreenView off)
+        {
+            var was = ChaseCamera.Current; ChaseCamera.PreviewView(ChaseCamera.View.Chase); float gate = -153f;
+            foreach (var (hn, hi) in new[] { ("noon", 2), ("night", 6) })
+            {
+                DebugWorldOps.SetHour(hi); for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 3f;) yield return null;
+                foreach (var (name, s, t, yaw) in new[] { ("east_330ft", -586.5f, gate + 183f + 100f, -89f), ("east_150ft", -586.5f, gate + 183f + 46f, -89f), ("west_330ft", -596.5f, gate - 183f - 100f, 89f), ("west_150ft", -596.5f, gate - 183f - 46f, 89f) })
+                {
+                    yield return DragStand(world, s, t, yaw, 2f); yield return DragCalm(1f); DragShot(off, "ahead_" + hn + "_" + name);
+                }
+            }
+            DebugWorldOps.SetHour(2); world.EnsureRing(dragHome, 1); yield return null; car.TeleportTo(dragHome + Vector3.up * 0.1f, dragHomeTurn); for (float t0 = Time.time; Time.time - t0 < 5f;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; } DragShot(off, "ahead_map_from_home");
+            ChaseCamera.PreviewView(was);
+        }
+
         IEnumerator DragSlips(CityWorld world, OffscreenView off, PopRig rig)
         {
             yield return DragRace(world, off, true, true, 4, rig); var run = DragRun.Active; if (run == null || run.Last == null) yield break;
