@@ -211,21 +211,51 @@ namespace PSXRacing.EditorTools
                 }
             }
             string cf = System.Environment.GetEnvironmentVariable("PSX_MTN_WORK") + "/" + (System.Environment.GetEnvironmentVariable("PSX_MTN_CAMFILE") ?? "cams.txt"); var ic = System.Globalization.CultureInfo.InvariantCulture;
+            // PSX_MTN_DRESSES "0,1,2,3,4,3b": the views once per season as the game wears it (SeasonDress never wakes in an opened scene: base materials = the fall floor under undressed trees). "b" = the fall floor without its copper
+            var dresses = (System.Environment.GetEnvironmentVariable("PSX_MTN_DRESSES") ?? "").Split(',');
+            foreach (var ds in dresses)
+            {
+            string tail = "";
+            if (ds.Length > 0) { Dress(ds[0] - '0', ds.EndsWith("b")); tail = "_" + ds; }
             if (System.IO.File.Exists(cf) && System.Environment.GetEnvironmentVariable("PSX_MTN_CAMS") == "1") foreach (var l in System.IO.File.ReadLines(cf))
             {
                 // name, station, metres right of the line, metres up; the point looked at the same way; field of view
                 var f = l.Split(' '); if (f.Length < 8) continue; float N(int k) => float.Parse(f[k], ic);
                 Vector3 At(float st, float v, float h) { float u = st / path.spacing; int i = Mathf.FloorToInt(u); Vector3 a = path.GetPoint(i), b = path.GetPoint(i + 1), d = b - a; d.y = 0f; d.Normalize(); return Vector3.Lerp(a, b, u - i) + Vector3.Cross(Vector3.up, d) * v + Vector3.up * h; }
                 Vector3 e = At(N(1), N(2), N(3)); cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(At(N(4), N(5), N(6)) - e, Vector3.up)); cam.fieldOfView = N(7);
-                PCLook.Trees(cam); var tex = PCLook.Shot(cam); System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "cam_" + f[0] + ".png"), tex.EncodeToPNG()); Object.DestroyImmediate(tex);
+                PCLook.Trees(cam); var tex = PCLook.Shot(cam); System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "cam_" + f[0] + tail + ".png"), tex.EncodeToPNG()); Object.DestroyImmediate(tex);
                 if (f[0].StartsWith("teeth"))
                 {   // the same view with curbs and lawns throwing shadows, as they did before 12-27
                     var rs = System.Array.FindAll(Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None), r => r.name.StartsWith("SideRoad_W") && (r.name.EndsWith("_Curbs") || r.name.EndsWith("_Land"))); foreach (var r in rs) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                     var t2 = PCLook.Shot(cam); System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "cam_" + f[0] + "_before.png"), t2.EncodeToPNG()); Object.DestroyImmediate(t2); foreach (var r in rs) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 }
             }
+            }
+            if (floorWas != null) foreach (var kv in floorWas) { kv.Key.SetColor("_Color", kv.Value.Item1); kv.Key.SetColor("_BlendTint", kv.Value.Item2); }
             PSXQuality.Current = keep;
         }
+        static System.Collections.Generic.Dictionary<Material, (Color, Color)> floorWas;
+        /// <summary>The season's dress on the opened scene, by the game's own SeasonDress; brown = the leaf floor's copper tint taken off (in memory, put back at the end).</summary>
+        static void Dress(int dress, bool brown)
+        {
+            var sd = Object.FindFirstObjectByType<PSXRacing.SeasonDress>(FindObjectsInactive.Include); if (sd == null) { Debug.LogError("[MtnBox] no SeasonDress"); return; }
+            var fl = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            typeof(PSXRacing.SeasonDress).GetField("current", fl).SetValue(null, sd); typeof(PSXRacing.SeasonDress).GetMethod("Register", fl).Invoke(sd, null); sd.Apply(dress, dress, false);
+            if (floorWas != null) { foreach (var kv in floorWas) { kv.Key.SetColor("_Color", kv.Value.Item1); kv.Key.SetColor("_BlendTint", kv.Value.Item2); } floorWas = null; }
+            var log = new System.Text.StringBuilder("[MtnBox] dress " + dress + (brown ? " brown" : "") + ":"); var seen = new System.Collections.Generic.HashSet<Material>(); if (brown) floorWas = new System.Collections.Generic.Dictionary<Material, (Color, Color)>();
+            foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)) foreach (var m in r.sharedMaterials)
+            {
+                if (m == null || !seen.Add(m) || !(m.name.Contains("_Ground") || m.name.Contains("_RoadEdge") || m.name.Contains("_Bank"))) continue;
+                if (brown && (m.name.Contains("_Ground") || m.name.Contains("_RoadEdge")) && m.HasProperty("_BlendTint"))
+                {
+                    bool edge = m.name.Contains("_RoadEdge"); floorWas[m] = (m.GetColor("_Color"), m.GetColor("_BlendTint"));
+                    if (edge) m.SetColor("_BlendTint", new Color(BrownFloor.r / 1.10f, BrownFloor.g / 0.98f, BrownFloor.b / 0.80f, 1f)); else { m.SetColor("_Color", BrownFloor); m.SetColor("_BlendTint", new Color(1f / BrownFloor.r, 1f / BrownFloor.g, 1f / BrownFloor.b, 1f)); }
+                }
+                log.Append(" " + m.name + "=" + (m.mainTexture != null ? m.mainTexture.name : "-") + m.color);
+            }
+            Debug.Log(log.ToString());
+        }
+        static readonly Color BrownFloor = new Color(0.86f, 0.80f, 0.70f, 1f);
         /// <summary>No card needed: the pieces to a file, and what a ray from 40 m up meets over every square metre of the paved area (the file C:/.../need.txt: "x z y").</summary>
         public static void Census()
         {

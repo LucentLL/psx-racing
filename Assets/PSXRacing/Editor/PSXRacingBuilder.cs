@@ -881,6 +881,7 @@ namespace PSXRacing.EditorTools
             BuildStartLine(waypoints, pathGO.transform);
             if (def.stage) BuildStageWorld(waypoints, pathGO.transform);   // lake, river, town from <pre>_world.json (StageRiver.cs / StageTown.cs)
             if (def.stage) BuildStageSideRoads(waypoints, pathGO.transform);   // the real roads that meet the route, from <pre>_side.json (StageSideRoads.cs)
+            if (def.stage) WideSkirts(waypoints, pathGO.transform);   // the laid land runs down to whatever was built beside it (WideRoad.cs; off: nothing)
             if (def.stage) BuildLandmarkRocks(waypoints, pathGO.transform);   // the Linn Cove granite from <pre>_rocks.json (LandmarkRocks.cs), before the forest
             if (def.stage) T3wPlantsBuild();   // the mountain town's walks and steps: no stone lies on them, nothing grows through them (MtnWalks.cs)
             if (def.stage) SeatBoulders(pathGO.transform);   // every stone a quarter in the ground that is really drawn (TunnelHill.cs), before the forest draws them
