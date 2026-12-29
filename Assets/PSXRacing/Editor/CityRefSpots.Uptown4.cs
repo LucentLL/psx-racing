@@ -59,6 +59,7 @@ namespace PSXRacing.EditorTools
         ///     plain    on, the profiles in the plain wall material (as Codex's package stands them up)
         ///   PSX_U4_WARM=1 = no pictures kept: every place, hour and state drawn small until each shader it needs is compiled, several at once
         ///                  (a facade's HD variant takes two minutes; run it on the software renderer, the card is not needed)
+        ///   PSX_U4_PRICE = passes: no pictures, the price of every place and hour, "off", "on", "noprof" and "off" again in turns (a quiet machine)
         ///   PSX_U4_COST = ids whose price is taken as well (UpCost; PSX_UP_COSTWAYS, _COSTSIZE, _ROUNDS, _COSTRUNS)
         ///   PSX_U4_DRIVE = road;lat;lon;heading;metres;step: a drive along that road, the tiles coming and going round it, and at every
         ///                  step whether a tower's profiles stand twice or not at all (numbers, no pictures)</summary>
@@ -131,6 +132,40 @@ namespace PSXRacing.EditorTools
 
                 bool warm = Env("WARM", "") == "1"; ShaderUtil.allowAsyncCompilation = false;   // (never a stand-in in a picture)
 
+                // THE PRICE: every state in turns, there and back, the same eye; a pass's difference against its own "off". 2572 x 1447 = a 4K
+                // screen at 67 %. In the editor the frame is asked for and waited out, so "sent" is the main and render threads' part, "card" the wait.
+                void Price(string id, string h, Vector3 eye, Quaternion rot, float fov, int passes)
+                {
+                    const int Frames = 20, Settle = 4; var ways = Env("PRICEWAYS", "off,on,noprof,off2").Split(','); var size = Env("PRICESIZE", "2572x1447").Split('x');
+                    var rt = new RenderTexture(int.Parse(size[0], I), int.Parse(size[1], I), 32, RenderTextureFormat.ARGB32); rt.Create(); var px = new Texture2D(1, 1, TextureFormat.RGBA32, false); var w = new System.Diagnostics.Stopwatch();
+                    var card = ways.Select(_ => new List<double>()).ToArray(); var sent = ways.Select(_ => new List<double>()).ToArray(); double Mid(List<double> l) { var s = l.OrderBy(v => v).ToList(); return s[s.Count / 2]; }
+                    try
+                    {
+                        for (int pass = 0; pass < passes; pass++) for (int o = 0; o < ways.Length; o++)
+                        {
+                            int k = pass % 2 == 0 ? o : ways.Length - 1 - o; Eye(eye, rot, fov, ways[k]); var a = new List<double>(); var b = new List<double>();
+                            for (int i = -Settle; i < Frames; i++)
+                            {
+                                w.Restart(); var q = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt }; UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, q); double s = w.Elapsed.TotalMilliseconds;
+                                var act = RenderTexture.active; RenderTexture.active = rt; px.ReadPixels(new Rect(rt.width / 2, rt.height / 2, 1, 1), 0, 0); RenderTexture.active = act; w.Stop();
+                                if (i >= 0) { b.Add(s); a.Add(w.Elapsed.TotalMilliseconds - s); }
+                            }
+                            card[k].Add(Mid(a)); sent[k].Add(Mid(b));
+                        }
+                        for (int k = 0; k < ways.Length; k++)
+                        {
+                            string Diff(List<double>[] m) { var d = m[k].Select((v, n) => v - m[0][n]).OrderBy(v => v).ToList(); return string.Format(I, "{0:+0.00;-0.00} ({1:+0.00;-0.00} to {2:+0.00;-0.00})", d[d.Count / 2], d[0], d[d.Count - 1]); }
+                            log.Append(string.Format(I, "PRICE {0} {1} {2}: card {3:0.00} ms, sent {4:0.00} ms{5}\n", id, h, ways[k], Mid(card[k]), Mid(sent[k]), k == 0 ? $"   [{passes} passes of {Frames} frames]" : $"   against off: card {Diff(card)}, sent {Diff(sent)}"));
+                        }
+                        Eye(eye, rot, fov, "on"); var arrays = new[] { "_UptownColour", "_UptownNormal", "_UptownSurface", "_UptownMass" }.Select(Shader.GetGlobalTexture).Where(x => x != null).ToArray();
+                        var meshes = world.GetComponentsInChildren<UptownProfiles>().Select(x => x.GetComponent<MeshFilter>().sharedMesh).Where(m => m != null).ToArray();
+                        log.Append(string.Format(I, "MEMORY {0} {1}: the wall arrays {2:0.0} MB, near profiles {3:0.0} MB in {4} tiles, dearest tile {5:0.0} ms\n", id, h, arrays.Sum(x => UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(x)) / 1048576.0,
+                            meshes.Sum(x => UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(x)) / 1048576.0, meshes.Length, UptownProfiles.WorstMs)); Save();
+                    }
+                    finally { rt.Release(); Object.DestroyImmediate(rt); Object.DestroyImmediate(px); }
+                }
+                int price = int.Parse(Env("PRICE", "0"), I);
+
                 GameObject rig = null;
                 var hours = Env("HOURS", "noon,dusk,night,nightrain").Split(','); var states = Env("STATES", "off,on").Split(','); var cost = Env("COST", "").Split(',');
                 if (Env("SPOTS", "") != "") foreach (var line in File.ReadAllLines(Env("SPOTS", "")))
@@ -160,6 +195,7 @@ namespace PSXRacing.EditorTools
                         Say($"  warm round {turn} done");
                     }
                     if (warm) continue;
+                    if (price > 0) { foreach (var h in s.Length > 9 ? s[9].Split(',') : hours) { At(h); Price(s[0], h, eye, rot, F(6), price); } continue; }
                     foreach (var h in s.Length > 9 ? s[9].Split(',') : hours)
                     {
                         At(h);

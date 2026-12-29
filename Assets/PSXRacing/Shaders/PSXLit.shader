@@ -3260,9 +3260,16 @@ Shader "PSX/Lit"
                     hdDx = float2(fdx.x * FACADE_COLS * facSub, fdx.y);
                     hdDy = float2(fdy.x * FACADE_COLS * facSub, fdy.y);
                   #ifdef CLT_FINISH
-                    // (uptown4 12-29) A FOOTBRIDGE'S UNDERSIDE: column 7's v is the height in the world, and on a face that is nearly level one
-                    // 20 mm course joint of the HD set lay across it a metre wide. Such a face reads the middle of one course.
-                    [branch] if (facPartsK*step(0.7,abs(normalize(i.wnrm).y))*step(abs(uv.y*8.0-i.wpos.y),0.35) > 0.5) { hdUV.y = 0.0625; hdDx.y = 0.0; hdDy.y = 0.0; }
+                    // (uptown4 12-29) A FOOTBRIDGE'S UNDERSIDE AND ROOF: CityMeshes.EmitSkybridgeLook lays column 7 ONCE over the whole of it, so the
+                    // one upright joint of the HD set lay across the street a metre wide. A level stone face whose picture covers more than ten times
+                    // the area it should (2 x 8 m) takes it at a slab's size instead: 4 x 2 m, square to Uptown's streets.
+                    float3 levelN = normalize(i.wnrm);
+                    [branch] if (facPartsK*(1.0-facMetal)*step(0.7,abs(levelN.y)) > 0.5 && length(cross(dWx,dWy)) > 160.0*abs(fdx.x*fdy.y-fdx.y*fdy.x))
+                    {
+                        const float2 slabU = float2(0.764,0.645)/4.0, slabV = float2(-0.645,0.764)/32.0;
+                        hdUV = float2(frac(dot(i.wpos.xz,slabU))*facSub, dot(i.wpos.xz,slabV));
+                        hdDx = float2(dot(dWx.xz,slabU)*facSub, dot(dWx.xz,slabV)); hdDy = float2(dot(dWy.xz,slabU)*facSub, dot(dWy.xz,slabV));
+                    }
                   #endif
                     [branch] if (facPartsK > 0.5)
                         texF.rgb = PSX_RB_GRAD(_FacadeParts, hdUV, hdDx, hdDy).rgb;
