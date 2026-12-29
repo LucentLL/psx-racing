@@ -126,7 +126,8 @@ namespace PSXRacing.EditorTools
                 return own + Mathf.Lerp(m[i], m[i + 1], f - i) * (1f - Mathf.SmoothStep(0f, 1f, (s - Mathf.Lerp(e[i], e[i + 1], f - i)) / 10f));
             }
             if (!WideAt(p.x, p.z, out float sd, out float ry, out _) || sd > 10f || !WideAt(sr.c[0].x, sr.c[0].z, out _, out float ry0, out _)) return own;
-            float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 10f, sd));
+            // ... and 10 m along it at the latest: a drive that leaves at a flat angle stays beside the race road for long, and leaned 26 % on its slope (Four Wheel Drive)
+            float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 10f, Mathf.Max(sd, s)));
             // a drive that leaves at a flat angle reaches a corner far in over the edge line: inside the outline it goes under, the pavement's edge stays the line one sees
             return Mathf.Lerp(ry + (sr.c[0].y - ry0) + RoadLift + 0.015f - 0.04f * Mathf.InverseLerp(0f, -0.25f, sd), own, w);
         }

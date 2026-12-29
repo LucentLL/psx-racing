@@ -13,7 +13,7 @@ def push(name,P,y,t,u):
         tt=t[k==kk]; ui,inv=np.unique(tt.ravel(),return_inverse=True); C=chunks.setdefault((max(int(kk),0),name),[0,[],[],[],[]])
         C[3].append(inv.reshape(-1,3)+C[0]); C[1].append(np.column_stack([P[ui,0],y[ui],P[ui,1]])); C[2].append(u[ui][:,:2]); C[4].append(u[ui][:,2] if u.shape[1]>2 else np.zeros(len(ui))); C[0]+=len(ui)
 if not R_.GRAV.is_empty:      # a gravel place is gravel to its rim: the edge band the mesher lays as asphalt goes over to it
-    _g=R_.GRAV.buffer(.7).difference(R_.ROAD.buffer(.12)); L=[]
+    _g=R_.GRAV.buffer(.7).difference(R_.ROAD.buffer(.12)).difference(R_.PAVE.difference(R_.GRAV.buffer(.02)).buffer(-.3).buffer(.3)); L=[]      # ... but not into the asphalt of a side road beside it (12-29: teeth)
     for P,y,t,u in parts['asphalt']:
         if not len(t): continue
         m=shapely.contains_xy(_g,*P[t].mean(1).T); L.append((P,y,t[~m],u)); parts.setdefault('gravel',[]).append((P,y,t[m],None))
@@ -40,7 +40,7 @@ if R_.NOEND0: _q=(tq<24)&(fl-1.6>1.4); fl=np.where(_q,3.0,fl)      # where the c
 J['i0']=int(I0); J['half0']=1.6
 for k,a in (('wl',wl),('wr',wr),('lf',fl-1.6),('lb',bk+1.6),('own',fl-1.6)): J[k]=[round(float(x),2) for x in a]
 print('room left of the lap line %.1f to %.1f, right %.1f to %.1f; right lane %.1f to %.1f from it'%(wl.min(),wl.max(),wr.min(),wr.max(),fl.min(),fl.max()))
-J['wild']=1; J.update(bridges=T_.BRIDGES) if hasattr(T_,'BRIDGES') else 0; J['noBack']=[]; J['divided']=[]; J['drop']=[r['st'] for r in R_._old if S0-2<=float(R_._s[int(np.hypot(*(R_._T-np.array(r['xz'][:2])).T).argmin())])<=S1+2 and np.hypot(*(R_._T-np.array(r['xz'][:2])).T).min()<6 or r['st'] in getattr(T_,'DROP',[])]      # by the place its mouth lies at: the file's own stations run up to 45 m ahead of the lap's (NC 226A)
+J['wild']=1; J.update(bridges=T_.BRIDGES) if hasattr(T_,'BRIDGES') else 0; J['noBack']=[]; J['divided']=[]; J['drop']=[r['st'] for r in R_._old if not r.get('turned') and (S0-2<=float(R_._s[int(np.hypot(*(R_._T-np.array(r['xz'][:2])).T).argmin())])<=S1+2 and np.hypot(*(R_._T-np.array(r['xz'][:2])).T).min()<6 or r['st'] in getattr(T_,'DROP',[]))]      # by the place its mouth lies at: the file's own stations run up to 45 m ahead of the lap's (NC 226A)
 # ---- the roads and drives that go on
 def lidarx(q):
     o=np.array([(a,b) for a in(-1.5,0,1.5) for b in(-1.5,0,1.5)]); X=(q[:,None]+o[None]).reshape(-1,2); lo,la=S.ll(X[:,0],X[:,1]); a,b=R_.MD+'rq.json',R_.MD+'rh.json'

@@ -79,6 +79,12 @@ def split_rings(extra):      # a road module: every edge of the gutter's inner l
                 o.append(p[k]); e=(at+k,at+(k+1)%m)
                 if (min(e),max(e)) not in ed and np.hypot(*(p[(k+1)%m]-p[k]))>.1: o.append((p[k]+p[(k+1)%m])/2); miss+=1
             o=np.array(o); nr.append((o,normals(o))); at+=m
+        for q_ in range(len(extra)-1):      # 12-29: the gravel's border the same way, else its rim comes out in teeth of up to 3 ft
+            p=extra[q_]; m=len(p); o=[]
+            for k in range(m):
+                o.append(p[k]); e=(at+k,at+(k+1)%m)
+                if (min(e),max(e)) not in ed and np.hypot(*(p[(k+1)%m]-p[k]))>.25: o.append((p[k]+p[(k+1)%m])/2); miss+=1
+            extra[q_]=np.array(o); at+=m
         rings=nr; inner=[p+n*GUT for p,n in rings]
         if miss==0: break
     global core      # what the triangles fill is the gutter's inner line itself
@@ -87,7 +93,7 @@ def split_rings(extra):      # a road module: every edge of the gutter's inner l
     core=c; print('gutter line: %d points after %d rounds, %d edges still missing, inside %.1f m2'%(at,turn+1,miss,core.area))
 GS=3.0; xs=np.arange(PAVE.bounds[0]-1,PAVE.bounds[2]+1,GS); zs=np.arange(PAVE.bounds[1]-1,PAVE.bounds[3]+1,GS); X,Z=np.meshgrid(xs,zs,indexing='ij'); X[:, ::2]+=GS/2; G=np.stack([X.ravel(),Z.ravel()],1)
 deep=PAVE.buffer(-GUT-0.75); G=G[shapely.contains_xy(deep,G[:,0],G[:,1])]
-_apr=[dens(r.coords,1.) for g in ([*getattr(APRON,'geoms',[APRON]),*getattr(GRAV,'geoms',[GRAV])] if OWN else []) if g.area>.3 for r in [g.exterior]]; G=G[shapely.distance(unary_union([LineString(np.vstack([q,q[:1]])) for q in _apr]),shapely.points(G))>.5] if _apr else G; OWN and split_rings(_apr+[G]); CP=np.vstack(inner+_apr+[G]); ct=tri_in(CP,core)
+_apr=[dens(r.coords,1.) for g in ([*getattr(APRON,'geoms',[APRON]),*getattr(GRAV,'geoms',[GRAV])] if OWN else []) if g.area>.3 for r in [g.exterior,*(g.interiors if OWN else [])]]; G=G[shapely.distance(unary_union([LineString(np.vstack([q,q[:1]])) for q in _apr]),shapely.points(G))>.5] if _apr else G; _ex=_apr+[G]; OWN and split_rings(_ex); _apr=_ex[:-1]; CP=np.vstack(inner+_apr+[G]); ct=tri_in(CP,core)
 # a ring edge beside a narrow island may be no Delaunay edge (a point across the island lies in its circle): what is left open is closed with the points that are there
 _u=unary_union([Polygon(q) for q in CP[ct]]).buffer(1e-4); _K=cKDTree(CP); _add=[]
 for g_ in getattr(core.buffer(-1e-3).difference(_u),'geoms',[core.buffer(-1e-3).difference(_u)]):
@@ -105,6 +111,8 @@ cy=surf(CP); Yp=LinearNDInterpolator(Delaunay(CP),cy)
 parts={}      # name -> list of (P,y,t)
 def add(name,P,y,t,uvs=None): parts.setdefault(name,[]).append((np.asarray(P),np.asarray(y),np.asarray(t).reshape(-1,3),uvs))
 _ap=shapely.contains_xy(APRON,*CP[ct].mean(1).T) if OWN and not APRON.is_empty else np.zeros(len(ct),bool); _gv=shapely.contains_xy(GRAV,*CP[ct].mean(1).T)&~_ap if OWN and not GRAV.is_empty else np.zeros(len(ct),bool); add('asphalt',CP,cy,ct[~_ap&~_gv])
+if OWN and not GRAV.is_empty:      # check: gravel laid outside its outline, or asphalt inside it
+    _m=lambda k: unary_union([Polygon(q) for q in CP[ct[k]]]); _o=GRAV.intersection(core).difference(APRON.buffer(.02)); _w=(_m(_gv).difference(_o.buffer(.15)).area+_o.buffer(-.15).difference(_m(_gv)).area) if _gv.any() else _o.area; print('%s gravel border: %.2f m2 on the wrong side by more than 6 in'%('FAIL' if _w>.5 else 'ok  ',_w))
 if _gv.any(): add('gravel',CP,cy,ct[_gv])
 if _ap.any(): add('walk',CP,cy,ct[_ap])      # the walk that runs on over a drive
 def strip_q(name,A,ya,B,yb,mask,flip=False,uvs=None):   # quads between two rings of the same count; mask per segment k -> k+1

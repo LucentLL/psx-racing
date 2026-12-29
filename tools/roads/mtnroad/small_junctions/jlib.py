@@ -14,9 +14,9 @@ class Tr:      # t = Tr(i0,i1): the piece from waypoint i0 to i1; t.edges(left w
     def edges(s,L,R,Y,wide=.42):      # paved edges a foot and a half outside the white lines
         assert np.median([b for _,b in L])<np.median([b for _,b in R]),'left and right edge changed places: left is left in driving direction'
         f=lambda K,d: [(OFF+a,b+d) for a,b in ([(K[0][0]-60,K[0][1])]+list(K)+[(K[-1][0]+60,K[-1][1])])]; s.EL,s.ER=f(L,0),f(R,0); s.CL,s.PR=f(L,-wide),f(R,wide); s.YV=f(Y,0); s.k=(L,R,Y)
-    def ends(s,P,to):
+    def ends(s,P,to):      # over the same 25 m as the pavement's edge (regions_j NECK): the line stays on its asphalt
         if to is None: return P
-        P=np.array(P); t,v=toY(P); k=np.maximum(np.clip(1-(s.T1-t)/12.,0,1),np.clip(1-(t-s.T0)/12.,0,1))*(np.abs(v)<8); k=k*k*(3-2*k); to=to+np.interp(t,s.lt,s.lv); m=(np.abs(v)>=8)|(t<=s.T1)&(t>=s.T0); return np.where(k[:,None]>0,Yf(t,v+(to-v)*k),P)[m]
+        P=np.array(P); t,v=toY(P); k=np.maximum(np.clip(1-(s.T1-t)/25.,0,1),np.clip(1-(t-s.T0)/25.,0,1) if s.I0>=0 else 0)*(np.abs(v)<8); k=k*k*(3-2*k); to=to+np.interp(t,s.lt,s.lv); m=(np.abs(v)>=8)|(t<=s.T1)&(t>=s.T0); return np.where(k[:,None]>0,Yf(t,v+(to-v)*k),P)[m]
     def white(s,L,da=None,to=None,w=.12): s.MORE.append(('w',w,da,[tuple(p) for p in s.ends(sm_(L),to)]))
     def pair(s,L,to=None): P=s.ends(sm_(L),to); [s.MORE.append(('y',.10,None,[tuple(p) for p in off_(P,o)])) for o in(-.09,.09)]
     def main(s,lgap=(),rgap=(),ygap=(),white=True):      # the race road's own three lines, with openings (a, b[, dash]) in lap metres
@@ -32,6 +32,7 @@ class Tr:      # t = Tr(i0,i1): the piece from waypoint i0 to i1; t.edges(left w
         for n in 'YEL WHITE BAR CROSS LADDER BIKES WALKL WALKR WALKC OVER OVERR GRAVEL CURBED MAP MASTS OPENG ISLANDS FENCES DROP'.split(): G.setdefault(n,[])
         x=np.array([p for p in st.P[max(s.I0,0):s.I1+1]]); G.setdefault('NOCURB',[(x[:,0].min()-300,x[:,0].max()+300,x[:,1].min()-300,x[:,1].max()+300)]); G.setdefault('EASE',12.); G.setdefault('TRIM',(6.,6.)); G.setdefault('ARMS',{}); G.setdefault('FAR',{}); G.setdefault('GOES',{})
 def rel(P,step=3.): t,v=toY(dens(P)); k=np.argsort(t); t,v=t[k]-OFF,v[k]; q=np.arange(t[0],t[-1],step); return [(float(a),float(b)) for a,b in zip(q,gaussian_filter1d(np.interp(q,t,v),1.,mode='nearest'))]      # a line read in the view -> (lap metre, metres right of the lap)
+def mid(L,R): L,R=np.array(L),np.array(R); m=np.arange(max(L[0,0],R[0,0]),min(L[-1,0],R[-1,0]),3.); return [(float(a),float(b)) for a,b in zip(m,(np.interp(m,*L.T)+np.interp(m,*R.T))/2)]      # no yellow to be read: the middle
 def auto(m0,m1,step=6.,H=9.,lo=2.5,hi=4.7,yel=True):      # the race road's paved edges and its yellow line measured on the photo: colour across the road, the middle of 6 m along it; where a side place opens the edge runs straight on
     from yframe import ST,SHF; q=np.arange(m0,m1+.1,step); L=[];R_=[];Y=[]
     for m in q:

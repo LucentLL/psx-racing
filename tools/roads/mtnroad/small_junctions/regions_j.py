@@ -99,6 +99,7 @@ GRAV=unary_union([ARM[k] for k in T.GRAVEL]).difference(ROAD.buffer(.1))
 BARS=[pos(np.array(p)[:,0],np.array(p)[:,1]) for p in T.BAR]; ARROWS=[]; SARROWS=[]
 # ---- the roads and drives that go on
 _old=json.load(open(R+'Assets/PSXRacing/Art/'+ART[ID]+'/'+ID+'_side.json'))['roads']
+_old+=[dict(r,st=r['st2'],st2=r['st'],side=r['side2'] or r['side'],side2=r['side'],xz=[c for p in np.array(r['xz']).reshape(-1,2)[::-1].tolist() for c in p],y=r['y'][::-1],turned=1) for r in _old if r.get('st2',-1)>=0]      # a road that comes back to the lap can be left from either end
 def herm(A,a,Q,q,n): s=np.linspace(0,1,n+1)[:,None]; L=np.linalg.norm(Q-A); return (2*s**3-3*s**2+1)*A+(s**3-2*s**2+s)*a*L+(-2*s**3+3*s**2)*Q+(s**3-s**2)*q*L
 SIDES=[]
 for k,(name,cls,src,w,pts,grav) in T.GOES.items():
@@ -116,5 +117,6 @@ _c=cutbox(S1,True) if NOEND0 else cutbox(S1,True).union(cutbox(S0,False)); FULL=
 if not NOEND0:
     _p=S.at(S0); _r=S.right(S0); _t=np.array([-_r[1],_r[0]]); _w=Polygon([_p-_r*1.6+_t*.05,_p-_r*1.6,_p-_t*.02,_p+_r*1.6,_p+_r*1.6+_t*.05]).buffer(0); FULL=big(FULL.union(_w)); PAVE=big(PAVE.union(_w))
 if __name__=='__main__':
+    _as=PAVE.difference(GRAV).buffer(.02); _o=[(LineString(np.asarray(l[3])).difference(_as).length,l) for l in LINES if len(l[3])>1]; _o=[(d,l) for d,l in _o if d>.3]; print('FAIL' if sum(d for d,_ in _o)>1. else 'ok  ','paint beside the asphalt: %.1f m'%sum(d for d,_ in _o),[(round(d,1),l[0],[round(float(x),1) for x in np.asarray(l[3])[0]]) for d,l in _o][:6])
     print('from',I0,I1,'lap stations %.1f %.1f, own frame %.1f %.1f, race line there %.2f %.2f m right of the yellow'%(S0,S1,T0,T1,V0,V1)); print('FULL %.0f m2, holes'%FULL.area,[round(Polygon(i).area,1) for i in FULL.interiors],'walk %.0f, over drives %.1f'%(WALKU.area,APRON.area),'roads on',len(SIDES),'lines',len(LINES))
     b=PAVE.bounds; xs=np.arange(b[0]-18,b[2]+18,1.); zs=np.arange(b[1]-18,b[3]+18,1.); X,Z=np.meshgrid(xs,zs,indexing='ij'); m=shapely.contains_xy(PAVE.buffer(16),X.ravel(),Z.ravel()); P=np.stack([X.ravel()[m],Z.ravel()[m]],1); np.save(MD+'pts.npy',P); json.dump([list(S.ll(x,z))[::-1] for x,z in P],open(MD+'pts.json','w')); print('lidar points',len(P))

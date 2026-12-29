@@ -13,7 +13,7 @@ for r in d['roads']:
     if m<=.004: continue
     # the lowered stretch and its way back up; the road gets points of its own there, 1 m apart
     new=np.minimum(ys,cap); 
-    for k in range(1,len(s)): new[k]=min(new[k],new[k-1]+.08*.5) if ys[k]>new[k-1] and (cap[max(0,k-24):k+1]<1e8).any() else new[k]
+    for k in range(1,len(s)): new[k]=min(new[k],new[k-1]+max(ys[k]-ys[k-1],0)+.06*.5) if new[k-1]<ys[k-1]-1e-4 else new[k]      # 12-29: the way back up ended after 40 ft with a step of 1 to 2 ft; now it goes on until it is up (6 % steeper than the road itself)
     for k in range(len(s)-2,-1,-1): new[k]=min(new[k],new[k+1]+.08*.5) if over[k:].max()>0 else new[k]
     e=s[-1]; ks=np.arange(0,e+.01,1.); X=np.stack([np.interp(ks,c,q[:,k]) for k in(0,1)],1); Y=np.interp(ks,s,new); j=c>e+.5; r['xz']=[round(float(v),2) for v in np.vstack([X,q[j]]).ravel()]; r['y']=[round(float(v),3) for v in np.concatenate([Y,y[j]])]; n+=1; print('  %s at %.0f: lay over the pavement by up to %.1f in, over %.0f m of its length'%(r['name'] or r['cls'],r['st'],m*39.4,(over>.004).sum()*.5))
 json.dump(d,open(sys.argv[2],'w'),separators=(',',':')); print('roads lowered',n,'of',len(d['roads']))
