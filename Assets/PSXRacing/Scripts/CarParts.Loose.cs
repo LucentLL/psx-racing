@@ -161,8 +161,20 @@ namespace PSXRacing
                     float half = 0.8f * (Mathf.Abs(ax.x) * b.extents.x + Mathf.Abs(ax.y) * b.extents.y + Mathf.Abs(ax.z) * b.extents.z);
                     for (int s = -1; s <= 1; s++) hinge = Mathf.Max(hinge, Moved(f, toBox, line + ax * (half * s)));
                     bool door = IsDoorBit(bit);
+                    // (a blow from ahead that pushes the hinge pillar back a hand jams a door, it does not open it: its latch has not moved, 12-29)
+                    float pops = Mathf.Max(latch, hinge);
+                    if (door)
+                    {
+                        float beside = 0f;
+                        for (int i = 0; i < f.Length; i++)
+                        {
+                            if (f[i].ends) continue;
+                            one[0] = f[i]; for (int s = -1; s <= 1; s++) beside = Mathf.Max(beside, Moved(one, toBox, line + ax * (half * s)));
+                        }
+                        pops = Mathf.Max(latch, beside);
+                    }
                     if (hinge > (door ? DoorOff : LidOff)) fate.off |= bit;
-                    else if (Mathf.Max(latch, hinge) > (door ? DoorPops : bit == Hood ? HoodPops : LidPops)) fate.hang |= bit;
+                    else if (pops > (door ? DoorPops : bit == Hood ? HoodPops : LidPops)) fate.hang |= bit;
                     // (a light one leaves the hood's edge a finger up, a hard one leaves it standing)
                     if (bit == Hood) { fate.lid = Mathf.Lerp(LidLeast, LidMost, Mathf.InverseLerp(HoodPops, HoodStands, latch)); Told?.Add($"Hood: its latch moved {latch:0.000}, its hinges {hinge:0.000} m"); }
                 }

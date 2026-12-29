@@ -650,9 +650,26 @@ namespace PSXRacing
             bool Bowl(int i) => U1[i] >= 0 && U1[i] < t.bowl.Length && t.bowl[U1[i]];
             for (int e = 0; e < t.pa.Length; e++) if ((moved[t.pa[e]] || moved[t.pb[e]]) && Bowl(t.pa[e]) == Bowl(t.pb[e])) pact[m++] = e;
             for (int e = 0; e < t.qa.Length; e++) if ((moved[t.qa[e]] || moved[t.qb[e]] || moved[t.qc[e]]) && !Bowl(t.qa[e]) && !Bowl(t.qb[e]) && !Bowl(t.qc[e])) qact[n++] = e;
-            CrashFast.Settle(pact, m, qact, n, t.pa, t.pb, t.pmost, t.qa, t.qb, t.qc, t.qmost, t.qt, U1, x, moved, rounds);
+            var most = t.pmost;
+            if (slid != null)
+            {
+                // (what was put onto a fold stands for another place of the steel: its lines are as long as they are from there)
+                if (pmost1.Length != most.Length) pmost1 = new float[most.Length];
+                Array.Copy(most, pmost1, most.Length); most = pmost1;
+                for (int j = 0; j < m; j++)
+                {
+                    int e = pact[j], a = t.pa[e], b = t.pb[e]; Vector3 d = slid[b] - slid[a]; if (d == Vector3.zero) continue;
+                    Vector3 r = steel[b] - steel[a]; most[e] = t.pmost[e] * (r + d).magnitude / Mathf.Max(r.magnitude, 1e-4f) + 0.0005f;
+                }
+                int left = 0;
+                for (int j = 0; j < n; j++) { int e = qact[j]; if (slid[t.qa[e]] == Vector3.zero && slid[t.qb[e]] == Vector3.zero && slid[t.qc[e]] == Vector3.zero) qact[left++] = e; }
+                n = left;
+            }
+            CrashFast.Settle(pact, m, qact, n, t.pa, t.pb, most, t.qa, t.qb, t.qc, t.qmost, t.qt, U1, x, moved, rounds);
         }
-        int[] pact = Array.Empty<int>(), qact = Array.Empty<int>();
+        int[] pact = Array.Empty<int>(), qact = Array.Empty<int>(); float[] pmost1 = Array.Empty<float>();
+        /// <summary>How far each place was moved along its sheet onto a fold (<see cref="CrashWork.slid"/>), and where it was; null: none was.</summary>
+        public Vector3[] slid, steel;
 
         /// <summary>How the sheet turned at each node: what its lines to its neighbours did, as one turn.</summary>
         void Turns(CrashTaut t)
