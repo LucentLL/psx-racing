@@ -214,6 +214,7 @@ namespace PSXRacing.EditorTools
                     for (int k = 0; k < m; k++)
                     {
                         int i = a + k; wide[k] = e1;
+                        if (WideStation(i) || WideStation(i + 1)) continue;   // (mtnroads) the laid road brings its own walks
                         if (WalledNear(i, side, 1) || BridgeAt(i * Spacing) > 0f || BridgeAt((i + 1) * Spacing) > 0f) continue;
                         bool road = false, solid = false; float reach = e1;
                         for (int q = 0; q <= 4 && !road; q++)

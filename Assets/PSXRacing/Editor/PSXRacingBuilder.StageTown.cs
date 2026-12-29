@@ -1282,7 +1282,8 @@ namespace PSXRacing.EditorTools
             if (world.crossings != null)
                 foreach (float m in world.crossings)
                 {
-                    int i = StationAt(m); Vector3 rt = RightAt(pts, i), fw = (pts[Mathf.Min(pts.Count - 1, i + 1)] - pts[Mathf.Max(0, i - 1)]); fw.y = 0; fw.Normalize();
+                    int i = StationAt(m); if (WideStation(i)) continue;   // (mtnroads) the laid road has its crosswalks from the photo
+                    Vector3 rt = RightAt(pts, i), fw = (pts[Mathf.Min(pts.Count - 1, i + 1)] - pts[Mathf.Max(0, i - 1)]); fw.y = 0; fw.Normalize();
                     for (float e = -halfW + 0.6f; e <= halfW - 0.6f; e += 1.2f)
                     {
                         Vector3 c = pts[i] + rt * e;
