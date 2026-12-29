@@ -77,6 +77,7 @@ namespace PSXRacing.City
         static int TurnsReadArrows;
         static bool TurnLanesLay(CityMap map, Trims t, CityMap.Edge e, bool forward, int n, float sRef, float cwBack, int nd)
         {
+            if (ArrowsRead(e, forward)) return true;   // (LANES 145) CityMeshes.ReadPaint.cs
             var tl = TurnLanesOf(e, forward);
             if (tl == null) return false;
             if (tl.Length != n) { TL.countMismatch++; return false; }

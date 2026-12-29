@@ -143,6 +143,7 @@ namespace PSXRacing.City
             NoseReadMiddle = 0; NoseReadList.Clear(); NoseMarks(map, t);
             if (NoseReadMiddle > 0) Debug.Log($"[city] middle lanes read from photographs that keep clear of an island nose's hatching: {NoseReadMiddle}:{NoseReadList}");
             TwltlArrows(map, t);
+            ReadPaintMarks(map, t);   // (LANES 145) lines and arrows off a photograph: CityMeshes.ReadPaint.cs
             ForkGoreMarks(map, t);   // (JUNCTION-1219 round 2) the painted gore at a split of two roads that are not ramps
             float t2 = (float)sw.Elapsed.TotalMilliseconds;
             YieldMarks(map, t);
@@ -156,6 +157,7 @@ namespace PSXRacing.City
                         else { StripMarksDropped += sl.Count; Marks.Remove(i); }
                     }
             FanArrowMarks(map, t);   // (LANES-144) CityMeshes.FanArrows.cs
+            ReadArrowsAhead(map, t);
             if (AppStripOn) AsCentreMarks(map, true);   // (MEDIANS-143) CityMeshes.ApproachStrip.cs
             MarkStats.buildMs = (float)sw.Elapsed.TotalMilliseconds;
             MarkStats.partsMs = $"zones {t0:0} / mouths {t1 - t0:0} / turn-only {t2 - t1:0} / yields {MarkStats.buildMs - t2:0} ms";
@@ -1220,6 +1222,7 @@ namespace PSXRacing.City
         /// or shift change) inside the drawn ribbon.</summary>
         static bool Group(CityMap map, Trims t, CityMap.Edge e, float sRef, bool forward, float laneLat, int turn, float sy, string what, bool withWord = true, int glyph = 0)
         {
+            if (rpArrows.Count > 0 && what != "TWLTL arrow" && what != "centre pocket" && ArrowsRead(e, forward)) return false;   // (LANES 145) this approach has the photograph's
             float len = (withWord ? WordH + GroupGap + ArrowH : ArrowH) * sy;
             float sLo = forward ? sRef - len : sRef, sHi = forward ? sRef : sRef + len;
             float d0 = t.TrimAt(e, e.a) + 1f, d1 = e.length - t.TrimAt(e, e.b) - 1f;

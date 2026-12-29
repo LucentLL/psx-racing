@@ -202,7 +202,7 @@ namespace PSXRacing.City
                         for (int k = 0; k < slN[e] + 2; k++) { L.Add(r.ReadInt16()); R.Add(r.ReadInt16()); S.Add(r.ReadInt16()); }
                     }
                     // (LANES-6) after the edges: how far a turn lane's line runs solid, and bays that end inside a piece of road, both as photographed
-                    slTurnM.Clear(); slBays.Clear(); slOpenM.Clear(); slCentre.Clear(); slStrip.Clear(); SlNarrow.Clear(); SlNarrowOwn.Clear(); SlShut.Clear(); slShutEdges.Clear(); SlTight.Clear(); SlRule.Clear(); SlExpress.Clear(); SlExitLane.Clear(); SlBayMore.Clear(); SlOpenTaper.Clear(); SlStands.Clear(); SlOverHand.Clear(); SlKerbSteps.Clear();
+                    slTurnM.Clear(); slBays.Clear(); slOpenM.Clear(); slCentre.Clear(); slStrip.Clear(); SlNarrow.Clear(); SlNarrowOwn.Clear(); SlShut.Clear(); slShutEdges.Clear(); SlTight.Clear(); SlRule.Clear(); SlExpress.Clear(); SlExitLane.Clear(); SlBayMore.Clear(); SlOpenTaper.Clear(); SlStands.Clear(); SlOverHand.Clear(); SlKerbSteps.Clear(); ReadPaintClear();
                     if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "TRNS")
                         for (int k = r.ReadInt32(); k > 0; k--)
                         {
@@ -220,6 +220,7 @@ namespace PSXRacing.City
                             else if (kind == 10) SlOpenTaper[e * 2 + traffic] = Mathf.Max(6f, a1);
                             else if (kind > 10 && kind < 16) { SlNarrow.Add((e, traffic == 0, side, kind - 10, a1)); if (a0 > 0.5f) SlNarrowOwn.Add(e * 2 + traffic); }
                             else if (kind == 28) { if (side < 2 && (traffic == 0 || a1 > a0)) { SlShut.Add((e, side, traffic, a0, a1)); slShutEdges.Add(e); } }
+                            else if (kind == 29 || kind == 30) ReadPaintAdd(e, traffic, side, kind, a0, a1);   // (LANES 145) CityMeshes.ReadPaint.cs
                             else if (kind >= 20 && kind <= 27) StripAdd(e, kind, a0, a1);   // (LANES-144) CityMeshes.MidStrip.cs
                             else { if (!slBays.TryGetValue(e, out var bl)) slBays[e] = bl = new List<(bool, bool, float, float)>(2); bl.Add((traffic == 0, side == 0, a0, a1)); }
                         }
