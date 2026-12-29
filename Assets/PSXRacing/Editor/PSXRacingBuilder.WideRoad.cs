@@ -298,10 +298,10 @@ namespace PSXRacing.EditorTools
                     go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // pavement, walks and paint lie flat: nothing to throw one
                     go.AddComponent<MeshCollider>().sharedMesh = SideMesh(id + "Coll", hardCol);
                 }
-                if (kerbs.Count > 0) SideGO(root.transform, id + "_Curbs", RoadLayer, kerbs.ToArray());   // these throw theirs, and so do the medians and banks below
+                if (kerbs.Count > 0) SideGO(root.transform, id + "_Kerbs", RoadLayer, kerbs.ToArray());   // these throw theirs, and so do the medians and banks below; "Kerb" in both names: a curb or a lawn 14 cm over the gutter is no roof (SunShadows.Kerbstone), it left dark wedges at the curb's foot
                 if (soft.Count > 0)
                 {
-                    var go = SideGO(root.transform, id + "_Land", 0, soft.ToArray());
+                    var go = SideGO(root.transform, id + "_KerbLand", 0, soft.ToArray());
                     var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = go.GetComponent<MeshFilter>().sharedMesh; mc.sharedMaterial = SlidePhys();
                 }
             }

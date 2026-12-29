@@ -1,0 +1,29 @@
+using System.Globalization;
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+namespace PSXRacing.EditorTools
+{
+    /// <summary>MTNROADS, box only: every drawn object of a stage, one line each (PSX_MTN_SCENES "a.unity;b.unity" to PSX_MTN_PRINT "a.txt;b.txt").</summary>
+    public static class MtnRend
+    {
+        public static void Dump()
+        {
+            var sc = System.Environment.GetEnvironmentVariable("PSX_MTN_SCENES").Split('|'); var ou = System.Environment.GetEnvironmentVariable("PSX_MTN_PRINT").Split('|'); var F = new CultureInfo("en-US");
+            for (int s = 0; s < sc.Length; s++)
+            {
+                EditorSceneManager.OpenScene(sc[s]); int n = 0;
+                using (var o = new StreamWriter(ou[s])) foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    var mf = r.GetComponent<MeshFilter>(); var m = mf != null ? mf.sharedMesh : null; string p = r.name; for (var t = r.transform.parent; t != null; t = t.parent) p = t.name + "/" + p;
+                    string mt = ""; for (int i = 0; i < r.sharedMaterials.Length; i++) { var q = r.sharedMaterials[i]; mt += (i > 0 ? "," : "") + (q != null ? q.name.Replace(' ', '_') + ":" + q.renderQueue : "none") + ":" + (m != null && i < m.subMeshCount ? m.GetIndexCount(i) / 3 : 0); }
+                    var b = r.bounds; int st = 0; if (m != null) for (int i = 0; i < m.vertexBufferCount; i++) st += m.GetVertexBufferStride(i);
+                    o.WriteLine(string.Join("\t", p, r.enabled && r.gameObject.activeInHierarchy ? 1 : 0, r.shadowCastingMode, r.receiveShadows ? 1 : 0, m != null ? m.name : "-", m != null ? m.vertexCount : 0, st, m != null ? m.indexFormat.ToString() : "-", string.Join(" ", b.center.x.ToString("0.0", F), b.center.y.ToString("0.0", F), b.center.z.ToString("0.0", F), b.extents.x.ToString("0.0", F), b.extents.y.ToString("0.0", F), b.extents.z.ToString("0.0", F)), mt)); n++;
+                }
+                Debug.Log("[MtnRend] " + sc[s] + " " + n);
+            }
+            EditorApplication.Exit(0);
+        }
+    }
+}
