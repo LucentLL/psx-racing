@@ -97,32 +97,38 @@ namespace PSXRacing.EditorTools
         }
 
         static int sameFails;
-        /// <summary>The compiled loops and the plain ones give the same car (PSX_CB_SAME=1): every point, every direction it faces, to the last bit.</summary>
+        /// <summary>The compiled loops against the plain ones (PSX_CB_SAME=1), and the compiled ones against themselves for the noise. Not equal to the last
+        /// bit: Mono reckons floats in doubles and rounds when it stores them, Burst rounds each step. So: how far apart, and is it anything an eye finds.</summary>
         static void SameLoops(string key, CarBody body, CarModelDef def, LifeState st, OwnedCar owned, DamageModel.Shell sh, System.Action dress)
         {
-            var mf = body.bodyFilter; bool was = CrashFast.On; int hits = 0, off = 0; float most = 0f; double[] ms = new double[2]; string worst = "-";
+            var mf = body.bodyFilter; bool was = CrashFast.On; int hits = 0, all = 0, other = 0; double[] ms = new double[2];
+            var most = new float[2]; var tenth = new int[2]; var whole = new int[2]; var turned = new int[2]; var worst = new[] { "-", "-" };      // [0] compiled against plain, [1] compiled twice
             for (int from = 0; from < From.Length; from++)
                 foreach (float mph in new[] { 20f, 45f })
                 {
                     var c = Blow(sh, from, mph); int at = log.Length; Wipe(owned); StrikeCase(st, owned, sh, c); log.Length = at;
-                    var P = new Vector3[2][]; var N = new Vector3[2][];
-                    for (int turn = 0; turn < 4; turn++)
+                    var P = new Vector3[4][]; var N = new Vector3[4][]; bool shown = true;
+                    for (int turn = 0; turn < 4 && shown; turn++)
                     {
-                        int k = turn & 1; CrashFast.On = k == 0; CrashBody.Apply(mf, Matrix4x4.identity, null); dress();
-                        var cb = mf.GetComponent<CrashBody>(); if (cb == null || !cb.Showing) { P[0] = null; break; }
-                        P[k] = mf.sharedMesh.vertices; N[k] = mf.sharedMesh.normals; if (turn > 1) ms[k] += CrashBody.LastJobMs;
+                        CrashFast.On = (turn & 1) == 0; CrashBody.Apply(mf, Matrix4x4.identity, null); dress();
+                        var cb = mf.GetComponent<CrashBody>(); shown = cb != null && cb.Showing; if (!shown) break;
+                        P[turn] = mf.sharedMesh.vertices; N[turn] = mf.sharedMesh.normals; if (turn > 1) ms[turn & 1] += CrashBody.LastJobMs;
                     }
-                    if (P[0] == null || P[1] == null) continue;
-                    hits++; if (P[0].Length != P[1].Length) { off += P[0].Length; worst = c.word + ", another number of points"; continue; }
-                    for (int i = 0; i < P[0].Length; i++)
+                    if (!shown) continue;
+                    hits++; all += P[0].Length; if (P[0].Length != P[1].Length) { other++; continue; }
+                    for (int q = 0; q < 2; q++)
                     {
-                        float d = Mathf.Max((P[0][i] - P[1][i]).magnitude, (N[0][i] - N[1][i]).magnitude);
-                        if (P[0][i].Equals(P[1][i]) && N[0][i].Equals(N[1][i])) continue;
-                        off++; if (!(d <= most)) { most = d; worst = c.word; }
+                        var R = P[q == 0 ? 3 : 0]; var S = N[q == 0 ? 3 : 0];
+                        for (int i = 0; i < R.Length; i++)
+                        {
+                            float d = (P[2][i] - R[i]).magnitude * 1000f; if (!(d <= 0.1f)) tenth[q]++; if (!(d <= 1f)) whole[q]++; if (!(d <= most[q])) { most[q] = d; worst[q] = $"{c.word}, {i}, at {R[i].x:0.00} {R[i].y:0.00} {R[i].z:0.00}"; }
+                            if (N[2][i].sqrMagnitude > 0.01f && Vector3.Angle(N[2][i], S[i]) > 5f) turned[q]++;
+                        }
                     }
                 }
-            CrashFast.On = was; Wipe(owned); dress(); if (off > 0 || hits == 0) sameFails++;
-            L($"{(off > 0 || hits == 0 ? "FAIL" : "ok  ")} {key}: compiled loops in use {CrashFast.Compiled}; {hits} hits, {off} points or directions differ, the most by {most:0.0e+0} ({worst}); one hit {ms[0] / Mathf.Max(1, hits):0} ms compiled, {ms[1] / Mathf.Max(1, hits):0} plain");
+            CrashFast.On = was; Wipe(owned); dress(); bool bad = hits == 0 || other > 0 || whole[0] > 0; if (bad) sameFails++;
+            string Word(int q) => $"over 0.1 mm {tenth[q]}, over 1 mm {whole[q]}, the most {most[q]:0.000} mm ({worst[q]}), turned over 5 degrees {turned[q]}";
+            L($"{(bad ? "FAIL" : "ok  ")} {key}: compiled loops in use {CrashFast.Compiled}; {hits} hits, {all} points, {other} hits with another number of points; compiled against plain: {Word(0)}; compiled twice: {Word(1)}; one hit {ms[0] / Mathf.Max(1, hits):0} ms compiled, {ms[1] / Mathf.Max(1, hits):0} plain");
         }
 
         static int coversHeld, coversLost;
