@@ -1,5 +1,5 @@
 # the climb's own frame: the yellow line as the smoothest curve through the traced points (third differences held down), station t along it (t = lap station at the start), v metres right of it
-import sys; sys.path.insert(0,'..')
+import sys; sys.path.insert(0,__import__('os').path.join(__import__('os').path.dirname(__file__),'..'))
 from stages import *; import strip as ST
 from scipy.ndimage import gaussian_filter1d,median_filter
 from scipy.sparse import diags,identity,csc_matrix

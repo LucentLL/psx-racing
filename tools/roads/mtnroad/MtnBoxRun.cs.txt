@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 namespace PSXRacing.EditorTools
@@ -5,6 +6,8 @@ namespace PSXRacing.EditorTools
     /// <summary>MTNROADS, box only (never committed): are the scripts alive, then one stage build.</summary>
     public static class MtnBoxRun
     {
+        static string Sc() => "Assets/PSXRacing/Scenes/" + (System.Environment.GetEnvironmentVariable("PSX_MTN_SCENE") ?? "BlowingRock") + ".unity";
+        static float[] Box() => (System.Environment.GetEnvironmentVariable("PSX_MTN_BOX") ?? "540,-1000,1580,520").Split(',').Select(q => float.Parse(q, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
         public static int Alive()
         {
             int n = 0, all = 0;
@@ -23,6 +26,11 @@ namespace PSXRacing.EditorTools
             BankLab.BuildOnly();
             Debug.Log("[MtnBox] build done"); EditorApplication.Exit(0);
         }
+        public static void BuildDump()
+        {
+            if (Alive() < 300) { AssetDatabase.ImportAsset("Assets/PSXRacing/Scripts", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate | ForceSync); EditorApplication.Exit(7); return; }
+            BankLab.BuildOnly(); Debug.Log("[MtnBox] build done"); DumpGround();
+        }
         public static void BuildPrint()
         {
             if (Alive() < 300) { AssetDatabase.ImportAsset("Assets/PSXRacing/Scripts", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate | ForceSync); EditorApplication.Exit(7); return; }
@@ -32,7 +40,7 @@ namespace PSXRacing.EditorTools
         /// <summary>What the built scene draws under the points of PSX_MTN_PTS (lines "P x z"): the highest surfaces there, by name.</summary>
         public static void Under()
         {
-            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/PSXRacing/Scenes/BlowingRock.unity");
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(Sc());
             var ls = System.IO.File.ReadAllLines(System.Environment.GetEnvironmentVariable("PSX_MTN_PTS")); var P = new System.Collections.Generic.List<Vector2>(); var F = new System.Globalization.CultureInfo("en-US");
             foreach (var l in ls) if (l.StartsWith("P ")) { var q = l.Split(' '); P.Add(new Vector2(float.Parse(q[1], F), float.Parse(q[2], F))); }
             var hit = new System.Collections.Generic.List<(float y, string n)>[P.Count]; for (int i = 0; i < P.Count; i++) hit[i] = new System.Collections.Generic.List<(float, string)>();
@@ -51,9 +59,58 @@ namespace PSXRacing.EditorTools
             foreach (var l in ls) { if (!l.StartsWith("P ")) { o.AppendLine(l); continue; } hit[at].Sort((x, y) => y.y.CompareTo(x.y)); o.Append("  ").Append(l).Append(": "); for (int i = 0; i < hit[at].Count && i < 5; i++) o.Append(hit[at][i].n).Append(' ').Append(hit[at][i].y.ToString("0.00", F)).Append("; "); o.AppendLine(hit[at].Count == 0 ? "NOTHING" : ""); at++; }
             System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("PSX_MTN_PRINT"), o.ToString()); UnityEditor.EditorApplication.Exit(0);
         }
+        /// <summary>The whole outline of the new surfaces (PSX_MTN_RIMS, rimpts.py): what is drawn uppermost just inside, 1 in outside and 1 ft outside of it.</summary>
+        public static void Rims()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(Sc()); RimsNow(); UnityEditor.EditorApplication.Exit(0);
+        }
+        static void RimsNow()
+        {
+            var F = new System.Globalization.CultureInfo("en-US"); var ls = System.IO.File.ReadAllLines(System.Environment.GetEnvironmentVariable("PSX_MTN_RIMS")); int n = ls.Length * 3; var px = new float[n]; var pz = new float[n]; var y = new float[n]; var nm = new string[n];
+            var cell = new System.Collections.Generic.Dictionary<long, System.Collections.Generic.List<int>>(); long Key(int a, int b) => ((long)a << 32) ^ (uint)b;
+            for (int i = 0; i < ls.Length; i++)
+            {
+                var q = ls[i].Split(' '); for (int k = 0; k < 3; k++) { int j = i * 3 + k; px[j] = float.Parse(q[3 + 2 * k], F); pz[j] = float.Parse(q[4 + 2 * k], F); y[j] = -1e9f; long c = Key(Mathf.FloorToInt(px[j]), Mathf.FloorToInt(pz[j])); if (!cell.TryGetValue(c, out var l)) cell[c] = l = new System.Collections.Generic.List<int>(); l.Add(j); }
+            }
+            var skip = new System.Text.RegularExpressions.Regex("Forest|Crown|Tree|Grass|Fern|Shrub|Card|StandIn|Bush|Trunk|Leaves|Weed|Rail|Fence|Signal|Lamp|Bridge|Pier|Post|Sign|Pole|Wire|Boulder|Decal");
+            foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+            {
+                var r = mf.GetComponent<MeshRenderer>(); if (r == null || !r.enabled || mf.sharedMesh == null || !mf.sharedMesh.isReadable || skip.IsMatch(mf.name)) continue; var b = r.bounds; if (b.max.x < 300f || b.min.x > 1900f || b.max.z < -1300f || b.min.z > 800f) continue;
+                var v = mf.sharedMesh.vertices; var t = mf.sharedMesh.triangles; var m = mf.transform.localToWorldMatrix; for (int i = 0; i < v.Length; i++) v[i] = m.MultiplyPoint3x4(v[i]);
+                for (int j = 0; j + 2 < t.Length; j += 3)
+                {
+                    Vector3 A = v[t[j]], B = v[t[j + 1]], C = v[t[j + 2]]; float d = (B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z); if (d > -1e-8f) continue;   // seen from above only
+                    int x0 = Mathf.FloorToInt(Mathf.Min(A.x, Mathf.Min(B.x, C.x))), x1 = Mathf.FloorToInt(Mathf.Max(A.x, Mathf.Max(B.x, C.x))), z0 = Mathf.FloorToInt(Mathf.Min(A.z, Mathf.Min(B.z, C.z))), z1 = Mathf.FloorToInt(Mathf.Max(A.z, Mathf.Max(B.z, C.z))); if ((long)(x1 - x0 + 1) * (z1 - z0 + 1) > 250000) continue;
+                    for (int cx = x0; cx <= x1; cx++) for (int cz = z0; cz <= z1; cz++) if (cell.TryGetValue(Key(cx, cz), out var l)) foreach (int i in l)
+                    { float X = px[i] - A.x, Z = pz[i] - A.z, u = (X * (C.z - A.z) - (C.x - A.x) * Z) / d, w = ((B.x - A.x) * Z - X * (B.z - A.z)) / d; if (u < -1e-5f || w < -1e-5f || u + w > 1.00001f) continue; float h = A.y + u * (B.y - A.y) + w * (C.y - A.y); if (h > y[i]) { y[i] = h; nm[i] = mf.name; } }
+                }
+            }
+            using (var o = new System.IO.StreamWriter(System.Environment.GetEnvironmentVariable("PSX_MTN_RIMOUT"))) for (int i = 0; i < ls.Length; i++) { var q = ls[i].Split(' '); o.Write(q[0] + " " + q[1] + " " + q[2]); for (int k = 0; k < 3; k++) o.Write(" " + y[i * 3 + k].ToString("0.000", F) + " " + (nm[i * 3 + k] ?? "NOTHING").Replace(' ', '_')); o.WriteLine(); }
+        }
+        /// <summary>The ground, the lap's road and the other side roads round the new surfaces, triangle by triangle (PSX_MTN_PRINT).</summary>
+        public static void DumpGround()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(Sc()); var F = new System.Globalization.CultureInfo("en-US"); var ok = new System.Text.RegularExpressions.Regex(System.Environment.GetEnvironmentVariable("PSX_MTN_ALL") == "1" ? "^(?!.*(Forest|Crown|Tree|Grass|Fern|Shrub|Card|StandIn|Bush|Trunk|Leaves|Weed|Sky|Cloud|Far|Car|Wheel|Backdrop|Ridge))" : "^(GroundN|SideRoad_|RoadEdge|Road$|Road_|Kerb|Shoulder)");
+            var all = new System.Collections.Generic.HashSet<string>(); using (var o = new System.IO.StreamWriter(System.Environment.GetEnvironmentVariable("PSX_MTN_PRINT")))
+                foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+                {
+                    var r = mf.GetComponent<MeshRenderer>(); if (r == null || !r.enabled || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue; var b = r.bounds; var bx = Box(); if (b.max.x < bx[0] || b.min.x > bx[2] || b.max.z < bx[1] || b.min.z > bx[3]) continue; all.Add(System.Text.RegularExpressions.Regex.Replace(mf.name, "[-0-9_]+", "#"));
+                    if (!ok.IsMatch(mf.name)) continue; var v = mf.sharedMesh.vertices; var m = mf.transform.localToWorldMatrix; for (int i = 0; i < v.Length; i++) v[i] = m.MultiplyPoint3x4(v[i]); o.WriteLine("M " + mf.name);
+                    for (int s = 0; s < mf.sharedMesh.subMeshCount; s++) { var t = mf.sharedMesh.GetTriangles(s); var mt = s < r.sharedMaterials.Length && r.sharedMaterials[s] != null ? r.sharedMaterials[s].name.Replace(' ', '_') : "-"; o.WriteLine("S " + mt); for (int j = 0; j + 2 < t.Length; j += 3) { Vector3 A = v[t[j]], B = v[t[j + 1]], C = v[t[j + 2]]; if (Mathf.Max(A.x, Mathf.Max(B.x, C.x)) < bx[0] || Mathf.Min(A.x, Mathf.Min(B.x, C.x)) > bx[2] || Mathf.Max(A.z, Mathf.Max(B.z, C.z)) < bx[1] || Mathf.Min(A.z, Mathf.Min(B.z, C.z)) > bx[3]) continue; o.WriteLine(string.Join(" ", new[] { A.x, A.y, A.z, B.x, B.y, B.z, C.x, C.y, C.z }.Select(x => x.ToString("0.###", F)))); } }
+                }
+            // how coarse the player's half precision makes the land's texture coordinates (metres of ground a step)
+            float worst = 0f; int over = 0, seen_ = 0; string wn = "";
+            foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+            {
+                if (mf.sharedMesh == null || !mf.sharedMesh.isReadable || !System.Text.RegularExpressions.Regex.IsMatch(mf.name, "^(GroundN|SideRoad_|RoadEdge)")) continue; float mx = 0f; foreach (var q in mf.sharedMesh.uv) mx = Mathf.Max(mx, Mathf.Max(Mathf.Abs(q.x), Mathf.Abs(q.y)));
+                float st = Mathf.Pow(2f, Mathf.Floor(Mathf.Log(Mathf.Max(mx, 1f), 2f)) - 10f) * 13f; seen_++; if (st > 0.45f) over++; if (st > worst) { worst = st; wn = mf.name; }
+            }
+            Debug.Log($"[MtnBox] UVCHECK {(over == 0 ? "ok" : "FAIL")}: {over} of {seen_} land meshes with steps over 18 in in the player, worst {worst:0.00} m ({wn})");
+            Debug.Log("[MtnBox] names there: " + string.Join(" ", all)); UnityEditor.EditorApplication.Exit(0);
+        }
         public static void PrintScene()
         {
-            var sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/PSXRacing/Scenes/BlowingRock.unity"); var seen = new System.Collections.Generic.Dictionary<Mesh, string>(); int lines = 0;
+            var sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(Sc()); var seen = new System.Collections.Generic.Dictionary<Mesh, string>(); int lines = 0;
             var id = new System.Text.RegularExpressions.Regex("\"(instanceID|fileID)\":-?[0-9]+"); var wd = new System.Text.RegularExpressions.Regex("\"(wideL|wideR|laneF|laneB|ownMid|wideFlag)\":\\[\\],?"); var md = System.Security.Cryptography.MD5.Create();
             string MeshId(Mesh m)
             {
@@ -146,7 +203,7 @@ namespace PSXRacing.EditorTools
                     System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, $"{kv[1]}_{nm}.png"), tex.EncodeToPNG()); Object.DestroyImmediate(tex);
                 }
             }
-            string cf = "C:/Users/mcgee/PSXWork/mtnroads/cams.txt"; var ic = System.Globalization.CultureInfo.InvariantCulture;
+            string cf = System.Environment.GetEnvironmentVariable("PSX_MTN_WORK") + "/cams.txt"; var ic = System.Globalization.CultureInfo.InvariantCulture;
             if (System.IO.File.Exists(cf) && System.Environment.GetEnvironmentVariable("PSX_MTN_CAMS") == "1") foreach (var l in System.IO.File.ReadLines(cf))
             {
                 // name, station, metres right of the line, metres up; the point looked at the same way; field of view
@@ -154,6 +211,11 @@ namespace PSXRacing.EditorTools
                 Vector3 At(float st, float v, float h) { float u = st / path.spacing; int i = Mathf.FloorToInt(u); Vector3 a = path.GetPoint(i), b = path.GetPoint(i + 1), d = b - a; d.y = 0f; d.Normalize(); return Vector3.Lerp(a, b, u - i) + Vector3.Cross(Vector3.up, d) * v + Vector3.up * h; }
                 Vector3 e = At(N(1), N(2), N(3)); cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(At(N(4), N(5), N(6)) - e, Vector3.up)); cam.fieldOfView = N(7);
                 PCLook.Trees(cam); var tex = PCLook.Shot(cam); System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "cam_" + f[0] + ".png"), tex.EncodeToPNG()); Object.DestroyImmediate(tex);
+                if (f[0].StartsWith("teeth"))
+                {   // the same view with curbs and lawns throwing shadows, as they did before 12-27
+                    var rs = System.Array.FindAll(Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None), r => r.name.StartsWith("SideRoad_W") && (r.name.EndsWith("_Curbs") || r.name.EndsWith("_Land"))); foreach (var r in rs) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                    var t2 = PCLook.Shot(cam); System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "cam_" + f[0] + "_before.png"), t2.EncodeToPNG()); Object.DestroyImmediate(t2); foreach (var r in rs) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
             }
             PSXQuality.Current = keep;
         }
@@ -166,7 +228,7 @@ namespace PSXRacing.EditorTools
             Dump(System.IO.Path.Combine(dir, "mtn_wide_mesh.txt")); Physics.SyncTransforms();
             var hits = new RaycastHit[64];
             using (var w = new System.IO.StreamWriter(System.IO.Path.Combine(dir, "mtn_census.txt")))
-                foreach (var l in System.IO.File.ReadLines("C:/Users/mcgee/PSXWork/mtnroads/census_pts.txt"))
+                foreach (var l in System.IO.File.ReadLines(System.Environment.GetEnvironmentVariable("PSX_MTN_WORK") + "/census_pts.txt"))
                 {
                     var f = l.Split(' '); float x = float.Parse(f[0], ic), z = float.Parse(f[1], ic), y = float.Parse(f[2], ic);
                     int n = Physics.RaycastNonAlloc(new Vector3(x, y + 40f, z), Vector3.down, hits, 60f);

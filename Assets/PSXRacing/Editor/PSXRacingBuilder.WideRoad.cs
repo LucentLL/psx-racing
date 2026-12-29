@@ -94,6 +94,16 @@ namespace PSXRacing.EditorTools
             return Mathf.Lerp(gy, g, Mathf.Clamp01((sd - 9.8f) / 4f));
         }
 
+        /// <summary>From SideSurfaceY: a side road that leaves the wide stretch begins as wide as its mouth, and the stretch climbs
+        /// along it (13 % on the Gillespie Gap road: 10 in from corner to corner): at the mouth every row takes the stretch's own
+        /// height and slope, 10 m out it is the side road's own cross-section.</summary>
+        static float WideMouthY(SideRoad sr, Vector3 p, float own)
+        {
+            if (!WideAt(p.x, p.z, out float sd, out float ry, out _) || sd > 10f || !WideAt(sr.c[0].x, sr.c[0].z, out _, out float ry0, out _)) return own;
+            float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 10f, sd));
+            return Mathf.Lerp(ry + (sr.c[0].y - ry0) + RoadLift + 0.02f, own, w);     // 8 mm over the pavement it laps
+        }
+
         /// <summary>From StageGroundHeightAt: the ground lies a hand under the laid land, and is itself again 20 m out.</summary>
         static float WideGround(float x, float z, float g)
         {
@@ -195,6 +205,24 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>
+        /// From SaveMesh. THE PLAYER KEEPS TEXTURE COORDINATES IN HALF PRECISION (Player settings, vertex compression; read back
+        /// out of PC146's scene file): 150 tiles from the origin one step is an eighth of a tile, 1.6 m of ground, and the verge
+        /// beside Cone Road came out as stripes. The land's coordinates are the world's (x / 13 m), so every mesh of it takes its own
+        /// whole number of tiles off; in fours, because the grass lies 3.25 times to a tile: no seam moves.
+        /// </summary>
+        static void UvNearZero(Mesh m, string name)
+        {
+            if (!MtnRoadOn || track == null || !track.stage) return;
+            if (!name.Contains("SideRoad") && !name.Contains("RoadEdge") && !name.Contains("StageGroundN")) return;
+            var uv = m.uv; if (uv == null || uv.Length == 0) return;
+            Vector2 a = uv[0], b = uv[0]; foreach (var q in uv) { a = Vector2.Min(a, q); b = Vector2.Max(b, q); }
+            var off = new Vector2(Mathf.Round((a.x + b.x) * 0.125f) * 4f, Mathf.Round((a.y + b.y) * 0.125f) * 4f);
+            if (off == Vector2.zero) return;
+            for (int i = 0; i < uv.Length; i++) uv[i] -= off;
+            m.uv = uv;
+        }
+
         static float WideMapY(float x, float z) => WideAt(x, z, out _, out _, out float gy) ? gy : DrapeY(x, z);
 
         /// <summary>The land past the mown strip and the steep faces, kept until the stage's own floor and rock are made.</summary>
@@ -228,6 +256,36 @@ namespace PSXRacing.EditorTools
             wideLater.Clear();
         }
 
+        static long RimKey(float x, float z) => ((long)Mathf.RoundToInt(x * 50f) << 32) ^ (uint)Mathf.RoundToInt(z * 50f);
+
+        /// <summary>The rim's points lie a hand under the ground, but the ground may sink between two of them (they stand 3.5 m apart):
+        /// how much lower each must go for the whole edge to stay under. Asked every 40 cm; a point shared by two pieces gets one answer.</summary>
+        static Dictionary<long, float> WideRimLow()
+        {
+            var low = new Dictionary<long, float>(); var cnt = new Dictionary<(long, long), int>(); var ends = new List<((long, long) key, Vector2 a, Vector2 b)>();
+            foreach (var p in wide.parts)
+            {
+                if (p.m != "verge" && p.m != "floor") continue;
+                for (int k = 0; k < p.t.Length; k++)
+                {
+                    int i = p.t[k], j = p.t[k % 3 == 2 ? k - 2 : k + 1];
+                    if (p.w[i] < 0.999f || p.w[j] < 0.999f) continue;
+                    Vector2 a = new Vector2(p.v[3 * i], p.v[3 * i + 2]), b = new Vector2(p.v[3 * j], p.v[3 * j + 2]);
+                    long ka = RimKey(a.x, a.y), kb = RimKey(b.x, b.y); var key = ka < kb ? (ka, kb) : (kb, ka);
+                    cnt.TryGetValue(key, out int n); cnt[key] = n + 1; if (n == 0) ends.Add((key, a, b));
+                }
+            }
+            foreach (var (key, a, b) in ends)
+            {
+                if (cnt[key] != 1) continue;
+                float ya = StageLatticeY(a.x, a.y), yb = StageLatticeY(b.x, b.y), need = 0f; int m = Mathf.Max(2, Mathf.CeilToInt((b - a).magnitude / 0.4f));
+                for (int s = 1; s < m; s++) { var q = Vector2.Lerp(a, b, s / (float)m); need = Mathf.Max(need, Mathf.Lerp(ya, yb, s / (float)m) - StageLatticeY(q.x, q.y)); }
+                if (need < 0.01f) continue;
+                foreach (long e in new[] { key.Item1, key.Item2 }) { low.TryGetValue(e, out float was); low[e] = Mathf.Max(was, need); }
+            }
+            return low;
+        }
+
         /// <summary>After the verge strips: the piece itself.</summary>
         static void BuildWideRoad(List<Vector3> pts, Transform parent)
         {
@@ -252,6 +310,7 @@ namespace PSXRacing.EditorTools
             var byK = new SortedDictionary<int, List<WidePart>>();
             foreach (var p in wide.parts) { if (!byK.TryGetValue(p.k, out var l)) byK[p.k] = l = new List<WidePart>(); l.Add(p); }
             int tris = 0, tucked = 0; float worstTuck = 0f; wideLater.Clear();
+            var rimLow = WideRimLow();
             foreach (var kv in byK)
             {
                 var hard = new List<(SideBuf, Material)>(); var kerbs = new List<(SideBuf, Material)>(); var soft = new List<(SideBuf, Material)>(); var bed = new List<(SideBuf, Material)>(); var hardCol = new SideBuf();
@@ -266,7 +325,7 @@ namespace PSXRacing.EditorTools
                         // the outer rim of the land goes down under (or up to) the stage's own ground: the two cross, no edge stands open
                         if ((p.m == "verge" || p.m == "floor") && p.w[i] > 0f)
                         {
-                            float y = StageLatticeY(q.x, q.z) - 0.07f; float ny = Mathf.Lerp(q.y, y, p.w[i]);
+                            float y = StageLatticeY(q.x, q.z) - 0.07f - (rimLow.TryGetValue(RimKey(q.x, q.z), out float low) ? low : 0f); float ny = Mathf.Lerp(q.y, y, p.w[i]);
                             worstTuck = Mathf.Max(worstTuck, Mathf.Abs(ny - q.y)); q.y = ny; tucked++;
                         }
                         if (land) b.Add(q, (q.x - uox) / tile, (q.z - uoz) / tile);
