@@ -108,7 +108,7 @@ namespace PSXRacing
         static int open;                     // jobs given and not yet done
         static long since;                   // when the last one was finished (or the first one given), 0 = nothing to do
         static bool waited, late, starved;   // the main thread's own notes
-        static int level;
+        static volatile int level;
 
         /// <summary>So long may the workers finish nothing before they get the game's priority, ms.</summary>
         const double Patience = 100.0;
@@ -128,8 +128,8 @@ namespace PSXRacing
                 hands = new System.Threading.Thread[3]; CrashSplit.Lend = Lent;
                 for (int i = 0; i < hands.Length; i++)
                 {
-                    bool only = i == 0;
-                    hands[i] = new System.Threading.Thread(() => Run(only)) { IsBackground = true, Name = "Crash worker " + i, Priority = System.Threading.ThreadPriority.BelowNormal };
+                    int me = i;
+                    hands[i] = new System.Threading.Thread(() => Run(me)) { IsBackground = true, Name = "Crash worker " + i, Priority = System.Threading.ThreadPriority.BelowNormal };
                     hands[i].Start();
                 }
                 level = 0;
@@ -160,39 +160,51 @@ namespace PSXRacing
 
         static void Set()
         {
-            // (above the game only the hits' own hand: what the others do is preparation, and that is never worth a frame)
             int h = starved ? 2 : waited || late ? 1 : 0;
             if (hands == null || h == level) return;
             level = h;
-            for (int i = 0; i < hands.Length; i++)
-                hands[i].Priority = h == 2 && i == 0 ? System.Threading.ThreadPriority.AboveNormal : h > 0 ? System.Threading.ThreadPriority.Normal : System.Threading.ThreadPriority.BelowNormal;
+            for (int i = 0; i < hands.Length; i++) hands[i].Priority = Due(i);
         }
 
-        /// <summary>A hit's loop is shared out (<see cref="CrashSplit"/>): any hand that is free, and while it has a piece of it nobody of the game's
-        /// rank may keep it from its work, or the hit would stand waiting for a piece in the hand of a sleeper.</summary>
-        static void Lent(System.Action part)
+        /// <summary>(above the game only the hand that has a hit, or waits for one: what the others do is preparation, and that is never worth a frame)</summary>
+        static System.Threading.ThreadPriority Due(int i) =>
+            level == 2 && (i == 0 || doing[i] == Hit) ? System.Threading.ThreadPriority.AboveNormal : level > 0 ? System.Threading.ThreadPriority.Normal : System.Threading.ThreadPriority.BelowNormal;
+
+        /// <summary>A hand sets its own: what it has in it changed.</summary>
+        static void Own(int i)
         {
-            System.Threading.Interlocked.Increment(ref open);
-            jobs[Hit].Enqueue(() =>
-            {
-                var me = System.Threading.Thread.CurrentThread; var was = me.Priority;
-                if (was < System.Threading.ThreadPriority.Normal) me.Priority = System.Threading.ThreadPriority.Normal;
-                try { part(); } finally { me.Priority = was; }
-            });
-            some.Release();
+            int l;
+            do { l = level; System.Threading.Thread.CurrentThread.Priority = Due(i); } while (l != level);
         }
 
-        static void Run(bool hitsOnly)
+        static readonly int[] doing = { -1, -1, -1 };
+        static readonly System.Collections.Concurrent.ConcurrentQueue<System.Action> pieces = new System.Collections.Concurrent.ConcurrentQueue<System.Action>();
+
+        /// <summary>A hit's loop is shared out (<see cref="CrashSplit"/>): any hand that is free takes a piece.</summary>
+        static void Lent(System.Action part) { pieces.Enqueue(part); some.Release(); }
+
+        static void Run(int me)
         {
+            bool hitsOnly = me == 0;
             while (true)
             {
                 (hitsOnly ? hits : some).WaitOne();
-                System.Action job = null;
-                for (int r = 0; r < (hitsOnly ? 1 : jobs.Length) && job == null; r++) jobs[r].TryDequeue(out job);
+                if (!hitsOnly && pieces.TryDequeue(out var piece))
+                {
+                    // (while it has a piece nobody of the game's rank may keep it from its work: the hit would stand waiting for a piece in the hand of a sleeper)
+                    if (level == 0) System.Threading.Thread.CurrentThread.Priority = System.Threading.ThreadPriority.Normal;
+                    try { piece(); } catch (System.Threading.ThreadAbortException) { throw; } catch (System.Exception e) { UnityEngine.Debug.LogWarning("[CrashWorker] " + e); }
+                    Own(me);
+                    continue;
+                }
+                System.Action job = null; int r = 0;
+                for (; r < (hitsOnly ? 1 : jobs.Length); r++) if (jobs[r].TryDequeue(out job)) break;
                 if (job == null) continue;
+                doing[me] = r; if (level == 2) Own(me);
                 try { job(); }
                 catch (System.Threading.ThreadAbortException) { throw; }
                 catch (System.Exception e) { UnityEngine.Debug.LogWarning("[CrashWorker] " + e); }
+                doing[me] = -1; if (level == 2) Own(me);
                 System.Threading.Interlocked.Exchange(ref since, Stopwatch.GetTimestamp());
                 System.Threading.Interlocked.Decrement(ref open);
             }
