@@ -49,6 +49,14 @@ namespace PSXRacing.EditorTools
             var I = CultureInfo.InvariantCulture; int code = 0, shots = 0; var log = new StringBuilder();
             string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "decks"); Directory.CreateDirectory(dir); Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(dir), "bldg"));
             string tag = System.Environment.GetEnvironmentVariable("PSX_DK_TAG") ?? "new"; bool pc = System.Environment.GetEnvironmentVariable("PSX_DK_PC") != "0";   // (as the PC player's window: HmPcShot, Screenshots/bldg/deck_*.jpg)
+            void Sheet()
+            {
+                DeckCars.Make(); log.Append("DECK CARS " + DeckCars.Said + "\n"); var s = DeckCars.Sheet; if (s == null) return;   // (in the game the scene's load makes it)
+                var t = new Texture2D(s.width, s.height, TextureFormat.RGBA32, false); var act = RenderTexture.active; RenderTexture.active = s; t.ReadPixels(new Rect(0, 0, s.width, s.height), 0, 0); t.Apply(); RenderTexture.active = act;
+                File.WriteAllBytes(Path.Combine(dir, $"sheet_{tag}.png"), t.EncodeToPNG()); Object.DestroyImmediate(t);
+            }
+            // (PSX_DK_SPOTS=sheet: the sheet alone, no city)
+            if (System.Environment.GetEnvironmentVariable("PSX_DK_SPOTS") == "sheet") { TexturePrefs.Enhanced = true; Sheet(); File.WriteAllText(Path.Combine(dir, $"log_{tag}.txt"), log.ToString()); EditorApplication.Exit(DeckCars.Sheet != null ? 0 : 1); return; }
             try
             {
                 var def = TrackCatalog.At(TrackCatalog.IndexOf("Charlotte"));
@@ -58,12 +66,7 @@ namespace PSXRacing.EditorTools
                 var world = Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get(); var sun = NightLookShots.FindSun(); var car = player.GetComponent<CarController>();
                 CityDeckLook.Rooms = System.Environment.GetEnvironmentVariable("PSX_DECKROOMS") != "0";   // (the pictures show the rooms, whatever the build's default)
                 CityDeckLook.Push();   // (in the game CityWorld.OnEnable does; an edit-mode city is never enabled)
-                DeckCars.Make(); log.Append("DECK CARS " + DeckCars.Said + "\n");   // (in the game the scene's load does)
-                if (DeckCars.Sheet != null)
-                {
-                    var s = DeckCars.Sheet; var t = new Texture2D(s.width, s.height, TextureFormat.RGBA32, false); var act = RenderTexture.active; RenderTexture.active = s; t.ReadPixels(new Rect(0, 0, s.width, s.height), 0, 0); t.Apply(); RenderTexture.active = act;
-                    File.WriteAllBytes(Path.Combine(dir, $"sheet_{tag}.png"), t.EncodeToPNG()); Object.DestroyImmediate(t);
-                }
+                Sheet();
                 // (no car in these pictures: the paint shader's many forms need not be made for them)
                 foreach (var r in player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
                 string spots = System.Environment.GetEnvironmentVariable("PSX_DK_SPOTS") ?? ""; if (spots == "street") { spots = DeckStreet(map, log); File.WriteAllText(Path.Combine(dir, $"log_{tag}.txt"), log.ToString()); }

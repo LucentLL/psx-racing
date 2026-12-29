@@ -86,16 +86,29 @@ namespace PSXRacing
                 {
                     var def = CarModelLibrary.Load(TrafficModels.Current(key)); if (def == null) continue;
                     int at = def.skinNames != null ? Mathf.Max(0, System.Array.IndexOf(def.skinNames, skin)) : 0;
-                    var place = new GameObject(key).transform; place.SetParent(root.transform, false);
+                    var place = new GameObject(def.key).transform; place.SetParent(root.transform, false);
                     if (OnFoot.CarShell.Spawn(place, def, at, out _, solid: false) != null) shells.Add(place);
                 }
                 if (shells.Count == 0) return;
-                sheet = new RenderTexture(CellW * Sides, CellH * shells.Count, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
+                sheet = new RenderTexture(CellW * Sides, CellH * shells.Count, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
                 { name = "PSXDeckCars", useMipMap = true, autoGenerateMips = false, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 0, antiAliasing = 1, hideFlags = HideFlags.HideAndDontSave };
-                sheet.Create(); cb.SetRenderTarget(sheet); cb.ClearRenderTarget(true, true, Color.clear);
+                sheet.Create();
+                // (a car's row is drawn at twice the size with four samples a point and made small: a car 12 ft before the eye had its outline in steps)
+                int big = Shader.PropertyToID("_DeckCarBig"), row = Shader.PropertyToID("_DeckCarRow");
+                cb.GetTemporaryRT(big, CellW * Sides * 2, CellH * 2, 24, FilterMode.Bilinear, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB, 4);
+                cb.GetTemporaryRT(row, CellW * Sides, CellH, 0, FilterMode.Bilinear, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB, 1);
+                void Sides19(Mesh mesh, Matrix4x4 m, int sub, Texture tex, Color tint)
+                {
+                    cb.SetGlobalTexture(SkinId, tex != null ? tex : Texture2D.whiteTexture); cb.SetGlobalVector(TintId, new Vector4(tint.r, tint.g, tint.b, PSXTexDecode.FlagFor(tex)));
+                    for (int a = 0; a < Sides; a++)
+                    {
+                        cb.SetGlobalVector(CellId, new Vector4(a, 0, Sides, 1)); cb.SetGlobalVector(SizeId, new Vector4(WideM, HighM, MidM, a * Mathf.PI / (Sides - 1)));
+                        cb.DrawMesh(mesh, m, mat, sub, pass);
+                    }
+                }
                 for (int c = 0; c < shells.Count; c++)
                 {
-                    var into = shells[c].worldToLocalMatrix;
+                    var into = shells[c].worldToLocalMatrix; cb.SetRenderTarget(big); cb.ClearRenderTarget(true, true, Color.clear);
                     foreach (var r in shells[c].GetComponentsInChildren<MeshRenderer>(true))
                     {
                         var mesh = r.TryGetComponent<MeshFilter>(out var f) ? f.sharedMesh : null; if (mesh == null || !Part(r.name)) continue;
@@ -104,16 +117,19 @@ namespace PSXRacing
                         {
                             var q = mats[s]; if (q == null) continue;
                             var tex = q.HasProperty("_MainTex") ? q.mainTexture : null; Color tint = q.HasProperty("_Color") ? q.GetColor("_Color").linear : Color.white;
-                            cb.SetGlobalTexture(SkinId, tex != null ? tex : Texture2D.whiteTexture); cb.SetGlobalVector(TintId, new Vector4(tint.r, tint.g, tint.b, PSXTexDecode.FlagFor(tex)));
-                            for (int a = 0; a < Sides; a++)
-                            {
-                                cb.SetGlobalVector(CellId, new Vector4(a, c, Sides, shells.Count)); cb.SetGlobalVector(SizeId, new Vector4(WideM, HighM, MidM, a * Mathf.PI / (Sides - 1)));
-                                cb.DrawMesh(mesh, m, mat, s, pass);
-                            }
+                            Sides19(mesh, m, s, tex, tint);
                         }
                     }
+                    // the plate every car of the traffic wears at the back (PlateLamps), over what the model has there
+                    if (PlateLamps.On && PlateLamps.For(shells[c].name, out var at, out var n, out var size, out var holder))
+                    {
+                        var turn = Quaternion.LookRotation(-n, Vector3.up);
+                        if (holder.x > size.x + 0.01f || holder.y > size.y + 0.01f) Sides19(PlateLamps.PlateMesh, Matrix4x4.TRS(at + n * 0.010f, turn, new Vector3(Mathf.Max(holder.x, size.x + 0.02f), Mathf.Max(holder.y, size.y + 0.02f), 1f)), 0, null, new Color(0.004f, 0.004f, 0.005f));
+                        Sides19(PlateLamps.PlateMesh, Matrix4x4.TRS(at + n * 0.016f, turn, new Vector3(size.x, size.y, 1f)), 0, PlateLamps.FaceTex(PlateLamps.NumberFor(c * 7907 + 31)), Color.white);
+                    }
+                    cb.Blit(big, row); cb.CopyTexture(row, 0, 0, 0, 0, CellW * Sides, CellH, sheet, 0, 0, 0, c * CellH);
                 }
-                cb.GenerateMips(sheet); Graphics.ExecuteCommandBuffer(cb); cars = shells.Count;
+                cb.ReleaseTemporaryRT(big); cb.ReleaseTemporaryRT(row); cb.GenerateMips(sheet); Graphics.ExecuteCommandBuffer(cb); cars = shells.Count;
             }
             finally
             {
