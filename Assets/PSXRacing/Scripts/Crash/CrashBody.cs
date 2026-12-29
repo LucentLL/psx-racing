@@ -110,10 +110,19 @@ namespace PSXRacing
         /// A car of this model is about: read its body once and prepare it beside the game, long before the first hit
         /// (a crash must not stop the picture). Nothing while the row is off, nothing the second time.
         /// </summary>
-        public static void Warm(CarModelDef def)
+        public static void Warm(CarModelDef def, int rank = CrashWorker.Traffic)
+        {
+            int was = CrashSource.Asking; CrashSource.Asking = rank;
+            try { Prepare(def, rank); }
+            finally { CrashSource.Asking = was; }
+        }
+
+        static void Prepare(CarModelDef def, int rank)
         {
             if (!CrashShape.On || def == null || def.bodyMesh == null || !Application.isPlaying) return;
-            if (CrashSource.Of(def.bodyMesh, CarCovers.For(def, def.bodyMesh), false, null, def) == null) return;
+            var own = CrashSource.Of(def.bodyMesh, CarCovers.For(def, def.bodyMesh), false, null, def);
+            if (own == null) return;
+            if (rank <= CrashWorker.Grid) CrashWarm.OnTheGrid(own);
             CrashWarm.Rehearse(def);
             CrashWarm.Once();
             void Body(Mesh m, Mesh whole) { if (m != null) CrashSource.Of(m, CarCovers.For(def, m), false, whole, def); }

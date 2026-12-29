@@ -88,41 +88,54 @@ namespace PSXRacing
     }
 
     /// <summary>
-    /// THE CRASH CODE'S OWN WORKERS: two threads BELOW the game's priority. (12-25, real crashes on a full machine: handing a
+    /// THE CRASH CODE'S OWN WORKERS: three threads BELOW the game's priority, one of them for hits only (a hit in the first corner stood
+    /// in one line with every shell of the grid that was still being prepared, 12-29). (12-25, real crashes on a full machine: handing a
     /// shape to the thread pool cost the main thread 7 to 15 ms by the clock and 0.02 ms of its own time. The pool's threads
     /// have the main thread's own priority, so a woken one can take its core for a whole time slice.)
     /// </summary>
     static class CrashWorker
     {
-        static readonly System.Collections.Concurrent.ConcurrentQueue<System.Action> jobs = new System.Collections.Concurrent.ConcurrentQueue<System.Action>();
-        static readonly System.Threading.Semaphore some = new System.Threading.Semaphore(0, int.MaxValue);
+        /// <summary>Who goes first: a hit, then the shell the player sits in, the grid's, the traffic's.</summary>
+        public const int Hit = 0, Player = 1, Grid = 2, Traffic = 3;
+        // (one line for each: no lock, or the main thread could stand waiting for a thread below it that holds the lock)
+        static readonly System.Collections.Concurrent.ConcurrentQueue<System.Action>[] jobs =
+        {
+            new System.Collections.Concurrent.ConcurrentQueue<System.Action>(), new System.Collections.Concurrent.ConcurrentQueue<System.Action>(),
+            new System.Collections.Concurrent.ConcurrentQueue<System.Action>(), new System.Collections.Concurrent.ConcurrentQueue<System.Action>(),
+        };
+        static readonly System.Threading.Semaphore some = new System.Threading.Semaphore(0, int.MaxValue), hits = new System.Threading.Semaphore(0, int.MaxValue);
         static System.Threading.Thread[] hands;
         static int open;                     // jobs given and not yet done
         static long since;                   // when the last one was finished (or the first one given), 0 = nothing to do
-        static bool waited, late, high;      // the main thread's own notes
+        static bool waited, late, starved;   // the main thread's own notes
+        static int level;
 
         /// <summary>So long may the workers finish nothing before they get the game's priority, ms.</summary>
         const double Patience = 100.0;
+        /// <summary>...and so long until they go before the game: on a full machine a loose hood was drawn 5.8 s after the crash (12-28).</summary>
+        const double Limit = 400.0;
         /// <summary>How often they were late, for a bench.</summary>
         public static int Raised;
 
         /// <summary>Main thread. The job catches its own errors.</summary>
-        public static void Do(System.Action job)
+        public static void Do(System.Action job, int rank = Hit)
         {
             Look();
             if (System.Threading.Interlocked.Increment(ref open) == 1) System.Threading.Interlocked.Exchange(ref since, Stopwatch.GetTimestamp());
-            jobs.Enqueue(job);
+            jobs[rank].Enqueue(job);
             if (hands == null)
             {
-                hands = new System.Threading.Thread[2];
+                hands = new System.Threading.Thread[3];
                 for (int i = 0; i < hands.Length; i++)
                 {
-                    hands[i] = new System.Threading.Thread(Run) { IsBackground = true, Name = "Crash worker " + i, Priority = System.Threading.ThreadPriority.BelowNormal };
+                    bool only = i == 0;
+                    hands[i] = new System.Threading.Thread(() => Run(only)) { IsBackground = true, Name = "Crash worker " + i, Priority = System.Threading.ThreadPriority.BelowNormal };
                     hands[i].Start();
                 }
-                high = false;
+                level = 0;
                 Set();
             }
+            if (rank == Hit) hits.Release();
             some.Release();
         }
 
@@ -136,27 +149,33 @@ namespace PSXRacing
         public static void Look()
         {
             long t = System.Threading.Interlocked.Read(ref since);
-            bool l = System.Threading.Volatile.Read(ref open) > 0 && t != 0
-                  && (late || (Stopwatch.GetTimestamp() - t) * 1000.0 / Stopwatch.Frequency > Patience);
+            bool busy = System.Threading.Volatile.Read(ref open) > 0 && t != 0;
+            double quiet = busy ? (Stopwatch.GetTimestamp() - t) * 1000.0 / Stopwatch.Frequency : 0.0;
+            bool l = busy && (late || quiet > Patience);
             if (l && !late) Raised++;
             late = l;
+            starved = busy && (starved || quiet > Limit);
             Set();
         }
 
         static void Set()
         {
-            bool h = waited || late;
-            if (hands == null || h == high) return;
-            high = h;
-            foreach (var x in hands) x.Priority = h ? System.Threading.ThreadPriority.Normal : System.Threading.ThreadPriority.BelowNormal;
+            // (above the game only the hits' own hand: what the others do is preparation, and that is never worth a frame)
+            int h = starved ? 2 : waited || late ? 1 : 0;
+            if (hands == null || h == level) return;
+            level = h;
+            for (int i = 0; i < hands.Length; i++)
+                hands[i].Priority = h == 2 && i == 0 ? System.Threading.ThreadPriority.AboveNormal : h > 0 ? System.Threading.ThreadPriority.Normal : System.Threading.ThreadPriority.BelowNormal;
         }
 
-        static void Run()
+        static void Run(bool hitsOnly)
         {
             while (true)
             {
-                some.WaitOne();
-                if (!jobs.TryDequeue(out var job)) continue;
+                (hitsOnly ? hits : some).WaitOne();
+                System.Action job = null;
+                for (int r = 0; r < (hitsOnly ? 1 : jobs.Length) && job == null; r++) jobs[r].TryDequeue(out job);
+                if (job == null) continue;
                 try { job(); }
                 catch (System.Threading.ThreadAbortException) { throw; }
                 catch (System.Exception e) { UnityEngine.Debug.LogWarning("[CrashWorker] " + e); }
