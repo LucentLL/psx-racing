@@ -35,6 +35,7 @@ namespace PSXRacing
         {
             if (!IsCity(idx)) { SceneManager.LoadScene(idx); return; }
             if (Waiting) return;   // one is on its way
+            SceneLeave.Settle("scene " + idx);   // (the city that asked goes piece by piece, not by the scene manager's hook)
             Waiting = true;
             var go = new GameObject("CharlotteGate");
             Object.DontDestroyOnLoad(go);

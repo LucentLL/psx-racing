@@ -71,6 +71,26 @@ namespace PSXRacing
             var menu = FindAnyObjectByType<PauseMenu>(); if (menu == null) throw new DeskStop("no pause menu for " + how); var old = car; menu.RestartForLab();
             yield return DeskUntil(() => old == null, 60f, how + ": the old drive is gone"); yield return DragArrive(how, true);
         }
+        /// <summary>Part <c>leave</c> (last of a run, needs no card): out of Charlotte 20 times while its tiles are on their way, by RESTART and by the menus in turn. The log
+        /// tells how it went: "Failed to resolve instance id" = a collider was being cooked while the load took its mesh away. PSX_LEAVES: how many. SceneLeave says how long he waited.</summary>
+        IEnumerator DragLeaves()
+        {
+            Time.captureDeltaTime = 0f; int.TryParse(System.Environment.GetEnvironmentVariable("PSX_LEAVES"), out int many); if (many <= 0) many = 20; var rng = new System.Random(148);
+            for (int k = 1; k <= many; k++)
+            {
+                yield return DeskUntil(() => !SceneGate.Waiting && CityMode.Instance != null && CityMode.Instance.player != null && CityMode.Instance.Live, 200f, "the city"); car = CityMode.Instance.player; var world = CityMode.Instance.world;
+                yield return DeskSecs(0.5f + (float)rng.NextDouble() * 3f, 10);
+                // (two miles off by one jump: a ring of tiles is asked for; he presses the button some frames later)
+                float a = (float)rng.NextDouble() * 6.28f; var p = car.transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 1500f; p.y += 60f; car.TeleportTo(p, car.transform.rotation); car.Body.isKinematic = true; int wait = rng.Next(4, 40); for (int i = 0; i < wait; i++) yield return null;
+                int jobs = CityWorker.InFlight, tiles = world.BakedPending, waits = SceneLeave.Waits, left = SceneLeave.Left; var old = car; bool menus = k % 2 == 0; Debug.Log($"[Leave] {k} {(menus ? "to the menus" : "RESTART")}: {jobs} jobs in hand, {tiles} tiles on their way");
+                double t0 = Time.realtimeSinceStartupAsDouble; if (menus) { LifeHomeScreen.PendingTab = "charlotte"; SceneManager.LoadScene(0); } else FindAnyObjectByType<PauseMenu>().RestartForLab(); double call = (Time.realtimeSinceStartupAsDouble - t0) * 1000.0;
+                DragSay($"LEAVE {k} {(menus ? "to the menus" : "RESTART")}: {jobs} jobs in hand, {tiles} tiles on their way; {(SceneLeave.Waits > waits ? $"waited {SceneLeave.LastMs:0} ms" : "no wait")}, {SceneLeave.Left - left} left, the press took {call:0} ms");
+                yield return DeskUntil(() => old == null, 120f, "the old city to go");
+            }
+            yield return DeskUntil(() => !SceneGate.Waiting && CityMode.Instance != null && CityMode.Instance.player != null && CityMode.Instance.Live, 200f, "the city"); car = CityMode.Instance.player; yield return DeskSecs(5f, 60);
+            DragSay($"LEAVES {many} done: {SceneLeave.Waits} waits, the longest {SceneLeave.WorstMs:0} ms, {SceneLeave.Left} jobs left over in all");
+        }
+
         /// <summary>Part <c>load</c> (the last of a run, needs no card): Charlotte loaded again and again from the pause menu, with the strip and without in turn: from the press to the
         /// frame the loading screen goes, and every frame of the first 10 s of the drive, from home. Part <c>near</c>: toward the strip at 120 mph, from the west and from the
         /// interstate's side, with the strip and without: the longest frames, and whether the cars stand before they could be seen. PSX_DRAGSTRIP must not be set: the row is flipped.</summary>
