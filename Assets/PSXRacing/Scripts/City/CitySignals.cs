@@ -1379,8 +1379,9 @@ namespace PSXRacing.City
         static bool PrimaryOn => CityMeshes.MouthPlanOn;
         const float PrimaryM = 12.5f, RunOffLessM = 5.5f, SigTrackM = 2.4f, NearCornerM = 27f;
         static bool cornerInRunOff;
-        // (12-28) read off the photo: 36 ft do (the second head of a wire that crosses at a slant hung 38 ft past the bar and was left out: Tryon at Martin Luther King)
-        static float SeenM(Approach a) => CityMeshes.PpZoneAt(a.at) ? 11f : PrimaryM - 0.3f;
+        const float CurbLessM = 7f; static float runOffLess = RunOffLessM;
+        // (12-28) read off the photo: 37.7 ft do (the second head of a wire that crosses at a slant hung 38 ft past the bar and was left out: Tryon at Martin Luther King); not 36, or the other direction is content with one head at 37 ft and gets no mast arm of its own
+        static float SeenM(Approach a) => CityMeshes.PpZoneAt(a.at) ? 11.5f : PrimaryM - 0.3f;
         static bool PrimaryFirst(float t0) => PrimaryOn && t0 < PrimaryM;
         static float AlongOf(Approach a, Vector2 p) => Vector2.Dot(p - a.at, a.u);
         static bool CanPrimary(Junction j, Approach a)
@@ -1511,11 +1512,13 @@ namespace PSXRacing.City
             // (its run-off there leaves no place between the buildings, and the heads hung 6 m past the bar at the side)
             // (12-28) and at every place read off the photo, wherever it lies: there the poles stand right behind the curb (South Tryon at Bland had no signal for either direction); a second round
             // looks up to 14 m out (North Tryon at 6th: the first free ground is 16 ft from the curb). In steps of 16 in, not 4 ft (the free strip there is narrower than a step), and on the corners
-            // before the block (North Tryon at 9th: the arm stood 80 ft past the crossing)
+            // before the block (North Tryon at 9th: the arm stood 80 ft past the crossing). A corner whose walk is narrow (buildings 16 ft from the curb) takes the pole 4 ft behind the curb, in the line of
+            // the lamps, before an arm past the junction does (North Tryon at 6th, southbound: 80 ft past it, on the left)
             bool read = PrimaryOn && CityMeshes.PpZoneAt(a.at);
+            if (WhyAsk != null && WhyAsk.Contains(j.id + ":" + i)) WhyMap(j, a, i);
             if (PrimaryOn && (read || CityMeshes.InsideI277(a.at)) && furnishView[i] == 0)
-                try { cornerInRunOff = true; for (int round = 0; round < (read ? 4 : 1); round++) for (int side = 1; side >= -1 && furnishView[i] == 0; side -= 2) if (SideCorner(j, a, side, 1.0f, PoleW * 0.5f, 3f, out var fr, (round & 1) == 0 ? 4.8f : BackSpanM, read ? 0.4f : 0f, read && round < 2 ? NearCornerM : ViewFarM) && AlongOf(a, fr) >= PrimaryM - 0.3f) { howNow = side > 0 ? HowMast : HowMastLeft; if (MastArm(j, a, fr, st, side)) { st.mastArms++; if (side < 0) st.leftArms++; } } }
-                finally { cornerInRunOff = false; }
+                try { cornerInRunOff = true; for (int round = 0; round < (read ? 6 : 1); round++) { runOffLess = read && round >> 1 == 1 ? CurbLessM : RunOffLessM; for (int side = 1; side >= -1 && furnishView[i] == 0; side -= 2) if (SideCorner(j, a, side, 1.0f, PoleW * 0.5f, 3f, out var fr, (round & 1) == 0 ? 4.8f : BackSpanM, read ? 0.4f : 0f, read && round < 4 ? NearCornerM : ViewFarM) && AlongOf(a, fr) >= PrimaryM - 0.3f) { howNow = side > 0 ? HowMast : HowMastLeft; if (MastArm(j, a, fr, st, side)) { st.mastArms++; if (side < 0) st.leftArms++; } } } }
+                finally { cornerInRunOff = false; runOffLess = RunOffLessM; }
             if (PrimaryOn && furnishView[i] == 0 && furnishHeads[i] >= 2 && !CanPrimary(j, a)) return;   // (two faces nearer than 40 ft and no place farther on: they stay the ones)
             for (int side = 1; side >= -1 && furnishView[i] == 0; side -= 2)
                 if (SideCorner(j, a, side, 1.0f, PoleW * 0.5f, 3f, out var f, BackSpanM))
@@ -1771,7 +1774,7 @@ namespace PSXRacing.City
             var sm = RoadsideOccupancy.Static(map, trimsNow, buildingsNow, tx, tz);
             if ((sm.At(f) & Hard) != 0) return false;
             if (occNow != null && InTile(f) && (occNow.At(f) & Hard) != 0) return false;
-            if (cornerInRunOff ? RaceRunOff.Inside(map, trimsNow, f, RunOffLessM) : RaceRunOff.Inside(map, trimsNow, f)) return false;
+            if (cornerInRunOff ? RaceRunOff.Inside(map, trimsNow, f, runOffLess) : RaceRunOff.Inside(map, trimsNow, f)) return false;
             if (PrimaryOn && CityRail.TrackWithin(f, SigTrackM + r)) return false;   // (MEDIANS-1222) no signal stands on a track (N Tryon at Orr: between the rails)
             float d = sm.RoadEdgeDistance(f, offM + r + 2f, out _, out _, out _);
             if (d < offM + r) return false;
@@ -1813,6 +1816,27 @@ namespace PSXRacing.City
                 sb.Append(side > 0 ? "RIGHT" : "LEFT").Append($" building/water/deck {cnt[0]}, lamp/sign/pole {cnt[1]}, race run-off {cnt[2]}, lane {cnt[3]}, junction pavement {cnt[4]}, ground {cnt[5]}, curb ramp {cnt[6]}, clear {cnt[7]}{(firstOk != null ? " first " + firstOk : "")}; ");
             }
             return sb.ToString();
+        }
+
+        /// <summary>(tools) "junction:approach" to draw as a map of allowed pole places: one row per 16 in out from the curb, one figure per 16 in along (FootWhy's, 6 a curb ramp, 7 free); right side first.</summary>
+        public static HashSet<string> WhyAsk; public static List<string> WhyOut;
+        static void WhyMap(Junction j, Approach a, int i)
+        {
+            foreach (int side in new[] { 1, -1 })
+            {
+                float edgeLat = side > 0 ? a.inR + a.extraR : LeftEdge(a);
+                WhyOut.Add($"junction {j.id} approach {i} '{mapNow.edges[a.edge].name}' side {side}, stop line ({a.at.x:0.0},{a.at.y:0.0}), u ({a.u.x:0.000},{a.u.y:0.000}), edge {edgeLat:0.0}; along 10 to 50 m");
+                for (float x = 1f + PoleW * 0.5f; x <= BackSpanM; x += 0.4f)
+                {
+                    var sb = new System.Text.StringBuilder(x.ToString("00.0") + " ");
+                    for (float t = 10f; t <= 50f; t += 0.4f)
+                    {
+                        var f = a.at + a.Right * (edgeLat + side * (0.3f + x)) + a.u * t; cornerInRunOff = true; int w = FootWhy(f, 1.0f, PoleW * 0.5f); bool ok = FootOk(f, 1.0f, PoleW * 0.5f); cornerInRunOff = false;
+                        if (w == 7) w = !ok ? 9 : Mathf.Abs(Ground(f) - a.roadY) > 3f ? 5 : OnCurbRamp(j, f, PoleW * 0.5f) ? 6 : 7; sb.Append(w);
+                    }
+                    WhyOut.Add(sb.ToString());
+                }
+            }
         }
 
         /// <summary>FootOk's tests one by one: 0 building / water / deck, 1 lamp / sign /
