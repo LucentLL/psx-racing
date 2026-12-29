@@ -1465,7 +1465,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "uptownr2", group = LabGroup.World, name = "UPTOWN LOOK", when = LabWhen.Now, pcOnly = true, def = () => false,
-                look = "Uptown's towers and the buildings round them: new stone, glass and metal, ribs and slab edges, uneven rooms, lit lobbies, street lamps that differ. OLD: the walls and even lamps of before. The new ground floors on blank walls are baked in and stay.",
+                look = "Uptown's towers and the buildings round them: new stone, glass and metal, ribs and slab edges, uneven rooms, lit lobbies, street lamps that differ, modelled fins, belts and roofs on the towers; at dusk and night the city's own sky and air, gone 9 km out. OLD: the walls, lamps and night sky of before. The new ground floors on blank walls are baked in and stay.",
                 env = new[] { City.UptownFacades.Env }, members = new[] { "UptownFacades.Look" }, apply = () => City.UptownFacades.Sync(),
             });
             // ---- CARS -----------------------------------------------------------
