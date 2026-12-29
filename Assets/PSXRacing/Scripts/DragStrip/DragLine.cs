@@ -331,7 +331,7 @@ namespace PSXRacing
             skip = false; var l = Active; if (l == null || !InLine) return null; int n = l.order.IndexOf(l.his); skip = true;
             if (n > 0) return n == 1 ? "ONE PAIR AHEAD OF YOU" : n + " PAIRS AHEAD OF YOU";
             if (!l.run.rival.Waiting) return "YOU ARE NEXT: THE OTHER CAR IS ON ITS WAY BACK";
-            int side = l.Next(); return side < 0 ? "YOU ARE NEXT" : side == 0 ? "YOUR TURN: LANE 1 OR 2, LEFT OF THE WALL" : "YOUR TURN: LANE 3 OR 4, RIGHT OF THE WALL";
+            int side = l.Mine(); return side < 0 ? "YOU ARE NEXT" : side == 0 ? "YOUR TURN: LANE 1 OR 2, LEFT OF THE WALL" : "YOUR TURN: LANE 3 OR 4, RIGHT OF THE WALL";
         }
         /// <summary>The side the front of the line may drive into now, or -1.</summary>
         int Next()
@@ -339,6 +339,9 @@ namespace PSXRacing
             for (int k = 1; k >= 0; k--) { int side = k == 1 ? 1 - lastSide : lastSide; if (!Box(side) && !HisSide(side) && (k == 1 || sinceCall > 14f)) return side; }
             return -1;
         }
+        /// <summary>His side: the one he was told stays his while he drives in, also when the other one gets free meanwhile.</summary>
+        int Mine() => told >= 0 && !Box(told) && !HisSide(told) ? told : Next();
+        int told = -1;
 
         // ---- every physics step --------------------------------------------------------------------------------------------------------
         int beat; float tick; Action step, frame;
@@ -359,7 +362,7 @@ namespace PSXRacing
         {
             if (!greeted && q.x > -560f && q.x < 900f && Mathf.Abs(q.y) < 170f) { greeted = true; run.Say(DragRun.Place + "\nGET IN LINE BY THE TOWER, OR TAKE A FREE LANE", 6f); }
             var f = me.transform.forward; bool stands = q.x > -64f && q.x < -44f && q.y > -108f && q.y < -54f && Vector3.Dot(f, site.Right) > 0.6f; bool inside = order.Contains(his);
-            inT = stands ? inT + dt : 0f; outT = stands ? 0f : outT + dt;
+            inT = stands ? inT + dt : 0f; outT = stands ? 0f : outT + (Still ? dt : 0.4f * dt); if (!inside) told = -1;
             if (!inside && inT > 0.4f && run.phase == DragRun.Phase.Open) order.Add(his);
             // (his place is where he stands: a pair with a longer way to the front than his comes after him, however the two were called)
             if (InRows()) for (int i = order.IndexOf(his); i > 0; i--) { var d = order[i - 1]; float mine = Front - q.y + 3f; if (d.player || d.car[0].Left <= mine && d.car[1].Left <= mine) break; order[i - 1] = his; order[i] = d; }
@@ -382,14 +385,14 @@ namespace PSXRacing
         {
             if (signT > 0f && (signT -= tick) <= 0f) sign.Post("");
             if (run.phase == DragRun.Phase.Called && run.rival != null && run.rival.job < DragRival.Job.PreStaged) return;   // (his opponent is on its way in: nobody else leaves the line)
-            if (order.Count == 0 || sinceCall < 7f) return; var d = order[0]; int side = Next();
+            if (order.Count == 0 || sinceCall < 7f) return; var d = order[0]; int side = d.player ? told = Mine() : Next();
             if (d.player)
             {
-                if (side >= 0) { sign.Post(side == 0 ? "<12" : "34>"); signT = 1f; his.t += tick; } else his.t = 0f;
+                if (side >= 0) { sign.Post(side == 0 ? "<12" : "34>"); signT = 1f; his.t = InRows() ? 0f : Still ? his.t + tick : his.t; } else his.t = 0f;   // (12-29: only who stands beside the rows sleeps. A slow driver was 25 s on his way in: a pair got his side, and he was told the other one)
                 if (!InRows() && (his.t > 25f || !run.rival.Waiting && side >= 0) && order.Count > 1 && !order[1].player && order[1].step == Step.Line) { order[0] = order[1]; order[1] = his; his.t = 0f; }   // (he sleeps beside the rows, or his other car is not back yet: the next pair goes first. In the rows nobody gets past him)
                 return;
             }
-            his.t = 0f; if (side < 0) return; foreach (var c in d.car) if (c.Left > 1.2f || c.loose) return;
+            his.t = 0f; told = -1; if (side < 0) return; foreach (var c in d.car) if (c.Left > 1.2f || c.loose) return;
             order.RemoveAt(0); d.side = side; lastSide = side; sinceCall = 0f; d.clock.Reset(); d.posted = false; d.Now(Step.ToBox); for (int i = 0; i < 2; i++) d.car[i].Take(ways[side * 2 + i], 0f);
             sign.Post(side == 0 ? "<12" : "34>"); signT = 7f;
         }
@@ -403,6 +406,7 @@ namespace PSXRacing
         {
             int n = Slot(d), his = order.IndexOf(this.his), me = order.IndexOf(d); return Gap * n + (his >= 0 && (me < 0 || me > his) && InRows() ? Lens : 0f);
         }
+        bool Still => Mathf.Abs(me.forwardSpeed) < 0.6f;
         bool InRows() { var p = me.transform.position; var q = site.Strip(p.x, p.z); return q.x > -55.2f && q.x < -48.2f && q.y < Front + 4f && q.y > -108f; }
 
         float Roll(float a, float b) => a + (b - a) * (float)dice.NextDouble();
