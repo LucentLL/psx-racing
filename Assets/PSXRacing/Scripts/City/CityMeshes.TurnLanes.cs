@@ -74,6 +74,7 @@ namespace PSXRacing.City
         static bool TurnLanesAny(CityMap.Edge e) => TurnLanesOf(e, true) != null || TurnLanesOf(e, false) != null;
 
         /// <summary>The arrows of one tagged approach: every lane at sRef. False: the count differs (today's arrows stand).</summary>
+        static int TurnsReadArrows;
         static bool TurnLanesLay(CityMap map, Trims t, CityMap.Edge e, bool forward, int n, float sRef, float cwBack, int nd)
         {
             var tl = TurnLanesOf(e, forward);
@@ -81,6 +82,7 @@ namespace PSXRacing.City
             if (tl.Length != n) { TL.countMismatch++; return false; }
             TL.approaches++;
             var pr = RoadProfiles.All[e.profile];
+            int readF = TurnsReadHere(e) ? (forward ? e.lsTurnOnly & 255 : e.lsTurnOnly >> 8) : 0;
             bool anyTurn = false;
             foreach (byte q in tl) if ((q & (TlLeft | TlRight)) != 0) anyTurn = true;
             // a TAPR left-turn bay the tags leave blank (today's rule paints it): its leftmost lane turns left
@@ -92,6 +94,8 @@ namespace PSXRacing.City
                 int q = tl[i];
                 if ((q & TlReverse) != 0) q |= 1;                       // a U-turn lane reads as a left
                 if (i == 0 && bayHere && (q & (TlLeft | TlRight)) == 0) q = 1;
+                // (LANES 145) read on the photograph as a lane that only turns: no straight on in its arrow (Eastway before Central Avenue: the map has "straight and right")
+                if (readF != 0 && ((readF >> i) & 1) != 0 && (q & TlThrough) != 0) { q &= ~TlThrough; if ((q & (TlLeft | TlRight)) == 0) q |= i < n - 1 - i ? TlLeft : TlRight; TurnsReadArrows++; }
                 bool L = (q & TlLeft) != 0, T = (q & TlThrough) != 0, R = (q & TlRight) != 0;
                 if (!L && !T && !R) { TL.lanesNone++; continue; }
                 if (T && !L && !R) { TL.lanesThrough++; if (!anyTurn) continue; }
@@ -162,7 +166,7 @@ namespace PSXRacing.City
                 if (fit == want.Count) break;
             }
             // (the readout: a set that fits nowhere says why at its first place and 12 m behind it; Group lays nothing there, it does not fit)
-            if (bestFit <= 0 && groupWhy != null && want.Count > 0)
+            if (bestFit <= 0 && (groupWhy != null || MarkList != null) && want.Count > 0)
                 for (float back = 0f; back <= 12f; back += 12f) if (!Fits(0, SAt(back), false, 1f)) Group(map, t, E, SAt(back), fwd, LaneLatOf(E, fwd, want[0].i), want[0].turn, 1f, "lane-use (turn:lanes)", false, want[0].glyph);
             if (bestFit <= 0 && !(own && cwBack > 0f)) return 0;
             if (bestBack > 0f) TL.movedBack++;

@@ -1,0 +1,3 @@
+# picsw.sh TAG BIN ROOTS TILES NODES SEATS new|today : views from above and from the driver's seat over finished tiles, stop bars, crosswalks and arrows with them -> sim\TAG\pics
+SW=$(grep -o '^SW="[^"]*"' bakew.sh | sed 's/^SW="//;s/"$//'); [ "$7" = today ] && SW="PSX_X=0"; mkdir -p /c/Users/mcgee/PSXWork/lanes145/sim/$1/pics
+powershell -NoProfile -ExecutionPolicy Bypass -File sim5.ps1 -Tag $1 -Bin $2 -Roots "$3" -Method CityPatchPics.Run -Extra "$SW;PSX_BAKE_PROJECT=0;$WX;P7P_DIR=C:\\Users\\mcgee\\PSXWork\\lanes145\\sim\\$1\\pics;P7P_STATES=on;P7P_EYES=0;P7P_TOPM=100;P7P_TILES=$4;P7P_NODES=$5;P7P_SEATS=$(echo $6 | tr ';' '~')" | tail -3

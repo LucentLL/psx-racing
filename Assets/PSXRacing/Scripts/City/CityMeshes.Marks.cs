@@ -168,6 +168,9 @@ namespace PSXRacing.City
 
         static void Note(string what) { if (MarkStats.notes.Count < 40) MarkStats.notes.Add(what); }
 
+        /// <summary>(LANES 145) PSX_MARKLIST=id,id: the marks of these edges' turn lanes in the log (a look into the rule, no paint of its own).</summary>
+        static readonly HashSet<int> MarkList = MarkListOf(System.Environment.GetEnvironmentVariable("PSX_MARKLIST"));
+        static HashSet<int> MarkListOf(string t) { if (string.IsNullOrEmpty(t)) return null; var h = new HashSet<int>(); foreach (var w in t.Split(',')) if (int.TryParse(w, out int i)) h.Add(i); return h; }
         static void AddMark(PaintMark m)
         {
             if (m.s1 - m.s0 < 0.05f && m.style != MkGlyph) return;
@@ -808,6 +811,13 @@ namespace PSXRacing.City
                 }
                 Solid(wf, fwd, nF);
                 Solid(wb, bwd, nB);
+                if (MarkList != null && MarkList.Contains(e.index))
+                {
+                    var sb = new System.Text.StringBuilder($"[Marks] {e.index} turn-only {fwd}/{bwd} of {nF}/{nB}, white lines {string.Join(" ", wf)}, line kinds {string.Join(" ", lay.kind)} at {string.Join(" ", lay.m)}:");
+                    if (Marks.TryGetValue(e.index, out var ml)) foreach (var m in ml) sb.Append($" [{m.style} k{m.k} {m.s0:0.0}-{m.s1:0.0} {m.what}]");
+                    foreach (int k in wf) if (e.lmEase != null) { sb.Append($" | line {k} opens at"); for (float s = 0.5f; s < e.length; s += 2f) if (LineModel.TurnLineOpening(e, s, k)) sb.Append($" {s:0}"); }
+                    Debug.Log(sb.ToString());
+                }
                 // (LANES-6) a bay for a drive the map has not got: its line solid and its arrows where the photograph has them
                 var bays = SurveyBays(e);
                 if (bays != null)
@@ -903,6 +913,20 @@ namespace PSXRacing.City
         // road, and over every piece the lane passes on its way there. With the surveyed lanes on (PSX_CITY_SURVEYLANES=1; off:
         // as before): solid over the last 60 m (right turns 48 m), measured back along the road from the junction where the lane ends.
         const float TurnSolidLeftM = 60f, TurnSolidRightM = 48f, TurnSolidRestM = 9f;
+        // (LANES 145, off unless PSX_CITY_TURNSREAD=1) The walk below went on through a signalized junction whenever the road behind it has a turn lane on
+        // the same side too (Eastway at Central, 7989 -> 6188): the lane that turns at the first signal was then "a lane that goes on" and its line stayed
+        // broken up to the stop bar. A turn-only lane that stands at a signal turns there.
+        static CityMap tasMap; static HashSet<long> tasEnds;
+        static bool TurnsAtSignal(CityMap map, Trims t, CityMap.Edge e, int nd)
+        {
+            if (!TurnsReadOn || SameNameArms(map, nd, e)) return false;
+            if (tasMap != map)
+            {
+                tasMap = map; tasEnds = new HashSet<long>();
+                foreach (var j in CitySignals.All(map, t)) if (j.signal && j.approaches != null) foreach (var a in j.approaches) tasEnds.Add(((long)a.edge << 32) | (uint)a.node);
+            }
+            return tasEnds.Contains(((long)e.index << 32) | (uint)nd);
+        }
         static bool TurnSolidRun(CityMap map, Trims t, CityMap.Edge e, bool forward, int lane, int n, float closing, out float s0, out float s1)
         {
             s0 = 0f; s1 = e.length;
@@ -911,6 +935,7 @@ namespace PSXRacing.City
             for (int guard = 0; guard < 12 && on < 250f; guard++)
             {
                 // the same road straight on, with a turn lane on the same side of it: the lane goes on, the turn comes later
+                if (TurnsAtSignal(map, t, cur, nd)) break;
                 CityMap.Edge next = null; bool nf = false; float best = 0.7f;
                 var d = fw ? cur.TangentAt(cur.length) : -cur.TangentAt(0f);
                 foreach (int oi in map.nodeEdges[nd])
@@ -1187,7 +1212,7 @@ namespace PSXRacing.City
 
         /// <summary>(ROADSALL, tools) every group refused, and by which test; null = not kept.</summary>
         public static List<(int edge, bool fwd, float s, string why, float a, float b)> groupWhy;
-        static void GroupWhy(CityMap.Edge e, bool forward, float sRef, string why, float a, float b) { if (groupWhy != null && !groupDryRun) groupWhy.Add((e.index, forward, sRef, why, a, b)); }
+        static void GroupWhy(CityMap.Edge e, bool forward, float sRef, string why, float a, float b) { if (groupDryRun) return; if (groupWhy != null) groupWhy.Add((e.index, forward, sRef, why, a, b)); if (MarkList != null && MarkList.Contains(e.index)) Debug.Log($"[Marks] arrow of {e.index} {(forward ? "a>b" : "b>a")} not laid at {sRef:0.0}: {why} ({a:0.00} {b:0.00})"); }
         /// <summary>An arrow + ONLY group in a lane (lateral laneLat), ENDING
         /// downstream at sRef: ONLY over the last WordH (x sy), the arrow
         /// GroupGap (x sy) before it - read in that order by the driver. Laid
@@ -1264,6 +1289,7 @@ namespace PSXRacing.City
             if (!forward) tg = -tg;
             AddMark(new PaintMark { style = MkGlyph, edge = e.index, s0 = sLo, s1 = sHi, pieces = pieces, bps = u.ToArray(), side = turn, what = what,
                                     hdg = Mathf.Repeat(Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg, 360f) });
+            if (MarkList != null && MarkList.Contains(e.index)) Debug.Log($"[Marks] arrow of {e.index} {(forward ? "a>b" : "b>a")} laid at {sLo:0.0}-{sHi:0.0}, {laneLat:0.00} beside the line, turn {turn}, glyph {glyph}, {what}");
             MarkStats.groups++;
             if (turn < 0) MarkStats.arrowsL++; else MarkStats.arrowsR++;
             if (what == "turn-only" || what == "through turn-only" || what == "lane-use (turn:lanes)") { long ak = ((long)e.index << 1) | (forward ? 1L : 0L); MarkStats.arrowsPerApp.TryGetValue(ak, out int ac); MarkStats.arrowsPerApp[ak] = ac + 1; }
