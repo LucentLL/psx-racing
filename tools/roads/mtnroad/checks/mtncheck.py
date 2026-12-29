@@ -129,7 +129,9 @@ if os.path.exists(PF):
     all_=soup.Top(np.concatenate([G[k][soup.up(G[k])] for k in G if k[0].startswith(('SideRoad_','GroundN','RoadEdge','Bank'))])); y=np.where(y>-1e8,np.maximum(y,all_.at(X[:,[0,2]])[0]),y)      # at the rim the land dips under the stage's own ground: the uppermost of both
     on=(y>-1e8)&(X[:,3]>.05)&~np.array([bool(re.search('cliff|fence|rail|post|chasse',a,re.I)) for a in nm]); dy=X[:,1]-y; sm=on&(X[:,3]<1.2); bur=sm&(dy<-.6*X[:,3]-.03); air=on&(dy>.12)
     say('plants stand on the laid land',bur.sum()>.05*max(sm.sum(),1) or air.sum()>.01*max(on.sum(),1),'%d on it, %d under 1.2 m tall: %d of those more than half in the ground, root %.2f m (middle) against it; %d in the air%s'%(on.sum(),sm.sum(),bur.sum(),float(np.median(dy[sm])) if sm.any() else 0,air.sum(),' at '+', '.join('%.0f,%.0f %s %.2f m'%(X[j,0],X[j,2],nm[j],dy[j]) for j in np.nonzero(air)[0][::max(1,air.sum()//12)][:12]) if air.any() else ''))
-if d.get('wild') and land:
+ROCK=[k for k in G if k[0].startswith('SideRoad_W') and any(w in k[1].split('_',1)[-1] for w in ('Bank','Rock','Cut'))]
+if d.get('wild') and ROCK:
+    R=np.concatenate([G[k] for k in ROCK]); R=R[soup.up(R)]; u=unary_union([shapely.Polygon(t).buffer(.02) for t in R[:,:,[0,2]]])
     A3=np.linalg.norm(np.cross(R[:,1]-R[:,0],R[:,2]-R[:,0]),axis=1)/2; nn=np.cross(R[:,1]-R[:,0],R[:,2]-R[:,0]); sl=np.degrees(np.arccos(np.clip(np.abs(nn[:,1])/np.linalg.norm(nn,axis=1),0,1))); c=R.mean(1)[:,[0,2]]; w=[]
     for g in getattr(u,'geoms',[u]):
         i_=shapely.contains_xy(g.buffer(.05),c[:,0],c[:,1])

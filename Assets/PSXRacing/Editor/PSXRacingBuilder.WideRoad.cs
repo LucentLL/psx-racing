@@ -151,7 +151,7 @@ namespace PSXRacing.EditorTools
         static float WideGround(float x, float z, float g)
         {
             if (!WideAt(x, z, out float sd, out _, out float gy)) return g;
-            return Mathf.Lerp(g, gy - 0.30f, 1f - Mathf.SmoothStep(0f, 1f, wide.wild != 0 ? Mathf.InverseLerp(15f, 44f, sd) : Mathf.InverseLerp(9f, 20f, sd)));
+            return Mathf.Lerp(g, gy - 0.30f, 1f - Mathf.SmoothStep(0f, 1f, wide.wild != 0 ? Mathf.InverseLerp(15f, 44f, sd) : Mathf.InverseLerp(12f, 40f, sd)));
         }
 
         /// <summary>From ForEachStageLatticeSample: the lattice stays under all of it.</summary>
