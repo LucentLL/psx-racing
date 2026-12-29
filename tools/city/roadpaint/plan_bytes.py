@@ -52,6 +52,14 @@ def union_part(q,zp):
     import shapely; from shapely.geometry import Polygon
     if not hasattr(union_part,'U') or union_part.k is not zp: union_part.k=zp; union_part.U=shapely.union_all([Polygon(w) for w in zp]).buffer(.002); shapely.prepare(union_part.U)
     p=Polygon(q).buffer(0); return p.area if union_part.U.covers(p) else p.intersection(union_part.U).area
+def dashes(it):
+    """the shapes of a broken line, dash by dash (a dash on a curve is several)"""
+    o=[]
+    for x in items(it):
+        if x[5]==0. or not o: o.append([])
+        o[-1].append(x)
+    return o
+def share(g,zp): A=[ccw(x[1]) for x in g]; return sum(union_part(q,zp) for q,_ in A)/max(1e-9,sum(a for _,a in A))
 def areas(z):
     """The areas of a place (convex, anticlockwise): the pieces along its roads, then the wedges between them. Two legs that meet at an angle leave a wedge
     where the game's own paint stayed and the traced marks were cut (Camden Road, 12-26): what closing the union by 8 m adds, in triangles, 5 cm over the rim."""
@@ -70,10 +78,12 @@ def areas(z):
     # a crosswalk bar, arrow, word or stop bar that sticks out over the rim takes its own ground with it (East Boulevard's east corner); a line is cut at the end of the range
     F=os.environ.get('PAINT_ZONES'); fn=[p for p in sys.argv[1:] if p.replace('\\','/').endswith('/'+z+'.txt')]; fn=fn[0] if fn else F+'/'+z+'.txt'; al=zp+w; m=[]
     for it in pp.load(fn):
+        if it['kind'] in ('WB','WD','YB'):      # (LANES 12-29) a dash on the rim: with half of it or more inside it takes its own ground with it, else it is left to the road's own line (no stubs)
+            for g in dashes(it): m+=[ccw(np.array(Polygon(x[1]).buffer(.15,join_style=2).convex_hull.exterior.coords)[:-1])[0] for x in g] if .5<=share(g,al)<.995 else []
         if it['kind'] in pp.LINES: continue
-        for c,q,*_ in items(it):
-            q,A=ccw(q); g=union_part(q,al)
-            if .02*A<g<.995*A: m.append(ccw(np.array(Polygon(q).buffer(.15,join_style=2).convex_hull.exterior.coords)[:-1])[0])
+        S=[(q,A,union_part(q,al)) for q,A in (ccw(x[1]) for x in items(it))]; on=it['kind']=='CW' and any(g>.02*A for _,A,g in S)      # (LANES 12-29) a crosswalk is one mark: its last bars at the corner are kept too (Morehead at Tryon: two bars lay wholly outside)
+        for q,A,g in S:
+            if (.02*A<g or on) and g<.995*A: m.append(ccw(np.array(Polygon(q).buffer(.15,join_style=2).convex_hull.exterior.coords)[:-1])[0])
     return zp+w+m,len(w)+len(m)
 def to_rim(it,zp):
     """A solid line whose reading ends up to 2.6 m before the rim of its area is led on straight to the rim, where the game's own line begins: before 12-26 20:00 a gap of 3 to 6 ft stayed there."""
@@ -97,8 +107,9 @@ if __name__=='__main__':
         z=fn.replace('\\','/').split('/')[-1].split('.')[0]
         n0=len(SP); lost=0; part=[]; zp,wedges=areas(z)
         for it in pp.load(fn):
-            it=to_rim(it,zp)
-            for c,q,at,dr,h,v0 in items(it):
+            it=to_rim(it,zp); SH=items(it)
+            if it['kind'] in ('WB','WD','YB'): SH=[x for g in dashes(it) for x in g if share(g,zp)>=.5 or all(U_.covers(Polygon(y[1]).buffer(0)) for y in g)]
+            for c,q,at,dr,h,v0 in SH:
                 got=0.; q,A=ccw(q); P=[]
                 # whole inside one zone piece or in the union: kept whole; else clipped at the zone's end
                 mids=[clip(q,w) for w in zp]; ar=[(ccw(m)[1] if m is not None else 0.) for m in mids]; got=union_part(q,zp)
