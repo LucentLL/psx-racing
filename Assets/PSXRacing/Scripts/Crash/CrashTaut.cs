@@ -131,25 +131,11 @@ namespace PSXRacing
                 many[u]++; if (sheet.Lit((s.uv[T[3 * i]] + s.uv[T[3 * i + 1]] + s.uv[T[3 * i + 2]]) / 3f)) bright[u]++;
             }
             t.lamp = new bool[t.unit.Length]; for (int u = 0; u < t.lamp.Length; u++) t.lamp[u] = 8 * bright[u] >= many[u] && bright[u] > 0;
-            // (the light's mask knows the bulbs that burn, not the glass of a turn signal, a fog lamp, a headlamp that is off: a corner lamp stood whole in
-            // a nose crushed at 45 mph, 12-29. A hard piece at a car's corner that looks outward is one of these, or a black opening, where a crack is not seen)
-            var looks = new Vector3[t.unit.Length];
-            for (int i = 0; i < nt; i++)
-            {
-                int u = kind[i] == CrashHard.Piece ? t.unitOf[W[T[3 * i]]] : -1; if (u < 0) continue;
-                Vector3 p = s.wpos[W[T[3 * i]]]; looks[u] += Vector3.Cross(s.wpos[W[T[3 * i + 1]]] - p, s.wpos[W[T[3 * i + 2]]] - p);
-            }
-            for (int u = 0; u < t.lamp.Length; u++)
-            {
-                if (t.lamp[u] || t.unit[u].Length == 0) continue;
-                Vector3 o = t.mid[u], l = looks[u].normalized; float side = Mathf.Abs(o.x), end = o.z < s.bounds.center.z ? -1f : 1f, off = end < 0f ? o.z - s.bounds.min.z : s.bounds.max.z - o.z;
-                t.lamp[u] = side > 0.38f && off < 0.75f && t.size[u] > 0.05f && t.size[u] < 0.55f && o.y > s.bounds.min.y + 0.12f && Mathf.Abs(l.y) < 0.8f && (l.z * end > 0.25f || l.x * Mathf.Sign(o.x) > 0.7f);
-            }
             t.glassOf = new int[W.Length]; for (int i = 0; i < W.Length; i++) t.glassOf[i] = -2;
             for (int i = 0; i < nt; i++)
                 for (int e = 0; e < 3; e++)
                 {
-                    int v = T[3 * i + e], u = kind[i] == CrashHard.Piece ? t.unitOf[W[v]] : -1; if (u >= 0 && !t.lamp[u]) u = -1;      // (a plate is no lamp)
+                    int v = T[3 * i + e], u = kind[i] == CrashHard.Piece ? t.unitOf[W[v]] : -1; if (u >= 0 && 8 * bright[u] < many[u]) u = -1;      // (a plate is no lamp)
                     t.glassOf[v] = t.glassOf[v] == -2 || t.glassOf[v] == u ? u : -1;
                 }
             t.Collar(s);

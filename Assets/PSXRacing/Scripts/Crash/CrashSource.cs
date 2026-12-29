@@ -2635,28 +2635,6 @@ namespace PSXRacing
             int shells = s.stiff.Length;
             if (needs.Length < shells) { needs = new float[shells]; shellLo = new Vector3[shells]; shellHi = new Vector3[shells]; }
             for (int c = 0; c < shells; c++) { needs[c] = 0f; shellLo[c] = Vector3.one * 1e6f; shellHi[c] = -Vector3.one * 1e6f; }
-            void Slope(Dictionary<int, float> asked)
-            {
-                // (what hangs on such a wall and is not covered itself stays: the wall goes in from there no steeper than sheet metal can run, or
-                // the '97 liftback had a ribbon of paint twenty inches long under its spoiler, 12-29)
-                if (asked != null)
-                {
-                    const float Steep = 0.6f; var near = new List<int>();
-                    for (int i = 0; i + 2 < T.Length; i += 3) if (asked.ContainsKey(W[T[i]]) || asked.ContainsKey(W[T[i + 1]]) || asked.ContainsKey(W[T[i + 2]])) near.Add(i);
-                    bool more = true;
-                    for (int pass = 0; pass < 60 && more; pass++)
-                    {
-                        more = false;
-                        foreach (int i in near)
-                            for (int e = 0; e < 3; e++)
-                            {
-                                int a = W[T[i + e]], b = W[T[i + (e + 1) % 3]]; asked.TryGetValue(a, out float ga); asked.TryGetValue(b, out float gb); if (ga < gb) { int o = a; a = b; b = o; float g = ga; ga = gb; gb = g; }
-                                float to = gb + Steep * (s.wpos[a] - s.wpos[b]).magnitude; if (ga > to + 0.001f) { asked[a] = to; more = true; }
-                            }
-                    }
-                    foreach (var q in asked) { wnew[q.Key].z += S * q.Value; moved[q.Key] = true; }
-                }
-            }
             if (S < 0f)
             {
                 Dictionary<int, float> asked = null;
@@ -2688,34 +2666,27 @@ namespace PSXRacing
                         for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { int k = At(p.x + x * G, p.y + y * G); if (k >= 0 && skinNow[k] < 1e6f) ask = Mathf.Max(ask, skinNow[k] + clear + p.z); }
                         if (ask > 0f && ask < 0.5f) { wnew[i].z -= ask; moved[i] = true; }
                     }
-                Slope(asked);
+                // (what hangs on such a wall and is not covered itself stays: the wall goes in from there no steeper than sheet metal can run, or
+                // the '97 liftback had a ribbon of paint twenty inches long under its spoiler, 12-29)
+                if (asked != null)
+                {
+                    const float Steep = 0.6f; var near = new List<int>();
+                    for (int i = 0; i + 2 < T.Length; i += 3) if (asked.ContainsKey(W[T[i]]) || asked.ContainsKey(W[T[i + 1]]) || asked.ContainsKey(W[T[i + 2]])) near.Add(i);
+                    bool more = true;
+                    for (int pass = 0; pass < 60 && more; pass++)
+                    {
+                        more = false;
+                        foreach (int i in near)
+                            for (int e = 0; e < 3; e++)
+                            {
+                                int a = W[T[i + e]], b = W[T[i + (e + 1) % 3]]; asked.TryGetValue(a, out float ga); asked.TryGetValue(b, out float gb); if (ga < gb) { int o = a; a = b; b = o; float g = ga; ga = gb; gb = g; }
+                                float to = gb + Steep * (s.wpos[a] - s.wpos[b]).magnitude; if (ga > to + 0.001f) { asked[a] = to; more = true; }
+                            }
+                    }
+                    foreach (var q in asked) { wnew[q.Key].z -= q.Value; moved[q.Key] = true; }
+                }
                 Whole(s);
                 return;
-            }
-            // (the front, 12-29: the wall round a pop-up lamp's opening stands an inch behind the bumper's skin, and at 45 mph it stood in the paint as
-            // dark splinters. What the skin covered all round it covers again; not the bonnet, whose folds go over it, and nothing hidden, which is next)
-            if (TautOn && skinDeep > 0.03f)
-            {
-                // (only what stands close behind it, and not far: a wing's own skin further back is seen from the side, and it was drawn out)
-                const float Near = 0.16f, Far = 0.14f;
-                Dictionary<int, float> asked = null;
-                for (int i = 0; i < s.wpos.Length; i++)
-                {
-                    int c = s.wcomp[i]; Vector3 p = s.wpos[i];
-                    if (p.z > zEnd || Hid(i) || s.stiff[c] || s.lens[c] || s.part[i] == 1 || s.part[i] == 3 || s.parentOf[i] != -1 || s.taut != null && s.taut.unitOf[i] >= 0) continue;
-                    if (Needs(p.x, p.y, p.z, wnew[i].x - p.x, wnew[i].y - p.y) <= wnew[i].z - p.z) continue;
-                    float ask = 0f; bool all = true;
-                    for (int y = -1; y <= 1 && all; y++)
-                        for (int x = -1; x <= 1 && all; x++)
-                        {
-                            int k = At(p.x + x * G, p.y + y * G);
-                            all = k >= 0 && skinWas[k] < 1e6f && p.z > skinWas[k] + 0.02f && p.z < skinWas[k] + Near;
-                            if (all) ask = Mathf.Max(ask, Needs(p.x + x * G, p.y + y * G, p.z, wnew[i].x - p.x, wnew[i].y - p.y));
-                        }
-                    float by = Mathf.Min(ask, 0.75f) - (wnew[i].z - p.z);
-                    if (all && by > 0f) { if (asked == null) asked = new Dictionary<int, float>(); asked[i] = Mathf.Min(by, Far); }
-                }
-                Slope(asked);
             }
             for (int i = 0; i < s.wpos.Length; i++)
             {
@@ -3049,7 +3020,6 @@ namespace PSXRacing
         public static bool ReachOn = System.Environment.GetEnvironmentVariable("PSX_CRASH_REACH") != "0";
         bool[] inHit = System.Array.Empty<bool>(), listed = System.Array.Empty<bool>(), dirty = System.Array.Empty<bool>(); int[] hitTri = System.Array.Empty<int>(), hitVert = System.Array.Empty<int>(), groupList = System.Array.Empty<int>(); int hitTris, hitVerts, groups;
 
-        public static bool HoodEven = System.Environment.GetEnvironmentVariable("PSX_HOODEVEN") != "0";
         void Even(CrashSource s, bool folds)
         {
             var T = s.tris; var W = s.weld; var S = s.smooth;
@@ -3060,10 +3030,8 @@ namespace PSXRacing
             // (and a tail that was struck: its panels stand upright and hold the horizon, a dent of half a degree drew it in rags)
             float strip = 0f; if (fields != null) foreach (var f in fields) strip = Mathf.Max(strip, f.Strip);
             bool back = false; if (s.trunkCut && fields != null) foreach (var f in fields) back |= f.cutLid;
-            // (and the bonnet between its folds: the pull leaves a millimetre at every crossing of its lines, a grid of small bumps in the light, 12-29)
-            bool lid = TautOn && folds && HoodEven;
             // (and the shallow dish in a door or a wing, line -2: upright as well, and a dark door showed the horizon in steps, 12-25)
-            bool Round(int w) => (line[w] < -1.5f || (s.part[w] == 2 || s.part[w] == 4) || (s.part[w] & 1) != 0 && (sAt[w] < strip || lid) || back && s.wpos[w].z > s.trunkLine.bay + 0.20f) && (!folds || float.IsNaN(foldAt[w]));
+            bool Round(int w) => (line[w] < -1.5f || (s.part[w] == 2 || s.part[w] == 4) || (s.part[w] & 1) != 0 && sAt[w] < strip || back && s.wpos[w].z > s.trunkLine.bay + 0.20f) && (!folds || float.IsNaN(foldAt[w]));
             bool any = false, side = false;
             for (int j = 0; j < hitVerts; j++)
             {
@@ -3073,7 +3041,7 @@ namespace PSXRacing
                 float cs = Vector3.Dot(s.n0[g], n1[g]) / l;
                 if (cs < -0.5f) continue;
                 turn[g] = Vector3.Cross(s.n0[g], n1[g]) / (l * (1f + cs)); turnN[g] = 1; any = true;
-                if (line[W[i]] < -1.5f || (s.part[W[i]] & 1) != 0 && (sAt[W[i]] < strip || lid)) dish[g] = side = true;
+                if (line[W[i]] < -1.5f || (s.part[W[i]] & 1) != 0 && sAt[W[i]] < strip) dish[g] = side = true;
             }
             if (any) CrashFast.Share(T, S, hitTri, hitTris, groupList, groups, turn, turnTo, turnN, dish, back || side ? 5 : 2, back);
         }
