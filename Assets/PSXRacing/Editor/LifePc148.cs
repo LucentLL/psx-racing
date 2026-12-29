@@ -203,6 +203,8 @@ namespace PSXRacing.EditorTools
             LifeRules.SeedFallbackCar(s);
             var car = s.ActiveCar;
             car.upPower = 2; car.upTires = 1; car.upSuspension = 1; car.upBrakes = 3; car.upWeight = 2;
+            // (a car whose body has the fine sheets, as most of his have)
+            foreach (var spec in CarCatalog.All) { var def = CarModelLibrary.LoadFor(spec); if (def != null && def.key == "civic_eg") { car.specId = spec.id; Debug.Log("[Life148] car " + spec.id + " " + def.key); break; } }
             foreach (var id in new[] { Toolbox.Lamp, Toolbox.Impact, Toolbox.Scope }) if (!s.tools.Contains(id)) s.tools.Add(id);
             LifeSimManager.Save();
             OpenRoom();
