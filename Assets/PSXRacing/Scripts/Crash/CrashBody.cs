@@ -63,7 +63,10 @@ namespace PSXRacing
         public static double FrameMs = 0.45;
         /// <summary>...of a frame at 120 a second. A slower one has as much more room, up to twice at 60 (12-29: on a 60 frames screen the hand-over
         /// alone was five frames, 80 ms of the time from the blow to the bent car).</summary>
-        internal static double Room => FrameMs * Mathf.Clamp(Time.smoothDeltaTime * 120f, 1f, 2f);
+        internal static double Room => FrameMs * (Time.unscaledDeltaTime < Slow ? Mathf.Clamp(Time.unscaledDeltaTime * 120f, 1f, 2f) : 8f);
+        /// <summary>From here a frame is so long that the steps of a shape are not seen in it, but every frame more is (12-29: on a full machine a shape that
+        /// took one second to bend was on the car after seven, a frame for each step): 3.6 ms at most in a frame of 60 or more.</summary>
+        const float Slow = 0.06f;
         /// <summary>So many points at a time (about 1 MB).</summary>
         const int Lot = 16384;
         /// <summary>A press that goes on changes the shape with every step of the physics: one body takes a new one this often (s).</summary>
@@ -343,7 +346,8 @@ namespace PSXRacing
             var s = src; var m = toBox; var d = sent;
             CrashWorker.Do(() =>
             {
-                try { work.Run(s, m, d, whole); job = 2; }
+                CrashCost.Began = System.Diagnostics.Stopwatch.GetTimestamp();
+                try { work.Run(s, m, d, whole); CrashCost.Bent = System.Diagnostics.Stopwatch.GetTimestamp(); job = 2; }
                 catch (System.Exception e) { Debug.LogWarning("[CrashBody] " + e); job = 3; }
             });
         }

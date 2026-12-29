@@ -33,6 +33,8 @@ namespace PSXRacing
         /// <summary>With <see cref="Cpu"/> set: how long after the blow each car stood there bent.</summary>
         public static readonly System.Collections.Generic.List<string> Shown = new System.Collections.Generic.List<string>();
 
+        /// <summary>For a bench: when a worker took the last hit up, and when it had bent it (Stopwatch ticks).</summary>
+        public static long Began, Bent;
         public static void Reset() { Shown.Clear(); CrashWorker.Raised = 0; Total = Worst = WorstCpu = inFrame = cpuFrame = Waited = 0; Frames = 0; frame = -1; depth = 0; Slow.Clear(); }
 
         public static void In(string what = null)

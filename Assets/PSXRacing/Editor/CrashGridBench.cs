@@ -124,11 +124,11 @@ namespace PSXRacing.EditorTools
             var all = new Dictionary<string, List<double>>();
             bool taut = CrashWork.TautOn, tear = CrashShape.Tear;
             List<double> of(string k) { if (!all.TryGetValue(k, out var l)) all[k] = l = new List<double>(); return l; }
-            for (int load = 0; load < 2; load++)
+            for (int load = CrashGrid.Env("PSX_CG_FREE", "1") == "0" ? 1 : 0; load < 2; load++)
             {
                 bool stop = false, on = false; var busy = new List<Thread>();
                 if (load == 1) for (int i = 0; i < System.Environment.ProcessorCount; i++) { var t = new Thread(() => { double x = 1; while (!Volatile.Read(ref stop)) { if (Volatile.Read(ref on)) x = System.Math.Sqrt(x + 1.0); else Thread.Sleep(2); } }) { IsBackground = true, Priority = System.Threading.ThreadPriority.Normal }; t.Start(); busy.Add(t); }
-                for (int round = 0; round < (load == 0 ? 7 : 11); round++)
+                for (int round = 0; round < (load == 0 ? 7 : 4); round++)
                     for (int which = 0; which < 2; which++)
                     {
                         // (in turns, and who begins changes: old, new, new, old)
@@ -143,18 +143,18 @@ namespace PSXRacing.EditorTools
                         for (int i = 0; i < 12; i++) yield return null;
                         // (the other look's shell is made while the processors are free, as in the game behind the loading screen: only the blows meet the load)
                         Volatile.Write(ref on, true); for (int i = 0; i < 20; i++) yield return null;
-                        foreach (var (word, dent) in blows)
+                        foreach (var (word, dent) in load == 0 ? blows : blows.Concat(blows))
                         {
-                            CrashCost.Reset(); double t0 = Time.realtimeSinceStartupAsDouble; int f0 = Time.frameCount;
+                            CrashCost.Reset(); long tick = System.Diagnostics.Stopwatch.GetTimestamp(); double t0 = Time.realtimeSinceStartupAsDouble; int f0 = Time.frameCount;
                             CrashBody.Apply(mf, M(), new List<Dent> { dent }, true, false, def);
                             while (CrashCost.Shown.Count == 0 && Time.realtimeSinceStartupAsDouble - t0 < 12.0) yield return null;
-                            double ms = (Time.realtimeSinceStartupAsDouble - t0) * 1000.0; string k = $"{load}{(fresh ? 1 : 0)}{word}";
+                            double ms = (Time.realtimeSinceStartupAsDouble - t0) * 1000.0; int frames = Time.frameCount - f0; string k = $"{load}{(fresh ? 1 : 0)}{word}";
                             if (round > 0) { of(k).Add(ms); of(k + "w").Add(CrashBody.LastJobMs); of(k + "f").Add(Time.frameCount - f0); }      // (the first round only warms up)
                             for (int i = 0; i < 6; i++) yield return null;
                             if (round > 0) { of(k + "m").Add(CrashCost.Total); of(k + "o").Add(CrashCost.WorstCpu); }
                             CrashBody.Apply(mf, M(), null, true, false, def);
                             for (int i = 0; i < 8; i++) yield return null;
-                            if (load == 1) Say($"      round {round} {(fresh ? "new" : "old")} {word}: {ms:0} ms, the work {CrashBody.LastJobMs:0}");
+                            if (load == 1) Say($"      round {round} {(fresh ? "new" : "old")} {word}: {ms:0} ms: taken up after {(CrashCost.Began - tick) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0}, bent after {(CrashCost.Bent - tick) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0}, {frames} frames");
                         }
                         Volatile.Write(ref on, false);
                     }
@@ -163,7 +163,7 @@ namespace PSXRacing.EditorTools
                 string Mid2(string k) { var l = of(k); l.Sort(); return l.Count == 0 ? "-" : $"{l[l.Count / 2]:0.00}"; }
                 double Least(string k) { var l = of(k); return l.Count == 0 ? 9999 : l.Min(); }
                 double Most(string k) { var l = of(k); return l.Count == 0 ? 9999 : l.Max(); }
-                Say(load == 0 ? "THE MACHINE AS IT IS (medians of 6, in turns):" : $"A BUSY THREAD ON EVERY PROCESSOR ({System.Environment.ProcessorCount}; medians of 10, in turns):");
+                Say(load == 0 ? "THE MACHINE AS IT IS (medians of 6, in turns):" : $"A BUSY THREAD ON EVERY PROCESSOR ({System.Environment.ProcessorCount}; medians of 6, in turns):");
                 foreach (var (word, _) in blows)
                 {
                     string o = load + "0" + word, n = load + "1" + word;
