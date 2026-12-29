@@ -214,6 +214,7 @@ namespace PSXRacing
                 public int kind;      // 0 the end the engine stands at, 1 left, 2 right, 3 above
                 public float end, u0, v0, band; public int nu, nv;
                 public float[] lim, gone, far;      // where the skin is, how far it came in, how far out the bay reaches
+                public float[] raw1;            // (from above: what really is there, holes and all)
                 public float[] own0, own1;      // (from above: the skin itself, straight and bent, a reading per cell and nothing smoothed)
                 public int Place(Vector3 q) { int x = Mathf.FloorToInt((q.x - u0) / Cell), y = Mathf.FloorToInt((q.y - v0) / Cell); return x < 0 || y < 0 || x >= nu || y >= nv ? -1 : y * nu + x; }
                 public Vector3 To(Vector3 p) => kind == 0 ? new Vector3(p.x, p.y, end * p.z) : kind == 3 ? new Vector3(p.x, p.z, p.y) : new Vector3(p.z, p.y, kind == 1 ? -p.x : p.x);
@@ -260,7 +261,7 @@ namespace PSXRacing
                     {
                         if (w == null) continue;
                         var q = w.To(P[say]); int c = w.Place(q); float o = w.Over(q, out float on);
-                        CrushTraced += $"; side {w.kind}: out {q.z:F3}, over the limit {o:F3} (counts {on:F2}), limit {(c < 0 ? 9f : w.lim[c]):F3}" + (w.own1 != null && c >= 0 ? $", the skin itself {w.own0[c]:F3} to {w.own1[c]:F3}" : "");
+                        CrushTraced += $"; side {w.kind}: out {q.z:F3}, over the limit {o:F3} (counts {on:F2}), limit {(c < 0 ? 9f : w.lim[c]):F3}" + (w.own1 != null && c >= 0 ? $", the skin itself {w.own0[c]:F3} to {w.own1[c]:F3}, what is there {w.raw1[c]:F3}" : "");
                     }
                 }
                 for (int k = 0; k < 4; k++) { views[k] = Read(k, end, lo, hi, P0, n, R, B, ns, b); any |= views[k] != null; }
@@ -315,6 +316,17 @@ namespace PSXRacing
                             low = Mathf.Max(low, w.own1[c] - 0.03f) - 0.004f; if (q.z <= low) continue;
                             q.z = low; P[i] = w.From(q);
                         }
+                        // (in a gap wider than a hand the skin counts as standing, Read. But what lies in the gap, a finger under a point's tip, that point
+                        // is under too: one of the '96 fastback's engine, corner at 45 mph)
+                        for (int i = 0; i < n; i++)
+                        {
+                            var q = w.To(P[i]); int c = w.Place(q); if (c < 0 || w.raw1[c] <= None || w.own1[c] <= None || w.own1[c] - w.raw1[c] < 0.04f || q.z <= w.raw1[c]) continue;
+                            var q0 = w.To(P0[i]); int c0 = w.Place(q0); if (c0 < 0 || w.own0[c0] <= None || q0.z > w.own0[c0]) continue;
+                            float top = None;
+                            for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) { int x = c % w.nu + dx, y = c / w.nu + dy; if (x >= 0 && y >= 0 && x < w.nu && y < w.nv) top = Mathf.Max(top, w.raw1[y * w.nu + x]); }
+                            if (top >= q.z || q.z - top > 0.04f) continue;
+                            q.z = Mathf.Min(top, w.raw1[c]) - 0.004f; P[i] = w.From(q);
+                        }
                     }
                     Say("at the end");
                     float far = 0f;
@@ -347,6 +359,7 @@ namespace PSXRacing
                 Raster(w, Q, src.tris, from, L0);
                 for (int i = 0; i < ns; i++) Q[i] = w.To(B[i]);
                 Raster(w, Q, src.tris, from, L1);
+                if (kind == 3) w.raw1 = (float[])L1.Clone();
                 bool same = true;
                 for (int i = 0; i < m && same; i++) same = Mathf.Abs(L0[i] - L1[i]) < 1e-5f;
                 if (same) return null;
