@@ -1474,6 +1474,13 @@ namespace PSXRacing
                 look = "Needs UPTOWN LOOK. Charlotte at dusk and night, gone 9 km out: a blue evening sky, the glow of the city low over it, far towers going into it, softer lamp halos. OLD: the night of before.",
                 env = new[] { "PSX_CLTAIR" }, members = new[] { "CharlotteAir.Wanted" },
             });
+            // (uptown4 12-29, UPTOWN) it has nothing to do with UPTOWN LOOK: the plain walls gain by it as well. OFF until its price and its pictures are in
+            Register(new LabRow
+            {
+                id = "walldepth", group = LabGroup.World, name = "CITY WALLS: NEAREST FIRST", when = LabWhen.Now, pcOnly = true, def = () => false,
+                look = "Charlotte must look the same in both. It only spares the graphics card the walls that stand hidden behind other walls: more frames in Uptown if it helps. OLD: every wall is worked out.",
+                env = new[] { "PSX_WALLDEPTH" }, members = new[] { "WallDepth.On" },
+            });
             // ---- CARS -----------------------------------------------------------
             Register(new LabRow
             {

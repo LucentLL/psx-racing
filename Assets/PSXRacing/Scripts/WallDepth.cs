@@ -16,11 +16,12 @@ namespace PSXRacing
     public static class WallDepth
     {
         public const string ChildName = "WallDepth";
-        /// <summary>Live: every standing tile's depth draw on or off (the cost tool turns it inside one run).</summary>
+        /// <summary>LAB "walldepth", OFF, live. Off from the start: no tile has a second renderer. Turned off later: they stay, switched off, until
+        /// their tile goes.</summary>
         public static bool On
         {
             get => on;
-            set { on = value; for (int i = all.Count - 1; i >= 0; i--) { if (all[i] == null) all.RemoveAt(i); else all[i].enabled = on; } }
+            set { if (on == value) return; on = value; var w = CityWorld.Active; if (on && w != null && PlatformProfile.PC) TileAll(w.transform); for (int i = all.Count - 1; i >= 0; i--) { if (all[i] == null) all.RemoveAt(i); else all[i].enabled = on; } }
         }
         static bool on = System.Environment.GetEnvironmentVariable("PSX_WALLDEPTH") == "1";   // (OFF until the pictures with and without it are compared)
         static readonly List<MeshRenderer> all = new List<MeshRenderer>();
@@ -46,7 +47,7 @@ namespace PSXRacing
         }
         static void OnTile(CityWorld.TileTiming tt)
         {
-            var w = CityWorld.Active; if (w == null) return;
+            var w = CityWorld.Active; if (!on || w == null) return;
             var t = w.transform.Find("Tile_" + tt.tx + "_" + tt.tz); if (t != null) Tile(t);
         }
 
@@ -68,6 +69,9 @@ namespace PSXRacing
             r.enabled = on; SunShadows.Exclude(go); all.Add(r);
             if (all.Count > 512) all.RemoveAll(x => x == null);
         }
+
+        /// <summary>None stands any more (the cost tool's "without it").</summary>
+        public static void Clear() { foreach (var r in all) if (r != null) { if (Application.isPlaying) Object.Destroy(r.gameObject); else Object.DestroyImmediate(r.gameObject); } all.Clear(); }
 
         /// <summary>Every tile under the city (the picture tools, where nothing ticks).</summary>
         public static void TileAll(Transform city) { for (int i = 0; i < city.childCount; i++) { var t = city.GetChild(i); if (t.name.StartsWith("Tile_", System.StringComparison.Ordinal)) Tile(t); } }
