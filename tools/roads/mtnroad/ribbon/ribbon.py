@@ -131,6 +131,8 @@ for r,t in enumerate(rows):
     for nm,e,s,Rr in (('ll',gl,-1,RL[r]),('lr',gr,1,RR[r])):
         d=np.concatenate([[0],LF*Rr]); dr=railoff(s,t,e)
         if dr: d[2]=min(max(dr+.7,1.2),d[3]-.4); d[1]=d[2]*.45
+        else:      # the mown strip: 8 ft on level ground, 4 ft at the foot or the edge of a steep bank
+            r_=np.array([t]); up=abs(float((ras(Hl,r_,np.array([e+s*2.6]))+offt(r_))[0])-float(surf(r_,np.array([e]))[0])); d[2]=min(d[2],np.interp(up,[.5,1.3],[2.4,1.2])); d[1]=d[2]*.45
         v=e+s*d; t9=np.full(len(v),t); ye=float(surf(np.array([t]),np.array([e]))[0]); L=giveway(pos(t9,v),t9,v,ras(Hl,t9,v)+offt(t9)); y=ye+(L-ye)*sm(np.clip((d-.1)/1.5,0,1)); w=np.clip((d/Rr-.66)/.34,0,1)
         if dr: y=np.maximum(y,ye-.08*np.minimum(d,d[2])-np.maximum(d-d[2],0)*1.05)      # the posts stand on the shoulder; behind them it falls no steeper than soil
         if cut>0: w=np.maximum(w,np.clip(cut,0,1)*np.clip((d-.3)/.8,0,1))
