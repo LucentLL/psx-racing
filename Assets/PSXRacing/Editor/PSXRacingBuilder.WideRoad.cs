@@ -33,7 +33,7 @@ namespace PSXRacing.EditorTools
         [Serializable]
         class WideFile   // wild 1: a mountain road without curbs, its verge is the stage's own
         {
-            public float from, to, cl, band, half0; public float[] rest; public int wild; public WidePart[] parts;
+            public float from, to, cl, band, half0; public float[] rest, bridges; public int wild; public WidePart[] parts;
             public int[] gx, gz; public float[] sd, ry, gy;
             public int i0; public float[] wl, wr, lf, lb, own, noBack, divided, drop;
             public SideRoadRec[] roads; public WideFence[] fences; public WideMast[] masts; public WideLine[] map, pave, clear;
@@ -53,6 +53,12 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < f.gx.Length; i++) wideAt[SideKey(f.gx[i], f.gz[i])] = i;
             wideI0 = Mathf.RoundToInt(f.from / Spacing); wideI1 = Mathf.RoundToInt(f.to / Spacing);
             wide = f;
+            // the photo may show a bridge's ends elsewhere than the stage's file (Blue Ridge Parkway over US 221: 48 m of bank read as bridge)
+            if (f.bridges != null && f.bridges.Length > 1)
+            {
+                track.bridges = new Vector2[f.bridges.Length / 2];
+                for (int i = 0; i < track.bridges.Length; i++) track.bridges[i] = new Vector2(f.bridges[i * 2], f.bridges[i * 2 + 1]);
+            }
             Log($"Wide road: {f.from:0} to {f.to:0} m of the lap laid from the photo (PSX_MTNROAD), {f.parts.Length} parts, {f.gx.Length} field nodes.");
         }
 
