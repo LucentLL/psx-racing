@@ -279,6 +279,11 @@ namespace PSXRacing
         IEnumerator DragCost(CityWorld world, OffscreenView off)
         {
             var was = ChaseCamera.Current;
+            // (PSX_DRAG_AT=22:15: loaded and ready, it waits for the hour in which nobody else computes)
+            if (System.DateTime.TryParse(System.Environment.GetEnvironmentVariable("PSX_DRAG_AT"), DragCI, System.Globalization.DateTimeStyles.None, out var when))
+            {
+                DragSay($"COST ready at {System.DateTime.Now:HH:mm:ss}, waits for {when:HH:mm:ss}"); while (System.DateTime.Now < when) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; }
+            }
             foreach (var (hn, hi) in new[] { ("noon", 2), ("night", 6) })
             {
                 DebugWorldOps.SetHour(hi); ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
