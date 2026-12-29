@@ -72,6 +72,19 @@ namespace PSXRacing.City
             return a > 150f || (a > 110f && !string.IsNullOrEmpty(e.name) && e.name == o.name) || (e.link && a > 90f && Vector2.Angle(TravelTan(e, dir, dir > 0 ? 0f : e.length), tOut) > 150f);
         }
 
+        static HashSet<(int, int, int)> noTurn;
+        /// <summary>A turn the photo has no room for: the way from the one street into the other runs over a raised island (tools/city/noturn.py finds them on the traced places: node, from, to).</summary>
+        static bool NoTurn(int node, int from, int to)
+        {
+            if (!CityMeshes.PaintPlanOn) return false;
+            if (noTurn == null)
+            {
+                noTurn = new HashSet<(int, int, int)>(); var ta = Resources.Load<TextAsset>("charlotte_noturn");
+                if (ta != null && ta.bytes.Length >= 12) { var b = ta.bytes; int n = System.BitConverter.ToInt32(b, 8); for (int i = 0; i < n && 24 + 12 * i <= b.Length; i++) noTurn.Add((System.BitConverter.ToInt32(b, 12 + 12 * i), System.BitConverter.ToInt32(b, 16 + 12 * i), System.BitConverter.ToInt32(b, 20 + 12 * i))); }
+            }
+            return noTurn.Contains((node, from, to));
+        }
+
         /// <summary>A wide right turn (over 12 m radius) in a place whose lanes are the photo's holds out toward the corner of its two lanes: the plain
         /// arc begins and ends where the lanes leave the junction and ran 0.35 m from the curb out of Medical Plaza Drive.</summary>
         void WideRight(ref Leg T, Vector2 t0, Vector2 t3)
@@ -80,6 +93,33 @@ namespace PSXRacing.City
             if (Vector2.Distance(T.p0, T.p3) < 24f * Mathf.Sin(-g * 0.5f * Mathf.Deg2Rad)) return;
             T.p1 = T.p0 + (T.p1 - T.p0) * 1.3f; T.p2 = T.p3 + (T.p2 - T.p3) * 1.3f; T.len = BezLen(T);
         }
+
+        /// <summary>A turn beside a curb read off the photo (a corner or an island): where the plain arc brings the car's middle nearer than 1.5 m to
+        /// it, the car holds its lane longer at both ends and turns tighter, as far as that helps (Tryon and Trade, 12-28: 7 m along the corner).</summary>
+        void OffCurb(ref Leg T, Vector2 t0, Vector2 t3)
+        {
+            if (T.kind == 2 || Vector2.Angle(t0, t3) < 35f || !CityMeshes.PpZoneAt(map.nodes[T.node])) return;
+            var key = (T.node, T.edge * 16 + T.laneIn, T.edge2 * 16 + T.laneOut); Vector2 a = T.p1 - T.p0, b = T.p2 - T.p3;
+            if (!ocF.TryGetValue(key, out float f))
+            {
+                f = 1f;
+                if (CityMeshes.PpCurbsNear(map.nodes[T.node], 45f, ocSegs))
+                {
+                    // up to where the two lanes' own lines meet
+                    float x = t0.x * t3.y - t0.y * t3.x, top = 1.9f; if (Mathf.Abs(x) > 0.1f) { Vector2 d = T.p3 - T.p0; float u = (d.x * t3.y - d.y * t3.x) / x, v = (d.x * t0.y - d.y * t0.x) / x; if (u > 0f && v < 0f) top = Mathf.Min(top, Mathf.Min(u / Mathf.Max(0.1f, a.magnitude), -v / Mathf.Max(0.1f, b.magnitude))); }
+                    float best = -1f; for (float g = 1f; g <= Mathf.Max(1f, top) + 0.001f; g += 0.1f)
+                    {
+                        T.p1 = T.p0 + a * g; T.p2 = T.p3 + b * g; float m = float.MaxValue;
+                        for (int k = 1; k < 24; k++) { Vector2 p = Bez(T, k / 24f, out _); for (int c = 0; c < ocSegs.Count; c += 2) m = Mathf.Min(m, OcGap(p, ocSegs[c], ocSegs[c + 1])); }
+                        if (m > best + 0.03f) { best = m; f = g; } if (m >= 1.5f) break;
+                    }
+                }
+                ocF[key] = f;
+            }
+            T.p1 = T.p0 + a * f; T.p2 = T.p3 + b * f; T.len = BezLen(T);
+        }
+        readonly Dictionary<(int, int, int), float> ocF = new Dictionary<(int, int, int), float>(); static readonly List<Vector2> ocSegs = new List<Vector2>(128);
+        static float OcGap(Vector2 p, Vector2 a, Vector2 b) { Vector2 d = b - a; float t = Mathf.Clamp01(Vector2.Dot(p - a, d) / Mathf.Max(1e-6f, d.sqrMagnitude)); return (p - a - t * d).magnitude; }
 
         /// <summary>(PAINTPLAN) Per station the two sides of every lane, those of a->b first, both from the curb in, on the traced lanes of the
         /// photo (CityMeshes.PaintPlan.cs). base: this road's table of lines, null for the even lanes. Null: no traced lane on this road.</summary>

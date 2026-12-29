@@ -338,7 +338,7 @@ namespace PSXRacing.City
             if (edge < 0 || edge >= map.edges.Length) return 0f;
             var e = map.edges[edge]; float row = js.rowOf.TryGetValue(edge, out float r) ? r : 0f; bool atA = js.nodes.Contains(e.a); float w = 0f;
             for (float d = 0f; d <= 9f; d += 3f) { float s = Mathf.Clamp(row + d, 0f, e.length); w = Mathf.Max(w, PlannedWalkW(map, e, side, atA ? s : e.length - s)); }
-            return w;
+            return w > 0f ? w : MsInnerW(map, e, side, atA ? row + 1f : e.length - row - 1f);   // (12-26) a wide median's side: the curb alone
         }
 
         // ------------------------------------------------------------------ 4. nothing else lies in a patch

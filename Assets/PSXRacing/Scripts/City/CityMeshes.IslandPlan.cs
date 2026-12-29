@@ -111,6 +111,17 @@ namespace PSXRacing.City
             Debug.Log($"[Islands] {n} turn lanes through a median lie in the plane between its halves (moved up to {worst:0.00} m)");
         }
         const float IpBayM = 200f; static readonly Dictionary<int, bool> ipBay = new Dictionary<int, bool>();
+        /// <summary>Is there a junction with a surveyed outline here: the point on its pavement, or within 12 m of the pavement's edge?</summary>
+        static bool OlNear(Vector2 p)
+        {
+            if (olAll == null) return false; if (OlPaved(p)) return true;
+            foreach (var x in olAll)
+            {
+                if (!olOf.TryGetValue(x.b.ownerNode, out var y) || y != x) continue; var q = p - x.b.origin; if (q.x < x.b.min.x - 12f || q.y < x.b.min.y - 12f || q.x > x.b.max.x + 12f || q.y > x.b.max.y + 12f) continue; var o = x.b.res.outline;
+                for (int i = 0; i < o.Count; i++) if (PvSeg(q, o[i], o[(i + 1) % o.Count]) < 12f) return true;
+            }
+            return false;
+        }
         /// <summary>A strip the plan speaks for is asphalt from one carriageway to the other; its islands stand on it.</summary>
         static void IpOpen(MsRun R, byte[] rail, ref List<Vector4>[] gp, string[] why)
         {
@@ -119,6 +130,13 @@ namespace PSXRacing.City
             {
                 bool mine = R.tw[i] >= 0 && (rail == null || rail[i] == 0) && (R.ra[i] != 0f || R.rb[i] != 0f) && IpRules(R.P[i] + R.N[i] * (0.5f * R.D[i]), new Vector2(R.N[i].y, -R.N[i].x));
                 if (mine && MsRail(R.P[i] + R.N[i] * R.ra[i], R.P[i] + R.N[i] * R.rb[i], new Vector2(R.N[i].y, -R.N[i].x)) == 2) mine = false;   // (a track on the ground along it: its own bed)
+                // (12-26) the light rail on its viaduct in it: the land under it, with a curb, and up to the outline's own edge where the junction has one (University City at North Tryon was paved to 50 ft behind the nose)
+                var mid = R.P[i] + R.N[i] * (0.5f * (R.ra[i] + R.rb[i]));
+                if (R.tw[i] >= 0 && MsRailIn(mid, 0.5f * Mathf.Max(0f, R.rb[i] - R.ra[i])))
+                {
+                    mine = false; bool bed = rail != null && rail[i] == MsOpen;   // (bed: paved beside a track, kept apart from the strip itself)
+                    if ((R.st[i] == MsOpen || bed) && Outline145On && OlNear(mid) && !OlPaved(mid)) { R.st[i] = MsNone; R.wide[i] = true; if (bed) rail[i] = 0; if (R.meet != null) R.meet[i] = false; if (gp != null) gp[i] = null; if (why != null) why[i] += " land under the viaduct"; }
+                }
                 if (!mine) { left |= gp != null && gp[i] != null; continue; }
                 if (R.rb[i] - R.ra[i] >= 0.02f) R.st[i] = MsOpen; else R.st[i] = MsShut; R.wide[i] = false; if (R.meet != null) R.meet[i] = false; if (R.seam != null) R.seam[i] = false; if (gp != null) gp[i] = null; if (why != null) why[i] += " island plan";
             }
@@ -136,6 +154,8 @@ namespace PSXRacing.City
             {
                 if (p.foot != null) continue; MsGather(map, trims, p.lo - Vector2.one * 3f, p.hi + Vector2.one * 3f); int n = p.v.Length; var y = new float[n]; bool any = false;
                 for (int k = 0; k < n; k++) { var v = p.v[k]; y[k] = v.inner ? Mathf.Lerp(IpY(v.a, Vector2.zero), IpY(v.b, Vector2.zero), v.t) : IpY(v.p, -v.w); any |= !float.IsNaN(y[k]); }
+                // (12-29) an island on a bridge: the deck's own height. Where a part of it stands on the ground only a deck that goes on from there, never one overhead
+                { float gy = float.NaN; int on = 0; for (int k = 0; k < n; k++) if (!float.IsNaN(y[k])) gy = float.IsNaN(gy) ? y[k] : Mathf.Max(gy, y[k]); for (int k = 0; k < n; k++) { if (!float.IsNaN(y[k])) continue; float d = IpDeckY(map, trims, p.v[k].p); if (float.IsNaN(d) || (!float.IsNaN(gy) && Mathf.Abs(d - gy) > 1.5f)) continue; y[k] = d; on++; } if (on > 0) { any = true; if (ipDecks.Add(p.id)) Debug.Log($"[Islands] island {p.id} at {p.v[0].p}: {on} of {n} points on a bridge deck"); } }
                 if (!any) { if (MsTrace != null) MsTrace($"island {p.id} at {p.v[0].p}: no pavement beside it"); p.foot = new Vector3[0]; continue; }
                 for (int k = 0; k < n; k++)
                 {
@@ -144,6 +164,23 @@ namespace PSXRacing.City
                 var f = new Vector3[n]; for (int k = 0; k < n; k++) f[k] = new Vector3(p.v[k].p.x, y[k], p.v[k].p.y); p.foot = f;
             }
             ipNow.RemoveAll(p => p.foot.Length == 0);
+        }
+        static readonly HashSet<int> ipDecks = new HashSet<int>();
+        /// <summary>The height of a bridge's roadway at a point (the roads near the last MsGather box), NaN beside every deck.</summary>
+        static float IpDeckY(CityMap map, Trims trims, Vector2 q)
+        {
+            float best = float.NaN;
+            for (int j = 0; j < nearEdges.Count; j++)
+            {
+                var ol = OutlineOf(map, trims, nearEdges[j]); if (ol.L == null) continue;
+                for (int i = 1; i < ol.L.Length; i++)
+                {
+                    if (!ol.deck[i]) continue; Vector3 a = ol.L[i - 1], b = ol.L[i], c = ol.R[i], d = ol.R[i - 1];
+                    if (q.x < Mathf.Min(Mathf.Min(a.x, b.x), Mathf.Min(c.x, d.x)) || q.x > Mathf.Max(Mathf.Max(a.x, b.x), Mathf.Max(c.x, d.x)) || q.y < Mathf.Min(Mathf.Min(a.z, b.z), Mathf.Min(c.z, d.z)) || q.y > Mathf.Max(Mathf.Max(a.z, b.z), Mathf.Max(c.z, d.z))) continue;
+                    float y = InTri2(q, a, b, c) ? PfY(q, a, b, c, c) : InTri2(q, a, c, d) ? PfY(q, a, c, d, d) : float.NaN; if (!float.IsNaN(y) && (float.IsNaN(best) || y > best)) best = y;
+                }
+            }
+            return best;
         }
         /// <summary>The pavement's height beside an outline: a road's own, or the asphalt laid between the carriageways.</summary>
         static float IpY(Vector2 q, Vector2 outw)

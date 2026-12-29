@@ -19,7 +19,7 @@ namespace PSXRacing.City
         static List<RlPlace> rlPlaces; static Vector2[] rlEnd; static bool[] rlOn;   // rlOn: this traced lane leads on straight ahead (into another lane, or out of the place)
         static readonly List<(float lat, int id)> rlRow = new List<(float, int)>(16), rlKeep = new List<(float, int)>(16);
         /// <summary>The last line laid (for the logs): points moved over 10 cm, and the furthest.</summary>
-        public static int RlMoved; public static float RlMost;
+        public static int RlMoved, RlSteps; public static float RlMost;
         const float RlFadeM = 25f, RlSideM = 14f, RlGapM = 5.4f;   // (a painted buffer between two lanes is still open road)
 
         static bool RlReady()
@@ -39,6 +39,7 @@ namespace PSXRacing.City
             bool In(RlPlace p, Vector2 q, float m) => q.x > p.x0 - m && q.x < p.x1 + m && q.y > p.z0 - m && q.y < p.z1 + m;
             for (int i = 0; i < ppLanes.Count; i++) foreach (var p in rlPlaces) if (In(p, ppLanes[i][ppLanes[i].Length / 2], 30f)) { p.lanes.Add(i); break; }
             foreach (var c in ppCurbs) for (int k = 0; k + 1 < c.Length; k++) foreach (var p in rlPlaces) if (In(p, c[k], 30f) || In(p, c[k + 1], 30f)) { p.curbs.Add(c[k]); p.curbs.Add(c[k + 1]); break; }
+            var strips = new List<(Vector2 a, Vector2 b)>(); CurbParkEdges(strips); foreach (var (a, b) in strips) foreach (var p in rlPlaces) if (In(p, a, 30f)) { p.curbs.Add(a); p.curbs.Add(b); break; }   // a row of parked cars ends the road like a curb
             rlOn = new bool[ppLanes.Count]; rlEnd = new Vector2[ppLanes.Count];
             foreach (var p in rlPlaces)
                 foreach (int i in p.lanes)
@@ -86,6 +87,13 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>A lane a rival leaves alone: cars are parked in it here, or within 16 m before or behind (it moves over before it comes to them).</summary>
+        static bool RlParked(Vector2 q, Vector2 t)
+        {
+            if (!CurbParkOn) return false; var r = new Vector2(t.y, -t.x) * 0.7f;
+            for (float a = -16f; a <= 16f; a += 8f) if (CurbParkAt(q + t * a - r) || CurbParkAt(q + t * a + r)) return true; return false;
+        }
+
         /// <summary>The traced lanes a rival drives in at a place of its line, as the way from the line to their middle; turn: -1 left, 1 right, 0 straight on.</summary>
         static bool RlLanes(RlPlace P, Vector2 p, Vector2 t, float aim, int turn, out float mid, out float lo, out float hi)
         {
@@ -96,7 +104,7 @@ namespace PSXRacing.City
                 for (int k = 0; k + 1 < l.Length; k++)
                 {
                     Vector2 u = l[k] - p, w = l[k + 1] - p; float a = Vector2.Dot(u, t), b = Vector2.Dot(w, t); if ((a <= 0f) == (b <= 0f) || b - a < 0.92f * (w - u).magnitude) continue;
-                    float lat = Mathf.Lerp(u.x * t.y - u.y * t.x, w.x * t.y - w.y * t.x, a / (a - b)); if (Mathf.Abs(lat - aim) < RlSideM) { rlRow.Add((lat, i)); break; }
+                    float lat = Mathf.Lerp(u.x * t.y - u.y * t.x, w.x * t.y - w.y * t.x, a / (a - b)); if (Mathf.Abs(lat - aim) < RlSideM && !RlParked(p + new Vector2(t.y, -t.x) * lat, t)) { rlRow.Add((lat, i)); break; }
                 }
             }
             if (rlRow.Count == 0) return false; rlRow.Sort((x, y) => x.lat.CompareTo(y.lat));
@@ -126,7 +134,7 @@ namespace PSXRacing.City
         /// cars keep on a two-way street (null: the line stays there and own tells where the cars' side lies). own: per point, right of the line, NaN = nothing traced.</summary>
         public static bool PpRaceLine(List<Vector2> pts, List<bool> oneWay, float? aim, List<float> own)
         {
-            RlMoved = 0; RlMost = 0f; own?.Clear(); int n = pts.Count; if (n < 3 || !RlReady()) return false;
+            RlMoved = RlSteps = 0; RlMost = 0f; own?.Clear(); int n = pts.Count; if (n < 3 || !RlReady()) return false;
             var at = new RlPlace[n]; bool any = false; for (int i = 0; i < n; i++) any |= (at[i] = RlAt(pts[i])) != null; if (!any) return false;
             var arc = new float[n]; for (int i = 1; i < n; i++) arc[i] = arc[i - 1] + (pts[i] - pts[i - 1]).magnitude;
             Vector2 Pt(float a, int near) { a = Mathf.Clamp(a, 0f, arc[n - 1]); int k = Mathf.Clamp(near, 0, n - 2); while (k > 0 && arc[k] > a) k--; while (k < n - 2 && arc[k + 1] < a) k++; float L = arc[k + 1] - arc[k]; return L > 1e-5f ? Vector2.Lerp(pts[k], pts[k + 1], (a - arc[k]) / L) : pts[k]; }
@@ -147,6 +155,16 @@ namespace PSXRacing.City
                     if (ka >= 0 && kb >= ka && Vector2.Angle(ta, tb) < 25f && Vector2.Dot(b - a, ta) > 0f && Vector2.Angle(b - a, ta) < 30f) return true;
                 }
                 return false;
+            }
+            // the map line steps sideways at a node although the traced lane runs straight on (North Tryon at 13th: 18 ft within 13 ft): there the line runs smoothly from 20 m before to 20 m behind it
+            for (int i = 1; i + 1 < n; i++)
+            {
+                if (at[i] == null && RlNear(pts[i]) == null) continue; Vector2 d = pts[i + 1] - pts[i], w = Pt(arc[i] + 16f, i) - Pt(arc[i] - 16f, i);
+                if (d.sqrMagnitude < 0.01f || Vector2.Angle(d, w) < 25f || Mathf.Abs(Bow(i, 6f, 18f)) >= 25f || !Through(i)) continue;
+                int p0 = i, p1 = i + 1; while (p0 > 0 && arc[i] - arc[p0] < 20f) p0--; while (p1 < n - 1 && arc[p1] - arc[i] < 20f) p1++; if (p0 < 1 || p1 > n - 2) continue;
+                Vector2 A = pts[p0], B = pts[p1], ta = (A - pts[p0 - 1]).normalized, tb = (pts[p1 + 1] - B).normalized; float L = (B - A).magnitude, a0 = arc[p0], a1 = arc[p1];
+                for (int k = p0 + 1; k < p1; k++) { float u = (arc[k] - a0) / (a1 - a0), u2 = u * u, u3 = u2 * u; pts[k] = (2f * u3 - 3f * u2 + 1f) * A + (u3 - 2f * u2 + u) * L * ta + (3f * u2 - 2f * u3) * B + (u3 - u2) * L * tb; }
+                for (int k = p0 + 1; k < n; k++) arc[k] = arc[k - 1] + (pts[k] - pts[k - 1]).magnitude; for (int k = p0; k <= p1; k++) at[k] = RlAt(pts[k]); RlSteps++; i = p1;
             }
             // where it turns off: 30 degrees or more between the ways 4 to 16 m before and after
             var turn = new float[n]; var corner = new int[n];

@@ -325,11 +325,18 @@ namespace PSXRacing.City
                     if (w < 0f) { if (ez[i].side > 0) { if (w < np) np = w; } else if (w < nm) nm = w; continue; }
                     // (LANES-4) on a planned road the exit or turn lane lies on the surveyed pavement: past it only where it is wider
                     if (planned && ez[i].aux) { if (!survey) continue; w *= CityMeshes.CtFree(e.index, s, ez[i].side > 0); if (ez[i].side > 0) { if (w > xp) xp = w; } else if (w > xm) xm = w; continue; }
+                    if (planned && ez[i].widen && ez[i].tag == CityMeshes.ApronTag) w *= CityMeshes.CtFree(e.index, s, ez[i].side > 0);   // (LANES 145) nor does a ramp's apron where the curb is traced (W.T. Harris at I-85: 12 ft too wide past the ramp)
                     if (ez[i].side > 0) { if (w > ap) ap = w; } else if (w > am) am = w;
                     continue;
                 }
-                if (pave && ez[i].centreOnly) continue;
-                float r = Reduction(e, ez[i], s);
+                float cf = 1f;
+                if (pave && ez[i].centreOnly)
+                {
+                    // (LANES 145) a lane added at a ramp: the merge zone takes the taper out of the pavement, but where the curb is traced
+                    // its width was measured with the taper in (W.T. Harris past the I-85 ramp stood a lane too wide)
+                    if (!planned || (cf = 1f - CityMeshes.CtFree(e.index, s, ez[i].side > 0)) <= 0f) continue;
+                }
+                float r = Reduction(e, ez[i], s) * cf;
                 if (ez[i].shift) { sh += r; continue; }
                 if (ez[i].side > 0) { if (r > rp) rp = r; } else if (r > rm) rm = r;
             }
@@ -2592,7 +2599,7 @@ namespace PSXRacing.City
         static void NarrowStarts(CityMap map, List<Ease>[] add, System.Func<CityMap.Edge, int, int> partner)
         {
             NarrowLaid = NarrowJoint = NarrowNoRoom = NarrowOwn = 0; if (!CityMeshes.SurveyLanesOn) return;
-            var had = new HashSet<int>();                                     // edge ends that ease already, by a joint (2 x edge + end)
+            var cleared = new HashSet<int>(); var had = new HashSet<int>();                                     // edge ends that ease already, by a joint (2 x edge + end)
             foreach (var q in CityMeshes.SlNarrow)
             {
                 var l = q.edge < map.edges.Length ? add[q.edge] : null; if (l == null) continue;
@@ -2602,7 +2609,8 @@ namespace PSXRacing.City
             {
                 if (ei >= map.edges.Length) continue; var e = map.edges[ei]; int n = atA ? e.a : e.b, pi = partner(e, n);
                 bool easy = had.Contains(ei * 2 + (atA ? 0 : 1)), joint = easy || pi >= 0 && pi != ei;
-                if (e.plan == null || joint && !(NarrowJointOn && easy && pi >= 0 && pi != ei)) { NarrowJoint++; continue; }          // a joint the builder mitres, its neighbour as wide: a step
+                bool own = CityMeshes.SlNarrowOwn.Contains(ei * 2 + (atA ? 0 : 1));
+                if (e.plan == null || joint && !own && !(NarrowJointOn && easy && pi >= 0 && pi != ei)) { NarrowJoint++; continue; }          // a joint the builder mitres, its neighbour as wide: a step
                 var pr = RoadProfiles.All[e.profile]; int nF, nB, c;
                 if (e.hasLset) { nF = e.lsNF; nB = e.lsNB; c = e.lsCentre; } else RoadProfiles.DefaultSplit(pr, out nF, out nB, out c);
                 if (e.oneway) { if (lanes >= pr.lanes) { NarrowNoRoom++; continue; } nF = pr.lanes - lanes; nB = 0; c = 0; }
@@ -2611,7 +2619,8 @@ namespace PSXRacing.City
                 if (nF < 1 || (!e.oneway && nB < 1)) { NarrowNoRoom++; continue; }
                 bool hatch = e.lsHatch && side != 2; int count = nF + nB + (!e.oneway && (c == 2 || hatch) ? 1 : 0);
                 int np = RoadProfiles.RowOf(pr.kind, count); if (np < 0) { NarrowNoRoom++; continue; }
-                if (joint)
+                if (own) { if (joint && cleared.Add(ei * 2 + (atA ? 0 : 1)) && add[ei] != null) add[ei].RemoveAll(z => z.fromA == atA && !z.shift && !z.relay && !z.aux && !z.widen && !z.centreOnly && z.dw > 0.5f); if (joint) NarrowOwn++; }
+                else if (joint)
                 {
                     // (LANES 145) the neighbour is exactly as wide as this road's narrow start, but uses its middle for another thing (Colony Road e3342: a left-turn lane before the side street, a painted median behind it).
                     // The joint's own ease took the neighbour's lanes along (two lanes forward where the photograph has one and the median): the plan's start counts, the two meet at the same width.

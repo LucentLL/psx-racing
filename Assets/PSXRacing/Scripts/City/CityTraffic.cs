@@ -744,10 +744,30 @@ namespace PSXRacing.City
             return 0.5f * (bl + br);
         }
 
+        /// <summary>(LANES 145) a road a parking strip touches (CityMeshes.CurbPark.cs), found once per road.</summary>
+        readonly Dictionary<int, bool> curbParkHere = new Dictionary<int, bool>();
+        bool CurbParkHere(CityMap.Edge e)
+        {
+            if (curbParkHere.TryGetValue(e.index, out bool on)) return on; float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
+            for (float s = 0f; s <= e.length + 9f; s += 10f) { var p = PlanPoint(e, Mathf.Min(s, e.length), 0f, out _); x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); z0 = Mathf.Min(z0, p.y); z1 = Mathf.Max(z1, p.y); }
+            return curbParkHere[e.index] = CityMeshes.CurbParkNear(x0 - 12f, x1 + 12f, z0 - 12f, z1 + 12f);
+        }
+
+        /// <summary>(LANES 145) A lane the narrow end of a road does not have (plan: missing there, SlNarrowOwn): it would lie behind the curb. In the last 30 m, where the mouth of a side street opens beside it, the place 30 m before counts.</summary>
+        bool NarrowShut(CityMap.Edge e, int dir, int lane, float s, float mid)
+        {
+            bool a = CityMeshes.SlNarrowOwn.Contains(e.index * 2), b = CityMeshes.SlNarrowOwn.Contains(e.index * 2 + 1); if (!a && !b) return false;
+            if (Mathf.Abs(Held(e, s, mid, 0.95f) - mid) > 1f) return true;
+            float q = a && s < 30f ? 30f : b && s > e.length - 30f ? e.length - 30f : -1f; if (q < 0f || q > e.length) return false;
+            float m = LaneBounds(e, dir, lane, q, out _, out _); return Mathf.Abs(Held(e, q, m, 0.95f) - m) > 1f;
+        }
+
         /// <summary>A lane's width at s (a lane a taper ends: under a lane).</summary>
         float LaneWidth(CityMap.Edge e, int dir, int lane, float s)
         {
-            LaneBounds(e, dir, lane, s, out float bl, out float br);
+            float mid = LaneBounds(e, dir, lane, s, out float bl, out float br);
+            if (CityMeshes.CurbParkOn && CurbParkHere(e) && (CityMeshes.CurbParkAt(PlanPoint(e, s, mid - 0.7f, out _)) || CityMeshes.CurbParkAt(PlanPoint(e, s, mid + 0.7f, out _)))) return 0f;   // (LANES 145) a marked parking lane is shut
+            if (CityMeshes.PaintPlanOn && NarrowShut(e, dir, lane, s, mid)) return 0f;
             return bl - br;
         }
 
@@ -1044,7 +1064,7 @@ namespace PSXRacing.City
                 // the bar the only way on wants another lane, and the car was sent back across the oncoming lanes. (At nought it is still
                 // there for a road with no way on but back.)
                 if (reverse && c.keepLane && li == 0) w = 0f;
-                if (TurnsRound(e, dir, o, tIn, tOut, map.nodes[n])) w = 0f;   // (LANES 145) on the photo's lanes: no turning round at a median's nose
+                if (TurnsRound(e, dir, o, tIn, tOut, map.nodes[n]) || NoTurn(n, e.index, ei)) w = 0f;   // (LANES 145) on the photo's lanes: no turning round at a median's nose
                 options.Add((ei, d2, w, ang));
                 total += w;
             }
@@ -1163,7 +1183,7 @@ namespace PSXRacing.City
             Vector2 p0 = LanePos(e, T.dir, T.laneIn, T.sA), t0 = LaneTan(e, T.dir, T.laneIn, T.sA);
             Vector2 p3 = LanePos(e2, T.dir2, T.laneOut, T.sB), t3 = LaneTan(e2, T.dir2, T.laneOut, T.sB);
             Shape(ref T, p0, MergeStart(T, t0, t3), p3, t3);
-            if (CityMeshes.PaintPlanOn) WideRight(ref T, t0, t3);
+            if (CityMeshes.PaintPlanOn) { WideRight(ref T, t0, t3); OffCurb(ref T, t0, t3); }
             T.y0 = e.YAt(T.sA); T.y1 = e2.YAt(T.sB);
             float turnA = Mathf.Abs(Vector2.SignedAngle(t0, t3)) * Mathf.Deg2Rad;
             float vLim = Mathf.Min(limitMps[T.edge], limitMps[T.edge2]);

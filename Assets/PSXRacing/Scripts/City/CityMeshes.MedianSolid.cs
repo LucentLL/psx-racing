@@ -384,6 +384,13 @@ namespace PSXRacing.City
             if (!MedianSolidOn || !msSolved || !msLeft.TryGetValue(e.index, out var l)) return false; foreach (var r in l) if (s >= r.x - 1.01f && s <= r.y + 1.01f) return true; return false;
         }
         static Dictionary<int, List<Vector2>> msLeft = new Dictionary<int, List<Vector2>>();
+        /// <summary>(12-26) A wide median's side has the curb alone along the street (PrepareWalks, "inner"): its width at s, else 0. The corner round the median's nose asks here too, or the curb ends at the junction's row
+        /// (University City Boulevard at North Tryon: 200 ft round the end of the railroad median without a curb).</summary>
+        static float MsInnerW(CityMap map, CityMap.Edge e, int side, float s)
+        {
+            if (!MouthPlanOn || !MedianSolidOn || side <= 0 || !e.oneway || WalkSide(map, e, side) || !WalkSide(map, e, -1)) return 0f; s = Mathf.Clamp(s, 0f, e.length);
+            return MsLeaves(e, s) && PlannedWalkW(map, e, -1, s) >= CurbOnlyMinM ? CurbOnlyW : 0f;
+        }
 
         /// <summary>Reads every median strip of the tile (TileSteps, before the roads are laid).</summary>
         static void MsSolve(CityMap map, Trims trims, Vector2 min, Vector2 max, bool corners = true)

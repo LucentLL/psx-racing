@@ -1,29 +1,4 @@
 # paintplan.py : reads trace files (FORMAT.txt), smooths the lines, makes the painted polygons; draws them over the photo
-# THE TRACE FILE. One item a line, positions u,v in meters of the frame named by the last "frame" line:
-#   frame MC
-#   Y2  u,v u,v ...      double solid yellow, the MIDDLE between its two lines
-#   Y1  u,v u,v ...      one solid yellow line        YB  one broken yellow line
-#   W1  u,v u,v ...      solid white line             WW  solid white line, clearly wider than the others
-#   WB  u,v u,v ...      broken white lane line. First point = where a dash begins, last point = where a dash ends. Add  n=5  for the number of dashes
-#   WD  u,v u,v ...      dotted line (short dashes: turn lane opening, through the crossing), first and last point and n= as for WB
-#   SB  u,v u,v          stop bar, middle line from end to end                  add w=0.6 for its width in meters
-#   CW  u,v u,v u,v u,v  crosswalk, its four corners in order round it (first two = one long side)     add style=ladder|bars|lines  n=<number of rungs>
-#   AR  u,v dir=DEG kind=L|R|T|LT|RT|LR|LTR      arrow: its middle; dir = the way the CAR drives, degrees counted from +u toward +v
-#   WO  u,v dir=DEG text=ONLY                    word
-#   BK  u,v dir=DEG      bicycle symbol          BA  u,v dir=DEG   small arrow of a bicycle lane
-# Points: a long line needs one point each 8 to 15 m, on a bend one each 4 to 6 m; read to 0.1 m.
-# Add  hidden  at the end of a line that you carried on under a car, tree, shadow or cone, and split the line there.
-# Worn but plainly the present marking: trace it whole. Old lines that shine through under newer ones: leave out, and name them in a # comment.
-# What the photo does not show is not written down.
-# 
-# Beside the trace files:
-#   zones.json   the frames and how far the traced paint reaches (head of tools/city/roadpaint/paintzones.py)
-#   tracks.txt   the middle of every traffic lane, one a line, in DRIVING direction:  "MC P1: u,v u,v ..."  (frame, any name). A lane that opens starts where it is a full lane.
-#                Lanes of a bicycle are left out. The game's cars drive on these middles; without the file they keep the lane model's places.
-#   Stop bars (SB) are read a second time as the place where cars wait.
-# From traces to the game's file (tools in the repo, tools/city/roadpaint; PAINT_ZONES = the folder of the traces):
-#   py -3 plan_bytes.py charlotte_paintplan.bytes MC.txt LR.txt SB.txt      ->  Assets/PSXRacing/Resources, switch PSX_CITY_PAINTPLAN=1
-# Extra words on a line: fix = kept exactly as traced; lam=N = how stiff the smooth curve is (30 usual, 2 on a tight bend); dashes=a:b,a:b = every dash from..to in meters along the line.
 import sys,math,re
 import numpy as np, paintzones as Z
 FT=.3048
@@ -89,6 +64,7 @@ def polys(it):
     k=it['kind']; X=it['xy']; o=[]
     if k in LINES:
         P=smooth(X,.4 if 'lam' in it else 1.,it.get('lam')); c='Y' if k[0]=='Y' else 'W'; s=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]; L=s[-1]; h={'WW':4*FT/12*1.0}.get(k,2*FT/12*1.0)
+        if 'w' in it: h=float(it['w'])/2/(1.5 if k=='WD' else 1)   # w= : width of the line in meters (rows of white squares beside a bicycle crossing, crossbars before rails)
         if k=='Y2': return [(c,q) for off in (.10,-.10) for q in strip(P,h,off)]
         if k in ('YB','WB','WD'):
             D,G=(10*FT,30*FT) if k!='WD' else (3*FT,9*FT)
@@ -104,6 +80,9 @@ def polys(it):
     if k=='SB': return [('W',q) for q in strip(X[:2],float(it.get('w',.6))/2)]
     if k=='CW':
         a,b,c,d=X[:4]; st=it.get('style','ladder'); w=.15*1.0; n=int(it.get('n',8))
+        if st=='checker':      # white squares of 2 ft like a chess board
+            A,B=np.hypot(*((b-a+c-d)/2)),np.hypot(*((d-a+c-b)/2)); nu,nv=max(2,int(round(A/.61))),max(2,int(round(B/.61))); g=lambda i,j:(a+(b-a)*(i/nu))*(1-j/nv)+(d+(c-d)*(i/nu))*(j/nv)
+            return [('W',np.array([g(i,j),g(i+1,j),g(i+1,j+1),g(i,j+1)])) for i in range(nu) for j in range(nv) if (i+j)%2==0]
         if st in('ladder','ladder2','lines'):
             for p,q,r in ((a,b,d),(d,c,a)): m=r-p; m=m/np.hypot(*m); o.append(('W',np.array([p,q,q+m*w*2,p+m*w*2])))
         if st!='lines':
@@ -122,9 +101,6 @@ def polys(it):
         S=ring(-.45,-.5,.33)+ring(-.45,.5,.33)
         for a,b in (((-.45,-.5),(.2,-.25)),((.2,-.25),(.2,.3)),((.2,.3),(-.45,.5)),((-.45,0),(.2,-.25)),((-.45,0),(.2,.3)),((.2,.3),(.45,.35))): a=np.array(a);b=np.array(b); t=(b-a)/np.hypot(*(b-a)); m=np.array([-t[1],t[0]])*.04; S.append([tuple(a+m),tuple(b+m),tuple(b-m),tuple(a-m)])
         return [('W',pl(p)) for p in S]
-    if k=='YT':   # a row of yield triangles from the first to the last, the tips toward the waiting car (dir = the way it drives)
-        n=int(it.get('n',6)); return [('W',np.array([p-v*.26+u*.38,p-u*.38,p+v*.26+u*.38])) for p in (X[0]+(X[1]-X[0])*(i/(n-1)) for i in range(n))]
-    if k=='GR': return []   # green surface of a bicycle lane: kept in the trace, the road material has no green yet
     if k=='WO':
         S=[]; tx=it.get('text','ONLY'); H=2.44; W=.42; gap=.14; tot=len(tx)*W+(len(tx)-1)*gap; x=tot/2
         for ch in tx:
@@ -132,8 +108,9 @@ def polys(it):
                 p=np.array([(b-.5)*H,x-a*W]); q=np.array([(d-.5)*H,x-c*W]); t=q-p; t=t/np.hypot(*t); m=np.array([-t[1],t[0]])*np.array([.12 if abs(t[1])>.5 else .06,.05]); S.append([tuple(p+m),tuple(q+m),tuple(q-m),tuple(p-m)])
             x-=W+gap
         return [('W',pl(p)) for p in S]
+    if k in ('GR','YT'): return []
     raise SystemExit('unknown kind '+k)
-COL={'Y2':(255,160,0),'Y1':(255,215,0),'YB':(255,240,120),'W1':(255,0,255),'WW':(255,0,160),'WB':(0,255,255),'WD':(0,140,255),'SB':(255,40,40),'CW':(60,255,60),'AR':(255,90,200),'WO':(255,90,200),'BK':(160,255,160),'BA':(160,255,160)}
+COL={'GR':(60,200,90),'BA':(255,255,255),'YT':(255,255,255),'Y2':(255,160,0),'Y1':(255,215,0),'YB':(255,240,120),'W1':(255,0,255),'WW':(255,0,160),'WB':(0,255,255),'WD':(0,140,255),'SB':(255,40,40),'CW':(60,255,60),'AR':(255,90,200),'WO':(255,90,200),'BK':(160,255,160),'BA':(160,255,160)}
 def fix(items):
     for it in items:
         if it['kind']=='AR' and 'kindA' not in it: raise SystemExit('arrow without kind, line %d'%it['ln'])
@@ -157,7 +134,7 @@ def snap(fn,out,reach=.35):
     for ln,l in enumerate(open(fn,encoding='utf-8'),1):
         r=l.rstrip('\n'); t=r.split('#')[0].split()
         if t and t[0]=='frame': fr=t[1]
-        if not t or t[0] not in LINES or 'hidden' in t or 'fix' in t: o.append(r); continue
+        if not t or t[0] not in LINES or 'hidden' in t or 'fix' in t or 'hold' in t: o.append(r.replace(' hold','')); continue
         P=np.array([list(map(float,w.split(','))) for w in t[1:] if '=' not in w]); rest=[w for w in t[1:] if '=' in w]; k=t[0]; s=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]; Q=P.copy(); broken=k in('WB','WD','YB')
         for i in range(len(P)):
             h=(4. if k=='WB' else 1.9 if k=='WD' else 1.2); a,b=max(0,s[i]-h),min(s[-1],s[i]+h)
@@ -196,6 +173,15 @@ def dashes(fn,out):
                 while j+1<len(on) and on[j+1]: j+=1
                 R.append([S[i],S[j]]); i=j+1
             else: i+=1
+        if k=='WB' and n0>1 and 8.<(s[-1]-3.)/(n0-1)<16.:
+            # the count was read by eye, first and last point are the ends of the first and last dash: a dash is looked for at each expected place only, a missing one (car, tree, shadow) stands between its neighbors
+            G=[r_ for r_ in R if 1.8<=r_[1]-r_[0]<=4.6]; L=float(np.clip(np.median([b-a for a,b in G]) if G else 3.05,2.6,3.6)); q=(s[-1]-L)/(n0-1); xs=[L/2+i*q for i in range(n0)]; got={}
+            for i,x in enumerate(xs):
+                c=[((a+b)/2,b-a) for a,b in G if abs((a+b)/2-x)<.16*q]
+                if c: got[i]=min(c,key=lambda c_:abs(c_[0]-x))
+            I=sorted(got); of=np.interp(range(n0),I,[got[i][0]-xs[i] for i in I]) if I else np.zeros(n0); F=[(xs[i]+float(of[i]),0 if i in got else 1) for i in range(n0)]; W_=[got[i][1] if i in got and got[i][1]>.8*L else L for i in range(n0)]
+            a0=min(0,F[0][0]-L/2); a1=max(s[-1],F[-1][0]+L/2); Y=X.copy(); Y[0]=X[0]+T0*(-a0); Y[-1]=X[-1]+T1*(a1-s[-1]); rest=[w for w in t[1:] if '=' in w and not w.startswith(('n=','dashes='))]
+            rep.append((ln,k,'dashes %d (asked %d), filled in %d, length %.2f, spacing %.2f'%(n0,n0,n0-len(got),L,q))); o.append(' '.join([k+' ']+['%.2f,%.2f'%tuple(v_) for v_ in Y]+rest+['n=%d'%n0,'dashes='+','.join('%.2f:%.2f'%(max(0,x-w_/2-a0),x+w_/2-a0) for (x,_),w_ in zip(F,W_))])); continue
         lo,up=(2.2,4.6) if k!='WD' else (.35,1.9); G=[r_ for r_ in R if lo<=r_[1]-r_[0]<=up]
         if len(G)<2 and n0!=1: rep.append((ln,k,'no dashes found',len(R))); o.append(r); continue
         L=float(np.median([b-a for a,b in G])) if G else s[-1]; m=np.array([(a+b)/2 for a,b in G]); own={float((a+b)/2):(b-a if b-a>.8*L else L) for a,b in G}; d=np.diff(m); per=float(np.median(d[d<np.median(d)*1.5])) if len(d) else 0
