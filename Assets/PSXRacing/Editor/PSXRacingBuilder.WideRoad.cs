@@ -412,10 +412,10 @@ namespace PSXRacing.EditorTools
             }
             var sum = new Dictionary<long, float>(); foreach (var t in tri) { long r = Top(t.key); sum.TryGetValue(r, out float s); sum[r] = s + t.m2; }
             // up the mountain the survey's banks lie at 49 to 56 degrees for long stretches and the photo shows earth and leaves on them; what
-            // no earth holds (57 degrees over the whole face, 62 somewhere in it) is the cut in the rock
+            // no earth holds (57 degrees over the whole face, 62 somewhere in it, and no small one) is the cut in the rock
             var mean = new Dictionary<long, float>(); var most = new Dictionary<long, float>();
             foreach (var t in tri) { long r = Top(t.key); mean.TryGetValue(r, out float s); mean[r] = s + t.m2 * t.deg; most.TryGetValue(r, out float d); most[r] = Mathf.Max(d, t.deg); }
-            bool Earth(long r) => sum[r] < 15f || (wide.wild != 0 && (mean[r] / Mathf.Max(sum[r], 0.01f) < 57f || most[r] < 62f));
+            bool Earth(long r) => sum[r] < 15f || (wide.wild != 0 && (sum[r] < 250f || mean[r] / Mathf.Max(sum[r], 0.01f) < 57f || most[r] < 62f));
             var lone = new HashSet<(WidePart, int)>(); foreach (var t in tri) if (Earth(Top(t.key))) lone.Add((t.p, t.k));
             return lone;
         }
