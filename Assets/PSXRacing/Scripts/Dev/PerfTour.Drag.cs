@@ -701,6 +701,7 @@ namespace PSXRacing
                 // his way home, once on each side (the ground under him is there as long as the player stays near)
                 if (!quick && !ten && (k == 0 || k == 2))
                 {
+                    gas = brk = 0f; lever = true;   // (he stands on the lever: by hand the held brake is reverse gear, and it drove him backwards into a wall)
                     float h0 = Time.time; float far = 0f, sLast = 0f; while (Time.time - h0 < 220f && !(run.rival.Waiting)) { yield return new WaitForSeconds(0.5f); var r = dragSite.Strip(run.rival.car.transform.position.x, run.rival.car.transform.position.z); if (dragSite.Dist(r.x, r.y) > far) { far = dragSite.Dist(r.x, r.y); sLast = r.x; } }
                     var e = dragSite.Strip(run.rival.car.transform.position.x, run.rival.car.transform.position.z);
                     DragSay($"      home: {(run.rival.Waiting ? "back at the line" : "STILL ON HIS WAY, " + run.rival.job)} after {DN(Time.time - h0, "0")} s at s {DN(e.x)} t {DN(e.y)}; farthest off the paving {DN(Mathf.Max(0f, far))} m at s {DN(sLast)}");
