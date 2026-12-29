@@ -56,7 +56,7 @@ c=T.mean(1); big=areas(T)>.02; pts=[c[big]]; w=np.array([[.6,.2,.2],[.2,.6,.2],[
 if wp is not None:
     RD=soup.Top(np.concatenate([G[k] for k in G if k[0]=='Road'])); w_=0;mi_=0
     for k_ in('from','to'):
-        i0=int(d[k_]/4); a_=(wp[i0+1]-wp[i0-1])[[0,2]]; a_/=np.hypot(*a_); n_=np.array([a_[1],-a_[0]]); os=np.arange(-2.8,2.81,.2); t_=np.arange(-.6,.61,.02); X=np.array([[wp[i0,[0,2]]+a_*u_+n_*o for u_ in t_] for o in os]).reshape(-1,2); z_=np.maximum(ST.at(X)[0],RD.at(X)[0]).reshape(len(os),-1); ok_=z_>-1e8; mi_+=(~ok_).sum(); w_=max(w_,np.abs(np.where(ok_[:,1:]&ok_[:,:-1],np.diff(z_,axis=1),0)).max()*39.4)
+        i0=int(d[k_]/4); a_=(wp[i0+1]-wp[i0-1])[[0,2]]; a_/=np.hypot(*a_); n_=np.array([a_[1],-a_[0]]); o_s=np.arange(-2.8,2.81,.2); t_=np.arange(-.6,.61,.02); X=np.array([[wp[i0,[0,2]]+a_*u_+n_*o for u_ in t_] for o in o_s]).reshape(-1,2); z_=np.maximum(ST.at(X)[0],RD.at(X)[0]).reshape(len(o_s),-1); ok_=z_>-1e8; mi_+=(~ok_).sum(); w_=max(w_,np.abs(np.where(ok_[:,1:]&ok_[:,:-1],np.diff(z_,axis=1),0)).max()*39.4)
     say('its two ends against the old road',w_>.4 or mi_>0,'greatest step %.1f in, %d places with nothing'%(w_,mi_))
 h=up&np.isin(kk,HARD); say('stage through the pavement',ar[h].sum()>.5,'%.1f m2'%ar[h].sum()+(' at '+', '.join(sorted({lap(x) for x in pts[h][:,[0,2]]})[:10]) if h.any() else ''))
 rim=np.isin(kk,LAND); print('     through the land beside: %.0f of %.0f m2 (its rim goes under on purpose)'%(ar[up&rim].sum(),ar[rim].sum()))
