@@ -2521,6 +2521,58 @@ namespace PSXRacing
             return w ?? wheels;
         }
 
+        /// <summary>THE DRIVEN BACK TIRE TAKES THE EDGE BEHIND IT ALONG (12-29: at 45 and 55 mph it stood inside the wing's rear foot and the sill,
+        /// up to a quarter of its rim gone behind straight metal). What stands behind the tread is pressed together, its fold out: over a foot
+        /// at most, three times what it is pressed, so that a door is left alone.</summary>
+        Vector3 Yields(Wheel[] W, Vector3 x, float gone)
+        {
+            for (int i = 0; i < W.Length; i++)
+            {
+                var w = W[i]; float go = Mathf.Abs(shoved[i].y);
+                if (go < 0.03f || x.x * w.c.x <= 0f) continue;
+                float s = Mathf.Sign(x.x), way = Mathf.Sign(shoved[i].y), tread = 1.02f * w.r, up = Mathf.Abs(x.y - w.c.y) / tread;
+                float on = Mathf.Clamp01((x.x * s - Mathf.Abs(w.c.x) + w.half - 0.02f) / 0.08f) * Mathf.Clamp01((1f - up) / 0.3f);
+                if (on <= 0f) continue;
+                on = on * on * (3f - 2f * on);
+                float gap = way * (x.z - w.c.z) - tread * Mathf.Sqrt(1f - up * up), least = RoomAt(i, (x.y - w.c.y) / tread) - go - 0.01f, span = Mathf.Clamp(-3f * least, 0.10f, 0.30f);
+                if (least >= 0f || gap < -go - 0.02f || gap >= span) continue;
+                float to = span * (gap - least) / (span - least), t = Mathf.Clamp01(to / span);
+                float push = to - gap, more = push - Mathf.Max(0f, way * gone);      // (what the crash itself moved it counts: no further than the tire asks)
+                return more <= 0f ? Vector3.zero : new Vector3(s * on * 0.3f * -least * (more / push) * (t < 0.35f ? t / 0.35f : (1f - t) / 0.65f), 0f, way * on * more);
+            }
+            return Vector3.zero;
+        }
+
+        /// <summary>How far behind each driven back tire this car's own metal begins, as the car stood: in eight heights, the arch is no circle;
+        /// its outer skin only, the dark well inside it stands nearer.</summary>
+        void Room(Vector3[] X, int n)
+        {
+            for (int i = 0; i < wheels.Length && i < 4; i++)
+            {
+                for (int b = 0; b < RoomN; b++) { room[i * RoomN + b] = 9f; wide[b] = 0f; }
+                if (Mathf.Abs(shoved[i].y) < 0.03f) continue;
+                var w = wheels[i]; float s = Mathf.Sign(w.c.x), way = Mathf.Sign(shoved[i].y), tread = 1.02f * w.r, from = Mathf.Abs(w.c.x) + 0.5f * w.half;
+                for (int turn = 0; turn < 2; turn++) for (int k = 0; k < n; k++)
+                {
+                    float dy = X[k].y - w.c.y, dz = way * (X[k].z - w.c.z);
+                    if (X[k].x * s < from || dz <= 0f || dz > tread + 0.30f || Mathf.Abs(dy) >= tread) continue;
+                    float gap = dz - Mathf.Sqrt(tread * tread - dy * dy); int b = Mathf.Clamp((int)((dy / tread + 1f) * 0.5f * RoomN), 0, RoomN - 1);
+                    if (gap < -0.01f) continue;
+                    if (turn == 0) wide[b] = Mathf.Max(wide[b], X[k].x * s);
+                    else if (X[k].x * s > wide[b] - 0.035f && gap < room[i * RoomN + b]) room[i * RoomN + b] = gap;
+                }
+                for (int b = 1; b < RoomN; b++) if (room[i * RoomN + b] > 8f) room[i * RoomN + b] = room[i * RoomN + b - 1];
+                for (int b = RoomN - 2; b >= 0; b--) if (room[i * RoomN + b] > 8f) room[i * RoomN + b] = room[i * RoomN + b + 1];
+            }
+        }
+        const int RoomN = 8;
+        readonly float[] room = new float[4 * RoomN], wide = new float[RoomN];
+        float RoomAt(int i, float up)
+        {
+            float at = Mathf.Clamp((up + 1f) * 0.5f * RoomN - 0.5f, 0f, RoomN - 1.001f); int b = (int)at;
+            return Mathf.Lerp(room[i * RoomN + b], room[i * RoomN + b + 1], at - b);
+        }
+
         /// <summary>
         /// THE WHEELS STOP THE METAL (coordinator, 12-25: a car crushed from the side had its wheels standing out of the doors).
         /// Tyre, hub and suspension are the hardest thing in a car's side: the skin over a tyre goes in no further than the
@@ -3428,6 +3480,7 @@ namespace PSXRacing
                         for (int k = 0; k < F.Length; k++)
                             m += F[k].PopUp(X[i], Mathf.Abs(s.wpos[i].z - (s.wpos[i].z < s.bounds.center.z ? s.lampHi[c].z : s.lampLo[c].z)), Mathf.InverseLerp(s.lampLo[c].y, s.lampHi[c].y, s.wpos[i].y));
                     if (now.Length > 0 && m != Vector3.zero) m = Hold(now, X[i], m);
+                    if (shoved != null) m += Yields(now, X[i], m.z);
                     if (trunk == 1) bare[i] = m - off;
                     if (trunk == 3 || s.coverCut && trunk == 0 && s.onCover[c]) m += Hung(F, X[i]);
                     else if (trunk == 5 || s.noseCut && trunk == 0 && s.onNose[c])
@@ -3495,6 +3548,7 @@ namespace PSXRacing
             if (boxed == null || boxed.Length < wc) boxed = new Vector3[wc];
             var X = boxed;
             for (int i = 0; i < wc; i++) X[i] = toBox.MultiplyPoint3x4(s.wpos[i]);
+            if (shoved != null) Room(X, wc);
             // THE SKIN IS WHERE THE CONTACT STARTS: the collision box stands off a rounded nose, the metal does not
             var skin = whole ?? s;
             var XS = X; int xs = wc;
