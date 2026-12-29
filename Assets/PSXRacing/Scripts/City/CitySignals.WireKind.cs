@@ -19,6 +19,12 @@ namespace PSXRacing.City
             (new Vector2(-2970.6f, 3683.1f), true),    // South Boulevard at Carson Boulevard and Lexington Avenue
             (new Vector2(-3209.2f, 3459.3f), true),    // South Boulevard at Bland Street
             (new Vector2(-3354.1f, 3335.1f), true),    // South Boulevard at Rensselaer Avenue
+            (new Vector2(-3448.7f, 3235.3f), true),    // South Boulevard at East Park Avenue (this one and the next five: 12-29, fifth ten)
+            (new Vector2(-3542.7f, 3131.1f), true),    // South Boulevard at East Kingston Avenue (one wire corner to corner)
+            (new Vector2(-3852.7f, 3346.3f), true),    // South Tryon Street at West Kingston Avenue (one wire corner to corner)
+            (new Vector2(-4017.4f, 3270.4f), true),    // South Tryon Street at West Boulevard
+            (new Vector2(-3833.0f, 2802.1f), true),    // South Boulevard at Tremont Avenue
+            (new Vector2(-4444.3f, 2955.5f), true),    // South Tryon Street at West Tremont Avenue
         };
         /// <summary>0 no, 1 wires on steel poles, 2 wires on wooden poles.</summary>
         static int WirePlace(Junction j)
