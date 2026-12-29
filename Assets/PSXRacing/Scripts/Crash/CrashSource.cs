@@ -102,9 +102,10 @@ namespace PSXRacing
             flanges = l.Count > 0 ? l.ToArray() : null;
         }
         /// <summary>...or the back of the skin, painted like its face.</summary>
-        /// <summary>How much light the trunk's own walls give back (dark, 2 to 102): its floor most, the wall to the cabin and the lid's lining less. All
-        /// at 9 it was one black hole under the open lid (coordinator, 12-29).</summary>
-        static byte Trunk(int r) => (byte)(r >= 1 && r < 5 ? 90 : r == 7 ? 40 : r == 8 ? 36 : 54);
+        /// <summary>How much light the trunk's own walls give back: its floor most, the wall to the cabin and the lid's lining less. All at 9 it was one
+        /// black hole under the open lid (coordinator, 12-29). From 88 to 100 only: there PSXCarPaint gives a gray of its own, below that it is times the
+        /// paint's picture, black on a dark green car whatever stands here.</summary>
+        static byte Trunk(int r) => (byte)(r >= 1 && r < 5 ? 99 : r == 7 ? 91 : r == 8 ? 88 : 93);
         public const byte Back = 255;
         /// <summary>A place that goes exactly where another goes (the bonnet's folded edge); -1: its own.</summary>
         public int[] parentOf;
@@ -1072,8 +1073,8 @@ namespace PSXRacing
                                 int from = r == 7 ? 0 : r;      // (7: from the wall in front up to the lining)
                                 int g0 = grid[from * (cols + 1) + q], g1 = grid[from * (cols + 1) + q + 1], g2 = grid[(r + 1) * (cols + 1) + q + 1], g3 = grid[(r + 1) * (cols + 1) + q];
                                 if ((WP[g0] - WP[g1]).sqrMagnitude < 1e-6f && (WP[g2] - WP[g3]).sqrMagnitude < 1e-6f) continue;
-                                if (r == 8 && trunkLine.end != null) Quad(any, g0, any, g1, g2, g3, Vector3.up, 36, 36);      // (between the lid and its lining one saw the road, 12-28)
-                                if (r == 7 && trunkLine.end != null) Quad(any, g0, any, g1, g2, g3, new Vector3(0f, 1f, -1f), 40, 40);      // (the lid slides over it: either side)
+                                if (r == 8 && trunkLine.end != null) Quad(any, g0, any, g1, g2, g3, Vector3.up, 88, 88);      // (between the lid and its lining one saw the road, 12-28)
+                                if (r == 7 && trunkLine.end != null) Quad(any, g0, any, g1, g2, g3, new Vector3(0f, 1f, -1f), 91, 91);      // (the lid slides over it: either side)
                                 Quad(any, g0, any, g1, g2, g3, r == 8 ? Vector3.down : r == 7 ? new Vector3(0f, -1f, 1f) : r >= 1 && r < 5 ? Vector3.up : Vector3.forward, Trunk(r), Trunk(r));      // (7 lies almost level until the lid goes up)
                             }
                         // (a lid cut all round on the deck: the box has sides of its own from the wall in front to the one behind)
@@ -1087,8 +1088,8 @@ namespace PSXRacing
                                     foreach (int w in lids) { float m2 = (WP[w] - p).sqrMagnitude; if (m2 < best) { best = m2; near = w; } }
                                     p.x = Mathf.Sign(p.x) * (half - 0.018f); p.y = WP[near].y - 0.006f;
                                     int hi1 = WP.Count; WP.Add(p); WC.Add(WC[near]); while (par.Count < WP.Count - 1) par.Add(-1); par.Add(-2 - near);
-                                    if (was >= 0) Quad(any, was, any, hi1, grid[r * (cols + 1) + q], grid[(r - 1) * (cols + 1) + q], new Vector3(Mathf.Sign(p.x), 0f, 0f), 62, 62);
-                                    if (was >= 0) Quad(any, was, any, hi1, grid[r * (cols + 1) + q], grid[(r - 1) * (cols + 1) + q], new Vector3(-Mathf.Sign(p.x), 0f, 0f), 62, 62);
+                                    if (was >= 0) Quad(any, was, any, hi1, grid[r * (cols + 1) + q], grid[(r - 1) * (cols + 1) + q], new Vector3(Mathf.Sign(p.x), 0f, 0f), 95, 95);
+                                    if (was >= 0) Quad(any, was, any, hi1, grid[r * (cols + 1) + q], grid[(r - 1) * (cols + 1) + q], new Vector3(-Mathf.Sign(p.x), 0f, 0f), 95, 95);
                                     was = hi1;
                                 }
                             }
@@ -1110,7 +1111,7 @@ namespace PSXRacing
                         }
                         for (int q = 0; q < cols; q++)
                             if (trunkLine.hatch || trunkLine.end != null || Mathf.Max(Mathf.Abs(WP[sill[q]].x), Mathf.Abs(WP[sill[q + 1]].x)) > lowHalf)
-                                Quad(any, grid[5 * (cols + 1) + q], any, grid[5 * (cols + 1) + q + 1], sill[q + 1], sill[q], Vector3.up, 62, 62);
+                                Quad(any, grid[5 * (cols + 1) + q], any, grid[5 * (cols + 1) + q + 1], sill[q + 1], sill[q], Vector3.up, 97, 97);
                     }
                     // (a fold has two sides: no vertex in two triangles)
                     for (int i = 0; i + 2 < skin; i += 3)
