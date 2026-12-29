@@ -1047,7 +1047,7 @@ namespace PSXRacing
                                 foreach (int w in lids) { float m2 = (WP[w] - p).sqrMagnitude; if (m2 < best) { best = m2; near = w; } }
                                 if (r >= 8) p.y = WP[near].y - 0.022f;
                                 // (the deck falls away to its sides: the wall's upper corners came through it beside the rear window)
-                                if (r == 0 && !trunkLine.hatch) p.y = Mathf.Max(flat, Mathf.Min(p.y, WP[near].y - 0.022f));
+                                if (r == 0 && !trunkLine.hatch) p.y = trunkLine.end != null ? WP[near].y - 0.006f : Mathf.Max(flat, Mathf.Min(p.y, WP[near].y - 0.022f));
                                 grid[r * (cols + 1) + q] = WP.Count; WP.Add(p); WC.Add(WC[near]);
                                 while (par.Count < WP.Count - 1) par.Add(-1);
                                 par.Add(r >= 8 ? near : -2 - near);
@@ -1058,6 +1058,7 @@ namespace PSXRacing
                                 int from = r == 7 ? 0 : r;      // (7: from the wall in front up to the lining)
                                 int g0 = grid[from * (cols + 1) + q], g1 = grid[from * (cols + 1) + q + 1], g2 = grid[(r + 1) * (cols + 1) + q + 1], g3 = grid[(r + 1) * (cols + 1) + q];
                                 if ((WP[g0] - WP[g1]).sqrMagnitude < 1e-6f && (WP[g2] - WP[g3]).sqrMagnitude < 1e-6f) continue;
+                                if (r == 8 && trunkLine.end != null) Quad(any, g0, any, g1, g2, g3, Vector3.up, 9, 9);      // (between the lid and its lining one saw the road, 12-28)
                                 if (r == 7 && trunkLine.end != null) Quad(any, g0, any, g1, g2, g3, new Vector3(0f, 1f, -1f), 9, 9);      // (the lid slides over it: either side)
                                 Quad(any, g0, any, g1, g2, g3, r == 8 ? Vector3.down : r == 7 ? new Vector3(0f, -1f, 1f) : r >= 1 && r < 5 ? Vector3.up : Vector3.forward, 9, 9);      // (7 lies almost level until the lid goes up)
                             }
@@ -1121,7 +1122,7 @@ namespace PSXRacing
                     if (once.Count == 0) continue;
                     // (into the car from there: from its side, on top down)
                     Vector3 Into(Vector3 p) { float b = Mathf.Clamp01((p.y - 0.80f) / 0.10f); return new Vector3(-Mathf.Sign(p.x) * (1f - 0.7f * b), -b, 0f).normalized; }
-                    var lip = new Dictionary<int, int>(); var under = new Dictionary<int, int>();
+                    var lip = new Dictionary<int, int>(); var under = new Dictionary<int, int>(); var deep = new Dictionary<int, int>();
                     int To(Dictionary<int, int> to, int w, Vector3 by, int rides)
                     {
                         if (to.TryGetValue(w, out int q)) return q;
@@ -1151,6 +1152,10 @@ namespace PSXRacing
                             Quad(va, wa, vb, wb, To(lip, wb, ib * 0.022f, wb), To(lip, wa, ia * 0.022f, wa), Vector3.back, 0, 0);
                             Quad(va, ta2, vb, tb2, To(under, wb, ib * 0.09f + Vector3.forward * 0.11f, -1), To(under, wa, ia * 0.09f + Vector3.forward * 0.11f, -1), -(ia + ib), 26, 14);
                             Quad(va, ta2, vb, tb2, under[wb], under[wa], ia + ib, 14, 9);      // (seen from the other side of the car, past the lid)
+                            // (and on from there into the car: a skin that hangs a hand away from its clips showed the road past the flange)
+                            int da = To(deep, wa, ia * 0.30f + Vector3.forward * 0.09f, -1), db = To(deep, wb, ib * 0.30f + Vector3.forward * 0.09f, -1);
+                            Quad(va, under[wa], vb, under[wb], db, da, Vector3.forward, 12, 9);
+                            Quad(va, under[wa], vb, under[wb], db, da, Vector3.back, 12, 9);
                         }
                     }
                 }
