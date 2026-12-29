@@ -37,11 +37,28 @@ namespace PSXRacing.City
         }
         static bool RwHas(int ei) { if (!RampWidthOn) return false; RwLoad(); return rwOf.ContainsKey(ei * 3) || rwOf.ContainsKey(ei * 3 + 1); }
 
-        static readonly float[] RwLampNudges = { 12f, -12f, 16f, -16f, 20f, -20f, 24f, -24f };
-        /// <summary>Does a ramp with its own width leave or join this road?</summary>
+        /// <summary>Is the verge between s0 and s1 plain, or held by a retaining wall and nothing else? Behind such a wall the ground lies at its top: a mast stands there (the wall grew longer beside a ramp with its real width).</summary>
+        static bool RwBehindWall(int side, float s0, float s1)
+        {
+            bool wall = false;
+            for (int i = 1; i < sections.Count; i++)
+            {
+                var A = sections[i - 1]; var B = sections[i]; if (B.s <= s0) continue; if (A.s >= s1) break; var f = spanFlags[i]; var sf = f[side];
+                if (f.skip || f.elev || f.wedge || f.approach || !f.decided || sf.gap || sf.rail && !sf.retain || sf.cut || sf.median || sf.union || A.collapsed || B.collapsed || A.Strip(side) >= 0f || B.Strip(side) >= 0f || SpanOnWBeam(side, i)) return false; wall |= sf.retain;
+            }
+            return wall;
+        }
+
+        /// <summary>Does a ramp with its own width leave or join this road, itself or through one short ramp?</summary>
         static bool RwBeside(CityMap map, CityMap.Edge e)
         {
-            if (!RampWidthOn) return false; foreach (int n in new[] { e.a, e.b }) foreach (int k in map.nodeEdges[n]) if (k != e.index && RwHas(k)) return true; return RwHas(e.index);
+            if (!RampWidthOn) return false; if (RwHas(e.index)) return true;
+            foreach (int n in new[] { e.a, e.b }) foreach (int k in map.nodeEdges[n])
+            {
+                if (k == e.index) continue; if (RwHas(k)) return true; var r = map.edges[k]; if (!r.link) continue;   // (and through one short ramp to the next)
+                foreach (int k2 in map.nodeEdges[r.a == n ? r.b : r.a]) if (k2 != k && RwHas(k2)) return true;
+            }
+            return false;
         }
 
         /// <summary>The survey's value of a ramp at arc s: which = 0 its left edge, 1 its right edge, 2 the middle of its lanes. t stays as it is where the file says nothing.</summary>

@@ -1868,8 +1868,10 @@ namespace PSXRacing.City
             }
             // the two ends: from each arm's nose out to its back-of-walk point, to P
             WalkProfile(k0.pos, cw.n0, noseW, walkProfA, 1f, cr);
+            if (fanned && crEndR[0] > 0f) CrFanEnd(0, k0.pos, cw.n0, cw.w0, cr, P3, B0, slab, bk, texM, o); else   // (12-28) a curb ramp across the joint (CityMeshes.CurbRamps.cs)
             UpTri(slab, P3, B0, walkProfA[2], UV(P3), UV(B0), UV(walkProfA[2]));
             WalkProfile(k1.pos, cw.n1, noseW, walkProfB, 1f, cr);
+            if (fanned && crEndR[1] > 0f) CrFanEnd(1, k1.pos, cw.n1, cw.w1, cr, P3, B1, slab, bk, texM, o); else
             UpTri(slab, P3, walkProfB[2], B1, UV(P3), UV(walkProfB[2]), UV(B1));
             // the verges behind: T0' to P to T1', mitred on P's bisector
             var bis = cw.n0 + cw.n1;
