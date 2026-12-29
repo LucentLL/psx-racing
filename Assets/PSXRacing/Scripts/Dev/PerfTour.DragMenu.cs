@@ -82,9 +82,9 @@ namespace PSXRacing
                 SceneLeave.LongestS = halves && k <= many / 2 ? 30f : longest; yield return DeskSecs(0.5f + (float)rng.NextDouble() * 3f, 10);
                 // (two miles off by one jump: a ring of tiles is asked for; he presses the button some frames later)
                 float a = (float)rng.NextDouble() * 6.28f; var p = car.transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 1500f; p.y += 60f; car.TeleportTo(p, car.transform.rotation); car.Body.isKinematic = true; int wait = rng.Next(4, 40); for (int i = 0; i < wait; i++) yield return null;
-                int jobs = CityWorker.InFlight, tiles = world.BakedPending, waits = SceneLeave.Waits, left = SceneLeave.Left; var old = car; bool menus = k % 2 == 0; Debug.Log($"[Leave] {k} {(menus ? "to the menus" : "RESTART")}: {jobs} jobs in hand, {tiles} tiles on their way");
+                int jobs = CityWorker.InFlight, tiles = world.BakedPending, waits = SceneLeave.Waits, left = SceneLeave.Left; var old = car; bool menus = k % 2 == 0; Debug.Log($"[Leave] {k} {(menus ? "to the menus" : "from the start again")}: {jobs} jobs in hand, {tiles} tiles on their way");
                 double t0 = Time.realtimeSinceStartupAsDouble; if (menus) { LifeHomeScreen.PendingTab = "charlotte"; SceneManager.LoadScene(0); } else FindAnyObjectByType<PauseMenu>().RestartForLab(); double call = (Time.realtimeSinceStartupAsDouble - t0) * 1000.0;
-                DragSay($"LEAVE {k} {(menus ? "to the menus" : "RESTART")}: {jobs} jobs in hand, {tiles} tiles on their way; {(SceneLeave.Waits > waits ? $"waited {SceneLeave.LastMs:0} ms" : "no wait")}, {SceneLeave.Left - left} left, the press took {call:0} ms");
+                DragSay($"LEAVE {k} {(menus ? "to the menus" : "from the start again")}: {jobs} jobs in hand, {tiles} tiles on their way; {(SceneLeave.Waits > waits ? $"waited {SceneLeave.LastMs:0} ms" : "no wait")}, {SceneLeave.Left - left} left, the press took {call:0} ms");
                 yield return DeskUntil(() => old == null, 120f, "the old city to go");
             }
             yield return DeskUntil(() => !SceneGate.Waiting && CityMode.Instance != null && CityMode.Instance.player != null && CityMode.Instance.Live, 200f, "the city"); car = CityMode.Instance.player; yield return DeskSecs(5f, 60);
