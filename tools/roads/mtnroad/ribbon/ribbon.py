@@ -114,6 +114,8 @@ VX=[];VY=[];VT=[];VV=[];VW=[]; n_=0
 def addv(t,v,y,w=0.):
     global n_
     v=np.atleast_1d(np.asarray(v,float)); t=np.full(len(v),float(t)); VX.append(pos(t,v)); VY.append(np.broadcast_to(y,v.shape).copy()); VT.append(t); VV.append(v); VW.append(np.broadcast_to(w,v.shape).copy()); n_+=len(v); return np.arange(n_-len(v),n_)
+def railoff(s,t,e):      # how far from the edge of the ground laid at t a rail stands on that side (0: none within 4 m)
+    o=[abs(np.interp(t,*np.array(q,float).T)-e) for q in D.RAILS if q[0][0]-1<=t<=q[-1][0]+1 and np.sign(q[0][1])==s and (np.interp(t,*np.array(q,float).T)-e)*s>-.6]; o=[x for x in o if x<4.]; return max(min(o),.35) if o else 0.
 SEC=[]
 for r,t in enumerate(rows):
     pl,pr,gl,gr=(float(f(n,np.array([t]))[0]) for f,n in((edge,'PL'),(edge,'PR'),(loose,'GL'),(loose,'GR'))); y0=float(yel(np.array([t]))[0]); el,er=(float(LN(n,np.array([t]))[0]) for n in('EL','ER'))
@@ -127,7 +129,10 @@ for r,t in enumerate(rows):
         n=max(1,int(math.ceil(abs(g-p)/3.5))); v=np.linspace(g,p,n+1) if s<0 else np.linspace(p,g,n+1); y=surf(np.full(len(v),t),v); S_[nm]=addv(t,v,y)
     cut=1-min(t-T0,T1-t)/3.
     for nm,e,s,Rr in (('ll',gl,-1,RL[r]),('lr',gr,1,RR[r])):
-        d=np.concatenate([[0],LF*Rr]); v=e+s*d; t9=np.full(len(v),t); ye=float(surf(np.array([t]),np.array([e]))[0]); L=giveway(pos(t9,v),t9,v,ras(Hl,t9,v)+offt(t9)); y=ye+(L-ye)*sm(np.clip((d-.1)/1.5,0,1)); w=np.clip((d/Rr-.66)/.34,0,1)
+        d=np.concatenate([[0],LF*Rr]); dr=railoff(s,t,e)
+        if dr: d[2]=min(max(dr+.7,1.2),d[3]-.4); d[1]=d[2]*.45
+        v=e+s*d; t9=np.full(len(v),t); ye=float(surf(np.array([t]),np.array([e]))[0]); L=giveway(pos(t9,v),t9,v,ras(Hl,t9,v)+offt(t9)); y=ye+(L-ye)*sm(np.clip((d-.1)/1.5,0,1)); w=np.clip((d/Rr-.66)/.34,0,1)
+        if dr: y=np.maximum(y,ye-.08*np.minimum(d,d[2])-np.maximum(d-d[2],0)*1.05)      # the posts stand on the shoulder; behind them it falls no steeper than soil
         if cut>0: w=np.maximum(w,np.clip(cut,0,1)*np.clip((d-.3)/.8,0,1))
         o=np.argsort(v); S_[nm]=addv(t,v[o],y[o],w[o])
     SEC.append(S_)
@@ -228,6 +233,11 @@ for i,sg,V in ((I0,-1,V0),(I1,1,V1)):
 N=N[m]; GI=GI[m]; p_=shapely.points(N); sd=shapely.distance(OUTL.boundary,p_); sd=np.where(shapely.contains_xy(OUTL,N[:,0],N[:,1]),-sd,sd)
 tn,vn=toY(N); tn=np.clip(tn,T0,T1); gl_,gr_=loose('GL',tn),loose('GR',tn); vc=np.clip(vn,gl_,gr_); ry=surf(tn,vc)-LIFT; _o=(sd>0)&(sd<16); ry[_o]=rimy(N[_o])-LIFT
 HN=lidar(N,'nod'); gy=giveway(N,tn,vn,HN+offt(tn)); de=np.abs(vn-vc); ins=sd<0; gy=np.where(ins,ry+LIFT,ry+LIFT+(gy-ry-LIFT)*sm(np.clip((de-.1)/1.5,0,1)))
+for s_ in(-1,1):
+    e_=loose('GL',tn) if s_<0 else loose('GR',tn); q_=np.nonzero((sd>0)&(sd<12)&((vn-e_)*s_>0))[0]
+    for i_ in q_:
+        dr=railoff(s_,float(tn[i_]),float(e_[i_]))
+        if dr: b_=max(dr+.7,1.2); gy[i_]=max(gy[i_],ry[i_]+LIFT-.08*min(de[i_],b_)-max(de[i_]-b_,0)*1.05)
 J_['gx']=[int(q) for q in GI[:,0]]; J_['gz']=[int(q) for q in GI[:,1]]
 for n,a in (('sd',sd),('ry',ry),('gy',gy)): J_[n]=[round(float(q),2) for q in a]
 J_['band']=BAND; print('field nodes',len(N))

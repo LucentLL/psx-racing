@@ -109,7 +109,8 @@ namespace PSXRacing.EditorTools
             }
             if (!WideAt(p.x, p.z, out float sd, out float ry, out _) || sd > 10f || !WideAt(sr.c[0].x, sr.c[0].z, out _, out float ry0, out _)) return own;
             float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 10f, sd));
-            return Mathf.Lerp(ry + (sr.c[0].y - ry0) + RoadLift + 0.02f, own, w);     // 8 mm over the pavement it laps
+            // a drive that leaves at a flat angle reaches a corner far in over the edge line: inside the outline it goes under, the pavement's edge stays the line one sees
+            return Mathf.Lerp(ry + (sr.c[0].y - ry0) + RoadLift + 0.02f - 0.07f * Mathf.InverseLerp(0f, -0.25f, sd), own, w);
         }
 
         static readonly Dictionary<SideRoadRec, float[]> wideMouthLat = new Dictionary<SideRoadRec, float[]>();
@@ -124,7 +125,7 @@ namespace PSXRacing.EditorTools
                 Vector3 q = c + back + n * (sr.r.w0 * (k / 8f - 0.5f)); float best = float.MinValue;
                 foreach (var p in wide.parts)
                 {
-                    if (p.m != "asphalt" && p.m != "gutter" && p.m != "walk" && p.m != "concrete" && p.m != "gravel") continue;
+                    if (p.m == "white" || p.m == "yellow" || p.m == "curbface" || p.m == "ramp" || p.m == "floor") continue;
                     for (int t = 0; t + 2 < p.t.Length; t += 3)
                     {
                         int a = 3 * p.t[t], b = 3 * p.t[t + 1], d = 3 * p.t[t + 2];
@@ -503,10 +504,15 @@ namespace PSXRacing.EditorTools
                     carry = s - L;
                 }
                 for (int i = 0; i < at.Count; i++) { var p = at[i]; p.y = WideMapY(p.x, p.z); at[i] = p; }
+                // a rail is set to a string along the road, not to every hollow in the bank under it
+                var foot = new float[at.Count]; for (int i = 0; i < at.Count; i++) foot[i] = at[i].y;
+                if (rail) for (int i = 1; i + 1 < at.Count; i++) { float a = foot[i - 1], b = foot[i], c = foot[i + 1]; var p = at[i]; p.y = Mathf.Max(Mathf.Min(a, b), Mathf.Min(Mathf.Max(a, b), c)); at[i] = p; }
+                for (int turn = 0; rail && turn < 6; turn++)
+                    for (int i = 1, odd = turn & 1; i + 1 < at.Count; i++) if ((i & 1) == odd) { var p = at[i]; p.y = p.y * 0.4f + (at[i - 1].y + at[i + 1].y) * 0.3f; at[i] = p; }
                 for (int i = 0; i < at.Count; i++)
                 {
                     Vector3 t = at[Mathf.Min(i + 1, at.Count - 1)] - at[Mathf.Max(i - 1, 0)]; t.y = 0f; t.Normalize(); Vector3 r = new Vector3(t.z, 0f, -t.x), p = at[i];
-                    if (rail) WideBox(post, p + Vector3.up * 0.05f, r * 0.08f, Vector3.up * 0.70f, t * 0.075f, 0.6f);
+                    if (rail) { float hi = p.y + 0.75f, lo = Mathf.Min(p.y - 0.65f, foot[i] - 0.3f); WideBox(post, new Vector3(p.x, (hi + lo) * 0.5f, p.z), r * 0.08f, Vector3.up * ((hi - lo) * 0.5f), t * 0.075f, 0.6f); }
                     else WideBox(bar, p + Vector3.up * 0.35f, r * 0.03f, Vector3.up * 0.75f, t * 0.03f, 1f);
                     if (i + 1 >= at.Count) continue;
                     Vector3 q = at[i + 1], d = q - p; m += d.magnitude; Vector3 mid = (p + q) * 0.5f, half = d * 0.5f, up = Vector3.up;

@@ -91,4 +91,8 @@ if wp is not None:
     top=np.maximum(ST.at(R-e*3)[0],ST.at(R-e*1.5)[0]); f0=F(R-e*3); tr=np.zeros(len(R))
     for k in range(2,17,2): y=GT.at(R+e*k)[0]; f1=F(R+e*k); q=np.where((y>-1e8)&(top>-1e8)&(f1>f0-.5),top-y,0); tr=np.maximum(tr,q)
     bad=tr>2.5; say('the hill goes on behind the laid land',bad.mean()>.01,'a trench over 8 ft behind %.1f %% of its rim%s'%(bad.mean()*100,', most %.0f ft at %s'%(tr.max()*3.28,lap(R[tr.argmax()])) if bad.any() else ''))
+# 12 the rails: posts to a string, feet in the ground
+PO=[k for k in G if k[1]=='RailPost' and k[0]=='WideFences']
+if PO:
+    q=np.concatenate([G[k] for k in PO]).reshape(-1,36,3); c=q.mean(1)[:,[0,2]]; lo,hi=q[:,:,1].min(1),q[:,:,1].max(1); g=np.maximum(ST.at(c)[0],OO.at(c)[0]); L=np.hypot(*(np.diff(c,axis=0)).T); j=np.nonzero((L[1:]<2.6)&(L[:-1]<2.6))[0]; k=np.abs(hi[j]-2*hi[j+1]+hi[j+2]); f_=lo-g; b=(f_>-.1)|(hi-g<.40)|(hi-g>1.35); say('rails',(k>.12).any() or b.mean()>.01,'%d posts; sharpest bend between three %.1f in%s; feet in the air, or tops under 16 or over 53 in: %d%s'%(len(c),k.max()*39.4,' at '+lap(c[j[k.argmax()]+1]),b.sum(),' at '+', '.join(sorted({lap(x) for x in c[b]})[:8]) if b.any() else ''))
 print('CHECKS '+('PASSED' if not fails else f'{fails} FAILED'))
