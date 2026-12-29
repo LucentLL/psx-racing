@@ -10129,7 +10129,7 @@ namespace PSXRacing.City
             var cen = (profPrev[1] + profPrev[2] + prof[1] + prof[2]) * 0.25f;
             bool paved = stripSurface == 0 ? PavedAt(map, cen.x, cen.z) : stripSurface == 2;
             var bk = GroundBucket(paved);
-            bool leThroat = LotEntThroatBucket(map, cen, ref bk);   // (lot entrances) a lot entrance's throat is the lot's asphalt
+            lotEntConc = false; bool leThroat = LotEntThroatBucket(map, cen, ref bk), conc = lotEntConc && !leThroat;   // (lot entrances) a lot entrance's throat is the lot's asphalt
             if (gmStrip != null) GmStripTell(cen, profPrev, prof, paved, leThroat);
             if (bk != prevBk) { prevBase = AddProfile(bk, profPrev, o, paved); prevBk = bk; }
             int curBase = AddProfile(bk, prof, o, paved);
@@ -10144,6 +10144,7 @@ namespace PSXRacing.City
             for (int q = 0; q < bands; q++)
             {
                 if (SoftEdgeOn && !paved && !leThroat && StripBandOnLot(map, o, prof, q, noFins)) continue;   // (GROUND-143) over a lot's asphalt the slope is asphalt: no grass spike into the lot (paved ground stays: an asphalt tongue in Uptown's concrete was worse, -1755,5323)
+                if (conc && ThroatBandOnLot(map, o, prof, q, noFins)) continue;
                 StripTris(bk, prevBase + q, prevBase + q + 1, curBase + q + 1, curBase + q, noFins);
                 if (groundLog != null)
                 {

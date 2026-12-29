@@ -76,11 +76,12 @@ namespace PSXRacing.City
 
         static readonly Dictionary<int, float[]> olCurb = new Dictionary<int, float[]>();
         /// <summary>Near an outline's row the road's curb is the surveyed one (the lane plan's own measure may hold a corner's curve in its widths, or stop short of it: the road met the corner with a step). False: this side has none here.</summary>
-        static bool OlCurbAt(CityMap map, int ei, float s, bool plus, ref float t)
+        /// <param name="w">(12-29) How much it counts, 0 to 1: at the row the surveyed curb alone decides, also where the plan's lanes would need more (13th Street under the railroad bridge stood 11 ft out: a third lane that is not there).</param>
+        static bool OlCurbAt(CityMap map, int ei, float s, bool plus, ref float t, out float w)
         {
-            if (!Outline145On || OlLoad(map) == null || !olCurb.TryGetValue(ei, out var v)) return false;
+            w = 0f; if (!Outline145On || OlLoad(map) == null || !olCurb.TryGetValue(ei, out var v)) return false;
             int n = v.Length / 5, k = 0, o = plus ? 1 : 2; while (k < n && v[5 * k] < s) k++;
-            int a = Mathf.Clamp(k - 1, 0, n - 1), b = Mathf.Min(k, n - 1); float d = v[5 * b] - v[5 * a], u = d > 1e-4f ? Mathf.Clamp01((s - v[5 * a]) / d) : 0f, w = Mathf.Lerp(v[5 * a + o + 2], v[5 * b + o + 2], u) * Mathf.Clamp01(1f - (Mathf.Max(v[0] - s, s - v[5 * (n - 1)]) - 1.1f) / 4f); if (w < 0.01f) return false;   // (behind the row the plan's own value comes back: what stands at the node is the joint with the next piece, and a difference there is eased back along the road)
+            int a = Mathf.Clamp(k - 1, 0, n - 1), b = Mathf.Min(k, n - 1); float d = v[5 * b] - v[5 * a], u = d > 1e-4f ? Mathf.Clamp01((s - v[5 * a]) / d) : 0f; w = Mathf.Lerp(v[5 * a + o + 2], v[5 * b + o + 2], u) * Mathf.Clamp01(1f - (Mathf.Max(v[0] - s, s - v[5 * (n - 1)]) - 1.1f) / 4f); if (w < 0.01f) { w = 0f; return false; }   // (behind the row the plan's own value comes back: what stands at the node is the joint with the next piece, and a difference there is eased back along the road)
             float x = v[5 * a + o + 2] <= 0f ? v[5 * b + o] : v[5 * b + o + 2] <= 0f ? v[5 * a + o] : Mathf.Lerp(v[5 * a + o], v[5 * b + o], u); t = float.IsNaN(t) ? x : Mathf.Lerp(t, x, w); return true;
         }
 

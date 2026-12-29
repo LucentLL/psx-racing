@@ -127,7 +127,7 @@ namespace PSXRacing.City
             // (the arms' own walks keep their full width up to the row: a narrower first point is reached over the first chord)
             if (dbg) { krNote.Append(" ="); for (int q = 0; q <= cnt; q++) krNote.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, " {0:0.00}", w[q]); }
             for (int q = 0; q <= cnt; q++) any |= w[q] > 0f; if (!any) { noneWhyNow = why; return 0; }
-            c2.w0 = w[0]; c2.w1 = w[cnt]; cw = c2; if (CrTell) for (int q = 1; q < cnt; q++) if (w[q] > 0f && w[q] < 0.6f * Mathf.Min(w[q - 1], w[q + 1])) { var P = ring[q].pos; Debug.Log($"[Dip] {P.x + origin.x:0.00},{P.z + origin.z:0.00} point {q} of {cnt} width {w[q]:0.00} between {w[q - 1]:0.00} and {w[q + 1]:0.00} side {at[at.Length - 1]:0.0} m: {krNote}"); } if (KrTrace != null) { KrCorners++; if (narrowed) KrNarrowed++; } return 2;
+            c2.w0 = w[0]; c2.w1 = w[cnt]; cw = c2; if (CrTell) for (int q = 1; q < cnt; q++) if ((w[q] > 0f && w[q] < 0.6f * Mathf.Min(w[q - 1], w[q + 1])) || (w[q] < 0.6f * Mathf.Min(w[0], w[cnt]) && w[q - 1] >= 0.6f * Mathf.Min(w[0], w[cnt]))) { var P = ring[q].pos; Debug.Log($"[Dip] {P.x + origin.x:0.00},{P.z + origin.z:0.00} point {q} of {cnt} width {w[q]:0.00} between {w[q - 1]:0.00} and {w[q + 1]:0.00} side {at[at.Length - 1]:0.0} m: {krNote}"); } if (KrTrace != null) { KrCorners++; if (narrowed) KrNarrowed++; } return 2;
         }
 
         // ------------------------------------------------------------------ a lot's own mouth
