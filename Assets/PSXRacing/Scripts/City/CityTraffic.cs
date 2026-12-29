@@ -1163,7 +1163,7 @@ namespace PSXRacing.City
             Vector2 p0 = LanePos(e, T.dir, T.laneIn, T.sA), t0 = LaneTan(e, T.dir, T.laneIn, T.sA);
             Vector2 p3 = LanePos(e2, T.dir2, T.laneOut, T.sB), t3 = LaneTan(e2, T.dir2, T.laneOut, T.sB);
             Shape(ref T, p0, MergeStart(T, t0, t3), p3, t3);
-            if (CityMeshes.PaintPlanOn) WideRight(ref T, t0, t3);
+            if (CityMeshes.PaintPlanOn) { WideRight(ref T, t0, t3); OffCurb(ref T, t0, t3); }
             T.y0 = e.YAt(T.sA); T.y1 = e2.YAt(T.sB);
             float turnA = Mathf.Abs(Vector2.SignedAngle(t0, t3)) * Mathf.Deg2Rad;
             float vLim = Mathf.Min(limitMps[T.edge], limitMps[T.edge2]);

@@ -11,4 +11,11 @@ for l in open(K+'/traces/tracks.txt'):
     if l[0]=='#' or ':' not in l: continue
     t,q=l.split(':',1); o,e,m=Z.frame(t.split()[0]); q=np.array([list(map(float,w.split(','))) for w in q.split()]); X=pp.smooth(o+q[:,:1]*e+q[:,1:]*m,1.,None); I=[x for x in X if near(x)]
     if len(I)>1: D.line([f(x) for x in I],fill=(0,255,255),width=2); D.text(f(I[len(I)//2]),t.strip(),fill=(255,255,0))
-im.save('C:/Users/mcgee/PSXWork/lanes145/paint/v/outl.jpg',quality=90); print(im.size)
+import isl
+WK=os.environ.get('WK')
+if WK:
+    for t,k,ln,P in isl.ways('C:/Users/mcgee/PSXWork/lanes145/sim/%s/ways.txt'%WK):
+        if str((t,k)).replace(' ','').replace("'",'') not in os.environ['WS'].split(';'): continue
+        for x,y in zip(P,P[1:]):
+            if near(x) and near(y): D.line([f(x),f(y)],fill=(80,255,80),width=3)
+im.save('C:/Users/mcgee/PSXWork/lanes145/paint/v/'+(os.environ.get('OUT') or 'outl')+'.jpg',quality=90); print(im.size)

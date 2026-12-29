@@ -1,6 +1,6 @@
 # waychk.py WAYS PLACENAME:x:z:R .. : traffic lanes and turns near a place against GROUND's outlines (outer curb) and MEDIANS' raised islands: every way whose wheels (0.8 m) cross one
 import sys,json,isl,numpy as np; from shapely.geometry import Polygon,LineString,Point; from shapely.ops import unary_union
-G='C:/Users/mcgee/PSXWork/batch1/from_ground/outlines9/outlines145.json'; J=json.load(open(G)); IP='C:/Users/mcgee/PSXWork/lanes145/gate/root9/CityPlan/charlotte_islandplan.bytes'
+G='C:/Users/mcgee/PSXWork/batch1/from_ground/outlines9/outlines145.json'; J=json.load(open(G)); IP='D:/Claude Code/scratch_1224/batch1/root10/CityPlan/charlotte_islandplan.bytes'
 W=list(isl.ways(sys.argv[1]))
 RI=[Polygon(r['ring']).buffer(0) for r in json.load(open('C:/Users/mcgee/PSXWork/ground/j145/ringO/islands_oak.json')) if r['kind']!='paint']
 for a in sys.argv[2:]:
