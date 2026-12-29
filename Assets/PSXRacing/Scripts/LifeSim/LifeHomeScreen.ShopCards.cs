@@ -59,11 +59,11 @@ namespace PSXRacing.LifeSim
                 bool can = now.ok && elsewhere == null;
                 string does = !can && elsewhere == null && !string.IsNullOrEmpty(now.reason) ? now.reason.ToUpperInvariant()
                     : (plan.what ?? "") + "  ·  " + plan.days + (plan.days == 1 ? " DAY" : " DAYS");
-                JobCard("Btn_OWN_" + part.id, Shown.Of(part.label), does, MenuKit.Money(plan.labour), ColL + (i % cols) * (w + G), y - (i / cols) * (h + G), w, h, can, () =>
+                JobCard("Btn_OWN_" + part.id, Shown.Of(part.label), does, MenuKit.Money(plan.labour), ColL + (i % cols) * (w + G), y - (i / cols) * (h + G), w, h, can, BookIt(car, () =>
                 {
                     string err = Spares.Fit(S, car, part, true);
                     Booked(err, Shown.Of(part.label) + " (spare) booked in");
-                });
+                }));
             }
         }
 
@@ -107,7 +107,8 @@ namespace PSXRacing.LifeSim
             int own = 0;
             if (S.partsShelf != null) foreach (var p in S.partsShelf) if (Spares.Plan(S, car, p, true, Spares.Use.Auto, null, gates: false).ok) own++;
             int jobs = own > 0 ? 1 : 0;
-            foreach (var svc in LifeRules.MechanicServices) if (!car.noWheels || svc.stat != "tires") jobs++;
+            foreach (var svc in LifeRules.MechanicServices) if ((!car.noWheels || svc.stat != "tires") && !BodyShop.Service(svc.name)) jobs++;
+            if (BodyShop.On) jobs++;   // (whose work the body is: BodyCard)
             int cooling = LifeRules.CoolingServices.Length;
             int rowsA = Mathf.CeilToInt(jobs / (float)cols), rowsB = Mathf.CeilToInt(cooling / (float)cols), all = rowsA + rowsB + 1;
             float free = y - CdFloor;
@@ -143,7 +144,7 @@ namespace PSXRacing.LifeSim
             {
                 var svc = LifeRules.MechanicServices[i];
                 // Nothing to rotate or replace on a car with no wheels.
-                if (car.noWheels && svc.stat == "tires") continue;
+                if (car.noWheels && svc.stat == "tires" || BodyShop.Service(svc.name)) continue;
                 int price = Clubs.MechanicPrice(S, car, LifeRules.ServiceCost(car, svc.cost)), idx = i;
                 Card("Btn_JOB_" + svc.name, svc.name, "+" + Mathf.RoundToInt(svc.add * Clubs.MechanicWork(S, car)) + " " + (svc.stat == "hp" ? "BODY" : svc.stat.ToUpperInvariant()), price,
                     S.money >= price && elsewhere == null, () =>
@@ -153,6 +154,7 @@ namespace PSXRacing.LifeSim
                         Toast(err ?? (LifeRules.MechanicServices[idx].name + " done"));
                     });
             }
+            BodyCard(car, (name, label, does, price, can, act) => Card(name, label, does, price, can, act));   // life148: not his: LifeHomeScreen.BodyWork.cs
             if (own > 0)   // off the player's own shelf, for labour only (v24)
                 Card("Btn_JOB_OWN_PART", "INSTALL YOUR PART", own + (own == 1 ? " FITS, LABOR ONLY" : " FIT, LABOR ONLY"), -1, true, () => { serviceView = "spares"; Rebuild(); });
 
@@ -181,12 +183,12 @@ namespace PSXRacing.LifeSim
                 int fee = Inspection.ProCost(car, who);
                 bool canPay = S.money >= fee && Inspection.ProRefusal(S, car, captured) == null;   // v32: at that place's counter, the car there
                 Card("Btn_JOB_" + who, Inspection.ProLabel(who), tight ? (who == Inspection.Pro.Dealer ? "FINDS ALL" : "FINDS MOST") + (cols < 5 ? ", 1 SLOT" : "")
-                    : (who == Inspection.Pro.Dealer ? "FINDS EVERYTHING" : "FINDS MOST OF IT") + ", TAKES A TIME SLOT", fee, canPay, () =>
+                    : (who == Inspection.Pro.Dealer ? "FINDS EVERYTHING" : "FINDS MOST OF IT") + ", TAKES A TIME SLOT", fee, canPay, Timed("THEIR LOOK AT IT", "HAVE IT LOOKED AT", () =>
                 {
                     string line = Inspection.BookPro(S, car, captured);
                     LifeSimManager.Save(); Rebuild();
                     Toast(line);
-                });
+                }));
             }
         }
 

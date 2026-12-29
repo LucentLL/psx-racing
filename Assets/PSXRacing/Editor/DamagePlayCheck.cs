@@ -1090,7 +1090,7 @@ namespace PSXRacing.EditorTools
             int sum = 0;
             foreach (var f in c.faults)
             {
-                var q = FaultCatalog.GetQuote(s, c, f, FaultCatalog.Venue.Mechanic);
+                var q = FaultCatalog.GetQuote(s, c, f, BodyShop.VenueFor(f.id));
                 if (!q.available) q = FaultCatalog.GetQuote(s, c, f, FaultCatalog.Venue.Dealer);
                 sum += q.price;
             }
@@ -1162,7 +1162,7 @@ namespace PSXRacing.EditorTools
                     int lost = worth - CarMarket.CarValue(c), rows = 0; float b = body, p = paint;
                     foreach (var f in c.faults)
                     {
-                        var q = FaultCatalog.GetQuote(s, c, f, FaultCatalog.Venue.Mechanic);
+                        var q = FaultCatalog.GetQuote(s, c, f, BodyShop.VenueFor(f.id));
                         if (!q.available) q = FaultCatalog.GetQuote(s, c, f, FaultCatalog.Venue.Dealer);
                         rows += q.price; if (f.stat == "hp") b -= f.add; else if (f.stat == "paint") p -= f.add;
                     }

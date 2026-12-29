@@ -340,6 +340,7 @@ namespace PSXRacing.Town
 
         void Take(PizzaRun.Order o)
         {
+            if (world.TakeRefusal() == null && world.AskShift(() => Take(o))) return;
             string no = world.Take(o);
             // (what the counter calls out stands on this page already: the row says YOURS, the line below it the rest)
             said = no == null ? "The boxes are yours. The map shows the way." : no.Length > 0 ? no : "Not now.";

@@ -96,7 +96,7 @@ namespace PSXRacing.LifeSim
             var pay = Insurance.RepairPay(S, car, q.price, f.hitId);
             int add = Insurance.PointsIfFiled(S, car, f.hitId, pay.insurerPaid);
             int now = Insurance.MonthlyTotal(S), after = Insurance.MonthlyTotal(S, add);
-            string shop = v == FaultCatalog.Venue.Dealer ? CarWhere.DealerName : CarWhere.MechanicName;
+            string shop = CarWhere.ShopNameOf((int)v);
             // (the old page: LAB homemenu OFF)
             DutyRow("THE CAR", LifeRules.ShortName(car), ref y, MenuKit.Accent);
             DutyRow("THE REPAIR", f.label, ref y);
@@ -115,7 +115,7 @@ namespace PSXRacing.LifeSim
             var fc = f;
             MenuKit.Button(body, "FILE A CLAIM - YOU PAY " + MenuKit.Money(pay.playerOwes), new Vector2(0.5f, 1f),
                 new Vector2(MenuKit.ColLeft(ColL, bw), y), new Vector2(bw, 48f),
-                canClaim ? (UnityEngine.Events.UnityAction)(() =>
+                canClaim ? BookIt(car, () =>
                 {
                     string err = Insurance.OrderRepairOnClaim(S, car, fc, v);
                     tab = claimBack;
@@ -123,7 +123,7 @@ namespace PSXRacing.LifeSim
                 }) : null, 17, canClaim ? GoBg : MenuKit.BtnBgDisabled);
             MenuKit.Button(body, "PAY IT YOURSELF - " + MenuKit.Money(q.price), new Vector2(0.5f, 1f),
                 new Vector2(MenuKit.ColLeft(ColL + bw + 12f, bw), y), new Vector2(bw, 48f),
-                canPay ? (UnityEngine.Events.UnityAction)(() =>
+                canPay ? BookIt(car, () =>
                 {
                     string err = LifeRules.OrderRepair(S, car, fc, v);
                     tab = claimBack;

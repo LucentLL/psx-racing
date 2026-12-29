@@ -139,6 +139,8 @@ namespace PSXRacing.LifeSim
             public int looks;
             /// <summary>Every step is done: this is going over the work again (a repair).</summary>
             public bool goOver;
+            /// <summary>(life148) At a track: the part for it that lies in the trunk.</summary>
+            public SparePart trunk;
         }
 
         static int Round5(float pct) => Mathf.Clamp(Mathf.RoundToInt(pct / 5f) * 5, 5, 95);
@@ -358,7 +360,9 @@ namespace PSXRacing.LifeSim
 
         /// <summary>A repair's next step, priced before anything is spent - or, with every
         /// step done, going over the whole of it again.</summary>
-        public static Estimate ForRepair(LifeState s, OwnedCar car, CarFault f)
+        /// <param name="at">What there is to work with somewhere else (<see cref="EventGap"/>: at the track, or at home once he
+        /// is there); null = where the car stands now, on what it stands.</param>
+        public static Estimate ForRepair(LifeState s, OwnedCar car, CarFault f, Toolbox.Access? at = null)
         {
             var sub = SubOf(f.id, out var c);
             var e = new Estimate { repair = true, comp = c, sub = sub, fault = f };
@@ -368,7 +372,7 @@ namespace PSXRacing.LifeSim
             int step = job != null ? Mathf.Clamp(job.done, 0, e.steps - 1) : 0;
             e.stepNo = step + 1;
             e.goOver = job != null && job.Assembled;
-            var acc = Toolbox.AccessFor(s, car);
+            var acc = at ?? Toolbox.AccessFor(s, car);
             float k = Skill(s, c);
             e.stepNeed = StepNeed(f, step, e.steps);
             for (int i = step; i < e.steps; i++)
@@ -383,12 +387,20 @@ namespace PSXRacing.LifeSim
 
             var q = FaultCatalog.GetQuote(s, car, f, FaultCatalog.Venue.Diy);
             e.partCost = job != null && job.partCost > 0 ? job.partCost : q.price;
+            // (life148, EventGap) At a track nobody sells parts: it lies in the trunk or it waits.
+            bool noPart = false;
+            if (at == null && (job == null || !job.partInHand) && EventGap.Out(s))
+            {
+                e.trunk = EventGap.PartFor(s, f.id);
+                if (e.trunk != null) e.partCost = 0; else noPart = true;
+            }
 
             if (CarWhere.Away(s, car)) e.stall = "The car is not here";
             else if (DamageHomes.DealerOnly(f.id)) e.stall = "Dealer parts only";
             else if (sub != null && !Inspection.Reachable(sub, acc)) e.stall = Refusal(sub, acc);
             else if (k + StallGap < e.stepNeed)
                 e.stall = "Needs " + Inspection.Name(c) + " " + (e.stepNeed - StallGap) + " to try";
+            else if (noPart) e.stall = "No part for it with you";
             else if ((job == null || !job.partInHand) && s.money < e.partCost)
                 e.stall = "No part: it costs " + MenuKit.Money(e.partCost);
 
@@ -491,7 +503,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Opens the day's inspection if it is not open (one block), and
         /// takes the minutes off the bench's block, buying the next block when
         /// the work runs past it. Returns the blocks spent.</summary>
-        static int Spend(LifeState s, OwnedCar car, int minutes)
+        internal static int Spend(LifeState s, OwnedCar car, int minutes)
         {
             int blocks = 0;
             if (!Inspection.OpenToday(s, car)) { Inspection.Enter(s, car); blocks++; }
@@ -509,13 +521,25 @@ namespace PSXRacing.LifeSim
             return blocks;
         }
 
+        /// <summary>The blocks of the day a step can take at worst (<see cref="Spend"/> with the longest time
+        /// <see cref="TimeOf"/> can roll): what the player is asked about before it is started.</summary>
+        public static int BlocksAtMost(LifeState s, OwnedCar car, Estimate e)
+        {
+            if (s == null || car == null || e == null || e.stall != null) return 0;
+            bool open = Inspection.OpenToday(s, car);
+            int most = R5min(e.longPct > 0 ? e.minHi * LongMost : e.minHi), over = most - (open ? Mathf.Max(0, car.benchLeft) : BlockMin);
+            return (open ? 0 : 1) + (over > 0 ? Mathf.CeilToInt(over / (float)BlockMin) : 0);
+        }
+
+        const float LongLeast = 1.25f, LongMost = 1.6f;
+
         /// <summary>How long it took: rolled before and apart from the check, so it says
         /// nothing about how the check went.</summary>
         static int TimeOf(Estimate e)
         {
             bool longer = U01() * 100f < e.longPct;
             float t = longer
-                ? e.minHi * (1.25f + U01() * 0.35f)
+                ? e.minHi * (LongLeast + U01() * (LongMost - LongLeast))
                 : Mathf.Lerp(e.minLo, e.minHi, U01());
             return R5min(t);
         }
@@ -635,7 +659,12 @@ namespace PSXRacing.LifeSim
             }
             if (!job.partInHand)
             {
-                s.money -= job.partCost;
+                if (e.trunk != null)
+                {
+                    EventGap.TakePart(s, car, f, e.trunk);
+                    job.partCost = FaultCatalog.GetQuote(s, car, f, FaultCatalog.Venue.Diy).price;   // (what another would cost)
+                }
+                else s.money -= job.partCost;
                 job.partInHand = true;
             }
 

@@ -579,6 +579,7 @@ namespace PSXRacing.Town
         void Under()
         {
             if (visit == null || visit.car == null) return;
+            if (!Inspection.OpenToday(S, visit.car) && SkipPrompt.Ask(S, 1, SkipPrompt.Takes("THE INSPECTION", "INSPECT ANYWAY", "bench"), Under)) return;
             S.activeViewing = visit.key;
             Inspection.Enter(S, visit.car);
             LifeSimManager.Save();

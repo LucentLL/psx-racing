@@ -321,6 +321,7 @@ namespace PSXRacing.OnFoot
             if (car == null) { screen?.Toast("no car to deliver in"); return; }
             if (car.noWheels) { screen?.Toast(LifeRules.NoWheelsLine); return; }
             if (car.fuel <= 5f) { screen?.Toast("not enough fuel — the tank is dry"); return; }
+            if (SkipPrompt.Ask(S, WorkSchedule.BlocksToSpend(S), SkipPrompt.Takes("THE SHIFT", "WORK ANYWAY", "shift", blocks: WorkSchedule.BlocksToSpend(S)), Drive, SkipAsk.Shift)) return;
             // Belt and braces: the venue is rolled at the counter, and carrying
             // cannot be true without having been there. A -1 reaching
             // SceneManager.LoadScene is a black screen with no error.

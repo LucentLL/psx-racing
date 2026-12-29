@@ -107,7 +107,7 @@ namespace PSXRacing.LifeSim
         {
             string no = HomeCalls.SwapRefusal(S, waiting, driven, here);
             var b = MenuKit.Button(body, "", new Vector2(0.5f, 1f), new Vector2(bx, y), new Vector2(bw, 62f),
-                no == null ? (UnityEngine.Events.UnityAction)(() =>
+                no == null ? Timed("THE DRIVE HOME", "GO HOME ANYWAY", () =>
                 {
                     string err = HomeCalls.SwapAndDriveHome(S, waiting, driven, here);
                     LifeSimManager.Save();
