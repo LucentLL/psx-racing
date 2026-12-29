@@ -131,12 +131,16 @@ namespace PSXRacing
         // race-wide TrafficSystem.TwoWay / RaceLanesCentre / path.roadWidth goes through these three, which give the
         // race-wide answer exactly as before on any other path (fixed-line races are unchanged).
         bool TwoWayHere(TrafficSystem ts) => path != null && path.Routed ? !path.oneWayAt[path.Wrap(nearestIdx)] : ts != null && ts.TwoWay;
-        float LaneCentreHere(TrafficSystem ts) => path != null && path.Routed ? path.ownLaneOff[path.Wrap(nearestIdx)] : ts != null ? ts.RaceLanesCentre + path.OwnShift(nearestIdx) : 0f;
+        float LaneCentreHere(TrafficSystem ts) => path != null && path.Routed ? path.ownLaneOff[path.Wrap(nearestIdx)] : ts != null ? ts.RaceLanesCentre + path.OwnShift(AimIdx) : 0f;
+        /// <summary>(mtnroads 12-29) On a road with a laid cross-section, the point this car steers for (SteerToLine's distance): there the lane's
+        /// middle and the edges move by metres in 40 m, and read at the nose they were used 20 to 40 m further on (Gillespie Gap, 4,600 m: two rivals
+        /// 5 ft past the edge). Any other road: where it is.</summary>
+        int AimIdx => path == null || !path.HasWide || car == null ? nearestIdx : nearestIdx + Mathf.RoundToInt((7f + Mathf.Max(0f, car.forwardSpeed) * 0.45f) / path.spacing);
         /// <summary>The pavement either side of the line (side +1 right), symmetric (the narrower) when asked with 0.</summary>
         float RoadHalfHere(int side = 0)
         {
             if (path == null) return 6f;
-            if (!path.Routed) return !path.HasWide ? path.roadWidth * 0.5f : side != 0 ? path.HalfAt(nearestIdx, side) : Mathf.Min(path.HalfAt(nearestIdx, -1f), path.HalfAt(nearestIdx, 1f));
+            if (!path.Routed) return !path.HasWide ? path.roadWidth * 0.5f : side != 0 ? path.HalfAhead(nearestIdx, AimIdx, side) : Mathf.Min(path.HalfAhead(nearestIdx, AimIdx, -1f), path.HalfAhead(nearestIdx, AimIdx, 1f));
             int i = path.Wrap(nearestIdx);
             return side > 0 ? path.halfR[i] : side < 0 ? path.halfL[i] : Mathf.Min(path.halfL[i], path.halfR[i]);
         }
@@ -740,7 +744,7 @@ namespace PSXRacing
                 return path.ownLaneOff[i] + (Mathf.Clamp(lateralOffset * 0.3f, -0.5f, 0.5f) + openLine) * fade;
             }
             if (ts == null || !ts.TwoWay) return lateralOffset;
-            return ts.RaceLanesCentre + path.OwnShift(nearestIdx) + Mathf.Clamp(lateralOffset * 0.3f, -0.5f, 0.5f) + openLine;
+            return ts.RaceLanesCentre + path.OwnShift(AimIdx) + Mathf.Clamp(lateralOffset * 0.3f, -0.5f, 0.5f) + openLine;
         }
         float lineOffset;
 
@@ -1428,7 +1432,7 @@ namespace PSXRacing
             // give-way offset unchanged: a Skyline at 175 km/h swung 5 m/s sideways and over the centreline into a car
             // (Tryon, MEDIUM). Stepped from where it was at LineSlewMps (the first tick snaps).
             float lineNow = LineOffset();
-            lineOffset = PassWindowOn && lineSeeded && driving ? Mathf.MoveTowards(lineOffset, lineNow, LineSlewMps * dt) : lineNow;
+            lineOffset = PassWindowOn && lineSeeded && driving ? Mathf.MoveTowards(lineOffset, lineNow, LineSlewHere * dt) : lineNow;
             lineSeeded = true;
             {
                 // for the harness (LaneUseWatch): a two-way road here, and metres right of this car's line
@@ -1799,6 +1803,9 @@ namespace PSXRacing
         const float DodgeLaneAirM = 0.5f;
         /// <summary>How fast the line moves across the road where the road's lane facts change (m/s).</summary>
         const float LineSlewMps = 2.5f;
+        /// <summary>(mtnroads 12-29) A laid road's own lane moves up to 16 cm sideways a metre against the lap line (5,440 m of the Gillespie Gap climb): that is 4 m/s
+        /// at 60 mph, and at 2.5 the rivals were 6 ft wide of it. There the line may move as fast as the road does.</summary>
+        float LineSlewHere => path != null && path.HasWide && car != null ? Mathf.Max(LineSlewMps, 0.18f * car.forwardSpeed) : LineSlewMps;
         /// <summary>A car turning in from a side street at the route's turn comes at this speed (m/s): the pass
         /// window's sight at a junction.</summary>
         const float JunctionInMps = 8f;

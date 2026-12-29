@@ -126,6 +126,21 @@ namespace PSXRacing.EditorTools
 
         static readonly Dictionary<SideRoadRec, (float[] e, float[] m)> wideMouthRows = new Dictionary<SideRoadRec, (float[], float[])>();
         static TopGrid wideHard; static WideFile wideHardOf;
+        static TopGrid wideLaid; static WideFile wideLaidOf;
+        /// <summary>Everything laid but the paint, to be asked for its height.</summary>
+        static TopGrid WideLaid()
+        {
+            if (wideLaid != null && wideLaidOf == wide) return wideLaid;
+            wideLaid = new TopGrid(); wideLaidOf = wide;
+            foreach (var p in wide.parts)
+            {
+                if (p.m == "white" || p.m == "yellow" || p.m == "curbface") continue;
+                Vector3 V(int i) => new Vector3(p.v[3 * i], p.v[3 * i + 1], p.v[3 * i + 2]);
+                for (int t = 0; t + 2 < p.t.Length; t += 3) wideLaid.Add(V(p.t[t]), V(p.t[t + 1]), V(p.t[t + 2]), false);
+            }
+            return wideLaid;
+        }
+
         /// <summary>The laid pavement a wheel rolls on (no walks, no curbs), to be asked for its height.</summary>
         static TopGrid WideHard()
         {
@@ -691,7 +706,7 @@ namespace PSXRacing.EditorTools
                     for (; s < L; s += step) at.Add(Vector3.Lerp(a, b, s / L));
                     carry = s - L;
                 }
-                for (int i = 0; i < at.Count; i++) { var p = at[i]; p.y = WideMapY(p.x, p.z); at[i] = p; }
+                for (int i = 0; i < at.Count; i++) { var p = at[i]; p.y = WideMapY(p.x, p.z); if (rail) { float y = WideLaid().At(p.x, p.z, out _); if (y > p.y - 3f && y < p.y + 3f) p.y = y; } at[i] = p; }      // on a steep bank the 2 m field is up to 3 ft off its own faces
                 // a rail is set to a string along the road, not to every hollow in the bank under it
                 var foot = new float[at.Count]; for (int i = 0; i < at.Count; i++) foot[i] = at[i].y;
                 if (rail) for (int i = 1; i + 1 < at.Count; i++) { float a = foot[i - 1], b = foot[i], c = foot[i + 1]; var p = at[i]; p.y = Mathf.Max(Mathf.Min(a, b), Mathf.Min(Mathf.Max(a, b), c)); at[i] = p; }

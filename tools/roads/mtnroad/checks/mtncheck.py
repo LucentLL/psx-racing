@@ -35,7 +35,14 @@ for i,a in E:
     for j in range(m): x=A+(B-A)*(j+.5)/m; P.append(x); O.append(n); LN.append(L/m)
 P=np.array(P);O=np.array(O);LN=np.array(LN); yi,_=ST.at(P-O*.02); yo,_=OO.at(P+O*.03); ya,_=OO.at(P-O*.02); y2,_=OO.at(P+O*.30)
 y3,_=ST.at(P+O*.03); own3=y3>-1e8; yo=np.where(own3,np.maximum(yo,y3+.20),yo)      # a curb's step down to its own gutter is no open edge
-gap=yi-yo; op=(gap>.05)&(yi>ya+.0); hole=yo<-1e8; say('open edges',LN[op|hole].sum()>5,'%.0f m of %.0f stand more than 2 in over what lies beside them, %.0f m beside nothing at all'%(LN[op&~hole].sum(),LN.sum(),LN[hole].sum()))
+gap=yi-yo; op=(gap>.05)&(yi>ya+.0); hole=yo<-1e8
+SK=[G[k] for k in G if k[0].endswith('_Skirt')]; steep=np.zeros(len(P),bool)
+if SK:      # the builder's own closing faces: where one hangs from the edge and reaches down to what lies beside it, the edge is closed, however steep it is
+    from scipy.spatial import cKDTree as _KD
+    q_=np.concatenate(SK); e_=np.concatenate([q_[:,[0,1]],q_[:,[1,2]],q_[:,[2,0]]]); n_=np.maximum(1,np.ceil(np.linalg.norm(e_[:,1]-e_[:,0],axis=1)/.1).astype(int)); id_=np.repeat(np.arange(len(e_)),n_+1); fr=np.concatenate([np.linspace(0,1,k+1) for k in n_])[:,None]; X_=e_[id_,0]*(1-fr)+e_[id_,1]*fr
+    c_=np.nonzero(op&~hole)[0]; dd,_=_KD(X_).query(np.stack([P[c_,0],yi[c_],P[c_,1]],1)); low=_KD(X_[:,[0,2]]); L_=np.array([X_[j,1].min() if len(j) else 9e9 for j in low.query_ball_point(P[c_],.3)]); steep[c_]=(dd<.12)&(L_<yo[c_]+.05); 
+    hi=steep&(gap>.3); print('     closed by a steep face of earth: %.0f m, of it over 1 ft high %.0f m'%(LN[steep].sum(),LN[hi].sum())+(' at '+', '.join('%s %.0f in'%(lap(P[i]),gap[i]*39.4) for i in sorted(np.nonzero(hi)[0],key=lambda i:-gap[i])[:40:5]) if hi.any() else '')); op&=~steep; gap=np.where(steep,0,gap)
+say('open edges',LN[op|hole].sum()>5,'%.0f m of %.0f stand more than 2 in over what lies beside them, %.0f m beside nothing at all'%(LN[op&~hole].sum(),LN.sum(),LN[hole].sum()))
 W=defaultdict(lambda:[0,0.])
 for x,l,g,h in zip(P,LN,gap,hole):
     if g>.05 or h: w=W[lap(x)]; w[0]+=l; w[1]=max(w[1],9.99 if h else g)

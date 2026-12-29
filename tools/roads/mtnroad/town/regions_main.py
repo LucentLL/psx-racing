@@ -31,8 +31,21 @@ def dn(P,h=2.):      # an outline's points (t,v), no step longer than h
     P=np.array(P,float); o=[P[:1]]
     for a,b in zip(P[:-1],P[1:]): n=max(1,int(np.ceil(np.hypot(*(b-a))/h))); o.append(a+(b-a)*(np.arange(1,n+1)/n)[:,None])
     return np.vstack(o)
-def pg(P): P=dn(P); q=Polygon(pos(P[:,0],P[:,1])); return q if q.is_valid else q.buffer(0)
+def pg(P): P=np.array(P,float); P=dn(np.vstack([P,P[:1]]))[:-1]; q=Polygon(pos(P[:,0],P[:,1])); return q if q.is_valid else q.buffer(0)
 def big(g): return max(getattr(g,'geoms',[g]),key=lambda q:q.area)
+from refine_main import refine,kinks
+SNAP={}      # the white edge lines on the photo's own paint: the reading by eye is a hand to a foot off (12-29: 0.25 m in the middle)
+def snap(n,a,b,da):
+    if (n,a,b) in SNAP: t,f,ok,off=SNAP[(n,a,b)]; return (t,f) if ok>.35 else None
+    K=np.array(getattr(T,n),float); q=np.arange(a,b+.01,5.); q=np.unique(np.r_[q,b]); kn=np.c_[q,np.interp(q,K[:,0],K[:,1])]
+    if b-a<12: return None
+    t,f,ok,off=refine(kn,R=.55 if b<6950 else .75 if a==7485 else .40); SNAP[(n,a,b)]=(t,f,ok,off); print('   line %s %d to %d m: found on %.0f %% of its length, moved %.2f m in the middle, %.2f most'%(n,a,b,ok*100,np.median(off),off.max())); kinks(t,f,'%s %d'%(n,a)); return (t,f) if ok>.35 else None
+for n,a,b,da in T.WHITE: snap(n,a,b,da)
+for K_,n_,s_ in (('PR','ER',1),('CL','EL',-1)):      # the pavement reaches a hand past its white line: where the edge was read nearer than that, the edge gives way (the line is measured, the edge read by eye)
+    k=np.array(getattr(T,K_),float); q=np.arange(k[0,0],k[-1,0]+.5,1.); q[-1]=k[-1,0]; v=np.interp(q,*k.T); w=v.copy()
+    for (n,a,b),(t,f,ok,off) in SNAP.items():
+        if n==n_ and ok>.35: m=(q>=a-1)&(q<=b+1); w[m]=s_*np.maximum(s_*v[m],s_*np.interp(q[m],t,f)+.18)
+    print('   %s moved out for its line on %.0f m, %.2f m most'%(K_,(np.abs(w-v)>.01).sum(),np.abs(w-v).max())); setattr(T,K_,[tuple(x) for x in np.c_[q,w]])
 tt=np.arange(math.ceil(T0*2)/2+.25,T1-.2,1.); tt=np.concatenate([[T0],tt,[T1]])
 ROAD=Polygon(np.vstack([pos(tt,edge('CL',tt)),pos(tt,edge('PR',tt))[::-1]])).buffer(0)
 ARM={k:pg(p) for k,(s,p) in T.ARMS.items()}
@@ -58,7 +71,11 @@ for a,b in T.YEL:
     t=np.arange(a,b+.5,1.); t[-1]=b
     for o in(-.10,.10): LINES.append(('y',.10,None,pos(t,yv(t)+o)))
 def wv(K,s,t): e=line(K); v=np.interp(t,*e); a,b=neck_(t); v=v+(s*3.03-v)*a; return v+(s*3.03-v)*b
-for n,a,b,da in T.WHITE: t=np.arange(a,b+.5,1.); t[-1]=b; LINES.append(('w',.12,da,pos(t,wv(getattr(T,n),-1 if n=='EL' else 1,t))))
+for n,a,b,da in T.WHITE:
+    t=np.arange(a,b+.5,1.); t[-1]=b; r=snap(n,a,b,da); s_=-1 if n=='EL' else 1
+    if r is None: v=wv(getattr(T,n),s_,t); v=s_*np.minimum(s_*v,s_*np.interp(t,*np.array(getattr(T,'PR' if s_>0 else 'CL'),float).T)-.18)
+    else: v=np.interp(t,*r); n0,n1=neck_(t); v=v+(s_*3.03-v)*n0; v=v+(s_*3.03-v)*n1
+    LINES.append(('w',.12,da,pos(t,v)))
 for c,w,da,p in T.MORE: p=dn(p,1.); LINES.append((c,w,da,pos(p[:,0],p[:,1])))
 for p in T.CROSS: p=dn(p); LINES.append(('w',.25,None,pos(p[:,0],p[:,1])))
 for a,b,K0,K1,step in T.LADDER:
@@ -83,6 +100,7 @@ SIDEP=[LineString(q['X']).buffer(q['w']/2+.9,cap_style=2) for q in SIDES]; OPENR
 CLEAR=unary_union([pg(p) for p in T.OPENG])
 def cutbox(s,ahead,w=14): P=S.at(s); r=S.right(s); t=np.array([-r[1],r[0]])*(1 if ahead else -1); return Polygon([P-r*w,P+r*w,P+r*w+t*60,P-r*w+t*60])
 FULL=big(FULL.difference(cutbox(S0,False)).difference(cutbox(S1,True))); PAVE=big(PAVE.difference(cutbox(S0,False)).difference(cutbox(S1,True)))
+_p=S.at(S0); _r=S.right(S0); _t=np.array([-_r[1],_r[0]]); _w=Polygon([_p-_r*1.6+_t*.05,_p-_r*1.6,_p-_t*.02,_p+_r*1.6,_p+_r*1.6+_t*.05]).buffer(0); FULL=big(FULL.union(_w)); PAVE=big(PAVE.union(_w))      # a corner on the lap's line at the joint, so the first ring has the old road's crown (without it the new road began 1.3 in under it)
 if __name__=='__main__':
     print('from',I0,I1,'lap stations %.1f %.1f, own frame %.1f %.1f, race line there %.2f %.2f m right of the yellow'%(S0,S1,T0,T1,V0,V1)); print('FULL %.0f m2, holes'%FULL.area,[round(Polygon(i).area,1) for i in FULL.interiors],'walk %.0f, over drives %.1f'%(WALKU.area,APRON.area),'roads on',len(SIDES),'lines',len(LINES))
     b=PAVE.bounds; xs=np.arange(b[0]-18,b[2]+18,1.); zs=np.arange(b[1]-18,b[3]+18,1.); X,Z=np.meshgrid(xs,zs,indexing='ij'); m=shapely.contains_xy(PAVE.buffer(16),X.ravel(),Z.ravel()); P=np.stack([X.ravel()[m],Z.ravel()[m]],1); np.save(MD+'pts.npy',P); json.dump([list(S.ll(x,z))[::-1] for x,z in P],open(MD+'pts.json','w')); print('lidar points',len(P))

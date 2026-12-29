@@ -209,6 +209,12 @@ namespace PSXRacing
             float half = roadWidth * 0.5f; if (!HasWide) return half;
             float w = side >= 0f ? wideR[Wrap(i)] : wideL[Wrap(i)]; return w > 0f ? w : half;
         }
+        /// <summary>The narrowest of a side from waypoint i to waypoint j up the road (an open stage stops at its end).</summary>
+        public float HalfAhead(int i, int j, float side)
+        {
+            float w = HalfAt(i, side); if (!HasWide) return w; if (HasEnds) j = Mathf.Min(j, waypoints.Length - 1);
+            for (int k = i + 1; k <= j; k++) w = Mathf.Min(w, HalfAt(k, side)); return w;
+        }
         static float Along(float[] a, float at, int n, bool ends)
         {
             int i = Mathf.FloorToInt(at); float t = at - i; int j = i + 1;
