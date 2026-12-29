@@ -78,13 +78,17 @@ namespace PSXRacing
 
         void FinisherDriveOn(float rolling, float dt)
         {
+            if (FinishGone) { car.throttleInput = car.steerInput = 0f; car.brakeInput = 0.4f; return; }
             float dEnd = path.HasEnds ? (path.Count - 1 - nearestIdx) * path.spacing : 1e6f;
             bool endNear = dEnd < FinishEndM;
             float want = endNear ? 0f : FinishCruiseMps;
             float parkBias = 0f; bool parks = FinishParkOn && path.HasEnds && FinisherParks(rolling, out want, out parkBias);
+            if (FinishGone) return;
+            bool leaves = parks && FinishPlace < 0 && dEnd < ParkLeaveM;
             float plan = PlanSpeed(Mathf.Max(rolling, 1f), out _, out float dec, out _, out _);
             want = Mathf.Min(want, plan);
-            if (path.HasEnds) want = Mathf.Min(want, Mathf.Sqrt(2f * Mathf.Max(3f, dec * 0.8f) * Mathf.Max(0f, dEnd - (parks && FinishPlace >= 0 ? 7f : 15f))));
+            if (path.HasEnds && !leaves) want = Mathf.Min(want, Mathf.Sqrt(2f * Mathf.Max(3f, dec * 0.8f) * Mathf.Max(0f, dEnd - (parks && FinishPlace >= 0 ? 7f : 15f))));
+            if (leaves) want = Mathf.Max(want, ParkSwingMps);
             want = Mathf.Min(want, TrafficCap());
             // anything in its own swept lane ahead (a slower finisher, a rival, traffic): no closer than 8 m
             Vector3 fwd = transform.forward; fwd.y = 0f; fwd.Normalize();
@@ -131,7 +135,7 @@ namespace PSXRacing
         public bool FinishParked { get; private set; }
         /// <summary>For the check: no place was found on this road, it went to the end of it.</summary>
         public bool FinishNoPlace { get; private set; }
-        float finishLookAt; bool finishSeenAgain;
+        float finishLookAt, finishHeld; bool finishSeenAgain; int finishScan, finishScanSide = 1;
         const float ParkAirM = 0.25f, ParkGapM = 8f, ParkTailM = 12f, ParkPastLineM = 16f, ParkSwingM = 24f, ParkSwingLeftM = 36f, ParkSwingMps = 5f, ParkWalkMps = 1.8f;
         static readonly RaycastHit[] parkHits = new RaycastHit[1];
         static readonly Collider[] parkCols = new Collider[16];
@@ -152,16 +156,19 @@ namespace PSXRacing
             }
             if (FinishPlace < 0)
             {
-                if (Time.time >= finishLookAt) { finishLookAt = Time.time + 0.5f; FindPlace(rolling, myS); }
+                if (Time.time >= finishLookAt) FindPlace(rolling, myS);
                 if (FinishPlace < 0)
                 {
-                    // none: on in its lane at the finishers' pace, to the end of the road
-                    if (dEnd < ParkTailM + 14f) { FinishNoPlace = true; want = dEnd > ParkTailM + 2f ? 3f : 0f; bias = SideHug() - lineOffset; if (rolling < 0.5f && want <= 0f) FinishParked = true; }
+                    // none (a rail on one side and rock on the other: Beech Gap's last 220 m): on in its lane at the finishers' pace, and
+                    // out at the end of the road as the traffic goes; earlier when nobody can see it. Stood there it closed the lane for all behind.
+                    if (dEnd < ParkLeaveM) { FinishNoPlace = true; if (dEnd < 5f || !SeenNow()) LeaveRoad(); }
                     return true;
                 }
             }
             float left = FinishPlace * sp - myS, swingM = FinishPlaceLat < 0f ? ParkSwingLeftM : ParkSwingM; bool swing = left < swingM, across = Mathf.Abs(FinishPlaceLat - lat) < 0.3f;
             if (swing && FinishPlaceLat < 0f && lat > FinishPlaceLat * 0.5f && !NobodyComes()) { want = Mathf.Min(ParkSwingMps, Mathf.Sqrt(2f * 2f * Mathf.Max(0f, left - 10f))); return true; }
+            // it stands on its way in and is not there (somebody in front of it): the place is given up, it drives on and looks again
+            if (swing && rolling < 0.5f && !(across && left < 0.6f)) { finishHeld += Time.fixedDeltaTime; if (finishHeld > 6f) { finishHeld = 0f; FinishPlace = -1; finishLookAt = Time.time + 3f; return true; } } else finishHeld = 0f;
             if (swing)
             {
                 bias = FinishPlaceLat - lineOffset;
@@ -178,10 +185,37 @@ namespace PSXRacing
             float sp = path.spacing; int to = path.Count - 1 - Mathf.CeilToInt(ParkTailM / sp);
             int from = Mathf.CeilToInt((myS + rolling * rolling / (2f * 2.5f) + 10f) / sp);
             if (path.finishIndex > 0) from = Mathf.Max(from, path.finishIndex + Mathf.CeilToInt(ParkPastLineM / sp));
-            finishSeenAgain = false;
-            for (int side = 1; side >= -1; side -= 2)
-                for (int i = to; i >= from; i--)
-                    if (!PlaceTaken(i, side) && ParkRoom(i, side, out float lat)) { FinishPlace = i; FinishPlaceLat = lat; return; }
+            finishSeenAgain = false; if (finishScan <= 0 || finishScan > to) { finishScan = to; finishScanSide = 1; }
+            // from the end of the road backwards, eight places a tick; the right side first, then the left; then a new look half a second later
+            for (int n = 0; n < 8; n++)
+            {
+                if (finishScan < from) { finishScan = to; if (finishScanSide > 0) finishScanSide = -1; else { finishScan = 0; finishLookAt = Time.time + 0.5f; return; } }
+                int i = finishScan--, side = finishScanSide; if (i < from) continue;
+                if (!PlaceTaken(i, side) && ParkRoom(i, side, out float lat)) { FinishPlace = i; FinishPlaceLat = lat; finishScan = 0; PlacesInOrder(side); return; }
+            }
+        }
+
+        static readonly System.Collections.Generic.List<AIDriver> parkRow = new System.Collections.Generic.List<AIDriver>();
+        static readonly System.Collections.Generic.List<int> parkAt = new System.Collections.Generic.List<int>();
+
+        /// <summary>The places of one side go in the order the cars drive, the front one the farthest: two came home in one second, the rear one held
+        /// the far place and stood behind the front one, half in the lane. Those already on their way in keep theirs.</summary>
+        void PlacesInOrder(int side)
+        {
+            var rmF = RaceManager.Instance; if (rmF == null || rmF.allCars == null) return; float sp = path.spacing; parkRow.Clear(); parkAt.Clear();
+            foreach (var o in rmF.allCars)
+            {
+                var ai = o != null && o.gameObject.activeInHierarchy ? o.GetComponent<AIDriver>() : null;
+                if (ai == null || !ai.ShuttingDown || ai.FinishParked || ai.path != path || ai.FinishPlace < 0 || ai.FinishPlaceLat * side <= 0f || (ai.FinishPlace - ai.nearestIdx) * sp < ParkSwingLeftM + 14f) continue;
+                parkRow.Add(ai); parkAt.Add(ai.FinishPlace);
+            }
+            if (parkRow.Count < 2) return;
+            parkRow.Sort((a, b) => b.nearestIdx != a.nearestIdx ? b.nearestIdx.CompareTo(a.nearestIdx) : Vector3.Dot(b.transform.position - a.transform.position, path.GetTangent(a.nearestIdx)) > 0f ? 1 : -1); parkAt.Sort((a, b) => b.CompareTo(a));
+            for (int k = 0; k < parkRow.Count; k++)
+            {
+                var ai = parkRow[k]; if (ai.FinishPlace == parkAt[k]) continue; bool room = ai.ParkRoom(parkAt[k], side, out float lat);
+                ai.FinishPlace = room ? parkAt[k] : -1; if (room) ai.FinishPlaceLat = lat; ai.finishSeenAgain = false;
+            }
         }
 
         bool PlaceTaken(int i, int side)
@@ -199,12 +233,12 @@ namespace PSXRacing
             return false;
         }
 
-        /// <summary>Room for the whole car beside the pavement at a waypoint, and over the last 4 m it comes in: ground under the four wheels and
+        /// <summary>Room for the whole car beside the pavement at a waypoint, and over the last 16 m it comes in (24 on the left): ground under the four wheels and
         /// the middle, no more than a verge's fall across it, and nothing solid from the road's edge to its far side.</summary>
         bool ParkRoom(int i, float side, out float lat)
         {
             float hw = MyHalfW, half = path.Routed ? (side > 0f ? path.halfR[path.Wrap(i)] : path.halfL[path.Wrap(i)]) : path.HalfAt(i, side); lat = side * (half + hw + ParkAirM);
-            for (int k = 0; k < 2; k++)
+            for (int k = 0, m = Mathf.CeilToInt((side > 0f ? 16f : 24f) / path.spacing); k <= m; k++)
             {
                 int j = Mathf.Clamp(i - k, 0, path.Count - 1); Vector3 t = path.GetTangent(j), r = Vector3.Cross(Vector3.up, t).normalized, p = path.GetPoint(j); float lo = 1e9f, hi = -1e9f;
                 for (int q = 0; q < 5; q++)
@@ -224,14 +258,23 @@ namespace PSXRacing
             return true;
         }
 
-        /// <summary>No place anywhere: as far to the right as the rail or the wall leaves it.</summary>
-        float SideHug()
+        /// <summary>It drove off by the end of the road: its body rests far below and beside it, out of every other car's sums. Not switched
+        /// off, because the replay moves the same car.</summary>
+        public bool FinishGone { get; private set; }
+        const float ParkLeaveM = 40f;
+        static readonly Plane[] parkView = new Plane[6];
+
+        /// <summary>In the player's picture, within 250 m (the traffic's own question before it takes a car away).</summary>
+        bool SeenNow()
         {
-            Vector3 t = path.GetTangent(nearestIdx), r = Vector3.Cross(Vector3.up, t).normalized, p = path.GetPoint(nearestIdx) + Vector3.up * 0.9f; float half = RoadHalfHere(1), hw = MyHalfW;
-            for (float x = half + hw + ParkAirM; x > half - hw; x -= 0.2f)
-                if (!Physics.CheckBox(p + r * x, new Vector3(hw + 0.1f, 0.4f, 2.4f), Quaternion.LookRotation(t, Vector3.up), SolidMask, QueryTriggerInteraction.Ignore)
-                    && Physics.RaycastNonAlloc(p + r * (x + hw - 0.2f) + Vector3.up, Vector3.down, parkHits, 2.6f, car.SuspensionMask, QueryTriggerInteraction.Ignore) > 0) return x;
-            return half - hw - 0.1f;
+            var cam = Camera.main; if (cam == null || (transform.position - cam.transform.position).sqrMagnitude > 250f * 250f) return false;
+            GeometryUtility.CalculateFrustumPlanes(cam, parkView); return GeometryUtility.TestPlanesAABB(parkView, new Bounds(transform.position, new Vector3(5f, 3f, 5f)));
+        }
+
+        void LeaveRoad()
+        {
+            FinishGone = FinishParked = true; Vector3 r = Vector3.Cross(Vector3.up, path.GetTangent(path.Count - 1)).normalized;
+            car.TeleportTo(path.GetPoint(path.Count - 1) + r * 1000f + Vector3.down * 200f, transform.rotation); if (car.Body != null) car.Body.isKinematic = true;
         }
 
         /// <summary>Nobody comes the other way within the time it takes to cross his lane.</summary>
@@ -318,6 +361,7 @@ namespace PSXRacing
         {
             driving = true;
             ShuttingDown = false; FinishPlace = -1; FinishParked = false; FinishNoPlace = false;
+            if (FinishGone) { FinishGone = false; if (car != null && car.Body != null) car.Body.isKinematic = false; }
             ReseedPath();
         }
 

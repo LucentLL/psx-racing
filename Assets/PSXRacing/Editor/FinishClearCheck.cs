@@ -109,23 +109,25 @@ namespace PSXRacing.EditorTools
 
             var homeAt = new Dictionary<Object, float>(); var late = new HashSet<Object>(); var touch = new Dictionary<Object, float>(); var slow = new Dictionary<Object, float>();
             bool shot = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_FINISH_SHOT"));
-            float t0 = Time.time, next = 0f; int came = 0, through = 0; var seen = new HashSet<Object>(); var gone = new HashSet<Object>();
-            while (Time.time - t0 < LastsS)
+            float t0 = Time.time, next = 0f, tell = 0f; int came = 0, through = 0, mostAhead = 0; var seen = new HashSet<Object>(); var gone = new HashSet<Object>();
+            while (Time.time - t0 < LastsS || came < 2 && Time.time - t0 < 260f && TrafficSystem.Instance != null && TrafficSystem.Instance.PoolCount > 0)   // a quiet road: until the traffic has shown itself
             {
                 yield return new WaitForFixedUpdate();
                 if (lead < fin - 300f) { lead += 8f * Time.fixedDeltaTime; Lead(); }
                 foreach (var c in riv) { var ai = c.GetComponent<AIDriver>(); if (ai != null && !ai.ShuttingDown && path.NearestIndex(c.transform.position, -1, path.Count) >= path.finishIndex) { ai.ShutDown(); homeAt[c] = Time.time; L($"  home {c.name} at {F(Time.time - t0, "0")} s"); } }
                 foreach (var kv in homeAt)
                 {
-                    var c = (CarController)kv.Key; var cr = c.GetComponent<CollisionResponder>(); if (cr != null && cr.InSolidContact) { touch.TryGetValue(c, out float q); touch[c] = q + Time.fixedDeltaTime; }
+                    var c = (CarController)kv.Key; if (Gone(c)) continue; var cr = c.GetComponent<CollisionResponder>(); if (cr != null && cr.InSolidContact) { touch.TryGetValue(c, out float q); touch[c] = q + Time.fixedDeltaTime; }
                     Place(c.transform.position, 0.9f, out float cs, out float cl, out float co); float v = c.Body.linearVelocity.magnitude;
                     if (co > 0.05f && cs < fin + 40f && v < 5f) { slow.TryGetValue(c, out float q); slow[c] = q + Time.fixedDeltaTime; }   // a car crossing at speed would meet it there
                     if (Time.time - kv.Value > 20f && co > 0.05f && v < 0.7f && late.Add(c)) L($"  STANDS 20 s AFTER ITS FINISH {c.name} at {F(cs, "0")} m, {F(co)} m of it over the road");
                 }
                 if (Time.time < next) continue; next = Time.time + 0.5f;
                 if (shot) foreach (var cam in Camera.allCameras) cam.enabled = false;   // only the one picture at the end is wanted
-                foreach (var c in riv) Look(c, c.name, c.Body, false, 0.9f, fin);
+                foreach (var c in riv) if (!Gone(c)) Look(c, c.name, c.Body, false, 0.9f, fin);
                 var ts = TrafficSystem.Instance; if (ts == null) continue;
+                int ahead = 0, against = 0; float nearest = -9999f; for (int i = 0; i < ts.Obstacles.Count && i < ts.ObstacleS.Count; i++) { if (ts.Obstacles[i] == null) continue; if (ts.ObstacleDir[i] < 0) { against++; continue; } ahead++; if (ts.ObstacleS[i] <= fin) nearest = Mathf.Max(nearest, ts.ObstacleS[i]); }
+                mostAhead = Mathf.Max(mostAhead, ahead); if (Time.time >= tell) { tell = Time.time + 20f; L($"  {F(Time.time - t0, "0")} s: traffic on the road {ahead} with the race, {against} against it, the nearest one before the line {F(fin - nearest, "0")} m away; pool {ts.PoolCount}"); }
                 for (int i = 0; i < ts.Obstacles.Count; i++)
                 {
                     var b = ts.Obstacles[i]; if (b == null) continue; Look(b, b.name, b, true, i < ts.ObstacleHalfW.Count ? ts.ObstacleHalfW[i] : 0.95f, fin);
@@ -133,17 +135,17 @@ namespace PSXRacing.EditorTools
                     if (os < fin - 200f) { seen.Remove(b); gone.Remove(b); } else if (os > fin - 60f && seen.Add(b)) came++; if (os > end - 25f && seen.Contains(b) && gone.Add(b)) through++;
                 }
             }
-            int cars = 0, traffic = 0, home = 0, none = 0;
+            int cars = 0, traffic = 0, home = 0, none = 0, left = riv.Count(Gone);
             foreach (var kv in recs) if (kv.Value.longest > StandS) { if (kv.Value.traffic) traffic++; else cars++; L($"  STANDS ON THE ROAD {kv.Value.name}: {F(kv.Value.longest, "0")} s at {F(kv.Value.at, "0")} m, {F(kv.Value.lat, "+0.0;-0.0")} m across"); }
             foreach (var c in riv)
             {
-                var ai = c.GetComponent<AIDriver>(); Place(c.transform.position, 0.9f, out float s, out float lat, out float on); if (ai != null && ai.ShuttingDown) home++; if (ai != null && ai.FinishNoPlace) none++;
+                var ai = c.GetComponent<AIDriver>(); Place(c.transform.position, 0.9f, out float s, out float lat, out float on); if (ai != null && ai.ShuttingDown) home++; if (ai != null && ai.FinishNoPlace) none++; if (Gone(c)) { L($"  {c.name}: found no place, drove off by the end of the road"); continue; }
                 L($"  {c.name}: {F(s, "0")} m, {F(lat, "+0.0;-0.0")} m across, {(on > 0.05f ? F(on) + " m of it over the road" : "off the road by " + F(-on) + " m")}, {F(c.Body.linearVelocity.magnitude * 3.6f, "0")} km/h{(ai != null && ai.FinishNoPlace ? ", found no place" : "")}");
             }
             int bad = 0, across = 0;
             foreach (var c in riv)
             {
-                int low = 0; float deep = 0f; var b0 = c.transform.position; for (int i = 0; i < 4; i++)
+                if (Gone(c)) continue; int low = 0; float deep = 0f; var b0 = c.transform.position; for (int i = 0; i < 4; i++)
                 {
                     Vector3 w = b0 + c.transform.forward * (i < 2 ? 1.3f : -1.3f) + c.transform.right * (i % 2 == 0 ? 0.75f : -0.75f) + Vector3.up;
                     if (!Physics.Raycast(w, Vector3.down, out var g, 12f, pc.SuspensionMask, QueryTriggerInteraction.Ignore)) { low++; deep = 12f; } else if (g.distance > 1.9f) { low++; deep = Mathf.Max(deep, g.distance - 1f); }
@@ -156,8 +158,8 @@ namespace PSXRacing.EditorTools
             for (float s = fin - 40f; s < end - 8f; s += 2f) for (float v = -path.roadWidth * 0.5f + 1.1f; v <= path.roadWidth * 0.5f - 1.1f; v += 0.5f)
                 { At(s, v, out var p, out var t); foreach (var h in Physics.OverlapBox(p + Vector3.up, new Vector3(1f, 0.8f, 1f), Quaternion.LookRotation(t), ~0, QueryTriggerInteraction.Ignore)) if (h.attachedRigidbody != null && own.Contains(h.attachedRigidbody)) across++; }
             Shot(fin, end);
-            bool tested = home >= riv.Count - 1 && came >= 2;
-            L($"RESULT {venue}: {(cars + traffic + late.Count + bad + across == 0 && tested ? "ok" : "FAIL")} | rivals standing on the road {cars}, traffic {traffic}, 20 s after their finish {late.Count} | over a drop, leaning or against something {bad} | places on the road from 40 m before the line to its end with a rival in them {across} | home {home} of {riv.Count}, no place for {none} | traffic that came to the finish {came}, drove on to the end of the road {through}{(tested ? "" : " <- THE TEST ITSELF DID NOT WORK")}");
+            bool carries = mostAhead > 0, tested = home >= riv.Count - 1 && (came >= 2 || !carries);
+            L($"RESULT {venue}: {(cars + traffic + late.Count + bad + across == 0 && tested ? "ok" : "FAIL")} | rivals standing on the road {cars}, traffic {traffic}, 20 s after their finish {late.Count} | over a drop, leaning or against something {bad} | places on the road from 40 m before the line to its end with a rival in them {across} | home {home} of {riv.Count}, no place for {none} (drove off by the road's end {left}) | {(carries ? $"traffic that came to the finish {came}, drove on to the end of the road {through}" : "this road carries no traffic")}{(tested ? "" : " <- THE TEST ITSELF DID NOT WORK")}");
             EditorApplication.Exit(cars + traffic + late.Count + bad + across == 0 && tested ? 0 : 1);
         }
 
@@ -219,6 +221,9 @@ namespace PSXRacing.EditorTools
             bool tested = ups >= 2; L($"RESULT BACKUP {venue}: {(bad == 0 && tested ? "ok" : "FAIL")} | back-ups {ups}, against the rule {bad} | put back on the road {put} | past the blocked place once it was free {by} of {looked}{(tested ? "" : " <- THE TEST ITSELF DID NOT WORK")}");
             EditorApplication.Exit(bad == 0 && tested ? 0 : 1);
         }
+
+        /// <summary>It left by the end of the road (no place beside this one).</summary>
+        static bool Gone(CarController c) { var ai = c != null ? c.GetComponent<AIDriver>() : null; return ai != null && ai.FinishGone; }
 
         void Look(Object who, string name, Rigidbody b, bool traffic, float halfW, float fin)
         {
