@@ -149,14 +149,14 @@ namespace PSXRacing.LifeSim
                     Toast(n == 0 ? "looks clean from the outside" : n + (n == 1 ? " problem found" : " problems found") +
                                                                      (v.offerPrice < was ? "" : "  ·  the price stays at " + MenuKit.Money(v.offerPrice)));
                 }), null, 24);
-            CdAction("Btn_VIEW_UNDER", "GET UNDER IT", "THE FULL INSPECTION", rx + hw + G, ry, hw, bh, CdPressBg, () =>
+            CdAction("Btn_VIEW_UNDER", "GET UNDER IT", "THE FULL INSPECTION", rx + hw + G, ry, hw, bh, CdPressBg, TimedInspect(v.car, () =>
             {
                 // The full component map, on somebody else's car: the visit carries a real OwnedCar.
                 Inspection.Enter(S, v.car);
                 inspectCarId = v.car.id;
                 LifeSimManager.Save();
                 tab = "inspect"; Rebuild();
-            }, null, 24);
+            }), null, 24);
             ry -= bh + G;
             bool today = Viewings.DriveRefusedToday(S, v) != null, fuel = v.car.fuel > 5f;
             string tow = Viewings.TowOnly(v);

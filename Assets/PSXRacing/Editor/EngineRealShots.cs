@@ -50,6 +50,14 @@ namespace PSXRacing.EditorTools
                 l.AppendLine(fails == 0 ? "PANELS OK" : "PANELS FAILED " + fails);
                 UnityEngine.Object.DestroyImmediate(go); File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_panellook.txt"), l.ToString());
             }
+            if (what.Contains("cabintest"))
+            {
+                var l = new StringBuilder(); var go = new GameObject("CC_Test"); int fails = 0;
+                try { CabinCheck.Test(go.transform, (ok, w, d) => { if (!ok) fails++; l.AppendLine((ok ? "  ok   " : "  FAIL ") + w + (d != "" ? " (" + d + ")" : "")); }, t => l.AppendLine(t)); } catch (Exception e) { fails++; l.AppendLine("EXCEPTION " + e); }
+                l.AppendLine(fails == 0 ? "CABIN OK" : "CABIN FAILED " + fails);
+                UnityEngine.Object.DestroyImmediate(go); File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_cabin.txt"), l.ToString());
+            }
+            if (what.Contains("cabinshots")) Cabins();
             if (what.Contains("look")) Looks();
             if (what.Contains("scuff")) Scuffs();
             if (what.Contains("wreck")) Wrecks();
@@ -210,6 +218,60 @@ namespace PSXRacing.EditorTools
                 catch (Exception e) { Line("EXCEPTION " + paint + ": " + e); }
             CarParts.On = parts; CrashShape.On = crash; CarDotsShots.W = kw; CarDotsShots.H = kh;
             Line("SCUFFS DONE");
+        }
+
+        /// <summary>The Civic with its doors open: outdoors by day and by night and in the garage, from where a player stands, and out of the driver's seat;
+        /// then MY CARS. Each with the old curtain, with the lining, with the lining and the seats. (right, up, ahead) of the eye and of what it looks at.</summary>
+        static void Cabins()
+        {
+            outDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "engines147" + Env("PSX_ENG_TAG", "b"));
+            Directory.CreateDirectory(outDir); log.Clear(); var staged = new List<GameObject>();
+            bool parts = CarParts.On; int kw = CarDotsShots.W, kh = CarDotsShots.H; CarDotsShots.W = W; CarDotsShots.H = H; CarParts.On = true;
+            foreach (var place in Env("PSX_ENG_PLACES", "day,night,garage,mycars").Split(','))
+                try
+                {
+                    if (place == "mycars") { CabinCheck.MyCars(outDir, W, H, Line); continue; }
+                    if (!Place(place == "garage" ? place : "drive")) continue;
+                    if (place == "night")
+                    {
+                        var sun = (Light)typeof(CarPartsShots).GetField("sun", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                        TimeOfDay.Apply(TimeOfDay.Night, sun); var g = UnityEngine.Object.FindFirstObjectByType<PSXGlobals>(); if (g != null) g.Apply();
+                        // (the driveway has no lamp and is black at night: two staged ones, as over a porch and a garage door)
+                        foreach (float x in new[] { -3.5f, 3.5f })
+                        {
+                            var lamp = new GameObject("StagedPorchLamp").AddComponent<Light>(); lamp.type = LightType.Point; lamp.range = 14f; lamp.intensity = 9f; lamp.color = new Color(1f, 0.83f, 0.60f);
+                            lamp.transform.SetParent(spot, false); lamp.transform.localPosition = new Vector3(x, 2.8f, 1.5f); staged.Add(lamp.gameObject);
+                        }
+                    }
+                    var def = CarModelLibrary.Load("civic_eg"); var spec = CarCatalog.All.First(s => CarModelLibrary.KeyFor(s) == "civic_eg");
+                    var shell = CarShell.Spawn(spot, def, 0, out _, solid: false, spec: spec, owned: new LifeSim.OwnedCar { id = "cabin", specId = spec.id, paint = 80f }); var mf = shell.Find("Body").GetComponent<MeshFilter>();
+                    Vector3 o = shell.position, f = shell.forward, r = shell.right; Vector3 At(Vector3 p) => o + r * p.x + Vector3.up * p.y + f * p.z;
+                    var views = place == "garage"
+                        ? new[] { ("leftfront", new Vector3(-1.5f, 1.6f, 3.3f), new Vector3(0f, 0.7f, 0f), 60f), ("rightfront", new Vector3(1.5f, 1.6f, 3.3f), new Vector3(0f, 0.7f, 0f), 60f),
+                                  ("leftrear", new Vector3(-1.5f, 1.6f, -3.3f), new Vector3(0f, 0.7f, 0f), 60f), ("rightrear", new Vector3(1.5f, 1.6f, -3.3f), new Vector3(0f, 0.7f, 0f), 60f) }
+                        : new[] { ("behind", new Vector3(3.0f, 1.45f, -0.9f), new Vector3(0.3f, 0.75f, 0.3f), 42f), ("front", new Vector3(2.4f, 1.35f, 2.6f), new Vector3(0.2f, 0.8f, 0.6f), 42f),
+                                  ("rear", new Vector3(1.9f, 1.5f, -2.6f), new Vector3(0.3f, 0.8f, 0.2f), 42f), ("seat", new Vector3(-0.35f, 1.05f, -0.35f), new Vector3(1.2f, 0.75f, 0.35f), 75f),
+                                  ("nose", new Vector3(1.1f, 1.5f, 3.4f), new Vector3(0f, 0.85f, 0.6f), 34f), ("left", new Vector3(-3.0f, 1.45f, -0.2f), new Vector3(-0.2f, 0.75f, 0.1f), 42f),
+                                  ("hatch", new Vector3(0.9f, 1.7f, -3.6f), new Vector3(0f, 0.9f, -0.6f), 38f) };
+                    var fit = CarModelLibrary.Fit(def, CarModelLibrary.SpecGeometry.Of(spec));
+                    if (place.StartsWith("crash")) CrashBody.Apply(mf, EngineCrush.ToBox(shell, mf, def, fit), new List<Dent> { EngineCrush.At(def, fit, place == "crashcorner" ? "corner left" : "straight", 45f).dent }, true, true, def);
+                    foreach (var look in CabinCheck.Looks)
+                        foreach (var (vn, eye, aim, fov) in views)
+                        {
+                            var extra = CabinCheck.Wear(mf, def, vn == "hatch" ? CarParts.Trunk : CarParts.DoorL | CarParts.DoorR, look);
+                            cam.fieldOfView = fov; cam.nearClipPlane = 0.03f; cam.aspect = W / (float)H;
+                            cam.transform.SetPositionAndRotation(At(eye), Quaternion.LookRotation(At(aim) - At(eye)));
+                            var tex = CarDotsShots.Render(cam, output, true);
+                            File.WriteAllBytes(Path.Combine(outDir, $"cabin_{place}_{vn}_{look}.png"), tex.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(tex);
+                            if (vn == views[0].Item1) Line($"{place} {look}: {CabinCheck.State(mf)}");
+                            UnityEngine.Object.DestroyImmediate(extra);
+                        }
+                    CarParts.TearDown(mf); CarEngineBay.Release(mf); UnityEngine.Object.DestroyImmediate(shell.gameObject);
+                    foreach (var g in staged) UnityEngine.Object.DestroyImmediate(g); staged.Clear();
+                }
+                catch (Exception e) { Line("EXCEPTION " + place + ": " + e); }
+            CarParts.Lining = CarParts.Seats = true; CarParts.On = parts; CarDotsShots.W = kw; CarDotsShots.H = kh;
+            Line("CABINS DONE");
         }
 
         /// <summary>What each model costs: a cold load (nothing of it in memory), its pictures and its meshes.</summary>

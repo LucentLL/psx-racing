@@ -15,9 +15,10 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildPaintCards(OwnedCar car, CarModelDef def, int worn, int show)
         {
+            if (BodyShop.On && paintView == "body") { BuildBodyWork(car, def, worn); return; }   // life148: LifeHomeScreen.BodyWork.cs
             if (PaintMix.On && PaintMix.Can(def)) { BuildPaintMix(car, def, worn, show); return; }   // paint-1224 (LAB "paintmix")
             const float G = 8f;
-            StripName(CarWhere.PaintName.ToUpperInvariant());
+            StripName(CarWhere.PaintShopName(S, car).ToUpperInvariant());
             StripExit();
             var booth = Paint.InBooth(S, car);
             string elsewhere = CarWhere.RefuseWork(S, car, CarWhere.VenuePaint);
@@ -27,18 +28,21 @@ namespace PSXRacing.LifeSim
 
             // the one button, at the foot
             bool can = S.money >= price && booth == null && elsewhere == null;
+            bool dents = BodyShop.Dented(S, car);   // life148: told before it is painted over
             string label = booth != null ? "IN THE BOOTH  ·  " + CarWhere.ReadyLabel(S, car).ToUpperInvariant()
                 : (show == worn ? "REFINISH IT IN " : "SPRAY IT ") + Paint.LabelOf(def, show) + "  ·  " + MenuKit.Money(price);
             string under = booth != null ? "IT COMES BACK " + Paint.LabelOf(def, Paint.IndexOf(def, booth.paintSkin) >= 0 ? Paint.IndexOf(def, booth.paintSkin) : worn) + ", WASHED, PANELS LIKE NEW"
                 : elsewhere != null ? (elsewhere.StartsWith("car is") ? "THE " : "") + elsewhere.ToUpperInvariant()
                 : S.money < price ? "YOU HAVE " + MenuKit.Money(S.money)
+                : dents ? "THE DENTS STAY IN IT  ·  SEE THE BODY WORK FIRST"
                 : "THEY KEEP IT OVERNIGHT  ·  BACK WASHED, PANELS LIKE NEW";
-            CdAction("Btn_SPRAY", label, under, ColL, CdFloor + bh, ColW, bh, MenuKit.Accent, can ? () =>
+            float sw = BodyDoor(car, CdFloor + bh, bh);
+            CdAction("Btn_SPRAY", label, under, ColL, CdFloor + bh, sw, bh, MenuKit.Accent, can && dents ? () => OpenBody(car, true) : can ? BookIt(car, () =>
             {
                 string err = Paint.Respray(S, car, show);
                 if (err == null) paintPick = -1;
                 Booked(err, "BOOKED IN — " + Paint.LabelOf(def, show));
-            } : (UnityEngine.Events.UnityAction)null, null, 26);
+            }) : null, null, 26);
 
             // the paint on the car now
             CdName("ON THE CAR: " + Paint.LabelOf(def, worn), ColL, y, ColW * 0.55f);
@@ -153,7 +157,7 @@ namespace PSXRacing.LifeSim
             var pay = Insurance.RepairPay(S, car, q.price, f.hitId);
             int add = Insurance.PointsIfFiled(S, car, f.hitId, pay.insurerPaid);
             int now = Insurance.MonthlyTotal(S), after = Insurance.MonthlyTotal(S, add);
-            string shop = v == FaultCatalog.Venue.Dealer ? CarWhere.DealerName : CarWhere.MechanicName;
+            string shop = CarWhere.ShopNameOf((int)v);
             float y = CdTop;
 
             // the damage and its price
@@ -194,23 +198,23 @@ namespace PSXRacing.LifeSim
                 ("THE INSURER PAYS", MenuKit.Money(pay.insurerPaid), MenuKit.Good),
                 ("YOUR RECORD", add > 0 ? "+" + add + (add == 1 ? " POINT" : " POINTS") + ", 3 YEARS" : "NO NEW POINTS", add > 0 ? MenuKit.Bad : MenuKit.Good),
                 ("INSURANCE A MONTH", MenuKit.Money(now) + (after != now ? ", THEN " + MenuKit.Money(after) : ", THE SAME"), after > now ? MenuKit.Bad : Color.white),
-            }, "Btn_CLAIM_FILE", "FILE A CLAIM", canClaim, MenuKit.Accent, () =>
+            }, "Btn_CLAIM_FILE", "FILE A CLAIM", canClaim, MenuKit.Accent, BookIt(car, () =>
             {
                 string err = Insurance.OrderRepairOnClaim(S, car, f, v);
                 tab = claimBack;
                 Booked(err, f.label + " booked on a claim");
-            });
+            }));
             Way(1, "YOU PAY IT", "cash", q.price, new List<(string, string, Color)>
             {
                 ("THE INSURER PAYS", "NOTHING", Color.white),
                 ("YOUR RECORD", "NO NEW POINTS", MenuKit.Good),
                 ("INSURANCE A MONTH", MenuKit.Money(now) + ", THE SAME", Color.white),
-            }, "Btn_CLAIM_PAY", "PAY IT YOURSELF", canPay, new Color(0.20f, 0.36f, 0.55f, 1f), () =>
+            }, "Btn_CLAIM_PAY", "PAY IT YOURSELF", canPay, new Color(0.20f, 0.36f, 0.55f, 1f), BookIt(car, () =>
             {
                 string err = LifeRules.OrderRepair(S, car, f, v);
                 tab = claimBack;
                 Booked(err, f.label + " booked");
-            });
+            }));
             y -= h + G;
             CdPara(null, pay.note + " Points stay for three years and raise the premium on every car you insure: a small repair can cost less paid yourself.",
                 ColL + 4f, y, ColW - 8f, EvSilver);

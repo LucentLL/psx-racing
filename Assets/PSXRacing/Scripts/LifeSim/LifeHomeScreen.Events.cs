@@ -53,9 +53,25 @@ namespace PSXRacing.LifeSim
         void EventRaceRow(bool clubDue, ref string label, ref UnityEngine.Events.UnityAction act, ref Color bg)
         {
             var d = Events.DueNow(S);
+            if (!d.Valid && !clubDue) GapRow(ref label, ref act, ref bg);
             if (!d.Valid || (clubDue && !EventOverClub)) return;
             label = Clip(d.ev.shortName + " · RACE " + (d.race + 1) + " OF " + d.ev.races.Length, 28);
             act = () => { tab = "prerace"; Rebuild(); };
+            bg = RaceBg;
+        }
+
+        /// <summary>life148 (EventGap): nothing on now and a race of a running event ahead: the row says how long there is and, when
+        /// the road takes this very block, that it is time to leave.</summary>
+        void GapRow(ref string label, ref UnityEngine.Events.UnityAction act, ref Color bg)
+        {
+            var g = EventGap.On ? EventGap.Next(S) : null;
+            if (g == null || g.InDays) return;
+            bool leave = EventGap.NeedsRoad(S, g) && g.Blocks == 1;
+            // (a call-out or a race of his own in this block keeps the row, unless it is time to leave)
+            if (!leave && label != "BOOK A RACE" && !label.StartsWith("RACED TODAY") && !label.StartsWith("SOLO RUN")) return;
+            label = leave ? "LEAVE NOW: " + g.ev.shortName + " RACE " + (g.next + 1) : g.ev.shortName + " RACE " + (g.next + 1) + " IN " + EventGap.Hours(g.Blocks * Workbench.BlockMin);
+            string id = g.ev.id;
+            act = () => { tab = "eventgap"; gapEv = id; gapPlace = -1; Rebuild(); };
             bg = RaceBg;
         }
 
@@ -369,6 +385,9 @@ namespace PSXRacing.LifeSim
             if (venue < 0 || !VenueHere(venue)) return;
             string wrong = Events.CarRefusal(d.ev, S.ActiveCar);
             if (wrong != null) { Toast("WRONG CAR - " + wrong); return; }
+            // (life148) before he leaves the house: what goes in the trunk, once, when there is a race after this one out there
+            if (!raceFromLine && !GapAtTrack && !TrunkAsked(d.ev, d.entry, d.race, () => StartEventRace(d))) return;
+            if (AskTime("THE RACE", "RACE ANYWAY", () => StartEventRace(d), "race", attending: SkipAsk.Event)) return;
             var field = Events.FieldFor(d.ev, d.entry.edition, d.race);
 
             driveUnpaid = false;

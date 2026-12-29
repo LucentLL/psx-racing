@@ -107,7 +107,7 @@ namespace PSXRacing
         /// <summary>
         /// What the look rows take off the price (coordinator, 12-25: "at most what the body shop charges to take those dents out,
         /// and never more than about 15 %"; before, twelve hard hits took 62 %). Each row its share of <paramref name="whole"/>, the
-        /// price of the undamaged car, but no more than its own repair at the mechanic's; all together no more than
+        /// price of the undamaged car, but no more than its own repair at the body shop's; all together no more than
         /// <see cref="MostOff"/> of what the car is worth without them. A place that is really damaged is dented once.
         /// </summary>
         public static float PriceOff(OwnedCar car, float whole)
@@ -118,7 +118,7 @@ namespace PSXRacing
             {
                 if (f == null || !Is(f.id)) continue;
                 float share = Mathf.Max(0f, f.mag - RealMag(car, f)) / 100f;
-                if (share > 0f) off += Mathf.Min(whole * share, FaultCatalog.GetQuote(null, car, f, FaultCatalog.Venue.Mechanic).price);
+                if (share > 0f) off += Mathf.Min(whole * share, FaultCatalog.GetQuote(null, car, f, BodyShop.VenueFor(f.id)).price);
             }
             if (off <= 0f) return 0f;
             float worth = whole * DamageHomes.ValueMult(car);

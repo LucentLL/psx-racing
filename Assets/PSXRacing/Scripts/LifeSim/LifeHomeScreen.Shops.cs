@@ -68,7 +68,7 @@ namespace PSXRacing.LifeSim
                     var cab = MenuKit.Button(body, no == null ? "TAKE A CAB THERE - " + MenuKit.Money(HomeCalls.TaxiReturnFare) + " THERE AND BACK"
                                                              : "TAKE A CAB THERE - " + no.ToUpperInvariant(),
                         new Vector2(0.5f, 1f), new Vector2(bx, y), new Vector2(bw, 46f),
-                        no == null ? (UnityEngine.Events.UnityAction)(() =>
+                        no == null ? Timed("THE CAB THERE AND BACK", "GO ANYWAY", () =>
                         {
                             string err = HomeCalls.TaxiToPlace(S, stCap, CarWhere.PageOf(stCap));
                             if (err != null) { Toast(err.ToUpperInvariant()); return; }
@@ -160,7 +160,7 @@ namespace PSXRacing.LifeSim
                 var hereCap = here;
                 var leave = MenuKit.Button(body, "LEAVE IT HERE, CAB HOME - " + MenuKit.Money(HomeCalls.TaxiOneWayFare),
                     new Vector2(0.5f, 1f), new Vector2(bx, y), new Vector2(bw, 46f),
-                    can ? (UnityEngine.Events.UnityAction)(() =>
+                    can ? Timed("THE CAB HOME", "GO HOME ANYWAY", () =>
                     {
                         string err = HomeCalls.LeaveAndCabHome(S, car, hereCap);
                         LifeSimManager.Save();

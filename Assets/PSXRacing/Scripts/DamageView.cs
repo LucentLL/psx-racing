@@ -178,7 +178,7 @@ namespace PSXRacing
                     {
                         if (f == null) continue;
                         h = h * 31 + (f.id ?? "").GetHashCode();
-                        h = h * 31 + Mathf.RoundToInt(f.stage * 8f) + (f.zone1 << 8) + ((f.hitSide + 2) << 12) + (f.corner1 << 16);
+                        h = h * 31 + Mathf.RoundToInt(f.stage * 8f) + (f.zone1 << 8) + ((f.hitSide + 2) << 12) + (f.corner1 << 16) + (f.patched ? 1 << 20 : 0);
                     }
                 h = h * 31 + Mathf.RoundToInt(PaintGloss.Of(car) * 1000f);
                 h = h * 31 + CrashShape.Signature(car);   // DAMAGE-1224

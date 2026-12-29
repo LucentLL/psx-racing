@@ -335,7 +335,7 @@ namespace PSXRacing.EditorTools
                 // the shop: a quote for that wheel; done, that wheel alone is clean
                 row.hidden = false;
                 s.money += 5000;
-                var q = FaultCatalog.GetQuote(s, owned, row, FaultCatalog.Venue.Mechanic);
+                var q = FaultCatalog.GetQuote(s, owned, row, BodyShop.VenueFor(row.id));
                 Check(q.available && q.price > 0, "the shop quotes that wheel", "$" + q.price + ", " + q.days + " d");
                 owned.faults.RemoveAll(x => x.id == row.id);   // what the finished job does (LifeRules: by the row's id)
                 var watch = viewer.BodyRenderer.transform.parent.GetComponent<DamageViewWatch>();

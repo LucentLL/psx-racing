@@ -638,6 +638,8 @@ namespace PSXRacing.OnFoot
                           (c.welded ? 1 : 0) + (c.supercharged ? 1 : 0);
             crates += S.pendingParts.Count;
             crates = Mathf.Min(crates, 24);
+            // life148: boxes stacked by the wall, not a store room's sheet on cubes across the floor
+            if (GarageProps.Of(gameObject, rigMaterial) is GarageProps props) { props.Stack(crateAnchor, crates); return; }
 
             // Three shelves of eight, filled from the bottom up the way a shelf
             // actually fills.
@@ -667,6 +669,8 @@ namespace PSXRacing.OnFoot
             foreach (var t in Toolbox.All)
             {
                 if (!Toolbox.Owned(S, t.id)) continue;
+                var props = GarageProps.Of(gameObject, rigMaterial);   // life148: what he bought, not a roller shutter's picture on a cube
+                if (props != null) { props.Tool(t.id, toolAnchor); continue; }
                 var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 go.name = "Tool_" + t.id;
                 Kill(go.GetComponent<Collider>());
@@ -693,6 +697,7 @@ namespace PSXRacing.OnFoot
             benchHook = Hook(workbench, 3.0f);
             doorHook = Hook(exitDoor, 4.0f);
             fridgeHook = Hook(fridge, 3.0f);
+            GarageProps.Of(gameObject, rigMaterial)?.Fridge(fridge);
 
             if (rackHook != null) rackHook.onUse = () => GoHome("tune");
             if (toolHook != null) toolHook.onUse = () => GoHome("toolbox");
@@ -954,6 +959,7 @@ namespace PSXRacing.OnFoot
         /// </summary>
         void SleepInBed()
         {
+            if (SkipPrompt.Ask(S, LifeRules.SleepBlocks(S), SkipPrompt.Sleeping(S), SleepInBed)) return;
             Town.TownReturn.Clear();
             bool overnight = LifeRules.SleepIsTheNight(S);
             bool late = LifeRules.LateNightOwed(S);
@@ -1107,6 +1113,7 @@ namespace PSXRacing.OnFoot
         {
             if (car == null) return;
             bool wasOpen = Inspection.OpenToday(S, car);
+            if (!wasOpen && SkipPrompt.Ask(S, 1, SkipPrompt.Takes("THE INSPECTION", "INSPECT ANYWAY", "bench"), () => OpenInspection(car))) return;
             Inspection.Enter(S, car);
             LifeHomeScreen.PendingInspectCar = car.id;
             // FINISH INSPECTION walks back in here rather than dropping the

@@ -604,7 +604,7 @@ namespace PSXRacing
             foreach (var f in owned.faults)
             {
                 if (f == null) continue;
-                bool end = f.zone1 == DamageModel.ZFront || f.zone1 == DamageModel.ZRear;
+                bool end = (f.zone1 == DamageModel.ZFront || f.zone1 == DamageModel.ZRear) && !f.patched;   // (life148: refitted for this race)
                 if (end && (f.id == DamageModel.BarId || lookOnly && f.bar > 0)) barCrushed[f.zone1] = true;      // (VISUAL ONLY: its dents go as deep as they would)
                 if (f.id == DamageModel.RadiatorId) baseWeep = Mathf.Max(baseWeep, DamageModel.WeepFor(DamageModel.LeakFor(f.stage)));
             }
@@ -1404,7 +1404,7 @@ namespace PSXRacing
                 foreach (var f in carries)
                 {
                     if (f == null) continue;
-                    if (f.id == DamageModel.BarId && (f.zone1 == DamageModel.ZFront || f.zone1 == DamageModel.ZRear)) barCrushed[f.zone1] = true;
+                    if (f.id == DamageModel.BarId && !f.patched && (f.zone1 == DamageModel.ZFront || f.zone1 == DamageModel.ZRear)) barCrushed[f.zone1] = true;
                     if (f.id == DamageModel.RadiatorId) baseWeep = Mathf.Max(baseWeep, DamageModel.WeepFor(DamageModel.LeakFor(f.stage)));
                 }
             Failed = FailHitId = 0;

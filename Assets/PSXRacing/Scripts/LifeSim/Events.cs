@@ -94,6 +94,12 @@ namespace PSXRacing.LifeSim
         public int inFlight = -1;
         public bool withdrawn;
         public bool bonusPaid;
+        /// <summary>life148 (EventGap): what he means to do to the car before the next start, fault ids in order, and whether
+        /// he works through the night.</summary>
+        public List<string> plan = new List<string>();
+        public bool awake;
+        /// <summary>life148: the race he has loaded the trunk for (+1; 0 = none yet): he is asked once before he leaves.</summary>
+        public int packed;
         /// <summary>Every race settled (or withdrawn).</summary>
         public bool closed;
         /// <summary>The player has owned a car the event takes at some point
@@ -1073,6 +1079,19 @@ namespace PSXRacing.LifeSim
             }
             ScoreDay(s, s.day - 1);
             s.evEntries.RemoveAll(e => e == null || (e.closed && LastDay(e) < s.day - KeepDays));
+        }
+
+        /// <summary>life148 (EventGap.Settle): the start has come and he is still at home, a drive away. A no-show like the ones
+        /// <see cref="Tick"/> finds at midnight, said when it happens.</summary>
+        public static void StillAtHome(LifeState s, EventEntry e, EventDef ev, int r)
+        {
+            Ensure(e, ev);
+            if (e.place[r] != Pending) return;
+            e.place[r] = NoShow;
+            AddRep(s, ev, -(ev.street ? NoShowStreetRep : NoShowRacingRep));
+            Notice(s, "NO-SHOW: " + ev.name + " RACE " + (r + 1),
+                   "The start was " + WhenLine(ev, e.edition, r).ToLowerInvariant() + ", a drive away, and you were still at home. No prize, the entry is kept, and people noticed.");
+            CloseIfDone(e, ev);
         }
 
         static int LastDay(EventEntry e)

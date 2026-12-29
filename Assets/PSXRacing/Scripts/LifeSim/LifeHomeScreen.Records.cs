@@ -373,6 +373,7 @@ namespace PSXRacing.LifeSim
             if (!CarIsHere() || !VenueHere(venue)) return;
             var t = TrackCatalog.At(venue);
             if (S.ActiveCar == null || !TrackRecords.HasBoard(t.id)) return;
+            if (AskTime("THE RUN", "RUN ANYWAY", () => StartSoloRun(venue, hour), "race")) return;
             driveUnpaid = false;
             TrackRecords.Last = null;
             RaceHandoff.ClearAll();

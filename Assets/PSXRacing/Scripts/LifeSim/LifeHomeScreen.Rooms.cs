@@ -28,7 +28,7 @@ namespace PSXRacing.LifeSim
                 case "service":
                 case "repairs":
                 case "inspect":
-                case "inspectfocus": return HomeMenu.On ? RoomOf(GarageCar) : "Service";
+                case "inspectfocus": return GapAtTrack ? null : HomeMenu.On ? RoomOf(GarageCar) : "Service";   // (life148: a paddock has no room)
                 // the pages about one car: its figures, its paint, its parts and settings, its plate
                 case "specs":
                 case "paint":
@@ -39,6 +39,8 @@ namespace PSXRacing.LifeSim
                 case "partfit":
                 case "plate": return RoomOf(GarageCar);
                 case "main": return RoomOf(S.ActiveCar);
+                case "trunk":
+                case "eventgap": return GapAtTrack ? null : RoomOf(S.ActiveCar);
                 // the dyno: a shop floor like the mechanic's; before he goes there the car is where it is
                 case "dyno": return DynoShop.There(S) ? "Service" : RoomOf(DynoShop.CarOf(S) ?? S.ActiveCar);
                 // MY CARS and a car's own page: at home, or on the mechanic's floor while it is there

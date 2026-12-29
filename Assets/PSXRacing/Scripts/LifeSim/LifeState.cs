@@ -86,7 +86,8 @@ namespace PSXRacing.LifeSim
         // v34 (2026-12-13): THE YARD'S HOLD - YardPart.heldUntil (see Junkyard.Hold). ADDED field; the step only stamps.
         // v35 (2026-12-23): TRACK RECORDS - recBoards / recMonth / recDay / recResults (see TrackRecords): the player's own times, never the rivals'. ADDED fields; the step starts the month at the day it finds.
         // v36 (2026-12-24): THE PHONE - phone (see ShopTalk): each car's business with the shop it stands at and its open bill, what was done and paid at each place, the answering machine. ADDED field; the step gives an old career an empty one.
-        public int saveVersion = 37;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
+        // v38 (2026-12-28): BETWEEN THE RACES - evTrack / evPacked here, EventEntry.plan / awake / packed, CarFault.patched (see EventGap): what lies in the trunk. ADDED fields; the step gives an old career the floor jack and the hand tools.
+        public int saveVersion = 38;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
 
         /// <summary>
         /// The save version of the BUILD that last wrote this career (R0a,
@@ -462,6 +463,12 @@ namespace PSXRacing.LifeSim
         public List<ClubScore> evClubScores = new List<ClubScore>();
         /// <summary>Event results for the EVENTS page, newest last (bounded).</summary>
         public List<string> evNews = new List<string>();
+        /// <summary>life148 (EventGap): the entry (EventEntry.Key) whose next start he is waiting for AT THE TRACK; "" = he has
+        /// driven home. ADDED field: "" on an old save, which is where it is.</summary>
+        public string evTrack = "";
+        /// <summary>life148: what lies in the trunk beside the floor jack, the hand tools and the tape: tool ids (Toolbox) and
+        /// "part:" + a spare's id (Spares). ADDED field: empty on an old save.</summary>
+        public List<string> evPacked = new List<string>();
         /// <summary>Printed pages (round MENUS-1217, LAB pcsites): a ranking or a track map, newest last, the last
         /// <see cref="LifeHomeScreen.PrintsKept"/> kept. A LIST (JsonUtility).</summary>
         public List<Printout> prints = new List<Printout>();
@@ -819,6 +826,8 @@ namespace PSXRacing.LifeSim
         /// <summary>DAMAGE-1224: what earlier hits had already done to the windscreen when a later one raised this row (DamageGlass:
         /// a crack never heals). ADDED, empty in an old save and with the LAB row "crashbody" off.</summary>
         public List<GlassWas> glassWas = new List<GlassWas>();
+        /// <summary>life148 (EventGap): tape and a hammer hold it for the next race, then no more. The row stands; ADDED, false in an old save.</summary>
+        public bool patched;
     }
 
     /// <summary>One earlier hit on a windscreen: the stage its row stood at, its side, its delta-V and its incident.</summary>
@@ -884,6 +893,9 @@ namespace PSXRacing.LifeSim
         /// not when it is paid for: a car standing in a spray booth is not yet
         /// the colour on the invoice.</summary>
         public string paintSkin = "";
+        /// <summary>life148: the body service this is (LifeRules.MechanicServices' name: BODY PATCH, FULL BODY WORK), done at the
+        /// paint shop over days: finished, the rows it cuts out go with it (BodyShop.Done). Empty on every other job.</summary>
+        public string service = "";
 
         /// <summary>Empty for a fault repair; otherwise the upgrade category key
         /// ("power", "weight", "brakes", "suspension", "tires") this job builds.
@@ -938,7 +950,8 @@ namespace PSXRacing.LifeSim
         /// by <see cref="paintSkin"/>, because a refinish in the colour the car
         /// already wears — or back to the factory one — is a respray with an
         /// empty skin name.</summary>
-        public bool IsRespray => venue == CarWhere.VenuePaint;
+        /// <remarks>life148: the paint shop does body work too: a fault's row or a service there is no respray.</remarks>
+        public bool IsRespray => venue == CarWhere.VenuePaint && string.IsNullOrEmpty(faultId) && string.IsNullOrEmpty(service);
 
         /// <summary>A part bought off the salvage yard's shelf rather than
         /// booked at a bench: no fault behind it and no stage in front of it,
@@ -951,7 +964,7 @@ namespace PSXRacing.LifeSim
         /// it carries no fault id either, and a $4,000 rebuild swept away by a
         /// $50 oil change would be the most expensive silent bug in the
         /// game.</summary>
-        public bool IsYardPart => fromShelf || (!IsUpgrade && !IsRespray && !IsEngineJob &&
+        public bool IsYardPart => fromShelf || (!IsUpgrade && !IsRespray && !IsEngineJob && string.IsNullOrEmpty(service) &&
                                   string.IsNullOrEmpty(faultId));
     }
 

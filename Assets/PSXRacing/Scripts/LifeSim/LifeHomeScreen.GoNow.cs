@@ -118,7 +118,7 @@ namespace PSXRacing.LifeSim
                 go = () => StartEventRace(d),
                 driveLabel = "DRIVE THERE",
                 // (a club race due at once: the line starts the one picked here)
-                drive = () => { evOverClubOrd = Duty.NowOrd(S); StartTown(); },
+                drive = () => EventDriveThere(d),
             };
         }
 
@@ -132,6 +132,7 @@ namespace PSXRacing.LifeSim
             float y0 = y;
             var d = Events.DueNow(S);
             if (d.Valid && d.ev == ev) NowCard(EventNow(d), left, ref y, w);
+            else if (GapCard(ev, entry, left, ref y, w)) { }   // life148: the hours to the next race, the trunk for the first
             else
             {
                 int r = Events.NextPending(entry, ev);
@@ -143,6 +144,43 @@ namespace PSXRacing.LifeSim
                     today ? MenuKit.Accent : Color.white, left, ref y, w);
             }
             return y0 - y;
+        }
+
+        /// <summary>Down his own street to the line (a club race due at once: the line starts the one picked here); life148: the
+        /// trunk is loaded first, once, when there is a race after this one out there.</summary>
+        void EventDriveThere(Events.Due d)
+        {
+            if (!TrunkAsked(d.ev, d.entry, d.race, () => EventDriveThere(d))) return;
+            evOverClubOrd = Duty.NowOrd(S);
+            StartTown();
+        }
+
+        /// <summary>
+        /// life148 (EventGap, LAB row): the same place on the event's page while a race of it is still to come. With one behind him:
+        /// how long there is, and the way to the page with the hours in it. Before the first: the trunk, when it matters.
+        /// </summary>
+        bool GapCard(EventDef ev, EventEntry entry, float left, ref float y, float w)
+        {
+            if (!EventGap.On || entry == null) return false;
+            var g = EventGap.Of(S, ev);
+            int r = Events.NextPending(entry, ev);
+            if (g == null && !EventGap.PackFor(ev, entry, r)) return false;
+            const float H = 54f;
+            CdPanel("LaterCard", left, y, w, H);
+            string tag = "SIGNED UP", when = Events.WhenLine(ev, entry.edition, r) + "  ·  RACE " + (r + 1);
+            float tw = CdPillW(tag), bw = Mathf.Min(w * 0.42f, 330f);
+            CdPill(body, tag, left + 12f + tw, y - 13f, StGoodBg);
+            EvLine(when, 26, left + 12f + tw + 14f, y, w - tw - bw - 42f, H, Color.white);
+            string label = g == null ? "PACK THE TRUNK" : g.InDays ? g.Days + " DAYS TO THE RACE" : EventGap.Hours(g.Blocks * Workbench.BlockMin) + " TO THE RACE";
+            var b = CdButton("Btn_GAP_OPEN", left + w - bw - 8f, y - 6f, bw, H - 12f, MenuKit.Accent, () =>
+            {
+                if (g == null) { OpenTrunk(ev, r, null); return; }
+                gapEv = ev.id; gapPlace = -1; gapPage = 0;
+                tab = "eventgap"; Rebuild();
+            }, 10f);
+            EvLine(label, 24, -bw * 0.5f + 12f, 0f, bw - 24f, H - 12f, EvInk, TextAnchor.MiddleCenter, true, b.transform);
+            y -= H + CdGap;
+            return true;
         }
 
         /// <summary>The event's page was opened from a block of the calendar: BACK goes there.</summary>

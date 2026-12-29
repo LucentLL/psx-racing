@@ -2143,6 +2143,13 @@ namespace PSXRacing
                 look = "An advert names an address in Charlotte: drive there, park, get out, look at the car, drive it, buy it. OFF: the seller's own lot.",
                 env = new[] { "PSX_CITYVISIT" }, members = new[] { "Town.CityVisit.On" }, def = () => false,
             });
+            // BETWEEN THE RACES OF AN EVENT (owner, 2026-12-27; life148-1228): OFF until he has seen the pictures.
+            Register(new LabRow
+            {
+                id = "eventgap", group = LabGroup.Tapes, name = "EVENT TIMELINE", when = LabWhen.Now, option = true,
+                look = "After a race of a cup with one more to run: the hours to the next start as a bar, what you know is wrong, and what of it you can do at the track or at home. OFF: straight home.",
+                env = new[] { "PSX_EVENTGAP" }, members = new[] { "LifeSim.EventGap.On" }, def = () => false,
+            });
             // A WEAK ENGINE'S DRAG (12-26, cltlife145-1226; for PHYSICS): every car whose faults or heat take power away, his own too. ON.
             Register(new LabRow
             {

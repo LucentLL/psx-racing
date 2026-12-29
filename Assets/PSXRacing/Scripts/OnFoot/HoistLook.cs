@@ -97,7 +97,7 @@ namespace PSXRacing.OnFoot
 
         // ---------------- the crane ----------------
 
-        const int Paint = 0, Steel = 1, Black = 2, Plates = 3;
+        internal const int Paint = 0, Steel = 1, Black = 2, Plates = 3;
 
         void Build()
         {
@@ -233,10 +233,11 @@ namespace PSXRacing.OnFoot
         }
 
         /// <summary>The meshes of such a thing: tubes with cut edges, round bars, rings, lines and plates, a part of it for each material.</summary>
-        sealed class Shape
+        internal sealed class Shape
         {
             readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>();
             readonly List<Vector2> t = new List<Vector2>();
+            public string Name = "HoistCrane";
             readonly List<int>[] tris = { new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>() };
             float slide;
 
@@ -406,7 +407,7 @@ namespace PSXRacing.OnFoot
 
             public Mesh Done()
             {
-                var m = new Mesh { name = "HoistCrane" };
+                var m = new Mesh { name = Name };
                 m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, t);
                 m.subMeshCount = tris.Length;
                 for (int i = 0; i < tris.Length; i++) m.SetTriangles(tris[i], i);

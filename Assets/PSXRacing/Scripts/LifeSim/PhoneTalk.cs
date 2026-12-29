@@ -317,6 +317,8 @@ namespace PSXRacing.LifeSim
                 case "acar": return An(CarWord(t.car));
                 case "other": return CarWord(Other(t));
                 case "dealer": return Title(CarWhere.DealerName);
+                case "paintshop": return Title(BodyShop.Shop.name);
+                case "body": return NotHis(t) ? " " + Fill(t, PhoneTexts.Get(t.place, "shop.body", 0)) : "";
                 case "insurer": return Title(HomeCalls.InsurerName);
                 case "money": return MenuKit.Money(s.money);
                 case "open": return MenuKit.Money(ShopTalk.OpenBills(s));
@@ -625,6 +627,35 @@ namespace PSXRacing.LifeSim
         static bool Favor(Talk t, Func<bool> has) => !FavorUsed(t) && has();
         static bool Money(Talk t, int n) => t.s.money - ShopTalk.OpenBills(t.s) >= n;
 
+        // ---- the paint shop (life148, BodyShop): the same case, the same estimate, the same bill ----
+        static bool Body(Talk t) => ShopTalk.IsBody(t.place);
+        /// <summary>The mechanic, about a car whose body wants work: not his.</summary>
+        static bool NotHis(Talk t) => t.place != null && t.place.kind == PlaceKind.Mechanic && BodyShop.Left(t.s, t.car);
+        static string BodyNote(Talk t) => !NotHis(t) ? null : t.Case != null && !string.IsNullOrEmpty(t.Case.sendOn) ? "note.body.sent" : "note.body";
+
+        /// <summary>A body man looks up from the phone and walks round the car: no lift, no wait.</summary>
+        static string BodyLook(Talk t)
+        {
+            ShopTalk.Look(t.s, t.Case);
+            if (ShopTalk.Listed(t.Case).Count == 0) t.say = "shop.estimate.none";
+            return "shop.estimate";
+        }
+
+        /// <summary>"JUST PAINT IT": on a dented car they say once what that gets him, and do it if he still wants it.</summary>
+        static string PaintOnly(Talk t, bool sure)
+        {
+            var c = t.Case;
+            if (c == null) return "paint.hello";
+            ShopTalk.Look(t.s, c);
+            c.priced = true;
+            if (!c.jobs.Contains(BodyShop.PaintCode)) c.jobs.Add(BodyShop.PaintCode);
+            if (!sure && BodyShop.Dented(t.s, t.car)) return "shop.dents";
+            c.leftOut.AddRange(c.jobs.FindAll(j => j != BodyShop.PaintCode));
+            return Do(t, ShopTalk.Listed(c), null);
+        }
+
+        static bool CanPaint(Talk t) => Body(t) && t.car != null && BodyShop.CanPaint(t.car) && Paint.InBooth(t.s, t.car) == null;
+
         static string LookNow(Talk t, string deal, int cash)
         {
             var c = t.Case;
@@ -729,7 +760,7 @@ namespace PSXRacing.LifeSim
 
             TalkAnswer Now(string key, string tag, Func<Talk, bool> has, string deal, int cash) => new TalkAnswer
             {
-                key = key, tag = tag, live = true, spare = tag == Cash ? 3 : 2, when = t => t.Case != null && has(t), go = t => LookNow(t, deal, cash),
+                key = key, tag = tag, live = true, spare = tag == Cash ? 3 : 2, when = t => t.Case != null && !Body(t) && has(t), go = t => LookNow(t, deal, cash),
             };
             var nowPizza = Now("looknow.pizza", Pizza, t => Favor(t, () => ShopTalk.Pizza(t.s, t.place)), ShopTalk.DealLookNow, 0);
             var nowRegular = Now("looknow.regular", Regular, t => Favor(t, () => ShopTalk.Regular(t.s, t.place)), ShopTalk.DealLookNow, 0);
@@ -737,7 +768,7 @@ namespace PSXRacing.LifeSim
 
             var hint = new TalkAnswer
             {
-                key = "hint", tag = Mechanic, spare = 2, when = t => t.Case != null && t.Case.hint == "" && SuspectId(t) != "",
+                key = "hint", tag = Mechanic, spare = 2, when = t => t.Case != null && !Body(t) && t.Case.hint == "" && SuspectId(t) != "",
                 go = t => { t.Case.hint = SuspectId(t); return t.Case.state == ShopTalk.Looking ? HintLate(t) : Look(t, "shop.look.hint"); },
             };
 
@@ -777,7 +808,7 @@ namespace PSXRacing.LifeSim
                         var car = x;
                         l.Add(new TalkAnswer
                         {
-                            key = "car", words = tt => CarToldFirst(AtHome(tt.s), car), go = tt => { tt.car = car; return "shop.what"; },
+                            key = "car", words = tt => CarToldFirst(AtHome(tt.s), car), go = tt => { tt.car = car; return Body(tt) ? "shop.how" : "shop.what"; },
                             under = _ => CrashFates.Undrivable(car) || car.engineBlown ? "WON'T DRIVE" : Trouble(car) > 0 ? "SOMETHING IS WRONG WITH IT" : "NOTHING WRONG THAT YOU KNOW OF",
                         });
                     }
@@ -824,7 +855,7 @@ namespace PSXRacing.LifeSim
                 {
                     new TalkAnswer { key = "onway", go = t => null },
                     new TalkAnswer { key = "truck", under = t => HomeCalls.TowName + "  ·  " + MenuKit.Money(HomeCalls.TowFee), go = t => { t.door = "tow"; return t.node; } },
-                    new TalkAnswer { key = "notcoming", go = t => { ShopTalk.NotComing(t.s, t.car); t.car = null; t.say = "shop.notcoming"; return "shop.hello"; } },
+                    new TalkAnswer { key = "notcoming", go = t => { ShopTalk.NotComing(t.s, t.car); t.say = "shop.notcoming"; if (Body(t)) return "paint.hello"; t.car = null; return "shop.hello"; } },
                     other,
                 },
             });
@@ -832,17 +863,18 @@ namespace PSXRacing.LifeSim
             // ---- it is there, and nobody has said what for ----
             N(new TalkNode
             {
-                id = "shop.here", line = t => "shop.here", note = t => t.machine ? "note.tape" : "note.look",
+                id = "shop.here", line = t => "shop.here", note = t => t.machine ? "note.tape" : Body(t) ? null : "note.look",
                 answers = new[]
                 {
                     new TalkAnswer
                     {
                         key = "look",
-                        go = t => !t.machine && ShopTalk.FullDay(t.s, t.place) ? "shop.full" : Look(t, null),
+                        go = t => !t.machine && Body(t) ? BodyLook(t) : !t.machine && ShopTalk.FullDay(t.s, t.place) ? "shop.full" : Look(t, null),
                     },
+                    new TalkAnswer { key = "paint.only", live = true, when = CanPaint, go = t => PaintOnly(t, false), under = t => MenuKit.Money(BodyShop.PaintPrice(t.s, t.car)) },
                     new TalkAnswer
                     {
-                        key = "known", spare = 1, when = t => Known(t).Count > 0,
+                        key = "known", spare = 1, when = t => !Body(t) && Known(t).Count > 0,
                         go = t =>
                         {
                             var c = t.Case;
@@ -851,7 +883,7 @@ namespace PSXRacing.LifeSim
                             return EstimateNode(t);
                         },
                     },
-                    new TalkAnswer { key = "whatever", go = t => { t.Case.blank = true; return Look(t, null); } },
+                    new TalkAnswer { key = "whatever", go = t => { if (Body(t) && !t.machine) { ShopTalk.Look(t.s, t.Case); return Whatever(t); } t.Case.blank = true; return Look(t, null); } },
                     hint, nowPizza, nowRegular, nowCash,
                     new TalkAnswer { key = "asis", go = AsIs },
                     other,
@@ -881,7 +913,7 @@ namespace PSXRacing.LifeSim
                 id = "shop.estimate", sheet = true,
                 line = t => ShopTalk.Listed(t.Case).Count == 0 ? "shop.estimate.none" : t.Case.looked ? "shop.estimate" : "shop.known",
                 note = t => t.Case.padding.Count > 0 && ShopTalk.Knows(t.s) && ShopTalk.Listed(t.Case).Contains(t.Case.padding[0]) ? "note.padding"
-                          : t.Case.claim ? "note.claim" : DealerOnly(t) ? "note.dealeronly" : null,
+                          : t.Case.claim ? "note.claim" : DealerOnly(t) ? "note.dealeronly" : BodyNote(t) ?? (Body(t) && ShopTalk.Listed(t.Case).Contains(BodyShop.PaintCode) ? "note.paint.color" : null),
                 answers = new[]
                 {
                     new TalkAnswer
@@ -910,7 +942,20 @@ namespace PSXRacing.LifeSim
                     new TalkAnswer { key = "much", live = true, when = t => !t.Case.priced && ShopTalk.Listed(t.Case).Count > 1, go = t => { t.Case.priced = true; t.say = "shop.prices"; return t.node; } },
                     new TalkAnswer { key = "much.one", live = true, when = t => !t.Case.priced && ShopTalk.Listed(t.Case).Count == 1, go = t => { t.Case.priced = true; t.say = "shop.prices.one"; return t.node; } },
                     new TalkAnswer { key = "pick", spare = 3, when = t => t.Case.priced && t.Case.jobs.Count > 1, go = t => "shop.pick" },
-                    new TalkAnswer { key = "whatever", when = t => ShopTalk.Listed(t.Case).Count > 0, go = Whatever },
+                    new TalkAnswer { key = "whatever", when = t => !Body(t) && ShopTalk.Listed(t.Case).Count > 0, go = Whatever },
+                    new TalkAnswer { key = "paint.only", live = true, spare = 4, when = t => CanPaint(t) && ShopTalk.Listed(t.Case).Exists(j => j != BodyShop.PaintCode), go = t => PaintOnly(t, false) },
+                    new TalkAnswer { key = "asis.estimate", go = AsIs },
+                },
+            });
+            // life148: paint on a dent is still a dent. He is told once, with both prices, and it is his car.
+            N(new TalkNode
+            {
+                id = "shop.dents", sheet = true, line = t => "shop.dents", note = t => "note.paint.color",
+                answers = new[]
+                {
+                    new TalkAnswer { key = "paint.first", go = t => { t.Case.leftOut.Clear(); return Do(t, ShopTalk.Listed(t.Case), null); }, under = t => MenuKit.Money(ShopTalk.Total(t.s, t.Case, t.Case.jobs)) },
+                    new TalkAnswer { key = "pick", when = t => t.Case.jobs.Count > 2, go = t => "shop.pick" },
+                    new TalkAnswer { key = "paint.just", go = t => PaintOnly(t, true), under = t => MenuKit.Money(BodyShop.PaintPrice(t.s, t.car)) },
                     new TalkAnswer { key = "asis.estimate", go = AsIs },
                 },
             });
@@ -975,7 +1020,7 @@ namespace PSXRacing.LifeSim
             });
 
             // ---- ordered, on the lift, done ----
-            var rushPizza = new TalkAnswer { key = "rush.pizza", tag = Pizza, live = true, when = t => CanRush(t) && Favor(t, () => ShopTalk.Pizza(t.s, t.place)), go = t => Rush(t, Pizza, "shop.rush.pizza"), under = RushWhen };
+            var rushPizza = new TalkAnswer { key = "rush.pizza", tag = Pizza, live = true, when = t => CanRush(t) && !(Body(t) && CanPaintSoon(t)) && Favor(t, () => ShopTalk.Pizza(t.s, t.place)), go = t => Rush(t, Pizza, "shop.rush.pizza"), under = RushWhen };
             var rushStreet = new TalkAnswer { key = "rush.street", tag = Street, live = true, when = t => CanRush(t) && Relations.IsHiddenShop(t.place.id) && Favor(t, () => ShopTalk.Street(t.s)), go = t => Rush(t, Street, "shop.rush.street"), under = RushWhen };
             var rushCash = new TalkAnswer
             {
@@ -989,8 +1034,19 @@ namespace PSXRacing.LifeSim
             };
             var track = new TalkAnswer
             {
-                key = "track", tag = Track, live = true, when = t => t.Case != null && t.Case.state == ShopTalk.Working && Favor(t, () => ShopTalk.Track(t.s)),
+                key = "track", tag = Track, live = true, when = t => t.Case != null && !Body(t) && t.Case.state == ShopTalk.Working && Favor(t, () => ShopTalk.Track(t.s)),
                 go = t => { t.Case.thorough = true; t.Case.deals.Add(ShopTalk.DealTrack); t.say = "shop.track.ok"; return t.node; }, under = t => "THEY CHECK EVERY BOLT",
+            };
+            // life148: what he does not do goes where it is done: on the truck now, or as soon as he is finished
+            var toBody = new TalkAnswer
+            {
+                key = "tobody", when = t => NotHis(t) && CarWhere.WaitingAt(t.s, t.car), under = t => HomeCalls.TowName + "  ·  " + MenuKit.Money(HomeCalls.TowFee),
+                go = t => { t.door = "tow:" + BodyShop.Shop.id; return t.node; },
+            };
+            var sendOn = new TalkAnswer
+            {
+                key = "sendon", spare = 1, when = t => NotHis(t) && t.Case != null && t.Case.sendOn == "" && t.Case.state == ShopTalk.Working, under = t => HomeCalls.TowName + "  ·  " + MenuKit.Money(HomeCalls.TowFee),
+                go = t => { t.Case.sendOn = BodyShop.Shop.id; t.say = t.machine ? "shop.tape" : "shop.sendon.ok"; return t.node; },
             };
             string FavorNote(Talk t)
             {
@@ -999,13 +1055,13 @@ namespace PSXRacing.LifeSim
                 foreach (var a in AnswersFor(t)) if (a.tag != null && a.tag != Cash && a.tag != Mechanic) n++;
                 return n > 1 ? "note.favor" : null;
             }
-            N(new TalkNode { id = "shop.ordered", sheet = true, line = t => "shop.ordered", note = t => Left(t) ?? FavorNote(t) ?? "note.bill", answers = new[] { rushPizza, rushStreet, rushCash, price, track, thanks } });
-            N(new TalkNode { id = "shop.working", sheet = true, line = t => ShopTalk.BillOf(t.Case) > 0 ? "shop.working" : "shop.working.paid", note = t => Left(t) ?? FavorNote(t), answers = new[] { rushPizza, rushStreet, rushCash, price, track, thanks, other } });
+            N(new TalkNode { id = "shop.ordered", sheet = true, line = t => "shop.ordered", note = t => Left(t) ?? BodyNote(t) ?? FavorNote(t) ?? "note.bill", answers = new[] { rushPizza, PaintSoon, rushStreet, rushCash, price, track, sendOn, thanks } });
+            N(new TalkNode { id = "shop.working", sheet = true, line = t => ShopTalk.BillOf(t.Case) > 0 ? "shop.working" : "shop.working.paid", note = t => Left(t) ?? BodyNote(t) ?? FavorNote(t), answers = new[] { rushPizza, PaintSoon, rushStreet, rushCash, price, track, sendOn, thanks, other } });
             N(new TalkNode
             {
                 id = "shop.ready", sheet = true, line = t => ShopTalk.BillOf(t.Case) > 0 ? "shop.ready" : "shop.ready.free",
-                note = t => Left(t) ?? (CrashFates.Undrivable(t.car) ? "note.dead" : ShopTalk.BillOf(t.Case) > t.s.money ? "note.plan" : null),
-                answers = new[] { cab, towHome, price, later, other },
+                note = t => Left(t) ?? (CrashFates.Undrivable(t.car) ? "note.dead" : ShopTalk.BillOf(t.Case) > t.s.money ? "note.plan" : BodyNote(t)),
+                answers = new[] { cab, toBody, towHome, price, later, other },
             });
         }
 

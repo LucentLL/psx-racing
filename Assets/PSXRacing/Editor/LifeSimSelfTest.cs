@@ -250,6 +250,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestOnePhone), TestOnePhone);   // in its base or in the hand: LifeSimSelfTest.PhoneEvents.cs
             Guard(nameof(TestCarsTold), TestCarsTold);   // two cars of one name, told apart on the phone
             Guard(nameof(TestPhoneMore), () => { HomeMenu.On = true; try { TestPhoneMore(); } finally { HomeMenu.On = false; } });   // the other people on the phone (PC143): LifeSimSelfTest.PhoneMore.cs
+            Guard(nameof(TestBodyShop), () => { HomeMenu.On = true; try { TestBodyShop(); } finally { HomeMenu.On = false; } });   // life148: LifeSimSelfTest.BodyShop.cs
             Guard(nameof(TestPcModel), TestPcModel);   // round PCMODEL-1215, the computer on the modelled PC: LifeSimSelfTest.PcModel.cs
             Guard(nameof(TestCamcorder), TestCamcorder);   // the camcorder: LifeSimSelfTest.Camcorder.cs
             Guard(nameof(TestCamcorderHands), TestCamcorderHands);   // replayfx: LifeSimSelfTest.ReplayFx.cs
@@ -293,6 +294,8 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestArcade), TestArcade);
             RunInsuranceR1cTests();   // R1c-B insurance: LifeSimSelfTest.InsuranceR1c.cs
             RunEventsTests();   // v29 events: LifeSimSelfTest.Events.cs
+            RunSkipAskTests();   // life148: the question before something booked is skipped: LifeSimSelfTest.SkipAsk.cs
+            RunEventGapTests();   // life148: the hours between the races of an event: LifeSimSelfTest.EventGap.cs
             RunTrackRecordTests();   // v35 track records: LifeSimSelfTest.TrackRecords.cs
             RunLaunchTests();   // the standing start: LifeSimSelfTest.Launch.cs
             Guard(nameof(TestLaunchDeckStreets), TestLaunchDeckStreets);
@@ -8850,7 +8853,8 @@ namespace PSXRacing.EditorTools
             // The dealer is the QUICK one: it quotes no days, keeps the car for
             // the block it was dropped off in and hands it back at the next.
             var q = FaultCatalog.GetQuote(s, car, f, FaultCatalog.Venue.Dealer);
-            var qm = FaultCatalog.GetQuote(s, car, f, FaultCatalog.Venue.Mechanic);
+            var shop1 = BodyShop.VenueFor(f.id);   // (life148: the roll may be a dent, and that is the paint shop's)
+            var qm = FaultCatalog.GetQuote(s, car, f, shop1);
             var qd = FaultCatalog.GetQuote(s, car, f, FaultCatalog.Venue.Diy);
             Check(q.price > qm.price && qm.price > qd.price,
                   "dealer > mechanic > DIY pricing", qd.price + "/" + qm.price + "/" + q.price);
@@ -8877,8 +8881,8 @@ namespace PSXRacing.EditorTools
             if (car.faults.Count > 0)
             {
                 var f2 = car.faults[0];
-                var q2 = FaultCatalog.GetQuote(s, car, f2, FaultCatalog.Venue.Mechanic);
-                LifeRules.OrderRepair(s, car, f2, FaultCatalog.Venue.Mechanic);
+                var q2 = FaultCatalog.GetQuote(s, car, f2, BodyShop.VenueFor(f2.id));
+                LifeRules.OrderRepair(s, car, f2, BodyShop.VenueFor(f2.id));
                 Check(s.pendingParts.Count == 1, "the job is queued", s.pendingParts.Count);
                 LifeRules.SleepUntilMorning(s);
                 bool stillQueued = s.pendingParts.Count > 0;
