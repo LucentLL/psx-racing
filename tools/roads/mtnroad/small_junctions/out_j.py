@@ -65,7 +65,7 @@ for q in R_.SIDES:
 J['overs']=[]
 for nm,cl,w,d0,(va,vb),beyond in getattr(T_,'OVERS',[]):
     C=np.array(cl,float); d=np.r_[0,np.cumsum(np.hypot(*np.diff(C,axis=0).T))]; s_=np.arange(0,d[-1]+.01,.5); s_[-1]=d[-1]; C=np.stack([gaussian_filter1d(np.interp(s_,d,C[:,k]),4,mode='nearest') for k in(0,1)],1); a_=np.gradient(C,axis=0); a_/=np.linalg.norm(a_,axis=1)[:,None]; N_=np.stack([a_[:,1],-a_[:,0]],1); q=next(r for r in J['roads'] if r['name']==beyond and abs(r['xz'][0]-C[-1][0])+abs(r['xz'][1]-C[-1][1])<4.)
-    y0=surf(C[s_<=d0]); y1=q['y'][0]+.132; y=np.interp(s_,np.r_[s_[s_<=d0],s_[-1]],np.r_[y0,y1]); y=np.where(s_>d0,gaussian_filter1d(y,4,mode='nearest'),y)
+    y0=surf(C[s_<=d0]) if d0>0 else np.array([next(r for r in J['roads'] if abs(r['xz'][0]-C[0][0])+abs(r['xz'][1]-C[0][1])<4.)['y'][0]+.132]); y1=q['y'][0]+.132; y=np.interp(s_,np.r_[s_[s_<=d0],s_[-1]],np.r_[y0,y1]); y=np.where(s_>d0,gaussian_filter1d(y,4,mode='nearest'),y)
     face=[]
     for lat in(-w/2,0.,w/2): v=R_.toY(C+N_*lat)[1]; f=[float(np.interp(z,*(lambda o:(v[o],s_[o]))(np.argsort(v)))) for z in(va,vb)]; face.append(sorted(f))
     face=np.array(face); tan=float(np.mean((face[2]-face[0])/w)); a0,a1=face[1]; i=int(np.abs(s_-(a0+a1)/2).argmin()); yr=float(surf(S.at(np.array([R_.toY(C[i][None])[0][0]-R_.OFF])))[0])

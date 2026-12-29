@@ -1,0 +1,2 @@
+# Little Switzerland, read off climb/r/*.jpg on 12-29 10:45 (rows of railsee.py)
+5059:3.6 5074:3.7

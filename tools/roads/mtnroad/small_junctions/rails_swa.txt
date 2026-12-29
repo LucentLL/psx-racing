@@ -1,0 +1,2 @@
+# NC 226A, read off climb/r/*.jpg on 12-29 10:45 (rows of railsee.py)
+37.5:6.7 40:6.5 45:6.35 55:6.2 64:6.1
