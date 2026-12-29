@@ -335,9 +335,24 @@ namespace PSXRacing
                     var takes = new CostTake[8]; for (int k = 0; k < 8; k++) { DragStrip.PiecesOnly = !(k % 4 == 0 || k % 4 == 3); for (int i = 0; i < 8; i++) yield return null; yield return CostFor(2f, takes[k] = new CostTake()); DragSay($"DRAWS {where}, {(DragStrip.PiecesOnly ? "pieces" : "wholes")}: {takes[k]}"); }
                     DragSay($"DRAWS {where}: the wholes against the pieces: {CostTake.Diff(takes)}");
                 }
-                DragStrip.PiecesOnly = false; car.Body.constraints = free;
+                DragStrip.PiecesOnly = false; DebugWorldOps.SetHour(6); for (float t0 = Time.time; Time.time - t0 < 2f;) yield return null; yield return DragWhy(where + ", night", timed); DebugWorldOps.SetHour(2); car.Body.constraints = free;
             }
             DebugWorldOps.SetHour(2); ChaseCamera.PreviewView(was);
+        }
+
+        /// <summary>Which part of the strip the time goes to: every renderer in view by its name, and each group of the strip away and back in turn.</summary>
+        IEnumerator DragWhy(string where, bool timed)
+        {
+            var root = DragStrip.Root; var planes = GeometryUtility.CalculateFrustumPlanes(Camera.main); string Group(Transform k) => k.name.StartsWith("DragStrip whole") ? "the wholes" : k.name == "Drag line" || k.name == "Drag lamps" || k.name == "Drag light" || k.name == "Drag run" ? k.name : "the rest";
+            var seen = root.GetComponentsInChildren<Renderer>(false).Where(r => r.enabled && !r.forceRenderingOff && GeometryUtility.TestPlanesAABB(planes, r.bounds)).ToList();
+            DragSay($"WHY {where}: {seen.Sum(r => r.sharedMaterials.Length)} draws in view: " + string.Join(", ", seen.GroupBy(r => System.Text.RegularExpressions.Regex.Replace(r.name, "[0-9]+$", "")).OrderByDescending(g => g.Count()).Select(g => g.Sum(r => r.sharedMaterials.Length) + " " + g.Key)));
+            if (!timed) yield break;
+            foreach (var g in root.transform.Cast<Transform>().Where(k => k.gameObject.activeSelf).GroupBy(Group).OrderBy(g => g.Key).ToList())
+            {
+                var kids = g.Select(k => k.gameObject).ToList(); var takes = new CostTake[8];
+                for (int k = 0; k < 8; k++) { bool show = k % 4 == 0 || k % 4 == 3; foreach (var o in kids) if (o != null) o.SetActive(show); for (int i = 0; i < 6; i++) yield return null; yield return CostFor(1.5f, takes[k] = new CostTake()); }
+                foreach (var o in kids) if (o != null) o.SetActive(true); DragSay($"WHY {where}: {g.Key} ({kids.Count} things): {CostTake.Diff(takes)}");
+            }
         }
 
         IEnumerator DragCost(CityWorld world, OffscreenView off)
