@@ -642,14 +642,27 @@ namespace PSXRacing
         }
         bool[] hot; Vector3[] way0; int[] ways;
 
-        void Settle(CrashTaut t, Vector3[] x, bool[] moved, int rounds)
+        /// <summary>The folds of a hood have been laid straight (CrashWork.Straight): they stay, and what is beside them on that sheet settles once more.</summary>
+        public void Beside(CrashSource s, Vector3[] x, bool[] moved, System.Collections.Generic.List<int> held)
+        {
+            var U1 = s.taut.unitOf; if (hold.Length < U1.Length) hold = new int[U1.Length];
+            Array.Copy(U1, hold, U1.Length); foreach (int i in held) hold[i] = 0;
+            Settle(s.taut, x, moved, Rounds, s.part);
+        }
+        int[] hold = Array.Empty<int>();
+        void Settle(CrashTaut t, Vector3[] x, bool[] moved, int rounds, byte[] hood = null)
         {
             if (pact.Length < t.pa.Length) pact = new int[t.pa.Length]; if (qact.Length < t.qa.Length) qact = new int[t.qa.Length];
             int m = 0, n = 0; var U1 = t.unitOf;
             // (a lamp's bowl is driven back on its own: the neck that holds it in the model is no sheet, CrashSource.Neck)
             bool Bowl(int i) => U1[i] >= 0 && U1[i] < t.bowl.Length && t.bowl[U1[i]];
-            for (int e = 0; e < t.pa.Length; e++) if ((moved[t.pa[e]] || moved[t.pb[e]]) && Bowl(t.pa[e]) == Bowl(t.pb[e])) pact[m++] = e;
-            for (int e = 0; e < t.qa.Length; e++) if ((moved[t.qa[e]] || moved[t.qb[e]] || moved[t.qc[e]]) && !Bowl(t.qa[e]) && !Bowl(t.qb[e]) && !Bowl(t.qc[e])) qact[n++] = e;
+            if (hood != null)
+            {
+                for (int e = 0; e < t.pa.Length; e++) if ((hood[t.pa[e]] & hood[t.pb[e]] & 1) != 0 && (moved[t.pa[e]] || moved[t.pb[e]])) pact[m++] = e;
+                for (int e = 0; e < t.qa.Length; e++) if ((hood[t.qa[e]] & hood[t.qb[e]] & hood[t.qc[e]] & 1) != 0 && moved[t.qa[e]]) qact[n++] = e;
+            }
+            else for (int e = 0; e < t.pa.Length; e++) if ((moved[t.pa[e]] || moved[t.pb[e]]) && Bowl(t.pa[e]) == Bowl(t.pb[e])) pact[m++] = e;
+            if (hood == null) for (int e = 0; e < t.qa.Length; e++) if ((moved[t.qa[e]] || moved[t.qb[e]] || moved[t.qc[e]]) && !Bowl(t.qa[e]) && !Bowl(t.qb[e]) && !Bowl(t.qc[e])) qact[n++] = e;
             var most = t.pmost;
             if (slid != null)
             {
@@ -665,7 +678,7 @@ namespace PSXRacing
                 for (int j = 0; j < n; j++) { int e = qact[j]; if (slid[t.qa[e]] == Vector3.zero && slid[t.qb[e]] == Vector3.zero && slid[t.qc[e]] == Vector3.zero) qact[left++] = e; }
                 n = left;
             }
-            CrashFast.Settle(pact, m, qact, n, t.pa, t.pb, most, t.qa, t.qb, t.qc, t.qmost, t.qt, U1, x, moved, rounds);
+            CrashFast.Settle(pact, m, qact, n, t.pa, t.pb, most, t.qa, t.qb, t.qc, t.qmost, t.qt, hood != null ? hold : U1, x, moved, rounds);
         }
         int[] pact = Array.Empty<int>(), qact = Array.Empty<int>(); float[] pmost1 = Array.Empty<float>();
         /// <summary>How far each place was moved along its sheet onto a fold (<see cref="CrashWork.slid"/>), and where it was; null: none was.</summary>
