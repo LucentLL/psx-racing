@@ -1556,6 +1556,19 @@ namespace PSXRacing
                 look = "Hit or scrape a wall, a pole, a car: the metal gives way there. Repair straightens it. 25 of the 35 car bodies you can own, and one sedan in traffic. A hit into the door alone still shows the old dents. These ten keep the old dents for now: S14, S2000, A70, FC, first roadster, NSX, Z16A, SN95, Hatch 83, Coupe 99.",
                 env = new[] { "PSX_CRASHBODY" }, members = new[] { "CrashShape.On" }, apply = CrashShape.Flip,
             });
+            // damage148-1228 (owner, 12-28: "Unrealistic damage stretching, especially of lights"): lamps, plate and tips keep their shape without a row; this one is how the tail comes apart, one car first
+            Register(new LabRow
+            {
+                id = "tailtear", group = LabGroup.Cars, name = "REAR HIT: TRUNK AND BUMPER TEAR", when = LabWhen.Now, option = true, def = () => true,
+                look = "The '99 coupe with four round tail lamps, hit from behind: at 20 mph the trunk lid lifts, at 35 it folds and stands up and one end of the bumper hangs, at 45 the tail is a foot shorter. OFF: the tail goes in as one piece.",
+                env = new[] { "PSX_TAILTEAR" }, members = new[] { "CrashShape.Tear" },
+            });
+            Register(new LabRow
+            {
+                id = "frontpush", group = LabGroup.Cars, name = "FRONT HIT: WHEEL PUSHED BACK", when = LabWhen.Now, option = true, def = () => false,
+                look = "Into a wall or a tree at 40 mph and more: the nose goes in further and the front wheel behind it stands back in its arch, turned out. The car drives as before. OFF: 35, 45 and 55 mph leave the same nose.",
+                env = new[] { "PSX_FRONTPUSH" }, members = new[] { "CrashShape.Front" },
+            });
             // engines147-1228 (owner, 12-28: "incorporate ... the new engines"; the stand-ins "look like Legos"): Codex's finished engines
             Register(new LabRow
             {

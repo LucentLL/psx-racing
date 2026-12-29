@@ -80,8 +80,12 @@ void DentScuffs(inout float3 albedo, inout float matte, float t, float y0, float
     float y = y0 + 0.014 * (DmgNoise(float3(t * 1.3, y0 * 1.7, seed)) - 0.5) + t * 0.045 * (frac(seed * 7.31) - 0.5);
     float px = max(fwidth(y), 1e-5);
     // one field of lines, from bundles a hand wide down to hairs of two millimetres
-    float A = 0.5 + 1.55 * (0.27 * DentLines(t, y, 0.0340, 0.75, px, seed + 11.0) + 0.40 * DentLines(t, y, 0.0115, 0.55, px, seed + 19.0) +
-                            0.50 * DentLines(t, y, 0.0048, 0.40, px, seed + 29.0) + 0.46 * DentLines(t, y, 0.0021, 0.30, px, seed + 41.0));
+    // (owner, 12-28: a white side was ruled with dark lines from lamp to lamp, like a smeared picture. What rubs along a car touches it here and
+    // there, on what stands out: runs of a hand or two, and clean paint between them)
+    float A = 0.5 + 1.55 * (0.27 * DentLines(t, y, 0.0340, 0.34, px, seed + 11.0) + 0.40 * DentLines(t, y, 0.0115, 0.25, px, seed + 19.0) +
+                            0.50 * DentLines(t, y, 0.0048, 0.18, px, seed + 29.0) + 0.46 * DentLines(t, y, 0.0021, 0.14, px, seed + 41.0));
+    float spot = 0.62 - 0.34 * saturate(amount);
+    amount *= smoothstep(spot, spot + 0.16, DmgNoise(float3(t * 2.7, y0 * 8.0, seed + 53.0)));
     // the harder it pressed, the more of them bit; where it eases off they thin out one by one
     float a = saturate(amount * (0.55 + 0.75 * DmgNoise(float3(t * 1.9, y0 * 6.0, seed + 3.7))));
     float s = 0.035 + 0.06 * saturate(px / 0.012);
@@ -92,7 +96,7 @@ void DentScuffs(inout float3 albedo, inout float matte, float t, float y0, float
     float bare = smoothstep(B - s, B + s, A) * smoothstep(0.35, 0.60, a);
     albedo = lerp(albedo, albedo * 0.78 + 0.05, fine * 0.6);
     albedo = lerp(albedo, _PSXDentRub.rgb * (0.68 + 0.24 * A), dust * (0.45 + 0.45 * smoothstep(T, T + 0.22, A)) * _PSXDentRub.w);
-    float3 metal = lerp(float3(0.20, 0.20, 0.19), float3(0.44, 0.45, 0.46), smoothstep(B + 0.05, B + 0.16, A));
+    float3 metal = lerp(float3(0.33, 0.33, 0.32), float3(0.48, 0.45, 0.46), smoothstep(B + 0.05, B + 0.16, A));
     albedo = lerp(albedo, metal, bare * 0.9);
     matte = max(matte, max(fine * 0.35, max(dust * 0.75, bare * 0.5)));
 }

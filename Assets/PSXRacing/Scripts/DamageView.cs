@@ -99,6 +99,7 @@ namespace PSXRacing
             {
                 CrashShape.DentsOf(car, LiveLedger(car)?.incidents, float.PositiveInfinity, half, dents);
                 if (!DamageLook.On || !DamageLook.BodyOn) dents.Clear();
+                if (dents.Count > 0) CrashWheels.Bind(body.GetComponent<MeshFilter>(), frame, wheels);
                 CrashBody.Apply(body.GetComponent<MeshFilter>(), CrashShape.ToBox(frame, boxCentre, body.transform.localToWorldMatrix), dents, true, true, def);
             }
             // round 3: the cockpit model through a shattered pane (DamageCabin)

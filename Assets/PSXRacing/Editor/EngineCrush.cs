@@ -41,7 +41,7 @@ namespace PSXRacing.EditorTools
             return CrashShape.ToBox(shell, c, mf.transform.localToWorldMatrix);
         }
 
-        public sealed class Seen { public int front, side, above, below, hair; public float worst; public string who = "-", hairs = ""; public bool[] at; public float[] up; public int All => front + side + above + below; public override string ToString() => $"front {front}, sides {side}, above {above}, below {below}{(hair > 0 ? $", under 10 mm over a sheet beside it {hair} ({hairs.TrimStart(';', ' ')})" : "")}, the worst {worst * 1000f:0} mm ({who})"; }
+        public sealed class Seen { public int front, side, above, below, hair; public float worst; public int point = -1; public string who = "-", hairs = ""; public bool[] at; public float[] up; public int All => front + side + above + below; public override string ToString() => $"front {front}, sides {side}, above {above}, below {below}{(hair > 0 ? $", under 10 mm over a sheet beside it {hair} ({hairs.TrimStart(';', ' ')})" : "")}, the worst {worst * 1000f:0} mm ({who})"; }
 
         /// <summary>The bay's points outside this skin. A ray through a gap (a torn seam, a slot) counts as covered when one a hand's breadth beside it is;
         /// <paramref name="rest"/>: what stood free already on the straight car (an open wheel arch, a sump over no floor) is not counted.</summary>
@@ -95,7 +95,7 @@ namespace PSXRacing.EditorTools
                     if (b > 0f && !was(1)) { r.side++; over = Mathf.Max(over, b); }
                     if (c > 0f && !was(2)) { r.above++; if (c < 0.5f) over = Mathf.Max(over, c); }
                     if (d > 0f && !was(3)) r.below++;
-                    if (over > r.worst) { r.worst = over; var q = shell.InverseTransformPoint(w); r.who = $"{f.name} at right {q.x:0.00}, up {q.y:0.00}, ahead {q.z:0.00}"; }
+                    if (over > r.worst) { r.worst = over; r.point = f.name == "Engine" ? i : -1; var q = shell.InverseTransformPoint(w); r.who = $"{f.name} at right {q.x:0.00}, up {q.y:0.00}, ahead {q.z:0.00}"; }
                 }
             }
             r.at = flags.ToArray(); r.up = ups.ToArray();
@@ -118,13 +118,15 @@ namespace PSXRacing.EditorTools
             return l;
         }
 
+        /// <summary>PSX_CRUSH_CARS: only these (a look at one car, not the test).</summary>
+        static readonly string[] Only = (System.Environment.GetEnvironmentVariable("PSX_CRUSH_CARS") ?? "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries);
         public static void Test(Transform anchor, System.Action<bool, string, string> check, System.Action<string> line)
         {
             bool parts = CarParts.On, real = EngineReal.On, crash = CrashShape.On, sides = CrashBody.SidesBend;
             CrashShape.On = true;
             try
             {
-                foreach (var def in CarModelLibrary.RacerKeys.Concat(CarModelLibrary.KeptKeys).Distinct().Select(k => CarModelLibrary.Load(k)).Where(d => d != null && d.hasEngineMount).ToList())
+                foreach (var def in CarModelLibrary.RacerKeys.Concat(CarModelLibrary.KeptKeys).Distinct().Select(k => CarModelLibrary.Load(k)).Where(d => d != null && d.hasEngineMount && (Only.Length == 0 || System.Array.IndexOf(Only, d.key) >= 0)).ToList())
                     foreach (var shape in def.engineLayout == EngineLayout.Transverse ? new[] { EngineLibrary.I4 } : new[] { EngineLibrary.I4, EngineLibrary.I6 })
                     {
                         EngineLibrary.Table[def.key] = new EngineLibrary.Row { key = shape };
@@ -161,6 +163,11 @@ namespace PSXRacing.EditorTools
                                     CarParts.On = false; var s = Look(shell, bf, skin, bay, rest); var d = Look(shell, mf, Drawn(mf, def), bay, rest); CarParts.On = true;
                                     line($"      {b.name}: {b.dent.depth * 100f:0} cm; the engine back {CarEngineBay.CrushSlid * 100f:0.0} cm in one piece, the farthest point {CarEngineBay.CrushMost * 100f:0} cm; outside the shut skin: {s}; outside what is drawn: {d}");
                                     if (s.All > 0) bad.Add(b.name + " " + s.All);
+                                    if (s.All > 0 && s.point >= 0)      // (that one point's way, step by step)
+                                    {
+                                        CrashBody.Apply(mf, box, null, true, true, def); CarEngineBay.CrushTrace = s.point; CrashBody.Apply(mf, box, dents, true, true, def); CarEngineBay.CrushTrace = -1;
+                                        line("        its way: " + CarEngineBay.CrushTraced);
+                                    }
                                     CrashBody.Apply(mf, box, null, true, true, def); CrashBody.Apply(bf, box, null, true, true, def);
                                     if (!Same(Points(bay), pts) || !Same(Places(bay), at)) bad.Add(b.name + ": not back in its place after the repair");
                                 }
