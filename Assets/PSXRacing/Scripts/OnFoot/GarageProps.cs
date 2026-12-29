@@ -40,9 +40,9 @@ namespace PSXRacing.OnFoot
         }
 
         /// <summary>The seven materials a shape asks for: the paint as a face of it stands to the light, the metal, the black, the paper.</summary>
-        Material[] Mats(string name, Color paint, Color metal, Color black, Color paper)
+        Material[] Mats(string name, Color paint, Color metal, Color black, Color paper, bool bare = false)
         {
-            var steel = Resources.Load<Texture2D>("Garage/hoist_steel");
+            var steel = bare ? null : Resources.Load<Texture2D>("Garage/hoist_steel");   // (bare: no metal on it, a box's tape)
             Color K(float k) => new Color(paint.r * k, paint.g * k, paint.b * k, 1f);
             return new[] { M(name, K(0.94f)), M(name + "Metal", metal, steel), M(name + "Black", black), M(name + "Paper", paper), M(name + "Shade", K(0.66f)), M(name + "Side", K(0.80f)), M(name + "Top", K(1.06f)) };
         }
@@ -211,7 +211,7 @@ namespace PSXRacing.OnFoot
         {
             var (w, h, d) = CartonSize(i);
             return Put("Crate", parent, foot, turn, Kind("Carton" + i % 3, b => BuildCarton(b, w, h, d),
-                () => Mats("Carton", new Color(0.62f, 0.47f, 0.31f), new Color(0.72f, 0.61f, 0.42f), new Color(0.16f, 0.13f, 0.11f), new Color(0.90f, 0.90f, 0.87f))));
+                () => Mats("Carton", new Color(0.62f, 0.47f, 0.31f), new Color(0.72f, 0.61f, 0.42f), new Color(0.16f, 0.13f, 0.11f), new Color(0.90f, 0.90f, 0.87f), bare: true)));
         }
 
         static void BuildCarton(HoistLook.Shape b, float w, float h, float d)
