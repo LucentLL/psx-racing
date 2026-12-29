@@ -1649,9 +1649,9 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "taillampaim", group = LabGroup.Cars, name = "TAIL LAMPS LIGHT BEHIND", when = LabWhen.Now,
-                look = "Hood view, lights on, braking: the raised pop-up lamps and the hood no longer glow red from the car's own tail lamps.",
+                look = "Night, a door open or the hood view, braking: seats, sills, hood and the ground beside the car no longer glow red from the car's own tail lamps.",
                 env = new[] { "PSX_TAILLAMP_AIM" }, members = new[] { "StreetLights.AimedTailLamps" },
-                def = () => false,   // as the game starts it (OFF until it is seen to cure slide 2)
+                def = () => true,    // ON since PC148
             });
             // taillamps-1225: read at every table push, so live
             Register(new LabRow
