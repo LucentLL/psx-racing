@@ -5,6 +5,9 @@
 import os,sys,struct,csv,numpy as np; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import county_pavement as cp; from shapely.geometry import LineString,Point; from shapely.ops import unary_union
 A=sys.argv[1:]; T={}
 if '--races' in A: i=A.index('--races'); T={int(r['ramp']):r for r in csv.DictReader(open(A[i+1]),delimiter='\t')}; del A[i:i+2]
+PL={}
+if '--lines' in A:      # the two painted edge lines of a ramp, read by a program on the photos on disk (ramp_lines.py): where both are clear, the lanes lie in their middle
+    i=A.index('--lines'); PL={int(r['ramp']):(float(r['left_shoulder_ft'])/3.28084,float(r['right_shoulder_ft'])/3.28084) for r in csv.DictReader(open(A[i+1]),delimiter='\t') if float(r['bright_left'])>6 and float(r['bright_right'])>6 and (12 if r['lanes']=='1' else 20)<=float(r['painted_ft'])<=(24 if r['lanes']=='1' else 30)}; del A[i:i+2]
 CITY,GPKG,OUT,LST=A[:4]; ONLY=set(map(int,A[4:])); G=cp.County(GPKG); F=3.28084; E=[]
 for i,e in enumerate(cp.read_map(CITY)[2]): p=np.asarray(e['pts'],float); d=np.r_[0,np.cumsum(np.hypot(*np.diff(p,axis=0).T))]; E.append(dict(i=i,pts=p,d=d,L=float(d[-1]),**{k:e[k] for k in ('a','b','cls','link','bridge','lanes','width')}))
 at=lambda p,d,s:np.c_[np.interp(s,d,p[:,0]),np.interp(s,d,p[:,1])]
@@ -21,6 +24,17 @@ def runs(ok):
         j=i
         while j+1<len(ok) and ok[j+1]: j+=1
         yield i,j; i=j+1
+# (12-28) where the line of another road lies in the same pavement (a merge, two ramps side by side) the width is that of both: not this ramp's, not used
+from scipy.spatial import cKDTree
+_P=[]; _I=[]
+for e in E: v=np.arange(0,e['L']+.01,3.); _P.append(at(e['pts'],e['d'],v)); _I+=[e['i']]*len(v)
+_P=np.concatenate(_P); _T=cKDTree(_P)
+def shared(i,m,t,n,l,r):
+    for j in _T.query_ball_point(m,max(l,r)+2):
+        if _I[j]==i: continue
+        w=_P[j]-m
+        if abs(w@t)<2 and -r+.3<w@n<l-.3 and abs(w@n)>.8: return True
+    return False
 REC=[]; L=[]; ST={}
 for q in E:
     if q['cls']!=5 or not q['link'] or ONLY and q['i'] not in ONLY: continue
@@ -37,6 +51,7 @@ for q in E:
         if not d: continue
         y=max(d,key=lambda y:y.length)
         if y.length<14.5: u=[float(np.dot(np.array(p[:2])-m,v)) for p in (y.coords[0],y.coords[-1])]; lf[k],rt[k]=max(u)-.05,-min(u)-.05
+        if np.isfinite(lf[k]) and shared(i,m,t[k],v,lf[k],rt[k]): lf[k]=rt[k]=np.nan
     raw=np.isfinite(lf).mean(); ML,MR=med(lf,4),med(rt,4); bad=~((np.abs(lf-ML)<.6)&(np.abs(rt-MR)<.6)); lf[bad]=np.nan; rt[bad]=np.nan; ok=np.isfinite(lf); used=ok.mean()
     if used<.4: no('measured on %.0f percent of its length'%(100*raw)); continue
     w=np.median(lf[ok]+rt[ok])
@@ -84,7 +99,11 @@ for i,l in ST.items():
     for s_,a_,b_ in l:
         for side,z in ((0,a_),(1,b_)): REC.append((i,side,[(float(x),float(y)) for x,y in zip(s_,z)]))
     ks=np.concatenate([x[0] for x in l]); mid=[]
-    for s_,a_,b_ in l: X=np.maximum(0,a_+b_-lanes); r_=np.minimum(3.5,.72*X); lef=np.minimum(2.2,X-r_); mid+=list(((a_-lef)-(b_-r_))/2)   # right shoulder up to 11.5 ft, left up to 7 (read on the photo at 325, 1168, 2555, 4065)
+    for s_,a_,b_ in l:
+        X=np.maximum(0,a_+b_-lanes); r_=np.minimum(3.5,.72*X); lef=np.minimum(2.2,X-r_)   # two lanes: right shoulder up to 11.5 ft, left up to 7 (photo: 35 ramps, 10.1 and 4.9 ft in the middle of the list)
+        if i in PL: lef,r_=PL[i]
+        elif q['lanes']==1: lef=r_=0.      # one lane: 99 ramps on the photo have 3.8 ft on either side and 17 ft between the lines (12-28; before, the lanes were pushed 5 ft too far left by the rule for two)
+        mid+=list(((a_-lef)-(b_-r_))/2)
     ends=[x for x in (0.,Len) if not np.any(np.abs(ks-x)<.01)]; ss=np.arange(0,Len+.01,5.); ss=np.r_[ss[ss<Len-1],Len]; m=np.interp(ss,ks,mid); m=np.array([m[max(0,j-min(j,len(m)-1-j,4)):j+min(j,len(m)-1-j,4)+1].mean() for j in range(len(m))])
     for x in ends: c_=np.abs(ss-x)/RATE; m=np.clip(m,-c_,c_)
     for _ in range(3):   # nowhere faster than that

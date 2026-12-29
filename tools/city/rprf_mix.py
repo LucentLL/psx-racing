@@ -42,7 +42,33 @@ for i in ch:
                 if k in C and k not in seen: seen.add(k); st.append(k)
     f=lambda V:np.concatenate([np.where(v[4],0,v[5]) for v in (val(V,E,j) for j in g if j in VA and j in VB)] or [np.zeros(1)]); a,b=f(VA),f(VB); ra,rb=np.sqrt((a**2).mean()),np.sqrt((b**2).mean()); none=[j for j in g if j not in XA]; t=bool(none) or rb<ra-.01; rep.append((len(g),t,round(float(ra),3),round(float(rb),3),round(float(np.abs(a).max()),2),round(float(np.abs(b).max()),2),len(none),E[g[0]]['name'],N[E[g[0]]['a']].round().tolist()))
     if t: take|=set(g)
-X=dict(XA); X.update({j:XB[j] for j in take if j in XB}); sec=struct.pack('<I',len(X))+b''.join(X[e] for e in sorted(X)); out=bytearray(bA[:SA[0][1]]); 
+# (12-28) A cluster that comes no nearer as a whole can hold streets that do (Moores Chapel Road at its west ring: 21 in off the ground, 11 measured, kept because two others of the cluster lose). They are taken one by one: rms nearer by 1 in, the
+# worst place no farther off. Where a street that keeps its old height meets one of them, the new height runs over to the old one within 100 ft (at most half the street).
+def enc(e,Y,M):
+    q=np.round(np.asarray(Y)*100).astype(int); o=struct.pack('<IHh',e,len(q),q[0])
+    for d in np.diff(q): d=int(d); o+=struct.pack('<b',d) if -128<d<128 else struct.pack('<bh',-128,d)
+    r=[]; i=0
+    while i<len(M):
+        if M[i]:
+            j=i
+            while j+1<len(M) and M[j+1]: j+=1
+            r.append((i,j)); i=j
+        i+=1
+    return o+struct.pack('<B',len(r))+b''.join(struct.pack('<HH',*x) for x in r)
+one=set()
+for i in ch:
+    if i in take or i not in VA or i not in VB: continue
+    a,b=val(VA,E,i),val(VB,E,i)
+    if (a[4]!=b[4]).any() if len(a[4])==len(b[4]) else (a[4].any() or b[4].any()): continue      # another bridge or tunnel in it: by eye
+    f=lambda v:np.where(v[4],0,v[5]); ra,rb=np.sqrt((f(a)**2).mean()),np.sqrt((f(b)**2).mean())
+    if rb<ra-.0254 and np.abs(f(b)).max()<=np.abs(f(a)).max()+.01: one.add(i)
+X=dict(XA); X.update({j:XB[j] for j in take if j in XB}); new=take|one; print('one by one:',len(one))
+for i in sorted(one):
+    a,b=val(VA,E,i),val(VB,E,i); s,Y,M=b[0],b[3].copy(),b[4]; L=s[-1]; run=min(30.,L/2)
+    for n,d in ((E[i]['a'],s),(E[i]['b'],L-s)):
+        if run>0 and any(k not in new and k in XA for k in NE[n] if k!=i): at=0 if d[0]<=d[-1] else -1; u=np.clip(1-d/run,0,1); Y=Y+(a[3][at]-b[3][at])*u*u*(3-2*u)
+    X[i]=enc(i,Y,M); print('ONE  %d %s off the ground rms %.1f -> %.1f in'%(i,E[i]['name'],39.37*np.sqrt((np.where(a[4],0,a[5])**2).mean()),39.37*np.sqrt((np.where(M,0,Y-dem(b[1],b[2]))**2).mean())))
+sec=struct.pack('<I',len(X))+b''.join(X[e] for e in sorted(X)); out=bytearray(bA[:SA[0][1]]); 
 for i,(t,o,l) in enumerate(SA):
     d=sec if t==b'RPRF' else bA[o:o+l]; 
     pad=SA[i][1]-(SA[i-1][1]+SA[i-1][2]) if i else 0; out+=b'\0'*pad; struct.pack_into('<4sii',out,12+12*i,t,len(out),len(d)); out+=d

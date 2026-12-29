@@ -226,7 +226,7 @@ namespace PSXRacing.City
             foreach (var z in ppZones) if (z.x1 > rx0 && z.x0 < rx1 && z.z1 > rz0 && z.z0 < rz1) ppZ.Add(z);
             if (ppZ.Count == 0) return false;
             foreach (var s in ppShapes) if (s.x1 > rx0 && s.x0 < rx1 && s.z1 > rz0 && s.z0 < rz1) ppS.Add(s);
-            var before = MeshFrom("roads", RoadAndStructureSlots, out _, false); if (before == null) return false;
+            ThinRoadsFirst(); var before = MeshFrom("roads", RoadAndStructureSlots, out _, false); if (before == null) return false;
             var o = new Vector2(tm.origin.x, tm.origin.z); int nb = 0, na = 0; bool any = false;
             var add = new List<(int slot, List<Vector3> p, List<Vector2> uv, int src, int a, int b, int c)>();
             var pieces = new List<(List<Vector3> p, float du)>(); var next = new List<(List<Vector3> p, float du)>();

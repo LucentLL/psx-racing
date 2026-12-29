@@ -9,7 +9,7 @@ namespace PSXRacing.City
         //  THE FREEWAY RAMPS' OWN WIDTH (GROUND, 2026-12-26)
         //
         //  The lane plan has no row for a ramp, so every ramp got its lanes and 4 ft of shoulder on each side. In the county's survey a
-        //  one lane ramp is about 28 to 35 ft wide and a two lane ramp 38 to 43: 10 to 12 ft of paved shoulder on the right, 3 to 7 on the left.
+        //  one lane ramp is about 25 ft wide, 4 ft of paved shoulder on either side, and a two lane ramp 39: 10 ft of shoulder on the right, 5 on the left (99 and 35 ramps on the photos).
         //  Resources/charlotte_rampwidth.bytes ("RMPW" v1, tools/city/ramp_width.py): per piece, at any s, the pavement's edge on the left (0)
         //  and on the right (1) of the map line and the place of the lanes' middle (2, left of the line). A traced curb and a junction's
         //  outline hold over it; where it says nothing the ramp keeps today's width, eased. Off unless PSX_CITY_RAMPWIDTH=1.
@@ -36,6 +36,13 @@ namespace PSXRacing.City
             rwOf = got; int p = 0; foreach (int k in got.Keys) if (k % 3 == 0) p++; Debug.Log($"[City] ramps with their own width: {p}");
         }
         static bool RwHas(int ei) { if (!RampWidthOn) return false; RwLoad(); return rwOf.ContainsKey(ei * 3) || rwOf.ContainsKey(ei * 3 + 1); }
+
+        static readonly float[] RwLampNudges = { 12f, -12f, 16f, -16f, 20f, -20f, 24f, -24f };
+        /// <summary>Does a ramp with its own width leave or join this road?</summary>
+        static bool RwBeside(CityMap map, CityMap.Edge e)
+        {
+            if (!RampWidthOn) return false; foreach (int n in new[] { e.a, e.b }) foreach (int k in map.nodeEdges[n]) if (k != e.index && RwHas(k)) return true; return RwHas(e.index);
+        }
 
         /// <summary>The survey's value of a ramp at arc s: which = 0 its left edge, 1 its right edge, 2 the middle of its lanes. t stays as it is where the file says nothing.</summary>
         static bool RwAt(int ei, float s, int which, ref float t)
