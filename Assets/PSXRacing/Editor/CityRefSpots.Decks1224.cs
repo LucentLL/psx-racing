@@ -67,7 +67,18 @@ namespace PSXRacing.EditorTools
                 // (no car in these pictures: the paint shader's many forms need not be made for them)
                 foreach (var r in player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
                 string spots = System.Environment.GetEnvironmentVariable("PSX_DK_SPOTS") ?? ""; if (spots == "street") { spots = DeckStreet(map, log); File.WriteAllText(Path.Combine(dir, $"log_{tag}.txt"), log.ToString()); }
-                foreach (var spot in spots.Split(';'))
+                // (PSX_DK_NEXT = a file: when the list is done the job waits, half an hour at most, for more views to be written there, "end" ends it; a load of the city is dear)
+                IEnumerable<string> Views()
+                {
+                    foreach (var s in spots.Split(';')) yield return s;
+                    string next = System.Environment.GetEnvironmentVariable("PSX_DK_NEXT"); if (string.IsNullOrEmpty(next)) yield break;
+                    for (var t0 = System.DateTime.Now; (System.DateTime.Now - t0).TotalMinutes < 30.0; System.Threading.Thread.Sleep(1000))
+                    {
+                        if (!File.Exists(next)) continue; string more = File.ReadAllText(next).Trim(); File.Delete(next); if (more == "end") yield break;
+                        foreach (var s in more.Split(';')) yield return s; t0 = System.DateTime.Now;
+                    }
+                }
+                foreach (var spot in Views())
                 {
                     var q = spot.Split(' '); if (q.Length < 7) continue;
                     float F(int k) => float.Parse(q[k], I);
@@ -77,7 +88,7 @@ namespace PSXRacing.EditorTools
                     at.y = Ground(at, 2.5f) + F(3); to.y = Ground(to, 2.5f) + F(6);
                     // (the car itself out of the picture, behind the eye)
                     var back = at - Vector3.ProjectOnPlane(to - at, Vector3.up).normalized * 9f; if (car != null) car.TeleportTo(back, Quaternion.LookRotation(Vector3.ProjectOnPlane(to - at, Vector3.up)));
-                    foreach (var h in Pick("PSX_DK_HOURS", "noon"))
+                    foreach (var h in q.Length > 8 ? q[8].Split(',') : Pick("PSX_DK_HOURS", "noon"))
                     {
                         bool rain = h == "nightrain"; int hour = HourOf(rain ? "night" : h); RaceHandoff.CalendarDay = 0; RaceHandoff.WeatherOverride = rain ? (int)Weather.Rain : -1; TimeOfDay.Apply(hour, sun);
                         var globals = Object.FindAnyObjectByType<PSXGlobals>(); if (globals != null) globals.Apply();
@@ -90,7 +101,7 @@ namespace PSXRacing.EditorTools
                         if (rain) WeatherFx.Preview(Weather.Rain, cam, 2.5f);
                         Shoot("");
                         // (PSX_DK_OLD=1 and the shader of PC147 beside the new one in a test box: the same view as it was)
-                        var before = System.Environment.GetEnvironmentVariable("PSX_DK_OLD") == "1" && !q[0].Contains("pass") ? Shader.Find("PSX/DeckRoomOld") : null; var now = Shader.Find("PSX/DeckRoom");
+                        var before = System.Environment.GetEnvironmentVariable("PSX_DK_OLD") == "1" && !q[0].Contains("pass") && !q[0].Contains("look") ? Shader.Find("PSX/DeckRoomOld") : null; var now = Shader.Find("PSX/DeckRoom");
                         if (before != null) { var swap = new List<Material>(); foreach (var m in Resources.FindObjectsOfTypeAll<Material>()) if (m.shader == now) { m.shader = before; swap.Add(m); } CityDeckLook.Push(); Shoot("_old"); foreach (var m in swap) m.shader = now; }
                         if (rain) WeatherFx.PreviewClear();
                         if (System.Environment.GetEnvironmentVariable("PSX_DK_FLAT") == "1")
