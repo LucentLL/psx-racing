@@ -263,7 +263,7 @@ namespace PSXRacing.EditorTools
                             {
                                 CabinCheck.Wear(mf, def, v.mask, look);
                                 var bay = v.n == "hood" ? CarEngineBay.Of(mf) : null;
-                                if (bay != null) { EngineReal.Dress(CarEngineBay.EngineAssets.Get(bay.EngineAsset)); EngineReal.Dress(CarEngineBay.EngineAssets.Get(bay.KitAsset)); if (look != CabinCheck.Looks[0]) Line($"{place} {key}: {bay.EngineAsset} and {bay.KitAsset} in the bay"); }
+                                if (bay != null) { EngineReal.Dress(CarEngineBay.EngineAssets.Get(bay.EngineAsset)); EngineReal.Dress(CarEngineBay.EngineAssets.Get(bay.KitAsset)); if (look != "1pc147") Line($"{place} {key}: {bay.EngineAsset} and {bay.KitAsset} in the bay"); }
                                 if (lamps != null) { lamps.PreviewBuild(true, true); CarParts.Find(mf)?.Step(0.016f); CarParts.LookOf(mf.GetComponent<Renderer>()); }
                                 cam.fieldOfView = v.fov; cam.nearClipPlane = 0.03f; cam.aspect = W / (float)H;
                                 cam.transform.SetPositionAndRotation(At(v.eye), Quaternion.LookRotation(At(v.aim) - At(v.eye)));
@@ -276,12 +276,41 @@ namespace PSXRacing.EditorTools
                                 UnityEngine.Object.DestroyImmediate(tex);
                             }
                         }
+                        if (Env("PSX_ENG_COST", "") != "" && (CarParts.Available(def) & door) != 0)
+                        {
+                            CabinCheck.Wear(mf, def, door, CabinCheck.Looks[CabinCheck.Looks.Length - 1]);
+                            cam.fieldOfView = 60f; cam.nearClipPlane = 0.03f; cam.transform.SetPositionAndRotation(At(new Vector3(1.75f, 1.45f, -0.40f)), Quaternion.LookRotation(At(new Vector3(0.1f, 0.55f, 0.45f)) - At(new Vector3(1.75f, 1.45f, -0.40f))));
+                            Cost(place, mf);
+                        }
                         CarParts.TearDown(mf); CarEngineBay.Release(mf); StreetLights.RemoveAll(car); UnityEngine.Object.DestroyImmediate(car);
                     }
                 }
                 catch (Exception e) { Line("EXCEPTION " + place + ": " + e); }
-            CarParts.Backs = CarParts.Carpet = StreetLights.AimedTailLamps = true; CarParts.On = parts; CarDotsShots.W = kw; CarDotsShots.H = kh;
+            CarParts.Backs = CarParts.Carpet = CarParts.Dash = StreetLights.AimedTailLamps = true; CarParts.On = parts; CarDotsShots.W = kw; CarDotsShots.H = kh;
             Line("CABINS DONE");
+        }
+
+        /// <summary>What the dash costs a picture taken close through the open door (PSX_ENG_COST=1, on the card): with and without it in turns, the card
+        /// waited for with one pixel. Medians, ms.</summary>
+        static void Cost(string place, MeshFilter mf)
+        {
+            var dash = mf.GetComponentsInChildren<MeshRenderer>(true).FirstOrDefault(r => r.name == "Dash"); if (dash == null) { Line("no dash to measure"); return; }
+            var one = new Texture2D(1, 1, TextureFormat.RGB24, false); var small = new RenderTexture(1, 1, 0); double Mid(List<double> l) => l.OrderBy(x => x).ElementAt(l.Count / 2);
+            foreach (var (w, h) in new[] { (1920, 1080), (3840, 2160) })
+            {
+                var rt = new RenderTexture(w, h, 32, RenderTextureFormat.ARGB32); rt.Create(); var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt }; cam.aspect = w / (float)h;
+                var all = new[] { new List<double>(), new List<double>() }; var own = new[] { new List<double>(), new List<double>() }; var pair = new List<double>();
+                for (int i = 0; i < 240; i++)
+                {
+                    int with = (i ^ (i >> 1)) & 1; dash.enabled = with == 1; var sw = System.Diagnostics.Stopwatch.StartNew();
+                    for (int k = 0; k < 4; k++) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req);
+                    double cpu = sw.Elapsed.TotalMilliseconds / 4.0; Graphics.Blit(rt, small); var keep = RenderTexture.active; RenderTexture.active = small; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); RenderTexture.active = keep;
+                    if (i >= 40) { all[with].Add(sw.Elapsed.TotalMilliseconds / 4.0); own[with].Add(cpu); if (all[0].Count == all[1].Count) pair.Add(all[1][all[1].Count - 1] - all[0][all[0].Count - 1]); }
+                }
+                pair.Sort(); Line($"the dash {place} {w}x{h} on {SystemInfo.graphicsDeviceName}: a picture {Mid(all[0]):0.000} ms without it, {Mid(all[1]):0.000} with it; pair by pair {Mid(pair):+0.000;-0.000} (middle half {pair[pair.Count / 4]:+0.000;-0.000} to {pair[pair.Count * 3 / 4]:+0.000;-0.000}); of it the game's own thread {Mid(own[1]) - Mid(own[0]):+0.000;-0.000}");
+                rt.Release(); UnityEngine.Object.DestroyImmediate(rt);
+            }
+            dash.enabled = true; small.Release(); UnityEngine.Object.DestroyImmediate(small); UnityEngine.Object.DestroyImmediate(one);
         }
 
         /// <summary>What each model costs: a cold load (nothing of it in memory), its pictures and its meshes.</summary>
