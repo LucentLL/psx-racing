@@ -1,5 +1,7 @@
 # clearroad.py <in.json> <out.json> : the last bits of laid land over a side road (a bank's face that begins inside its edge): the corners of those faces go down until the road is free by 2 cm. The seam with the pavement stays.
-import sys; AA=sys.argv[:]; src=open('banks.py',encoding='utf-8').read(); sys.argv=['x',AA[1],AA[1]]; exec(src[:src.index("fill=lambda")])
+import sys,json,shutil; AA=sys.argv[:]
+if not any(r.get('cont')==3 for r in json.load(open(AA[1]))['roads']): shutil.copy(AA[1],AA[2]); print('clearroad: no side roads'); sys.exit()
+src=open('banks.py',encoding='utf-8').read(); sys.argv=['x',AA[1],AA[1]]; exec(src[:src.index("fill=lambda")])
 LP=[p for p in d['parts'] if p['m'] in('verge','floor','median')]; VS=[np.array(p['v'],float).reshape(-1,3) for p in LP]; n0=np.cumsum([0]+[len(v) for v in VS]); V=np.vstack(VS); F=np.vstack([np.array(p['t']).reshape(-1,3)+n for p,n in zip(LP,n0)]); _,ID=np.unique(np.round(V[:,[0,2]],2),axis=0,return_inverse=True); ID=ID.ravel(); fixd=HK.query(V[:,[0,2]])[0]<.8
 fix=np.zeros(ID.max()+1,bool); np.logical_or.at(fix,ID,fixd); W0=V[:,1].copy(); SP=[]
 for R in RO:

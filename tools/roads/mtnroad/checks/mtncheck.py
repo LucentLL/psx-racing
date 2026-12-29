@@ -51,7 +51,7 @@ for x,l,g,h in zip(P,LN,gap,hole):
     if g>.05 or h: w=W[lap(x)+off_(x)]; w[0]+=l; w[1]=max(w[1],9.99 if h else g)
 print('     '+', '.join('%s %.1f m %.0f in'%(k,a,b*39.4) for k,(a,b) in sorted(W.items(),key=lambda q:-q[1][0])[:14]))
 # 3 the stage through the piece
-c=T.mean(1); big=areas(T)>.02; pts=[c[big]]; w=np.array([[.6,.2,.2],[.2,.6,.2],[.2,.2,.6]]); pts+=[np.einsum('k,nkj->nj',q,T[big]) for q in w]; pts=np.concatenate(pts); kk=np.tile(K[big],4); ar=np.tile(areas(T[big])/4,4); ys,_=ST.at(pts[:,[0,2]]); yg,j=OO.at(pts[:,[0,2]]); nS=np.concatenate([[k[0].startswith('SideRoad_') and 'Edge' not in k[0]]*int(soup.up(G[k]).sum()) for k in OTH]); nE=np.zeros(len(j),bool) if wp is None else np.minimum(*[np.hypot(*(pts[:,[0,2]]-wp[int(d[k_]/4),[0,2]]).T) for k_ in('from','to')])<5; lapd=nS[np.maximum(j,0)]&(yg-ys<.15)|nE;      # (a drive's own strip goes on level where the laid corner under it falls away: up to 6 in; the wheels' way over it is tested in 'driven over on paper')
+c=T.mean(1); big=areas(T)>.02; pts=[c[big]]; w=np.array([[.6,.2,.2],[.2,.6,.2],[.2,.2,.6]]); pts+=[np.einsum('k,nkj->nj',q,T[big]) for q in w]; pts=np.concatenate(pts); kk=np.tile(K[big],4); ar=np.tile(areas(T[big])/4,4); ys,_=ST.at(pts[:,[0,2]]); yg,j=OO.at(pts[:,[0,2]]); nS=np.concatenate([np.full(int(soup.up(G[k]).sum()),k[0].startswith('SideRoad_') and 'Edge' not in k[0],bool) for k in OTH]); nE=np.zeros(len(j),bool) if wp is None else np.minimum.reduce([np.hypot(*(pts[:,[0,2]]-wp[min(max(int(d[k_]/4),0),len(wp)-1),[0,2]]).T) for k_ in('from','to')]+[np.hypot(*(pts[:,[0,2]]-wp[min(max(int(m_/4),0),len(wp)-1),[0,2]]).T) for m_ in (d.get('rest') or [])])<5; lapd=nS[np.maximum(j,0)]&(yg-ys<.15)|nE;      # (a drive's own strip goes on level where the laid corner under it falls away: up to 6 in; the wheels' way over it is tested in 'driven over on paper')
 up=(yg>ys+.004)&(yg-ys<6)&(ys>-1e8)&~lapd;      # a side road laps its mouth by a hair
 # at its two ends the new pavement dives 6 in under the old one on purpose, as it does under its own drives: there it is walked over instead
 if wp is not None:
@@ -124,7 +124,7 @@ if wp is not None:
         m=(o>=-wl+.1)&(o<=wr-.1)&~REST(4*(i0+s),-.3)
         if m.sum()<20: continue
         y=np.full(len(s),np.nan); y[m]=ALL.at((C+N*o)[m])[0]; hi=m&(np.nan_to_num(y,nan=-1e9)>ly+2.5); y[hi]=ST.at((C+N*o)[hi])[0] if hi.any() else y[hi]; n+=int(m.sum()); b=m&(y<-1e8); ho+=[(round(o,1),int(4*(i0+q))) for q in s[b]]; y[b]=np.nan; g=np.abs(y[2:]-2*y[1:-1]+y[:-2]); z=np.nonzero(g>.0254)[0]; st_+=[(round(o,1),int(4*(i0+s[q+1])),round(float(g[q])*39.4,1)) for q in z]
-    say('driven over on paper',ho or st_,'%d points; holes %d %s; steps over 1 in %d %s'%(n,len(ho),ho[:4],len(st_),sorted(st_,key=lambda q:-q[2])[:8]))
+    say('driven over on paper',ho or st_,'%d points; holes %d %s; steps over 1 in %d (in the lanes %d: %s) %s'%(n,len(ho),ho[:4],len(st_),sum(abs(q[0])<=3 for q in st_),sorted([q for q in st_ if abs(q[0])<=3],key=lambda q:-q[2])[:6],sorted(st_,key=lambda q:-q[2])[:8]))
     # 10 the rest of the lap where it runs near the piece: nothing lies on its pavement
     RD=[k for k in G if k[0]=='Road']
     if RD:

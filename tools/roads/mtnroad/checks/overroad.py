@@ -1,5 +1,7 @@
 # overroad.py <in.json> : CHECK on the file alone, before any build: does the laid land stand over a side road as the game draws it (first 25 m, every 1.6 ft)? FAULT 12-29: 54 % of one drive's first 60 ft under land, found only after a build
-import sys; AR=sys.argv[:]; src=open('banks.py',encoding='utf-8').read(); sys.argv=['x',AR[1],AR[1]]; exec(src[:src.index("fill=lambda")])
+import sys,json; AR=sys.argv[:]
+if not any(r.get('cont')==3 for r in json.load(open(AR[1]))['roads']): print('ok   no side roads'); sys.exit()
+src=open('banks.py',encoding='utf-8').read(); sys.argv=['x',AR[1],AR[1]]; exec(src[:src.index("fill=lambda")])
 T=[tri(p) for p in d['parts'] if p['m'] in('verge','floor','median')]; T=np.concatenate(T) if T else np.zeros((0,3,3)); C=T.mean(1)[:,[0,2]] if len(T) else np.zeros((0,2)); bad=0
 def top(T,X):
     a,b,c=T[:,0],T[:,1],T[:,2]; D=(b[:,2]-c[:,2])*(a[:,0]-c[:,0])+(c[:,0]-b[:,0])*(a[:,2]-c[:,2]); D=np.where(np.abs(D)<1e-9,1e-9,D); x=X[:,:1]; z=X[:,1:]

@@ -116,6 +116,12 @@ def cutbox(s,ahead,w=14): P=S.at(s); r=S.right(s); t=np.array([-r[1],r[0]])*(1 i
 _c=cutbox(S1,True) if NOEND0 else cutbox(S1,True).union(cutbox(S0,False)); FULL=big(FULL.difference(_c)); PAVE=big(PAVE.difference(_c))
 if not NOEND0:
     _p=S.at(S0); _r=S.right(S0); _t=np.array([-_r[1],_r[0]]); _w=Polygon([_p-_r*1.6+_t*.05,_p-_r*1.6,_p-_t*.02,_p+_r*1.6,_p+_r*1.6+_t*.05]).buffer(0); FULL=big(FULL.union(_w)); PAVE=big(PAVE.union(_w))
+_as=PAVE.difference(GRAV).buffer(.02); _nl=[]      # paint ends where the laid asphalt ends (a line traced on past the end of a side road lay on the land)
+for _c0,_w0,_da,_p0 in LINES:
+    _g0=LineString(np.asarray(_p0)) if len(_p0)>1 else None
+    if _g0 is None or _g0.difference(_as).length<=.15: _nl.append((_c0,_w0,_da,_p0)); continue
+    _i0=_g0.intersection(_as); _nl+=[(_c0,_w0,_da,np.array(q.coords)) for q in getattr(_i0,'geoms',[_i0]) if q.geom_type=='LineString' and q.length>.3]
+LINES[:]=_nl
 if __name__=='__main__':
     _as=PAVE.difference(GRAV).buffer(.02); _o=[(LineString(np.asarray(l[3])).difference(_as).length,l) for l in LINES if len(l[3])>1]; _o=[(d,l) for d,l in _o if d>.3]; print('FAIL' if sum(d for d,_ in _o)>1. else 'ok  ','paint beside the asphalt: %.1f m'%sum(d for d,_ in _o),[(round(d,1),l[0],[round(float(x),1) for x in np.asarray(l[3])[0]]) for d,l in _o][:6])
     print('from',I0,I1,'lap stations %.1f %.1f, own frame %.1f %.1f, race line there %.2f %.2f m right of the yellow'%(S0,S1,T0,T1,V0,V1)); print('FULL %.0f m2, holes'%FULL.area,[round(Polygon(i).area,1) for i in FULL.interiors],'walk %.0f, over drives %.1f'%(WALKU.area,APRON.area),'roads on',len(SIDES),'lines',len(LINES))
