@@ -148,7 +148,7 @@ namespace PSXRacing.LifeSim
             if (door == "cab") { TalkCab(t.place, t.place.kind == PlaceKind.Junkyard ? "junkyard" : CarWhere.PageOf(t.place)); return; }
             if (door != null && door.StartsWith("tow", System.StringComparison.Ordinal))
             {
-                TalkTruck(t.car, door == "tow:home" ? "" : t.place.id);
+                TalkTruck(t.car, door == "tow:home" ? "" : door.Length > 4 ? door.Substring(4) : t.place.id);   // (life148: "tow:paint", on to another shop)
                 return;
             }
             if (!on) { PhoneHangUp(); return; }
@@ -691,7 +691,7 @@ namespace PSXRacing.LifeSim
                 }
                 case PlaceKind.Dealer: k.line = "SALES AND SERVICE"; break;
                 case PlaceKind.Mechanic: k.line = "REPAIRS"; break;
-                case PlaceKind.Paint: k.line = "REPAINTS"; break;
+                case PlaceKind.Paint: k.line = BodyShop.On ? "BODY WORK + PAINT" : "REPAINTS"; break;
                 case PlaceKind.Dyno:
                     if (DynoShop.Booked(S)) { var dv = DynoShop.Of(S); k.rank = DynoShop.DueNow(S) ? 86 : 45; k.line = "YOU ARE BOOKED: " + (dv.day == S.day ? "TODAY" : Day(dv.day)) + ", " + LifeRules.SlotNames[dv.slot]; return k; }
                     k.line = "HORSEPOWER ON PAPER, " + MenuKit.Money(DynoShop.Price);

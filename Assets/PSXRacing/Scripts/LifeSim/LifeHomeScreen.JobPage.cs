@@ -23,6 +23,7 @@ namespace PSXRacing.LifeSim
             if (tab != "jobs") jobView = "";
             if (tab != "bills") billsView = "";
             if (tab != "service") serviceView = "";
+            if (tab != "paint") { paintView = ""; paintAsked = false; bodyList = null; }
             if (tab != "junkyard") yardView = "";
             if (tab != "repairs" && tab != "claim") repairsFrom = "";
             if (tab != "market" && tab != "buy" && tab != "viewing") marketFrom = "";
@@ -48,6 +49,7 @@ namespace PSXRacing.LifeSim
             if (tab == "jobs" && jobView != "") { focusAfterRebuild = "JOB_" + jobView; jobView = ""; armKey = null; Rebuild(); return true; }
             if (tab == "bills" && billsView != "") { focusAfterRebuild = "BILL_" + billsView; billsView = ""; armKey = null; Rebuild(); return true; }
             if (tab == "service" && serviceView != "") { serviceView = ""; Rebuild(); return true; }
+            if (tab == "paint" && paintView != "") { paintView = ""; paintAsked = false; focusAfterRebuild = "BODY_WORK"; Rebuild(); return true; }
             if (tab == "junkyard" && yardView != "") { yardView = ""; Rebuild(); return true; }
             // a club's page to the list of clubs (one opened from the phone goes back to the phone)
             if (tab == "club" && clubView != "" && !(HomeMenu.On && phoneDoor == "club")) { focusAfterRebuild = "CLUB_" + clubView; clubView = ""; confirmLeaveClub = false; Rebuild(); return true; }

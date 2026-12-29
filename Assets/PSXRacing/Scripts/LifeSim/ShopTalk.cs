@@ -31,7 +31,7 @@ namespace PSXRacing.LifeSim
         public bool priced, claim, thorough;
         /// <summary>They have looked it over (the look is on the bill when nothing is ordered).</summary>
         public bool looked;
-        /// <summary>The work they named, most urgent first (ShopTalk's codes: f:id, cool:n, svc:n, eng).</summary>
+        /// <summary>The work they named, most urgent first (ShopTalk's codes: f:id, cool:n, svc:n, eng, paint).</summary>
         public List<string> jobs = new List<string>();
         /// <summary>Of those, what the car does not need (a shop that does not like you).</summary>
         public List<string> padding = new List<string>();
@@ -47,6 +47,10 @@ namespace PSXRacing.LifeSim
         public bool ordered;
         /// <summary>They have asked once what to do with a car nobody ordered work on.</summary>
         public bool nudged;
+        /// <summary>life148: "when you're done, send it on": the place the truck takes it to (the paint shop's id), or empty.</summary>
+        public string sendOn = "";
+        /// <summary>life148: the color picked at the paint shop's counter for the paint after the body work; -1 the one it wears.</summary>
+        public int paintPick = -1;
     }
 
     /// <summary>What the player has had done at a place, and how the bills were paid.</summary>
@@ -198,8 +202,10 @@ namespace PSXRacing.LifeSim
             return c;
         }
 
-        /// <summary>Do they take a car in and call about it? The mechanics and the dealer's workshop.</summary>
-        public static bool Talks(Place p) => p != null && (p.kind == PlaceKind.Mechanic || p.kind == PlaceKind.Dealer);
+        /// <summary>Do they take a car in and call about it? The mechanics, the dealer's workshop and (life148) the paint shops.</summary>
+        public static bool Talks(Place p) => p != null && (p.kind == PlaceKind.Mechanic || p.kind == PlaceKind.Dealer || IsBody(p));
+        /// <summary>life148: a paint shop that does body work (<see cref="BodyShop"/>).</summary>
+        public static bool IsBody(Place p) => p != null && p.kind == PlaceKind.Paint && BodyShop.On;
 
         static ShopCase Open(LifeState s, OwnedCar car, string place, int state)
         {
@@ -422,8 +428,8 @@ namespace PSXRacing.LifeSim
         // =================== the look ===================
 
         static Inspection.Pro Who(Place p) => p != null && p.kind == PlaceKind.Dealer ? Inspection.Pro.Dealer : Inspection.Pro.Mechanic;
-        static int VenueOf(Place p) => p != null && p.kind == PlaceKind.Dealer ? CarWhere.VenueDealer : CarWhere.VenueMechanic;
-        static FaultCatalog.Venue FaultVenue(Place p) => p != null && p.kind == PlaceKind.Dealer ? FaultCatalog.Venue.Dealer : FaultCatalog.Venue.Mechanic;
+        static int VenueOf(Place p) => p == null || CarWhere.VenueOfKind(p.kind) == CarWhere.VenueDiy ? CarWhere.VenueMechanic : CarWhere.VenueOfKind(p.kind);
+        static FaultCatalog.Venue FaultVenue(Place p) => (FaultCatalog.Venue)VenueOf(p);
 
         /// <summary>They have looked: what they found is known (Inspection.ProLook: the counter's own inspection), and the
         /// case is an estimate.</summary>
@@ -431,12 +437,27 @@ namespace PSXRacing.LifeSim
         {
             var car = s.FindCar(c.carId);
             var p = Places.ById(c.place);
-            var found = Inspection.ProLook(s, car, Who(p), c.hint);
+            var found = IsBody(p) ? BodyShop.Look(s, car) : Inspection.ProLook(s, car, Who(p), c.hint);
             c.looked = true;
             c.priced = false;
+            c.paintPick = -1;
             NameTheWork(s, c);
             To(s, c, Estimate);
             return found;
+        }
+
+        /// <summary>life148: he stands at the counter with the car outside: they walk round it with him (a free estimate), and the
+        /// page has the same list the phone has. Work under way: null, nothing is looked at again.</summary>
+        public static ShopCase AtCounter(LifeState s, OwnedCar car, Place p)
+        {
+            var c = CaseOf(s, car);
+            if (c == null || c.place != p.id) c = Open(s, car, p.id, Here);
+            else if (c.state == Working && CarWhere.AwayJob(s, car) != null) return null;
+            BodyShop.Look(s, car);
+            c.looked = c.priced = true;
+            NameTheWork(s, c);   // (the case stays what it was: he may just walk out again)
+            Heard(s, c);
+            return c;
         }
 
         /// <summary>"Just fix what I know is wrong": the list without a look (what they have not seen they do not name).</summary>
@@ -460,6 +481,7 @@ namespace PSXRacing.LifeSim
             c.dropped.Clear();
             c.dropWhy = "";
             if (car == null || p == null) return;
+            if (IsBody(p)) { c.jobs.AddRange(BodyShop.Jobs(s, car)); c.jobs.Sort((a, b) => Urgency(car, b).CompareTo(Urgency(car, a))); return; }
             bool mech = p.kind == PlaceKind.Mechanic;
             bool engine = mech && LifeRules.EngineJobOffered(car) && !s.pendingParts.Exists(x => x.carId == car.id && x.IsEngineJob);
             if (engine) c.jobs.Add("eng");
@@ -527,13 +549,14 @@ namespace PSXRacing.LifeSim
         {
             if (string.IsNullOrEmpty(code) || car == null) return 0;
             if (code.StartsWith("eng", StringComparison.Ordinal)) return 1000;
+            if (code == BodyShop.PaintCode) return 5;   // last: it goes on when the metal is done
             if (code.StartsWith("cool:", StringComparison.Ordinal))
             {
                 var part = LifeRules.CoolingServices[Mathf.Clamp(IndexOf(code), 0, LifeRules.CoolingServices.Length - 1)].part;
                 float cond = LifeRules.CoolPartCond(car, part);
                 return cond < 35f ? 720 : cond < 55f ? 300 : 150;
             }
-            if (code.StartsWith("svc:", StringComparison.Ordinal)) return IndexOf(code) == ServiceIndex("NEW TIRES") ? (car.tires < 30f ? 620 : 260) : 20;
+            if (code.StartsWith("svc:", StringComparison.Ordinal)) return IndexOf(code) == ServiceIndex("NEW TIRES") ? (car.tires < 30f ? 620 : 260) : IndexOf(code) == ServiceIndex(BodyShop.Full) ? 60 : 20;
             return Urgency(FaultOf(car, code));
         }
 
@@ -566,6 +589,7 @@ namespace PSXRacing.LifeSim
             if (code.StartsWith("cool:", StringComparison.Ordinal)) return LifeRules.CoolingServices[Mathf.Clamp(IndexOf(code), 0, LifeRules.CoolingServices.Length - 1)].name;
             if (code.StartsWith("svc:", StringComparison.Ordinal)) return LifeRules.MechanicServices[Mathf.Clamp(IndexOf(code), 0, LifeRules.MechanicServices.Length - 1)].name;
             if (code == "eng") return car != null && car.engineBlown ? "THE ENGINE IS GONE" : "THE ENGINE IS WORN OUT";
+            if (code == BodyShop.PaintCode) return "NEW PAINT, SAME COLOR";
             if (code == "eng:" + LifeRules.JobRebuild) return "ENGINE REBUILD";
             if (code == "eng:" + LifeRules.JobSwap) return "USED ENGINE, INSTALLED";
             var f = FaultOf(car, code);
@@ -580,7 +604,8 @@ namespace PSXRacing.LifeSim
             if (code.StartsWith("cool:", StringComparison.Ordinal))
                 return Clubs.MechanicPrice(s, car, LifeRules.ServiceCost(car, LifeRules.CoolingServices[Mathf.Clamp(IndexOf(code), 0, LifeRules.CoolingServices.Length - 1)].cost));
             if (code.StartsWith("svc:", StringComparison.Ordinal))
-                return Clubs.MechanicPrice(s, car, LifeRules.ServiceCost(car, LifeRules.MechanicServices[Mathf.Clamp(IndexOf(code), 0, LifeRules.MechanicServices.Length - 1)].cost));
+                return BodyShop.Price(s, car, Mathf.Clamp(IndexOf(code), 0, LifeRules.MechanicServices.Length - 1));
+            if (code == BodyShop.PaintCode) return BodyShop.PaintPrice(s, car);
             if (code == "eng") return LifeRules.EngineJobPrice(car, LifeRules.JobSwap);
             if (code.StartsWith("eng:", StringComparison.Ordinal)) return LifeRules.EngineJobPrice(car, code.Substring(4));
             var f = FaultOf(car, code);
@@ -649,14 +674,15 @@ namespace PSXRacing.LifeSim
         {
             var l = new List<string>(codes);
             if (c.claim) l.Sort((a, b) => (OnClaim(s, c, b) ? JobPrice(s, c, b) : -1).CompareTo(OnClaim(s, c, a) ? JobPrice(s, c, a) : -1));
+            if (l.Remove(BodyShop.PaintCode)) l.Add(BodyShop.PaintCode);   // (booked last: it is ready a day after the metal)
             return l;
         }
 
-        /// <summary>The look, when nothing was ordered (the counter's inspection price); 0 when it is waived.</summary>
+        /// <summary>The look, when nothing was ordered (the counter's inspection price); 0 when it is waived, and at a body shop, whose estimates are free.</summary>
         public static int LookFee(LifeState s, ShopCase c)
         {
             var car = s.FindCar(c.carId);
-            return c.looked && !c.ordered && car != null ? Inspection.ProCost(car, Who(Places.ById(c.place))) : 0;
+            return c.looked && !IsBody(Places.ById(c.place)) && !c.ordered && car != null ? Inspection.ProCost(car, Who(Places.ById(c.place))) : 0;
         }
 
         // =================== ordering the work ===================
@@ -675,7 +701,7 @@ namespace PSXRacing.LifeSim
             var car = s.FindCar(c.carId);
             var p = Places.ById(c.place);
             if (car == null || p == null) return "no car";
-            if (!CarWhere.WaitingAt(s, car) && CarWhere.AwayJob(s, car) == null) return "it is not here";
+            if (!CarWhere.WaitingAt(s, car) && CarWhere.AwayJob(s, car) == null && CarWhere.CounterRefusal(s, car, VenueOf(p)) != null) return "it is not here";   // (life148: or he stands at the counter with it outside)
             string first = null;
             int done = 0;
             c.dropped.Clear();
@@ -710,7 +736,7 @@ namespace PSXRacing.LifeSim
             {
                 int i = IndexOf(code);
                 string err = LifeRules.BuyService(s, car, i);
-                if (err == null) KeepOnLift(s, car, p, LifeRules.MechanicServices[i].name);
+                if (err == null && !BodyShop.Service(LifeRules.MechanicServices[i].name)) KeepOnLift(s, car, p, LifeRules.MechanicServices[i].name);
                 return err;
             }
             if (code.StartsWith("cool:", StringComparison.Ordinal))
@@ -720,6 +746,7 @@ namespace PSXRacing.LifeSim
                 if (err == null) KeepOnLift(s, car, p, LifeRules.CoolingServices[i].name);
                 return err;
             }
+            if (code == BodyShop.PaintCode) return BodyShop.Repaint(s, car, c.paintPick);
             var f = FaultOf(car, code);
             if (f == null) return AlreadyDone;
             if (!OnClaim(s, c, code)) return LifeRules.OrderRepair(s, car, f, FaultVenue(p));
@@ -788,6 +815,7 @@ namespace PSXRacing.LifeSim
                 }
                 int price = JobPrice(s, c, j);
                 if (level <= 1) { pick.Add(j); continue; }
+                if (IsBody(p)) { if (price <= left) { pick.Add(j); left -= price; } continue; }   // life148: "straight and painted" is what he asked for
                 bool take = Urgent(car, raw) || (level == 2 ? Urgency(car, raw) >= 150 : Urgency(car, raw) >= 150 && price <= 150);
                 if (!take || price > left) continue;
                 pick.Add(j);
@@ -1021,6 +1049,13 @@ namespace PSXRacing.LifeSim
                                 NameTheWork(s, c);
                                 if (c.jobs.Count > 0) { c.priced = false; To(s, c, Estimate); Call(s, c, MsgMore); break; }
                             }
+                        }
+                        // life148: the truck takes it on to the paint shop, and they call about it
+                        if (!string.IsNullOrEmpty(c.sendOn) && BodyShop.On)
+                        {
+                            string to = c.sendOn;
+                            c.sendOn = "";
+                            if (BodyShop.SendOn(s, car, to) == null) break;
                         }
                         To(s, c, Ready);
                         Call(s, c, MsgReady);

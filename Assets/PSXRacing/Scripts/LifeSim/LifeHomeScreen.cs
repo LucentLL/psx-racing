@@ -5178,14 +5178,14 @@ namespace PSXRacing.LifeSim
             float btnStep = btnW + 8f;
             float x = MenuKit.ColLeft(row ? ColR - 3f * btnW - 16f : ColL, btnW);
             foreach (FaultCatalog.Venue v in new[] { FaultCatalog.Venue.Diy,
-                                                     FaultCatalog.Venue.Mechanic,
+                                                     BodyShop.VenueFor(f.id),   // life148: a dent is the paint shop's
                                                      FaultCatalog.Venue.Dealer })
             {
                 // INSPECT-1220: doing it yourself is the bench's skill check, not a queue.
                 if (v == FaultCatalog.Venue.Diy && BenchDiyButton(car, f, x, y, btnW)) { x += btnStep; continue; }
                 var q = FaultCatalog.GetQuote(S, car, f, v);
                 string name = v == FaultCatalog.Venue.Diy ? "DIY"
-                            : v == FaultCatalog.Venue.Mechanic ? "MECH" : "DLR";
+                            : v == FaultCatalog.Venue.Mechanic ? "MECH" : v == FaultCatalog.Venue.Paint ? "BODY" : "DLR";
                 bool booked = S.pendingParts.Exists(p => p.carId == car.id && p.faultId == f.id);
                 bool afford = S.money >= q.price;
                 bool usable = q.available && afford && !booked;
@@ -6899,8 +6899,8 @@ namespace PSXRacing.LifeSim
             {
                 var svc = LifeRules.MechanicServices[i];
                 // Nothing to rotate or replace on a car with no wheels.
-                if (car.noWheels && svc.stat == "tires") continue;
-                int price = Clubs.MechanicPrice(S, car, LifeRules.ServiceCost(car, svc.cost));
+                if (car.noWheels && svc.stat == "tires" || HomeMenu.On && BodyShop.Service(svc.name)) continue;
+                int price = BodyShop.Price(S, car, i);
                 bool afford = S.money >= price && elsewhere == null;
                 int idx = i;
                 MenuKit.Button(body, svc.name + " — " + MenuKit.Money(price) +

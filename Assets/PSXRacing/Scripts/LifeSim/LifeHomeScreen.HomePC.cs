@@ -868,11 +868,11 @@ namespace PSXRacing.LifeSim
                     var jc = S.FindCar(j.carId);
                     jobs.Add(new[] { Shown.Of(j.label), jc != null ? jc.displayName : "", LifeRules.DateLabel(j.readyDay) });
                 }
-            MenuKit.FitOneLine(PcText("YOUR CARS IN THE BOOTH", 20, px, y, pw, 26f, PcInk, bold: true), pw);
+            MenuKit.FitOneLine(PcText(BodyShop.On ? "YOUR CARS IN THE SHOP" : "YOUR CARS IN THE BOOTH", 20, px, y, pw, 26f, PcInk, bold: true), pw);
             y -= 28f;
             PcTable(ref y, px, pw, new[] { "JOB", "CAR", "READY" }, new[] { 0.42f, 0.30f, 0.28f },
-                jobs, new Color(0.45f, 0.10f, 0.55f, 1f), "Nothing of yours is in the booth.");
-            PcPara("The colors and the price depend on the car. Call for the paint desk.", 20, px, ref y, pw, PcInk);
+                jobs, new Color(0.45f, 0.10f, 0.55f, 1f), BodyShop.On ? "Nothing of yours is in the shop." : "Nothing of yours is in the booth.");
+            PcPara(BodyShop.On ? "Dents, bumpers, glass, rust: straightened first, then painted. Estimates are free: call, or bring it in." : "The colors and the price depend on the car. Call for the paint desk.", 20, px, ref y, pw, PcInk);
         }
 
         void SiteClub(ref float y, float px, float pw, ClubDef c)

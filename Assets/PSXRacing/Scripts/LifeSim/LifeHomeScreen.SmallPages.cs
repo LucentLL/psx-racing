@@ -15,6 +15,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildPaintCards(OwnedCar car, CarModelDef def, int worn, int show)
         {
+            if (BodyShop.On && paintView == "body") { BuildBodyWork(car, def, worn); return; }   // life148: LifeHomeScreen.BodyWork.cs
             if (PaintMix.On && PaintMix.Can(def)) { BuildPaintMix(car, def, worn, show); return; }   // paint-1224 (LAB "paintmix")
             const float G = 8f;
             StripName(CarWhere.PaintName.ToUpperInvariant());
@@ -27,13 +28,16 @@ namespace PSXRacing.LifeSim
 
             // the one button, at the foot
             bool can = S.money >= price && booth == null && elsewhere == null;
+            bool dents = BodyShop.Dented(S, car);   // life148: told before it is painted over
             string label = booth != null ? "IN THE BOOTH  ·  " + CarWhere.ReadyLabel(S, car).ToUpperInvariant()
                 : (show == worn ? "REFINISH IT IN " : "SPRAY IT ") + Paint.LabelOf(def, show) + "  ·  " + MenuKit.Money(price);
             string under = booth != null ? "IT COMES BACK " + Paint.LabelOf(def, Paint.IndexOf(def, booth.paintSkin) >= 0 ? Paint.IndexOf(def, booth.paintSkin) : worn) + ", WASHED, PANELS LIKE NEW"
                 : elsewhere != null ? (elsewhere.StartsWith("car is") ? "THE " : "") + elsewhere.ToUpperInvariant()
                 : S.money < price ? "YOU HAVE " + MenuKit.Money(S.money)
+                : dents ? "THE DENTS STAY IN IT  ·  SEE THE BODY WORK FIRST"
                 : "THEY KEEP IT OVERNIGHT  ·  BACK WASHED, PANELS LIKE NEW";
-            CdAction("Btn_SPRAY", label, under, ColL, CdFloor + bh, ColW, bh, MenuKit.Accent, can ? BookIt(car, () =>
+            float sw = BodyDoor(car, CdFloor + bh, bh);
+            CdAction("Btn_SPRAY", label, under, ColL, CdFloor + bh, sw, bh, MenuKit.Accent, can && dents ? () => OpenBody(car, true) : can ? BookIt(car, () =>
             {
                 string err = Paint.Respray(S, car, show);
                 if (err == null) paintPick = -1;
@@ -153,7 +157,7 @@ namespace PSXRacing.LifeSim
             var pay = Insurance.RepairPay(S, car, q.price, f.hitId);
             int add = Insurance.PointsIfFiled(S, car, f.hitId, pay.insurerPaid);
             int now = Insurance.MonthlyTotal(S), after = Insurance.MonthlyTotal(S, add);
-            string shop = v == FaultCatalog.Venue.Dealer ? CarWhere.DealerName : CarWhere.MechanicName;
+            string shop = CarWhere.ShopNameOf((int)v);
             float y = CdTop;
 
             // the damage and its price

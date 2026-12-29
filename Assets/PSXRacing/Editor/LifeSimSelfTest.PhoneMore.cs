@@ -79,19 +79,19 @@ namespace PSXRacing.EditorTools
             // 1. a customer they know, crash damage on the policy, no cash in his pocket
             if (Insurance.On)
             {
-                PtEstimate(9000, "ball_joint", "bumper_crack");
+                PtEstimate(9000, "ball_joint", "strut_wear");
                 ptCar.insCover = Insurance.Full;
-                var hit = ptCar.faults.Find(f => f.id == "bumper_crack");
+                var hit = ptCar.faults.Find(f => f.id == "strut_wear");
                 hit.cause = FaultCause.Impact; hit.hitId = 7; hit.cost = 1500;
                 ShopTalk.CountPaid(ptS, "mechanic", ShopTalk.RegularJobs, 900, true);
                 var c = PtCase;
                 c.claim = true;
                 ptS.money = 12;
-                bool on = ShopTalk.OnClaim(ptS, c, "f:bumper_crack");
+                bool on = ShopTalk.OnClaim(ptS, c, "f:strut_wear");
                 int total = ShopTalk.Total(ptS, c, new List<string>(c.jobs));
                 Check(on && ShopTalk.GoodForIt(ptS, ptShop, total), "REVIEW 1: a regular may order on the bill with $12 in his pocket");
                 string err = ShopTalk.Order(ptS, c, new List<string>(c.jobs));
-                Check(err == null && c.dropped.Count == 0 && ptS.pendingParts.Exists(p => p.carId == ptCar.id && p.faultId == "bumper_crack"), "the claim job is booked too, nothing is left out", err ?? string.Join(",", c.dropped) + " " + c.dropWhy);
+                Check(err == null && c.dropped.Count == 0 && ptS.pendingParts.Exists(p => p.carId == ptCar.id && p.faultId == "strut_wear"), "the claim job is booked too, nothing is left out", err ?? string.Join(",", c.dropped) + " " + c.dropWhy);
                 Check(ptS.money == 12 && ShopTalk.BillOf(ptS, ptCar) > 0, "his share is on the bill and no money moved", MenuKit.Money(ShopTalk.BillOf(ptS, ptCar)));
             }
             // a job they cannot order is said, never dropped in silence
@@ -574,7 +574,7 @@ namespace PSXRacing.EditorTools
             while (!ShopTalk.AnswersNow(s, paint)) LifeRules.SpendActivitySlot(s, LifeRules.ActErrand);
             HomeCalls.Tow(s, ptCar, paint.id);
             t = PmCall(paint.id);
-            Check(t.car == ptCar && t.Said.Contains("out front"), "THE PAINT SHOP knows the car that stands there", t.Said);
+            Check(t.car == ptCar && (t.Said.Contains("out front") || t.Said.Contains("your ")), "THE PAINT SHOP knows the car that stands there", t.Said);
             s.pendingParts.Add(new PendingPart { carId = ptCar.id, label = "Paint", stat = "paint", readyDay = s.day + 2, readySlot = 1, venue = CarWhere.VenuePaint, paintSkin = "x" });
             t = PmCall(paint.id);
             Check(t.Said.Contains("booth") && !Offered(t, "paint.soon"), "and the car in the booth", t.Said);
@@ -584,7 +584,7 @@ namespace PSXRacing.EditorTools
             t = PmCall(paint.id);
             int due = Duty.Ord(s.day + 2, 1);
             var job = s.pendingParts[s.pendingParts.Count - 1];
-            Check(Say(t, "paint.soon") && Duty.Ord(job.readyDay, job.readySlot) == Duty.NowOrd(s) + 1 && Duty.NowOrd(s) + 1 < due, "[PIZZA] dry by the next block", t.Said);
+            Check(Say(t, "paint.soon") && Duty.Ord(job.readyDay, job.readySlot) == Duty.NowOrd(s) + 1 && Duty.NowOrd(s) + 1 < due, "[PIZZA] dry by the next block", t.Said + " | " + Offers(t));
         }
 
         /// <summary>The list itself: who is in it, and in what order.</summary>

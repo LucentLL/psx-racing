@@ -126,7 +126,7 @@ namespace PSXRacing.Town
                                                           : "ORDER AT " + Title;
                     case Kind.Dealer: return "WALK THE LOT";
                     case Kind.Mechanic: return "BOOK IT IN";
-                    case Kind.PaintShop: return "TALK PAINT";
+                    case Kind.PaintShop: return "PAINT + BODY";
                     default: return "GO IN THE YARD";
                 }
             }

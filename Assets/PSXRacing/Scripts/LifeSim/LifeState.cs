@@ -884,6 +884,9 @@ namespace PSXRacing.LifeSim
         /// not when it is paid for: a car standing in a spray booth is not yet
         /// the colour on the invoice.</summary>
         public string paintSkin = "";
+        /// <summary>life148: the body service this is (LifeRules.MechanicServices' name: BODY PATCH, FULL BODY WORK), done at the
+        /// paint shop over days: finished, the rows it cuts out go with it (BodyShop.Done). Empty on every other job.</summary>
+        public string service = "";
 
         /// <summary>Empty for a fault repair; otherwise the upgrade category key
         /// ("power", "weight", "brakes", "suspension", "tires") this job builds.
@@ -938,7 +941,8 @@ namespace PSXRacing.LifeSim
         /// by <see cref="paintSkin"/>, because a refinish in the colour the car
         /// already wears — or back to the factory one — is a respray with an
         /// empty skin name.</summary>
-        public bool IsRespray => venue == CarWhere.VenuePaint;
+        /// <remarks>life148: the paint shop does body work too: a fault's row or a service there is no respray.</remarks>
+        public bool IsRespray => venue == CarWhere.VenuePaint && string.IsNullOrEmpty(faultId) && string.IsNullOrEmpty(service);
 
         /// <summary>A part bought off the salvage yard's shelf rather than
         /// booked at a bench: no fault behind it and no stage in front of it,
@@ -951,7 +955,7 @@ namespace PSXRacing.LifeSim
         /// it carries no fault id either, and a $4,000 rebuild swept away by a
         /// $50 oil change would be the most expensive silent bug in the
         /// game.</summary>
-        public bool IsYardPart => fromShelf || (!IsUpgrade && !IsRespray && !IsEngineJob &&
+        public bool IsYardPart => fromShelf || (!IsUpgrade && !IsRespray && !IsEngineJob && string.IsNullOrEmpty(service) &&
                                   string.IsNullOrEmpty(faultId));
     }
 

@@ -9,6 +9,8 @@ namespace PSXRacing.EditorTools
 {
     /// <summary>
     /// The pictures and the starts of the LIFE round of PC148 (life148-1228). PSX_LIFE148_OUT = folder of the pictures.
+    ///   PlayBody: body work ordered at the paint shop's counter, pressed (DeskPlayCheck.BodyWork.cs)
+    ///   ShotsBody: the wreck at the paint shop, at the mechanic, on the phone, on MY CARS before and after
     ///   PlaySkip: the question before something booked is skipped, pressed (DeskPlayCheck.SkipAsk.cs)
     ///   ShotsSkip: that question over the pages it comes from, at a wide window, 4:3 and two phones; the DRIVE line
     /// </summary>
@@ -17,10 +19,12 @@ namespace PSXRacing.EditorTools
         static readonly (string, int, int)[] Sizes = { ("16x9", 1920, 1080), ("4x3", 1024, 768), ("phone", 2340, 1080), ("phone_wide", 1998, 891) };
         internal static string Out => DeskShots.Env("PSX_LIFE148_OUT", Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "life148"));
 
-        public static void PlaySkip()
+        public static void PlaySkip() => Play("skip");
+        public static void PlayBody() => Play("body");
+        static void Play(string part)
         {
             Environment.SetEnvironmentVariable("PSX_DESKSHOTS_PLAY", "1");
-            Environment.SetEnvironmentVariable("PSX_DESKSHOTS_PLAYONLY", "skip");
+            Environment.SetEnvironmentVariable("PSX_DESKSHOTS_PLAYONLY", part);
             Directory.CreateDirectory(DeskShots.OutDir);
             DeskShots.faults = 0;
             LifeSimManager.UseScratchSave("DeskShots");
@@ -90,6 +94,72 @@ namespace PSXRacing.EditorTools
                 Debug.Log("[Life148] SKIP PICTURES DONE, " + cut + " cut texts -> " + dir);
             }
             finally { MenuKit.ScreenSizeOverride = Vector2.zero; }
+        }
+
+        /// <summary>His wreck at the paint shop and at the mechanic: the phone, the pages, MY CARS before and after.</summary>
+        public static void ShotsBody()
+        {
+            LifeSimManager.UseScratchSave("Life148");
+            string dir = Path.Combine(Out, "body"); Directory.CreateDirectory(dir);
+            int cut = 0;
+            string only = DeskShots.Env("PSX_LIFE148_ONLY", "");   // "phone,mechanic": the pages whose name has one of these
+            void Page(string label, string tab, Action<LifeState, OwnedCar> set, string call = null, string[] say = null, params (string, object)[] fields)
+            {
+                if (only != "" && !Array.Exists(only.Split(','), label.Contains)) return;
+                LifeSimManager.StartNewGame("Life148", 25, LifeRules.DefaultJobIndex);
+                var car = LifeSimSelfTest.BsWreckIn(LifeSimManager.State, false);
+                var s = LifeSimManager.State;
+                s.money = 9000; s.day = 4; s.slotIndex = LifeRules.NoonSlot;   // (a workday, everybody is open)
+                HomeCalls.TaxiVisitOrd = -1;
+                set?.Invoke(s, car);
+                LifeSimManager.Save();
+                Duty.lastNotice = null;
+                var f = new System.Collections.Generic.List<(string, object)> { ("garageCarId", car.id) }; f.AddRange(fields);
+                if (call != null)
+                {
+                    var t = PhoneTalk.Call(s, Places.ById(call));
+                    foreach (var k in say ?? new string[0]) { var l = t.Answers(); var a = l.Find(x => x.key == k); if (a != null) t.Choose(a); else Debug.LogError("[Life148] " + label + ": no answer " + k + " in " + t.node); }
+                    f.Add(("phonePlace", call)); f.Add(("talk", t));
+                }
+                int was = LifeHomePreview.clipCount;
+                LifeHomePreview.Shoot(dir, label, tab, sizes: Sizes, fields: f.ToArray());
+                cut += LifeHomePreview.clipCount - was;
+            }
+            void At(LifeState s, OwnedCar car, string place)
+            {
+                string no = HomeCalls.Tow(s, car, place); if (no != null) Debug.LogError("[Life148] no tow: " + no);
+                HomeCalls.TaxiVisitOrd = Duty.NowOrd(s); HomeCalls.TaxiPlaceId = place;
+            }
+            void Fixed(LifeState s, OwnedCar car)
+            {
+                At(s, car, "paint");
+                var c = ShopTalk.AtCounter(s, car, Places.ById("paint"));
+                string no = ShopTalk.Order(s, c, ShopTalk.Listed(c)); if (no != null) Debug.LogError("[Life148] not ordered: " + no);
+                for (int i = 0; i < 60 && CarWhere.AwayJob(s, car) != null; i++) LifeRules.SpendActivitySlot(s, LifeRules.ActSleep);
+                HomeCalls.Tow(s, car, "");
+            }
+            try
+            {
+                Page("mycars_before", "garage", null);
+                Page("mycars_after", "garage", Fixed);
+                Page("paint_page", "paint", (s, c) => At(s, c, "paint"));
+                Page("paint_body", "paint", (s, c) => { At(s, c, "paint"); ShopTalk.AtCounter(s, c, Places.ById("paint")); }, null, null, ("paintView", "body"));
+                Page("paint_dents", "paint", (s, c) => { At(s, c, "paint"); ShopTalk.AtCounter(s, c, Places.ById("paint")); }, null, null, ("paintView", "body"), ("paintAsked", true));
+                Page("paint_working", "paint", (s, c) => { At(s, c, "paint"); var k = ShopTalk.AtCounter(s, c, Places.ById("paint")); ShopTalk.Order(s, k, ShopTalk.Listed(k)); }, null, null, ("paintView", "body"));
+                Page("mechanic_page", "service", (s, c) => At(s, c, "mechanic"));
+                Page("repairs_page", "repairs", null);
+                Page("phone_estimate", "phone", (s, c) => HomeCalls.Tow(s, c, "paint"), "paint", new[] { "look" });
+                Page("phone_dents", "phone", (s, c) => HomeCalls.Tow(s, c, "paint"), "paint", new[] { "paint.only" });
+                Page("phone_mechanic", "phone", (s, c) =>
+                {
+                    HomeCalls.Tow(s, c, "mechanic");
+                    var t = PhoneTalk.Call(s, Places.ById("mechanic")); var a = t.Answers().Find(x => x.key == "whatever"); if (a != null) t.Choose(a);
+                    for (int i = 0; i < 80 && ShopTalk.CaseOf(s, c) != null && ShopTalk.CaseOf(s, c).state != ShopTalk.Ready; i++) LifeRules.SpendActivitySlot(s, LifeRules.ActSleep);
+                    while (!ShopTalk.AnswersNow(s, Places.ById("mechanic"))) LifeRules.SpendActivitySlot(s, LifeRules.ActSleep);
+                }, "mechanic");
+                Debug.Log("[Life148] BODY PICTURES DONE, " + cut + " cut texts -> " + dir);
+            }
+            finally { MenuKit.ScreenSizeOverride = Vector2.zero; HomeCalls.TaxiVisitOrd = -1; ShopTalk.Ringing = null; }
         }
 
     }

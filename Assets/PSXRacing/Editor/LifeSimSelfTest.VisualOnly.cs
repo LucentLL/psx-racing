@@ -106,7 +106,7 @@ namespace PSXRacing.EditorTools
             string family = FaultCatalog.FamilyOf(c);
             CarFault One(string id, float mag, float stage) { var f = FaultCatalog.MakeById(id, family); f.mag = mag; f.stage = stage; f.zone1 = DamageModel.ZFront; f.cause = FaultCause.Impact; return f; }
             int With(params CarFault[] rows) { c.faults = rows.ToList(); return CarMarket.CarValue(c); }
-            int Ask(CarFault f) => FaultCatalog.GetQuote(s, c, f, FaultCatalog.Venue.Mechanic).price;
+            int Ask(CarFault f) => FaultCatalog.GetQuote(s, c, f, BodyShop.VenueFor(f.id)).price;
             int none = With();
             var small = One(VisualOnly.PanelId, 1f, 1f);
             Check(Mathf.Abs(none - With(small) - 0.01f * none) <= 1.5f, "a small dent takes its 1%", none + " -> " + With(small));
@@ -198,7 +198,7 @@ namespace PSXRacing.EditorTools
                         int est = CrashFates.RepairEstimate(s, owned);
                         var all = owned.faults; owned.faults = all.Where(f => !VisualOnly.Is(f.id)).ToList();
                         int scuffs = CrashFates.RepairEstimate(s, owned), bare = CarMarket.CarValue(owned); owned.faults = all;
-                        int shop = all.Where(f => VisualOnly.Is(f.id)).Sum(f => FaultCatalog.GetQuote(s, owned, f, FaultCatalog.Venue.Mechanic).price);
+                        int shop = all.Where(f => VisualOnly.Is(f.id)).Sum(f => FaultCatalog.GetQuote(s, owned, f, BodyShop.VenueFor(f.id)).price);
                         Check(v1 >= priceFull && est == scuffs && !CrashFates.IsWriteOff(est, v0), say + "no further down than FULL, and never a total loss (its estimate knows the scuffed rims alone, as ever)",
                               v0 + " -> " + v1 + ", FULL " + priceFull + ", estimate " + est);
                         Check(v1 < bare && bare - v1 <= shop && bare - v1 <= VisualOnly.MostOff * bare + 1f, say + "all its dents and glass take no more off the price than the shop asks for them, and no more than 15%",
@@ -380,7 +380,7 @@ namespace PSXRacing.EditorTools
                 int looks = owned.faults.Count(f => VisualOnly.Is(f.id)), money = s.money;
                 bool menuWas = HomeMenu.On; string refused;
                 HomeMenu.On = false;      // (booked from the house, as the other tests do; with the menu on he has to stand at the shop's counter)
-                try { refused = LifeRules.OrderRepair(s, owned, lookRow, FaultCatalog.Venue.Mechanic); }
+                try { refused = LifeRules.OrderRepair(s, owned, lookRow, BodyShop.VenueFor(lookRow.id)); }
                 finally { HomeMenu.On = menuWas; }
                 bool booked = refused == null && s.pendingParts.Count == 1 && s.money < money;
                 s.day += 9;
@@ -671,7 +671,7 @@ namespace PSXRacing.EditorTools
                       "every row has its class, its words for the phone, its place in the inspection, and none is urgent");
                 Check(Spares.Covers(new SparePart { label = "STRAIGHT FENDER", upgradeKind = "" }, VisualOnly.PanelId) && Spares.Covers(new SparePart { label = "TAIL LIGHT + TRIM", upgradeKind = "" }, VisualOnly.LampId) &&
                       Spares.Covers(new SparePart { label = "SHELL PANELS, WHOLE CAR", upgradeKind = "" }, VisualOnly.GlassId), "the yard's parts cover them");
-                foreach (var v in new[] { FaultCatalog.Venue.Diy, FaultCatalog.Venue.Mechanic, FaultCatalog.Venue.Dealer })
+                foreach (var v in new[] { FaultCatalog.Venue.Diy, FaultCatalog.Venue.Paint, FaultCatalog.Venue.Dealer })
                     foreach (var f in owned.faults.Where(f => VisualOnly.Is(f.id)))
                     {
                         var q = FaultCatalog.GetQuote(s, owned, f, v);

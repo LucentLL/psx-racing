@@ -144,6 +144,7 @@ namespace PSXRacing.LifeSim
                 if (car != null)
                     foreach (var svc in LifeRules.MechanicServices)
                     {
+                        if (BodyShop.Service(svc.name)) continue;   // life148: the paint shops' work
                         // integrate1: the day shop's price and this place's own, both from the list price
                         int list = LifeRules.ServiceListCost(car, svc.cost);
                         rows.Add(new[] { svc.name, MenuKit.Money(Relations.Price(S, "mechanic", list)), MenuKit.Money(Relations.Price(S, p.id, list)) });
@@ -162,13 +163,20 @@ namespace PSXRacing.LifeSim
                 {
                     int list = LifeRules.ServiceListCost(car, Paint.RespraySpend);
                     rows.Add(new[] { "FULL REPAINT, ANY COLOR ON THE CHART", MenuKit.Money(Relations.Price(S, "paint", list)), MenuKit.Money(Relations.Price(S, p.id, list)) });
+                    if (BodyShop.On)   // life148
+                        foreach (var svc in LifeRules.MechanicServices)
+                            if (BodyShop.Service(svc.name))
+                            {
+                                int l = LifeRules.ServiceListCost(car, svc.cost);
+                                rows.Add(new[] { svc.name, MenuKit.Money(Relations.Price(S, "paint", l)), MenuKit.Money(Relations.Price(S, p.id, l)) });
+                            }
                 }
                 MenuKit.FitOneLine(PcText(car != null ? "THE BOOTH - QUOTED FOR YOUR " + car.displayName.ToUpperInvariant() : "THE BOOTH",
                     20, px, y, pw, 26f, PcInk, bold: true), pw);
                 y -= 28f;
                 PcTable(ref y, px, pw, new[] { "JOB", CarWhere.PaintName, "HERE" }, new[] { 0.54f, 0.23f, 0.23f },
                     rows, PcDark, "No car on file. Call with a car.");
-                PcPara("The same chart of colors, the same night in the booth. Cash when the car is done.", 20, px, ref y, pw, PcInk);
+                PcPara(BodyShop.On ? "The same chart of colors, the same booth, and the dents come out first. Cash when the car is done." : "The same chart of colors, the same night in the booth. Cash when the car is done.", 20, px, ref y, pw, PcInk);
             }
             // integrate1: no forecourt in the town - the car comes on the truck, the player by cab.
             // round MENU-OPEN: once known it is driven to - a door in town at the address its orders go to.

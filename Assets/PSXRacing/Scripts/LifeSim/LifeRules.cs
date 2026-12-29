@@ -2103,6 +2103,7 @@ namespace PSXRacing.LifeSim
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": booked " + f.label +
                               " (" + MenuKit.Money(q.price) + ", " +
                               (q.days > 0 ? q.days + "d" : "back next block") + ")");
+            if (venue == FaultCatalog.Venue.Paint) BodyShop.Dry(s, car);   // life148: a repaint booked before waits for the metal
             if (venue != FaultCatalog.Venue.Diy) DropOff(s, car, (int)venue);
             return null;
         }
@@ -2280,6 +2281,7 @@ namespace PSXRacing.LifeSim
                         // was, which is the shape of a bug a player would
                         // describe as "I paid $400 and nothing happened".
                         if (p.faultId == "cooling_fail") CoolingModel.RenewNamedParts(car);
+                        if (p.venue == CarWhere.VenuePaint) BodyShop.Done(car, p);   // life148: straight, not only paid for
                         s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + p.label + (string.IsNullOrEmpty(p.faultId) ? " done" : " repaired"));
                     }
 
@@ -2367,20 +2369,24 @@ namespace PSXRacing.LifeSim
             // While-you-wait work: it does not keep the car. But it is the
             // MECHANIC's work, so a car standing at the dealership or in the
             // spray booth cannot have it done until it is back.
-            string elsewhere = CarWhere.RefuseWork(s, car, CarWhere.VenueMechanic);
-            if (elsewhere != null) return elsewhere;
+            // life148: the body and the paint are the PAINT SHOP's (BodyShop);
+            // two of the three keep the car.
             var svc = MechanicServices[serviceIdx];
+            if (BodyShop.Service(svc.name) && svc.name != BodyShop.TouchUp) return BodyShop.Book(s, car, serviceIdx);
+            int venue = BodyShop.VenueOf(svc.name);
+            string elsewhere = CarWhere.RefuseWork(s, car, venue);
+            if (elsewhere != null) return elsewhere;
             // A club MECHANIC perk (Clubs.Perks): cheaper, and more work done.
-            int price = Clubs.MechanicPrice(s, car, ServiceCost(car, svc.cost));
+            int price = BodyShop.Price(s, car, serviceIdx);
             // A repair booked here that this service makes pointless comes off its price: a tune-up is plugs, and plugs
             // already paid for are not sold twice.
             if (FaultLeaks.ByClassOn)
                 foreach (var p in s.pendingParts)
                     if (p.carId == car.id && !p.IsUpgrade && !p.IsYardPart && !p.IsEngineJob && FaultClass.ServiceClears(svc.name, p.faultId))
                         price = Mathf.Max(0, price - p.paid);
-            string unpaid = ShopTalk.Pay(s, car, CarWhere.VenueMechanic, price, svc.name);   // v36
+            string unpaid = ShopTalk.Pay(s, car, venue, price, svc.name);   // v36
             if (unpaid != null) return unpaid;
-            AddToStat(car, svc.stat, Mathf.RoundToInt(svc.add * Clubs.MechanicWork(s, car)));
+            AddToStat(car, svc.stat, Mathf.RoundToInt(svc.add * (venue == CarWhere.VenueMechanic ? Clubs.MechanicWork(s, car) : 1f)));
             // R0b: SERVICES WORK ON PARTS. Each clears only the faults whose
             // part it replaces (FaultClass.ServiceClears) - an oil change used
             // to clear every engine-lane row, a hidden slipping gearbox

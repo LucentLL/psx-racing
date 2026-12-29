@@ -511,7 +511,7 @@ namespace PSXRacing.LifeSim
                 if (HomeMenu.On && CarWhere.HerePlace(S) == null)
                 {
                     MenuKit.Para(body, "A shop's repair is ordered at its counter with the car there: MECH is " + CarWhere.MechanicName +
-                        ", DLR is " + CarWhere.DealerName + ".", 20, new Vector2(0.5f, 1f), new Vector2(ColL, y),
+                        (FaultView.KnownList(car).Exists(x => BodyShop.Sends(x.id)) ? ", BODY is " + CarWhere.PaintName : "") + ", DLR is " + CarWhere.DealerName + ".", 20, new Vector2(0.5f, 1f), new Vector2(ColL, y),
                         out float h, TextAnchor.UpperLeft, MenuKit.Accent, ColW);
                     y -= h + 14f;
                 }

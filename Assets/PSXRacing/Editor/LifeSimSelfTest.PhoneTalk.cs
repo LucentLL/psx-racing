@@ -153,7 +153,7 @@ namespace PSXRacing.EditorTools
 
         static void PtWholePath()
         {
-            PtCareer(6000, "ball_joint", "alternator", "minor_rust");
+            PtCareer(6000, "ball_joint", "alternator", "exhaust_rust");
             var s = ptS;
             int m0 = s.money;
             Check(HomeCalls.Tow(s, ptCar, "mechanic") == null, "NEW: towed to the mechanic");
@@ -178,7 +178,7 @@ namespace PSXRacing.EditorTools
             ptS = s = back; Relations.NowOverride = s;
             ptCar = s.FindCar(ptCar.id); ptOther = s.FindCar(ptOther.id);
 
-            foreach (var f in ptCar.faults) f.hidden = f.id == "minor_rust";   // (what they find rolls; the two that matter are found here, the rust is seen or not)
+            foreach (var f in ptCar.faults) f.hidden = f.id == "exhaust_rust";   // (what they find rolls; the two that matter are found here, the rust is seen or not)
             int n = PtWait(() => PtCase.state != ShopTalk.Looking, true);
             Check(PtCase.state == ShopTalk.Estimate && n <= 2, "they looked and have an estimate, a block or two later", n);
             var ring = ShopTalk.Ringing;
@@ -188,7 +188,7 @@ namespace PSXRacing.EditorTools
             Check(t != null && t.node == "shop.estimate" && ShopTalk.Unheard(s) == 0, "picked up: the estimate, nothing left on the machine");
             Check(t.Said.Contains("ball joint") && t.Said.IndexOf("ball joint", System.StringComparison.OrdinalIgnoreCase) < (t.Said.Contains("alternator") ? t.Said.IndexOf("alternator") : 999),
                   "they say what they found, the dangerous thing first", t.Said);
-            Check(PtCase.jobs.Count >= 2 && PtCase.jobs[0] == "f:ball_joint" && ShopTalk.Urgent(ptCar, "f:ball_joint") && !ShopTalk.Urgent(ptCar, "f:minor_rust"), "the work order, most urgent first", string.Join(" ", PtCase.jobs));
+            Check(PtCase.jobs.Count >= 2 && PtCase.jobs[0] == "f:ball_joint" && ShopTalk.Urgent(ptCar, "f:ball_joint") && !ShopTalk.Urgent(ptCar, "f:exhaust_rust"), "the work order, most urgent first", string.Join(" ", PtCase.jobs));
             Check(Offered(t, "all") && Offered(t, "urgent") && Offered(t, "much") && Offered(t, "whatever") && Offered(t, "asis.estimate"), "all / only the urgent / how much / whatever / as it is", Offers(t));
 
             // ---- the prices are the counter's ----
@@ -266,7 +266,7 @@ namespace PSXRacing.EditorTools
         static void PtAnswers()
         {
             // ---- pick ----
-            var t = PtEstimate(6000, "ball_joint", "alternator", "minor_rust");
+            var t = PtEstimate(6000, "ball_joint", "alternator", "exhaust_rust");
             Say(t, "much");
             Check(Say(t, "pick") && t.Answers().Count == 4, "LET ME PICK: one row a job, and DO THE ONES ON THE LIST", Offers(t));
             t.Choose(t.Answers()[1]);
@@ -287,7 +287,7 @@ namespace PSXRacing.EditorTools
             Check(ShopTalk.Listed(PtCase).Count == 0 && t.Answers().Count >= 1 && !Offered(t, "whatever") && t.Said.Length > 10, "nothing wrong with it: they say so", t.Said);
 
             // ---- a lot of jobs: the list turns ----
-            t = PtEstimate(60000, "ball_joint", "alternator", "minor_rust", "strut_wear", "rotor_warp", "spark_plugs", "ps_leak");
+            t = PtEstimate(60000, "ball_joint", "alternator", "exhaust_rust", "strut_wear", "rotor_warp", "spark_plugs", "ps_leak");
             Say(t, "much");
             Say(t, "pick");
             var seen = new HashSet<string>();
@@ -295,7 +295,7 @@ namespace PSXRacing.EditorTools
             Check(PtCase.jobs.Count >= 7 && seen.Count == PtCase.jobs.Count && t.Answers().Count <= PhoneTalk.MaxAnswers, "seven jobs: MORE turns to the rest", seen.Count + " of " + PtCase.jobs.Count);
 
             // ---- not enough money ----
-            t = PtEstimate(200, "ball_joint", "minor_rust");
+            t = PtEstimate(200, "ball_joint", "exhaust_rust");
             Check(ShopTalk.Total(ptS, PtCase, PtCase.jobs) > 200 && Say(t, "all") && t.node == "shop.short" && PtCase.state == ShopTalk.Estimate && ptS.pendingParts.Count == 0,
                   "not enough in hand: they do not start on a promise", t.Said);
             Check(t.Answers().Count >= 2 && t.Answers().Count <= 6, "and there is a way on", Offers(t));
@@ -317,7 +317,7 @@ namespace PSXRacing.EditorTools
         {
             foreach (int level in new[] { 0, 2, 4 })
             {
-                PtCareer(8000, "ball_joint", "alternator", "minor_rust");
+                PtCareer(8000, "ball_joint", "alternator", "exhaust_rust");
                 int pts = level == 0 ? -10 : level == 4 ? 10 : 0;
                 Relations.Knock(ptS, "mechanic", pts);
                 if (level == 4) { var st = Relations.Find(ptS, "mechanic"); if (st != null) st.points = 10; }
@@ -329,7 +329,7 @@ namespace PSXRacing.EditorTools
                 PtWait(() => PtCase.state != ShopTalk.Looking, true);
                 Check(PtCase.state == ShopTalk.Working && ptS.money == cash && ShopTalk.Ringing != null && ShopTalk.Ringing.kind == ShopTalk.MsgBlank,
                       "they start on their own and call to say so", PhoneTalk.MessageText(ptS, ShopTalk.UnheardOf(ptS).FirstOrDefault() ?? new PhoneMessage()));
-                bool ball = ptS.pendingParts.Exists(j => j.faultId == "ball_joint"), rust = ptS.pendingParts.Exists(j => j.faultId == "minor_rust");
+                bool ball = ptS.pendingParts.Exists(j => j.faultId == "ball_joint"), rust = ptS.pendingParts.Exists(j => j.faultId == "exhaust_rust");
                 int bill = ShopTalk.BillOf(ptS, ptCar);
                 if (level == 0) { Check(ball && rust && PtCase.padding.Count > 0, "a shop with a grudge does all of it and more", MenuKit.Money(bill) + ", extra: " + string.Join(" ", PtCase.padding)); ptGrudge = bill; }
                 else if (level == 4) Check(ball && !rust && PtCase.padding.Count == 0 && bill < ptGrudge, "one that trusts you does what matters", MenuKit.Money(bill) + " against " + MenuKit.Money(ptGrudge));
@@ -525,9 +525,9 @@ namespace PSXRacing.EditorTools
         static void PtClaim()
         {
             if (!Insurance.On) return;
-            var t = PtEstimate(9000, "ball_joint", "bumper_crack");
+            var t = PtEstimate(9000, "ball_joint", "strut_wear");
             ptCar.insCover = Insurance.Full;
-            var hit = ptCar.faults.Find(f => f.id == "bumper_crack");
+            var hit = ptCar.faults.Find(f => f.id == "strut_wear");
             hit.cause = FaultCause.Impact; hit.hitId = 7;
             hit.cost = 1500;
             t = PhoneTalk.Call(ptS, ptShop, ptCar);
@@ -649,8 +649,8 @@ namespace PSXRacing.EditorTools
                 if (Random.value < 0.15f) { ptCar.engineBlown = true; ptCar.engine = 0f; }
                 if (Random.value < 0.3f) ptCar.insCover = Insurance.Full;
                 if (Random.value < 0.4f) foreach (var f in ptCar.faults) if (Random.value < 0.5f) { f.cause = FaultCause.Impact; f.hitId = 3; }
-                Places.Learn(ptS, Relations.NightShiftId, "test");
-                string where = new[] { "mechanic", "mechanic", "dealer", Relations.NightShiftId }[Random.Range(0, 4)];
+                Places.Learn(ptS, Relations.NightShiftId, "test"); Places.Learn(ptS, Relations.SprayId, "test");
+                string where = new[] { "mechanic", "mechanic", "dealer", Relations.NightShiftId, "paint", "paint", Relations.SprayId }[Random.Range(0, 7)];
                 var place = Places.ById(where) ?? ptShop;
                 Relations.Knock(ptS, place.id, Random.Range(-8, -1));
                 var st = Relations.Find(ptS, place.id);
@@ -685,7 +685,7 @@ namespace PSXRacing.EditorTools
                         try { on = t.Choose(ch); }
                         catch (System.Exception e) { bad.Add(t.node + "/" + ch.key + " threw " + e.GetType().Name + " " + e.Message + " " + (e.StackTrace ?? "").Split('\n')[0].Trim()); break; }
                         if (ptS.money != cash) bad.Add(t.node + "/" + ch.key + " moved money on the phone");
-                        if (t.door != null) { if (t.door.StartsWith("tow")) HomeCalls.Tow(ptS, t.car, t.door == "tow:home" ? "" : place.id); t.door = null; break; }
+                        if (t.door != null) { if (t.door.StartsWith("tow")) HomeCalls.Tow(ptS, t.car, t.door == "tow:home" ? "" : t.door.Length > 4 ? t.door.Substring(4) : place.id); t.door = null; break; }
                         if (!on) break;
                     }
                     PtWait(() => false, Random.value < 0.5f, Random.Range(1, 6));

@@ -96,7 +96,7 @@ namespace PSXRacing.LifeSim
             var pay = Insurance.RepairPay(S, car, q.price, f.hitId);
             int add = Insurance.PointsIfFiled(S, car, f.hitId, pay.insurerPaid);
             int now = Insurance.MonthlyTotal(S), after = Insurance.MonthlyTotal(S, add);
-            string shop = v == FaultCatalog.Venue.Dealer ? CarWhere.DealerName : CarWhere.MechanicName;
+            string shop = CarWhere.ShopNameOf((int)v);
             // (the old page: LAB homemenu OFF)
             DutyRow("THE CAR", LifeRules.ShortName(car), ref y, MenuKit.Accent);
             DutyRow("THE REPAIR", f.label, ref y);

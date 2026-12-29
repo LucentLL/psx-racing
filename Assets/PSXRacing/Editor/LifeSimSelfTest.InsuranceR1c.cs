@@ -153,20 +153,20 @@ namespace PSXRacing.EditorTools
             b.faults.Add(crash);
             var wear = new CarFault { id = "test_clutch", label = "Slipping clutch", hidden = false, stat = "engine",
                                       cost = 300, days = 2, add = 10, cause = FaultCause.Wear };
-            Check(Insurance.ClaimOffered(s2, b, crash, FaultCatalog.Venue.Mechanic) &&
+            Check(Insurance.ClaimOffered(s2, b, crash, BodyShop.VenueFor(crash.id)) &&
                   Insurance.ClaimOffered(s2, b, crash, FaultCatalog.Venue.Dealer) &&
                   !Insurance.ClaimOffered(s2, b, crash, FaultCatalog.Venue.Diy) &&
                   !Insurance.ClaimOffered(s2, b, wear, FaultCatalog.Venue.Mechanic),
-                  "the claim is asked for a crash repair at Delmar or Crestline only");
-            var q = FaultCatalog.GetQuote(s2, b, crash, FaultCatalog.Venue.Mechanic);
+                  "the claim is asked for a crash repair at the shop that does it, or Crestline, only");
+            var q = FaultCatalog.GetQuote(s2, b, crash, BodyShop.VenueFor(crash.id));
             int m0 = s2.money;
-            string err = Insurance.OrderRepairOnClaim(s2, b, crash, FaultCatalog.Venue.Mechanic);
+            string err = Insurance.OrderRepairOnClaim(s2, b, crash, BodyShop.VenueFor(crash.id));
             int want = Mathf.Min(500, q.price);
             Check(err == null && m0 - s2.money == want && s2.pendingParts.Exists(x => x.carId == b.id),
                   "FILE A CLAIM: the job is booked and the player paid the deductible (quote " + q.price + ")",
                   err ?? (m0 - s2.money).ToString());
             a.insCover = Insurance.Liability;
-            Check(!Insurance.ClaimOffered(s, a, crash, FaultCatalog.Venue.Mechanic), "a liability car is never asked");
+            Check(!Insurance.ClaimOffered(s, a, crash, BodyShop.VenueFor(crash.id)), "a liability car is never asked");
         }
 
         static void TestInsurancePoints()

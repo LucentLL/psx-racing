@@ -597,7 +597,7 @@ namespace PSXRacing.Town
                 var t = MakeDoor(paintDoor, "PaintDoorTarget", 5f);
                 t.title = LifeSim.CarWhere.PaintName + " — PAINT + BODY";
                 t.detail = "Repaints, panel work, and a book of colors.";
-                t.action = "TALK PAINT";
+                t.action = "PAINT + BODY";
                 t.verb = "ENTER";
                 t.onUse = () => TownExit.GoToShop(player, "paint", t.title);
             }
@@ -1043,7 +1043,7 @@ namespace PSXRacing.Town
                     t.requireLineOfSight = false;   // the anchor stands a step in front of the facade, as the drop's does
                     t.title = place.name;
                     t.detail = "No sign on it. They know you here.";
-                    t.action = place.kind == PlaceKind.Paint ? "TALK PAINT" : "BOOK IT IN";
+                    t.action = place.kind == PlaceKind.Paint ? "PAINT + BODY" : "BOOK IT IN";
                     t.verb = "ENTER";
                     var pc = place;
                     t.onUse = () => { Relations.DriveDest = ""; TownExit.GoToShop(player, CarWhere.PageOf(pc), pc.name); };

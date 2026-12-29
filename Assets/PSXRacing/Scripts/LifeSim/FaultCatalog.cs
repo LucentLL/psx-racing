@@ -709,7 +709,8 @@ namespace PSXRacing.LifeSim
 
         // ================= repair quotes (repairCost.ts) =================
 
-        public enum Venue { Diy = 0, Mechanic = 1, Dealer = 2 }
+        /// <summary>(CarWhere.Venue*, the same numbers. Paint, life148: the paint shop does the body work, BodyShop.)</summary>
+        public enum Venue { Diy = 0, Mechanic = 1, Dealer = 2, Paint = 3 }
 
         public struct Quote
         {
@@ -767,8 +768,12 @@ namespace PSXRacing.LifeSim
                     q.days = Mathf.Max(1, Mathf.RoundToInt(baseDays / speedup));
                     break;
                 case Venue.Mechanic:
+                case Venue.Paint:   // (the body man's hour costs what the mechanic's does)
                     q.price = Mathf.RoundToInt(f.cost * 2f * effMult);
                     q.days = Mathf.Max(1, f.days);
+                    // life148: whose work it is
+                    if (venue == Venue.Paint ? !BodyShop.Does(f.id) : BodyShop.Sends(f.id))
+                    { q.available = false; q.blockedReason = venue == Venue.Paint ? "that's a mechanic's job" : "body work is " + PhoneTalk.Title(CarWhere.PaintName) + "' job"; }
                     break;
                 default:
                     q.price = Mathf.RoundToInt(f.cost * 3f * effMult);
@@ -784,6 +789,7 @@ namespace PSXRacing.LifeSim
             q.price = Mathf.Min(q.price, RepairPriceCap);
             // integrate1: a shop's repair at that place's own price (HomeCalls.PlacePrice).
             if (venue == Venue.Mechanic) q.price = HomeCalls.PlacePrice(HomeCalls.PricePlaceFor(car, CarWhere.VenueMechanic), q.price);
+            else if (venue == Venue.Paint) q.price = HomeCalls.PlacePrice(HomeCalls.PricePlaceFor(car, CarWhere.VenuePaint), q.price);
             else if (venue == Venue.Dealer) q.price = HomeCalls.PlacePrice(HomeCalls.PricePlaceFor(car, CarWhere.VenueDealer), q.price);
             return q;
         }
