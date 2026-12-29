@@ -123,5 +123,114 @@ namespace PSXRacing.EditorTools
             EventGap.On = was;
             screen = FindFirstObjectByType<LifeHomeScreen>();
         }
+
+        /// <summary>
+        /// ONE RACE ON A PATCHED PANEL (coordinator, 12-29): SUN DAWN at the track, the bent metal and the crushed bumper bar put
+        /// right for one race with the page's own button, race 2 of the ROOKIE CUP started from the page, driven to the flag by
+        /// the race check's autopilot, R, and home. The patch is on the car and in the save the whole way, and gone at home, with
+        /// the car as bent as it was. (Its own part: a race is minutes.)
+        /// </summary>
+        IEnumerator GapRacePlay()
+        {
+            DontDestroyOnLoad(gameObject);
+            if (keys == null) keys = InputSystem.AddDevice<Keyboard>();
+            hardStop = Time.realtimeSinceStartup + 2400f;
+            bool was = EventGap.On; EventGap.On = true;
+            var ev = Events.ById("rookie");
+            // PSX_GAPRACE_TRACK: another of the race's own tracks first, where the first one's scene is no good in this box
+            string first = DeskShots.Env("PSX_GAPRACE_TRACK", "");
+            if (first != "") System.Array.Sort(ev.races[1].tracks, (x, y) => (y == first).CompareTo(x == first));
+            var e = Saturday();
+            var car = S.ActiveCar;
+            e.place[0] = 3; e.packed = 1;
+            S.day = Events.RaceDay(ev, e.edition, 1); S.slotIndex = LifeRules.DawnSlot; S.lateNightDock = 0f; S.evTrack = e.Key; S.money = 900;
+            car.fuel = 95f; car.faults.Clear();
+            string family = FaultCatalog.FamilyOf(car);
+            foreach (var id in new[] { DamageModel.PanelId, DamageModel.BarId })
+            { var f = FaultCatalog.MakeById(id, family); f.hidden = false; f.diagnosed = true; f.stage = 2f; f.mag = 9f; f.zone1 = DamageModel.ZFront; car.faults.Add(f); }
+            e.plan.Clear();
+            LifeSimManager.Save(); Go("eventgap"); yield return Frames(6);
+            float Deep(OwnedCar c)
+            {
+                var l = new System.Collections.Generic.List<Dent>();
+                CrashShape.DentsOf(c, null, 0f, new Vector3(0.86f, 0.5f, 2.05f), l);
+                float d = 0f; foreach (var x in l) d += x.depth; return d;
+            }
+            string Rows() { var l = new System.Collections.Generic.List<string>(); foreach (var f in S.ActiveCar.faults) l.Add(f.id + (f.patched ? " PATCHED" : "") + " " + f.stage.ToString("0.0")); return string.Join(", ", l.ToArray()); }
+            int Patched() { int n = 0; foreach (var f in S.ActiveCar.faults) if (f.patched) n++; return n; }
+            float bent = Deep(car);
+            foreach (var id in new[] { DamageModel.PanelId, DamageModel.BarId })
+            {
+                yield return Click(Find("Btn_GAP_" + id)); yield return Frames(3);
+                yield return Click(Find("Btn_GAP_WORK")); yield return Answer(true); yield return Frames(4);
+            }
+            float beaten = Deep(car);
+            Ok(Patched() == 2, "both patched at the track", Rows());
+            Ok(bent > 0f && beaten < bent * 0.95f, "the metal is less deep", bent.ToString("0.000") + " > " + beaten.ToString("0.000"));
+            Ok(Events.DueNow(S).Valid && Find("Btn_GAP_RACE") != null, "it is the start", Clock);
+
+            DeskShots.Say("-- race 2, driven");
+            yield return Click(Find("Btn_GAP_RACE")); yield return Answer(true);
+            RaceManager rm = null;
+            float until = Time.realtimeSinceStartup + 300f;
+            while (Time.realtimeSinceStartup < until && (rm == null || rm.playerCar == null)) { rm = FindFirstObjectByType<RaceManager>(); yield return null; }
+            Ok(rm != null && rm.playerCar != null, "the race's scene is up", UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+            if (rm == null || rm.playerCar == null) yield break;
+            bool dark = SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null;
+            if (dark) StartCoroutine(NoCameras());
+            QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
+            until = Time.realtimeSinceStartup + 300f;
+            while (rm != null && rm.State == RaceManager.RaceState.Countdown && Time.realtimeSinceStartup < until) yield return null;
+            Ok(rm.State == RaceManager.RaceState.Racing, "GO", rm.State);
+            Ok(Patched() == 2, "patched at the green", Rows());
+            var drive = rm.playerCar;
+            var input = drive.GetComponent<PlayerCarInput>(); if (input != null) { input.inputEnabled = false; input.enabled = false; }
+            var auto = drive.gameObject.AddComponent<AIDriver>(); auto.path = rm.path; auto.skill = 0.85f;
+            drive.allowReverse = false;
+            // (every frame is 1/60 s of the race, however long a busy machine takes for it)
+            Time.captureDeltaTime = 1f / 60f;
+            float t0 = Time.time, half = 0f, run = 0f, whole = rm.path.HasEnds ? rm.path.TotalLength : rm.totalLaps * rm.path.TotalLength; int least = 2;
+            while (rm != null && rm.State == RaceManager.RaceState.Racing && !rm.PlayerOut && Time.time - t0 < 1200f)
+            {
+                least = Mathf.Min(least, Patched());
+                run += Mathf.Max(0f, drive.forwardSpeed) * Time.deltaTime;
+                if (half == 0f && run >= whole * 0.5f) { half = Time.time - t0; Ok(Patched() == 2, "half way, patched", (run / 1000f).ToString("0.0") + " of " + (whole / 1000f).ToString("0.0") + " km, " + half.ToString("0") + " s, " + (drive.forwardSpeed * 3.6f).ToString("0") + " km/h, " + Rows()); }
+                if (Time.time - t0 > 60f && run < 100f) { Ok(false, "the car drives", run.ToString("0") + " m in a minute"); break; }
+                yield return null;
+            }
+            Time.captureDeltaTime = 0f;
+            Ok(rm != null && rm.State == RaceManager.RaceState.Finished && RaceHandoff.ResultReady, "the flag", (run / 1000f).ToString("0.0") + " km, " + (Time.time - t0).ToString("0") + " s, P" + RaceHandoff.FinishPos + " of " + RaceHandoff.FieldSize + (rm != null && rm.PlayerOut ? ", OUT" : ""));
+            Ok(least == 2 && Patched() == 2, "the patch held to the flag, every frame of it", Rows());
+
+            DeskShots.Say("-- and home");
+            if (rm == null || rm.State != RaceManager.RaceState.Finished) yield break;
+            Application.targetFrameRate = 60;
+            yield return new WaitForSecondsRealtime(1f);
+            yield return Type(Key.R);
+            until = Time.realtimeSinceStartup + 180f; screen = null;
+            while (Time.realtimeSinceStartup < until && screen == null) { screen = FindFirstObjectByType<LifeHomeScreen>(); yield return null; }
+            Ok(screen != null, "R: home");
+            if (screen == null) yield break;
+            yield return Frames(30);
+            Ok(Patched() == 0, "the patch is gone", Rows());
+            Ok(S.ActiveCar.faults.Exists(f => f.id == DamageModel.PanelId) && S.ActiveCar.faults.Exists(f => f.id == DamageModel.BarId), "what was under it is still there");
+            float after = Deep(S.ActiveCar);
+            Ok(after >= bent * 0.99f, "as deep as before the patch, or deeper by what the race did", bent.ToString("0.000") + " > " + after.ToString("0.000"));
+            Ok(S.evEntries.Exists(x => x.Key == e.Key && x.place[1] != Events.Pending) || !S.evEntries.Exists(x => x.Key == e.Key), "race 2 is banked");
+            Ok(!EventGap.Out(S), "the cup is over: he is home", Tab + ", " + Clock);
+            var saved = JsonUtility.FromJson<LifeState>(JsonUtility.ToJson(S));
+            Ok(!saved.ActiveCar.faults.Exists(f => f.patched), "nor is it in the save");
+            EventGap.On = was;
+        }
+
+        /// <summary>With no graphics device nothing can be drawn, and each try is an error in the log.</summary>
+        IEnumerator NoCameras()
+        {
+            while (FindFirstObjectByType<RaceManager>() != null)
+            {
+                foreach (var c in FindObjectsByType<Camera>(FindObjectsSortMode.None)) c.enabled = false;
+                yield return new WaitForSecondsRealtime(1f);
+            }
+        }
     }
 }
