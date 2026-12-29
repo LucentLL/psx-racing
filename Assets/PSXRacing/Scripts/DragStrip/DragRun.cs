@@ -176,7 +176,9 @@ namespace PSXRacing
         [NonSerialized] public Action Tool;
         /// <summary>A measuring run's choice for the other lane; null in the game.</summary>
         [NonSerialized] public CarSpec ToolSpec;
-        void Update()
+        Action frame;
+        void Update() => DragPace.Run("the run", frame ??= Frame);
+        void Frame()
         {
             if (cutting && input != null) input.inputEnabled = false;   // (the city hands him the wheel 1.6 s after its start, black or not)
             if (!Rival() || cutting) return;
@@ -204,11 +206,12 @@ namespace PSXRacing
             if (go.activeSelf && rival.job == DragRival.Job.Home && q.x > -125f && q.x < 0f && Mathf.Abs(q.y) < 125f && Camera.main != null) rival.Hurry(Camera.main.transform.position, Camera.main.transform.forward);
             if (go.activeSelf)
             {
-                bool lost = !Ground(rival.car.transform.position); if (!lost && !(rival.Waiting && away > 420f)) return;
-                if (!rival.Waiting) rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1);
+                rival.Rest(rival.Waiting && away > (rival.Resting ? 380f : 420f) && rival.Still);   // (seen from far off he only stands there)
+                bool lost = !Ground(rival.car.transform.position); if (!lost && !(rival.Waiting && away > DragLine.SeenM + 60f)) return;
+                rival.Rest(false); if (!rival.Waiting) rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1);
                 go.SetActive(false);
             }
-            else if (away < 380f && Ground(site.World(DragRival.WaitAt.x, DragRival.WaitAt.y, 0f))) { go.SetActive(true); rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1); }
+            else if (away < DragLine.SeenM && Ground(site.World(DragRival.WaitAt.x, DragRival.WaitAt.y, 0f))) { var clock = DragPace.Begin(); go.SetActive(true); rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1); DragPace.End("the car of the other lane woken", clock); }   // (before he can see the place)
         }
 
         bool Facing => Vector3.Dot(car.transform.forward, site.Down) > 0.8f;

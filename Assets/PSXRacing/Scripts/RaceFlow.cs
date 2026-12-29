@@ -562,6 +562,8 @@ namespace PSXRacing
                 Debug.Log($"[RaceFlow] the three views settled under the screen at {now - t0:0.0} s");
             }
             if (--coverFrames > 0) return;
+            // (damage148: the player's car and the grid are ready to bend, or the first dent of the race comes seconds late; 1.5 s at most)
+            if (CrashWarm.Hold(out int carsLeft)) { if (status != null) status.text = "READYING THE CARS   " + carsLeft + " TO GO"; return; }
             DropCover();   // THE LIFT
         }
 

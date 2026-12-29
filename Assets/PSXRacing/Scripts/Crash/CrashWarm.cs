@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Debug = UnityEngine.Debug;
 
 namespace PSXRacing
 {
@@ -29,6 +30,42 @@ namespace PSXRacing
             typeof(DamageGlass), typeof(DamageLook), typeof(SrsBag), typeof(LifeSim.Paint), typeof(CarCovers),
         };
 
+        // ================= the grid, behind the loading screen =================
+        static readonly HashSet<CrashSource> grid = new HashSet<CrashSource>();
+        static int gridCars, gridScene, leftAtFirst; static float heldFrom = -1f;
+        /// <summary>So much longer the loading screen may stand for the player's car and the grid (coordinator, 12-29), s.</summary>
+        const float HoldMost = 1.5f;
+
+        /// <summary>A car of the player's or the grid's asked for its shell.</summary>
+        internal static void OnTheGrid(CrashSource s)
+        {
+            int scene = SceneManager.GetActiveScene().handle.GetHashCode();
+            if (scene != gridScene) { gridScene = scene; grid.Clear(); gridCars = 0; heldFrom = -1f; }
+            grid.Add(s); gridCars++;
+        }
+
+        /// <summary>The screen could lift now. True: a shell of the grid is not ready and the time is not up. What is left then goes on beside the
+        /// race. One line in the log says how it went.</summary>
+        public static bool Hold(out int left)
+        {
+            left = 0;
+            if (!CrashShape.On || grid.Count == 0) return false;
+            double wait = 0.0, work = 0.0;
+            foreach (var s in grid)
+            {
+                if (!s.ready && s.failed == null) { left++; continue; }
+                wait = System.Math.Max(wait, s.waitedMs); work = System.Math.Max(work, s.prepMs);
+            }
+            float now = Time.realtimeSinceStartup;
+            if (heldFrom < 0f) { heldFrom = now; leftAtFirst = left; }
+            if (left > 0 && now - heldFrom < HoldMost) { CrashWorker.Hurry(true); return true; }
+            CrashWorker.Hurry(false);
+            Debug.Log($"[CrashWarm] the grid: {gridCars} cars, {grid.Count} shells ({gridCars - grid.Count} shared), each made once; longest wait in line {wait:0} ms, longest work {work:0} ms; " +
+                      $"{leftAtFirst} not ready when the screen could lift, held {now - heldFrom:0.00} s, {left} go on beside the race");
+            grid.Clear(); gridCars = 0; heldFrom = -1f;
+            return false;
+        }
+
         /// <summary>The compiling, on a worker (nothing to do in an IL2CPP build).</summary>
         public static void Once()
         {
@@ -37,7 +74,7 @@ namespace PSXRacing
 #if ENABLE_MONO
             // (compiling a method also starts its class: that belongs on this thread, for a class may ask the engine something then)
             foreach (var t in Ours) Start(t);
-            CrashWorker.Do(Compile);
+            CrashWorker.Do(Compile, CrashWorker.Player);
 #endif
         }
 

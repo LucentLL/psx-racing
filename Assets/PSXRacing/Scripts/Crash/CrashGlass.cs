@@ -32,7 +32,7 @@ namespace PSXRacing
                 Burst(far.transform, def, 2, true);
                 Object.DestroyImmediate(far);
             }
-            CrashWorker.Do(() => wave = Make());
+            CrashWorker.Do(() => wave = Make(), CrashWorker.Grid);
         }
 
         static float[] Make()
