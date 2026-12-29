@@ -170,7 +170,7 @@ namespace PSXRacing
             var sh = map.sheets[i];
             string key = sh.key;
             float t0 = Time.realtimeSinceStartup;
-            s.col = Load(key);
+            s.col = LoadShared(key);
             if (s.col == null) return false;
             s.nrm = LoadShared(string.IsNullOrEmpty(sh.normalKey) ? key + NormalSuffix : sh.normalKey);
             s.orm = LoadShared(string.IsNullOrEmpty(sh.ormKey) ? key + OrmSuffix : sh.ormKey);
@@ -178,6 +178,35 @@ namespace PSXRacing
             byHD[s.col] = i;
             Loaded++;
             Debug.Log($"[CarHD] {key}: loaded in {(Time.realtimeSinceStartup - t0) * 1000f:0} ms (normal {(s.nrm != null)}, orm {(s.orm != null)})");
+            return true;
+        }
+
+        static AssetBundleRequest ahead; static string aheadOf;
+        /// <summary>(12-29) Every sheet a body will ask for when it is dressed, read beside the game: called once a frame, one sheet after the other;
+        /// true when they are all here (or there is no tier). The dressing itself then only looks them up.</summary>
+        public static bool Ahead(CarModelDef def)
+        {
+            if (def == null || !Want || !EnsureMap() || !EnsureBundle()) return true;
+            if (ahead != null) { if (!ahead.isDone) return false; loadedByName[aheadOf] = ahead.asset as Texture2D; ahead = null; }
+            bool Here(string name)
+            {
+                if (string.IsNullOrEmpty(name) || loadedByName.ContainsKey(name)) return true;
+#if UNITY_EDITOR
+                loadedByName[name] = Load(name);
+#else
+                aheadOf = name; ahead = bundle.LoadAssetAsync<Texture2D>(name);
+#endif
+                return false;
+            }
+            bool Sheet(Material m)
+            {
+                var main = m != null && m.HasProperty(NormalId) ? m.GetTexture(MainTexId) : null; if (main == null || byHD.ContainsKey(main)) return true;
+                var o = TextureTier.OriginalOf(main); if (o == null || !byOriginal.TryGetValue(o, out int i) || sets[i].col != null) return true; var sh = map.sheets[i];
+                return Here(sh.key) && Here(string.IsNullOrEmpty(sh.normalKey) ? sh.key + NormalSuffix : sh.normalKey) && Here(string.IsNullOrEmpty(sh.ormKey) ? sh.key + OrmSuffix : sh.ormKey);
+            }
+            if (def.skinMaterials != null) foreach (var m in def.skinMaterials) if (!Sheet(m)) return false;
+            if (!Sheet(def.wheelMaterial)) return false;
+            foreach (var l in map.lamps) if (l.body == def.key && !Here(l.key)) return false;
             return true;
         }
 

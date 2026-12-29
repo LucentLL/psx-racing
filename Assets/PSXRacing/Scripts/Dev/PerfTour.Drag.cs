@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Globalization;
 using System.Text;
 using PSXRacing.City;
@@ -72,12 +73,12 @@ namespace PSXRacing
             }
             foreach (var one in what.Split(','))
             {
-                string part = one.Trim(); bool look = part == "pics" || part == "cost" || part == "first" || part == "set" || part == "yard" || part == "pop" || part == "plate" || part == "slip"; if (!dragGo) { DragSay("STOP: " + part + " not run"); continue; }
+                string part = one.Trim(); bool look = part == "pics" || part == "cost" || part == "draws" || part == "first" || part == "set" || part == "yard" || part == "pop" || part == "plate" || part == "slip" || part == "his" || part == "decks" || part == "parkcost" || part == "ahead"; if (!dragGo) { DragSay("STOP: " + part + " not run"); continue; }
                 if (blind && look) { DragSay(part + " left out: no graphics card"); continue; }
                 if (part != "check" && DragLate(part)) continue;
                 // (without a card, and in the check always, game time goes on one physics step a frame, as fast as frames come)
                 bool plain = part == "check" || part == "drive" || part == "off"; float frame = Time.fixedDeltaTime; while (frame < 0.0125f) frame *= 2f; Time.captureDeltaTime = blind || part == "check" ? frame : 0f; if (!plain) View(); if (off != null) off.enabled = !plain;
-                IEnumerator it = part == "queue" ? DragQueue(world) : part == "check" ? DragCheck(world) : part == "pics" ? DragPics(world, off, rig) : part == "first" ? DragFirst(world, off, rig) : part == "cost" ? DragCost(world, off) : part == "race" ? DragRace(world, off, off != null) : part == "whole" ? DragWhole(world, off) : part == "shade" ? DragShade(world, off) : part == "ten" ? DragRace(world, off, false, ten: true) : part == "line" ? DragLines(world, off, rig) : part == "drive" ? DragDrives(world) : part == "off" ? DragOff() : part == "set" || part == "yard" ? DragSet(world, off, rig, part == "yard") : part == "pop" ? DragPop(world, off, rig) : part == "wheels" ? DragWheels() : part == "menu" ? DragMenu() : part == "there" ? DragMenu(false) : part == "plate" ? DragPlate(world, off) : part == "slip" ? DragSlips(world, off, rig) : part == "still" ? DragStill(world, off) : null;
+                IEnumerator it = part == "queue" ? DragQueue(world) : part == "check" ? DragCheck(world) : part == "pics" ? DragPics(world, off, rig) : part == "first" ? DragFirst(world, off, rig) : part == "draws" ? DragDraws(world, off) : part == "cost" ? DragCost(world, off) : part == "parkcost" ? DragParkCost(world) : part == "ahead" ? DragAhead(world, off) : part == "race" ? DragRace(world, off, off != null) : part == "whole" ? DragWhole(world, off) : part == "shade" ? DragShade(world, off) : part == "ten" ? DragRace(world, off, false, ten: true) : part == "line" ? DragLines(world, off, rig) : part == "drive" ? DragDrives(world) : part == "off" ? DragOff() : part == "set" || part == "yard" ? DragSet(world, off, rig, part == "yard") : part == "pop" ? DragPop(world, off, rig) : part == "wheels" ? DragWheels() : part == "menu" ? DragMenu() : part == "there" ? DragMenu(false) : part == "leave" ? DragLeaves() : part == "load" || part == "near" ? DragLoads(part == "load") : part == "plate" ? DragPlate(world, off) : part == "his" ? DragHis(world, off) : part == "decks" ? DeckLook(world, off, rig) : part == "slip" ? DragSlips(world, off, rig) : part == "still" ? DragStill(world, off) : null;
                 CrashStopGap.StartClean(car);   // (a car that hit something in one part must not limp through the next)
                 if (it == null) DragSay("no such part: " + part); else yield return DragSafe(part, it);
                 Time.captureDeltaTime = 0f;
@@ -104,6 +105,8 @@ namespace PSXRacing
             while (Time.realtimeSinceStartup - t0 < (dragView == null ? 9f : 90f) && !(CityUp(world, at) && Time.realtimeSinceStartup - t0 > 2f)) { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true; yield return null; }
             Put();
             for (t0 = Time.time; Time.time - t0 < settle;) { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true; yield return null; }
+            // (the cars of the line are made when he comes near: a run that jumps here waits for them)
+            if (Mathf.Abs(t) < 700f && s > -900f && s < 1400f) for (t0 = Time.realtimeSinceStartup; !DragLine.Settled && Time.realtimeSinceStartup - t0 < 60f;) { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true; yield return null; }
         }
 
         /// <summary>A picture as his screen has it: through the game's last pass (edges, film grade, glow), which a view with no window leaves out.</summary>
@@ -276,44 +279,121 @@ namespace PSXRacing
         }
 
         Vector3 dragHome; Quaternion dragHomeTurn;
+        /// <summary>What the frames of a few seconds took (PerfClock's own marks): the whole, the render call, the wait for the card after it, and the rest, medians.
+        /// In the editor the rest is large and restless: a cost is read from the call and the card.</summary>
+        sealed class CostTake
+        {
+            readonly List<float>[] l = { new List<float>(), new List<float>(), new List<float>(), new List<float>() }; double[] sys;
+            public void Take(double whole, double outside)
+            {
+                float c = (float)PerfClock.Slots[(int)PerfClock.Slot.OffscreenCpu], g = (float)PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu]; l[0].Add((float)whole); l[1].Add(c); l[2].Add(g); l[3].Add((float)whole - c - g);
+                if (sys == null || sys.Length != PerfClock.SystemMs.Length) sys = new double[PerfClock.SystemMs.Length]; for (int i = 0; i < sys.Length; i++) sys[i] += PerfClock.SystemMs[i];
+            }
+            public float this[int k] { get { if (l[k].Count == 0) return float.NaN; var s = new List<float>(l[k]); s.Sort(); return s[s.Count / 2]; } }
+            public override string ToString() { var s = new List<float>(l[0]); s.Sort(); return $"{s.Count} frames, {DN(this[0], "0.00")} ms, worst {DN(s.Count > 0 ? s[s.Count - 1] : float.NaN, "0.0")}: call {DN(this[1], "0.00")}, card {DN(this[2], "0.00")}, rest {DN(this[3], "0.00")}"; }
+            public string Top() => sys == null ? "" : string.Join(", ", Enumerable.Range(0, sys.Length).OrderByDescending(i => sys[i]).Take(5).Select(i => $"{PerfClock.SystemNames[i]} {DN((float)(sys[i] / l[0].Count), "0.0")}"));
+            static float Mean(CostTake[] t, int k, int[] of) { var s = new List<float>(); foreach (int i in of) s.Add(t[i][k]); s.Sort(); int n = s.Count; return n % 2 == 1 ? s[n / 2] : 0.5f * (s[n / 2 - 1] + s[n / 2]); }   // (the middle one: one pass that something hit does not count)
+            static float Wide(CostTake[] t, int k, int[] of) { float a = float.MaxValue, b = float.MinValue; foreach (int i in of) { a = Mathf.Min(a, t[i][k]); b = Mathf.Max(b, t[i][k]); } return b - a; }
+            public static string Of(CostTake[] t, params int[] of) => $"call {DN(Mean(t, 1, of), "0.00")} (+-{DN(Wide(t, 1, of) * 0.5f, "0.00")}), card {DN(Mean(t, 2, of), "0.00")} (+-{DN(Wide(t, 2, of) * 0.5f, "0.00")}), rest {DN(Mean(t, 3, of), "0.00")} (+-{DN(Wide(t, 3, of) * 0.5f, "0.00")})";
+            /// <summary>One part (1 the call, 2 the card) of every pass.</summary>
+            public static string Each(CostTake[] t, int k, params int[] of) => string.Join(" ", of.Select(i => DN(t[i][k], "0.00")));
+            public static string Diff(CostTake[] t) { var a = new[] { 0, 3, 4, 7 }; var b = new[] { 1, 2, 5, 6 }; string D(int k) => (Mean(t, k, a) - Mean(t, k, b)).ToString("+0.00;-0.00", DragCI); return $"call {D(1)}, card {D(2)}, rest {D(3)} ms"; }
+        }
+        IEnumerator CostFor(float secs, CostTake take)
+        {
+            PerfClock.FrameDone += take.Take; for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < secs;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; } PerfClock.FrameDone -= take.Take;
+        }
+
+        /// <summary>PSX_DRAG_WHERE: the wanted places of the parts draws and cost ("boulevard,street"); empty: all.</summary>
+        static bool DragWanted(string place) { string few = System.Environment.GetEnvironmentVariable("PSX_DRAG_WHERE"); return string.IsNullOrEmpty(few) || few.Split(',').Any(q => place.Contains(q)); }
+
+        /// <summary>Part <c>draws</c>: what of the strip is before the eye on the boulevard, at the line and in the pits, kind by kind: things, draws (a material each), triangles; once
+        /// as it stands (the wholes) and once in its pieces, a picture of each, and what the render call takes with the one and the other (PSX_DRAG_DRAWTIME=0: not timed).</summary>
+        IEnumerator DragDraws(CityWorld world, OffscreenView off)
+        {
+            DebugWorldOps.SetHour(2); var was = ChaseCamera.Current; ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); bool timed = System.Environment.GetEnvironmentVariable("PSX_DRAG_DRAWTIME") != "0";
+            foreach (var (where, name, cs, ct, cy) in new[] { ("the boulevard, looking in", "boulevard", -586.5f, 42f, -50f), ("the start line", "line", -2.5f, -4.68f, 0f), ("the pits, down the aisle", "pits", 24f, -147f, 0f) })
+            {
+                if (!DragWanted(name)) continue; yield return DragStand(world, cs, ct, cy, 4f); if (DragStrip.Root == null || off == null) yield break; var free = car.Body.constraints; car.Body.constraints = RigidbodyConstraints.FreezeAll;
+                int laid = -1, calm = 0; for (float t0 = Time.realtimeSinceStartup, still = t0; Time.realtimeSinceStartup - t0 < 240f && (Time.realtimeSinceStartup - still < 6f || calm < 90);) { calm++; if (laid != DragStrip.Laid) { laid = DragStrip.Laid; still = Time.realtimeSinceStartup; calm = 0; } yield return null; }   // (every tile there)
+                bool why = System.Environment.GetEnvironmentVariable("PSX_DRAG_DRAWTIME") == "2";   // (only what the parts of the strip take at night)
+                for (int k = 0; k < 3 && !why; k++)   // (whole, pieces, whole: what differs in the first pair and not in the second came in between)
+                {
+                    DragStrip.PiecesOnly = k == 1; for (int i = 0; i < 4; i++) yield return null; var cam = Camera.main; var planes = GeometryUtility.CalculateFrustumPlanes(cam); var kinds = new SortedDictionary<string, (int seen, int of, int draws, long tris)>(); int all = 0; long allT = 0;
+                    foreach (Transform kid in DragStrip.Root.transform) foreach (var r in kid.GetComponentsInChildren<MeshRenderer>(false))
+                    {
+                        if (!r.enabled || r.forceRenderingOff) continue; string n = System.Text.RegularExpressions.Regex.Replace(kid.name, "[ _]?[0-9]+$", ""); kinds.TryGetValue(n, out var l); l.of++;
+                        if (GeometryUtility.TestPlanesAABB(planes, r.bounds))
+                        {
+                            l.seen++; int d = r.sharedMaterials.Length; l.draws += d; all += d; var m = r.GetComponent<MeshFilter>()?.sharedMesh; if (m != null) for (int s = 0; s < m.subMeshCount; s++) { long t = m.GetIndexCount(s) / 3; l.tris += t; allT += t; }
+                        }
+                        kinds[n] = l;
+                    }
+                    string how = k != 1 ? $"as it stands ({DragStrip.Wholes} wholes, laid {DragStrip.Laid} times, {DragStrip.LaidMs / System.Math.Max(1, DragStrip.Laid):0.00} ms each, {DragStrip.LaidWorstMs:0.00} at most)" : "in pieces"; DragSay($"DRAWS {where}: {DragStrip.Truth()}"); DragSay($"DRAWS {where}, {how}: {all} draws, {allT} triangles in view: " + string.Join("; ", kinds.Where(q => q.Value.seen > 0).Select(q => $"{q.Key} {q.Value.seen} of {q.Value.of} = {q.Value.draws} draws, {q.Value.tris} tri")));
+                    if (k == 0) DragSay($"DRAWS {where}, the line's: " + string.Join(", ", DragStrip.Root.GetComponentsInChildren<MeshRenderer>(false).Where(r => r.enabled && !r.forceRenderingOff && r.GetComponentInParent<DragLine>() != null && GeometryUtility.TestPlanesAABB(planes, r.bounds)).GroupBy(r => r.name + " x" + r.sharedMaterials.Length).Select(g => g.Count() + " " + g.Key)));
+                    for (int h = 0; h < 2; h++) { DebugWorldOps.SetHour(h == 0 ? 6 : 2); for (float t0 = Time.time; Time.time - t0 < 1.5f;) yield return null; yield return DragCalm(1f); DragShot(off, "draws_" + name + (h == 0 ? "_night" : "_noon") + new[] { "_whole", "_pieces", "_whole2" }[k]); }
+                }
+                if (timed && !why)
+                {
+                    var takes = new CostTake[8]; for (int k = 0; k < 8; k++) { DragStrip.PiecesOnly = !(k % 4 == 0 || k % 4 == 3); for (int i = 0; i < 8; i++) yield return null; yield return CostFor(2f, takes[k] = new CostTake()); DragSay($"DRAWS {where}, {(DragStrip.PiecesOnly ? "pieces" : "wholes")}: {takes[k]}"); }
+                    DragSay($"DRAWS {where}: the wholes against the pieces: {CostTake.Diff(takes)}");
+                }
+                DragStrip.PiecesOnly = false; DebugWorldOps.SetHour(6); for (float t0 = Time.time; Time.time - t0 < 2f;) yield return null; yield return DragWhy(where + ", night", timed); DebugWorldOps.SetHour(2); car.Body.constraints = free;
+            }
+            DebugWorldOps.SetHour(2); ChaseCamera.PreviewView(was);
+        }
+
+        /// <summary>Which part of the strip the time goes to: every renderer in view by its name, and each group of the strip away and back in turn.</summary>
+        IEnumerator DragWhy(string where, bool timed)
+        {
+            var root = DragStrip.Root; var planes = GeometryUtility.CalculateFrustumPlanes(Camera.main); string Group(Transform k) => k.name.StartsWith("DragStrip whole") ? "the wholes" : k.name == "Drag line" || k.name == "Drag lamps" || k.name == "Drag light" || k.name == "Drag run" ? k.name : "the rest";
+            var seen = root.GetComponentsInChildren<Renderer>(false).Where(r => r.enabled && !r.forceRenderingOff && GeometryUtility.TestPlanesAABB(planes, r.bounds)).ToList();
+            DragSay($"WHY {where}: {seen.Sum(r => r.sharedMaterials.Length)} draws in view: " + string.Join(", ", seen.GroupBy(r => System.Text.RegularExpressions.Regex.Replace(r.name, "[0-9]+$", "")).OrderByDescending(g => g.Count()).Select(g => g.Sum(r => r.sharedMaterials.Length) + " " + g.Key)));
+            if (!timed) yield break;
+            foreach (var g in root.transform.Cast<Transform>().Where(k => k.gameObject.activeSelf).GroupBy(Group).OrderBy(g => g.Key).ToList())
+            {
+                var kids = g.Select(k => k.gameObject).ToList(); var takes = new CostTake[8];
+                for (int k = 0; k < 8; k++) { bool show = k % 4 == 0 || k % 4 == 3; foreach (var o in kids) if (o != null) o.SetActive(show); for (int i = 0; i < 6; i++) yield return null; yield return CostFor(1.3f, takes[k] = new CostTake()); }
+                foreach (var o in kids) if (o != null) o.SetActive(true); DragSay($"WHY {where}: {g.Key} ({kids.Count} things): {CostTake.Diff(takes)}; card with {CostTake.Each(takes, 2, 0, 3, 4, 7)}, without {CostTake.Each(takes, 2, 1, 2, 5, 6)}; call with {CostTake.Each(takes, 1, 0, 3, 4, 7)}, without {CostTake.Each(takes, 1, 1, 2, 5, 6)}");
+            }
+        }
+
         IEnumerator DragCost(CityWorld world, OffscreenView off)
         {
             var was = ChaseCamera.Current;
+            // (PSX_DRAG_AT=22:15: loaded and ready, it waits for the hour in which nobody else computes)
+            if (System.DateTime.TryParse(System.Environment.GetEnvironmentVariable("PSX_DRAG_AT"), DragCI, System.Globalization.DateTimeStyles.None, out var when))
+            {
+                DragSay($"COST ready at {System.DateTime.Now:HH:mm:ss}, waits for {when:HH:mm:ss}"); while (System.DateTime.Now < when) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; }
+            }
             foreach (var (hn, hi) in new[] { ("noon", 2), ("night", 6) })
             {
                 DebugWorldOps.SetHour(hi); ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
                 // an ordinary street to hold it against, where the free drive begins; the boulevard outside the entrance, where free roam passes; the start line; the pits
                 foreach (var (where, cs, ct, cy) in new[] { ("an ordinary street", float.NaN, 0f, 0f), ("the boulevard, looking in", -586.5f, 42f, -50f), ("the start line", -2.5f, -4.68f, 0f), ("the pits, down the aisle", 24f, -147f, 0f) })
                 {
+                    if (!DragWanted(where)) continue;
                     if (float.IsNaN(cs))
                     {
                         world.EnsureRing(dragHome, 2); for (int i = 0; i < 5; i++) yield return null; car.TeleportTo(dragHome + Vector3.up * 0.1f, dragHomeTurn);
                         for (float w0 = Time.time; Time.time - w0 < 8f;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; }
                     }
                     else yield return DragStand(world, cs, ct, cy, 6f);
-                    // on, off, on, off, on, off: the machine's own drift shows as the difference between the three of a kind
-                    var mids = new float[6]; var free = car.Body.constraints; car.Body.constraints = RigidbodyConstraints.FreezeAll;   // (hidden, the strip carries nobody)
-                    for (int k = 0; k < 6; k++)
+                    // on, off, off, on, twice: a slow drift of the machine falls on both alike; the row off has nothing to hide, three passes
+                    var takes = new CostTake[8]; var free = car.Body.constraints; car.Body.constraints = RigidbodyConstraints.FreezeAll;   // (hidden, the strip carries nobody)
+                    for (int k = 0; k < 8; k++)
                     {
-                        bool show = k % 2 == 0; if (DragStrip.Root != null) DragStrip.Root.SetActive(show); else if (!show) { mids[k] = float.NaN; continue; }
-                        for (int i = 0; i < 20; i++) yield return null;
-                        var ms = new List<float>(); double call = 0, wait = 0; float t1 = Time.realtimeSinceStartup;
-                        for (float t0 = t1; t1 - t0 < 3f;)
-                        {
-                            PerfClock.Slots[(int)PerfClock.Slot.OffscreenCpu] = 0; PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu] = 0;
-                            yield return null;
-                            float n = Time.realtimeSinceStartup; ms.Add((n - t1) * 1000f); t1 = n;
-                            call += PerfClock.Slots[(int)PerfClock.Slot.OffscreenCpu]; wait += PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu];
-                        }
-                        ms.Sort(); int c = Mathf.Max(1, ms.Count); mids[k] = ms[c / 2];
-                        DragSay($"COST {hn} {where}, strip {(DragStrip.Root == null ? "not in the city" : show ? "SHOWN" : "hidden")}: {c} frames, median {DN(ms[c / 2], "0.00")} ms, p95 {DN(ms[(int)(c * 0.95f)], "0.00")}, worst {DN(ms[c - 1], "0.0")}; render call {DN((float)(call / c), "0.00")}, card {DN((float)(wait / c), "0.00")} ms");
+                        bool show = k % 4 == 0 || k % 4 == 3; if (DragStrip.Root != null) DragStrip.Root.SetActive(show); else if (k > 2) break;
+                        for (int i = 0; i < 12; i++) yield return null;
+                        var x = takes[k] = new CostTake(); yield return CostFor(2.5f, x);
+                        DragSay($"COST {System.DateTime.Now:HH:mm:ss} {hn} {where}, strip {(DragStrip.Root == null ? "not in the city" : show ? "SHOWN" : "hidden")}: {x}{(k == 0 ? "; most of it: " + x.Top() : "")}");
                     }
                     if (DragStrip.Root != null) DragStrip.Root.SetActive(true); car.Body.constraints = free;
-                    var with = new List<float> { mids[0], mids[2], mids[4] }; var without = new List<float> { mids[1], mids[3], mids[5] }; with.Sort(); without.Sort();
-                    DragSay($"COST {hn} {where}: SHOWN {DN(with[1], "0.00")}, hidden {DN(without[1], "0.00")}, difference {DN(with[1] - without[1], "0.00")} ms; scatter among the shown {DN(with[2] - with[0], "0.00")}, among the hidden {DN(without[2] - without[0], "0.00")}");
+                    if (takes[7] == null) DragSay($"COST {hn} {where}: ROW OFF {CostTake.Of(takes, 0, 1, 2)}");
+                    else DragSay($"COST {hn} {where}: SHOWN {CostTake.Of(takes, 0, 3, 4, 7)} | hidden {CostTake.Of(takes, 1, 2, 5, 6)} | difference {CostTake.Diff(takes)}");
                 }
             }
-            DebugWorldOps.SetHour(2); yield return DragParkCost(world); ChaseCamera.PreviewView(was);
+            DebugWorldOps.SetHour(2); ChaseCamera.PreviewView(was);
         }
 
         /// <summary>The parked cars of the pits: the view down the aisle between their rows with them and without them, twice. They come with a tile as

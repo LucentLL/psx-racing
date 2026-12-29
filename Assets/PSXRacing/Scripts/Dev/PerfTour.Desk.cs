@@ -47,7 +47,7 @@ namespace PSXRacing
         readonly List<string> deskBad = new List<string>(), deskGood = new List<string>();
         const BindingFlags DeskAny = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
 
-        static bool IsDeskPlace(string id) => id == "desk" || id == "ring" || id == "footphone" || id == "footage" || id == "callcost" || id == "letters" || id == "striprow" || id == "dyno";
+        static bool IsDeskPlace(string id) => Is148Place(id) || id == "desk" || id == "ring" || id == "footphone" || id == "footage" || id == "callcost" || id == "letters" || id == "striprow" || id == "dyno";
 
         IEnumerator HomeDesk(string id, int hour, int weather)
         {
@@ -64,7 +64,7 @@ namespace PSXRacing
             try { Directory.CreateDirectory(tapes); } catch (Exception e) { deskBad.Add("no folder for the footage: " + e.Message); }
             Tapes.DirOverride = tapes;   // (never the player's own footage)
             float t0 = Time.realtimeSinceStartup;
-            yield return DeskGuard(id == "desk" ? DeskDay() : id == "callcost" ? DeskCost() : id == "letters" ? DeskLetters() : id == "striprow" ? DeskStripRow() : id == "dyno" ? DeskDyno() : id == "ring" ? DeskRing() : id == "footphone" ? DeskFoot(hour, weather) : DeskFootage(hour, weather), id == "footage" ? 1500f : 900f);
+            yield return DeskGuard(Is148Place(id) ? Place148(id) : id == "desk" ? DeskDay() : id == "callcost" ? DeskCost() : id == "letters" ? DeskLetters() : id == "striprow" ? DeskStripRow() : id == "dyno" ? DeskDyno() : id == "ring" ? DeskRing() : id == "footphone" ? DeskFoot(hour, weather) : DeskFootage(hour, weather), id == "footage" ? 1500f : 900f);
             // whatever happened: nothing of this place stays
             DeskViewOff();
             if (PhoneLine.Now != null) PhoneLine.HangUp();

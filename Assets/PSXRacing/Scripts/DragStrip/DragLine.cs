@@ -19,7 +19,7 @@ namespace PSXRacing
     /// makes one loose for a moment, then it finds its way again.
     /// </summary>
     [DefaultExecutionOrder(-40)]
-    public sealed class DragLine : MonoBehaviour
+    public sealed partial class DragLine : MonoBehaviour
     {
         /// <summary>LAB "dragline": the choice as of the last load.</summary>
         [UnityEngine.Scripting.Preserve]
@@ -29,7 +29,7 @@ namespace PSXRacing
         public static DragLine Active { get; private set; }
 
         public const int Pairs = 4;
-        const float Front = -62f, Gap = 7f, Site = 420f, Lens = 4.5f;   // (Lens: what the pair behind the player leaves besides, for the camera behind his car)
+        const float Front = -62f, Gap = 7f, Lens = 4.5f;   // (Lens: what the pair behind the player leaves besides, for the camera behind his car)
         /// <summary>The two rows they stand in, s: the right lane's car, then the left lane's (the inside of the turn onto the strip).</summary>
         static readonly float[] Rows = { -50.15f, -53.25f };
         static Vector2 P(float s, float t) => new Vector2(s, t);
@@ -108,24 +108,51 @@ namespace PSXRacing
             public Vector2 Heading => (At(m + 1.5f) - At(m - 1.5f)).normalized;
             public void Take(Vector2[] w, float from) { way = w; m = from; }
 
-            public static Shown Make(CarSpec spec, int skin, Transform under)
+            /// <summary>One car, a step a frame when he is on the road (DragLine.Make.cs); done gets null when there is no model of it.</summary>
+            public static System.Collections.IEnumerator Make(CarSpec spec, int skin, Transform under, Action<Shown> done)
             {
-                var def = CarModelLibrary.LoadFor(spec); if (def == null) return null;
-                var root = new GameObject("Drag line " + spec.id) { layer = 2 }; root.transform.SetParent(under, false);
+                doing = "the model of " + spec.id; var def = CarModelLibrary.LoadFor(spec); if (def == null) { done(null); yield break; } yield return null;
+                doing = "the shell of " + spec.id; var root = new GameObject("Drag line " + spec.id) { layer = 2 }; root.transform.SetParent(under, false);
                 var me = new Shown { spec = spec, go = root };
-                me.shell = OnFoot.CarShell.Spawn(root.transform, def, OnFoot.CarShell.SkinFor(def, spec, skin), out _, solid: false, widthMm: spec.widthMm, spec: spec); if (me.shell == null) { Destroy(root); return null; }
-                me.rest = me.shell.localRotation;
-                var fit = CarModelLibrary.Fit(def, CarModelLibrary.SpecGeometry.Of(spec)); float high = def.colliderCenter.y + def.colliderSize.y * 0.5f + fit.dy;
+                me.shell = OnFoot.CarShell.Spawn(root.transform, def, OnFoot.CarShell.SkinFor(def, spec, skin), out _, solid: false, widthMm: spec.widthMm, spec: spec); if (me.shell == null) { Destroy(root); done(null); yield break; }
+                me.rest = me.shell.localRotation; yield return null;
+                doing = "the box of " + spec.id; var fit = CarModelLibrary.Fit(def, CarModelLibrary.SpecGeometry.Of(spec)); float high = def.colliderCenter.y + def.colliderSize.y * 0.5f + fit.dy;
                 me.box = root.AddComponent<BoxCollider>(); float wide = def.colliderSize.x * fit.sx, lng = def.colliderSize.z * fit.sz;
                 me.c0 = new Vector3(0f, (high + 0.22f) * 0.5f, 0f); me.s0 = new Vector3(wide, high - 0.22f, lng); me.c1 = new Vector3(0f, (high + 0.01f) * 0.5f, 0f); me.s1 = new Vector3(wide, high - 0.01f, lng);
                 me.box.center = me.c0; me.box.size = me.s0; me.halfL = lng * 0.5f;
-                me.rb = root.AddComponent<Rigidbody>(); me.rb.mass = spec.kg > 500 ? spec.kg : 1300f; me.rb.useGravity = false; me.rb.interpolation = RigidbodyInterpolation.Interpolate; me.rb.collisionDetectionMode = CarController.TrafficSweep;
-                me.lights = root.AddComponent<CarLights>(); me.lights.box = me.box; me.lights.shellDef = def; me.lights.shellZ = -def.colliderCenter.z;
-                me.touch = root.AddComponent<CityTrafficContact>();
-                var w = new List<Transform>(); for (int i = 0; i < 4; i++) { var x = me.shell.Find("Wheel" + i); if (x != null) w.Add(x); } me.wheels = w.ToArray();
-                me.axle = w.Count > 0 ? w[0].localPosition.z : 1.25f; me.radius = Mathf.Max(0.25f, fit.Radius(0));
-                foreach (var x in root.GetComponentsInChildren<Transform>(true)) x.gameObject.layer = 2;
-                return me;
+                me.rb = root.AddComponent<Rigidbody>(); me.rb.mass = spec.kg > 500 ? spec.kg : 1300f; me.rb.useGravity = false; me.rb.interpolation = RigidbodyInterpolation.Interpolate; me.rb.collisionDetectionMode = CarController.TrafficSweep; yield return null;
+                doing = "the lamps of " + spec.id; me.lights = root.AddComponent<CarLights>(); me.lights.box = me.box; me.lights.shellDef = def; me.lights.shellZ = -def.colliderCenter.z;
+                me.touch = root.AddComponent<CityTrafficContact>(); yield return null;
+                doing = "the wheels of " + spec.id; var w = new List<Transform>(); for (int i = 0; i < 4; i++) { var x = me.shell.Find("Wheel" + i); if (x != null) w.Add(x); } me.wheels = w.ToArray();
+                me.OneSet(); me.axle = w.Count > 0 ? w[0].localPosition.z : 1.25f; me.radius = Mathf.Max(0.25f, fit.Radius(0));
+                foreach (var x in root.GetComponentsInChildren<Transform>(true)) x.gameObject.layer = 2; yield return null;
+                doing = "the place of " + spec.id; done(me);
+            }
+
+            // far off his four wheels are one piece: a wheel is some four dots high there, and the four cost four draws of his six
+            MeshRenderer oneSet; bool farOff; int farFor; readonly List<Renderer> small = new List<Renderer>();
+            void OneSet()
+            {
+                if (wheels.Length != 4) return; var parts = new CombineInstance[4]; Renderer r0 = null;
+                for (int i = 0; i < 4; i++)
+                {
+                    var f = wheels[i].GetComponent<MeshFilter>(); var r = wheels[i].GetComponent<MeshRenderer>(); if (f == null || r == null || f.sharedMesh == null || !f.sharedMesh.isReadable || f.sharedMesh.subMeshCount != 1 || r0 != null && r.sharedMaterial != r0.sharedMaterial) return;
+                    r0 = r0 ?? r; parts[i] = new CombineInstance { mesh = f.sharedMesh, transform = shell.worldToLocalMatrix * wheels[i].localToWorldMatrix };
+                }
+                var m = new Mesh { name = "Drag line wheels", hideFlags = DragStrip.WithCity }; m.CombineMeshes(parts, true, true); m.UploadMeshData(true); var g = new GameObject("Wheels far"); g.transform.SetParent(shell, false); g.AddComponent<MeshFilter>().sharedMesh = m; g.AddComponent<DragShade>().mesh = m;
+                oneSet = g.AddComponent<MeshRenderer>(); oneSet.sharedMaterial = r0.sharedMaterial; oneSet.lightProbeUsage = r0.lightProbeUsage; oneSet.reflectionProbeUsage = r0.reflectionProbeUsage; oneSet.shadowCastingMode = r0.shadowCastingMode; oneSet.receiveShadows = r0.receiveShadows;
+                var b = new MaterialPropertyBlock(); r0.GetPropertyBlock(b); oneSet.SetPropertyBlock(b); oneSet.enabled = false; SunShadows.Exclude(g);
+            }
+            internal bool HasOneSet => oneSet != null;
+            internal void Far(float d2)
+            {
+                if (oneSet == null) return; bool f = d2 > (farOff ? 280f * 280f : 300f * 300f); if (f && farOff && farFor < 400 && (++farFor == 30 || farFor == 400)) Small(true); if (f == farOff) return; farOff = f; farFor = 0; Small(f); oneSet.enabled = f; foreach (var x in wheels) x.GetComponent<MeshRenderer>().enabled = !f;
+            }
+            /// <summary>His plate, its lamp and the clear covers of his lamps are less than a dot far off (they are hung on in his first frames: looked for again a little later).</summary>
+            void Small(bool off)
+            {
+                if (off) { small.Clear(); foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true)) if (r.name == "PlateFace" || r.name == "PlateHolder" || r.name == "PlateLamp" || r.name == "LampCovers") small.Add(r); }
+                foreach (var r in small) if (r != null) r.forceRenderingOff = off;
             }
 
             /// <summary>The place his way gives him now.</summary>
@@ -146,8 +173,17 @@ namespace PSXRacing
                 Take(w, from); v = 0f; loose = false; looseT = 0f; box.center = c0; box.size = s0; rb.useGravity = false; yKeep = float.NaN; Pose(site, true, out var at, out var rot);
                 go.transform.SetPositionAndRotation(at, rot); rb.position = at; rb.rotation = rot; rb.linearVelocity = rb.angularVelocity = told = Vector3.zero;
             }
+            internal const int Up = 4; internal int up = Up; public bool Seen => up >= 3;
+            /// <summary>He goes with the ground under him, a part a frame. 1 his place, where his way has taken him meanwhile; 2 what works in him: both before there is ground;
+            /// 3 what is seen of him, in the frame after his tile; 4 his lamps. Down the same way.</summary>
+            internal void Turn(int to, DragSite site)
+            {
+                if (up > to) { if (up > 2) { Mute(); shell.gameObject.SetActive(false); lights.enabled = false; up = 2; } else { go.SetActive(false); up = 0; } return; }
+                if (up == 0) { float was = v; Put(site, way, m); v = was; } else if (up == 1) go.SetActive(true); else if (up == 2) shell.gameObject.SetActive(true); else lights.enabled = true; up++;
+            }
             public void Step(DragSite site, float dt, bool near)
             {
+                if (!go.activeSelf) { m = Mathf.Min(m + v * dt, Len); return; }   // (switched off: he only goes on along his way)
                 if (!loose && Time.time - touch.TouchAt < 0.1f && (rb.linearVelocity - told).magnitude > 0.8f) { loose = true; looseT = 0f; box.center = c1; box.size = s1; rb.useGravity = true; }
                 if (loose)
                 {
@@ -167,6 +203,7 @@ namespace PSXRacing
             /// <summary>What is seen: wheels, the body's squat, the lamps, the voice.</summary>
             public void Look(float dt, float pull, bool brake)
             {
+                if (lights != null) lights.externalBrake = brake; if (farOff) return;   // (his wheels are one still piece there)
                 spin = Mathf.Repeat(spin + (v / radius * dt) * Mathf.Rad2Deg, 360f); burnSpin = Mathf.Repeat(burnSpin + ((v + burn) / radius * dt) * Mathf.Rad2Deg, 360f);
                 bool front = spec.drv == "FF", all = spec.drv == "4WD" || spec.drv == "AWD";
                 for (int i = 0; i < wheels.Length; i++)
@@ -175,7 +212,6 @@ namespace PSXRacing
                     wheels[i].localRotation = Quaternion.Euler(0f, left ? 180f : 0f, 0f) * Quaternion.Euler(left ? -a : a, 0f, 0f);
                 }
                 pitch = Mathf.Lerp(pitch, Mathf.Clamp(-pull * 0.32f, -2.4f, 1.8f), 1f - Mathf.Exp(-dt * 7f)); shell.localRotation = Quaternion.Euler(pitch, 0f, 0f) * rest;
-                if (lights != null) lights.externalBrake = brake;
             }
             float burnSpin;
             public void Mute() { voice?.Off(); voice = null; }
@@ -223,7 +259,7 @@ namespace PSXRacing
         readonly List<Duo> duos = new List<Duo>(), order = new List<Duo>(); readonly Duo his = new Duo { player = true };
         readonly Vector2[][] ways = new Vector2[4][], home = new Vector2[4][];
         DragSite site; DragRun run; CarController me; TireSmoke smoke; DragTree.Sign sign; System.Random dice = new System.Random();
-        List<CarSpec> specs; int made; float nextMake, sinceCall = 99f, signT, inT, outT; int lastSide = 1; double before; bool asleep, greeted; float[] pullNow = new float[8];
+        List<CarSpec> specs; int made; float sinceCall = 99f, signT, inT, outT; int lastSide = 1; double before; bool asleep, greeted; float[] pullNow = new float[8];
 
         public static void Begin(DragSite site, DragRun run, Transform under, Material lens, Material black)
         {
@@ -233,30 +269,6 @@ namespace PSXRacing
             l.sign = new DragTree.Sign(site, go.transform, lens, black, -59.5f, -47.5f);
         }
         void OnDestroy() { if (Active == this) Active = null; foreach (var d in duos) foreach (var c in d.car) c?.Mute(); }
-
-        /// <summary>A car a call: all of them while the loading screen is up, or one now and then.</summary>
-        bool Made()
-        {
-            if (made >= Pairs * 2) return true;
-            if (run.rival == null) return false; if (me == null) { me = run.Player; smoke = run.rival.GetComponent<TireSmoke>(); }
-            if (specs == null)
-            {
-                var mine = me.activeSpec != null && !string.IsNullOrEmpty(me.activeSpec.id) ? me.activeSpec : CarCatalog.Get(RaceHandoff.CarSpecId); specs = new List<CarSpec>();
-                foreach (var s in RacerPool.BuiltInField(mine, 14, dice.Next(9999))) if (s != null && s.hp > 0 && s.kg > 0 && s != run.rival.spec && CarModelLibrary.RaceLegal(s)) specs.Add(s);
-                specs.Sort((a, b) => (a.hp / (float)a.kg).CompareTo(b.hp / (float)b.kg));   // (neighbours race each other)
-                if (specs.Count < 2) { Debug.LogWarning("[DragLine] no cars for the line"); enabled = false; return false; }
-            }
-            if (!SceneGate.Waiting && !(run.Cutting && RaceHandoff.DragSeat != 0)) { if (Time.unscaledTime < nextMake) return false; nextMake = Time.unscaledTime + 0.4f; }
-            int k = made; var duo = k % 2 == 0 ? new Duo() : duos[duos.Count - 1]; if (k % 2 == 0) duos.Add(duo);
-            var spec = specs[Mathf.Min(specs.Count - 1, (int)((k + 0.5f) * specs.Count / (Pairs * 2f)))]; var c = Shown.Make(spec, k * 7 + 3, transform);
-            if (c == null) { specs.Remove(spec); if (k % 2 == 0) duos.RemoveAt(duos.Count - 1); if (specs.Count < 2) enabled = false; return false; }
-            duo.car[k % 2] = c; c.Put(site, home[k % 2], home[k % 2].Length - 1 - (k / 2) * Gap); EngineVoiceLibrary.Request(EngineVoiceLibrary.Canonical(spec.engineFamily), EngineVoiceLibrary.Set.Exterior); made++;
-            if (made < Pairs * 2) return false;
-            // (the last one is out on the return road when he comes: the first look already moves)
-            order.Clear(); for (int i = 0; i < Pairs - 1; i++) { order.Add(duos[i]); duos[i].Now(Step.Line); } var far = duos[Pairs - 1]; far.Now(Step.Home); far.side = 0; for (int i = 0; i < 2; i++) far.car[i].Put(site, home[i], 1000f + 14f * i);
-            Debug.Log($"[DragLine] {made} cars in the line: " + string.Join(", ", duos.ConvertAll(d => d.car[0].spec.id + " / " + d.car[1].spec.id)));
-            return true;
-        }
 
         // ---- what the run asks ------------------------------------------------------------------------------------------------------
         /// <summary>Nobody else is in the box or the beams of this side.</summary>
@@ -329,13 +341,15 @@ namespace PSXRacing
         }
 
         // ---- every physics step --------------------------------------------------------------------------------------------------------
-        void FixedUpdate()
+        int beat; float tick; Action step, frame;
+        void FixedUpdate() => DragPace.Run("the line driving", step ??= Fixed);
+        void Update() => DragPace.Run("the line seen", frame ??= Frame);
+        void Fixed()
         {
-            if (!Made()) return;
-            float dt = Time.fixedDeltaTime; double now = Time.fixedTimeAsDouble, then = before > 0 && now - before < 0.2 ? before : now - dt; before = now;
-            var pp = me.transform.position; var q = site.Strip(pp.x, pp.z); bool away = q.x < -600f - Site || q.x > 1165f + Site || Mathf.Abs(q.y) > 240f + Site;
-            if (away != asleep) { asleep = away; foreach (var d in duos) foreach (var c in d.car) { if (away) c.Mute(); c.go.SetActive(!away); } if (away) { order.Remove(his); greeted = false; homeward = false; holdLeft = HoldS; } }
-            if (asleep) return;
+            if (made < Pairs * 2) return;
+            if (asleep) return; var pp = me.transform.position; var q = site.Strip(pp.x, pp.z);
+            // (three hundred yards outside the grounds every fourth step will do)
+            bool far = Off(q) > 300f; if (far && (++beat & 3) != 0) return; float dt = tick = Time.fixedDeltaTime * (far ? 4f : 1f); double now = Time.fixedTimeAsDouble, then = before > 0 && now - before < 0.2 ? before : now - dt; before = now;
             sinceCall += dt; Player(q, dt); if (!Hold(q)) Call();
             for (int k = 0; k < duos.Count; k++) Drive(duos[k], k, then, now, dt, pp);
         }
@@ -361,16 +375,16 @@ namespace PSXRacing
             if (order.Contains(his)) { homeward = false; holdLeft = HoldS; return false; }
             if (holdLeft <= 0f || !homeward && !(q.x > -625f && q.x < -64f && Mathf.Abs(q.y) < 170f)) return false;
             int wait = 0; foreach (var d in order) if (!d.player && d.step == Step.Line) wait++; if (wait > 2) return false;
-            holdLeft -= Time.fixedDeltaTime; return true;
+            holdLeft -= tick; return true;
         }
         /// <summary>The front of the line drives in.</summary>
         void Call()
         {
-            if (signT > 0f && (signT -= Time.fixedDeltaTime) <= 0f) sign.Post("");
+            if (signT > 0f && (signT -= tick) <= 0f) sign.Post("");
             if (order.Count == 0 || sinceCall < 7f) return; var d = order[0]; int side = Next();
             if (d.player)
             {
-                if (side >= 0) { sign.Post(side == 0 ? "<12" : "34>"); signT = 1f; his.t += Time.fixedDeltaTime; } else his.t = 0f;
+                if (side >= 0) { sign.Post(side == 0 ? "<12" : "34>"); signT = 1f; his.t += tick; } else his.t = 0f;
                 if (!InRows() && (his.t > 25f || !run.rival.Waiting && side >= 0) && order.Count > 1 && !order[1].player && order[1].step == Step.Line) { order[0] = order[1]; order[1] = his; his.t = 0f; }   // (he sleeps beside the rows, or his other car is not back yet: the next pair goes first. In the rows nobody gets past him)
                 return;
             }
@@ -500,7 +514,7 @@ namespace PSXRacing
                 One(o.car[k].Here, o.car[k].halfL, o == d && d.step != Step.Home);
             }
             // (two that wait for each other: the second gives way after a while)
-            c.stuck = want < 0.05f && v < 0.05f && d.step == Step.Home ? c.stuck + Time.fixedDeltaTime : 0f; if (c.stuck > 20f && (player - c.go.transform.position).sqrMagnitude > 120f * 120f) { c.stuck = 0f; c.Put(site, c.way, Mathf.Min(c.Len, c.m + 12f)); }
+            c.stuck = want < 0.05f && v < 0.05f && d.step == Step.Home ? c.stuck + tick : 0f; if (c.stuck > 20f && (player - c.go.transform.position).sqrMagnitude > 120f * 120f) { c.stuck = 0f; c.Put(site, c.way, Mathf.Min(c.Len, c.m + 12f)); }
             return want;
         }
         void Smoke(Shown c, float dt, bool near)
@@ -510,15 +524,15 @@ namespace PSXRacing
         }
 
         // ---- every frame ------------------------------------------------------------------------------------------------------------
-        void Update()
+        void Frame()
         {
-            if (asleep || made < Pairs * 2) return; float dt = Time.deltaTime; if (dt <= 0f) return; var ear = Camera.main != null ? Camera.main.transform.position : me.transform.position;
+            if (made < Pairs * 2) Make(); if (made < Pairs * 2) return; Stand(); if (asleep) return; float dt = Time.deltaTime; if (dt <= 0f) return; var ear = Camera.main != null ? Camera.main.transform.position : me.transform.position;
             for (int k = 0; k < duos.Count; k++)
             {
                 var d = duos[k]; if (d.step >= Step.ToBeam && d.step <= Step.Race) { double now = Time.timeAsDouble; bool over = d.clock.Running && now > d.clock.Green + 6.0; if (over) { if (d.step == Step.Race && d.t < 7f) run.tree.Dim(d.side); } else for (int i = 0; i < 2; i++) run.tree.Show(d.side, i, d.clock.Shown(i, now)); }
                 for (int i = 0; i < 2; i++)
                 {
-                    var c = d.car[i]; c.Look(dt, pullNow[k * 2 + i], pullNow[k * 2 + i] < 0f); bool loud = d.step != Step.Line && (d.step != Step.Home || d.t < 8f) && (ear - c.go.transform.position).sqrMagnitude < 260f * 260f;
+                    var c = d.car[i]; if (c.up < Shown.Up) continue; c.Far((ear - c.go.transform.position).sqrMagnitude); c.Look(dt, pullNow[k * 2 + i], pullNow[k * 2 + i] < 0f); bool loud = d.step != Step.Line && (d.step != Step.Home || d.t < 8f) && (ear - c.go.transform.position).sqrMagnitude < 260f * 260f;
                     if (loud && c.voice == null) c.voice = Voice.Of(c); if (c.voice == null) continue; c.voice.Play(c.revs, c.foot, !loud, dt); if (!loud && c.voice.Silent) c.Mute();
                 }
             }

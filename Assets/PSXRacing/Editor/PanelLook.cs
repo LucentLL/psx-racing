@@ -239,12 +239,16 @@ namespace PSXRacing.EditorTools
                 {
                     // (with, with, without: the short run. PSX_ENG_TURNS=11: a drive's first seconds have long frames of their own, so
                     // once without to warm up, then in turns)
+                    // (what stands behind a door is made while it is shut: a place where it can open asks for it)
+                    CarParts.DashMainMs = CarParts.LiningMainMs = CarParts.SeatMs = 0; CarEngineBay.Preload(mf, def); int frames = 0;
+                    for (float t = 0f; t < 20f && mf.TryGetComponent(out CabinWarm warm) && warm.enabled; t += Time.unscaledDeltaTime, frames++) yield return null;
+                    Check(CarParts.CabinReady(mf, def), $"the cabin was made before a door moved, in {frames} frames", $"longest step of the game's own thread: lining {CarParts.LiningMainMs:0.0} ms, seat {CarParts.SeatMs:0.0} ms, dash {CarParts.DashMainMs:0.0} ms (its work beside the game {CarParts.DashMs:0} ms, {CarParts.DashTris} triangles)");
                     int turns = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_ENG_TURNS"), out var asked) ? asked : 3;
                     var with = new List<float>(); var bare = new List<float>(); string first = "";
                     for (int turn = 0; turn < turns; turn++)
                     {
                         bool on = turns > 3 ? turn % 2 == 1 : turn < 2; int firstOn = turns > 3 ? 1 : 0;
-                        CarParts.Lining = CarParts.Seats = on; yield return For(0.5f); longest = 0f;
+                        CarParts.Lining = CarParts.Seats = CarParts.Dash = on; yield return For(0.5f); longest = 0f;
                         CarParts.Set(mf, def, CarParts.DoorL); yield return For(1.2f);
                         if (turn > 0 || turns <= 3) (on ? with : bare).Add(longest * 1000f);
                         if (turn == firstOn) first = $"{longest * 1000f:0.0} ms, of it the lining {CarParts.LiningMainMs:0.0} ms in the game ({CarParts.LiningMs:0.0} ms beside it) and the seat's mesh {CarParts.SeatMs:0.0} ms, once";
@@ -257,9 +261,9 @@ namespace PSXRacing.EditorTools
                         if (turn < 2) Check(CarParts.Find(mf) == null, "shut: lining and seats gone", CabinCheck.State(mf));
                     }
                     string all(List<float> l) => string.Join(", ", l.Select(x => $"{x:0}")); float middle(List<float> l) => l.Count == 0 ? 0f : l.OrderBy(x => x).ElementAt(l.Count / 2);
-                    CrashPlayCheck.Note($"a door opened, longest frame (editor, no picture), in turns: with lining and seats {all(with)} ms (middle {middle(with):0}), without {all(bare)} ms (middle {middle(bare):0}); the first with them: {first}");
+                    CrashPlayCheck.Note($"a door opened, longest frame (editor, no picture), in turns: with lining, seats and dash {all(with)} ms (middle {middle(with):0}), without {all(bare)} ms (middle {middle(bare):0}); the first with them: {first}");
                 }
-                CarParts.Lining = CarParts.Seats = true;
+                CarParts.Lining = CarParts.Seats = CarParts.Dash = true;
                 foreach (float paint in new[] { 100f, 50f, 3f })
                 {
                     owned.paint = paint; yield return For(1.5f);
@@ -302,7 +306,7 @@ namespace PSXRacing.EditorTools
                 {
                     CarParts.Set(mf, def, CarParts.DoorL | CarParts.DoorR); yield return For(1.5f);
                     var lr = CarParts.Find(mf)?.Renderers.FirstOrDefault(r => r.name == "CabinLining");
-                    Check(CabinCheck.Right(mf, true) && lr.GetComponent<MeshFilter>().sharedMesh.name.EndsWith("_bent"), "the crashed car's doors open: lined from the bent body, its seats in", $"{CabinCheck.State(mf)}, {CarParts.LiningMs:0.0} ms beside the game, {CarParts.LiningMainMs:0.0} ms in it (editor)");
+                    Check(CabinCheck.Right(mf, true, dashMayGo: true) && lr.GetComponent<MeshFilter>().sharedMesh.name.EndsWith("_bent"), "the crashed car's doors open: lined from the bent body, its seats in", $"{CabinCheck.State(mf)}, {CarParts.LiningMs:0.0} ms beside the game, {CarParts.LiningMainMs:0.0} ms in it (editor)");
                     CarParts.Set(mf, def, 0); yield return For(1.2f);
                 }
                 // mended
@@ -313,6 +317,16 @@ namespace PSXRacing.EditorTools
                 CarParts.Set(mf, def, CarParts.All); yield return For(1.2f);
                 yield return See("repaired, everything opened", 3);
                 if (doors) Check(CabinCheck.Right(mf, true), "repaired: the cabin lined, its seats in", CabinCheck.State(mf));
+                // the driver's own view: his cockpit alone, nothing of the cabin that stands behind the doors
+                var ci = car.GetComponentInChildren<CockpitInterior>(true); Check(ci != null, "there is a cockpit to look from");
+                if (doors && ci != null)
+                {
+                    bool up = ci.gameObject.activeSelf; ci.Refit(); ci.Show(true, true); ci.HideShell(true);
+                    var cabin = mf.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.name == "CabinLining" || r.name.StartsWith("Seat_") || r.name == "Dash").ToList();
+                    Check(cabin.Count == 4 && cabin.All(r => r.enabled && r.forceRenderingOff), "from the driver's seat, everything open: lining, seats and dash are not drawn", string.Join(", ", cabin.Select(r => $"{r.name} {(r.forceRenderingOff ? "hidden" : "DRAWN")}")));
+                    ci.HideShell(false); ci.Show(up, up);
+                    Check(cabin.All(r => !r.forceRenderingOff), "from outside again: all four drawn", CabinCheck.State(mf));
+                }
                 var open = CarParts.Find(mf); var sw = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 1000; i++) CarParts.LookOf(body); sw.Stop();
                 CrashPlayCheck.Note($"what it costs a frame, a car with everything open: {sw.Elapsed.TotalMilliseconds:0.0} us a time (editor), twice a frame");
                 CrashFates.InjuryOn = hurt;

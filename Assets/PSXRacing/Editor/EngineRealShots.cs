@@ -220,58 +220,97 @@ namespace PSXRacing.EditorTools
             Line("SCUFFS DONE");
         }
 
-        /// <summary>The Civic with its doors open: outdoors by day and by night and in the garage, from where a player stands, and out of the driver's seat;
-        /// then MY CARS. Each with the old curtain, with the lining, with the lining and the seats. (right, up, ahead) of the eye and of what it looks at.</summary>
+        /// <summary>A car with its doors, its hatch or its hood open, by day and by night with its lamps on and the brakes held: from where a player
+        /// stands. Each as PC147 had it and as it is now. PSX_ENG_CABINS = shells. (across from the wheel's side, up, ahead) of the eye and its aim.</summary>
         static void Cabins()
         {
-            outDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "engines147" + Env("PSX_ENG_TAG", "b"));
-            Directory.CreateDirectory(outDir); log.Clear(); var staged = new List<GameObject>();
+            outDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "engines148" + Env("PSX_ENG_TAG", ""));
+            Directory.CreateDirectory(outDir); log.Clear();
             bool parts = CarParts.On; int kw = CarDotsShots.W, kh = CarDotsShots.H; CarDotsShots.W = W; CarDotsShots.H = H; CarParts.On = true;
-            foreach (var place in Env("PSX_ENG_PLACES", "day,night,garage,mycars").Split(','))
+            Line($"profile {(PlatformProfile.PC ? "PC" : "NOT PC: the stand-in engines (set PSX_PROFILE=PC)")}, real engines {EngineReal.Active}");
+            foreach (var place in Env("PSX_ENG_PLACES", "day,night,mycars").Split(','))
                 try
                 {
                     if (place == "mycars") { CabinCheck.MyCars(outDir, W, H, Line); continue; }
                     if (!Place(place == "garage" ? place : "drive")) continue;
-                    if (place == "night")
+                    var globals = UnityEngine.Object.FindFirstObjectByType<PSXGlobals>();
+                    bool night = place.StartsWith("night");
+                    if (night)
                     {
                         var sun = (Light)typeof(CarPartsShots).GetField("sun", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
-                        TimeOfDay.Apply(TimeOfDay.Night, sun); var g = UnityEngine.Object.FindFirstObjectByType<PSXGlobals>(); if (g != null) g.Apply();
-                        // (the driveway has no lamp and is black at night: two staged ones, as over a porch and a garage door)
-                        foreach (float x in new[] { -3.5f, 3.5f })
-                        {
-                            var lamp = new GameObject("StagedPorchLamp").AddComponent<Light>(); lamp.type = LightType.Point; lamp.range = 14f; lamp.intensity = 9f; lamp.color = new Color(1f, 0.83f, 0.60f);
-                            lamp.transform.SetParent(spot, false); lamp.transform.localPosition = new Vector3(x, 2.8f, 1.5f); staged.Add(lamp.gameObject);
-                        }
+                        TimeOfDay.Apply(TimeOfDay.Night, sun); if (globals != null) globals.Apply();
                     }
-                    var def = CarModelLibrary.Load("civic_eg"); var spec = CarCatalog.All.First(s => CarModelLibrary.KeyFor(s) == "civic_eg");
-                    var shell = CarShell.Spawn(spot, def, 0, out _, solid: false, spec: spec, owned: new LifeSim.OwnedCar { id = "cabin", specId = spec.id, paint = 80f }); var mf = shell.Find("Body").GetComponent<MeshFilter>();
-                    Vector3 o = shell.position, f = shell.forward, r = shell.right; Vector3 At(Vector3 p) => o + r * p.x + Vector3.up * p.y + f * p.z;
-                    var views = place == "garage"
-                        ? new[] { ("leftfront", new Vector3(-1.5f, 1.6f, 3.3f), new Vector3(0f, 0.7f, 0f), 60f), ("rightfront", new Vector3(1.5f, 1.6f, 3.3f), new Vector3(0f, 0.7f, 0f), 60f),
-                                  ("leftrear", new Vector3(-1.5f, 1.6f, -3.3f), new Vector3(0f, 0.7f, 0f), 60f), ("rightrear", new Vector3(1.5f, 1.6f, -3.3f), new Vector3(0f, 0.7f, 0f), 60f) }
-                        : new[] { ("behind", new Vector3(3.0f, 1.45f, -0.9f), new Vector3(0.3f, 0.75f, 0.3f), 42f), ("front", new Vector3(2.4f, 1.35f, 2.6f), new Vector3(0.2f, 0.8f, 0.6f), 42f),
-                                  ("rear", new Vector3(1.9f, 1.5f, -2.6f), new Vector3(0.3f, 0.8f, 0.2f), 42f), ("seat", new Vector3(-0.35f, 1.05f, -0.35f), new Vector3(1.2f, 0.75f, 0.35f), 75f),
-                                  ("nose", new Vector3(1.1f, 1.5f, 3.4f), new Vector3(0f, 0.85f, 0.6f), 34f), ("left", new Vector3(-3.0f, 1.45f, -0.2f), new Vector3(-0.2f, 0.75f, 0.1f), 42f),
-                                  ("hatch", new Vector3(0.9f, 1.7f, -3.6f), new Vector3(0f, 0.9f, -0.6f), 38f) };
-                    var fit = CarModelLibrary.Fit(def, CarModelLibrary.SpecGeometry.Of(spec));
-                    if (place.StartsWith("crash")) CrashBody.Apply(mf, EngineCrush.ToBox(shell, mf, def, fit), new List<Dent> { EngineCrush.At(def, fit, place == "crashcorner" ? "corner left" : "straight", 45f).dent }, true, true, def);
-                    foreach (var look in CabinCheck.Looks)
-                        foreach (var (vn, eye, aim, fov) in views)
+                    foreach (var key in Env("PSX_ENG_CABINS", "civic_eg").Split(','))
+                    {
+                        var def = CarModelLibrary.Load(key); var spec = CarCatalog.All.First(s => CarModelLibrary.KeyFor(s) == key); var fit = CarModelLibrary.Fit(def, CarModelLibrary.SpecGeometry.Of(spec));
+                        var car = new GameObject("CabinCar"); car.transform.SetParent(spot, false);
+                        var shell = CarShell.Spawn(car.transform, def, 0, out _, solid: false, spec: spec, owned: new LifeSim.OwnedCar { id = "cabin", specId = spec.id, paint = 80f }); var mf = shell.Find("Body").GetComponent<MeshFilter>(); CarEngineBay.Preload(mf, def, spec);
+                        var lamps = night ? car.AddComponent<CarLights>() : null; if (lamps != null) { lamps.shellDef = def; lamps.shellZ = -def.colliderCenter.z; }
+                        // (a street lamp over the kerb ahead of the car: without one a night picture shows nothing to judge)
+                        if (night) StreetLights.Add(car, shell.position + shell.rotation * new Vector3((DriveSide.IsRHD(spec.id) ? 1f : -1f) * 3.2f, 6.5f, 1.6f), 22f, new Color(1f, 0.80f, 0.55f), 1.4f, StreetLights.Kind.Street);
+                        float s = DriveSide.IsRHD(spec.id) ? 1f : -1f; int door = s > 0f ? CarParts.DoorR : CarParts.DoorL; float nose = def.colliderSize.z * 0.5f; Line($"{place} {key} {spec.id}: driven from the {(s > 0f ? "right" : "left")}");
+                        var views = new List<(string n, int mask, Vector3 eye, Vector3 aim, float fov)>();
+                        if ((CarParts.Available(def) & door) != 0) views.AddRange(new[] {
+                            ("door", door, new Vector3(2.7f, 1.55f, -0.75f), new Vector3(0.2f, 0.62f, 0.25f), 42f), ("doorclose", door, new Vector3(1.75f, 1.45f, -0.40f), new Vector3(0.1f, 0.55f, 0.45f), 60f),
+                            ("doors", CarParts.DoorL | CarParts.DoorR, new Vector3(2.4f, 1.35f, 2.6f), new Vector3(0.2f, 0.8f, 0.6f), 42f),
+                            ("hatch", CarParts.Trunk, new Vector3(0.9f, 1.7f, -3.6f), new Vector3(0f, 0.9f, -0.6f), 38f), ("hatchslit", CarParts.Trunk, new Vector3(0.9f, 1.7f, -3.6f), new Vector3(-0.68f, 0.96f, -0.5f), 8f),
+                            ("hatchslitother", CarParts.Trunk, new Vector3(-0.9f, 1.7f, -3.6f), new Vector3(0.68f, 0.96f, -0.5f), 8f), ("ground", door, new Vector3(4.2f, 2.2f, 3.4f), new Vector3(0.4f, 0f, -0.6f), 50f) });
+                        if ((CarParts.Available(def) & CarParts.Hood) != 0) views.Add(("hood", CarParts.Hood, new Vector3(0.9f, 1.62f, nose + 0.8f), new Vector3(0f, 0.6f, nose - 0.7f), 48f));
+                        Vector3 o = shell.position, f = shell.forward, r = shell.right; Vector3 At(Vector3 p) => o + r * (p.x * s) + Vector3.up * p.y + f * p.z;
+                        foreach (var look in CabinCheck.Looks)
                         {
-                            var extra = CabinCheck.Wear(mf, def, vn == "hatch" ? CarParts.Trunk : CarParts.DoorL | CarParts.DoorR, look);
-                            cam.fieldOfView = fov; cam.nearClipPlane = 0.03f; cam.aspect = W / (float)H;
-                            cam.transform.SetPositionAndRotation(At(eye), Quaternion.LookRotation(At(aim) - At(eye)));
-                            var tex = CarDotsShots.Render(cam, output, true);
-                            File.WriteAllBytes(Path.Combine(outDir, $"cabin_{place}_{vn}_{look}.png"), tex.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(tex);
-                            if (vn == views[0].Item1) Line($"{place} {look}: {CabinCheck.State(mf)}");
-                            UnityEngine.Object.DestroyImmediate(extra);
+                            foreach (var v in views)
+                            {
+                                CabinCheck.Wear(mf, def, v.mask, look);
+                                var bay = v.n == "hood" ? CarEngineBay.Of(mf) : null;
+                                if (bay != null) { EngineReal.Dress(CarEngineBay.EngineAssets.Get(bay.EngineAsset)); EngineReal.Dress(CarEngineBay.EngineAssets.Get(bay.KitAsset)); if (look != "1pc147") Line($"{place} {key}: {bay.EngineAsset} and {bay.KitAsset} in the bay"); }
+                                if (lamps != null) { lamps.PreviewBuild(true, true); CarParts.Find(mf)?.Step(0.016f); CarParts.LookOf(mf.GetComponent<Renderer>()); }
+                                cam.fieldOfView = v.fov; cam.nearClipPlane = 0.03f; cam.aspect = W / (float)H;
+                                cam.transform.SetPositionAndRotation(At(v.eye), Quaternion.LookRotation(At(v.aim) - At(v.eye)));
+                                if (globals != null) globals.Apply(); if (lamps != null) CarLights.PushGlobals(); SunShadows.RenderFor(cam);
+                                var tex = CarDotsShots.Render(cam, output, true);
+                                File.WriteAllBytes(Path.Combine(outDir, $"{key}_{place}_{v.n}_{look}.png"), tex.EncodeToPNG());
+                                // how red the middle of the picture is, over its green
+                                var px = tex.GetPixels32(); double red = 0; int n = 0; for (int y = H / 4; y < H * 3 / 4; y += 2) for (int x = W / 4; x < W * 3 / 4; x += 2) { var q = px[y * tex.width + x]; red += q.r - q.g; n++; }
+                                Line($"{place} {key} {v.n} {look}: {CabinCheck.State(mf)}; red over green {red / n:0.0}; lamps {Shader.GetGlobalFloat("_PSXLampCount"):0}");
+                                UnityEngine.Object.DestroyImmediate(tex);
+                            }
                         }
-                    CarParts.TearDown(mf); CarEngineBay.Release(mf); UnityEngine.Object.DestroyImmediate(shell.gameObject);
-                    foreach (var g in staged) UnityEngine.Object.DestroyImmediate(g); staged.Clear();
+                        if (Env("PSX_ENG_COST", "") != "" && (CarParts.Available(def) & door) != 0)
+                        {
+                            CabinCheck.Wear(mf, def, door, CabinCheck.Looks[CabinCheck.Looks.Length - 1]);
+                            cam.fieldOfView = 60f; cam.nearClipPlane = 0.03f; cam.transform.SetPositionAndRotation(At(new Vector3(1.75f, 1.45f, -0.40f)), Quaternion.LookRotation(At(new Vector3(0.1f, 0.55f, 0.45f)) - At(new Vector3(1.75f, 1.45f, -0.40f))));
+                            Cost(place, mf);
+                        }
+                        CarParts.TearDown(mf); CarEngineBay.Release(mf); StreetLights.RemoveAll(car); UnityEngine.Object.DestroyImmediate(car);
+                    }
                 }
                 catch (Exception e) { Line("EXCEPTION " + place + ": " + e); }
-            CarParts.Lining = CarParts.Seats = true; CarParts.On = parts; CarDotsShots.W = kw; CarDotsShots.H = kh;
+            CarParts.Backs = CarParts.Carpet = CarParts.Dash = StreetLights.AimedTailLamps = true; CarParts.On = parts; CarDotsShots.W = kw; CarDotsShots.H = kh;
             Line("CABINS DONE");
+        }
+
+        /// <summary>What the dash costs a picture taken close through the open door (PSX_ENG_COST=1, on the card): with and without it in turns, the card
+        /// waited for with one pixel. Medians, ms.</summary>
+        static void Cost(string place, MeshFilter mf)
+        {
+            var dash = mf.GetComponentsInChildren<MeshRenderer>(true).FirstOrDefault(r => r.name == "Dash"); if (dash == null) { Line("no dash to measure"); return; }
+            var one = new Texture2D(1, 1, TextureFormat.RGB24, false); var small = new RenderTexture(1, 1, 0); double Mid(List<double> l) => l.OrderBy(x => x).ElementAt(l.Count / 2);
+            foreach (var (w, h) in new[] { (1920, 1080), (3840, 2160) })
+            {
+                var rt = new RenderTexture(w, h, 32, RenderTextureFormat.ARGB32); rt.Create(); var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt }; cam.aspect = w / (float)h;
+                var all = new[] { new List<double>(), new List<double>() }; var own = new[] { new List<double>(), new List<double>() }; var pair = new List<double>();
+                for (int i = 0; i < 240; i++)
+                {
+                    int with = (i ^ (i >> 1)) & 1; dash.enabled = with == 1; var sw = System.Diagnostics.Stopwatch.StartNew();
+                    for (int k = 0; k < 4; k++) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req);
+                    double cpu = sw.Elapsed.TotalMilliseconds / 4.0; Graphics.Blit(rt, small); var keep = RenderTexture.active; RenderTexture.active = small; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); RenderTexture.active = keep;
+                    if (i >= 40) { all[with].Add(sw.Elapsed.TotalMilliseconds / 4.0); own[with].Add(cpu); if (all[0].Count == all[1].Count) pair.Add(all[1][all[1].Count - 1] - all[0][all[0].Count - 1]); }
+                }
+                pair.Sort(); Line($"the dash {place} {w}x{h} on {SystemInfo.graphicsDeviceName}: a picture {Mid(all[0]):0.000} ms without it, {Mid(all[1]):0.000} with it; pair by pair {Mid(pair):+0.000;-0.000} (middle half {pair[pair.Count / 4]:+0.000;-0.000} to {pair[pair.Count * 3 / 4]:+0.000;-0.000}); of it the game's own thread {Mid(own[1]) - Mid(own[0]):+0.000;-0.000}");
+                rt.Release(); UnityEngine.Object.DestroyImmediate(rt);
+            }
+            dash.enabled = true; small.Release(); UnityEngine.Object.DestroyImmediate(small); UnityEngine.Object.DestroyImmediate(one);
         }
 
         /// <summary>What each model costs: a cold load (nothing of it in memory), its pictures and its meshes.</summary>
