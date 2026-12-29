@@ -127,7 +127,7 @@ namespace PSXRacing.EditorTools
                 foreach (var c in riv) if (!Gone(c)) Look(c, c.name, c.Body, false, 0.9f, fin);
                 var ts = TrafficSystem.Instance; if (ts == null) continue;
                 int ahead = 0, against = 0; float nearest = -9999f; for (int i = 0; i < ts.Obstacles.Count && i < ts.ObstacleS.Count; i++) { if (ts.Obstacles[i] == null) continue; if (ts.ObstacleDir[i] < 0) { against++; continue; } ahead++; if (ts.ObstacleS[i] <= fin) nearest = Mathf.Max(nearest, ts.ObstacleS[i]); }
-                mostAhead = Mathf.Max(mostAhead, ahead); if (Time.time >= tell) { tell = Time.time + 20f; L($"  {F(Time.time - t0, "0")} s: traffic on the road {ahead} with the race, {against} against it, the nearest one before the line {F(fin - nearest, "0")} m away; pool {ts.PoolCount}"); }
+                mostAhead = Mathf.Max(mostAhead, ahead); if (Time.time >= tell) { tell = Time.time + 20f; L($"  {F(Time.time - t0, "0")} s: traffic on the road {ahead} with the race, {against} against it, the nearest one before the line {F(fin - nearest, "0")} m away; pool {ts.PoolCount}; with the race: {string.Join(", ", Enumerable.Range(0, Mathf.Min(ts.Obstacles.Count, ts.ObstacleS.Count)).Where(i => ts.Obstacles[i] != null && ts.ObstacleDir[i] > 0).Select(i => $"{ts.Obstacles[i].name} {F(ts.ObstacleS[i], "0")} m {F(ts.Obstacles[i].linearVelocity.magnitude * 2.237f, "0")} mph"))}"); }
                 for (int i = 0; i < ts.Obstacles.Count; i++)
                 {
                     var b = ts.Obstacles[i]; if (b == null) continue; Look(b, b.name, b, true, i < ts.ObstacleHalfW.Count ? ts.ObstacleHalfW[i] : 0.95f, fin);
