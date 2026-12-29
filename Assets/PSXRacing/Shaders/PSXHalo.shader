@@ -230,6 +230,7 @@ Shader "PSX/Halo"
             #define HALO_REF_LINES 480.0
             // THE LOOK (the header): LightLook.cs
             float4 _PSXLightLook;
+            #include "PSXCharlotteLight.cginc"
             // NIGHT 3 (the city-night round, StreetLights.Night3.cs): x on. A street lamp's soft halo
             // falls with the inverse square of its distance (whole to N3_HALO_REF), so a far lamp is
             // its hard core alone - a small point, as in the owner's night frames - and a near one
@@ -354,11 +355,22 @@ Shader "PSX/Halo"
                 }
                 // (round 3) a top light keeps a floor in REAL pixels and a flat
                 // core there: a clear red point from 10 km and more
+                // Resolve a subpixel bulb over a small footprint. Use the
+                // existing lamp positions and the skyline's depth/occlusion.
+                float roadDot4=own && abs(v.uv1.y+0.5)<0.02 ? 1.0:0.0;
+                float distant4=own?_PSXCharlotteAir.x*smoothstep(410.0,1350.0,realDist):0.0;
+                float px4=2.0*zScale/max(_ScreenParams.y*abs(UNITY_MATRIX_P[1][1]),0.001);
+                float radius4=lerp(0.55,0.86,roadDot4);
+                float core4=max(size*rsqrt(max(o.core,0.001)),px4*radius4);
+                size=lerp(size,max(size,core4*3.4),distant4);
+                o.core=lerp(o.core,size*size/max(core4*core4,0.000001),distant4);
+                o.halo+=distant4*lerp(0.07,0.13,roadDot4);
                 bool topLight = v.uv1.y <= -1.0 || abs(v.uv1.y + 0.6) < 0.02;
                 if (skyLight && !own && topLight && _TopFloorPx > 0.0)
                 {
                     float fbM = 2.0 * zScale / max(_ScreenParams.y * abs(UNITY_MATRIX_P[1][1]), 1e-3);
                     float floorM = _TopFloorPx * fbM * (v.uv1.y <= -1.0 ? _TopFlashMul : 1.0);
+                    floorM *= 1.0+0.30*_PSXCharlotteAir.x*smoothstep(850.0,2600.0,realDist);
                     // past the shrink's start the floor IS its size (a flat-cored
                     // point, never the faint soft dot the shrunk minimum drew)
                     if (realDist > _FarShrinkFrom && floorM >= natural) { size = floorM; o.core = 1.6; }
@@ -464,7 +476,45 @@ Shader "PSX/Halo"
                     float m = max(max(vcol.r, vcol.g), max(vcol.b, 1e-3));
                     vcol = pow(max(vcol, 0.0), 2.2) / pow(m, 1.2);
                 }
-                o.col = float4(_Color.rgb * vcol * (_Strength * fade * facing), fade * facing);
+                // Never recolour a signal, a beacon or a warm window. A streamed bulb and
+                // its far dot converge on the same air colour before their crossfade.
+                float3 sourceRGB = _Color.rgb * vcol;
+                float mode = v.uv1.y;
+                bool streetHead = own ? abs(mode+0.5)<0.02 : abs(mode)<0.01;
+                // Match the occupancy classes above, including frontage boxes.
+                bool windowDot = own && ((mode < -0.60 && mode > -0.95)
+                                     || abs(mode+0.45)<0.02 || abs(mode+0.55)<0.02);
+                bool homeDot = abs(mode+0.70)<0.02 || abs(mode+0.45)<0.02;
+                sourceRGB = CltLampSpectrum(sourceRGB,streetHead ? 1.0 : 0.0);
+                float whiteSource = step(0.30*sourceRGB.r,sourceRGB.g);
+                float air = (_PSXCharlotteAir.x+_PSXCharlotteAir.y)*whiteSource;
+                float share = streetHead ? 0.54*smoothstep(130.0,640.0,realDist) : 0.0;
+                // Preserve a bright point. Reduce the six hard rays on close street lamps.
+                if (streetHead && !own)
+                {
+                    float local = air * (1.0-smoothstep(38.0,128.0,realDist));
+                    o.n3.y *= 1.0-0.62*local;
+                    o.halo *= 1.0+0.08*local;
+                }
+                float peak = max(sourceRGB.r,max(sourceRGB.g,sourceRGB.b));
+                sourceRGB = lerp(sourceRGB, float3(0.70,0.84,1.0)*peak, air*share);
+                if (windowDot)
+                {
+                    float tubeK = homeDot ? 0.0 : step(0.905*sourceRGB.r,sourceRGB.g);
+                    float3 emission = lerp(CLT_TUNGSTEN,CLT_PHOSPHOR,tubeK);
+                    sourceRGB = lerp(sourceRGB,emission*peak,CltLightWeight());
+                }
+                // Keep the two road spectra separate. Subpixel room lights
+                // still use the same two pre-LED sources chosen above.
+                if (own)
+                {
+                    float mercury4=step(1.02*vcol.r,vcol.g);
+                    float3 lamp4=lerp(float3(1.0,0.66,0.28),float3(0.49,0.88,0.77),mercury4);
+                    sourceRGB=lerp(sourceRGB,lamp4*peak,_PSXCharlotteAir.x*roadDot4*0.86);
+                    float boost4=lerp(1.64,1.34,roadDot4);
+                    sourceRGB*=lerp(1.0,boost4,distant4);
+                }
+                o.col = float4(sourceRGB * (_Strength * fade * facing), fade * facing);
                 return o;
             }
 

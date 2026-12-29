@@ -1949,6 +1949,24 @@ namespace PSXRacing.City
                 // street — an invisible wall across a lane, on the Solid layer.
                 var g = Child(root, "Buildings", SolidLayer);
                 Render(g, tm.buildings, tm.buildingSlots, matFor);
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                // Read-only enrichment of the PC146 tile. The renderer is owned by this
+                // tile and included in its normal unload, material and visibility paths.
+                if (TextureHD.Want && UptownFacades.Baked && tm.buildingSlots != null &&
+                    Mathf.Abs(tm.origin.x+2400f)<1750f && Mathf.Abs(tm.origin.z-4650f)<1750f)
+                {
+                    int facade = System.Array.IndexOf(tm.buildingSlots,CityMeshes.Slot.FacadeGlass);
+                    var profile = TowerRelief.Build(tm.buildings,facade);
+                    if (profile != null)
+                    {
+                        var skin = Child(root, "TowerProfiles", SolidLayer);
+                        Render(skin, profile, new[] { CityMeshes.Slot.FacadeGlass }, matFor);
+                        CityTileFade.Mark(skin.GetComponent<MeshRenderer>(), CityTileFade.ModeBuildings);
+                        SunShadows.Exclude(skin);
+                        meshes.Add(profile);
+                    }
+                }
+#endif
                 // (Uptown C: a landmark's crown and a stadium's stands are
                 // drawn but left out of the collider)
                 CookCollider(g, tm.buildingCollider != null ? tm.buildingCollider : tm.buildings);

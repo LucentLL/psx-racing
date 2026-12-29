@@ -95,6 +95,12 @@ namespace PSXRacing.City
             var roof = buckets[(int)Slot.RoofFlat];
             // the landmark crowns (2026-11-01): the owner's crown models, a third submesh
             var crown = buckets[(int)Slot.Crown];
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            // Append the coarse profiles before recording each element's ranges.
+            // They inherit the same depth passes, bounds, tile key and hand-off.
+            TowerRelief profiles = TextureHD.Want && UptownFacades.Baked
+                ? new TowerRelief(true,fac.v,fac.uv,fac.fac,fac.col,fac.t) : null;
+#endif
             int n = elems.Count;
             var rf = new int[n * 2];
             var rr = new int[n * 2];
@@ -123,6 +129,10 @@ namespace PSXRacing.City
                     int t2 = crown.t.Count, v2 = crown.Count;
                     EmitFootprint(map, trims, tm, elems[e]);
                     EndFacade();
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                    if (profiles != null && fac.Count > v0)
+                        profiles.Collect(fac.v,fac.uv,fac.fac,fac.col,fac.t,t0);
+#endif
                     rf[e * 2] = t0; rf[e * 2 + 1] = fac.t.Count - t0;
                     rr[e * 2] = t1; rr[e * 2 + 1] = roof.t.Count - t1;
                     vf[e * 2] = v0; vf[e * 2 + 1] = fac.Count - v0;

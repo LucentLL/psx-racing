@@ -359,10 +359,36 @@ namespace PSXRacing.City
             // rules (no house, no gable, no pack model)
             var midSet = new HashSet<int>();
             float m2 = MidCoreM * MidCoreM;
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            bool shoulders = TextureHD.Want && TextureHD.BuildingsHD && UptownFacades.Baked;
+#endif
             for (int i = 0; i < fs.Length; i++)
             {
                 var f = fs[i];
-                if (f.part || f.gable || f.style == 3 || f.propKind != 0 || chosen.Contains(i) || TowerH(i) < MidMinM) continue;
+                if (f.part || f.gable || f.style == 3 || f.propKind != 0 || chosen.Contains(i)) continue;
+                // A second row of mapped roofs between the tall buildings. Only
+                // independent outlines whose walls are visible in their own right.
+                // Membership is shared by CityProxies, CityFar and the tile handoff.
+                if (TowerH(i) < MidMinM)
+                {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                    if (!shoulders || f.h < 12.5f || f.hidden || f.replaced || f.pts == null ||
+                        f.pts.Length < 3 || partTop.ContainsKey(i)) continue;
+                    float d = (f.centre-map.uptown).sqrMagnitude;
+                    if (d > 4200f*4200f || (d > 2650f*2650f && f.h < 16.0f)) continue;
+                    // Thin service lots do not retain a silhouette at these distances.
+                    float twice=0f;
+                    Vector2 first=f.pts[0];
+                    for (int j=2;j<f.pts.Length;j++)
+                    {
+                        Vector2 a=f.pts[j-1]-first, b=f.pts[j]-first;
+                        twice+=a.x*b.y-a.y*b.x;
+                    }
+                    if (Mathf.Abs(twice) < 640f) continue;
+#else
+                    continue;
+#endif
+                }
                 if ((f.centre - map.uptown).sqrMagnitude > m2) continue;
                 midSet.Add(i);
             }

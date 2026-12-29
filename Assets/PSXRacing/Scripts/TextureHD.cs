@@ -77,8 +77,14 @@ namespace PSXRacing
         }
 
         // ---- STREET5 (2026-12-25; the switch is hdbldg-1221's): THE CHARLOTTE BUILDINGS' NEW WALLS AND ROOFS, LIVE (LAB "bldgmat") ----
-        /// <summary>The default: OFF until the owner has seen them (PSX_BLDGMAT=1 = on).</summary>
-        public static readonly bool BuildingsHDDefault = System.Environment.GetEnvironmentVariable("PSX_BLDGMAT") == "1";
+        // Respect explicit A/B choices and the legacy picture. Non-HD tiers retain their previous default.
+        static bool BuildingDefault()
+        {
+            var value = System.Environment.GetEnvironmentVariable("PSX_BLDGMAT");
+            if (!string.IsNullOrEmpty(value)) return value == "1";
+            return Want && PlatformProfile.PCPicture;
+        }
+        public static readonly bool BuildingsHDDefault = BuildingDefault();
         static bool buildingsHD = BuildingsHDDefault;
         /// <summary>LAB "bldgmat": Codex's Charlotte_Street_R5 (tools/street5-kit.ps1) on every material that wears one of
         /// <see cref="TextureHDMap.BuildingKeys"/> or the facade atlas (its columns from <see cref="TextureHDMap.BuildingColsFrom"/>
@@ -91,6 +97,7 @@ namespace PSXRacing
             {
                 if (buildingsHD == value) return;
                 buildingsHD = value;
+                TimeOfDay.RefreshCharlotteAir();
                 bool hd = Want && map != null;
                 foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
                 {

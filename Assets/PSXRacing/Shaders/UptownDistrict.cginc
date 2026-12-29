@@ -94,3 +94,94 @@ float3 CltPane(float3 col,float host,float2 bay,float2 fp,float h,float day,floa
     col+=day*nearK*(0.012*run+0.023*head+0.006*seal);
     return col;
 }
+
+// Uptown tower finishes. All periods are locked to the mesh's window bays,
+// storeys or joint layout. Convolve each repeated edge with the pixel footprint.
+float CltJoint(float p, float w, float fp)
+{
+    float d=abs(frac(p+0.5)-0.5);
+    float kernelWidth=max(0.001,fp*0.52);
+    float coverage=saturate((w+kernelWidth-d)/(2*kernelWidth))-saturate((kernelWidth-w-d)/(2*kernelWidth));
+    return lerp(coverage,2.0*w,smoothstep(0.45,0.95,fp));
+}
+
+float3 CltEnvelope(float3 src, float3 normal, float3 eye, float host, float tower, float col,
+                   float2 grid, float2 fp, float2 ends, float wallPx, float top, float pane, float day)
+{
+    float x=grid.x,y=grid.y;
+    float detail=1.0-smoothstep(0.22,0.74,max(fp.x,fp.y));
+    float id=CltHash(float2(host,19.67));
+    float group=CltHash(float2(floor(y*0.125),host*11.3));
+    float floorSeed=CltHash(float2(floor(y),host*3.7));
+    float tile=CltHash(floor(grid)+host*2.4);
+    float face=0.5+0.5*dot(normal.xz,float2(-0.80,0.60));
+    float glancing=1.0-saturate(dot(eye,normal));
+    float rim=glancing*glancing;
+    float stone=step(3.5,col);
+    float ribbon=(tower==2 || tower==7 || tower==8 || tower==9) ? 1.0 : 0.0;
+    float rose=(tower==6) ? 1.0 : 0.0;
+    float pearl=(tower==1 || tower==3) ? 1.0 : 0.0;
+    float vFrame=CltJoint(x,lerp(0.036,0.088,stone),fp.x);
+    float seal=CltJoint(x,0.012,fp.x);
+    float edge=CltJoint(y,lerp(0.078,0.123,ribbon),fp.y);
+    float sill=CltJoint(y-0.087,0.017,fp.y);
+    float topShadow=CltJoint(y+0.127,0.045,fp.y);
+    float mull=CltJoint(x*2.0,0.014,fp.x*2.0);
+    float margin=min(ends.x,ends.y);
+    float corner=1.0-smoothstep(0.37-wallPx,0.81+wallPx,margin);
+    float corners=1.0-smoothstep(0.08-wallPx,0.18+wallPx,margin);
+    float pitch=lerp(3.0,2.0,pearl);
+    float pilaster=CltJoint(x/pitch,(0.061+0.065*pearl)/pitch,fp.x/pitch)*(1.0-0.80*ribbon);
+    float ribShadow=CltJoint((x-0.145)/pitch,0.068/pitch,fp.x/pitch)*(1.0-0.75*ribbon);
+    float spandrel=CltJoint(y+0.034,0.165,fp.y);
+    float glass=saturate(lerp(max(pane,1.0-spandrel),pane,stone));
+    float3 metal=lerp(float3(0.52,0.60,0.69),float3(0.92,0.82,0.65),id);
+    metal=lerp(metal,float3(1.0,0.65,0.51),rose);
+    metal=lerp(metal,float3(0.93,0.89,0.79),pearl);
+    float3 daylight=metal*(0.129+0.32*face);
+    float3 moon=metal*(0.011+0.027*face+0.007*rim);
+    float3 material=lerp(moon,daylight,day);
+    // Vertical runs of slightly tilted low-e glass. Reflections travel with the
+    // camera while differences between replacement panes stay put.
+    float3 r=reflect(-eye,normal);
+    float slope=r.y+0.012*(tile-0.5)*detail;
+    float horizon=smoothstep(-0.095,0.18,slope+0.055*r.x);
+    float stripe=exp2(-abs(slope-0.094+0.078*r.z)*11.0);
+    float sky=0.26+0.39*horizon+0.32*stripe+0.15*rim;
+    float3 azure=lerp(float3(0.34,0.55,0.78),float3(0.28,0.53,0.57),id);
+    azure=lerp(azure,float3(0.5,0.53,0.63),stone*0.75);
+    float opposite=CltHash(float2(floor((r.x+1.83*r.z)*15.0),floor(host)));
+    float neighbour=1.0-smoothstep(-0.18+0.23*opposite,-0.15+0.23*opposite,slope);
+    sky*=1.0-0.41*neighbour*detail;
+    float3 reflection=azure*(sky*(0.58+0.42*face)*lerp(0.043,0.36,day));
+    float sheet=1.0+((tile-0.5)*0.41+(floorSeed-0.5)*0.23)*detail;
+    float3 cladding=lerp(src*0.90+material*0.18,src*0.40+reflection*sheet,glass);
+    cladding*=1.0-0.36*spandrel-0.37*topShadow;
+    cladding=lerp(cladding,material*0.59,max(vFrame,edge)*0.67);
+    cladding=lerp(cladding,material*0.92,max(corner,pilaster)*0.84);
+    cladding*=1.0-0.39*ribShadow-0.36*seal-0.14*mull;
+    cladding+=material*(sill*(0.28+0.33*ribbon)+corners*0.37);
+    // Expansion joints, a recessed mechanical floor and varying screens at
+    // the head of the wall. Never paint over the lit rooms.
+    float soffit=1.0-smoothstep(0.58-fp.y,0.87+fp.y,abs(top-y-0.77));
+    float vent=CltJoint(y*6.0,0.22,fp.y*6.0);
+    float joint=CltJoint(y*2.0,0.014,fp.y*2.0);
+    cladding*=1.0-0.31*joint*stone-0.32*soffit*vent;
+    cladding+=material*(0.13+0.24*group)*soffit;
+    return lerp(src,cladding,smoothstep(2.1,3.9,y)*lerp(0.89,0.64,day));
+}
+
+// The projected returns use the existing solid column for material response.
+// UV1 carries finish, a per-face occlusion weight, and local floodlight exposure.
+float3 CltReveal(float3 lit,float3 n,float3 v,float4 descriptor,float3 tint,float day)
+{
+    float3 base=0.67*tint;
+    float incidence=saturate(dot(n,float3(-0.41,0.65,0.62))*0.52+0.49);
+    float grazing=1.0-saturate(dot(n,v));
+    float shine=0.17*grazing*grazing;
+    float3 noon=base*(0.12+0.38*incidence+shine);
+    float3 dark=base*(0.011+0.031*incidence+0.009*shine);
+    float3 face=lerp(dark,noon,day)+lit*0.26;
+    float3 wash=float3(1.0,0.65,0.29)*base*descriptor.w;
+    return (face+wash*(1.0-day))*descriptor.y;
+}

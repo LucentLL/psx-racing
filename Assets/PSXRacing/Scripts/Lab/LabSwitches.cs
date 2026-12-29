@@ -751,7 +751,7 @@ namespace PSXRacing
             {
                 id = "bldgmat", group = LabGroup.World, name = "BUILDINGS: NEW MATERIALS", when = LabWhen.Now, pcOnly = true,
                 def = () => TextureHD.BuildingsHDDefault,
-                look = "Charlotte. Brick apartments and shops: real brick courses, light window frames and sills, ground floors of cut stone. Houses: a small change, best seen within 60 feet - a shadow line under every board, single tabs in the roof shingles, curtains behind the glass. The tan brick offices stay as they are. OLD: the walls and roofs of before. Look at North Davidson Street and East 7th Street.",
+                look = "Charlotte. Compare brick courses, sills, roofs and stone at street level. In HD, look at shop displays on West 4th and the night skyline above them. OLD restores the previous wall finish and window lighting.",
                 env = new[] { "PSX_BLDGMAT" }, members = new[] { "TextureHD.BuildingsHD" },
                 builtValue = () => TextureHD.BuildingsBuilt,
             });
