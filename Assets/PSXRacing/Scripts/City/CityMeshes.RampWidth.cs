@@ -48,6 +48,9 @@ namespace PSXRacing.City
         }
         static bool RwHas(int ei) { if (!RwOn) return false; RwLoad(); return rwOf.ContainsKey(ei * 3) || rwOf.ContainsKey(ei * 3 + 1) || rwOf.ContainsKey(ei * 3 + 2); }
 
+        /// <summary>A freeway that was only laid beside the map's line keeps its own shoulder, rumble strip and all (it lost it on every shifted piece: a road with a plan draws plain asphalt outside its edge line).</summary>
+        static bool RwOwnShoulder(CityMap.Edge e) { if (!FreePlaceOn || slN == null || slN[e.index] >= 0) return false; RwLoad(); int k = e.index * 3; return rwOf.ContainsKey(k + 2) && !rwOf.ContainsKey(k) && !rwOf.ContainsKey(k + 1); }
+
         /// <summary>Is the verge between s0 and s1 plain, or held by a retaining wall and nothing else? Behind such a wall the ground lies at its top: a mast stands there (the wall grew longer beside a ramp with its real width).</summary>
         static bool RwBehindWall(int side, float s0, float s1)
         {
