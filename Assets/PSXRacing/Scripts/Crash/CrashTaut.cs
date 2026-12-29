@@ -502,7 +502,8 @@ namespace PSXRacing
         public float[] strain = Array.Empty<float>();
         /// <summary>The last run: fine passes, lines looked at, and how far over its limit the longest one still is (1 = none).</summary>
         public int passes, lines; public float left;
-        public static int Coarse = 60, Fine = 60, Last = 12;
+        public static int Coarse = 60, Fine = 60, More = 140, Last = 12;
+        public static float MoreFrom = 1.25f;
         /// <summary>A pull a little further than asked settles in half the passes.</summary>
         public static float Over = 1.6f;
 
@@ -563,7 +564,9 @@ namespace PSXRacing
             // (the metal comes to the lamp more than the lamp to the metal; and at the end only the metal still moves)
             foreach (var l in t.rim) foreach (int i in l) give[t.nodeOf[i]] = 0.2f;
             Array.Copy(U, U0, N);
-            Relax(t.a, t.b, t.way, t.most, U, give, act, lines, Fine, R, t);
+            // (where a strip is still a quarter too long after that, mostly between a corner lamp and the wheel's opening, the pull goes on, 12-29:
+            // strips of 2 to 4 in stretched over 1.5 times on seven shells, gone or shorter)
+            if (Relax(t.a, t.b, t.way, t.most, U, give, act, lines, Fine, R, t) > MoreFrom) Relax(t.a, t.b, t.way, t.most, U, give, act, lines, More, R, t);
             Calm(t);
             if (Slim < 9f) for (int u = 0; u < t.whole; u++) if (unitOn[u]) InWith(R, t, u);
             foreach (var l in t.rim) foreach (int i in l) give[t.nodeOf[i]] = 0f;
