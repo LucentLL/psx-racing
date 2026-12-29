@@ -16,7 +16,7 @@
 import { writeFileSync, readFileSync, existsSync, statSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-const UA = 'psx-racing-city-bake/1.0 (game map data; https://github.com/LucentLL/psx-racing)';
+const UA = 'map-data-fetch/1.0';
 const MIRRORS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter'];
 const CACHE = join(dirname(fileURLToPath(import.meta.url)), '..', 'cache');

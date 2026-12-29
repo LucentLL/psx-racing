@@ -33,7 +33,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(process.env.PSX_CITY_CACHE || join(HERE, '..', 'cache'), 'layers');
 const MANIFEST = join(HERE, 'layers_manifest.json');
 // PSX_FETCH_UA: another client name for one run (a generic one names neither the repository nor a person)
-const UA = process.env.PSX_FETCH_UA || 'psx-racing-city-bake/1.0 (game map data; https://github.com/LucentLL/psx-racing)';
+const UA = process.env.PSX_FETCH_UA || 'map-data-fetch/1.0';
 // Each server is tried up to three times (the main one answers 504 under
 // load). An answer from a server whose database is OLDER than the pinned date
 // is refused: a [date:] past the end of a stale mirror's data silently returns
