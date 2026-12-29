@@ -31,11 +31,11 @@ namespace PSXRacing.EditorTools
             if (!TrackCatalog.TryIndexOf(Env("PSX_CG_VENUE", "EmeraldIsle"), out int v)) v = TrackCatalog.CheckVenue;
             LifeSimManager.UseScratchSave("crashgrid");
             EditorSceneManager.OpenScene(EditorBuildSettings.scenes[TrackCatalog.SceneIndex(v)].path);
-            RaceHandoff.ClearAll();
+            RaceHandoff.ClearAll(); RaceHandoff.ClearResult(); RaceHandoff.FromLifeSim = true;
             RaceHandoff.TrackIndex = v; RaceHandoff.CalendarDay = 0; RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
-            // (a full grid is four cars: three rivals on two shells)
+            // (a full grid is eight cars: seven rivals on four shells)
             var ids = new List<string>();
-            foreach (var k in Env("PSX_CG_RIVALS", "sedan_98,gtr_97,sedan_98").Split(','))
+            foreach (var k in Env("PSX_CG_RIVALS", "sedan_98,gtr_97,sedan_98,coupe_88,gtr_97,sedan_98,hatch_76").Split(','))
             {
                 var r = CarCatalog.All.FirstOrDefault(x => CarModelLibrary.KeyFor(x) == k);
                 if (r != null) ids.Add(r.id);
@@ -44,6 +44,7 @@ namespace PSXRacing.EditorTools
             var spec = CarCatalog.All.FirstOrDefault(x => CarModelLibrary.KeyFor(x) == Env("PSX_CG_KEY", "fixed_roof_99"));
             if (spec != null) RaceHandoff.CarSpecId = spec.id;
             CrashShape.On = true;
+            RaceFlow.ForTools = true;      // (the loading screen, as in the game: a batch run would go without)
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             EditorApplication.playModeStateChanged += OnState;
