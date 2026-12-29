@@ -792,7 +792,9 @@ namespace PSXRacing.City
                                         float to = end ? e.length : s - 0.5f;
                                         if (to - from > 3f) AddMark(new PaintMark { style = MkDW, edge = e.index, s0 = from + 0.5f, s1 = to - 0.5f, k = ws[i], what = "turn lane opens" });   // (LANES-13: half a metre clear of the yellow line it comes out of)
                                         if (to - from > 3f) { AddMark(new PaintMark { style = MkOff, edge = e.index, s0 = from, s1 = from + 0.5f, k = ws[i], what = "turn lane opens" }); AddMark(new PaintMark { style = MkOff, edge = e.index, s0 = to - 0.5f, s1 = to, k = ws[i], what = "turn lane opens" }); }
-                                        if (from + to < e.length) lo = Mathf.Max(lo, to); else hi = Mathf.Min(hi, from);
+                                        // (LANES 145) a road with several bays on one side: the line counts from where the last one before the junction opens, not from the middle of the block
+                                        if (slShutEdges.Contains(e.index)) { if (fw) { if (to < e.length - 1f) lo = to; else hi = from; } else if (from > 1f) hi = Mathf.Min(hi, from); else lo = to; }
+                                        else if (from + to < e.length) lo = Mathf.Max(lo, to); else hi = Mathf.Min(hi, from);
                                         from = -1f;
                                     }
                                     if (end) break;

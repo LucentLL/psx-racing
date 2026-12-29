@@ -1,0 +1,5 @@
+# keep40.sh TAG BIN ROOT OV : keepground of a package (all city switches on) into the overlay OV; the tile bake refuses to run with one made for other streets
+R="$3"; O="D:\\Claude Code\\scratch_1224\\lanes\\$4"; mkdir -p "$4/Assets/PSXRacing/Resources"
+BD='C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\pc144\bakedata;D:\Claude Code\wt\lanes1224'
+SW="PSX_CITY_PAINTPLAN=1;PSX_CITY_CURBPARK=1;PSX_CITY_ISLANDPLAN=1;PSX_CITY_MEDIANSOLID=1;PSX_CITY_MEND=1;PSX_CITY_LOOSEEND=1;PSX_CITY_NOTCH=1;PSX_CITY_MASKEDGE=1;PSX_CITY_SPLITWEDGE=1;PSX_CITY_MOUTHSEAT=1;PSX_CITY_SIGNAMED=1;PSX_CITY_MOUTHLANE=1;PSX_CITY_ONEMOUTH=0;PSX_CITY_OUTLINE145=1;PSX_CITY_THRUTONE=1;PSX_CITY_LOTSTEP=1;PSX_CITY_LOTCURBNEAR=1"
+powershell -NoProfile -ExecutionPolicy Bypass -File sim5.ps1 -Tag $1 -Bin $2 -Roots "$R;$BD" -Method BldgKeepGround.Bake -Extra "$SW;PSX_CITY_SMALLBLDG3=0;PSX_SIM_OUT=$O\\Assets\\PSXRacing\\Resources" | tail -1; ls -la "$4/Assets/PSXRacing/Resources"

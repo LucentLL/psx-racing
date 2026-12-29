@@ -159,8 +159,18 @@ namespace PSXRacing.City
                 }
                 for (int q = 0; q < m; q++) mid[q * n + j] += w[q];
             }
+            // a lane the plan names as missing at an end (SlNarrowOwn) and the photo does not show there is no lane: it has no width and takes none from the lane beside it (Caldwell Street north of 4th Street, 12-29: the open lane was 6 ft wide for 130 ft)
+            bool ownA = SlNarrowOwn.Contains(e.index * 2), ownB = SlNarrowOwn.Contains(e.index * 2 + 1); var gone = new bool[m, n];
+            if (ownA || ownB) for (int j = 0; j < n; j++)
+                {
+                    int f = 0, l = m - 1; while (f < m && !got[f, j]) f++; if (f == m) continue; while (!got[l, j]) l--;
+                    for (int q = 0; q < m; q++) gone[q, j] = at[q] != null && at[q].Count > 0 && ((ownA && q < f) || (ownB && q > l));
+                }
             for (int q = 0; q < m; q++) for (int j = 0; j < n; j++)
-                { float h = 1.75f; if (j > 0) h = Mathf.Min(h, 0.5f * (mid[q * n + j] - mid[q * n + j - 1]) * sg); if (j < n - 1) h = Mathf.Min(h, 0.5f * (mid[q * n + j + 1] - mid[q * n + j]) * sg); half[q * n + j] = Mathf.Max(0.3f, h); }
+                {
+                    if (gone[q, j]) { half[q * n + j] = 0f; continue; } int u = j - 1, o = j + 1; while (u >= 0 && gone[q, u]) u--; while (o < n && gone[q, o]) o++;
+                    float h = 1.75f; if (u >= 0) h = Mathf.Min(h, 0.5f * (mid[q * n + j] - mid[q * n + u]) * sg); if (o < n) h = Mathf.Min(h, 0.5f * (mid[q * n + o] - mid[q * n + j]) * sg); half[q * n + j] = Mathf.Max(0.3f, h);
+                }
             if (none != "") Debug.Log($"[City] paint plan: road {e.index} {(dir > 0 ? "a-b" : "b-a")}, places without a traced lane:{none}");
             return true;
         }
