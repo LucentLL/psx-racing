@@ -100,7 +100,10 @@ namespace PSXRacing.EditorTools
                         for (int i = 0; i < kind.Length; i++)
                         {
                             int a = T[3 * i], b = T[3 * i + 1], d = T[3 * i + 2]; Vector3 f = Vector3.Cross(R[W[b]] - R[W[a]], R[W[d]] - R[W[a]]);
-                            kind[i] = sheet == null ? CrashHard.Metal : sheet.At((s.uv[a] + s.uv[b] + s.uv[d]) / 3f);
+                            Vector2 mid = (s.uv[a] + s.uv[b] + s.uv[d]) / 3f; kind[i] = sheet == null ? CrashHard.Metal : sheet.At(mid);
+                            // (a lamp is what lights up, by the sheet's own light mask; a plate or a badge what the code took for one piece. The rest
+                            // of that kind is liner, wheel well and pan: sheet)
+                            int u = s.taut.unitOf[W[a]]; if (kind[i] == CrashHard.Piece && !sheet.Lit(mid) && (u < 0 || s.taut.unitOf[W[b]] != u || s.taut.unitOf[W[d]] != u)) kind[i] = CrashHard.Metal;
                             bool well = s.well != null && (s.well[W[a]] || s.well[W[b]] || s.well[W[d]]);
                             if (well || s.dark[a] != 0 || kind[i] == CrashHard.Piece && (f.y < -0.7f * f.magnitude || R[W[a]].y < floor)) kind[i] = 9;      // (the pan, the bowl under a pop-up lamp's lid, our own bay)
                         }
