@@ -203,6 +203,8 @@ namespace PSXRacing.EditorTools
             LifeRules.SeedFallbackCar(s);
             var car = s.ActiveCar;
             car.upPower = 2; car.upTires = 1; car.upSuspension = 1; car.upBrakes = 3; car.upWeight = 2;
+            // (a car whose body has the fine sheets, as most of his have)
+            foreach (var spec in CarCatalog.All) { var def = CarModelLibrary.LoadFor(spec); if (def != null && def.key == "civic_eg") { car.specId = spec.id; Debug.Log("[Life148] car " + spec.id + " " + def.key); break; } }
             foreach (var id in new[] { Toolbox.Lamp, Toolbox.Impact, Toolbox.Scope }) if (!s.tools.Contains(id)) s.tools.Add(id);
             LifeSimManager.Save();
             OpenRoom();
@@ -211,6 +213,11 @@ namespace PSXRacing.EditorTools
             if (cam == null || world == null) { Debug.LogError("[Life148] no camera or no room"); return; }
             UnityEngine.Object.FindFirstObjectByType<PSXGlobals>()?.SendMessage("Apply", SendMessageOptions.DontRequireReceiver);
             world.PreviewBuild();
+            // (the hoist as the running game builds it, not its picture sheet)
+            OnFoot.HoistLook.Find(world.bays[0], world.rigMaterial);
+            var hoist = UnityEngine.Object.FindFirstObjectByType<OnFoot.HoistLook>();
+            if (hoist != null) typeof(OnFoot.HoistLook).GetMethod("Dress", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(hoist, null);
+            PSXScreenshotTool.HeightOverride = 900;
             var room = RoomIn(world); var back = room.inverse;
             void At(string name, Vector3 eye, Vector3 aim) => PSXScreenshotTool.ShotAs(cam, "life148_" + (DeskShots.Env("PSX_LIFE148_ROOM", "") + "_").TrimStart('_') + name, room.MultiplyPoint3x4(eye), Quaternion.LookRotation(room.MultiplyVector(aim - eye)));
             var body = world.fridge.Find("FridgeBody");
@@ -236,6 +243,9 @@ namespace PSXRacing.EditorTools
             At("boxes", c + new Vector3(1.0f, 1.57f, 1.2f), c + new Vector3(3.2f, 0.5f, 3.9f));
             At("boxes_near", c + new Vector3(1.9f, 1.4f, 3.0f), c + new Vector3(3.2f, 0.45f, 3.9f));
             At("tools", t + new Vector3(-0.95f, 0.15f, 0.35f), t + new Vector3(0.6f, 0.05f, -0.15f));
+            At("shelf_foot", new Vector3(-2.9f, 1.2f, 0.6f), new Vector3(-1.5f, 0f, 1.5f));
+            At("wall_foot", new Vector3(-2.6f, 1.0f, 3.4f), new Vector3(-1.4f, 0f, 2.0f));
+            PSXScreenshotTool.HeightOverride = 0;
             Debug.Log("[Life148] ROOM PICTURES DONE");
         }
 
@@ -346,6 +356,71 @@ namespace PSXRacing.EditorTools
                           " m2 walked before, " + (lost * G * G).ToString("0.00") + " m2 cut off by " + boxes.Length + " solid; walker " + r + " / " + tall + " / " + step + ", x from " + x0.ToString("0.00") + "\n" + map);
             }
             Debug.Log("[Life148] WAY " + (failed ? "FAILED" : "ALL OK"));
+        }
+
+        /// <summary>
+        /// NO GAP IN THE GARAGE'S FLOOR (coordinator, 12-29: "a light blue strip between floor and wall ... looks like sky"): what is
+        /// DRAWN under each place of the room, 2.5 cm apart, wall to wall. Only what is drawn counts, and only from above; the yard, a
+        /// centimeter under the concrete, is a gap. The map: a letter for each thing, a space where the garage has no floor of its own.
+        /// </summary>
+        public static void FloorGaps()
+        {
+            LifeSimManager.UseScratchSave("Life148");
+            LifeSimManager.StartNewGame("Life148", 25, LifeRules.DefaultJobIndex);
+            LifeRules.SeedFallbackCar(LifeSimManager.State); LifeSimManager.Save();
+            OpenRoom();
+            var world = UnityEngine.Object.FindFirstObjectByType<OnFoot.GarageWorld>(FindObjectsInactive.Include);
+            if (world == null) { Debug.LogError("[Life148] FLOOR FAILED: no room"); return; }
+            world.PreviewBuild();
+            var room = RoomIn(world); var back = room.inverse;
+            const int L = 31; int mask = 1 << L;
+            const float X0 = -5.8f, X1 = -0.9f, Z0 = -5.6f, Z1 = 5.0f, G = 0.025f;
+            var on = new System.Collections.Generic.Dictionary<Collider, MeshRenderer>();
+            foreach (var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+            {
+                var f = r.GetComponent<MeshFilter>();
+                if (!r.enabled || f == null || f.sharedMesh == null || Array.Exists(world.bays, bay => r.transform.IsChildOf(bay))) continue;
+                Vector3 c = back.MultiplyPoint3x4(r.bounds.center); float reach = r.bounds.extents.magnitude;
+                if (c.x + reach < X0 || c.x - reach > X1 || c.z + reach < Z0 || c.z - reach > Z1) continue;
+                var go = new GameObject(r.name) { layer = L };
+                go.transform.SetPositionAndRotation(r.transform.position, r.transform.rotation); go.transform.localScale = r.transform.lossyScale;
+                var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = f.sharedMesh; on[mc] = r;
+            }
+            Physics.SyncTransforms();
+            bool Down(float x, float z, out RaycastHit h) => Physics.Raycast(room.MultiplyPoint3x4(new Vector3(x, 0.10f, z)), Vector3.down, out h, 0.6f, mask);
+            // the walls as they are drawn, a hand above the floor
+            float mid = -3.56f;
+            var letters = new System.Collections.Generic.Dictionary<string, char>(); string abc = "abcdefghijklmnopqrstuvwxyz";
+            var map = new System.Text.StringBuilder(); int gaps = 0, cells = 0; float widest = 0f; string where = "";
+            for (float z = Z1; z >= Z0; z -= G)
+            {
+                float Wall(Vector3 way) => Physics.Raycast(room.MultiplyPoint3x4(new Vector3(mid, 0.9f, z)), room.MultiplyVector(way), out var w, 3f, mask) && !Low(w) ? back.MultiplyPoint3x4(w.point).x : mid + way.x * 2.4f;
+                bool Low(RaycastHit w) => w.collider.bounds.size.y < 2.0f;
+                if (z > 4.38f || z < -5.15f) continue;   // (the doors' own thresholds)
+                float left = Mathf.Max(-5.33f, Wall(Vector3.left)), right = Wall(Vector3.right), run = 0f;
+                if (right > -1.38f && (z < -0.31f || z > 0.51f)) right = -1.39f;   // (a shelf before the wall)
+                bool line = Mathf.RoundToInt((Z1 - z) / G) % 8 == 0;
+                if (line) map.Append(z.ToString("0.0").PadLeft(6)).Append(' ');
+                for (float x = X0; x <= X1; x += G)
+                {
+                    bool inside = x > left + 0.01f && x < right - 0.01f, there = Down(x, z, out var h);
+                    char m = '|';
+                    if (inside)
+                    {
+                        cells++;
+                        // (in the doorway to the house the floor is under the steps)
+                        bool steps = x > -1.39f && Physics.Raycast(room.MultiplyPoint3x4(new Vector3(x, 0.9f, z)), Vector3.down, out var st, 0.85f, mask);
+                        if (there && (steps || back.MultiplyPoint3x4(h.point).y > 0.005f)) { string key = h.collider.name + " " + (on[h.collider].sharedMaterial != null ? on[h.collider].sharedMaterial.name : "-"); if (!letters.TryGetValue(key, out m)) letters[key] = m = abc[Mathf.Min(25, letters.Count)]; run = 0f; }
+                        else { m = ' '; gaps++; run += G; if (run > widest) { widest = run; where = "x " + x.ToString("0.00") + " z " + z.ToString("0.00"); } }
+                    }
+                    if (line && Mathf.RoundToInt((x - X0) / G) % 2 == 0) map.Append(m);
+                }
+                if (line) map.Append("|  ").Append(left.ToString("0.00")).Append(" .. ").Append(right.ToString("0.00")).Append('\n');
+            }
+            var legend = new System.Collections.Generic.List<string>(); foreach (var kv in letters) legend.Add(kv.Value + " = " + kv.Key);
+            foreach (var kv in on) if (letters.ContainsKey(kv.Key.name + " " + (kv.Value.sharedMaterial != null ? kv.Value.sharedMaterial.name : "-")))
+            { var b = kv.Value.bounds; Debug.Log("[Life148] FLOOR part " + kv.Key.name + ", mesh " + kv.Value.GetComponent<MeshFilter>().sharedMesh.name + " (" + kv.Value.GetComponent<MeshFilter>().sharedMesh.vertexCount + " points, readable " + kv.Value.GetComponent<MeshFilter>().sharedMesh.isReadable + ", static batch " + kv.Value.isPartOfStaticBatch + "), room " + back.MultiplyPoint3x4(b.min).ToString("0.00") + " to " + back.MultiplyPoint3x4(b.max).ToString("0.00") + ", " + kv.Value.sharedMaterials.Length + " materials"); }
+            Debug.Log("[Life148] FLOOR " + (gaps == 0 ? "ok" : "FAILED") + ": " + (gaps * G * G).ToString("0.00") + " of " + (cells * G * G).ToString("0.0") + " m2 without a floor, widest " + widest.ToString("0.000") + " m at " + where + "\n" + string.Join(", ", legend.ToArray()) + "\n" + map);
         }
 
         /// <summary>A hard first race: the nose, a lamp, a bumper, and what a tired engine throws.</summary>

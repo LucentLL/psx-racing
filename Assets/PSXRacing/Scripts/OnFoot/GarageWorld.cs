@@ -699,6 +699,7 @@ namespace PSXRacing.OnFoot
             doorHook = Hook(exitDoor, 4.0f);
             fridgeHook = Hook(fridge, 3.0f);
             GarageProps.Of(gameObject, rigMaterial)?.Fridge(fridge);
+            GarageProps.Of(gameObject, rigMaterial)?.Floor(crateAnchor);
 
             if (rackHook != null) rackHook.onUse = () => GoHome("tune");
             if (toolHook != null) toolHook.onUse = () => GoHome("toolbox");
