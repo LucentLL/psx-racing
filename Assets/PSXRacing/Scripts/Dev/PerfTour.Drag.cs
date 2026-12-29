@@ -313,8 +313,8 @@ namespace PSXRacing
             foreach (var (where, name, cs, ct, cy) in new[] { ("the boulevard, looking in", "boulevard", -586.5f, 42f, -50f), ("the start line", "line", -2.5f, -4.68f, 0f), ("the pits, down the aisle", "pits", 24f, -147f, 0f) })
             {
                 if (!DragWanted(name)) continue; yield return DragStand(world, cs, ct, cy, 4f); if (DragStrip.Root == null || off == null) yield break; var free = car.Body.constraints; car.Body.constraints = RigidbodyConstraints.FreezeAll;
-                int laid = -1; for (float t0 = Time.realtimeSinceStartup, still = t0; Time.realtimeSinceStartup - t0 < 90f && Time.realtimeSinceStartup - still < 10f;) { if (laid != DragStrip.Laid) { laid = DragStrip.Laid; still = Time.realtimeSinceStartup; } yield return null; }   // (every tile there)
-                for (int k = 0; k < 2; k++)
+                int laid = -1, calm = 0; for (float t0 = Time.realtimeSinceStartup, still = t0; Time.realtimeSinceStartup - t0 < 240f && (Time.realtimeSinceStartup - still < 6f || calm < 90);) { calm++; if (laid != DragStrip.Laid) { laid = DragStrip.Laid; still = Time.realtimeSinceStartup; calm = 0; } yield return null; }   // (every tile there)
+                for (int k = 0; k < 3; k++)   // (whole, pieces, whole: what differs in the first pair and not in the second came in between)
                 {
                     DragStrip.PiecesOnly = k == 1; for (int i = 0; i < 4; i++) yield return null; var cam = Camera.main; var planes = GeometryUtility.CalculateFrustumPlanes(cam); var kinds = new SortedDictionary<string, (int seen, int of, int draws, long tris)>(); int all = 0; long allT = 0;
                     foreach (Transform kid in DragStrip.Root.transform) foreach (var r in kid.GetComponentsInChildren<MeshRenderer>(false))
@@ -326,9 +326,9 @@ namespace PSXRacing
                         }
                         kinds[n] = l;
                     }
-                    string how = k == 0 ? $"as it stands ({DragStrip.Wholes} wholes, laid {DragStrip.Laid} times, {DragStrip.LaidMs / System.Math.Max(1, DragStrip.Laid):0.00} ms each, {DragStrip.LaidWorstMs:0.00} at most)" : "in pieces"; if (k == 0) DragSay($"DRAWS {where}: {DragStrip.Truth()}"); DragSay($"DRAWS {where}, {how}: {all} draws, {allT} triangles in view: " + string.Join("; ", kinds.Where(q => q.Value.seen > 0).Select(q => $"{q.Key} {q.Value.seen} of {q.Value.of} = {q.Value.draws} draws, {q.Value.tris} tri")));
+                    string how = k != 1 ? $"as it stands ({DragStrip.Wholes} wholes, laid {DragStrip.Laid} times, {DragStrip.LaidMs / System.Math.Max(1, DragStrip.Laid):0.00} ms each, {DragStrip.LaidWorstMs:0.00} at most)" : "in pieces"; DragSay($"DRAWS {where}: {DragStrip.Truth()}"); DragSay($"DRAWS {where}, {how}: {all} draws, {allT} triangles in view: " + string.Join("; ", kinds.Where(q => q.Value.seen > 0).Select(q => $"{q.Key} {q.Value.seen} of {q.Value.of} = {q.Value.draws} draws, {q.Value.tris} tri")));
                     if (k == 0) DragSay($"DRAWS {where}, the line's: " + string.Join(", ", DragStrip.Root.GetComponentsInChildren<MeshRenderer>(false).Where(r => r.enabled && !r.forceRenderingOff && r.GetComponentInParent<DragLine>() != null && GeometryUtility.TestPlanesAABB(planes, r.bounds)).GroupBy(r => r.name + " x" + r.sharedMaterials.Length).Select(g => g.Count() + " " + g.Key)));
-                    for (int h = 0; h < 2; h++) { DebugWorldOps.SetHour(h == 0 ? 6 : 2); for (float t0 = Time.time; Time.time - t0 < 1.5f;) yield return null; yield return DragCalm(1f); DragShot(off, "draws_" + name + (h == 0 ? "_night" : "_noon") + (k == 0 ? "_whole" : "_pieces")); }
+                    for (int h = 0; h < 2; h++) { DebugWorldOps.SetHour(h == 0 ? 6 : 2); for (float t0 = Time.time; Time.time - t0 < 1.5f;) yield return null; yield return DragCalm(1f); DragShot(off, "draws_" + name + (h == 0 ? "_night" : "_noon") + new[] { "_whole", "_pieces", "_whole2" }[k]); }
                 }
                 if (timed)
                 {

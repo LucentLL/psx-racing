@@ -97,7 +97,7 @@ namespace PSXRacing
                 long want = 0, has = 0; int up = 0; foreach (int i in w.of) if (stood[i].activeSelf) { up++; var m = stood[i].GetComponent<MeshFilter>().sharedMesh; for (int k = 0; k < m.subMeshCount; k++) want += m.GetIndexCount(k); }
                 if (up > 0) for (int k = 0; k < w.mesh.subMeshCount; k++) has += w.mesh.GetIndexCount(k); sum += has; if (has != want) bad += $" {w.mesh.name}: {has / 3} of {want / 3} triangles, {up} of {w.of.Length} pieces;";
             }
-            return bad == "" ? $"every whole holds its standing pieces ({sum / 3} triangles)" : "WRONG:" + bad;
+            return (bad == "" ? $"every whole holds its standing pieces ({sum / 3} triangles)" : "WRONG:" + bad) + $", tiles {shown:X}";
         }
         /// <summary>For the tools: the pieces drawn one by one, as before.</summary>
         public static bool PiecesOnly { get => piecesOnly; set { if (piecesOnly == value) return; piecesOnly = value; if (root != null) PickWholes(shown); } }
