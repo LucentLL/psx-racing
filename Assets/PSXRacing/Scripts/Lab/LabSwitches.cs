@@ -1559,7 +1559,7 @@ namespace PSXRacing
             // damage148-1228 (owner, 12-28: "Unrealistic damage stretching, especially of lights"): lamps, plate and tips keep their shape without a row; this one is how the tail comes apart, one car first
             Register(new LabRow
             {
-                id = "tailtear", group = LabGroup.Cars, name = "REAR HIT: TRUNK AND BUMPER TEAR", when = LabWhen.Now, option = true, def = () => false,
+                id = "tailtear", group = LabGroup.Cars, name = "REAR HIT: TRUNK AND BUMPER TEAR", when = LabWhen.Now, option = true, def = () => true,
                 look = "The '99 coupe with four round tail lamps, hit from behind: at 20 mph the trunk lid lifts, at 35 it folds and stands up and one end of the bumper hangs, at 45 the tail is a foot shorter. OFF: the tail goes in as one piece.",
                 env = new[] { "PSX_TAILTEAR" }, members = new[] { "CrashShape.Tear" },
             });

@@ -42,7 +42,7 @@ namespace PSXRacing
                 if (On && Application.isPlaying) foreach (var b in Object.FindObjectsByType<CarBody>(FindObjectsInactive.Exclude)) CrashBody.Warm(b.Def);      // (the other cut is ready before the next hit)
             }
         }
-        static bool tear = System.Environment.GetEnvironmentVariable("PSX_TAILTEAR") == "1";
+        static bool tear = System.Environment.GetEnvironmentVariable("PSX_TAILTEAR") != "0";
         /// <summary>LAB "frontpush" (12-29): from about 35 mph into the front the wheel behind the struck end is driven back in its arch and stands
         /// askew, and the nose goes in as much further. Off: 35, 45 and 55 mph look the same, the tire stops the metal where it stood. Looks only, the car drives as before.</summary>
         public static bool Front

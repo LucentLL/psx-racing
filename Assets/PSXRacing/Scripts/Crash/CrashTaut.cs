@@ -54,6 +54,8 @@ namespace PSXRacing
         public Vector3[] mid; public float[] size;
         /// <summary>...and whether it lights up (a plate or a badge does not).</summary>
         public bool[] lamp;
+        /// <summary>...and whose hole: the ring and the walls round a lamp, that do not face the way its glass does (-1: neither).</summary>
+        public int[] well;
         /// <summary>Per loose hard shell (<see cref="CrashSource.stiff"/>): the places of the skin it is held by.</summary>
         public int[][] held;
 
@@ -127,6 +129,11 @@ namespace PSXRacing
                     t.glassOf[v] = t.glassOf[v] == -2 || t.glassOf[v] == u ? u : -1;
                 }
             t.Collar(s);
+            var faces = new Vector3[t.unit.Length];
+            for (int i = 0; i < W.Length; i++) if (t.glassOf[i] >= 0) faces[t.glassOf[i]] += s.nrm[i];
+            for (int u = 0; u < faces.Length; u++) faces[u] = faces[u].normalized;
+            t.well = new int[W.Length];
+            for (int i = 0; i < W.Length; i++) { int u = t.unitOf[W[i]]; t.well[i] = u >= 0 && t.lamp[u] && t.glassOf[i] != u && Vector3.Dot(s.nrm[i], faces[u]) < 0.75f ? u : -1; }
             // (the mark is a number of the vertex, and a triangle that has it at one corner only runs through every number between: a lamp whose
             // glass shares a vertex with the paint keeps to what the light's own mask knows of it)
             for (bool more = true; more;)
@@ -464,6 +471,8 @@ namespace PSXRacing
     {
         Vector3[] U = Array.Empty<Vector3>(), U0 = Array.Empty<Vector3>(), M = Array.Empty<Vector3>(), C = Array.Empty<Vector3>(), C0 = Array.Empty<Vector3>();
         float[] give = Array.Empty<float>(), mass = Array.Empty<float>(), cgive = Array.Empty<float>(); int[] act = Array.Empty<int>(), flat = Array.Empty<int>(), cnum = Array.Empty<int>(); int flats; bool[] on = Array.Empty<bool>();
+        /// <summary>How far a lamp was turned out of its place: the sine of half the angle.</summary>
+        public float Tipped(int u) { if (u >= turn.Length || !unitOn[u]) return 0f; var q = turn[u]; return Mathf.Sqrt(q.x * q.x + q.y * q.y); }
         Quaternion[] turn = Array.Empty<Quaternion>(); bool[] unitOn = Array.Empty<bool>();
         /// <summary>How much each hard piece would have been bent by the blow (a part of its size; 0: not at all): what cracks its glass.</summary>
         public float[] strain = Array.Empty<float>();
