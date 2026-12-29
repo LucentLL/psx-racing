@@ -215,6 +215,8 @@ namespace PSXRacing.EditorTools
         ///     one      on, without R4's finish, the building columns and the wall arrays' relief (_UptownOn 1); cols = one with the building columns
         ///     lod      on, with relief, panes and rooms near only (_UptownLod); nobc = on, without the building columns (_UptownNoCols); lodnobc = both
         ///     noprox   off, and the far low buildings (CityProxies) not drawn: the most that sparing the ones whose tile stands can give
+        ///     cull     off, and the far low buildings without those whose tile stands (left out of the index list, nothing for the card to throw away);
+        ///              oncull, onnoprox = the same two with the look on
         ///     nofar    on, the far copies in the city's own walls (UptownWear.DressFar); early = on, a far copy whose tile stands thrown away first
         ///              (_UptownEarly); lodearly, lodearlynobc = with the others
         ///     ...+d    any of them with the walls' depth drawn first (WallDepth); bare = off, and nothing of WallDepth stands
@@ -259,7 +261,7 @@ namespace PSXRacing.EditorTools
                 void State(string s)
                 {
                     if (s == "bare") { WallDepth.Clear(); s = "off"; } else WallDepth.TileAll(world.transform); WallDepth.On = s.EndsWith("+d"); if (WallDepth.On) s = s.Substring(0, s.Length - 2);
-                    CityProxies.Suppress = s.Contains("noprox"); bool on = s != "off" && s != "off2" && s != "noprox"; CharlotteAir.Wanted = s == "air"; Shader.SetGlobalFloat("_UptownFillK", s.StartsWith("fill") ? float.Parse(s.Substring(4), I) / 100f : 0f); UptownProfiles.Wanted = s != "noprof"; CitySteel.On = !s.StartsWith("rail0"); UptownFacades.Look = on; UpLook();
+                    CityProxies.Suppress = s.Contains("noprox"); bool on = s != "off" && s != "off2" && s != "noprox" && s != "cull"; CharlotteAir.Wanted = s == "air"; Shader.SetGlobalFloat("_UptownFillK", s.StartsWith("fill") ? float.Parse(s.Substring(4), I) / 100f : 0f); UptownProfiles.Wanted = s != "noprof"; CitySteel.On = !s.StartsWith("rail0"); UptownFacades.Look = on; UpLook();
                     Shader.SetGlobalFloat("_UptownLod", s.StartsWith("lod") ? 1f : 0f); Shader.SetGlobalFloat("_UptownNoCols", s.EndsWith("nobc") ? 1f : 0f); Shader.SetGlobalFloat("_UptownEarly", s.Contains("early") ? 1f : 0f);
                     if (s == "nocols") Shader.SetGlobalFloat("_UptownR4", 0f);
                     if (s != "plain") return;
@@ -288,6 +290,30 @@ namespace PSXRacing.EditorTools
                     if (state == "key") Shader.SetGlobalFloat("_UptownOn", 0f); else if (state == "one" || state == "cols") Shader.SetGlobalFloat("_UptownOn", 1f);
                     Shader.SetGlobalFloat("_UptownAllCols", state == "cols" || TextureHD.BuildingsHD ? 1f : 0f);
                     if (state == "nofar") UptownWear.DressFar(world, false, null);
+                    FarCut(state.Contains("cull"));
+                }
+                // the far low buildings' mesh without the triangles that lie nearer than the hand-over in a tile that stands (made once a place)
+                Mesh cutOf = null, cut = null; Vector2Int cutAt = default;
+                void FarCut(bool want)
+                {
+                    if (world.Proxies == null) return; var mfs = world.Proxies.GetComponentsInChildren<MeshFilter>(true); if (mfs.Length == 0) return; var now = mfs[0].sharedMesh; if (now == null) return;
+                    if (!want) { if (cut != null && now == cut) foreach (var m in mfs) m.sharedMesh = cutOf; return; }
+                    if (now == cut) return;
+                    if (cut == null || cutOf != now || cutAt != stood)
+                    {
+                        if (cut != null) Object.DestroyImmediate(cut); cutOf = now; cutAt = stood; cut = Object.Instantiate(now); cut.hideFlags = HideFlags.HideAndDontSave; var v = now.vertices; var eye = cam.transform.position; int all = 0, kept = 0;
+                        float far = cam.farClipPlane * 0.997f, past = Mathf.Min(Shader.GetGlobalFloat("_PSXFogNear"), far - 30f); if (past < 50f) past = Mathf.Min(50f, far * 0.5f);
+                        var live = new HashSet<(int, int)>(); foreach (Transform t in world.transform) { var f = t.name.Split('_'); if (f.Length == 3 && f[0] == "Tile" && int.TryParse(f[1], out int tx) && int.TryParse(f[2], out int tz)) live.Add((tx, tz)); }
+                        var gone = new bool[v.Length]; for (int i = 0; i < v.Length; i++) gone[i] = (v[i] - eye).magnitude < past && live.Contains((Mathf.FloorToInt(v[i].x / CityMeshes.TileSize), Mathf.FloorToInt(v[i].z / CityMeshes.TileSize)));
+                        for (int sub = 0; sub < now.subMeshCount; sub++)
+                        {
+                            var ix = now.GetIndices(sub); var keep = new List<int>(ix.Length); all += ix.Length / 3;
+                            for (int i = 0; i + 2 < ix.Length; i += 3) if (!(gone[ix[i]] && gone[ix[i + 1]] && gone[ix[i + 2]])) { keep.Add(ix[i]); keep.Add(ix[i + 1]); keep.Add(ix[i + 2]); }
+                            kept += keep.Count / 3; cut.SetIndices(keep, MeshTopology.Triangles, sub, false);
+                        }
+                        cut.bounds = now.bounds; Say(string.Format(I, "  far low buildings: {0:0.00} million triangles, {1:0.00} without those whose tile stands", all / 1e6, kept / 1e6));
+                    }
+                    foreach (var m in mfs) m.sharedMesh = cut;
                 }
                 bool Ground(Vector2 q, bool deck, out float y)   // (deck: the highest road over the place, a bridge's own; else the lowest)
                 {
@@ -309,7 +335,7 @@ namespace PSXRacing.EditorTools
                 // screen at 67 %. In the editor the frame is asked for and waited out, so "sent" is the main and render threads' part, "card" the wait.
                 void Price(string id, string h, Vector3 eye, Quaternion rot, float fov, int passes)
                 {
-                    const int Frames = 20, Settle = 4; var ways = Env("PRICEWAYS", "off,on,noprof,off2").Split(','); var size = Env("PRICESIZE", "2572x1447").Split('x');
+                    int Frames = int.Parse(Env("PRICEFRAMES", "20"), I), Settle = Mathf.Min(4, Frames / 4); var ways = Env("PRICEWAYS", "off,on,noprof,off2").Split(','); var size = Env("PRICESIZE", "2572x1447").Split('x');
                     var rt = new RenderTexture(int.Parse(size[0], I), int.Parse(size[1], I), 32, RenderTextureFormat.ARGB32); rt.Create(); var px = new Texture2D(1, 1, TextureFormat.RGBA32, false); var w = new System.Diagnostics.Stopwatch();
                     var card = ways.Select(_ => new List<double>()).ToArray(); var sent = ways.Select(_ => new List<double>()).ToArray(); var whole = ways.Select(_ => new List<double>()).ToArray(); double Mid(List<double> l) { var s = l.OrderBy(v => v).ToList(); return s[s.Count / 2]; }
                     try
