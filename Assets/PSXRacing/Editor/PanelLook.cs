@@ -166,9 +166,24 @@ namespace PSXRacing.EditorTools
 
         sealed class Runner : MonoBehaviour
         {
-            CarController car; float hold; bool still = true;
+            CarController car; float hold; bool still = true; float longest;
             static void Check(bool ok, string what, object got = null) => CrashPlayCheck.Check(ok, what, got);
-            void Update() => CrashPlayCheck.Unseen();
+            void Update() { CrashPlayCheck.Unseen(); longest = Mathf.Max(longest, Time.unscaledDeltaTime); Follow(); }
+
+            // after a hit: when a panel gave way, when the panels came into view and whether they left it again
+            MeshFilter followed; double from; int frames; string last; readonly List<string> story = new List<string>(); double gaveAt, drawnAt; int left;
+            void StartFollow(MeshFilter mf) { followed = mf; from = Time.realtimeSinceStartupAsDouble; frames = 0; last = ""; story.Clear(); gaveAt = drawnAt = -1.0; left = 0; }
+            void Follow()
+            {
+                if (followed == null) return;
+                frames++; var cp = CarParts.Find(followed); bool drawn = cp != null && cp.Renderers.Any(r => r.enabled); double t = Time.realtimeSinceStartupAsDouble - from;
+                string now = cp == null ? "no panel loose" : drawn ? "panels in view" : "a panel gave way, not in view yet";
+                if (now == last) return;
+                if (cp != null && gaveAt < 0.0) gaveAt = t;
+                if (drawn && drawnAt < 0.0) drawnAt = t;
+                if (last == "panels in view") left++;
+                story.Add($"{t:0.00} s, frame {frames}: {now}" + (drawn ? "" : $" [{CrashBody.Tell(followed)}]")); last = now;
+            }
             void FixedUpdate()
             {
                 if (car == null) return;
@@ -215,13 +230,41 @@ namespace PSXRacing.EditorTools
                 {
                     yield return null;      // (the end of the frame never comes without a graphics device)
                     var bad = new List<string>(); int n = Look(mf, "", bad); float g = Gloss(body), want = PaintGloss.Of(owned);
+                    if (n == 0 && CarParts.Find(mf) != null) bad.Add($"of {CarParts.Find(mf).Renderers.Count()} renderers {CarParts.Find(mf).Renderers.Count(r => r.enabled)} drawn, {CarParts.Find(mf).Renderers.Count(r => r.sharedMaterial == body.sharedMaterial)} in the body's material; {CrashBody.Tell(mf)}, wears {mf.sharedMesh.name}");
                     body.GetPropertyBlock(a);
                     Check(bad.Count == 0 && n >= least && Mathf.Abs(g - want) < 0.006f, $"{when}: {n} panels, each as its body", $"body's shine {g:0.000}, the car's {want:0.000}, lamps {a.GetFloat("_RunningLights"):0.0}, brake {a.GetFloat("_Brake"):0.0}, {car.speedKmh:0.0} km/h, {(CarParts.Find(mf) == null ? "no part open" : "asked open " + CarParts.MaskOf(mf))}{(bad.Count > 0 ? ";" + string.Join("; ", bad.Take(4)) : "")}");
                 }
+                bool doors = def.openingParts.Any(o => o.name.StartsWith("Door"));      // (the cabin behind them, CarParts.Cabin.cs)
+                if (doors)
+                {
+                    // (with, with, without: the short run. PSX_ENG_TURNS=11: a drive's first seconds have long frames of their own, so
+                    // once without to warm up, then in turns)
+                    int turns = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_ENG_TURNS"), out var asked) ? asked : 3;
+                    var with = new List<float>(); var bare = new List<float>(); string first = "";
+                    for (int turn = 0; turn < turns; turn++)
+                    {
+                        bool on = turns > 3 ? turn % 2 == 1 : turn < 2; int firstOn = turns > 3 ? 1 : 0;
+                        CarParts.Lining = CarParts.Seats = on; yield return For(0.5f); longest = 0f;
+                        CarParts.Set(mf, def, CarParts.DoorL); yield return For(1.2f);
+                        if (turn > 0 || turns <= 3) (on ? with : bare).Add(longest * 1000f);
+                        if (turn == firstOn) first = $"{longest * 1000f:0.0} ms, of it the lining {CarParts.LiningMainMs:0.0} ms in the game ({CarParts.LiningMs:0.0} ms beside it) and the seat's mesh {CarParts.SeatMs:0.0} ms, once";
+                        if (turn == firstOn)
+                        {
+                            for (float t = 0f; t < 5f && !CabinCheck.Right(mf, true); t += 0.05f) yield return new WaitForSecondsRealtime(0.05f);
+                            Check(CabinCheck.Right(mf, true), "the left door open: the cabin lined, its seats in", CabinCheck.State(mf));
+                        }
+                        CarParts.Set(mf, def, 0); yield return For(1.2f);
+                        if (turn < 2) Check(CarParts.Find(mf) == null, "shut: lining and seats gone", CabinCheck.State(mf));
+                    }
+                    string all(List<float> l) => string.Join(", ", l.Select(x => $"{x:0}")); float middle(List<float> l) => l.Count == 0 ? 0f : l.OrderBy(x => x).ElementAt(l.Count / 2);
+                    CrashPlayCheck.Note($"a door opened, longest frame (editor, no picture), in turns: with lining and seats {all(with)} ms (middle {middle(with):0}), without {all(bare)} ms (middle {middle(bare):0}); the first with them: {first}");
+                }
+                CarParts.Lining = CarParts.Seats = true;
                 foreach (float paint in new[] { 100f, 50f, 3f })
                 {
                     owned.paint = paint; yield return For(1.5f);
                     CarParts.Set(mf, def, CarParts.All); yield return For(1.2f);
+                    if (doors) Check(CabinCheck.Right(mf, true), "everything open: the cabin lined, its seats in", CabinCheck.State(mf));
                     yield return See($"paint {paint:0}, opened after the shine was written", 3);
                     owned.paint = 75f; yield return For(1.5f); owned.paint = paint; yield return For(1.5f);
                     yield return See($"paint {paint:0}, opened before the shine was written", 3);
@@ -234,12 +277,18 @@ namespace PSXRacing.EditorTools
                 var resp = car.GetComponent<CollisionResponder>(); resp.Damage = null; resp.Ledger = null; resp.ResetDamage(); CrashStopGap.Arm(car);
                 owned.paint = 50f; yield return For(1.5f);
                 var strip = new GameObject("Strip") { layer = car.roadLayer }; strip.transform.position = new Vector3(0f, 4000f, 0f); strip.AddComponent<BoxCollider>().size = new Vector3(3000f, 2f, 30000f);
+                for (int go = 0, times = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_ENG_CRASHES"), out var many) ? many : 1; go < times; go++)
+                {
+                owned.paint = 50f; yield return For(1.5f);
                 var at = new Vector3(-600f, 4001.6f, 0f); var wall = new GameObject("Wall"); wall.transform.position = at + new Vector3(0f, 0.6f, 24f); wall.AddComponent<BoxCollider>().size = new Vector3(6f, 2.4f, 1f);
                 car.TeleportTo(at, Quaternion.identity); yield return For(0.3f);
                 still = false; car.SetRolling(18f); hold = 18f;
                 for (float t = 0f; t < 4f && resp.Damage.incidents.Count == 0; t += Time.fixedDeltaTime) yield return new WaitForFixedUpdate();
+                StartFollow(mf);
                 hold = 0f; yield return For(2.5f); still = true;
                 for (float t = 0f; t < 20f && CarParts.Find(mf) == null; t += 0.05f) yield return new WaitForSecondsRealtime(0.05f);
+                // (the bent open body is worked out beside the game: until it is there the car keeps its bent, shut shape in view)
+                for (double w0 = Time.realtimeSinceStartupAsDouble; drawnAt < 0.0 && Time.realtimeSinceStartupAsDouble - w0 < 20.0;) yield return null;
                 yield return For(0.5f);
                 var cp = CarParts.Find(mf);
                 yield return See($"65 km/h into a wall (hanging {(cp != null ? cp.Hanging : 0)}, gone {(cp != null ? cp.Gone : 0)})", 1);
@@ -248,12 +297,22 @@ namespace PSXRacing.EditorTools
                     var r = d.GetComponent<Renderer>(); float g = Gloss(r); r.GetPropertyBlock(b);
                     Check(Mathf.Abs(g - Gloss(body)) < 0.006f && b.GetFloat("_RunningLights") == 0f && b.GetFloat("_PSXCabinOwn") == 0f, $"{d.name} on the road: the car's shine, its lamps dead", $"{g:0.000}, lamps {b.GetFloat("_RunningLights"):0.0}");
                 }
+                Check(drawnAt >= 0.0 && drawnAt - gaveAt < 2.0 && left == 0, "the panels come into view soon after one gave way, and stay", string.Join(" | ", story)); followed = null;
+                if (doors)
+                {
+                    CarParts.Set(mf, def, CarParts.DoorL | CarParts.DoorR); yield return For(1.5f);
+                    var lr = CarParts.Find(mf)?.Renderers.FirstOrDefault(r => r.name == "CabinLining");
+                    Check(CabinCheck.Right(mf, true) && lr.GetComponent<MeshFilter>().sharedMesh.name.EndsWith("_bent"), "the crashed car's doors open: lined from the bent body, its seats in", $"{CabinCheck.State(mf)}, {CarParts.LiningMs:0.0} ms beside the game, {CarParts.LiningMainMs:0.0} ms in it (editor)");
+                    CarParts.Set(mf, def, 0); yield return For(1.2f);
+                }
                 // mended
                 Destroy(wall); resp.Damage = null; resp.Ledger = null; resp.ResetDamage(); CrashStopGap.Arm(car); owned.paint = 100f;
                 yield return For(2.5f);
                 Check(CarParts.Find(mf) == null && CrashBody.VersionOf(mf) == 0, "repaired: the straight, shut body again", CrashBody.Tell(mf));
+                }
                 CarParts.Set(mf, def, CarParts.All); yield return For(1.2f);
                 yield return See("repaired, everything opened", 3);
+                if (doors) Check(CabinCheck.Right(mf, true), "repaired: the cabin lined, its seats in", CabinCheck.State(mf));
                 var open = CarParts.Find(mf); var sw = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 1000; i++) CarParts.LookOf(body); sw.Stop();
                 CrashPlayCheck.Note($"what it costs a frame, a car with everything open: {sw.Elapsed.TotalMilliseconds:0.0} us a time (editor), twice a frame");
                 CrashFates.InjuryOn = hurt;
