@@ -35,7 +35,7 @@ namespace PSXRacing
             bool seat = RaceHandoff.DragSeat != 0; var p = me.transform.position; float off = Off(site.Strip(p.x, p.z));
             if (making == null) { if (!seat && off > SeenM + AskM) return; making = MakeAll(); }
             // (the drive begins right here, and no black picture follows the loading screen: all of them behind it)
-            int cars = SceneGate.Waiting && !seat && off < SeenM ? Pairs * 2 : 1;
+            int cars = Loading && !seat && off < SeenM ? Pairs * 2 : 1;
             for (bool on = true; on && cars > 0; cars--)
                 do
                 {
@@ -45,7 +45,10 @@ namespace PSXRacing
                 while (on && Dark);
         }
         /// <summary>Behind the loading screen, or behind the black picture at the start of a visit: whole cars, read at once.</summary>
-        bool Dark => SceneGate.Waiting || run.Cutting && RaceHandoff.DragSeat != 0;
+        bool Dark => Loading || run.Cutting && RaceHandoff.DragSeat != 0;
+
+        /// <summary>The scene has only just come (RESTART in the pause menu has no loading screen: it is one long frame).</summary>
+        static bool Loading => SceneGate.Waiting || Time.timeSinceLevelLoad < 0.5f;
 
         IEnumerator MakeAll()
         {
@@ -108,7 +111,7 @@ namespace PSXRacing
         {
             var l = Active; var w = CityWorld.Active; float near = 1e9f; if (l == null || !l.isActiveAndEnabled || w == null || l.run.Player == null) return near; var p = l.run.Player.transform.position;
             void One(Vector2 q) { var g = l.site.World(q.x, q.y, 0f); if (w.TileLive(new Vector2(g.x, g.z))) near = Mathf.Min(near, new Vector2(g.x - p.x, g.z - p.z).magnitude); }
-            if (Filling) One(new Vector2(Rows[0], Front)); else foreach (var d in l.duos) foreach (var c in d.car) if (c.up < Shown.Up) One(c.Here);
+            if (Filling) One(new Vector2(Rows[0], Front)); else foreach (var d in l.duos) foreach (var c in d.car) if (!c.Seen) One(c.Here);
             var his = l.run.rival; if (his == null || !his.gameObject.activeSelf) One(DragRival.WaitAt); return near;
         }
     }

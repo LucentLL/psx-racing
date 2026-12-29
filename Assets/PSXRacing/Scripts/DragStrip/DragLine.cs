@@ -173,13 +173,13 @@ namespace PSXRacing
                 Take(w, from); v = 0f; loose = false; looseT = 0f; box.center = c0; box.size = s0; rb.useGravity = false; yKeep = float.NaN; Pose(site, true, out var at, out var rot);
                 go.transform.SetPositionAndRotation(at, rot); rb.position = at; rb.rotation = rot; rb.linearVelocity = rb.angularVelocity = told = Vector3.zero;
             }
-            internal const int Up = 3; internal int up = Up; public bool Seen => up == Up;
+            internal const int Up = 4; internal int up = Up; public bool Seen => up >= 3;
             /// <summary>He goes with the ground under him, a part a frame. 1 his place, where his way has taken him meanwhile; 2 what works in him: both before there is ground;
-            /// 3 what is seen of him, in the frame after his tile. Down the same way.</summary>
+            /// 3 what is seen of him, in the frame after his tile; 4 his lamps. Down the same way.</summary>
             internal void Turn(int to, DragSite site)
             {
-                if (up > to) { if (up == Up) { Mute(); shell.gameObject.SetActive(false); lights.enabled = false; up = 2; } else { go.SetActive(false); up = 0; } return; }
-                if (up == 0) { float was = v; Put(site, way, m); v = was; } else if (up == 1) go.SetActive(true); else { lights.enabled = true; shell.gameObject.SetActive(true); } up++;
+                if (up > to) { if (up > 2) { Mute(); shell.gameObject.SetActive(false); lights.enabled = false; up = 2; } else { go.SetActive(false); up = 0; } return; }
+                if (up == 0) { float was = v; Put(site, way, m); v = was; } else if (up == 1) go.SetActive(true); else if (up == 2) shell.gameObject.SetActive(true); else lights.enabled = true; up++;
             }
             public void Step(DragSite site, float dt, bool near)
             {
