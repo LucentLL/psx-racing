@@ -231,16 +231,19 @@ namespace PSXRacing
                     return;
                 case Job.ToBeam:
                     if (burned && jobT < 0.6f) { Pedals(0f, 0.6f, false); return; }
-                    Follow(q, v, Late ? 7f : 3f, -0.29f - x); Clear(q, v);
-                    if (x > -0.32f && v < 0.12f) Now(Job.PreStaged);
+                {
+                    bool through = MayStage && Late;   // (the player stands on the line already: into both beams in one roll)
+                    Follow(q, v, Late ? 7f : 3f, (through ? -0.06f : -0.29f) - x); Clear(q, v);
+                    if (through ? OnLine(x, v) : x > -0.32f && v < 0.12f) { if (through) Line(); else Now(Job.PreStaged); }
                     return;
+                }
                 case Job.PreStaged:
                     Pedals(0f, 0.6f, false);
                     if (MayStage && jobT > (Late ? 0.3f : 0.8f)) Now(Job.ToStage);
                     return;
                 case Job.ToStage:
                     Follow(q, v, 0.8f, -0.06f - x);
-                    if (x > -0.09f && v < 0.25f || x > -0.02f) { car.GridHold(); car.GridNoBurn = true; Now(Job.Staged); Pedals(0f, 0.6f, false); }
+                    if (OnLine(x, v)) Line();
                     return;
                 case Job.Staged:
                 {
@@ -273,6 +276,8 @@ namespace PSXRacing
                 }
             }
         }
+        static bool OnLine(float x, float v) => x > -0.09f && v < 0.25f || x > -0.02f;
+        void Line() { car.GridHold(); car.GridNoBurn = true; Now(Job.Staged); Pedals(0f, 0.6f, false); }
         void Pedals(float gas, float brake, bool lever) { car.throttleInput = gas; car.brakeInput = brake; car.handbrakeInput = lever; }
 
         /// <summary>Chase a point ahead on the way; come to a stop in "left" metres.</summary>

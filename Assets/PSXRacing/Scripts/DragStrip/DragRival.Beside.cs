@@ -17,7 +17,7 @@ namespace PSXRacing
         static readonly float[] Painted = { -50.15f, -53.25f, -56.35f, -59.45f };
         static int Row(float s) { int r = 0; for (int i = 1; i < 4; i++) if (Mathf.Abs(s - Painted[i]) < Mathf.Abs(s - Painted[r])) r = i; return r; }
         /// <summary>The player's place, and how long he has been in the rows, or neither there nor on his way in.</summary>
-        Vector2 his; float rowsT, goneT, sideT; bool goes, met, came; int into = -1;
+        Vector2 his; float rowsT, goneT, sideT; bool goes, met, came; int into = -1, sideOn;
         Vector2 Here { get { var p = car.Body.position; return site.Strip(p.x, p.z); } }
         /// <summary>It is about to come up beside him, or on its way: his turn waits for it (not for ever: DragRun.LimitS).</summary>
         public bool Comes => job == Job.Wait && rowsT > 0f || job == Job.Beside && !came;
@@ -57,7 +57,7 @@ namespace PSXRacing
             if (goneT > 2f) { Back(q); return; }
             if (job == Job.Beside)
             {
-                if (goes) { Take(From(q, Trunk(Row(q.x), out _))); Now(Job.Behind); return; }
+                if (goes) { Take(From(q, Trunk(Row(q.x), out _))); sideOn = 0; Now(Job.Behind); return; }
                 int r = Next(q); if (r >= 0 && r != into && Mathf.Abs(Painted[into] - q.x) < 0.5f) { Take(Into(q, r)); into = r; }   // (he has changed his row)
                 if (IsLevel) came = true;
                 sideT = IsLevel && Mathf.Abs(car.forwardSpeed) < 0.3f ? sideT + dt : 0f;
@@ -90,8 +90,11 @@ namespace PSXRacing
             if (his.y > q.y && Mathf.Abs(his.x - q.x) < 1.9f) gap = Mathf.Min(gap, his.y - q.y - 6.1f); if (gap < 2f + v * v / 6f) Hold(Mathf.Min(wanted, Creep(gap)), v);
         }
         /// <summary>In behind him, up to where the lanes part: he chooses first.</summary>
+        /// <remarks>(12-30: it stood 34 m before the track until he was in his lane, and came to the line 7 s after him. Which side he takes is plain well before that: it follows on to there)</remarks>
         void After(Vector2 q, float v)
         {
+            int to = his.x < -26f && his.y > -7f ? 2 : his.x > -36.5f && his.y > -24f && his.y < -3f ? 1 : 0;
+            if (to > sideOn) { sideOn = to; var w = Trunk(Row(q.x), out _); if (to == 1) w.Add(P(-37.6f, -23f)); else { w.Add(P(-39.2f, -19f)); w.Add(P(-38.9f, -6f)); } Take(From(q, w)); }
             Follow(q, v, 6f, Mathf.Min(cum[cum.Length - 1] - along, (his - q).magnitude - 8.5f)); Clear(q, v);
         }
         /// <summary>He has left the line without a run. Unseen, the other car is at its place again; under his eyes it goes down the track alone, and home.</summary>
