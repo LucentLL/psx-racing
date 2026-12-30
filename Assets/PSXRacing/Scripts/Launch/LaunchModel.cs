@@ -165,6 +165,8 @@ namespace PSXRacing
             float flow = c.idleAir * Mathf.Clamp01(air / 0.05f) * (1f - flap) + flap;
             return Mathf.Min(1f, flow * c.limit / Mathf.Max(c.idle * 0.8f, rpm));
         }
+        /// <summary>What the crank gives with this much air at these revs, after its own friction, N.m.</summary>
+        public static float Crank(in Car c, float air, float rpm, float fullNm) { float f = Cylinders(in c, air, rpm); return fullNm * f - Drag(in c, rpm) * (1f - f); }
         /// <summary>Where a pedal held still holds the engine without a load, on paper (for the checks).</summary>
         public static float RevsAt(in Car c, float pedal, System.Func<float, float> torque, float from, float seconds = 4f)
         {

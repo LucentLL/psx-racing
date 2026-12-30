@@ -188,11 +188,14 @@ namespace PSXRacing
             if (OnMark)
             {
                 float hold = GridBurnHold();
-                // the clutch is only dropped when the engine can keep them turning with THIS pedal, and only from some revs
-                float drive = gridCar.peakNm * gridCar.gear * gridCar.eff / gridCar.radius;
-                if (LaunchModel.FollowPedal) drive *= LaunchModel.Cylinders(in gridCar, pedal, Mathf.Lerp(idleRPM, redlineRPM, 0.38f));
-                bool burn = pedal > 0.25f && braked && !GridNoBurn && drive > (LaunchModel.BurnGrip * gridDriven + hold) * 1.04f &&
-                            (GridBurning || gridState.rpm > Mathf.Lerp(idleRPM, redlineRPM, 0.38f));
+                // the clutch is only dropped when the engine can keep them turning, WITH THIS PEDAL (12-30), and only from some revs. Where the
+                // sum was wrong and they stand, it is let out again and not tried twice with the same foot
+                if (pedal < 0.1f || !braked) gridDud = 0f;
+                gridStandT = GridBurning && gridState.slip < 0.5f ? gridStandT + dt : 0f;
+                if (LaunchModel.FollowPedal && gridStandT > 0.6f) gridDud = pedal + 0.08f;
+                bool burn = pedal > 0.25f && pedal >= gridDud && braked && !GridNoBurn &&
+                            (GridBurning || gridState.rpm > Mathf.Lerp(idleRPM, redlineRPM, 0.38f)) &&
+                            GridMostNm(pedal) * gridCar.gear * gridCar.eff / gridCar.radius > (LaunchModel.BurnGrip * gridDriven + hold) * 1.04f;
                 float nm = GridTorque(pedal, burn, dt);
                 if (burn)
                 {
@@ -313,6 +316,15 @@ namespace PSXRacing
             return LaunchModel.InertiaFor(litres, activeTune.power);
         }
 
+        /// <summary>The most this engine gives at any revs with the pedal here.</summary>
+        float GridMostNm(float pedal)
+        {
+            if (!LaunchModel.FollowPedal || pedal > 0.95f) return gridCar.peakNm;
+            float most = 0f; for (int k = 2; k <= 9; k++) { float rpm = Mathf.Lerp(idleRPM, redlineRPM, k * 0.1f); most = Mathf.Max(most, LaunchModel.Crank(in gridCar, pedal, rpm, GridSettledTorque(rpm))); }
+            return most;
+        }
+        float gridDud, gridStandT;
+
         /// <summary>Full-throttle torque at an rpm with the boost settled there.</summary>
         float GridSettledTorque(float rpm)
         {
@@ -379,7 +391,7 @@ namespace PSXRacing
             LaunchLo = from; LaunchHi = to;
         }
         /// <summary>For the checks: where a pedal held still keeps this engine on its mark, on paper.</summary>
-        public float GridRevsAt(float pedal, float from) => LaunchModel.RevsAt(in gridCar, pedal, r => GridSettledTorque(r), from);
+        public float GridRevsAt(float pedal, float from, float seconds = 4f) => LaunchModel.RevsAt(in gridCar, pedal, r => GridSettledTorque(r), from, seconds);
         float MarkRpm(int k) => Mathf.Lerp(Mathf.Lerp(idleRPM, redlineRPM, 0.12f), revLimitRPM - 50f, k / (float)MarkSteps);
 
         /// <summary>Seconds over the first 60 feet on the flat from these revs, by the start's own steps.</summary>
