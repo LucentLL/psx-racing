@@ -24,7 +24,7 @@ namespace PSXRacing.EditorTools
     /// PSX_RD_MODE: full | visual (the owner's DAMAGE option). PSX_RD_PICS=1: on the road of the stage, with pictures of the
     /// four moments into PSX_CB_OUT (needs a device that draws).
     ///
-    /// PSX_RD_TAPE=1 (12-30, <see cref="TapeHits"/>): a field of eight, one more rival struck in the flank; then the race is SAVED, the car
+    /// PSX_RD_TAPE=1 (12-30, <see cref="TapeHits"/>): a field of eight, one more rival struck on the nose; then the race is SAVED, the car
     /// at home made whole again, and the file played on the deck: every car as it was at the same moments, wound to, run over, scanned
     /// forward and back. The tapes go into the project's own TapeCheck folder.
     /// </summary>
@@ -298,14 +298,14 @@ namespace PSXRacing.EditorTools
                 var b = g.GetComponent<BoxCollider>();
                 Ram(g.transform.position + new Vector3(0.3f, 0.7f, b.size.z * 0.5f + 5f), Vector3.back * 16f).name = "Ram for " + g.name;
             }
-            if (OnTape) Ram(others[0].transform.position + new Vector3(7f, 0.5f, 0.4f), Vector3.left * 16f).name = "Ram for a third";
+            if (OnTape) Ram(others[0].transform.TransformPoint(new Vector3(0.3f, 0.6f, 8f)), others[0].transform.forward * -16f).name = "Ram for a third";
             yield return Fixed(1.2f);
             foreach (var r in FindObjectsByType<Rigidbody>(FindObjectsSortMode.None)) if (r.name.StartsWith("Ram")) Destroy(r.gameObject);
             yield return Fixed(1f);
             yield return Settled();
             var met = See("after the traffic was hit");
             Check(met.near != one.near && met.far != one.far, "the two traffic cars are dented", met.near);
-            if (OnTape) Check(met.rest != one.rest && OfCar(others[0]).Contains("bent"), "one more rival is struck in the flank", OfCar(others[0]));
+            if (OnTape) Check(met.rest != one.rest && OfCar(others[0]).Contains("bent"), "one more rival is struck on the nose", OfCar(others[0]) + " at " + others[0].transform.position);
             yield return Fixed(0.5f);
             recycled.SetActive(false); yield return null; recycled.SetActive(true);
             yield return Fixed(0.5f);
