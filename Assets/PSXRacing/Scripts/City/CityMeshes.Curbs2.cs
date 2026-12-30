@@ -149,6 +149,7 @@ namespace PSXRacing.City
         static void Cs2RenderFace(Vector3[] pa, Vector3[] pb, float uA, float uB)
         {
             if (!CurbChamferOn || Cs2TestFaceOut >= 0f || cs2FaceR >= 0.5f) return;
+            if (copnStreet.Count > 0 && CurbStreetAt(0.5f * (pa[2] + pb[2]))) return;   // (GROUND 12-30, PSX_CITY_STREETOPEN) no curb stone across a side street's mouth
             if (!RenderProfile(pa, rfA) || !RenderProfile(pb, rfB)) return;
             // Uptown's granite: the under-deck band's darker grey; elsewhere the girder band's light concrete
             var band = cs2Granite ? UvCollar : UvPan;
