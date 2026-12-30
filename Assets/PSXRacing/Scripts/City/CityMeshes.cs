@@ -8654,6 +8654,7 @@ namespace PSXRacing.City
             SpSeamStations(map, trims, e, sMin, sMax, sampleS);   // (ROADSALL)
             if (AppStripOn) AsStations(map, trims, e, sMin, sMax, sampleS);   // (MEDIANS-143) CityMeshes.ApproachStrip.cs
             if (MouthSeatOn) MtStations(map, trims, e, sMin, sMax, sampleS);   // (GROUND 145) CityMeshes.MouthSeat.cs
+            if (LandPadOn) LpStations(map, e, sMin, sMax, sampleS);   // (MEDIANS 145) CityMeshes.LandingPads.cs
             for (int k = 0; k < sampleS.Count; k++)
             {
                 list.Add(SectionAt(map, trims, e, sampleS[k], true));
