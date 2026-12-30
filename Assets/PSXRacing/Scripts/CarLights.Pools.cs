@@ -38,8 +38,6 @@ namespace PSXRacing
         static readonly int SplatCosId = Shader.PropertyToID("_SplatCos");
         static Material poolMat;
         static bool? poolOk;
-        /// <summary>PSX_POOLFOLLOW=0: the ground under a pool stands still for 0.3 s again unless NIGHT 4 is on, as PC150 (tests).</summary>
-        public static bool PoolFollows = System.Environment.GetEnvironmentVariable("PSX_POOLFOLLOW") != "0";
         /// <summary>Lamps splatted at the last push (tests, the approach tool).</summary>
         public static int PoolLamps { get; private set; }
 
@@ -49,10 +47,6 @@ namespace PSXRacing
         // (P1 11-23, "lights are flickering on ground and trees while driving") the lamps' height over
         // the ground, measured now and then; the ground itself follows the car every frame
         [System.NonSerialized] float poolLampH = float.NaN;
-        [System.NonSerialized] float poolLampTo;    // (lampstill-1230) what the last ray measured: poolLampH goes there a little every frame
-        [System.NonSerialized] int poolLampFrame = -1;
-        /// <summary>The time the height takes to follow a measured one (s): 35 % in 0.3 s, as it was, but not in one step.</summary>
-        const float PoolLampEaseS = 0.7f;
 
         static bool PoolsSupported
         {
@@ -100,20 +94,11 @@ namespace PSXRacing
                         ? hit.point.y : top.y - 0.65f;
                     // P1: the lamp's height over its ground, eased (a kerb or a pothole under the ray is no step)
                     float hNow = Mathf.Clamp(top.y - l.poolGroundY, 0.3f, 1.5f);
-                    l.poolLampTo = hNow;
-                    if (float.IsNaN(l.poolLampH) || !Application.isPlaying) l.poolLampH = hNow;
-                }
-                if (l.poolLampFrame != Time.frameCount)   // (two pushes a frame)
-                {
-                    l.poolLampFrame = Time.frameCount;
-                    l.poolLampH = Mathf.Lerp(l.poolLampH, l.poolLampTo, 1f - Mathf.Exp(-PictureClock.delta / PoolLampEaseS));
+                    l.poolLampH = float.IsNaN(l.poolLampH) || !Application.isPlaying ? hNow : Mathf.Lerp(l.poolLampH, hNow, 0.35f);
                 }
                 // P1: the ground under the lamps THIS frame (it stood still for 0.3 s while the car climbed: the
                 // pool's height gate cut the light on a grade in steps - the flicker on the ground and the trees)
-                // (lampstill-1230) ALWAYS. This cure of 11-23 asked for NIGHT 4, which is off in the game: a car's pool went on
-                // going out and coming back three times a second wherever the road climbs or falls. Whoever drives ahead and
-                // has no place in the per-pixel table (four cars) has nothing but his pool: the leader, from 30 m on.
-                float groundNow = (StreetLights.OccOn || PoolFollows) && !float.IsNaN(l.poolLampH) ? top.y - l.poolLampH : l.poolGroundY;
+                float groundNow = StreetLights.OccOn && !float.IsNaN(l.poolLampH) ? top.y - l.poolLampH : l.poolGroundY;
                 // and the ground's slope under the car (its own floor): a pool on a grade lies on the grade
                 var upC = l.transform.up;
                 float gx = 0f, gz = 0f;
@@ -166,9 +151,10 @@ namespace PSXRacing
             poolCmd.Clear();
             poolCmd.SetRenderTarget(poolTex);
             poolCmd.ClearRenderTarget(false, true, Color.clear);
+            poolCmd.SetViewProjectionMatrices(Matrix4x4.identity, StreetLights.SplatProj(span));
             poolMat.SetFloat(PoolBaseId, baseY);
             poolMat.SetVector(SplatCosId, new Vector4(cosOuter, cosInner, BeamRange, 0f));
-            poolCmd.DrawMesh(poolMesh, StreetLights.SplatWindow(origin, span), poolMat, 0, 1);
+            poolCmd.DrawMesh(poolMesh, Matrix4x4.Translate(new Vector3(-origin.x, -origin.y, 0f)), poolMat, 0, 1);
             Graphics.ExecuteCommandBuffer(poolCmd);
             Shader.SetGlobalTexture(PoolTexId, poolTex);
             Shader.SetGlobalVector(PoolSTId, new Vector4(origin.x, origin.y, 1f / span, 1f));
