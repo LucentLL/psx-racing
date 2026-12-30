@@ -19,7 +19,7 @@ namespace PSXRacing
             float gas = 0f, brk = 1f, wheel = 0f; run.Tool = () => { car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = false; }; Time.captureDeltaTime = 1f / 60f;   // (a picture takes a third of a second to save: the game must not notice)
             var hud = FindAnyObjectByType<RaceHUD>(); int bad = 0; float widest = 0f; string widestSaid = "";
             string only = System.Environment.GetEnvironmentVariable("PSX_SEE");   // PSX_SEE=cockpit: this one alone
-            foreach (var (name, view, hands, early) in new[] { ("chase", ChaseCamera.View.Chase, 0, false), ("hood", ChaseCamera.View.Hood, 1, false), ("cockpit", ChaseCamera.View.Cockpit, 2, false), ("red", ChaseCamera.View.Chase, 0, true) })
+            foreach (var (name, view, hands, early) in new[] { ("chase", ChaseCamera.View.Chase, 0, false), ("hood", ChaseCamera.View.Hood, 1, false), ("cockpit", ChaseCamera.View.Cockpit, 2, false), ("bumper", ChaseCamera.View.Bumper, 0, false), ("red", ChaseCamera.View.Chase, 0, true) })
             {
                 if (!string.IsNullOrEmpty(only) && !only.Contains(name)) continue;
                 ChaseCamera.PreviewView(view); DragRun.ToolHands = hands; run.rival.ToolReaction = early ? -0.10f : float.NaN; gas = 0f; brk = 1f; run.ToolRun(1); yield return null; while (run.Cutting) yield return null; DragHud(off);
