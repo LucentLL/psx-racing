@@ -1,3 +1,4 @@
+import sys; sys.exit("DEAD since 12-30 03:55: this program fits lanes or curbs to the photo or survey piece by piece, every few metres. That made the waves (LINES_MAKE_SENSE.md). One smooth profile per street instead: profile.py")
 # mvS.py IN CITY OUT PIECE:METERS .. : the lanes of a (short) piece moved sideways by so much (S), rule 16
 import sys; A,CT,OUT,*V=sys.argv[1:]; sys.path.insert(0,'.'); sys.argv=['x']
 from street import *

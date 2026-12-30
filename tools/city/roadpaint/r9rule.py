@@ -1,3 +1,4 @@
+import sys; sys.exit("DEAD since 12-30 03:55: this program fits lanes or curbs to the photo or survey piece by piece, every few metres. That made the waves (LINES_MAKE_SENSE.md). One smooth profile per street instead: profile.py")
 # r9rule.py PLAN CITY : Oakdale's one-way pieces: the lanes stand where the photo has them (rule 16, knots every 5 m), the program's own long shift taper is switched off there
 import sys,json; from street import *
 P,C=sys.argv[1:3]; l=Lanes(P); c=City(C); M=json.load(open('r9_lanes.json')); ids=[5017,5022,5027,5028,8966,25580]; print('rule added',rule_add(l,ids),'of',ids,'entries',len(rules(l)[0]))

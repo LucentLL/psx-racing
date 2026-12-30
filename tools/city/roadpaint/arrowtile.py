@@ -1,5 +1,5 @@
 # arrowtile.py BAKE_DIR WAYS LANEPLAN "STREET[;STREET]"|piece,piece OUT.tsv : every lane-use arrow in the finished tiles: place, lane, glyph (l, t, r and their mixtures), against the use of that lane.
-#  An arrow = white triangles in the inner 2.7 m of a lane, one group 2.2 to 4.6 m long, whose shape fits one of the game's own glyphs (5 cm grid, overlap of at least 55 %), new shapes and old ones, both ways round.
+#  An arrow = white triangles in the inner 2.7 m of a lane, one group 2.2 to 4.6 m long, whose shape fits one of the game's own glyphs (5 cm grid, overlap of at least 50 %), new shapes and old ones, both ways round.
 #  Faults:  "not this lane's use"  the lane plan lets the lane do something else (turn-only bit, middle lane, through lane) and the photo's reading (rd10) does not name that turn either
 #           "photo: other use"     the reading names another turn for this lane     "against the traffic"   the glyph points the wrong way
 #           "laid by a rule"      no row of kind 30 stands behind it: nobody has seen it on the photo
@@ -8,6 +8,7 @@ import sys,os,glob,collections,csv; BK,WY,PL,ST,OUT=sys.argv[1:6]; DBG=os.enviro
 from street import Lanes,rules
 from scipy.spatial import cKDTree
 from PIL import Image,ImageDraw
+from scipy.ndimage import label
 C='C:/Users/mcgee/PSXWork/medians145/cs'; c=S.city(); src=open(C+'/yelstep.py').read(); src=src[src.index('def tris(f):'):src.index('def stripes(f)')]; G=dict(np=np,zlib=__import__('zlib'),struct=__import__('struct')); exec(src,G); WH=collections.defaultdict(list)
 for l in open(C+'/out/paintcols.tsv'):
     w=l.rstrip('\n').split('\t')
@@ -72,7 +73,15 @@ def tokens(i,ab,s):
 RD=collections.defaultdict(list)
 for i,v in S.load(sorted(glob.glob('rd10/*.txt'))).items():
     if i in I: RD[i]=[(r[0],r[1],r[2]) for r in sorted(v,key=lambda r:(r[4]!='third',r[4]!='ownr',r[3]=='U')) if '?' not in r[2]]
-O=[]; FD=collections.defaultdict(list); noti=[]
+def parts(j,Vs,Vv):   # a group too long for one arrow (a dash or a line's end lies beside it): what hangs together on a 5 cm grid
+    a,b,u=Vs[j].min(),Vs[j].max(),Vv[j].min(); W=Vv[j].max()-u
+    if b-a<=4.6 or b-a>14 or W>5: return [j]
+    m=Image.new('L',(int((b-a)*80)+8,int(W*80)+8)); d=ImageDraw.Draw(m)
+    for t in j: d.polygon([((x-a)*80+4,(y-u)*80+4) for x,y in zip(Vs[t],Vv[t])],fill=255)
+    M=label(np.array(m)[::2,::2]>0,np.ones((3,3)))[0]; o=collections.defaultdict(list)
+    for t in j: o[M[min(int((Vv[t].mean()-u)*40+2),M.shape[0]-1),min(int((Vs[t].mean()-a)*40+2),M.shape[1]-1)]].append(t)
+    return [np.array(q) for k,q in o.items() if k]
+O=[]; FD=collections.defaultdict(list); BAD=collections.defaultdict(list); noti=[]
 for i in ids:
     L=c.L[i]; GP=np.array(c.P[i],float); d=np.diff(GP,axis=0); l=np.maximum(np.hypot(*d.T),1e-6); cu=np.r_[0,np.cumsum(l)]; q=pl.r[i]; st=list(q[3:8]) if q[2]&8 else None
     LS=[]
@@ -95,13 +104,15 @@ for i in ids:
         for j in o[1:]:
             if lo[j]>e+.35: g.append([j]); e=hi[j]
             else: g[-1].append(j); e=max(e,hi[j])
-        for q in g:
-            j=m[q]; a,b=Vs[j].min(),Vs[j].max()
+        for j in [w for q in g for w in parts(m[q],Vs,Vv)]:
+            a,b=Vs[j].min(),Vs[j].max()
             if DBG: print('group',i,ab,ln,'%.1f-%.1f'%(a,b),len(j))
             if not 2.2<=b-a<=4.6: continue
             s0=(a+b)/2; z0=float(np.interp(s0,z[:,0],z[:,1])); sg=-1 if ab is False else 1; M=ras([[(-sg*(vv-z0),sg*(ss-s0)+H/2) for ss,vv in zip(Vs[t],Vv[t])] for t in j]); nm,sc,way,dx=best(M)
             if DBG: print('   fit',nm,round(float(sc),2),way,round(dx,2),'white m2 %.2f'%(M.sum()/K/K))
-            if sc<.55: continue
+            if sc<.5:
+                if .6<M.sum()/K/K<1.9 and 2.8<b-a<4.3: BAD[i,ab].append((s0,ln))
+                continue
             FD[i,ab].append((s0,ln,nm)); use=''; rl=not any(r[0]==i and (ab is None or r[1]==(0 if ab else 1)) and abs(r[4]-s0)<4 for r in RW)
             if ab is None: use='middle lane'
             elif st: use='turn only' if (st[3] if ab else st[4])>>ln&1 else 'through'
@@ -119,7 +130,7 @@ for r in RW:
         if any(ab==(r[1]==0) for (i,ab) in FD if i==r[0]): O.append((r[0],'ab' if r[1]==0 else 'ba',r[2]&15,'','','','','','','','','read: no arrow here, but there is one'))
         continue
     g=''.join(z for z,b in(('l',1),('t',2),('r',4)) if int(r[5])&b); ln=r[2]&15; z=FD.get((r[0],None if ln==15 else r[1]==0),[])
-    if not any(abs(q[0]-r[4])<4 and q[2]==g and q[1] in(ln,'middle') for q in z): O.append((r[0],'ab' if r[1]==0 else 'ba',ln if ln!=15 else 'middle',round(r[4],1),g,'','','','','','','missing'))
+    if not any(abs(q[0]-r[4])<4 and q[2]==g and q[1] in(ln,'middle') for q in z): O.append((r[0],'ab' if r[1]==0 else 'ba',ln if ln!=15 else 'middle',round(r[4],1),g,'','','','','','','not whole: cut or bent by the lane' if any(abs(q[0]-r[4])<4 for q in BAD.get((r[0],None if ln==15 else r[1]==0),[])) else 'missing'))
 w=csv.writer(open(OUT,'w',encoding='utf-8',newline=''),delimiter='\t',lineterminator='\n'); w.writerow('piece direction lane_from_left s_from_a_m arrow fit beside_m lane_use photo_reading x z fault'.split()); w.writerows(O)
 km=sum(c.L[i] for i in ids); print('%s: %d pieces (%.2f km), no lanes in the dump: %d pieces %s'%(ST[:60],len(ids),km/1000,len(noti),noti[:12])); A=[o for o in O if o[5]!='']; print('%d arrows found in the tiles, %d rows of the photo; the reading names the lane of %d arrows'%(len(A),sum(int(r[5])>0 for r in RW),sum(1 for o in A if o[8]))); print('faults:',dict(collections.Counter(f for o in O for f in o[11].split('; ') if f)))
 for o in O:

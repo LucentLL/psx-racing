@@ -24,6 +24,9 @@ namespace PSXRacing.City
         internal static void LaneYellowAdd(int e, int side, float s, float lat) { int key = e * 3 + Mathf.Clamp(side, 0, 2); if (!lrYellow.TryGetValue(key, out var l)) lrYellow[key] = l = new List<Vector2>(16); l.Add(new Vector2(s, lat)); }
         internal static void LaneRoomClear() { lrRows.Clear(); lrGaps.Clear(); lrYellow.Clear(); LrCount = LrGapCount = LrYellowCount = 0; }
         public static int LrYellowCount;
+        /// <summary>(MEDIANS 145) The pieces whose yellow line has places of its own, in order, and those places of one line, in order of s (null: none).</summary>
+        internal static List<int> LaneYellowEdges() { var l = new List<int>(); foreach (int k in lrYellow.Keys) if (!l.Contains(k / 3)) l.Add(k / 3); l.Sort(); return l; }
+        internal static List<Vector2> LaneYellowRows(int e, int side) { if (!lrYellow.TryGetValue(e * 3 + side, out var l) || !l.Exists(v => v.y < 98.5f)) return null; l.Sort((a, b) => a.x.CompareTo(b.x)); return l; }
         internal static void LaneGapAdd(int e, float s, float gap) { if (!lrGaps.TryGetValue(e, out var l)) lrGaps[e] = l = new List<Vector2>(8); l.Add(new Vector2(s, Mathf.Clamp(gap, 0f, 12f))); }
         /// <summary>The value of a row list at s, straight between the rows.</summary>
         static float LrRow(List<Vector2> r, float s) { int n = r.Count; if (n == 1 || s <= r[0].x) return r[0].y; for (int k = 1; k < n; k++) if (s <= r[k].x) return Mathf.Lerp(r[k - 1].y, r[k].y, Mathf.InverseLerp(r[k - 1].x, r[k].x, s)); return r[n - 1].y; }

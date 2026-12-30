@@ -158,6 +158,7 @@ namespace PSXRacing.City
                     }
             FanArrowMarks(map, t);   // (LANES-144) CityMeshes.FanArrows.cs
             ReadArrowsAhead(map, t);
+            FreeYellow(map, t);   // (MEDIANS 145) CityMeshes.FreeYellow.cs: the yellow line where the photograph has it
             if (AppStripOn) AsCentreMarks(map, true);   // (MEDIANS-143) CityMeshes.ApproachStrip.cs
             MarkStats.buildMs = (float)sw.Elapsed.TotalMilliseconds;
             MarkStats.partsMs = $"zones {t0:0} / mouths {t1 - t0:0} / turn-only {t2 - t1:0} / yields {MarkStats.buildMs - t2:0} ms";
