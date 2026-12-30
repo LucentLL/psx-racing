@@ -602,6 +602,7 @@ namespace PSXRacing.EditorTools
                 LifeSimManager.StartNewGame(i % 5 == 0 ? "SAME" : "DRIVER" + i, 30, LifeRules.DefaultJobIndex);
                 var st = LifeSimManager.State;
                 st.day = 10 + i; st.money = 1000 + i;
+                if (i == 14) System.Threading.Thread.Sleep(2100);   // (a drive of this kind may keep a file's date in steps of 2 s: this one's has to be later than the one before)
                 LifeSimManager.Save();
                 texts.Add(Stored);
             }
@@ -610,7 +611,9 @@ namespace PSXRacing.EditorTools
                   "fifteen careers in a row: every one that was replaced is kept as it was last saved, byte for byte; the backups are still three",
                   LifeSimManager.CareerKeys().Count + " careers, " + LifeSimManager.BackupKeys().Count + " backups");
             LifeSimManager.Reload();
-            Check(All(15) && LifeSimManager.CareerKeys().Count == 15 && Copy(LifeSimManager.CareerKeys()[0]) == texts[14], "and the one that is played, at the next start", LifeSimManager.CareerKeys().Count);
+            Check(All(15) && LifeSimManager.CareerKeys().Count == 15, "and the one that is played, at the next start", LifeSimManager.CareerKeys().Count);
+            Check(Copy(LifeSimManager.CareerKeys()[0]) == texts[14], "the list has the last one played first",
+                  string.Join(", ", LifeSimManager.CareerKeys().ConvertAll(k => JsonUtility.FromJson<LifeState>(Copy(k)).day + " " + File.GetLastWriteTime(Path.Combine(dir, k)).ToString("mm:ss.fff"))));
             LifeSimManager.Reload();
             Check(LifeSimManager.CareerKeys().Count == 15 && Stored == texts[14], "another start adds nothing, and the save itself is as it was");
 
