@@ -117,19 +117,23 @@ namespace PSXRacing
         }
 
         // ================= onto the deck =================
-        /// <summary>The cars of the scene take their books. <paramref name="cut"/>: seconds of the tape's start that are not played.</summary>
+        /// <summary>The cars of the scene take their books. Never throws. <paramref name="cut"/>: seconds of the tape's start that are not played.</summary>
         public void PutOn(List<CarController> field, float cut)
         {
             foreach (var c in cars)
             {
                 var car = c.index < field.Count ? field[c.index] : null;
                 if (car == null) continue;
-                if (cut != 0f) Shift(c, cut);
-                var L = new DamageLedger(car, null, false, 1);
-                L.incidents.AddRange(c.hits);
-                DamageLook.Attach(car, L, c);
-                var body = car.GetComponent<CarBody>();
-                if (body != null) foreach (var f in c.flights) CrashDebris.Expect(body.bodyFilter, f);
+                try
+                {
+                    if (cut != 0f) Shift(c, cut);
+                    var L = new DamageLedger(car, null, false, 1);
+                    L.incidents.AddRange(c.hits);
+                    DamageLook.Attach(car, L, c);
+                    var body = car.GetComponent<CarBody>();
+                    if (body != null) foreach (var f in c.flights) CrashDebris.Expect(body.bodyFilter, f);
+                }
+                catch (System.Exception e) { Debug.LogWarning("[Tapes] car " + c.index + " plays without its damage: " + e.GetType().Name + ": " + e.Message); }      // (the tape plays)
             }
         }
 

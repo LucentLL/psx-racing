@@ -118,8 +118,10 @@ namespace PSXRacing
             var d = Copy(panel, mf, mr, car, bit);
             d.way.AddRange(expected[i].way); d.until = expected[i].until;
             expected.RemoveAt(i);
-            d.drawn.enabled = false; d.enabled = false;      // (Clock shows it, this very frame or the next)
+            d.enabled = false;      // (it does not fly by itself)
             all.Add(d);
+            // (this very frame: the car stands there without it already)
+            if (RaceReplay.DriveClock(out float t)) d.At(true, t);
             return d;
         }
 
