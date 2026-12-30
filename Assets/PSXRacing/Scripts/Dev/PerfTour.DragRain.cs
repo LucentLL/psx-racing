@@ -20,7 +20,7 @@ namespace PSXRacing
             var only = new HashSet<int>(); foreach (string p in (System.Environment.GetEnvironmentVariable("PSX_RAIN") ?? "").Split(',')) if (int.TryParse(p.Trim(), out int v0)) only.Add(v0);
             car.manualMode = false; DebugWorldOps.SetHour(2); { var hand = car.GetComponent<PlayerCarInput>(); if (hand != null) hand.inputEnabled = true; } if (off != null) ChaseCamera.PreviewView(ChaseCamera.View.Chase);
             float gas = 0f, brk = 1f, wheel = 0f; run.Tool = () => { car.Converter = true; car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = false; }; int good = 0, done = 0; var dry = Seasons.BenchWeather(Weather.Clear, Seasons.Now); var wet = Seasons.BenchWeather(Weather.Rain, Seasons.Now, 0.7f);
-            string log = "", said = null; float t0 = Time.time; int shots = 0; void Shot(string n) { if (off != null) DragShot(off, $"rain_{++shots:00}_{n}"); }
+            string log = "", said = null; float t0 = Time.time; int shots = 0; void Shot(string n) { if (off != null) DragLook(off, $"rain_{++shots:00}_{n}"); }
             void Hear() { string w = (DragRun.Prompt ?? "").Replace("\n", " / "); if (w != said) { said = w; log += $"\n      {DN(Time.time - t0)} s: \"{w}\""; } }
             IEnumerator Wait(float s) { for (float w0 = Time.time; Time.time - w0 < s;) { gas = 0f; brk = 1f; wheel = 0f; Hear(); yield return null; } }
             int Up() { int n = 0; foreach (var d in line.Cars) foreach (var c in d.car) if (c.Seen) n++; return n; }

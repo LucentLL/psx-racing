@@ -77,7 +77,8 @@ namespace PSXRacing
                 if (blind && look) { DragSay(part + " left out: no graphics card"); continue; }
                 if (part != "check" && DragLate(part)) continue;
                 // (without a card, and in the check always, game time goes on one physics step a frame, as fast as frames come)
-                bool plain = part == "check" || part == "drive" || part == "off"; float frame = Time.fixedDeltaTime; while (frame < 0.0125f) frame *= 2f; Time.captureDeltaTime = blind || part == "check" ? frame : 0f; if (!plain) View(); if (off != null) off.enabled = !plain;
+                bool plain = part == "check" || part == "drive" || part == "off"; float frame = Time.fixedDeltaTime; while (frame < 0.0125f) frame *= 2f; dragStills = !blind && (part == "beside" || part == "rain" || part == "event") && SystemInfo.graphicsDeviceName.Contains("Basic Render");   // (Windows' own renderer draws a frame in seconds: such a part runs unseen and draws only its pictures)
+                Time.captureDeltaTime = blind || dragStills || part == "check" ? frame : 0f; if (!plain) View(); if (off != null) off.enabled = !plain && !dragStills;
                 IEnumerator it = part == "queue" ? DragQueue(world) : part == "beside" ? DragBeside(world, off) : part == "rain" ? DragRain(world, off) : part == "check" ? DragCheck(world) : part == "pics" ? DragPics(world, off, rig) : part == "first" ? DragFirst(world, off, rig) : part == "draws" ? DragDraws(world, off) : part == "cost" ? DragCost(world, off) : part == "parkcost" ? DragParkCost(world) : part == "ahead" ? DragAhead(world, off) : part == "race" ? DragRace(world, off, off != null) : part == "whole" ? DragWhole(world, off) : part == "shade" ? DragShade(world, off) : part == "ten" ? DragRace(world, off, false, ten: true) : part == "line" ? DragLines(world, off, rig) : part == "drive" ? DragDrives(world) : part == "off" ? DragOff() : part == "set" || part == "yard" ? DragSet(world, off, rig, part == "yard") : part == "pop" ? DragPop(world, off, rig) : part == "wheels" ? DragWheels() : part == "menu" ? DragMenu() : part == "there" ? DragMenu(false) : part == "feet" ? DragFeet(world) : part == "people" ? DragPeople(world) : part == "see" ? DragSee(world, off) : part == "light" ? DragLight(world) : part == "gear" ? DragGear(world) : part == "leave" ? DragLeaves() : part == "load" || part == "near" ? DragLoads(part == "load") : part == "plate" ? DragPlate(world, off) : part == "his" ? DragHis(world, off) : part == "decks" ? DeckLook(world, off, rig) : part == "slip" ? DragSlips(world, off, rig) : part == "still" ? DragStill(world, off) : null;
                 CrashStopGap.StartClean(car);   // (a car that hit something in one part must not limp through the next)
                 if (it == null) DragSay("no such part: " + part); else yield return DragSafe(part, it);
@@ -122,6 +123,13 @@ namespace PSXRacing
             }
             PSXPerfTour_Post(tag + "_" + name + ".png", png, png.Length); dragShotAt = Time.realtimeSinceStartup;
         }
+        /// <summary>A picture of a part that runs unseen on Windows' own renderer: six frames drawn, the last one kept.</summary>
+        void DragLook(OffscreenView off, string name) { if (off == null) return; if (dragStills) StartCoroutine(DragStill(off, name)); else DragShot(off, name); }
+        IEnumerator DragStill(OffscreenView off, string name)
+        {
+            while (dragDrawing) yield return null; dragDrawing = true; off.enabled = true; DragHud(off); for (int i = 0; i < 6; i++) yield return null; DragShot(off, name); off.enabled = false; dragDrawing = false;
+        }
+        bool dragStills, dragDrawing;
         float dragShotAt; bool dragRaw; OffscreenView dragView;
         /// <summary>The HUD in the size it has on a screen as high as the picture (it is laid out for the window, and this run's is 480 lines).</summary>
         /// <summary>A page that lies over the whole screen (the time slip) is drawn by no camera, so a picture of the camera's lacks it: for the

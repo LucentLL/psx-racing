@@ -17,7 +17,7 @@ namespace PSXRacing
         static readonly float[] Painted = { -50.15f, -53.25f, -56.35f, -59.45f };
         static int Row(float s) { int r = 0; for (int i = 1; i < 4; i++) if (Mathf.Abs(s - Painted[i]) < Mathf.Abs(s - Painted[r])) r = i; return r; }
         /// <summary>The player's place, and how long he has been in the rows, or neither there nor on his way in.</summary>
-        Vector2 his; float rowsT, goneT, sideT; bool goes, met, came; int into = -1, sideOn;
+        Vector2 his; float rowsT, goneT, sideT, aimT; bool goes, met, came; int into = -1, sideOn;
         Vector2 Here { get { var p = car.Body.position; return site.Strip(p.x, p.z); } }
         /// <summary>It is about to come up beside him, or on its way: his turn waits for it (not for ever: DragRun.LimitS).</summary>
         public bool Comes => job == Job.Wait && rowsT > 0f || job == Job.Beside && !came;
@@ -49,6 +49,9 @@ namespace PSXRacing
             goes = open && his.x > -62f && his.x < -8f && his.y > -57.5f && his.y < 22f; rowsT = rows ? rowsT + dt : 0f; goneT = !open || goes || rows && job != Job.Behind ? 0f : goneT + dt;
             if (job == Job.Wait)
             {
+                // (he drives straight at a lane, past the line: it comes at once, not only when he stands in the lane)
+                aimT = open && his.x > -46f && his.x < -8f && Mathf.Abs(his.y) < 18f && player.forwardSpeed > 0.5f && Vector3.Dot(player.transform.forward, site.Down) > 0.9f ? aimT + dt : 0f;
+                if (aimT > 0.4f && run.shut == DragWeather.Shut.No) { Take(From(q, Trunk(Row(q.x), out _))); sideOn = 0; aimT = 0f; Now(Job.Behind); return; }
                 met = false; if (rowsT < 0.3f || run.shut != DragWeather.Shut.No) return; int r = Next(q); if (r < 0) return; Take(Into(q, r)); into = r; sideT = 0f; came = false; met = true; Now(Job.Beside);
                 run.Say("YOUR OPPONENT PULLS UP BESIDE YOU\n" + Name, 6f);
                 Debug.Log($"[DragRun] the other car ({spec.name}) comes up beside him: he is in row {Row(his.x) + 1} at t {his.y:0.0}, it goes into row {r + 1}"); return;
@@ -119,6 +122,8 @@ namespace PSXRacing
         }
         /// <summary>He has driven past the box without a burnout: nobody keeps a man waiting who stands at the beams.</summary>
         bool Late { get { var run = DragRun.Active; return run != null && run.phase == DragRun.Phase.Called && run.lane >= 0 && player != null && !player.GridBurning && FrontAxle(site, player) > -9.5; } }
+        /// <summary>For the tools: what it is at.</summary>
+        public string Story => $"{job} for {jobT:0.0} s, {car.forwardSpeed:0.00} m/s, wants {wanted:0.00}, {(cum != null ? cum[cum.Length - 1] - along : 0f):0.0} m to go, gas {car.throttleInput:0.00} brake {car.brakeInput:0.00} lever {car.handbrakeInput}, held {held}, works {enabled} {car.enabled} {!car.Body.isKinematic}";
         /// <summary>For the tools: it does not get off the spot.</summary>
         [System.NonSerialized] public bool ToolStuck;
 

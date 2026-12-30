@@ -402,7 +402,7 @@ namespace PSXRacing
             if (d.player)
             {
                 if (side >= 0) { sign.Post(side == 0 ? "<12" : "34>"); signT = 1f; his.t = InRows() ? 0f : Still ? his.t + tick : his.t; } else his.t = 0f;   // (12-29: only who stands beside the rows sleeps. A slow driver was 25 s on his way in: a pair got his side, and he was told the other one)
-                if (!InRows() && (his.t > 25f || !run.rival.Ready && side >= 0) && order.Count > 1 && !order[1].player && order[1].step == Step.Line) { order[0] = order[1]; order[1] = his; his.t = 0f; }   // (he sleeps beside the rows, or his other car is not back yet: the next pair goes first. In the rows nobody gets past him)
+                if (!InRows() && (his.t > 25f || !run.rival.Ready && !run.Enough && side >= 0) && order.Count > 1 && !order[1].player && order[1].step == Step.Line) { order[0] = order[1]; order[1] = his; his.t = 0f; }   // (he sleeps beside the rows, or his other car is not back yet: the next pair goes first; not when he has been sent on without it. In the rows nobody gets past him)
                 return;
             }
             his.t = 0f; told = -1; if (side < 0) return; foreach (var c in d.car) if (c.Left > 1.2f || c.loose) return;

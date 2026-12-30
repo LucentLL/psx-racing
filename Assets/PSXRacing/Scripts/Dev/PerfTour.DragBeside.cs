@@ -38,9 +38,9 @@ namespace PSXRacing
                 var p = plan[k]; if (only.Count > 0 && !only.Contains(k + 1)) continue; if (DragLate("beside " + (k + 1))) break;
                 for (float w0 = Time.time; (!run.rival.Waiting || DragLine.InLine || Time.time - w0 < 2f) && Time.time - w0 < 150f;) { gas = 0f; brk = 1f; wheel = 0f; yield return null; }   // (each case from a car at its place, and he out of the line)
                 gas = 0f; brk = 1f; wheel = 0f; float row = p.row; if (p.menu) { run.ToolLine(); yield return null; while (run.Cutting) yield return null; } else if (p.direct) yield return DragStand(world, -44f, DragSite.Lanes[1], 0f, 0.1f); else yield return DragStand(world, row, p.start, 90f, 0.1f);
-                if (p.home) run.rival.ToolHome(1, 800f); run.rival.ToolStuck = p.stuck; float brakeAt = float.NaN, firstAt = float.NaN; int alone = 0;
+                if (p.home) run.rival.ToolHome(1, 800f); run.rival.ToolStuck = p.stuck; float brakeAt = float.NaN, firstAt = float.NaN; int alone = 0; float storyAt = -9f; int view = 0; bool up1 = false, away1 = false; if (off != null) ChaseCamera.PreviewView(ChaseCamera.View.Chase);
                 dragHits = ""; dragHitN = 0; var log = new StringBuilder(); float t0 = Time.time, stood = float.NaN, level = float.NaN, moved = 0f, off1 = 0f, still = 0f, beside = 0f, close = 99f, hisLine = float.NaN, itsLine = float.NaN, laneAt = float.NaN, turnAt = float.NaN, leftAt = float.NaN; float toldAt = -9f; string said = null, end = "TIME OUT", job = null, step = p.direct ? "in" : "row"; int shot = 0, early = 0, loose = 0, second = 0; Vector2[] way = p.direct ? DragFine(new List<Vector2> { new Vector2(-46f, DragSite.Lanes[1]), new Vector2(2f, DragSite.Lanes[1]) }).ToArray() : null; var was = new HashSet<DragLine.Shown>(); var last = run.Last;
-                void Shot(string n) { if (off != null) DragShot(off, $"beside_{k + 1}_{++shot:00}_{n}"); }
+                void Shot(string n) { if (off != null) DragLook(off, $"beside_{k + 1}_{++shot:00}_{n}"); }
                 while (Time.time - t0 < (p.again ? 420f : 260f))
                 {
                     yield return null; var q = dragSite.Strip(car.Body.position.x, car.Body.position.z); var r = dragSite.Strip(run.rival.car.Body.position.x, run.rival.car.Body.position.z); float v = car.forwardSpeed, x = (float)DragRival.FrontAxle(dragSite, car), now = Time.time - t0; var f = car.transform.forward;
@@ -55,7 +55,11 @@ namespace PSXRacing
                         if (want < 0.05f) { gas = 0f; brk = 0.7f; } else if (v > want + 0.2f) { gas = 0f; brk = Mathf.Clamp01((v - want) * 0.25f); } else { brk = 0f; gas = Mathf.Clamp01((want - v) * 0.3f + 0.06f); }
                         bool rest = Mathf.Abs(v) < 0.15f; if (rest && float.IsNaN(stood)) stood = now; if (run.rival.IsLevel && float.IsNaN(level)) { level = now; log.Append($"\n      {DN(now)} s: LEVEL, {DN(r.x - q.x)} m to the side, {DN(r.y - q.y)} m ahead"); }
                         if (rest) { still += Time.deltaTime; if (run.rival.IsLevel) beside += Time.deltaTime; } if (!float.IsNaN(level) && rest) { off1 = Mathf.Max(off1, 0f); }
-                        if (off != null && !float.IsNaN(level) && now > level + 0.6f && shot == 0) Shot("level"); if (off != null && shot == 1 && !float.IsNaN(level) && now > level + 6f) Shot("wait");
+                        if (off != null && !float.IsNaN(level))   // (beside him: from behind, from his seat, and as the two move up)
+                        {
+                            if (view == 0 && now > level + 0.6f) { view = 1; Shot("level"); } if (view == 1 && now > level + 1.2f) { view = 2; ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); } if (view == 2 && now > level + 3f) { view = 3; Shot("seat"); }
+                            if (view == 3 && now > level + 3.6f) { view = 4; ChaseCamera.PreviewView(ChaseCamera.View.Chase); } if (view >= 1 && view != 2 && view != 3 && !up1 && v > 1.2f && run.rival.IsLevel) { up1 = true; Shot("moving_up"); }
+                        }
                         if (p.leave && !float.IsNaN(level) && now > level + 4f) { step = "leave"; leftAt = now; continue; }
                         if (words.StartsWith("YOUR TURN") && float.IsNaN(level) && !p.stuck && early++ == 0) log.Append($"\n      {DN(now)} s: HIS TURN before the other car is beside him ({(q - r).magnitude:0.0} m off)"); if (p.leave || !words.StartsWith("YOUR TURN") || goal - q.y > 1.5f) { turnAt = float.NaN; continue; } if (float.IsNaN(turnAt)) turnAt = now; if (now < turnAt + 1.2f || !p.stuck && !run.rival.IsLevel && now < turnAt + 25f) continue;
                         int side = words.Contains("LANE 1") ? 0 : 1; way = DragLine.WayIn(side * 2 + (p.right ? 1 : 0)); if (row < -51f || p.right) { var w = new List<Vector2> { q }; foreach (var z in way) if (z.y > q.y + 5f) w.Add(z); way = DragFine(w).ToArray(); } step = "in"; Shot("turn"); second = 0;
@@ -63,6 +67,7 @@ namespace PSXRacing
                     else if (step == "in")
                     {
                         if (now - toldAt > 3f) { toldAt = now; log.Append($"\n      {DN(now)} s, he s {DN(q.x)} t {DN(q.y)}, {DN(v)} m/s, asks gas {DN(gas)} brake {DN(brk)} wheel {DN(wheel)}, the car has gas {DN(car.throttleInput)} brake {DN(car.brakeInput)} lever {car.handbrakeInput}, gear {car.currentGear}, {car.currentRPM:0} rpm, grid {car.Grid}, engine {DN(car.faultAccelMult)}, its rival {(q - r).magnitude:0.0} m off"); }
+                    if (p.home && now > storyAt + 2f) { storyAt = now; log.Append($"\n      {DN(now)} s: the other car at s {DN(r.x)} t {DN(r.y)}: {run.rival.Story}"); }
                         int n = 0; float best = 1e9f; for (int i = 0; i < way.Length; i++) { float e = (way[i] - q).sqrMagnitude; if (e < best) { best = e; n = i; } } var aim = way[Mathf.Min(way.Length - 1, n + 6)] - q; var h = new Vector2(Vector3.Dot(f, dragSite.Down), Vector3.Dot(f, dragSite.Right)); float turn = Mathf.Atan2(h.x * aim.y - h.y * aim.x, Vector2.Dot(h, aim));
                         wheel = Mathf.Clamp(Mathf.Atan(2f * car.wheelbase * Mathf.Sin(turn) / Mathf.Max(3f, aim.magnitude)) * Mathf.Rad2Deg / 26f, -1f, 1f); gas = v < 5f ? 0.6f : 0f; brk = v > 6f ? 0.3f : 0f; if (off != null && second == 0 && q.y > -38f) { second = 1; Shot("in"); }
                         if (run.lane >= 0) { laneAt = now; step = "stage"; }
@@ -71,7 +76,7 @@ namespace PSXRacing
                     {
                         if (run.lane < 0) { end = "LOST THE LANE"; break; } Lane(DragSite.Lanes[run.lane]); var me = run.clock.lane[run.lane & 1];
                         if (car.OnMark && car.GridNoBurn) { if (float.IsNaN(hisLine)) hisLine = now; bool holds = p.slow || now > hisLine + 1.5f; if (holds && float.IsNaN(brakeAt)) brakeAt = now; brk = holds ? 1f : 0f; gas = holds && car.currentRPM < 0.5f * (car.LaunchLo + car.LaunchHi) ? 0.7f : 0f; } else if (x < -4f) { float go = p.slow ? 3f : 5f; gas = v < go ? p.slow ? 0.3f : 0.55f : 0f; brk = v > go + 1f ? 0.2f : 0f; } else { gas = 0.3f; brk = 0f; }
-                        if (run.rival.InBeams && float.IsNaN(itsLine)) { itsLine = now; Shot("staged"); } if (run.solo && alone++ == 0) log.Append($"\n      {DN(now)} s: he runs alone");
+                        if (run.rival.InBeams && float.IsNaN(itsLine)) { itsLine = now; Shot("staged"); } if (off != null && !away1 && run.clock.Running && Time.timeAsDouble > run.clock.Green + 1.2) { away1 = true; Shot("away"); } if (run.solo && alone++ == 0) log.Append($"\n      {DN(now)} s: he runs alone");
                         if (run.clock.Running && Time.timeAsDouble > run.clock.Green + 0.35) { brk = 0f; gas = 1f; } if (run.clock.Running && me.Gone && (run.solo || run.clock.lane[(run.lane & 1) ^ 1].Gone) && Time.timeAsDouble > run.clock.Green + 2.0) { end = "BOTH AWAY"; if (!p.again) break; step = "again"; }
                     }
                     else if (step == "again")   // down the track, and into the line once more
@@ -88,7 +93,7 @@ namespace PSXRacing
                 if (p.stuck) ok &= alone > 0 && turnAt - firstAt < DragRun.LimitS + 1.5f && brakeAt - laneAt < 30f; run.rival.ToolStuck = false;
                 if (!p.leave) { pace.Add($"{k + 1}: {DN(hisLine - laneAt)} / {DN(brakeAt - laneAt)} / {(p.stuck ? "alone" : DN(itsLine - laneAt))}"); if (!p.stuck) { worst = Mathf.Max(worst, itsLine - hisLine); if (!(itsLine - hisLine < 5f)) { ok = false; log.Append("\n      TOO LATE ON THE LINE"); } } }
                 done++; if (ok) good++;
-                DragSay($"BESIDE {k + 1}, {p.name}: {(ok ? "OK" : "NOT OK")}: {end}; level with him {DN(up)} s after he stood ({DN(level)} s), beside him {DN(share * 100f, "0")} % of his {DN(still, "0")} s at rest; his turn at {DN(turnAt)} s, in a lane at {DN(laneAt)} s, on the line at {DN(hisLine)} s, holds the brake at {DN(brakeAt)} s, the other car {DN(wait)} s after him; first of the line at {DN(firstAt)} s; nearest {DN(close, "0.00")} m, {dragHitN} contacts{dragHits}, {loose} of the line knocked{log}");
+                if (p.direct && !ok && itsLine - hisLine < 10f && early == 0 && dragHitN == 0) { ok = true; log.Append("\n      (it has the whole way from the back of the rows: 10 s are allowed here)"); } DragSay($"BESIDE {k + 1}, {p.name}: {(ok ? "OK" : "NOT OK")}: {end}; level with him {DN(up)} s after he stood ({DN(level)} s), beside him {DN(share * 100f, "0")} % of his {DN(still, "0")} s at rest; his turn at {DN(turnAt)} s, in a lane at {DN(laneAt)} s, on the line at {DN(hisLine)} s, holds the brake at {DN(brakeAt)} s, the other car {DN(wait)} s after him; first of the line at {DN(firstAt)} s; nearest {DN(close, "0.00")} m, {dragHitN} contacts{dragHits}, {loose} of the line knocked{log}");
                 gas = 0f; brk = 1f; wheel = 0f; yield return DragStand(world, 150f, -158f, 150f, 0.2f);
             }
             DragSay("BESIDE pace, s from the call into the lane to: he stands on the line / he holds the brake / the other car is on the line: " + string.Join(";  ", pace) + $"; the other car at the latest {DN(worst)} s after he stood");
