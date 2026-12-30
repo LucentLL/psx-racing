@@ -48,6 +48,18 @@ namespace PSXRacing.City
         // the last 100 ft (Eastway Drive: six joints), although the plan has the lanes on both sides at one place, the median or the hatching beginning where the turn lane was. Both pieces have rows of kind 31: the plan decides.
         public static int LrHeld, LrCoins; static readonly System.Text.StringBuilder lrTell = new System.Text.StringBuilder();
         internal static bool LrHas(CityMap.Edge e) => lrRows.Count > 0 && lrRows.ContainsKey(e.index);
+        const float LrYellowStepM = 1.2f; static readonly List<LineAt> lrTmp = new List<LineAt>(16);
+        /// <summary>(MEDIANS, 12-29) Where a road parts at a crossing, the left-turn lane before the crossing faces the one behind it, and the yellow line steps aside by a lane's width. The curve that joins the yellow
+        /// lines (CityMeshes.YcNode) ran from the one place to the other through 40 m of the turn lane (Eastway Drive, n of e7540: the arrow stood on the double yellow). With all lanes from the photograph every line
+        /// stands where its lanes end; over a step like that nothing is joined.</summary>
+        internal static bool LrYellowSteps(CityMap map, int n, CityMap.Edge T, CityMap.Edge L, CityMap.Edge H)
+        {
+            if (!LrHas(T) || !LrHas(L) || !LrHas(H)) return false; var ys = new List<Vector2>(4);
+            void At(CityMap.Edge e, float d, List<Vector2> to) { float s = e.a == n ? d : e.length - d; LinesAt(e, s, lrTmp); var k = LayoutOf(e).kind; var u = e.TangentAt(s); foreach (var l in lrTmp) if (l.k < k.Length && (e.oneway ? k[l.k] == KEdgeP : k[l.k] == KYellow)) to.Add(e.PointAt(s) + new Vector2(-u.y, u.x) * l.lat); }
+            At(T, 0.1f, ys); if (ys.Count == 0) return false;
+            foreach (var h in new[] { L, H }) { var q = new List<Vector2>(2); At(h, 0.25f, q); foreach (var p in q) { float near = float.MaxValue; foreach (var y in ys) near = Mathf.Min(near, (y - p).magnitude); if (near > LrYellowStepM) return true; } }
+            return false;
+        }
         /// <summary>The two sides of e's whole set of lanes at a node, as the plan's rows place them, in e's own frame.</summary>
         static bool LrSet(CityMap.Edge e, int node, out float lo, out float hi)
         {
