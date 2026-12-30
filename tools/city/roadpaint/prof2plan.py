@@ -34,7 +34,7 @@ for nm,r in O.items():   # arrows: every turn lane 18 m before its end and 37 m 
     if getattr(r,'photo_arrows',None) is not None:   # every arrow of this street stands where the photo has it: (station, code), in the outermost lane that may go there
         q=[]
         for g_,cd,*k_ in r.photo_arrows:   # (station, code[, lane]): the lane by its number where two turn lanes lie side by side
-            Z=[z for z in r.slots if z.o1-1<=g_<=z.c1+1]; L_=[z for z in Z if z.kind=='L']; R_=[z for z in Z if z.kind=='R']; T_=sorted([z for z in Z if z.kind=='T'],key=lambda z:z.k)
+            Z=[z for z in r.slots if z.o0+.45*(z.o1-z.o0)-1<=g_<=z.c1+1]; L_=[z for z in Z if z.kind=='L']; R_=[z for z in Z if z.kind=='R']; T_=sorted([z for z in Z if z.kind=='T'],key=lambda z:z.k)
             if k_:
                 Z=[z for z in Z if z.k==k_[0]]
                 if Z: q.append((Z[0],g_,cd))
@@ -172,6 +172,10 @@ for nm,r in O.items():
         if q_: print('LANE of the next piece',nm,i,[(z.kind,z.side,z.k,round(z.o0),round(z.o1),'%.0f %% open'%(100*fr(z,b))) for z in q_]); on=[z for z in on if z not in q_]
         if not on: WARN.append((i,'no lane')); continue
         p0,p1=min(z.k for z in on),max(z.k for z in on); N=p1-p0+1; 
+        while N>max(OW) and any(z.kind!='T' and z.k in(p0,p1) for z in on):   # the game's one-way streets end at five lanes: the shorter outermost turn lane is drawn with its lines and its pavement, but no car is sent into it (Harris at J W Clay: two left, three through, one right)
+            q_=min((z for z in on if z.kind!='T' and z.k in(p0,p1) and all(w.kind!='T' for w in on if w.k==z.k)),key=lambda z:min(b,z.c1)-max(a,z.o0),default=None)
+            if q_ is None: break
+            WARN.append((i,'%d lanes, without lane %d'%(N,q_.k))); on=[z for z in on if z.k!=q_.k]; p0,p1=min(z.k for z in on),max(z.k for z in on); N=p1-p0+1
         if N not in OW: WARN.append((i,'%d lanes'%N)); continue
         mid=r.xy(r.r0-(p0+N/2)*r.w); mk=0
         for p in range(p0,p1+1):

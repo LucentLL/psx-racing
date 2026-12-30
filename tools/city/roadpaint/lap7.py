@@ -71,7 +71,13 @@ def final(verbose=False):   # the lap as it is built: exits end at their nodes, 
     if os.environ.get('ENDS','1')=='1': import eyeroads; E_,c_=eyeroads.build(c,roads.P,roads.rd,lambda r: cuts(r,c,CT)); O.update(E_); cut.update(c_); [mk(q) for q in SL if q.get('way') and q['host'] in E_]   # the redone area runs on to the next crossing, both directions
     for nm_,r_ in O.items():   # the arrows read on the photo: own['arrows'] = [[station, code[, lane]], ..] take the place of the computed ones
         if 'arrows' in PF.Road.own.get(nm_,{}): r_.photo_arrows=[(float(a),int(b_),*map(int,k)) for a,b_,*k in PF.Road.own[nm_]['arrows']]
+    for a_,b_,za,zb in JOIN:   # two roads that follow each other: what is left between them (up to 3 ft, each fitted to the photo by itself) goes over in one ease, on the stretch where nothing is painted if there is one
+        if a_ not in O or b_ not in O: continue
+        A,B=O[a_],O[b_]; e=len(A.g)-3; p=A.xy(A.r0)[e]; j=int(np.clip(round(B.sy(p)[0]),2,len(B.g)-1)); d=float((p-B.xy(B.r0)[j])@B.B.N[j]); d-=round(d/W)*W; da=d*za/(za+zb) if za else 0.; note.append((a_,b_,'joint %.1f ft goes over in %d m'%(d/PF.FT,za+zb)))
+        if za: A.B.M=A.B.M-A.B.N*(da*PF.ease((A.g-(e-za))/za))[:,None]
+        B.B.M=B.B.M+B.B.N*((d-da)*(1-PF.ease((B.g-j)/zb)))[:,None]
     final.note=note; return O,c,cut
+JOIN=[('Harris out','Harris south end',0,45.),('Harris back','Harris to Clay',22.,14.),('Harris from Clay','Harris out',0,50.),('University from Ikea','University east',0,40.),('University east','University beyond',0,30.)]
 PAIR=[('Harris out','Harris back'),('University west','University east'),('Tryon north','Tryon south'),('Link out','Link back')]
 import numpy as np
 if __name__=='__main__': roads()
