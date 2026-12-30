@@ -30,7 +30,12 @@ namespace PSXRacing
             };
             var only = new HashSet<int>(); foreach (string p in (System.Environment.GetEnvironmentVariable("PSX_BESIDE") ?? "").Split(',')) if (int.TryParse(p.Trim(), out int v0)) only.Add(v0);
             CollisionResponder.HitDetail -= DragHit; CollisionResponder.HitDetail += DragHit; car.manualMode = false; DebugWorldOps.SetHour(2); { var hand = car.GetComponent<PlayerCarInput>(); if (hand != null) hand.inputEnabled = true; }
-            float gas = 0f, brk = 1f, wheel = 0f; DragSay($"BESIDE: he drives {car.activeSpec?.id}, {car.activeSpec?.hp} hp, {car.activeSpec?.drv}, engine {DN(car.faultAccelMult)}"); run.Tool = () => { car.Converter = true; car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = false; }; int good = 0, done = 0; var pace = new List<string>(); float worst = -99f;
+            float gas = 0f, brk = 1f, wheel = 0f; DragSay($"BESIDE: he drives {car.activeSpec?.id}, {car.activeSpec?.hp} hp, {car.activeSpec?.drv}, engine {DN(car.faultAccelMult)}"); run.Tool = () => { car.Converter = true; car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = false; }; int good = 0, done = 0;
+#if ENABLE_INPUT_SYSTEM
+            // (PSX_BESIDE_HANDS=keys, pad, or both (the odd cases by keys, the even ones by the pad): the same drive, but by a keyboard or a pad and the game's own input, as he drives)
+            string hands = System.Environment.GetEnvironmentVariable("PSX_BESIDE_HANDS"); bool devices = hands == "keys" || hands == "pad" || hands == "both"; if (devices) { FootBegin(); footKeys = hands == "keys"; run.Tool = () => Hands(gas, brk, wheel); }
+#endif
+ var pace = new List<string>(); float worst = -99f;
             if (off != null) ChaseCamera.PreviewView(ChaseCamera.View.Chase);
             yield return DragStand(world, 150f, -158f, 150f, 0.5f);
             for (int k = 0; k < plan.Length; k++)
@@ -38,6 +43,9 @@ namespace PSXRacing
                 var p = plan[k]; if (only.Count > 0 && !only.Contains(k + 1)) continue; if (DragLate("beside " + (k + 1))) break;
                 for (float w0 = Time.time; (!run.rival.Waiting || DragLine.InLine || Time.time - w0 < 2f) && Time.time - w0 < 150f;) { gas = 0f; brk = 1f; wheel = 0f; yield return null; }   // (each case from a car at its place, and he out of the line)
                 gas = 0f; brk = 1f; wheel = 0f; float row = p.row; if (p.menu) { run.ToolLine(); yield return null; while (run.Cutting) yield return null; } else if (p.direct) yield return DragStand(world, -44f, DragSite.Lanes[1], 0f, 0.1f); else yield return DragStand(world, row, p.start, 90f, 0.1f);
+#if ENABLE_INPUT_SYSTEM
+                if (devices) { footKeys = hands == "keys" || hands == "both" && k % 2 == 0; DragSay($"BESIDE {k + 1} is driven by the {(footKeys ? "keyboard" : "pad")}"); }
+#endif
                 run.kept = 0f; if (p.home) run.rival.ToolHome(1, 800f); run.rival.ToolStuck = p.stuck; float brakeAt = float.NaN, firstAt = float.NaN; int alone = 0; float storyAt = -9f; int view = 0; bool up1 = false, away1 = false; if (off != null) ChaseCamera.PreviewView(ChaseCamera.View.Chase);
                 dragHits = ""; dragHitN = 0; var log = new StringBuilder(); float t0 = Time.time, stood = float.NaN, level = float.NaN, moved = 0f, off1 = 0f, still = 0f, beside = 0f, close = 99f, hisLine = float.NaN, itsLine = float.NaN, laneAt = float.NaN, turnAt = float.NaN, leftAt = float.NaN; float toldAt = -9f; string said = null, end = "TIME OUT", job = null, step = p.direct ? "in" : "row"; int shot = 0, early = 0, loose = 0, second = 0; Vector2[] way = p.direct ? DragFine(new List<Vector2> { new Vector2(-46f, DragSite.Lanes[1]), new Vector2(2f, DragSite.Lanes[1]) }).ToArray() : null; var was = new HashSet<DragLine.Shown>(); var last = run.Last;
                 void Shot(string n) { if (off != null) DragLook(off, $"beside_{k + 1}_{++shot:00}_{n}"); }
@@ -93,11 +101,14 @@ namespace PSXRacing
                 if (p.stuck) ok &= alone > 0 && turnAt - firstAt < DragRun.LimitS + 1.5f && brakeAt - laneAt < 30f; run.rival.ToolStuck = false;
                 if (!p.leave) { pace.Add($"{k + 1}: {DN(hisLine - laneAt)} / {DN(brakeAt - laneAt)} / {(p.stuck ? "alone" : DN(itsLine - laneAt))}"); if (!p.stuck) { worst = Mathf.Max(worst, itsLine - hisLine); if (!(itsLine - hisLine < 5f)) { ok = false; log.Append("\n      TOO LATE ON THE LINE"); } } }
                 done++; if (ok) good++;
-                if (p.direct && !ok && itsLine - hisLine < 10f && early == 0 && dragHitN == 0) { ok = true; log.Append("\n      (it has the whole way from the back of the rows: 10 s are allowed here)"); } DragSay($"BESIDE {k + 1}, {p.name}: {(ok ? "OK" : "NOT OK")}: {end}; level with him {DN(up)} s after he stood ({DN(level)} s), beside him {DN(share * 100f, "0")} % of his {DN(still, "0")} s at rest; his turn at {DN(turnAt)} s, in a lane at {DN(laneAt)} s, on the line at {DN(hisLine)} s, holds the brake at {DN(brakeAt)} s, the other car {DN(wait)} s after him; first of the line at {DN(firstAt)} s; nearest {DN(close, "0.00")} m, {dragHitN} contacts{dragHits}, {loose} of the line knocked{log}");
+                if (p.direct && !ok && itsLine - hisLine < 10f && early == 0 && dragHitN == 0) { ok = true; good++; log.Append("\n      (it has the whole way from the back of the rows: 10 s are allowed here)"); } DragSay($"BESIDE {k + 1}, {p.name}: {(ok ? "OK" : "NOT OK")}: {end}; level with him {DN(up)} s after he stood ({DN(level)} s), beside him {DN(share * 100f, "0")} % of his {DN(still, "0")} s at rest; his turn at {DN(turnAt)} s, in a lane at {DN(laneAt)} s, on the line at {DN(hisLine)} s, holds the brake at {DN(brakeAt)} s, the other car {DN(wait)} s after him; first of the line at {DN(firstAt)} s; nearest {DN(close, "0.00")} m, {dragHitN} contacts{dragHits}, {loose} of the line knocked{log}");
                 gas = 0f; brk = 1f; wheel = 0f; yield return DragStand(world, 150f, -158f, 150f, 0.2f);
             }
             DragSay("BESIDE pace, s from the call into the lane to: he stands on the line / he holds the brake / the other car is on the line: " + string.Join(";  ", pace) + $"; the other car at the latest {DN(worst)} s after he stood");
             DragSay($"BESIDE: {good} of {done} -> {(good == done ? "PASS" : "FAIL")}"); CollisionResponder.HitDetail -= DragHit; run.Tool = null; CrashStopGap.StartClean(car);
+#if ENABLE_INPUT_SYSTEM
+            if (devices) FootEnd();
+#endif
         }
     }
 }
