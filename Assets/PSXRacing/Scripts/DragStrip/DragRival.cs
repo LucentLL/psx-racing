@@ -74,20 +74,22 @@ namespace PSXRacing
             return me;
         }
 
-        /// <summary>A car worth racing the player's: from the ones the game lines up around his, the nearest in power for its weight. His counts as it stands there, not
-        /// as its sheet says: with a worn engine (80 % of it) the very same car in the other lane was 1.4 s ahead at the end (12-30).</summary>
+        /// <summary>WHO STANDS IN THE OTHER LANE: whoever is there. Drawn from the cars the game lines up around the player's, and only a hopeless pair is left out:
+        /// the first of the draw that is within a fifth or so of him in power for its weight (about a second at the end of the track, either way). His counts as it
+        /// stands there and not as its sheet says: against a worn engine (80 % of it) the very same car was 1.4 s ahead (12-30).</summary>
         public static CarSpec Pick(CarController player, int seed)
         {
             var mine = DragField.Mine(player);
             float hpkg = mine == null || mine.hp <= 0 || mine.kg <= 0 ? 0.2f : player.activeSpec == mine ? mine.HpAtStage(player.activeTune.power, player.turboKit) / Mathf.Max(1f, player.massKg) : mine.hp / (float)mine.kg;
             hpkg *= Mathf.Clamp(player.faultAccelMult, 0.4f, 1f); CarSpec best = null; float least = float.MaxValue;
-            foreach (var s in DragField.Draw(player, 10, seed))
+            foreach (var s in DragField.Draw(player, 14, seed))
             {
-                if (s == null || s.hp <= 0 || s.kg <= 0) continue;
-                float off = Mathf.Abs(Mathf.Log(s.hp / (float)s.kg / hpkg)); if (off < least) { least = off; best = s; }
+                if (s == null || s.hp <= 0 || s.kg <= 0) continue; float than = s.hp / (float)s.kg / hpkg; if (than > PairLeast && than < PairMost) return s;
+                float off = Mathf.Abs(Mathf.Log(than)); if (off < least) { least = off; best = s; }   // (nobody near him: the nearest)
             }
             return best;
         }
+        const float PairLeast = 0.78f, PairMost = 1.22f;
 
         // ---- his ways through the place (s, t) -------------------------------------------------------------------------
         /// <summary>The front of the outermost row, by the tower: the two rows of the line, and who comes to it, never cross his place.</summary>

@@ -377,7 +377,7 @@ namespace PSXRacing
             // A brake on the way only makes it slower. It used to hold the car in the first beam and ask him for a touch more, again and again
             if (x > 0.14f) rolling = false;
             if (launched || car.Grid != CarController.GridPhase.Off || x > 0.14f) return;
-            if (v < -0.1f) { if (gas && !brake && v > -0.6f && car.currentGear < 0) car.currentGear = 1; return; }   // (the box leaves its reverse gear only at a third of the gas, and in PC148B the help gave less: the car stood there and backed away, "A LITTLE GAS" on the screen)
+            if (v < -0.1f) return;   // (he rolls back: his feet are his own)
             if (!rolling)
             {
                 if (v < 0.3f && (!gas || brake)) { if (brake) { car.throttleInput = car.brakeInput = 0f; car.handbrakeInput = true; } return; }   // (he stands: a held brake is no reverse gear so close to the line)
