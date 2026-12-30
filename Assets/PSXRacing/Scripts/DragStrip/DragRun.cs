@@ -336,7 +336,7 @@ namespace PSXRacing
         {
             // (until HE has left, not until somebody has: the other car away first, and his foot did nothing for the eight seconds to NEVER LEFT)
             if (phase != Phase.Called && phase != Phase.Tree && !(phase == Phase.Run && !clock.lane[Mine].Gone && clock.lane[Mine].Out == null)) return;
-            bool brake = car.brakeInput > 0.25f || car.handbrakeInput, gas = car.throttleInput > 0.05f; float v = car.forwardSpeed;
+            bool brake = car.brakeInput > 0.25f || car.handbrakeInput, gas = car.throttleInput > 0.05f; float v = car.forwardSpeed; car.Converter = false;   // (12-30: up here the help does the walking; an automatic's own creep would push it past the beam)
             if (car.OnMark && car.GridNoBurn)   // standing in the beams
             {
                 bool staged = Mathf.Abs(x) < DragClock.HalfTire(DragRival.FrontRadius(car)); if (brake) was = true;

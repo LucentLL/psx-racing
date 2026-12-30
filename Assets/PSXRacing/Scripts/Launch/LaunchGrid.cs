@@ -278,8 +278,10 @@ namespace PSXRacing
             else if (toGo < r.blipAt && toGo > r.blipTo) want = 0.6f * car.redlineRPM;
             else if (toGo < r.blipTo) { r.blipAt = r.blipTo - r.Roll(0.4f, 1.3f); r.blipTo = r.blipAt - r.Roll(0.15f, 0.4f); }
             r.target = want;
-            car.throttleInput = want <= car.idleRPM + 1f ? 0f : Mathf.Clamp(0.27f + (want - car.currentRPM) / 900f, 0.06f, 1f);
+            car.throttleInput = want <= car.idleRPM + 1f ? 0f : GasFor(want, car.currentRPM);
             return true;
         }
+        /// <summary>The pedal of a driver who holds an engine at these revs on its mark (0.45: about where it stays).</summary>
+        public static float GasFor(float want, float rpm) => Mathf.Clamp((LaunchModel.FollowPedal ? 0.45f : 0.27f) + (want - rpm) / 900f, 0.06f, 1f);
     }
 }

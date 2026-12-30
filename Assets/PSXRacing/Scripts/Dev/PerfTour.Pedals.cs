@@ -28,6 +28,9 @@ namespace PSXRacing
         {
             pedalT0 = -1f; pedalIdle = pedalGas = pedalSlip = pedalHeat = pedalCrept = 0f; pedalOff = 1e9f; pedalSaid = false;
             pedalWas = InputSystem.settings.backgroundBehavior; InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+#if UNITY_EDITOR
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;   // (12-30: a hidden editor hears no keys without it, and the test called live pedals dead)
+#endif
         }
 
         /// <summary>Every frame from the load to the green.</summary>

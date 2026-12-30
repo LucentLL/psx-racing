@@ -235,7 +235,7 @@ namespace PSXRacing
                     if (!double.IsNaN(goAt) && Time.fixedTimeAsDouble >= goAt) { WentAt = Time.fixedTimeAsDouble; car.GridNoBurn = false; car.GridGo(); Pedals(1f, 0f, false); Take(WayHome(lane)); Now(Job.Race); return; }
                     float best = car.LaunchKnown ? car.LaunchBest : Mathf.Lerp(car.idleRPM, car.redlineRPM, 0.55f);
                     float want = jobT < 1.2f ? car.idleRPM : ToolRevs > 0f ? ToolRevs : Mathf.Clamp(best + revError * car.redlineRPM, 0.25f * car.redlineRPM, car.revLimitRPM - 80f);
-                    Pedals(want <= car.idleRPM + 1f ? 0f : Mathf.Clamp(0.27f + (want - car.currentRPM) / 900f, 0.06f, 1f), 0.6f, false);
+                    Pedals(want <= car.idleRPM + 1f ? 0f : LaunchGrid.GasFor(want, car.currentRPM), 0.6f, false);
                     return;
                 }
                 case Job.Race:

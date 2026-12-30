@@ -709,7 +709,7 @@ namespace PSXRacing
             }
             if (ten) DragSay($"TEN RUNS: {slips} time slips, {sound} sound{(bad != "" ? ", NOT:" + bad : "")} -> {(slips == plan.Length && sound == plan.Length ? "PASS" : "FAIL")}"); car.manualMode = false;
             CollisionResponder.HitDetail -= DragHit; run.Tool = null; run.ToolSpec = null; run.rival.ToolRevs = 0f; run.rival.ToolReaction = float.NaN; DragRun.ByHand = byHand; car.allowReverse = false; ChaseCamera.PreviewView(was); DebugWorldOps.SetHour(2);
-            void Revs() { float want = car.LaunchKnown ? car.LaunchBest : 0.55f * car.redlineRPM; gas = Mathf.Clamp(0.27f + (want - car.currentRPM) / 900f, 0.06f, 1f); }
+            void Revs() { float want = car.LaunchKnown ? car.LaunchBest : 0.55f * car.redlineRPM; gas = LaunchGrid.GasFor(want, car.currentRPM); }
         }
 
         void DragHit(CollisionResponder r, Collision c, float mps, bool hard, Vector3 n)

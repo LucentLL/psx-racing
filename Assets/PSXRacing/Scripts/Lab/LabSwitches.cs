@@ -1724,6 +1724,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "creep", group = LabGroup.Cars, name = "AUTOMATIC CREEPS", when = LabWhen.Now,
+                look = "Automatic only: at a walk the car rolls on by itself with both feet off, and a light foot no longer rolls backward on a hill. Stopped on the brake, it stays.",
+                env = new[] { "PSX_CREEP" }, members = new[] { "CarController.ConverterOn" },
+            });
+            Register(new LabRow
+            {
                 id = "bodyweight", group = LabGroup.Cars, name = "BODY WEIGHT TRANSFER", when = LabWhen.Now,
                 look = "Bodies lean by their own springs, bars, dampers and height: soft sedans most, race cars barely.",
                 env = new[] { "PSX_BODYWEIGHT" }, members = new[] { "CarBodyLean.Weight" },
