@@ -2301,7 +2301,7 @@ namespace PSXRacing.City
                                    CityMap.Edge e, int fromNode, float shift, float len, float d0, int depth)
         {
             // (LANES-6) on a surveyed road the plan carries the lanes across this joint at their real place: a shift here would be a second bend
-            if (depth == 0 && CityMeshes.SurveyLanesOn && CityMeshes.SurveyJoinShift(e, fromNode, shift)) { ReShiftsPlanned++; return; }
+            if (depth == 0 && CityMeshes.SurveyLanesOn && (CityMeshes.SurveyJoinShift(e, fromNode, shift) || LrHas(e))) { ReShiftsPlanned++; return; }
             if (depth == 0) len = Mathf.Max(0.5f, Mathf.Min(len, ShiftRunOn || forkHoldRun ? RoomAlongShift(map, partner, e, fromNode) : RoomAlongFloor(map, partner, e, fromNode, 1, true, len)));
             (add[e.index] ??= new List<Ease>(2)).Add(new Ease { shift = true, fromA = e.a == fromNode, dw = shift, len = len, d0 = d0 });
             shiftLog?.Add(e.index);
@@ -2324,6 +2324,7 @@ namespace PSXRacing.City
                               CityMap.Edge e, int fromNode, int side, float dw, float len, float d0, CityMap.Edge narrow, bool flip, int depth,
                               float dwOther = 0f, byte twoRole = 0, long tag = 0, bool coin = false, int narrowProf = -1, float hold = 0f)
         {
+            if (depth == 0 && LrJoint(e, fromNode, side, dw, narrow, ref coin)) return;   // (MEDIANS 145) the plan has the lanes of both pieces at one place
             // the join's tag (roads pass L5): set at the join, carried on through
             if (depth == 0) tag = EaseTag(fromNode, e.index, side);
             // never longer than the run it eases: the next change along owns the

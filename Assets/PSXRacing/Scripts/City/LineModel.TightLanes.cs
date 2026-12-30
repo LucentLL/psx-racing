@@ -93,7 +93,7 @@ namespace PSXRacing.City
                 int h = m / 2; Extents(e, e.length * h / m, out float eM, out float eP); LinesAt(e, e.length * h / m, tmp); float g = kv.Value.p[h] + kv.Value.m[h], w = eM + eP, lane = 99f; tmp.Sort((x, y) => x.lat.CompareTo(y.lat)); for (int k = 1; k < tmp.Count; k++) { float x = tmp[k].lat - tmp[k - 1].lat; if (x > 2.5f) lane = Mathf.Min(lane, x * (w - g) / w); }
                 if (lane < 3.2f) worst++; TlList.Add(string.Format(inv, "{0}\t{1}\t{2}\t{3}\t{4}\t{5:0.0}\t{6:0.0}\t{7:0.00}\t{8:0}", e.index, e.a, e.b, e.name, e.lanes, w, w - g, lane, e.length));
             }
-            if (D.Count > 0) tlSq = D; Debug.Log("[City] LANES 144: " + D.Count + " pieces of undivided roads share the surveyed width among the lanes read from the photographs, " + worst + " of them with lanes under 10.5 ft, " + clock.ElapsedMilliseconds + " ms");
+            if (D.Count > 0) tlSq = D; LrJointLog(); Debug.Log("[City] LANES 144: " + D.Count + " pieces of undivided roads share the surveyed width among the lanes read from the photographs, " + worst + " of them with lanes under 10.5 ft, " + clock.ElapsedMilliseconds + " ms");
         }
         /// <summary>(LANES 145) every road at the joint follows the survey: no hand-over between two rules is needed there.</summary>
         static bool AllRuled(List<int> es) { foreach (int i in es) if (!CityMeshes.SlRule.Contains(i)) return false; return true; }

@@ -43,6 +43,31 @@ namespace PSXRacing.City
         }
         /// <summary>The plan gives this road's lanes a width of their own: that width at s.</summary>
         internal static bool LrWidth(CityMap.Edge e, float s, out float w) { w = RoadProfiles.LaneM; if (tlSq == null || !tlSq.TryGetValue(e.index, out var q) || q.g == null) return false; w *= StLerp(e, q.g, s); return true; }
+        // ---- A LANE THAT GOES ON STAYS WHERE THE PLAN HAS IT (MEDIANS 145, 12-29 evening) ----
+        // Where the number of lanes changes at a joint the wide piece is eased to the narrow one: from the two sets alone, so with a middle or left-turn lane that ends there every lane beside it went over by a whole lane within
+        // the last 100 ft (Eastway Drive: six joints), although the plan has the lanes on both sides at one place, the median or the hatching beginning where the turn lane was. Both pieces have rows of kind 31: the plan decides.
+        public static int LrHeld, LrCoins; static readonly System.Text.StringBuilder lrTell = new System.Text.StringBuilder();
+        internal static bool LrHas(CityMap.Edge e) => lrRows.Count > 0 && lrRows.ContainsKey(e.index);
+        /// <summary>The two sides of e's whole set of lanes at a node, as the plan's rows place them, in e's own frame.</summary>
+        static bool LrSet(CityMap.Edge e, int node, out float lo, out float hi)
+        {
+            lo = hi = 0f; if (!lrRows.TryGetValue(e.index, out var r) || r.Count == 0) return false; float s = e.a == node ? 0f : e.length, mid = CityMeshes.PlanMiddle(e.index, s, e.length); if (float.IsNaN(mid)) return false;
+            var pr = RoadProfiles.All[Mathf.Clamp(e.profile, 0, RoadProfiles.Count - 1)]; int n;
+            if (e.oneway) n = pr.lanes; else { int nF, nB, c; if (e.hasLset) { nF = e.lsNF; nB = e.lsNB; c = e.lsCentre; } else RoadProfiles.DefaultSplit(pr, out nF, out nB, out c); n = nF + nB + (c >= 2 || e.lsHatch ? 1 : 0); }
+            r.Sort((x, y) => x.x.CompareTo(y.x)); float half = 0.5f * n * LrRow(r, s); if (!e.oneway && lrGaps.TryGetValue(e.index, out var g) && g.Count > 0) { g.Sort((x, y) => x.x.CompareTo(y.x)); half += 0.5f * LrRow(g, s); }
+            lo = mid - half; hi = mid + half; return true;
+        }
+        /// <summary>True: no ease here, the outer lanes on its moving side run straight on. coin: the lines that go on stay, only the one of the lane that opens or ends moves.</summary>
+        static bool LrJoint(CityMap.Edge w, int node, int side, float dw, CityMap.Edge nar, ref bool coin)
+        {
+            if (lrRows.Count == 0 || nar == null || nar == w || !LrSet(w, node, out float lo, out float hi) || !LrSet(nar, node, out float nlo, out float nhi)) return false;
+            if ((w.a == node) == (nar.a == node)) { float x = nlo; nlo = -nhi; nhi = -x; }      // the two run toward each other: its frame turned round
+            float move = side > 0 ? hi - nhi : nlo - lo, still = side > 0 ? nlo - lo : hi - nhi; bool held = Mathf.Abs(move) < 1.2f && dw > 1.5f, stay = !held && !coin && Mathf.Abs(still) < 1.2f;
+            if (held) LrHeld++; else if (stay) { LrCoins++; coin = true; }
+            lrTell.Append(" n").Append(node).Append(':').Append(w.index).Append('>').Append(nar.index).Append(side > 0 ? " left " : " right ").Append(dw.ToString("0.0")).Append(" plan ").Append(move.ToString("0.0")).Append('/').Append(still.ToString("0.0")).Append(held ? " stays" : stay ? " lines stay" : " eased").Append(';');
+            return held;
+        }
+        internal static void LrJointLog() { if (lrTell.Length == 0) return; Debug.Log($"[LineModel] own lane widths at joints: {LrHeld} run straight on, {LrCoins} lines stay;" + lrTell); lrTell.Clear(); LrHeld = LrCoins = 0; }
         static float LrLat(CityMap.Edge e, TlSqz q, float s, float lat) 
         {
             float c = StLerp(e, q.at, s), g = StLerp(e, q.g, s), r = c + (lat - c) * g; if (q.gap == null) return r;
