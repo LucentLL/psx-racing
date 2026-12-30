@@ -1,14 +1,15 @@
 # lap7.py : the six roadways of the University City lap as profiles -> dict name -> Road. EXT = pieces of the neighbor street before and after the lap, so that lanes, edges and median run on into it
-EXT={'Harris out':(0,1),'Harris back':(1,0),'University west':(5,0),'University east':(0,6),'Tryon south':(0,2)}
+EXT={'Harris out':(0,3),'Harris back':(1,0),'University west':(5,0),'University east':(0,6),'Tryon south':(0,2)}
 MORE={'Harris back':[6378,13942,13943]}   # behind the lap under another street name
-TODAY='D:/Claude Code/scratch_1224/batch1/ten/Assets/PSXRacing/Resources/'; TW='tmp/e7_ways.txt'   # today's street file, lane plan and car lanes of the neighbors
+TODAY='D:/Claude Code/scratch_1224/batch1/ten/Assets/PSXRacing/Resources/'; TW='tmp/e8_ways.txt'   # today's street file, lane plan and car lanes of the neighbors
 import sys; sys.argv=['x']; import streetnum as S,roadline as RL,profile as PF,json,csv,collections
 def roads(verbose=True):
-    c=S.city(); u=json.load(open('tmp/uclap.json')); I=set(u['lap'])|set(u['opp']); CH,P=RL.chains(c); rd=PF.Read(c,['rd10/race7.txt','rd10/pile_a.txt','rd10/pile_b.txt','rd10/ext7.txt']); LN=PF.table(['tmp/race_lines.tsv','tmp/lap_opp_lines.tsv','tmp/ext_lines.tsv','tmp/ext_lines2.tsv']); O={}; PF.Road.sig=PF.signals('D:/Claude Code/scratch_1224/batch1/ten/Assets/PSXRacing/Resources/charlotte_city.bytes')
+    c=S.city(); u=json.load(open('tmp/uclap.json')); I=set(u['lap'])|set(u['opp']); CH,P=RL.chains(c); rd=PF.Read(c,['rd10/ext8.txt','rd10/race7.txt','rd10/pile_a.txt','rd10/pile_b.txt','rd10/ext7.txt']); LN=PF.table(['tmp/race_lines.tsv','tmp/lap_opp_lines.tsv','tmp/ext_lines.tsv','tmp/ext_lines2.tsv']); O={}; PF.Road.sig=PF.signals('D:/Claude Code/scratch_1224/batch1/ten/Assets/PSXRacing/Resources/charlotte_city.bytes')
+    PF.Road.pts=json.load(open('rd10/link8.json'))['PTS']
     OC={}; CB=list(csv.DictReader(open('C:/Users/mcgee/PSXWork/batch1/from_ground/curbs_c7.tsv',encoding='utf-8'),delimiter='\t'))
     MPH={int(r['piece']):float(r['speed_mph'] or 0) for r in csv.DictReader(open('C:/Users/mcgee/PSXWork/batch1/from_ground/state_lanes.tsv',encoding='utf-8'),delimiter='\t')}
     for nm,lead in(('Harris out',2179),('Harris back',3167),('University west',9716),('University east',4059),('Tryon north',2269),('Tryon south',14495)):
-        ch=next(h for h in CH if any(i==lead for i,_ in h)); k=[j for j,(i,f) in enumerate(ch) if i in I]; x0,x1=EXT.get(nm,(0,0)); ch=ch[k[0]-x0:k[-1]+1+x1]+[(i,True) for i in MORE.get(nm,())]; m=max(MPH.get(i,0) for i,_ in ch); O[nm]=PF.Road(c,ch,P,rd,LN,m,nm)
+        ch=next(h for h in CH if any(i==lead for i,_ in h)); k=[j for j,(i,f) in enumerate(ch) if i in I]; x0,x1=EXT.get(nm,(0,0)); ch=ch[k[0]-x0:k[-1]+1+x1]+[(i,True) for i in MORE.get(nm,())]; m=max(MPH.get(i,0) for i,_ in ch); O[nm]=PF.Road(c,ch,P,rd,LN,m,nm); O[nm].edge=m>=50
         if nm not in OC: OC[nm]=[(float(r['x']),float(r['z'])) for r in CB if r['what']=='curb' and r['edge'].startswith('outer') and 'with the lane' not in r['source'] and int(r['piece']) in {i for i,_ in ch}]
         MC=[(float(r['x']),float(r['z'])) for r in CB if r['what']=='curb' and r['edge'].startswith('median') and int(r['piece']) in {i for i,_ in ch}]
         O[nm].shoulder(OC[nm]); O[nm].curbs(OC[nm],MC); O[nm].fit(LN,c,300.); O[nm].shoulder(OC[nm]); MV=O[nm].width_by_curbs(OC[nm],MC); JO=[O[nm].join(c,e,TW,TODAY) for e in(0,1)]
@@ -17,5 +18,34 @@ def roads(verbose=True):
         if verbose: print('   the road moves over:',MV,' beside right-turn lanes:',{k:[round(x/.3048) for x in v] for k,v in O[nm].shk.items()}); print('   runs into the next street:',JO)
         F=O[nm].check()
         if verbose or F: print('CHECK %s: %d of %d places every 10 ft fail'%(nm,len(F),int(O[nm].L/3)),[(a,b,x,y) for (a,b,(x,y)) in PF.runs([(w,round(m)) for q,w,m in F])][:0],' '.join('%d %s %.1f'%f for f in F[::4])[:700],flush=True)
-    return O,c
+    roads.rd=rd; roads.LN=LN; roads.P=P; return O,c
+# the way from Harris to University City Boulevard and back. Points read on the photo (10 to 21 px a metre): left = the line at the left of the lane, right = the one at its right
+OUT_L,OUT_R,BACK_L,TURN_R=(json.load(open('rd10/link8.json'))[k] for k in('OUT_L','OUT_R','BACK_L','TURN_R'))   # the link road's white lines, points read on the photo (readings are not in the repo)
+GORE_OUT,GORE_END=(6565.8,12700.6),(6580.,12643.); GORE_IN,TIP_IN=(6676.7,12478.4),(6691.4,12464.9); MED0,MED1=(6561.,12437.),(6579.,12371.)   # painted gore's tip and end (Harris exit; Harris entry) | the concrete median's ends
+CITY='C:/Users/mcgee/PSXWork/batch1/from_ground/uc_set3/charlotte_city.bytes'
+EXIT={148:'Harris out',9614:'Harris back',13224:'University west',13223:'Tryon south',1464:'University west'}; SHORT={3184:('Harris out',(10.,29.))}
+def side(P,d):   # a line of points moved d metres to the left
+    P=np.array(P,float); t=np.gradient(P,axis=0); t/=np.hypot(*t.T)[:,None]; return P+np.c_[-t[:,1],t[:,0]]*d
+def stat(r,p): j=int(np.hypot(*(r.B.M-np.asarray(p,float)).T).argmin()); return float(r.g[j]+(np.asarray(p,float)-r.B.M[j])@r.B.T[j])
+def meet(r,end,p,D):   # the right line of the through lane runs over to point p at its beginning | end
+    g=stat(r,p); j=int(np.clip(round(g),0,len(r.g)-1)); d=float((np.asarray(p)-r.B.M[j])@r.B.N[j]-(r.r0[j]-r.nT[j]*r.w)); e=PF.ease((D-(r.g-g))/D) if not end else PF.ease((r.g-(g-D))/D); r.r0=r.r0+d*e; r.finish(); return round(d,2)
+def final(verbose=False):   # the lap as it is built: exits end at their nodes, and the connecting road with its three roadways
+    O,c=roads(verbose); cut=json.load(open('tmp/lapcuts.json')); W=12*PF.FT; note=[]
+    import street as St; CT=St.City(CITY)   # the nodes stand where the delivered street file has them: their stations are read there
+    for nm in list(cut):
+        r=O[nm]; k=cut[nm]; nd=[CT.ab[k[0][0]][0]]+[CT.ab[q[0]][1] for q in k]; s=[k[0][1]]+[q[2] for q in k]; g=[stat(r,CT.N[n]) for n in nd]; g=[x if abs(x-y)<1.5 and 0<j<len(nd)-1 else y for j,(x,y) in enumerate(zip(g,s))]; assert min(np.diff(g))>.5,(nm,g); cut[nm]=[(q[0],a,b_) for q,a,b_ in zip(k,g,g[1:])]
+    for i,h in list(EXIT.items())+[(i,q[0]) for i,q in SHORT.items()]:
+        r=O[h]; n=c.E[i]['a']; s=next(a for (q,a,b) in cut[h] if c.E[q]['a']==n); z=min([x for x in r.slots if x.kind=='R' and -12<x.c1-s<60],key=lambda x:abs(x.c1-s)); note.append((h,'exit',i,'node at',round(s),'lane',str(z)))
+        if i in SHORT: r.slots.remove(z)
+        else: z.c0=z.c1=float(s); z.ex=i
+    for r in O.values(): r.bands()
+    new=lambda nm,ids,tr: O.__setitem__(nm,PF.Road(c,[(i,True) for i in ids],roads.P,roads.rd,roads.LN,40.,nm,wl=60.,trace=tr,w=W)) or O[nm]
+    H=O['Harris out']; hz=next(z for z in H.slots if getattr(z,'ex',0)==148); hz.o0,hz.o1=792.,852.; H.bands(); hs=hz.c1; q=int(hs); r=new('Link out',[148,10103,3182,10102],np.r_[side(OUT_L,-W),np.array(OUT_R)]); r.edge=True; r.shR=.6; hb=next(b for b in H.band if b[0] is hz); p=H.B.M[q]+H.B.N[q]*hb[2][q-2]; note.append(('exit lane of Harris -> ramp: metres moved over 60 m',meet(r,0,p,60.)))
+    s0=stat(r,H.B.M[q]+H.B.N[q]*(H.r0[q]-(hz.k+.5)*H.w)); cut['Link out']=[(148,s0,r.s0[1])]+[(i,float(a),float(b)) for i,a,b in zip((10103,3182,10102),r.s0[1:],r.s0[2:])]
+    x=[z for z in r.slots if z.kind=='R'][0]; x.c0=x.c1=float(r.s0[3]); x.eo=0; x.o1=x.o0+62.; hz.dots=True; hz.eo=stat(H,GORE_OUT)-hs; r.wh=((0,stat(r,GORE_OUT),2),(stat(r,GORE_OUT),stat(r,GORE_END),0)); r.xl=.75*PF.ease((stat(r,(6556.,12440.))-r.g)/30.); m0,m1=stat(r,MED0),stat(r,MED1); r.flat=((0,m0),(m1,r.L)); r.bands()
+    b=new('Link back',[6288,284],side(BACK_L,-W)); b.edge=True; b.shR=1.2; g0,g1=stat(b,GORE_IN),stat(b,TIP_IN); b.wh=((g0,g1,0),(g1,b.L+1,2)); b.xr=.75*PF.ease((b.g-(b.L-45))/40.); b.finish(); cut['Link back']=[(i,float(a),float(e)) for (i,_),a,e in zip(b.ch,b.s0,b.s0[1:])]; hj=min((z for z in H.slots if z.o0==z.o1 and z.o0>900),key=lambda z:z.o0); hj.tip=hj.o0-stat(H,TIP_IN); j=int(hj.o0)+2; hb=next(q for q in H.band if q[0] is hj); note.append(('ramp -> its lane on Harris',meet(b,1,H.B.M[j]+H.B.N[j]*hb[2][j],60.)))
+    t=new('Link right',[3187],side(TURN_R,.45)); t.edge=True; j=int(r.s0[3]); rb=next(q for q in r.band if q[0] is x); note.append(('right-turn lane -> its roadway',meet(t,0,r.B.M[j]+r.B.N[j]*rb[2][j-2],20.))); U=O['University west']; uj=next(z for z in U.slots if z.kind=='R' and z.o0==z.o1 and 300<z.o0<500); j=int(uj.o0)+2; ub=next(q for q in U.band if q[0] is uj); note.append(('its roadway -> right lane of University City',meet(t,1,U.B.M[j]+U.B.N[j]*ub[2][j],25.))); t.wh=((0,t.L-12,0),); t.noy=True; t.xr=(.45-getattr(uj,'sh',(.45,.45))[0])*PF.ease((t.g-(t.L-25))/23.); t.finish(); cut['Link right']=[(3187,0.,float(t.s0[1]))]
+    final.note=note; return O,c,cut
+PAIR=[('Harris out','Harris back'),('University west','University east'),('Tryon north','Tryon south'),('Link out','Link back')]
+import numpy as np
 if __name__=='__main__': roads()

@@ -1191,6 +1191,7 @@ namespace PSXRacing.City
         /// <summary>The word ONLY, y 0..WordH, centred on x = 0.</summary>
         static void Only(List<Vector2[]> into)
         {
+            if (WordShapeOn) { ShapeOnly(into); return; }   // (LANES 145, 12-30) CityMeshes.WordShape.cs
             const float H = WordH, w = 0.55f, t = 0.14f, gap = 0.15f;
             float x = -(4f * w + 3f * gap) * 0.5f;
             // O

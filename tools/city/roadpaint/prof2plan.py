@@ -2,17 +2,13 @@
 #   per piece: the set of all lanes that stand anywhere on it (closed lanes included), S = the middle of that set, left/right = the profile's pavement edges, every 5 m; kind 28 = where a lane of the set is not there, kind 10 = taper lengths, kind 16 = these edges and lanes rule, 31 = lane width
 import sys,json,struct,csv; BA,CT,OUT=sys.argv[1:4]
 import lap7,numpy as np,roadline as RL,street as St
-O,_=lap7.roads(False); c=St.City(CT); l=St.Lanes(BA); R,rest=St.rules(l); cut=json.load(open('tmp/lapcuts.json')); OWN={0,1,2,4,5,6,7,8,9,10,11,12,13,14,15,28,29,30,31,33,36,37}
+O,_,cut=lap7.final(); c=St.City(CT); l=St.Lanes(BA); R,rest=St.rules(l); OWN={0,1,2,4,5,6,7,8,9,10,11,12,13,14,15,28,29,30,31,33,36,37}
 OW={1:5,2:6,3:7,4:8,5:21}; ROWS={}; LOG=[]; WARN=[]
 def across(P,s,M):   # where the line square to the piece at its station s meets the curve M -> metres to the left
     p=St.at(P,[s])[0]; t=np.array(St.tan(P,s)); n=np.array([-t[1],t[0]]); d=M-p; u=d@t; v=d@n; near=np.abs(v)<40; k=np.flatnonzero((u[:-1]<=0)&(u[1:]>0)&near[:-1])
     if not len(k): j=np.abs(np.where(near,u,1e9)).argmin(); return float(v[j]) if abs(u[j])<3 else np.nan
     j=k[np.abs(v[k]).argmin()]; f=-u[j]/(u[j+1]-u[j]); return float(v[j]+f*(v[j+1]-v[j]))
-EXIT={148:'Harris out',9614:'Harris back',13224:'University west',13223:'Tryon south',1464:'University west'}; SHORT={3184:('Harris out',(10.,29.))}; ONE={2273:(5.,25.)}   # ramps that leave as a lane of the road | an exit lane shorter than its own taper: the ramp's zone draws it (row 6) | one lane that joins beside the shoulder
-for i,h in list(EXIT.items())+[(i,q[0]) for i,q in SHORT.items()]:
-    r=O[h]; n=c.ab[i][0]; s=next(a for (q,a,b) in cut[h] if c.ab[q][0]==n); z=min([x for x in r.slots if x.kind=='R' and -12<x.c1-s<60],key=lambda x:abs(x.c1-s)); LOG.append((h,'exit',i,'node at',round(s),'lane',str(z)))
-    if i in SHORT: r.slots.remove(z)
-    else: z.c0=z.c1=float(s)
+EXIT,SHORT=lap7.EXIT,lap7.SHORT; ONE={2273:(5.,25.)}; LOG+=lap7.final.note   # ramps that leave as a lane of the road | an exit lane shorter than its own taper: the ramp's zone draws it (row 6) | one lane that joins beside the shoulder
 nt=lambda r,g:[z for z in r.slots if z.kind=='T' and z.o0<=g<=z.c1]
 ONLY={(14495,'R'),(10117,'R')}; ARR={}
 for nm,r in O.items():   # arrows: every turn lane 18 m before its end and 37 m before that; at a stop bar the through lanes beside them too, the outer one with a right turn where no right-turn lane stands beside it
