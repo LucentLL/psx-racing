@@ -184,6 +184,8 @@ namespace PSXRacing.City
             }
             Run();
             if (LawnIsleOn) LiFill(min, N, i0, i1, j0, j1, H, Gx, Gz, S, up, Grass, Walk, Pad, Other);
+            // (GROUND 12-30, PSX_CITY_WALKBANK=1) no lawn is raised where the street's sidewalk lies: near a tile's border that walk belongs to the next tile, this one saw a pit there and laid grass over it
+            if (WalkBankOn && WalkStripOn) foreach (int q in new List<int>(up.Keys)) if (S[q] == Grass && WsOnWalk(map, min + new Vector2(q % N, q / N) * LsCell, 0.1f, true)) up.Remove(q);
             if (LawnIsleOn) foreach (var kv in up) if (S[kv.Key] == Grass) LawnTopPut(min.x + kv.Key % N * LsCell, min.y + kv.Key / N * LsCell, kv.Value.top + o.y);
             if (up.Count == 0) return;
             Debug.Log($"[LotStep] tile {Mathf.RoundToInt(min.x / TileSize)}_{Mathf.RoundToInt(min.y / TileSize)}: {up.Count} cells filled at the steps, {LsLawn(S, up, Grass)} of them lawn, up to {MostOf(up) / 0.0254f:0.0} in");
