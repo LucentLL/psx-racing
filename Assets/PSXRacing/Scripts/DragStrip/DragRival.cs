@@ -285,6 +285,8 @@ namespace PSXRacing
         {
             float len = cum[cum.Length - 1], best = float.MaxValue, bm = along;
             for (float m = along; m < Mathf.Min(len, along + 25f); m += 0.5f) { float e = (At(m) - q).sqrMagnitude; if (e < best) { best = e; bm = m; } }
+            // (and the very end of the way: the steps of half a metre stopped short of it, and a car that is always a foot from its place rolls past it at walking pace and never stands)
+            if (len - along < 25f && (At(len) - q).sqrMagnitude < best) bm = len;
             along = bm;
             var aim = At(Mathf.Min(len, along + Mathf.Clamp(0.55f * v, 4.5f, 40f))) - q; var f = car.transform.forward; var fs = new Vector2(Vector3.Dot(f, site.Down), Vector3.Dot(f, site.Right));
             if (len - along > 1.5f || aim.magnitude > 2f)
