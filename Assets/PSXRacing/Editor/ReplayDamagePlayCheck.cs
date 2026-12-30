@@ -49,6 +49,7 @@ namespace PSXRacing.EditorTools
             RaceHandoff.OpponentSpecIds = string.Join(";", keys.Select(k => CarCatalog.All.First(x => CarModelLibrary.KeyFor(x) == k).id));
             RaceHandoff.OpponentSkills = string.Join(";", keys.Select(k => "1.0"));
             RaceHandoff.TrafficLevel = 0;
+            if (OnTape) RaceHandoff.CalendarDay = 288;      // (a day of the career: day 0 is the stage as it was built, and a tape is lit by the day it was shot on)
         }
 
         CarController car, rival;
