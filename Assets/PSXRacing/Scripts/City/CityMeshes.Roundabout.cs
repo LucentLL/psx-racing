@@ -122,7 +122,7 @@ namespace PSXRacing.City
             if (spTris.Count > 0) { foreach (var s in new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }) SpClearBucket(buckets[(int)s], "roundabout " + s); SpClearBucket(kerbBucket, "roundabout kerbs"); SpClearBucket(bankBucket, "roundabout banks"); SpClearBucket(structBucket, "roundabout gutters"); MsClearPlants(o); }
             for (int i = 0; i < l.Count; i++)
             {
-                var p = l[i]; var f = feet[i]; if (f == null) continue; RbLaid++; Vector3 V(int k) => f[k] + Vector3.up * p.h[k];
+                var p = l[i]; var f = feet[i]; if (f == null) continue; RbLaid++; Vector3 V(int k) => f[k] + Vector3.up * p.h[k]; RbArrowPlaces(p, tx, tz, V);
                 for (int q = 0; q + 2 < p.tri.Length; q += 3)
                 {
                     Vector3 a = V(p.tri[q]), b = V(p.tri[q + 1]), c = V(p.tri[q + 2]); if (MsArea(a, b, c) < 1e-5f) continue; int top = p.mat[q / 3] == RbGrass ? MedianTopGrass : MedianTopConcrete; MedianTopBucket(top).Tri(a - o, b - o, c - o, MedianTopUV(top, a.x, a.z), MedianTopUV(top, b.x, b.z), MedianTopUV(top, c.x, c.z)); RbTris++;
