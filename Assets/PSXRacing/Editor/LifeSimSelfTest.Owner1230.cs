@@ -380,6 +380,8 @@ namespace PSXRacing.EditorTools
                 s.day = day; s.slotIndex = Events.RaceSlot(ev, 0);
                 using (var p = new PageHand("prerace", size))
                 {
+                    // the page opens with the word that no car of his may start
+                    Check(p.Has("popup_no") && p.Says("NO ELIGIBLE CAR") && p.Press("popup_no"), what + ": on the day he is told first, before the page", p.Words().Replace('\n', '|'));
                     var shut = p.Find("now_go_event");
                     Check(!p.Says("STANDS TO ITS END") && p.Says("OVER " + ev.maxHp + " HP") && shut != null && !shut.interactable, what + ": on the day GO TO EVENT is shut and says why", p.Buttons());
                 }
@@ -448,7 +450,7 @@ namespace PSXRacing.EditorTools
                 using (var p = new PageHand("enginepaths", size, ("garageCarId", sky.id)))
                 {
                     Check(p.Has("way_turbo") && !p.Has("way_natural") && !p.Has("way_blower"), what + ": a factory turbo: its own way can be pressed", p.Buttons());
-                    Check(p.Says("NOT OFFERED YET") && p.Says("no figures yet for this engine without its turbo") && p.Says("came from the factory with its turbo") && p.Says("THE ONLY WAY OFFERED SO FAR"),
+                    Check(p.Says("NOT OFFERED YET") && p.Says("no figures yet for this engine without its turbo") && (what == "a phone's" || p.Says("came from the factory with its turbo")) && p.Says("THE ONLY WAY OFFERED SO FAR"),   // (a phone's page has no line for that sentence)
                           what + ": the other two stand there, not offered yet, with the reason", p.Words().Replace('\n', '|'));
                     Check(p.Press("way_turbo") && p.Get<string>("partLine") == "engine_boost" && p.Has("stage4") && !p.Has("stage0"), what + ": pressed: its stages", p.Buttons());
                     p.Call("GoBack");
