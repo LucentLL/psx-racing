@@ -90,7 +90,7 @@ namespace PSXRacing.City
         public static System.Action<Vector3, Vector3, Vector3, Vector3> DeckFloor;
         /// <summary>(GROUND 12-30; Ken Hoffman Drive and McCullough Drive at North Tryon) A TRACK IN A STREET CROSSING lies in concrete panels from curb to curb, both tracks, as in the photo; the crossing is the surveyed
         /// pavement, not the map's street width. PSX_CITY_RAILCROSS=1 (off: panels only where the map's street lies outside every junction mouth).</summary>
-        public static readonly bool CrossOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAILCROSS") == "1";
+        public static readonly bool CrossOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAILCROSS") != "0";
         public static System.Func<Vector2, bool> InRoadK;
         public static System.Func<List<Vector3>, List<List<Vector3>>> OutOfRoad;
         static bool InK(Vector2 p) => InRoadK != null && InRoadK(p);
@@ -2284,7 +2284,7 @@ namespace PSXRacing.City
             var A = StnAt(w, i, fa, 0f); var B = StnAt(w, j, fb, 0f);
             bool panels = w.kind != KTram && w.st[i] == StCross && w.st[j] == StCross && ((w.thru[i] && w.thru[j]) || (!w.mouth[i] && !w.mouth[j]));
             if (GateClearOn && w.kind != KTram && (fa.pav || fb.pav) && w.st[i] != StNone && w.st[j] != StNone && (w.st[i] == StCross && (w.thru[i] || !w.mouth[i]) || w.st[j] == StCross && (w.thru[j] || !w.mouth[j]))) panels = true;   // (MEDIANS-1222) the panels run out to the pavement's own edge, not to the last 3 m station on it
-            if (CrossOn && w.kind != KTram && (fa.pav || fb.pav) && (w.st[i] == StCross || w.st[i] == StDress) && (w.st[j] == StCross || w.st[j] == StDress)) panels = true;
+            if (CrossOn && CityParts.Here(w.p[i]) && w.kind != KTram && (fa.pav || fb.pav) && (w.st[i] == StCross || w.st[i] == StDress) && (w.st[j] == StCross || w.st[j] == StDress)) panels = true;
             var dir = (B.p - A.p).normalized;
             bool capA = !fa.pavC && (i == 0 ? OpenEnd(w, 0) : w.st[i - 1] == StNone), capB = !fb.pavC && (j == w.n ? OpenEnd(w, 1) : w.st[j + 1] == StNone);
             Stn Cut(float t)

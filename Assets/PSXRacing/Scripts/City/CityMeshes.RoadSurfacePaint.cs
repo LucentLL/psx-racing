@@ -215,7 +215,7 @@ namespace PSXRacing.City
                     if (ar.x <= s0 + 0.1f || ar.x > s1) continue;
                     if (!inside && ar.x - ArrowH >= (js.nodes.Contains(e.a) ? -1f : s0) && ar.x - ArrowH < s0) { }   // straddles the row: drawn whole here
                     glyphLocal.Clear();
-                    Arrow(glyphLocal, ar.z < 0f ? -1 : 1);
+                    Arrow(glyphLocal, ar.z < 0f ? -1 : 1, e.PointAt(ar.x));
                     foreach (var p in glyphLocal)
                     {
                         var q = new Vector2[p.Length];

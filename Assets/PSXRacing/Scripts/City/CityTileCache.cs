@@ -206,6 +206,11 @@ namespace PSXRacing.City
             /// older manifest): "all".</summary>
             public string cover = "";
             public readonly List<(int tx, int tz, long bytes)> tiles = new List<(int, int, long)>();
+            /// <summary>(CITY PART 1, 12-30) Only some tiles are baked anew, the others stay as an earlier bake made them. The fourth column of a tile = the first 12
+            /// characters of the bake it comes from; none = this manifest's own. <see cref="kept"/> = the one earlier bake whose tiles may stand here,
+            /// proven by the file <see cref="ProofName"/> beside the tiles (Editor/CityTileBake.KeptProven).</summary>
+            public readonly Dictionary<long, string> by = new Dictionary<long, string>(); public string kept = "";
+            public const string ProofName = "kept_proof.txt";
             public long Bytes { get { long b = 0; foreach (var t in tiles) b += t.bytes; return b; } }
 
             public static Manifest Load(string folder)
@@ -227,11 +232,14 @@ namespace PSXRacing.City
                         else if (k == "note") m.note = v;
                         else if (k == "trees") m.trees = v;
                         else if (k == "cover") m.cover = v;
+                        else if (k == "kept") m.kept = v;
                         continue;
                     }
                     var parts = line.Split(',');
                     if (parts.Length >= 3 && int.TryParse(parts[0], out int tx) && int.TryParse(parts[1], out int tz) && long.TryParse(parts[2], out long b))
-                        m.tiles.Add((tx, tz, b));
+                    {
+                        m.tiles.Add((tx, tz, b)); if (parts.Length > 3 && parts[3].Length > 0) m.by[Key(tx, tz)] = parts[3];
+                    }
                 }
                 return m;
             }
@@ -247,7 +255,8 @@ namespace PSXRacing.City
                 sb.AppendLine("trees=" + trees);
                 sb.AppendLine("cover=" + (string.IsNullOrEmpty(cover) ? "all" : cover));
                 sb.AppendLine("tiles=" + tiles.Count);
-                foreach (var t in tiles) sb.Append(t.tx).Append(',').Append(t.tz).Append(',').Append(t.bytes).AppendLine();
+                if (!string.IsNullOrEmpty(kept)) sb.AppendLine("kept=" + kept);
+                foreach (var t in tiles) { sb.Append(t.tx).Append(',').Append(t.tz).Append(',').Append(t.bytes); if (by.TryGetValue(Key(t.tx, t.tz), out var from)) sb.Append(',').Append(from); sb.AppendLine(); }
                 string tmp = Path.Combine(folder, ManifestName + ".tmp"), dst = Path.Combine(folder, ManifestName);
                 File.WriteAllText(tmp, sb.ToString());
                 if (File.Exists(dst)) File.Delete(dst);

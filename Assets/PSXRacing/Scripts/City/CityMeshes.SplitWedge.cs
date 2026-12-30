@@ -22,7 +22,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool SplitWedgeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SPLITWEDGE") == "1";
+        public static bool SplitWedgeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SPLITWEDGE") != "0";
         const float SwGapM = 8f, SwLongM = 25f, SwOverM = 1.2f, SwInM = 0.6f, SwPastM = 2.5f, SwHoleM = 4f, SwBackM = 6f;
         public static int SwWedges, SwGaps; public static float SwGapsM;
 
@@ -55,7 +55,7 @@ namespace PSXRacing.City
             const int K = 8; var dn = Vector3.up * RoadsideRules.EdgeDropM;
             for (int i = 0; i < R.n; i++)
             {
-                if (R.st[i] == MsNone || R.tw[i] < 0 || R.sub || (i + d >= 0 && i + d < R.n && R.st[i + d] != MsNone)) continue; var e = map.edges[R.e[i]]; var w = map.edges[R.tw[i]]; if (e.index == w.index) continue;
+                if (R.st[i] == MsNone || R.tw[i] < 0 || R.sub || (i + d >= 0 && i + d < R.n && R.st[i + d] != MsNone) || !CityParts.Here(R.P[i])) continue; var e = map.edges[R.e[i]]; var w = map.edges[R.tw[i]]; if (e.index == w.index) continue;
                 bool open = R.st[i] == MsOpen; if (i + d >= 0 && i + d < R.n && (R.wide[i + d] || MsMeets(R, i + d))) continue; if (!open && MsJoint(R, i)) continue;
                 float se = d > 0 ? e.length - R.s[i] : R.s[i]; int node = d > 0 ? e.b : e.a; if (se > (open ? MsGoreM : SwGapM)) continue; bool wA = w.a == node; if (!wA && w.b != node) continue; float sw = wA ? R.ts[i] : w.length - R.ts[i]; if (sw > (open ? MsGoreM : SwGapM)) continue;
                 // a half's inner edge (towards the other) and its outer one, so far before the node
@@ -97,7 +97,7 @@ namespace PSXRacing.City
             for (int i = 0; i < n;)
             {
                 if (R.st[i] != MsNone) { i++; continue; }
-                int a = i; while (i < n && R.st[i] == MsNone) i++; int p = a - 1, q = i; if (p < 0 || q >= n || R.tw[p] < 0 || R.tw[q] < 0) continue;
+                int a = i; while (i < n && R.st[i] == MsNone) i++; int p = a - 1, q = i; if (p < 0 || q >= n || R.tw[p] < 0 || R.tw[q] < 0 || !CityParts.Here(R.P[a])) continue;
                 float L = R.S[q] - R.S[p]; bool ok = L <= SwLongM && L > 0.1f, blind = false;
                 for (int j = a; j < q && ok; j++) { ok = reason[j] != 0 && !R.wide[j] && !MsMeets(R, j) && (track == null || track[j] == 0) && !map.edges[R.e[j]].ElevatedAt(R.s[j]); blind |= reason[j] == 1; }
                 if (!ok || (blind && L > SwGapM) || (track != null && (track[p] != 0 || track[q] != 0))) continue;

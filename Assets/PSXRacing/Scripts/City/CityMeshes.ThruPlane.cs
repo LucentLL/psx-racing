@@ -13,7 +13,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static readonly bool ThruPlaneOn = System.Environment.GetEnvironmentVariable("PSX_CITY_THRUPLANE") == "1";
+        public static readonly bool ThruPlaneOn = System.Environment.GetEnvironmentVariable("PSX_CITY_THRUPLANE") != "0";
         public static int ThPlanes, ThCross; public static readonly List<string> ThNone = new List<string>();
         static void OlThru(CityMap map, JunctionSurfaces.Built b)
         {

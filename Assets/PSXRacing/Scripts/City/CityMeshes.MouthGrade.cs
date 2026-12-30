@@ -170,7 +170,7 @@ namespace PSXRacing.City
                     int nIn = mgIn.Count; float rw = w + 4f;
                     foreach (var T in mgRoad) if (MouthNear(T, m.F, rw)) mgIn.Add(T);
                     int n0 = mgNext.Count;
-                    mouthGrader.lap = SeamLapOn; mouthGrader.trace = MouthLog != null; mouthGrader.traced = "";
+                    mouthGrader.lap = SeamLapOn && CityParts.Here(r.F); mouthGrader.trace = MouthLog != null; mouthGrader.traced = "";
                     bool done = mouthGrader.Grade(m, mgIn, mgNext);
                     if (MouthLog != null) MouthLog.AppendLine($"mouth at {r.F.x:0.0},{r.F.y:0.0} out {r.n.x:0.00},{r.n.y:0.00} half {r.hw:0.0} e{r.edge} s {r.s:0.0} {(r.lot ? "lot" : "drive")}: graded {done}, depth {mouthGrader.depth:0.0} of {md:0.0}, walk back {m.walkBack:0.0}, over a tile's edge {m.crossTile}, {mouthGrader.note}{mouthGrader.traced}");
                     if (!done) { MouthStats.notGraded++; continue; }
@@ -233,10 +233,10 @@ namespace PSXRacing.City
         static void MouthTake(CityMap map, Bucket bk, int slot, bool road, bool[] hit, int N, int Mg, float cell, Vector3 o)
         {
             if (bk == null || bk.t.Count == 0) return;
-            var tl = bk.t; bool taken = false; mgKeepT.Clear(); bool lotSlot = road && slot < (int)Slot.Sidewalk && !(MouthLaneOn && RoadSlot(slot, out int pfM, out _) && pfM != JunctionProfile);
+            var tl = bk.t; bool taken = false; mgKeepT.Clear(); bool lotSlot0 = road && slot < (int)Slot.Sidewalk, lane = MouthLaneOn && RoadSlot(slot, out int pfM, out _) && pfM != JunctionProfile;
             for (int k = 0; k + 2 < tl.Count; k += 3)
             {
-                int i0 = tl[k], i1 = tl[k + 1], i2 = tl[k + 2]; Vector3 a = bk.v[i0], b = bk.v[i1], c = bk.v[i2];
+                int i0 = tl[k], i1 = tl[k + 1], i2 = tl[k + 2]; Vector3 a = bk.v[i0], b = bk.v[i1], c = bk.v[i2]; bool lotSlot = lotSlot0 && !(lane && CityParts.Here(new Vector2(a.x + o.x, a.z + o.z)));
                 int gx0 = Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x)) / cell) + Mg, 0, N - 1), gx1 = Mathf.Clamp(Mathf.FloorToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x)) / cell) + Mg, 0, N - 1);
                 int gz0 = Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(a.z, Mathf.Min(b.z, c.z)) / cell) + Mg, 0, N - 1), gz1 = Mathf.Clamp(Mathf.FloorToInt(Mathf.Max(a.z, Mathf.Max(b.z, c.z)) / cell) + Mg, 0, N - 1);
                 bool near = false; for (int gz = gz0; gz <= gz1 && !near; gz++) for (int gx = gx0; gx <= gx1; gx++) if (hit[gz * N + gx]) { near = true; break; }
@@ -272,7 +272,7 @@ namespace PSXRacing.City
         /// <summary>(LANES 12-26) A lot's asphalt and a throat lie in the junctions' slots, a street's own strips never do. Where a street runs wider than the lots'
         /// plan knows, its outer strip lay "in a lot" and was taken for a throat: the drawn edge was read at its inner side and the gutter plate on it cut away in
         /// wedges (Little Rock Road, east curb). PSX_CITY_MOUTHLANE=1 (off: the tiles as before).</summary>
-        static readonly bool MouthLaneOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHLANE") == "1";
+        static readonly bool MouthLaneOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHLANE") != "0";
 
         static bool MouthOnLand(CityMap map, Vector3 w) => Mathf.Abs(w.y - LatticeY(map, w.x, w.z)) < 0.004f;
         static MouthGrade.Tri MouthTri(Bucket bk, int i0, int i1, int i2, int slot, byte kind) =>

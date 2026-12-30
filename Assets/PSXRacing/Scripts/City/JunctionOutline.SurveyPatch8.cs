@@ -849,7 +849,7 @@ namespace PSXRacing.City
             if (!ThruToneOn) return SpSeamAt0(map, t, e, out q);
             // (GROUND 145: ThruSeen reads these lines, they never read it)
             bool was = ttIn, y; ttIn = true; try { y = SpSeamAt0(map, t, e, out q); } finally { ttIn = was; }
-            if (!y || was || e.link || e.name == null || RoadKey(e.name).Length == 0) return y;
+            if (!y || was || e.link || e.name == null || RoadKey(e.name).Length == 0 || !CityParts.Here(map.nodes[e.a]) && !CityParts.Here(map.nodes[e.b])) return y;
             if (!ReferenceEquals(ttFor, t)) { ttFor = t; ttWhole.Clear(); }
             if (!ttWhole.TryGetValue(e.index, out var s))
             {

@@ -12,10 +12,10 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static readonly bool LotStepOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LOTSTEP") == "1";
+        public static readonly bool LotStepOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LOTSTEP") != "0";
         /// <summary>(GROUND 145, PSX_CITY_LAWNISLE=1, with PSX_CITY_LOTSTEP; off: nothing) a lawn shut in between a walk, curbs and a lot's asphalt lies level from edge to edge, not in a hollow of the
         /// land under it (beside a restaurant's way in on Little Rock Road it lay 14 in under the asphalt and 17 in under the street's curb).</summary>
-        public static readonly bool LawnIsleOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LAWNISLE") == "1";
+        public static readonly bool LawnIsleOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LAWNISLE") != "0";
         public static int LawnIsles;
         const float LiLeastM = 0.10f, LiMostM = 1.0f; const int LiMostCells = 5000;
         public static int LotStepCells, LotStepPlaces, LotStepBig; public static float LotStepMostM;
@@ -101,6 +101,7 @@ namespace PSXRacing.City
                 var c = map.nodes[k] - min; if (c.x < -25f || c.y < -25f || c.x > TileSize + 25f || c.y > TileSize + 25f || map.nodeEdges[k].Count != 1) continue; var e = map.edges[map.nodeEdges[k][0]]; if (e.link || e.a == e.b) continue;
                 var n = -OutDir(e, k); P.Add((c - n * 3f, n, new Vector2(-n.y, n.x), e.HalfMax + 4f, 13f));
             }
+            P.RemoveAll(q => !CityParts.Here(q.F + min));
             if (P.Count == 0) return; var o = tm.origin; float ox = o.x - min.x, oz = o.z - min.y; int N = Mathf.RoundToInt(TileSize / LsCell) + 1;
             // where: the way in of every mouth and what lies beside it
             var near = new bool[N * N]; var room = new float[N * N]; int i0 = N, i1 = -1, j0 = N, j1 = -1;

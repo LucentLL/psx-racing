@@ -78,7 +78,7 @@ namespace PSXRacing.City
                     if (!L && !T && !R) continue;
                     if (T && !L && !R && !anyTurn) continue;
                     int glyph = (L ? 1 : 0) | (T ? 2 : 0) | (R ? 4 : 0);
-                    var pieces = CityMeshes.LaneGlyphPieces(glyph, !T, out float len);
+                    var pieces = CityMeshes.LaneGlyphPieces(glyph, !T, out float len, e.PointAt(a.sStop));
                     float back = 3f + len;                                   // the group's upstream end, this far behind the bar
                     float sStart = toB ? a.sStop - back : a.sStop + back;
                     if (toB ? sStart < sFar : sStart > sFar) continue;       // no room on the approach

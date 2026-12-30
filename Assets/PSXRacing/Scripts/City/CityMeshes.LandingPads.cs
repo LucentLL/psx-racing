@@ -11,7 +11,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool LandPadOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LANDPAD") == "1";
+        public static bool LandPadOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LANDPAD") != "0";
         const float LpWideM = 3.0f, LpBesideM = 1.0f, LpBeforeM = 3.5f, LpBehindM = 5f, LpStepM = 0.8f;
         /// <summary>Is this point of a curb where a traced crosswalk ends (outw the way out there; more: metres added on both sides)?</summary>
         static bool LpAt(CityMap map, Vector2 p, Vector2 outw, float more = 0f)
@@ -23,7 +23,7 @@ namespace PSXRacing.City
                 for (int z = 0; z < 2; z++)
                 {
                     var end = z == 0 ? b : a; var on = z == 0 ? d : -d; var q = p - end; float along = Vector2.Dot(q, on); if (along < -LpBeforeM - more || along > LpBehindM + more || Mathf.Abs(q.x * on.y - q.y * on.x) > half + LpBesideM + more) continue;
-                    if (outw != Vector2.zero && Vector2.Dot(outw, on) < 0.3f) continue; if (PpZoneAt(0.5f * (a + b))) return true;
+                    if (outw != Vector2.zero && Vector2.Dot(outw, on) < 0.3f) continue; if (PpZoneAt(0.5f * (a + b)) && CityParts.Here(0.5f * (a + b))) return true;
                 }
             }
             return false;

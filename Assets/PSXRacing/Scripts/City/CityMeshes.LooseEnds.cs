@@ -10,7 +10,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool LooseEndOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LOOSEEND") == "1";
+        public static bool LooseEndOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LOOSEEND") != "0";
         // street, metres from, metres to: no raised median here
         static readonly (int e, float s0, float s1)[] leOpen =
         {
@@ -33,7 +33,7 @@ namespace PSXRacing.City
         // ------------------------------------------------------------------ the notch where the map only splits a street in two
         // An opening of up to 10 ft between two stretches of a raised median: no car turns through that, and nothing crosses there. It stood at 112 places of the city, where one half's line changes its piece (the map
         // splits it for a speed limit, a lane count or a side street on the OUTER side) and the node counts as a junction. The photo shows one strip. PSX_CITY_NOTCH=1 (OFF: as PC144).
-        public static bool NotchOn = System.Environment.GetEnvironmentVariable("PSX_CITY_NOTCH") == "1";
+        public static bool NotchOn = System.Environment.GetEnvironmentVariable("PSX_CITY_NOTCH") != "0";
         const int LeNotchM = 3, LeNotchBesideM = 4; public static int LeNotches;
         static readonly HashSet<int> lnSegs = new HashSet<int>();
         /// <summary>Does another street, on this height, lie in the strip between the halves beside station j (3 m along either way)?</summary>
@@ -60,19 +60,19 @@ namespace PSXRacing.City
                     MsCut(R.P[j], R.N[j], R.D[j], R.yP[j], R.yQ[j]); foreach (var v in msIv) if (v.d0 > R.ra[j] + 0.06f && v.d1 < R.rb[j] - 0.06f && v.d1 - v.d0 > 0.15f) { no = true; break; }
                     if (!no && LeCrossed(map, R, j)) no = true;
                 }
-                if (no) continue; for (int j = a; j < i; j++) { R.st[j] = MsIsland; if (why != null) why[j] = "a notch closed: " + why[j]; } LeNotches++;
+                if (no || !CityParts.Here(R.P[a])) continue; for (int j = a; j < i; j++) { R.st[j] = MsIsland; if (why != null) why[j] = "a notch closed: " + why[j]; } LeNotches++;
             }
         }
         /// <summary>Tools: the photo's median record at a place along a street (kinds: CityMeshes.MedianPlan.cs).</summary>
         public static byte MedianPlanForAudit(CityMap map, int e, float s, out float a, out float b) { a = b = 0f; return MedianPlanLoaded(map) ? MedianPlanAt(e, s, out a, out b) : (byte)0; }
-        static bool LeOpenAt(CityMap map, MsRun R, int i) => LeIn(leOpen, map, R.e[i], R.s[i]);
+        static bool LeOpenAt(CityMap map, MsRun R, int i) => LeIn(leOpen, map, R.e[i], R.s[i]) && CityParts.Here(R.P[i]);
         /// <summary>The named gaps: the island goes on from the last station before to the first one behind, eased from the one to the other.</summary>
         static void LeShut(CityMap map, MsRun R, string[] why)
         {
             if (!LooseEndOn) return;
             for (int i = 1; i < R.n - 1; i++)
             {
-                if (R.st[i] == MsIsland || R.st[i - 1] != MsIsland || !LeIn(leShut, map, R.e[i], R.s[i])) continue; int b = i; while (b < R.n && R.st[b] != MsIsland && LeIn(leShut, map, R.e[b], R.s[b])) b++; if (b >= R.n || R.st[b] != MsIsland) continue; int a = i - 1;
+                if (R.st[i] == MsIsland || R.st[i - 1] != MsIsland || !LeIn(leShut, map, R.e[i], R.s[i]) || !CityParts.Here(R.P[i])) continue; int b = i; while (b < R.n && R.st[b] != MsIsland && LeIn(leShut, map, R.e[b], R.s[b])) b++; if (b >= R.n || R.st[b] != MsIsland) continue; int a = i - 1;
                 for (int j = i; j < b; j++)
                 {
                     float t = (j - a) / (float)(b - a); R.ra[j] = Mathf.Lerp(R.ra[a], R.ra[b], t); R.rb[j] = Mathf.Lerp(R.rb[a], R.rb[b], t); R.ya[j] = Mathf.Lerp(R.ya[a], R.ya[b], t); R.yb[j] = Mathf.Lerp(R.yb[a], R.yb[b], t); R.st[j] = MsIsland; if (why != null) why[j] = "the strip runs on: " + why[j];

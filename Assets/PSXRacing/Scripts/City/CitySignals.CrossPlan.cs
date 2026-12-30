@@ -19,13 +19,13 @@ namespace PSXRacing.City
         static HashSet<int> cpPatched; static object cpPatchedOf;
         /// <summary>(GROUND 12-30; Ken Hoffman Drive at North Tryon, a crossing that is in the outline file and not in the older patch plan: its crosswalks were gone and its stop bar stood 80 ft back) A crossing on its surveyed outline
         /// is one surveyed surface like a patched one. PSX_CITY_OLPATCHED=1 (with PSX_CITY_OUTLINE145=1).</summary>
-        public static readonly bool OlPatchedOn = System.Environment.GetEnvironmentVariable("PSX_CITY_OLPATCHED") == "1"; static bool cpPatchedOl;
+        public static readonly bool OlPatchedOn = System.Environment.GetEnvironmentVariable("PSX_CITY_OLPATCHED") != "0"; static bool cpPatchedOl;
         /// <summary>Is this node's junction drawn as one surveyed patch? There the paint of an arm lies wherever its marks are, also nearer than its mouth.</summary>
         internal static bool CpPatched(CityMap map, int n)
         {
             if (!SurveyPatchOn) return false; SpPlanEnsure(map); if (spPlan == null) return SpNodeListed(map, n);
             if (cpPatched == null || cpPatchedOf != (object)spPlan) { cpPatchedOf = spPlan; cpPatchedOl = false; cpPatched = new HashSet<int>(); foreach (var b in spPlan.Values) if (!SpPlanExclude.Contains(b.ownerNode)) foreach (int m in b.nodes) cpPatched.Add(m); }
-            if (cpPatchedOl != OlPatchedOn) { cpPatchedOl = OlPatchedOn; if (OlPatchedOn && OlLoad(map) is List<OlRec> ol) foreach (var x in ol) foreach (int m in x.b.nodes) cpPatched.Add(m); }
+            if (cpPatchedOl != OlPatchedOn) { cpPatchedOl = OlPatchedOn; if (OlPatchedOn && OlLoad(map) is List<OlRec> ol) foreach (var x in ol) foreach (int m in x.b.nodes) if (CityParts.Here(map.nodes[m])) cpPatched.Add(m); }
             return cpPatched.Contains(n);
         }
     }

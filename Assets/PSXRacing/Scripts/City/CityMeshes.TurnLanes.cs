@@ -195,12 +195,12 @@ namespace PSXRacing.City
         /// <summary>A lane-use arrow (MUTCD Figure 3B-24) by glyph bits (1 left, 2 through, 4 right), y 0..ArrowH, x to the
         /// driver's right: a lone turn is today's turn arrow; a through arrow is a stem and head on the lane's centre, a
         /// shared lane's turn branches off that stem at mid-height.</summary>
-        static void LaneArrow(List<Vector2[]> into, int glyph)
+        static void LaneArrow(List<Vector2[]> into, int glyph, Vector2? at = null)
         {
             const float H = ArrowH;
             bool L = (glyph & 1) != 0, T = (glyph & 2) != 0, R = (glyph & 4) != 0;
-            if (ArrowShapeOn) { ShapeLane(into, L, T, R); return; }   // (LANES 145) CityMeshes.ArrowShape.cs
-            if (!T) { if (L) Arrow(into, -1); else if (R) Arrow(into, 1); return; }
+            if (ArrowShapeOn && (at == null || CityParts.Here(at.Value))) { ShapeLane(into, L, T, R); return; }   // (LANES 145) CityMeshes.ArrowShape.cs
+            if (!T) { if (L) Arrow(into, -1, at); else if (R) Arrow(into, 1, at); return; }
             const float sw = 0.125f, headY = H - 0.95f;
             GRect(into, -sw, sw, 0f, headY);                                                   // the stem
             into.Add(new[] { new Vector2(-0.45f, headY), new Vector2(0.45f, headY), new Vector2(0f, H) });   // the head
@@ -217,9 +217,9 @@ namespace PSXRacing.City
 
         /// <summary>DOT-3 round 3: a lane-use group's pieces in a local frame (x to the driver's right, y forward from the
         /// group's upstream end): the arrow over 0..ArrowH, the word ONLY (when asked) after GroupGap; out: its length.</summary>
-        public static List<Vector2[]> LaneGlyphPieces(int glyph, bool word, out float length)
+        public static List<Vector2[]> LaneGlyphPieces(int glyph, bool word, out float length, Vector2? at = null)
         {
-            var arrow = new List<Vector2[]>(8); LaneArrow(arrow, glyph);
+            var arrow = new List<Vector2[]>(8); LaneArrow(arrow, glyph, at);
             var res = new List<Vector2[]>(32); res.AddRange(arrow);
             length = ArrowH;
             if (word)

@@ -9,7 +9,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CitySignals
     {
-        public static bool NamedOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SIGNAMED") == "1";
+        public static bool NamedOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SIGNAMED") != "0";
         static readonly (int node, float x, float z)[] namedSig =
         {
             (4381, 3824.9f, 15156.7f),    // Mallard Creek Road at Medical Plaza Drive
@@ -19,7 +19,7 @@ namespace PSXRacing.City
         static void NamedSignals(CityMap map, bool[] sig)
         {
             if (!NamedOn) return;
-            foreach (var r in namedSig) if (r.node < map.nodes.Length && (map.nodes[r.node] - new Vector2(r.x, r.z)).sqrMagnitude < 4f) sig[r.node] = true; else Debug.LogWarning($"[Signals] named crossing {r.node} is not at ({r.x},{r.z}) on this map: left out");
+            foreach (var r in namedSig) if (!CityParts.Here(new Vector2(r.x, r.z))) continue; else if (r.node < map.nodes.Length && (map.nodes[r.node] - new Vector2(r.x, r.z)).sqrMagnitude < 4f) sig[r.node] = true; else Debug.LogWarning($"[Signals] named crossing {r.node} is not at ({r.x},{r.z}) on this map: left out");
         }
     }
 }

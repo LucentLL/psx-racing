@@ -99,6 +99,11 @@ namespace PSXRacing.EditorTools
         // PSX_BAKE_WARM rows before it (0 = none, as always) are built first, in order, and thrown away.
         static int WarmRows => int.TryParse(Environment.GetEnvironmentVariable("PSX_BAKE_WARM"), out int w) && w > 0 ? w : 0;
 
+        // (CITY PART 1, 12-30) PSX_BAKE_WARM_NEAR = k, for a list of tiles strewn over the city: only the tiles at most k away that come before one in the
+        // city's order are built first and thrown away, each once, and the list is worked in the city's order whatever order it is named in. (Tile 15,59 without
+        // 14,59 before it has 825 other road corners than in the one long bake.)
+        static int WarmNear => int.TryParse(Environment.GetEnvironmentVariable("PSX_BAKE_WARM_NEAR"), out int w) && w > 0 ? w : 0;
+
         /// <summary>The rows of PSX_BAKE_ROWS, or null when it is not set. False: set and not understood.</summary>
         static bool RowsOrdered(CityMap map, out List<Vector2Int> rows)
         {
@@ -181,16 +186,16 @@ namespace PSXRacing.EditorTools
                 {
                     var name = Encoding.UTF8.GetBytes(r + "\n");
                     sha.TransformBlock(name, 0, name.Length, null, 0);
-                    var bytes = File.ReadAllBytes(full);
+                    var bytes = File.ReadAllBytes(full); long counted = bytes.Length;
                     if (text)
                     {
                         // line endings are a checkout's, not the code's
                         int n = 0;
                         for (int i = 0; i < bytes.Length; i++) if (bytes[i] != (byte)'\r') bytes[n++] = bytes[i];
-                        sha.TransformBlock(bytes, 0, n, null, 0);
+                        sha.TransformBlock(bytes, 0, n, null, 0); counted = n;
                     }
                     else sha.TransformBlock(bytes, 0, bytes.Length, null, 0);
-                    var len = BitConverter.GetBytes((long)bytes.Length);
+                    var len = BitConverter.GetBytes(counted);   // (12-30) not the file's own length: that one counts the line endings
                     sha.TransformBlock(len, 0, len.Length, null, 0);
                 }
                 sha.TransformFinalBlock(new byte[0], 0, 0);
@@ -261,7 +266,22 @@ namespace PSXRacing.EditorTools
             if (cover != Cover()) { why = $"PARTIAL: baked {cover}, this bake covers {Cover()}"; return false; }
             foreach (var t in m.tiles)
                 if (!File.Exists(CityTileCache.PathOf(dir, t.tx, t.tz))) { why = $"tile {t.tx},{t.tz} missing"; return false; }
-            why = $"fresh: {m.tiles.Count} tiles, {m.Bytes / 1048576.0:0} MB ({Short(fp)})";
+            if (!KeptProven(dir, m, out why)) return false;
+            why = $"fresh: {m.tiles.Count} tiles, {m.Bytes / 1048576.0:0} MB ({Short(fp)}{(m.by.Count > 0 ? $"; {m.by.Count} of them kept from {m.kept}" : "")})";
+            return true;
+        }
+
+        /// <summary>(CITY PART 1, 12-30) Tiles of an earlier bake may stand in this one only when the manifest names that bake and the proof lies beside them, written by
+        /// tools/city/part/swap_part.py after the ring check: every new tile that touches a kept one is equal to it along their border, and the control tiles
+        /// baked anew with the new program and data are the shipped ones byte for byte. First line: "KEPT [bake] IN [this bake] TILES [n]".</summary>
+        public static bool KeptProven(string dir, CityTileCache.Manifest m, out string why)
+        {
+            why = ""; if (m.by.Count == 0) return true;
+            int kept = 0; foreach (var kv in m.by) { if (m.fingerprint.StartsWith(kv.Value, StringComparison.Ordinal)) continue; if (kv.Value != m.kept) { why = $"a tile comes from the bake {kv.Value}, the manifest keeps only '{m.kept}'"; return false; } kept++; }
+            if (kept == 0) return true;
+            string p = Path.Combine(dir, CityTileCache.Manifest.ProofName); string want = $"KEPT {m.kept} IN {Short(m.fingerprint)} TILES {kept}";
+            string has = File.Exists(p) ? (File.ReadAllLines(p).Length > 0 ? File.ReadAllLines(p)[0].Trim() : "an empty file") : "no " + CityTileCache.Manifest.ProofName;
+            if (has != want) { why = $"{kept} tiles of an earlier bake without their proof: wanted '{want}', found '{has}'"; return false; }
             return true;
         }
 
@@ -433,6 +453,13 @@ namespace PSXRacing.EditorTools
                 var order = warmRows > 0 ? AllTiles(map) : null;
                 var place = new Dictionary<Vector2Int, int>();
                 if (order != null) for (int k = 0; k < order.Count; k++) place[order[k]] = k;
+                int warmNear = warmRows > 0 || only == null ? 0 : WarmNear;
+                var near = new HashSet<Vector2Int>(); var built = new HashSet<Vector2Int>();
+                if (warmNear > 0)
+                {
+                    foreach (var v in AllTiles(map)) near.Add(v);
+                    tiles.Sort((a, b) => a.y != b.y ? a.y.CompareTo(b.y) : a.x.CompareTo(b.x));   // (AllTiles' order: row by row)
+                }
                 bool wasOn = CityTileCache.Enabled;
                 CityTileCache.Enabled = false;
                 CityWorld.TreeFrameReady += grab;
@@ -464,6 +491,18 @@ namespace PSXRacing.EditorTools
                             Debug.Log($"[CityTileBake] warm: {at - from} tiles before {t.x},{t.y} built and thrown away, {cw.Elapsed.TotalSeconds:0} s");
                         }
                         builtLast = at;
+                    }
+                    if (warmNear > 0)
+                    {
+                        var cw = System.Diagnostics.Stopwatch.StartNew();
+                        keyNow = long.MinValue;
+                        for (int dz = -warmNear; dz <= 0; dz++)
+                            for (int dx = -warmNear; dx <= warmNear && (dz < 0 || dx < 0); dx++)
+                            {
+                                var v = new Vector2Int(t.x + dx, t.y + dz);
+                                if (near.Contains(v) && built.Add(v)) { WarmTile(world, map, trims, blds, v, standUp, dropTile, pendField); warmed++; }
+                            }
+                        built.Add(t); warmMs += cw.Elapsed.TotalMilliseconds;
                     }
                     long key = ((long)t.x << 24) ^ (t.y & 0xFFFFFF);
                     keyNow = key; treeBody = null;
@@ -585,7 +624,7 @@ namespace PSXRacing.EditorTools
             foreach (var f in Directory.GetFiles(src))
             {
                 string name = Path.GetFileName(f);
-                if (name.EndsWith(".tmp")) continue;
+                if (name.EndsWith(".tmp") || name == CityTileCache.Manifest.ProofName) continue;
                 string to = Path.Combine(dst, name);
                 // a hard link where both are on one volume (the bake is gigabytes:
                 // the player's copy then takes no space of its own; a re-bake writes

@@ -2667,7 +2667,7 @@ namespace PSXRacing.City
             stepPart = 1;   // city-build-hitches
             foreach (var _ in FinishMeshSteps(tm.buildings)) yield return 0;
             stepPart = 0;
-            if (ThinSheetOn) { yield return 0; ThinSheets(tm); yield return 0; }   // (GROUND 145) no corners in the middle of a flat piece (CityMeshes.ThinSheet.cs)
+            if (ThinSheetOn && CityParts.Tile(tm.origin)) { yield return 0; ThinSheets(tm); yield return 0; }   // (GROUND 145) no corners in the middle of a flat piece (CityMeshes.ThinSheet.cs)
             // city-build-hitches: every mesh CityWorld.Attach gives a MeshCollider,
             // cooked now a step each (Physics.BakeMesh), so standing the tile up
             // assigns cooked meshes instead of cooking them all in its one frame
@@ -5233,7 +5233,7 @@ namespace PSXRacing.City
         /// is more than <see cref="VergeShoulderM"/> off the middle of its pavement no post could ever stand on the narrow side - its own
         /// street refused it - and the lamps all went to the other one (Tryon: 48 posts on the right, 1 on the left). Freeways keep the
         /// old rule, post for post: there the stations came out no better and two roads lost posts.</summary>
-        public static bool LampSides = System.Environment.GetEnvironmentVariable("PSX_CITY_LAMPSIDES") == "1";
+        public static bool LampSides = System.Environment.GetEnvironmentVariable("PSX_CITY_LAMPSIDES") != "0";
         const float LampSameSpotM = 4f;   // (metres; under it two street posts are one)
         /// <summary>LAMPS 3 (the city-night round, 2026-11-23; PSX_CITY_LAMPS3=0: the placement as it was):
         /// a lamp at every junction mouth, the stations even between them, and a refused station tried
@@ -5591,7 +5591,7 @@ namespace PSXRacing.City
             foot.y += CityRail.CutAt(footP);   // (RAIL-1217) in the track's cut the post goes down to the earth there
             // (LampSides) stations of a dressed street that snap to the same gap between two trees stood up to five posts in ONE spot, a light each:
             // where a street post already stands this station is lit
-            if (LampSides && e.cls < 5)
+            if (LampSides && e.cls < 5 && CityParts.Street(e.index))
                 foreach (var l in tm.lamps)
                     if ((l.kind <= 2 || IsAcornKind(l.kind)) && Mathf.Abs(l.foot.y - foot.y) < 3f &&
                         (l.foot.x - foot.x) * (l.foot.x - foot.x) + (l.foot.z - foot.z) * (l.foot.z - foot.z) < LampSameSpotM * LampSameSpotM) return 0;
@@ -5690,7 +5690,7 @@ namespace PSXRacing.City
                 if (oi != e.index && side > 0 && e.oneway && o.oneway && Vector2.Dot(d / len, tanE) < -0.7f)
                     need = LampMedianClearM;
                 float reachF = trims.ReachAt(o, atF);
-                if (LampSides && e.cls < 5 && need == LampPavementClearM)
+                if (LampSides && e.cls < 5 && need == LampPavementClearM && CityParts.Street(e.index))
                 {
                     LineModel.ExtentsAlongOsm(o, atF, out float eM, out float eP);
                     reachF = Vector2.Dot(foot - (a + d * tf), new Vector2(-d.y, d.x)) >= 0f ? eP : eM;

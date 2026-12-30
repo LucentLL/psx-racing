@@ -619,7 +619,7 @@ namespace PSXRacing.City
         static bool GroundPavedAt(CityMap map, float x, float z) => Ground2On ? G2PavedAt(map, x, z) : PavedCell(map, Mathf.FloorToInt(x / LatticeCell), Mathf.FloorToInt(z / LatticeCell));
         static bool LotEntConcrete(CityMap map, int i) => lotEntShort != null && i < lotEntShort.Length && !float.IsNaN(lotEntShort[i].x) && GroundPavedAt(map, lotEntShort[i].x, lotEntShort[i].y);
         /// <summary>The same for the piece of lot the map export laid from the street to a lot that stands back (LotEntCorridor): a few feet of it looked out behind the walk.</summary>
-        static bool LotCorridorConcrete(CityMap map, CityMap.Lot L) => OutlineProfileOn && L.aisleOnly && L.survey == 0 && !L.filler && L.ring != null && L.ring.Length <= 12 && SvRingArea(L.ring) < 8f * ShortThroatM && GroundPavedAt(map, 0.5f * (L.box.x + L.box.z), 0.5f * (L.box.y + L.box.w));
+        static bool LotCorridorConcrete(CityMap map, CityMap.Lot L) => OutlineProfileOn && L.aisleOnly && L.survey == 0 && !L.filler && CityParts.Here(new Vector2(0.5f * (L.box.x + L.box.z), 0.5f * (L.box.y + L.box.w))) && L.ring != null && L.ring.Length <= 12 && SvRingArea(L.ring) < 8f * ShortThroatM && GroundPavedAt(map, 0.5f * (L.box.x + L.box.z), 0.5f * (L.box.y + L.box.w));
         static Dictionary<long, List<int>> lotEntRampByTile;
         static CityMap lotEntRampMapFor;
 
@@ -649,7 +649,7 @@ namespace PSXRacing.City
                     if (li >= 0)
                     {
                         fresh = IsFresh(map.lots[li].ring[0]);
-                        if (sh != null && d <= ShortThroatM) sh[i] = mouth + n * Mathf.Max(0.5f, d - 0.7f);
+                        if (sh != null && d <= ShortThroatM && CityParts.Here(mouth)) sh[i] = mouth + n * Mathf.Max(0.5f, d - 0.7f);
                         break;
                     }
                 }
@@ -738,7 +738,7 @@ namespace PSXRacing.City
             if (!LotEntOn || !LotsOn || map.lotEntrances == null || map.lotEntrances.Length == 0) return false;
             EnsureLotEntRamps(map);
             if (!lotEntRampByTile.TryGetValue(LotTileKey(Mathf.FloorToInt(cen.x / TileSize), Mathf.FloorToInt(cen.z / TileSize)), out var l)) return false;
-            lotEntConc = false; if (OutlineProfileOn && StripLotAt(map, new Vector2(cen.x, cen.z)) == 2) return false;   // (a way in over a plaza is the plaza's concrete)
+            lotEntConc = false; if (OutlineProfileOn && CityParts.Here(new Vector2(cen.x, cen.z)) && StripLotAt(map, new Vector2(cen.x, cen.z)) == 2) return false;   // (a way in over a plaza is the plaza's concrete)
             foreach (int i in l)
             {
                 var a = lotEntRampA[i]; var b = lotEntRampB[i];

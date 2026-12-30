@@ -11,9 +11,9 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool ThinSheetOn = System.Environment.GetEnvironmentVariable("PSX_CITY_THINSHEET") == "1";
+        public static bool ThinSheetOn = System.Environment.GetEnvironmentVariable("PSX_CITY_THINSHEET") != "0";
         /// <summary>(12-28) The concrete solids thinned with the sheets; only with PSX_CITY_THINSTRUCT=1 beside PSX_CITY_THINSHEET=1; without it they stay, and every corner of the sheets on them.</summary>
-        static readonly bool ThStructToo = System.Environment.GetEnvironmentVariable("PSX_CITY_THINSTRUCT") == "1";
+        static readonly bool ThStructToo = System.Environment.GetEnvironmentVariable("PSX_CITY_THINSTRUCT") != "0";
         const float ThTolM = 0.003f, ThRimM = 0.0015f, ThUvM = 0.006f, ThLongM = 12f, ThLightDot = 0.9985f, ThTurnDot = 0.995f, ThSlim = 0.05f;
         public static int ThinFrom, ThinTo, ThinColFrom, ThinColTo;
 

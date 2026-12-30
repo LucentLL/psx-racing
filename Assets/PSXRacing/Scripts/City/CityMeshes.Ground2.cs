@@ -232,7 +232,7 @@ namespace PSXRacing.City
                         // inside a wide road's walk, or stood out as a pale slab beside a narrow one
                         var ab = e.pts[seg + 1] - e.pts[seg]; float lab = ab.magnitude; if (lab < 1e-3f) continue;
                         var lf = new Vector2(-ab.y, ab.x) / lab;
-                        if (Outline145On && !up) { OlBand(e, seg, lf); continue; }
+                        if (Outline145On && !up && CityParts.Here(0.5f * (e.pts[seg] + e.pts[seg + 1]))) { OlBand(e, seg, lf); continue; }
                         float p0 = e.plan.P(e.s[seg]), m0 = e.plan.M(e.s[seg]), p1 = e.plan.P(e.s[seg + 1]), m1 = e.plan.M(e.s[seg + 1]);
                         w = 0.5f * Mathf.Max(p0 + m0, p1 + m1) + (KerbReturnOn && !up ? -0.3f : WalkW) + (up ? G2FrontageUptownM : G2FrontageM);
                         G2Add(e.pts[seg] + lf * (0.5f * (p0 - m0)), e.pts[seg + 1] + lf * (0.5f * (p1 - m1)), w, G2Mitre(e, seg, w), G2Mitre(e, seg + 1, w), 2);
@@ -599,7 +599,7 @@ namespace PSXRacing.City
                 int cls = G2ClassAt(new Vector2(m.x + o.x, m.z + o.z));
                 if (cls == 0 && GroundGapFixOn && LotEntWideAt(lotEntMapFor, m.x + o.x, m.z + o.z)) cls = 1;   // (round L2) the way's apron, not grass
                 if (cls != 2 && GroundLotGapsOn && lotMapFor != null && !SurveyGroundAt(lotMapFor, new Vector2(m.x + o.x, m.z + o.z)) && LotGapPaveAt(lotMapFor, m.x + o.x, m.z + o.z)) cls = 2;   // (round L2) a strip between lots: their asphalt
-                if (cls == 2 && OutlineProfileOn && lotMapFor != null && G2Sliver(lotMapFor, new Vector2(m.x + o.x, m.z + o.z))) cls = 1;
+                if (cls == 2 && OutlineProfileOn && lotMapFor != null && CityParts.Here(new Vector2(m.x + o.x, m.z + o.z)) && G2Sliver(lotMapFor, new Vector2(m.x + o.x, m.z + o.z))) cls = 1;
                 (cls == 1 ? g2Paved : cls == 2 ? g2Yard : g2Grass).Add(piece);
             }
             pieces.Clear();

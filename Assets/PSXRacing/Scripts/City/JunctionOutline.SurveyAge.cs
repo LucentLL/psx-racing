@@ -36,7 +36,7 @@ namespace PSXRacing.City
             {
                 var e = map.edges[arms[i].id]; var sf = SurfaceOf(e, false); if (sf == fs || !spBarOf.TryGetValue(e.index, out var bar)) continue;
                 // (GROUND 145, with PSX_CITY_THRUTONE) one seam an arm: where the road itself carries the junction's asphalt on past its row (SpSeamAt), the split behind the bar laid a gray wedge between two black strips (East 4th Street at Davidson)
-                if (ThruToneOn && spWeldTrims != null && !ttIn && SpSeamAt(map, spWeldTrims, e, out var sq) && (js.nodes.Contains(e.a) ? sq.a >= 0f && sq.sa == fs : sq.b < 1e9f && sq.sb == fs)) continue;
+                if (ThruToneOn && spWeldTrims != null && !ttIn && CityParts.Here(map.nodes[js.ownerNode]) && SpSeamAt(map, spWeldTrims, e, out var sq) && (js.nodes.Contains(e.a) ? sq.a >= 0f && sq.sa == fs : sq.b < 1e9f && sq.sb == fs)) continue;
                 var od = Out(i); var d = (bar.b - bar.a).normalized; if (Cross2(d, od) < 0f) { d = -d; bar = (bar.b, bar.a); } var n = new Vector2(-d.y, d.x); var p0 = bar.a + n * 0.225f;
                 // behind the bar's back edge, and on this arm's side of the line half way to its neighbours
                 var cut = new List<(Vector2 a, Vector2 b)> { (p0, p0 + d) }; var c = 0.5f * (bar.a + bar.b);

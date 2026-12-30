@@ -17,7 +17,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        static readonly bool olLampsEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_OUTLINELAMPS") == "1";
+        static readonly bool olLampsEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_OUTLINELAMPS") != "0";
         static bool OutlineLampsOn => Outline145On && olLampsEnv && olOf.Count > 0;
         /// <summary>The curb of an outline across from a station, while a lamp is tried on it (<see cref="TryLamp"/> reads it in the place of the drawn edge).</summary>
         static bool olHit; static Vector2 olHitAt, olHitOut; static float olHitY;

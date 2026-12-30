@@ -12,13 +12,13 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static readonly bool CurbStartOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CURBSTART") == "1";
+        public static readonly bool CurbStartOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CURBSTART") != "0";
         public static int CsPanEnds, CsCurbEnds; static bool panTa, panTb;
         const float CsLookM = 1.8f, CsBlindM = 3f;
         /// <summary>Is there another piece of gutter to go on into, past the end p of a chain (from: the chain's point before it)? Close to the tile's border the next tile's cannot be seen: yes.</summary>
         static bool CsGoesOn(Vector3 p, Vector3 from, List<PanSeg> segs, HashSet<int> chain)
         {
-            float x = p.x + tileOrigin.x, z = p.z + tileOrigin.z; if (x < panMin.x + CsBlindM || z < panMin.y + CsBlindM || x > panMax.x - CsBlindM || z > panMax.y - CsBlindM) return true;
+            float x = p.x + tileOrigin.x, z = p.z + tileOrigin.z; if (!CityParts.Here(new Vector2(x, z))) return true; if (x < panMin.x + CsBlindM || z < panMin.y + CsBlindM || x > panMax.x - CsBlindM || z > panMax.y - CsBlindM) return true;
             var d = new Vector2(p.x - from.x, p.z - from.z).normalized;
             for (int j = 0; j < segs.Count; j++)
             {
@@ -31,7 +31,7 @@ namespace PSXRacing.City
         static readonly List<float> csAt = new List<float>(8);
         static void CsCorner(List<FanCorner> ring, in CornerWalk cw, int nR)
         {
-            csAt.Clear(); if (!CurbStartOn) return; float u = 0f;
+            csAt.Clear(); if (!CurbStartOn || !CityParts.Here(cw.P)) return; float u = 0f;
             for (int j = cw.g0; j != cw.g1; j = (j + 1) % nR)
             {
                 int jn = (j + 1) % nR; float wa = GroupW(ring, cw, j), wb = GroupW(ring, cw, jn), len = new Vector2(ring[jn].pos.x - ring[j].pos.x, ring[jn].pos.z - ring[j].pos.z).magnitude;
@@ -43,7 +43,7 @@ namespace PSXRacing.City
         /// <summary>A street's curb that stops at a joint of two pieces, the next one without a curb on that side.</summary>
         static bool CsJointEnd(CityMap map, CityMap.Edge e, int node, int side)
         {
-            var l = map.nodeEdges[node]; if (l.Count != 2) return false; var o = map.edges[l[0] == e.index ? l[1] : l[0]]; if (o.index == e.index || o.a == o.b) return false; return !WalkSide(map, o, (e.b == node) == (o.a == node) ? side : -side);
+            var l = map.nodeEdges[node]; if (l.Count != 2 || !CityParts.Here(map.nodes[node])) return false; var o = map.edges[l[0] == e.index ? l[1] : l[0]]; if (o.index == e.index || o.a == o.b) return false; return !WalkSide(map, o, (e.b == node) == (o.a == node) ? side : -side);
         }
     }
 }

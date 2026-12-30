@@ -18,7 +18,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        static readonly bool ArrowShapeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ARROWSHAPE") == "1";
+        static readonly bool ArrowShapeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ARROWSHAPE") != "0";
 
         // pieces: (metres forward, metres to the left) for every corner, all of them convex, three or four corners; a left arrow
         static readonly float[][] AsTurn =
