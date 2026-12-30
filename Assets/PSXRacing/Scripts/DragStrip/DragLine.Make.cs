@@ -94,7 +94,8 @@ namespace PSXRacing
         /// <summary>Every frame: each car goes with the tile under it, one a frame. away: the whole line rests, and he is out of it.</summary>
         void Stand()
         {
-            var w = CityWorld.Active; if (w == null) return; var p = me.transform.position; bool away = Off(site.Strip(p.x, p.z)) > SeenM + (asleep ? 0f : 60f);
+            var w = CityWorld.Active; if (w == null) return; var p = me.transform.position; bool away = Off(site.Strip(p.x, p.z)) > SeenM + (asleep ? 0f : 60f) || quiet;
+            if (!away) woken = true;
             if (away && !asleep) { order.Remove(his); greeted = false; homeward = false; holdLeft = HoldS; } asleep = away; turning = false; bool done = false;
             // (first whoever has ground and is not seen yet)
             for (int pass = 0; pass < 2 && !done; pass++) foreach (var d in duos) foreach (var c in d.car)
@@ -103,6 +104,15 @@ namespace PSXRacing
                 var clock = DragPace.Begin(); c.Turn(to, site); DragPace.End("a car of the line " + (c.up <= to && to > 0 ? "woken, " : "put to sleep, ") + c.up, clock);
             }
         }
+        /// <summary>The weather had shut the strip when he came: nobody of the line is here. They are back once it runs again and he is far enough off not to see them come.</summary>
+        bool quiet, woken;
+        void Quiet()
+        {
+            if (Shut) { if (!quiet && (asleep || !woken)) quiet = true; return; }
+            if (!quiet || run.Player == null) return; var p = run.Player.transform.position; if (Off(site.Strip(p.x, p.z)) > 200f) quiet = false;
+        }
+        /// <summary>What the sign ahead of the line says while the strip is shut; "" = it is the line's again.</summary>
+        internal static void Bulbs(string s) { var l = Active; if (l == null) return; l.sign.Post(s); l.signT = 0f; }
         bool Stands(CityWorld w, Shown c) { var q = c.Here; var p = site.World(q.x, q.y, 0f); return w.TileLive(new Vector2(p.x, p.z)); }
         /// <summary>For the tools: the line is as it will be (made, and awake if he is near).</summary>
         public static bool Settled => Active == null || !Active.isActiveAndEnabled || !Filling && !Active.turning;

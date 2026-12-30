@@ -107,7 +107,10 @@ namespace PSXRacing
             if (haloShown) haloMesh.colors32 = haloCols;
         }
 
-        public void Post(int pair, string a, string b, string c, string d) => boards[pair].Post(a, b, c, d);
+        public void Post(int pair, string a, string b, string c, string d) { boards[pair].Post(a, b, c, d); posted[pair] = Time.time; }
+        readonly float[] posted = { -99f, -99f };
+        /// <summary>The strip is shut: the boards say so, a run's times first for a quarter of a minute.</summary>
+        public void Closed(int pair, string why) { if (Time.time - posted[pair] > 15f) boards[pair].Post(why, "", why == "" ? "" : "CLOSED", ""); }
 
         // ---- the shapes ----------------------------------------------------------------------------------------------
         sealed class Solid
@@ -160,12 +163,13 @@ namespace PSXRacing
             static readonly string[] Shape = { "01110100011001110101110011000101110", "00100011000010000100001000010001110", "01110100010000100010001000100011111", "11111000100010000010000011000101110",
                 "00010001100101010010111110001000010", "11111100001111000001000011000101110", "00110010001000011110100011000101110", "11111000010001000100010000100001000", "01110100011000101110100011000101110", "01110100011000101111000010001001100" };
             const string L_ = "10000100001000010000100001000011111", R_ = "11110100011000111110101001001010001", E_ = "11111100001000011110100001000011111", D_ = "11100100101000110001100011001011100", W_ = "10001100011000110101101011010101010",
+                A_ = "01110100011000111111100011000110001", C_ = "01110100011000010000100001000101110", S_ = "01111100001000001110000010000111110", T_ = "11111001000010000100001000010000100",
                 I_ = "01110001000010000100001000010001110", N_ = "10001100011100110101100111000110001", F_ = "11111100001000011110100001000010000", U_ = "10001100011000110001100011000101110", O_ = "01110100011000110001100011000101110";
             internal static string Of(char c)
             {
                 if (c >= '0' && c <= '9') return Shape[c - '0'];
                 if (c == '<') return "00010001100111011111011100011000010"; if (c == '>') return "01000011000111011111011100110001000";
-                switch (c) { case 'L': return L_; case 'R': return R_; case 'E': return E_; case 'D': return D_; case 'W': return W_; case 'I': return I_; case 'N': return N_; case 'F': return F_; case 'U': return U_; case 'O': return O_; }
+                switch (c) { case 'L': return L_; case 'R': return R_; case 'E': return E_; case 'D': return D_; case 'W': return W_; case 'I': return I_; case 'N': return N_; case 'F': return F_; case 'U': return U_; case 'O': return O_; case 'A': return A_; case 'C': return C_; case 'S': return S_; case 'T': return T_; }
                 return null;
             }
             public Board(DragSite site, Transform under, Material lens, int pair)
@@ -239,9 +243,19 @@ namespace PSXRacing
                 }
                 Face(z, x, y); Face(-z, x, y); Face(x, z, y); Face(-x, z, y); Face(y, x, z); Face(-y, x, z);
             }
+            /// <summary>Four letters, four bulbs wide: RAIN, SNOW.</summary>
+            static string Slim(char c)
+            {
+                switch (c)
+                {
+                    case 'R': return "1110100110011110101010011001"; case 'A': return "0110100110011111100110011001"; case 'I': return "1110010001000100010001001110"; case 'N': return "1001110111011011101110011001";
+                    case 'S': return "0111100010000110000100011110"; case 'O': return "0110100110011001100110010110"; case 'W': return "1001100110011001111111111001"; default: return null;
+                }
+            }
             public void Post(string s)
             {
                 if (s == was) return; was = s; var on = new bool[W * H]; int x = 1;
+                if (s.Length == 4) { x = 0; foreach (char c in s) { var f = Slim(c); if (f != null) for (int i = 0; i < 28; i++) if (f[i] == '1') on[(1 + i / 4) * W + x + i % 4] = true; x += 5; } Board.Paint(px, on, W, H); tex.SetPixels32(px); tex.Apply(true, false); return; }
                 foreach (char c in s) { var f = Board.Of(c); if (f != null) for (int i = 0; i < 35; i++) if (f[i] == '1') on[(1 + i / 5) * W + x + i % 5] = true; x += 6; if (x + 5 > W) break; }
                 Board.Paint(px, on, W, H); tex.SetPixels32(px); tex.Apply(true, false);
             }

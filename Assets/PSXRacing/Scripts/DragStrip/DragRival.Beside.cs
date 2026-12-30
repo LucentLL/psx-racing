@@ -47,7 +47,7 @@ namespace PSXRacing
             goes = open && his.x > -62f && his.x < -8f && his.y > -57.5f && his.y < 22f; rowsT = rows ? rowsT + dt : 0f; goneT = !open || goes || rows && job != Job.Behind ? 0f : goneT + dt;
             if (job == Job.Wait)
             {
-                met = false; if (rowsT < 0.3f) return; int r = Next(q); if (r < 0) return; Take(Into(q, r)); into = r; sideT = 0f; Now(Job.Beside);
+                met = false; if (rowsT < 0.3f || run.shut != DragWeather.Shut.No) return; int r = Next(q); if (r < 0) return; Take(Into(q, r)); into = r; sideT = 0f; Now(Job.Beside);
                 Debug.Log($"[DragRun] the other car ({spec.name}) comes up beside him: he is in row {Row(his.x) + 1} at t {his.y:0.0}, it goes into row {r + 1}"); return;
             }
             if (job == Job.Behind && rowsT > 0.3f && q.y < -57f) { Take(new[] { q, P(Painted[into = Row(q.x)], -55f) }); Now(Job.Beside); }   // (he rolled out of the front and back again)

@@ -243,7 +243,7 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < rows.Count; i++)
             {
                 int row = rows[i];
-                var t = TrackCatalog.At(row);
+                var t = TrackCatalog.At(row); bool shut = t.strip && StripShut(out _) != DragWeather.Shut.No;   // (the drag strip in the rain)
                 bool sel = row == trkAt;
                 float ry = y - 2f - i * rowH, rw = w - 4f;
                 Color face = sel ? PcNavy : PcNight ? (i % 2 == 0 ? PcFace : PcRowAlt) : i % 2 == 0 ? PcField : PcRowAlt;
@@ -252,11 +252,11 @@ namespace PSXRacing.LifeSim
                 var edge = b.transform.Find("Edge");
                 if (edge != null) edge.gameObject.SetActive(false);
                 Color ink = sel ? Color.white : PcInk;
-                string len = lens ? TrkLength(t) : "";
+                string len = !lens ? "" : shut ? "CLOSED" : TrkLength(t);
                 float lw = lens ? Mathf.Ceil(EvTextW(len, 20, false)) + 4f : -12f;
                 if (lens) PcText(len, 20, rw * 0.5f - lw - 6f, 0f, lw, rowH, sel ? Color.white : PcDim, TextAnchor.MiddleRight, false, b.transform);
                 float nw = rw - lw - 26f;
-                FitNoCut(PcText(TrkRowName(t), 20, -rw * 0.5f + 8f, 0f, nw, rowH, ink, TextAnchor.MiddleLeft, sel, b.transform), nw);
+                FitNoCut(PcText(TrkRowName(t) + (shut && !lens ? " (CLOSED)" : ""), 20, -rw * 0.5f + 8f, 0f, nw, rowH, ink, TextAnchor.MiddleLeft, sel, b.transform), nw);
             }
             PcBevel(box, false);
         }

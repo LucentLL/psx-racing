@@ -73,6 +73,34 @@ namespace PSXRacing
         /// <summary>The last run, as the booth prints it.</summary>
         public DragSlip.Sheet Last { get; private set; }
 
+        // ---- shut in the rain (DragWeather) ---------------------------------------------------------------------------------
+        /// <summary>Why no one runs here now; No = the strip is open.</summary>
+        public DragWeather.Shut shut { get; private set; }
+        float shutT, dryT; string shutNext; bool shutKnown;
+        /// <summary>For the tools: this weather over the strip, whatever the city has.</summary>
+        [NonSerialized] public DragWeather.Shut? ToolShut;
+        /// <summary>"THE STRIP IS CLOSED: RAIN", and the next block it runs in.</summary>
+        internal string ShutWords => "THE STRIP IS CLOSED: " + DragWeather.Word(shut) + (shutNext != null ? "\nNEXT RUNS: " + shutNext : "");
+        /// <summary>Once a second: does the weather let them run? It shuts at the first drops, and opens again when it has been dry for twenty seconds.</summary>
+        void Sky(float dt)
+        {
+            if ((shutT -= dt) > 0f && shutKnown) return; shutT = 1f; bool near = false; var q = new Vector2(-9999f, 0f); if (car != null && car.Body != null) { q = Here(car); near = q.x > -650f && q.x < 1300f && Mathf.Abs(q.y) < 350f; }
+            var now = ToolShut ?? DragWeather.Live(near ? site.World(-20f, 0f, DragTree.Foot(site, -20f, 0f)) : (Vector3?)null); dryT = now == DragWeather.Shut.No ? dryT + 1f : 0f;
+            if (now != shut && (now != DragWeather.Shut.No || dryT > 20f || !shutKnown))
+            {
+                var was = shut; shut = now; if (now != DragWeather.Shut.No && was == DragWeather.Shut.No) { int h = TimeOfDay.Current; shutNext = DragWeather.NextWords(RaceHandoff.CalendarDay, DragWeather.SlotOf(h)); }
+                Debug.Log($"[DragRun] the strip is {(now == DragWeather.Shut.No ? "open" : "CLOSED: " + DragWeather.Word(now) + ", next runs " + (shutNext ?? "not known"))}{(shutKnown ? "" : " as he comes")}");
+                if (shutKnown && now != DragWeather.Shut.No && was == DragWeather.Shut.No && phase == Phase.Called) { Log("the run is called off"); Say(DragWeather.Word(now) + ": THE RUN IS CALLED OFF\nROLL DOWN THE TRACK AND BACK ON THE RETURN ROAD", 7f); rival.Alone(); Free(); }   // (nobody is sent off on a wet track; a tree that runs is run)
+                else if (shutKnown && now == DragWeather.Shut.No) Say("THE TRACK IS DRY: RUNS GO ON", 5f);
+            }
+            shutKnown = true;
+            for (int i = 0; i < 2; i++) { bool idle = !(lane >= 0 && Pair == i && (phase == Phase.Tree || phase == Phase.Run)) && !DragLine.Running(i); if (shut != DragWeather.Shut.No) { if (idle) tree.Closed(i, DragWeather.Bulbs(shut)); } else if (boards) tree.Closed(i, ""); }
+            if (shut != DragWeather.Shut.No) DragLine.Bulbs(DragWeather.Bulbs(shut)); else if (boards) DragLine.Bulbs(""); boards = shut != DragWeather.Shut.No;
+            // (said to whoever turns in at the sign, once a visit)
+            if (!near) shutSaid = false; else if (boards && !shutSaid && q.x > -560f && q.x < 900f && Mathf.Abs(q.y) < 170f) { shutSaid = true; Say(Place + " IS CLOSED: " + DragWeather.Word(shut) + (shutNext != null ? "\nNEXT RUNS: " + shutNext : ""), 9f); }
+        }
+        bool boards, shutSaid;
+
         public CarController Player => car;
         DragSite site; CarController car; PlayerCarInput input; string line; bool offer, unread, ready, was, launched; float readyT, wantT, lostT, stopT, sayT, phaseT; string say; double before; System.Random dice = new System.Random();
         DragSlip page; bool cutting; int seed;
@@ -131,7 +159,7 @@ namespace PSXRacing
             if (car == null) { car = CityMode.Instance != null ? CityMode.Instance.player : null; if (car == null) return false; input = car.GetComponent<PlayerCarInput>(); }
             var spec = DragRival.Pick(car, seed); if (spec == null) { Debug.LogWarning("[DragRun] no car found for the other lane"); return false; }
             rival = DragRival.Make(site, car, spec, transform); if (rival == null) return false;
-            rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1);
+            rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1); if (shut != DragWeather.Shut.No) rival.gameObject.SetActive(false);   // (nobody waits for a run in the rain)
             Debug.Log($"[DragRun] in the other lane: {spec.name}, {spec.hp} hp, {spec.kg} kg");
             return true;
         }
@@ -235,8 +263,8 @@ namespace PSXRacing
         void Frame()
         {
             picture = false; if (cutting && input != null) input.inputEnabled = false;   // (the city hands him the wheel 1.6 s after its start, black or not)
-            if (!Rival() || cutting) return;
-            int seat = DragVisit.TakeSeat(); if (seat != 0) { StartCoroutine(seat == DragVisit.AtTree ? Cut(To.Tree, arrive: true) : Cut(To.Line, arrive: true)); return; }   // (chosen in a menu: he begins here)
+            Sky(Time.deltaTime); if (!Rival() || cutting) return;
+            int seat = DragVisit.TakeSeat(); if (seat != 0) { StartCoroutine(Cut(shut != DragWeather.Shut.No ? To.Pits : seat == DragVisit.AtTree ? To.Tree : To.Line, arrive: true)); return; }   // (chosen in a menu: he begins here; in the pits, does the weather shut the strip)
             Tool?.Invoke();
             var q = Here(car); Sleep(q);
             float x = (float)DragRival.FrontAxle(site, car), dt = Time.deltaTime;
@@ -266,7 +294,7 @@ namespace PSXRacing
                 rival.Rest(false); if (!rival.Waiting) rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1);
                 go.SetActive(false);
             }
-            else if (away < DragLine.SeenM && Ground(site.World(DragRival.WaitAt.x, DragRival.WaitAt.y, 0f))) { var clock = DragPace.Begin(); go.SetActive(true); rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1); DragPace.End("the car of the other lane woken", clock); }   // (before he can see the place)
+            else if (away < DragLine.SeenM && shut == DragWeather.Shut.No && (away > 200f || Unseen(site.World(DragRival.WaitAt.x, DragRival.WaitAt.y, 99f))) && Ground(site.World(DragRival.WaitAt.x, DragRival.WaitAt.y, 0f))) { var clock = DragPace.Begin(); go.SetActive(true); rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1); DragPace.End("the car of the other lane woken", clock); }   // (before he can see the place)
         }
 
         bool Facing => Vector3.Dot(car.transform.forward, site.Down) > 0.8f;
@@ -275,6 +303,7 @@ namespace PSXRacing
         {
             if (phase == Phase.Open)
             {
+                if (shut != DragWeather.Shut.No) { if (lane >= 0) Free(); return; }
                 // (12-29: the lane is his as soon as he stands in it, also while the other car is still on its way back. Without that the line sent a pair
                 // to his side, it could not start with him there, and he was never called: they waited for each other for good)
                 int at = -1;
@@ -451,7 +480,13 @@ namespace PSXRacing
                     if (todo != null) line = line == null ? todo : line + "\n" + todo;
                     return;
                 case Phase.Open:
-                    if (Facing && q.x > -46f && q.x < (lane >= 0 ? KeepsM : 0f) && Mathf.Abs(q.y) < 18f && rival != null)
+                    if (shut != DragWeather.Shut.No)
+                    {
+                        if (DragLine.InLine) line = DragWeather.Word(shut) + ": NO RUNS UNTIL THE TRACK IS DRY\n" + (shutNext != null ? "NEXT RUNS: " + shutNext : "WAIT, OR DRIVE OFF");
+                        else if (q.x > -70f && q.x < 60f && q.y > -110f && q.y < 24f) line = ShutWords;   // (in the rows, or before the tree)
+                        if (line != null) return;
+                    }
+                    else if (Facing && q.x > -46f && q.x < (lane >= 0 ? KeepsM : 0f) && Mathf.Abs(q.y) < 18f && rival != null)
                         line = lane >= 0 && x > 0.15f ? "THROUGH THE BEAM: BACK UP" : !rival.Ready ? "THE OTHER LANE IS NOT READY YET" : lane < 0 && x > -20f && !DragLine.LaneOpen(q.y < 0f ? 0 : 1) ? "A PAIR IS ON THIS SIDE: WAIT, OR TAKE THE OTHER ONE" : null;
                     string wait = DragLine.Words(out bool skip);
                     if (wait != null)

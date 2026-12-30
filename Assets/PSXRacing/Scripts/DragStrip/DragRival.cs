@@ -164,7 +164,9 @@ namespace PSXRacing
         /// <summary>What his reaction came to: so long does this car take out of the beam, and the next start is aimed by it.</summary>
         public void Reacted(double reaction) { lag = Mathf.Clamp(Mathf.Lerp(lag, (float)(greenAt + reaction - WentAt), 0.7f), 0.1f, 0.7f); }
         /// <summary>Alone down the track (the player has left the lane): no race, home.</summary>
-        public void Alone() { if (Ready || job >= Job.Race) return; if (car.OnMark) { car.GridRelease(); car.GridNoBurn = false; } Take(WayHome(lane)); top = 26f; Now(Job.Home); }
+        public void Alone() { if (Ready || job >= Job.Race) return; if (car.OnMark) { car.GridRelease(); car.GridNoBurn = false; } Take(WayHome(lane)); top = Quick; Now(Job.Home); }
+        /// <summary>Down the track without a race; slower when the weather has stopped the runs.</summary>
+        static float Quick => DragRun.Active != null && DragRun.Active.shut != DragWeather.Shut.No ? 14f : 26f;
 
         // ---- far off: he stands there and nothing of him is worked out ----------------------------------------------
         Behaviour[] works; float stillT;
@@ -264,7 +266,7 @@ namespace PSXRacing
                     float cruise = job == Job.Home ? top : q.x < 620f ? 38f : 12f;
                     Follow(q, v, cruise, left); Clear(q, v); Stuck(v, dt);
                     if (job == Job.Shutdown && Mathf.Abs(q.y) > 30f) { top = 12f; Now(Job.Home); }
-                    if (job == Job.Home && q.x > 0f && q.x < DragSite.QuarterMile && Mathf.Abs(q.y) < 18f) top = 26f; else if (job == Job.Home) top = 12f;
+                    if (job == Job.Home && q.x > 0f && q.x < DragSite.QuarterMile && Mathf.Abs(q.y) < 18f) top = Quick; else if (job == Job.Home) top = 12f;
                     if (left < 0.8f && v < 0.4f) { Now(Job.Wait); }
                     return;
                 }
