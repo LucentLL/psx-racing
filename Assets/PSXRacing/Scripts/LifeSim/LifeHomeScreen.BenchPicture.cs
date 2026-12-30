@@ -287,7 +287,7 @@ namespace PSXRacing.LifeSim
             if (viewer.LitCount == 0 && viewer.LitAsked)
             {
                 // (as wide as the line it replaces may be: the button stands beside it)
-                string s = EvFit(benchPicW, 20, true, benchPicMissing, "NOT ON THIS MODEL", "NOT MODELLED");
+                string s = EvFit(benchPicW, 20, true, benchPicMissing, "NOT ON THIS MODEL", "NOT MODELED");
                 float k = Mathf.Clamp(benchPicW / Mathf.Max(1f, EvTextW(s, 20, true)) * 0.98f, 0.5f, 1f);
                 benchPicWords.text = s;
                 benchPicWords.rectTransform.sizeDelta = new Vector2(benchPicW / k, PicLineH);

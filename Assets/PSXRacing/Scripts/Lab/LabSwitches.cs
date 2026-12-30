@@ -1573,7 +1573,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "realengines", group = LabGroup.Cars, name = "ENGINES: REAL MODELS", when = LabWhen.Now, option = true, pcOnly = true, def = () => PlatformProfile.PC,
-                look = "Open the hood of a car whose hood opens: a modelled engine, radiator, battery and hoses in place of the plain blocks. Inline fours and inline sixes; V6, V8, flat and rotary engines keep the blocks for now.",
+                look = "Open the hood of a car whose hood opens: a modeled engine, radiator, battery and hoses in place of the plain blocks. Inline fours and inline sixes; V6, V8, flat and rotary engines keep the blocks for now.",
                 env = new[] { "PSX_REALENGINES" }, members = new[] { "EngineReal.On" }, apply = EngineReal.Flip,
             });
             // gear-1228: the running gear of the owner's 180SX, on the hoist, on stands, with a wheel off, on its roof; default OFF
@@ -1593,7 +1593,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "standinengine", group = LabGroup.Cars, name = "INSPECT: STAND-IN ENGINES TOO", when = LabWhen.Now, option = true, pcOnly = true, def = () => false,
-                look = "INSPECT the engine of a car whose own engine is not modelled yet: a general engine with the same number of cylinders in the same row, and words that say so. OFF: that car keeps the drawing.",
+                look = "INSPECT the engine of a car whose own engine is not modeled yet: a general engine with the same number of cylinders in the same row, and words that say so. OFF: that car keeps the drawing.",
                 env = new[] { "PSX_STANDINENGINE" }, members = new[] { "EngineReal.ShowLayout" },
             });
             // 12-25: the race ends on the speed the car really lost, not on the speed it closed at

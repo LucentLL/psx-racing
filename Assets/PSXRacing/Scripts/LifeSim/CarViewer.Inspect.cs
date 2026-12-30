@@ -747,7 +747,7 @@ namespace PSXRacing.LifeSim
         static GameObject BrakeSource()
         {
             if (brakeSet != null || brakeNone) return brakeSet;
-            if (!Application.isPlaying) brakeSet = Resources.Load<GameObject>(BrakeSet);
+            if (!Application.isPlaying) brakeSet = PSXTexDecode.LoadPrefab(BrakeSet);
             else
             {
                 if (brakeAsk == null) brakeAsk = Resources.LoadAsync<GameObject>(BrakeSet);
