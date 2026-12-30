@@ -41,11 +41,11 @@ namespace PSXRacing
                     string say = DragRun.Prompt ?? "";
                     if (say != prompt)
                     {
-                        prompt = say; readAt = t + Roll(0.5f, 1f); if (words.Length < 6000) words += $"\n        {DN(t)} s, x {DN(x, "0.00")}, {DN(v, "0.0")} m/s, his feet {DN(gas, "0.0")}/{DN(brk, "0.0")}: {(say == "" ? "-" : say.Replace("\n", " / "))}";
+                        if (read == (prompt ?? "")) readAt = t + Roll(0.5f, 1f); prompt = say; if (words.Length < 6000) words += $"\n        {DN(t)} s, x {DN(x, "0.00")}, {DN(v, "0.0")} m/s, his feet {DN(gas, "0.0")}/{DN(brk, "0.0")}: {(say == "" ? "-" : say.Replace("\n", " / "))}";
                         if (!float.IsNaN(first) && float.IsNaN(tree) && (say.Contains("A TOUCH FARTHER") || say.StartsWith("A LITTLE "))) asks++;   // (asked for more after he has given it)
                         if (say.StartsWith("THE OTHER CAR LEFT EARLY")) saidEarly = true;
                     }
-                    if (t >= readAt) read = prompt;
+                    if (t >= readAt) read = prompt;   // (words that flicker he takes in all the same, whatever stands there when he has looked)
                     var clock = run.clock; var me = clock.lane[lane & 1]; var him = clock.lane[(lane ^ 1) & 1]; bool mark = car.OnMark && car.GridNoBurn, onLine = mark && me.Staged; double now = Time.timeAsDouble;
                     // the figures
                     if (run.phase == DragRun.Phase.Called)
@@ -66,7 +66,7 @@ namespace PSXRacing
                         bool go = now > clock.Green + react; if (go) { brk = 0f; gas = 1f; } else if (d == 3) gas = 1f; else if (d == 1) { gas = 0.5f; }   // (brake as it is: he waits for the lamp, a person's moment after it he goes)
                         continue;
                     }
-                    if (x < -6f)   // up to the last metres: he walks up; the first one warms his tires, as he is told
+                    if (x < (d == 2 ? -3.8f : -6f))   // up to the last metres: he walks up; the first one warms his tires, as he is told
                     {
                         if (d == 1 && x > -14f && burn < 2.5f && run.ToolBurns) { if (Mathf.Abs(v) > 0.4f && !car.OnMark) { gas = 0f; brk = 0.8f; } else { gas = 1f; lever = front; brk = front ? 0f : 1f; burn += Time.deltaTime; } }
                         else { brk = 0f; gas = d == 3 && x > -12f ? 1f : v < 3.5f ? 0.45f : 0f; }
@@ -80,7 +80,7 @@ namespace PSXRacing
                     else if (d == 2)   // the owner: a tap, then the brake
                     {
                         if (t - tapT < 0.35f) { gas = 1f; brk = 0f; }
-                        else { gas = holds && mark ? 0.5f : 0f; brk = 1f; if (forward && Mathf.Abs(v) < 0.1f && t - tapT > 1.2f) tapT = t; }
+                        else { gas = holds && mark ? 0.5f : 0f; brk = mark || holds || stoodT < 0.3f ? 1f : 0f; if (forward && Mathf.Abs(v) < 0.1f && t - tapT > 1.2f) tapT = t; }   // (stopped, he takes his foot off again: held, it is the reverse gear. In a beam the car is held and he stays on it)
                     }
                     else { gas = 1f; brk = holds ? 1f : 0f; }
                 }

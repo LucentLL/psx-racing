@@ -328,6 +328,9 @@ namespace PSXRacing
         bool HeldUp => waitT > 40f && (!rival.InBeams || !DragLine.TreeFree(Pair));
         void Free() { if (lane >= 0) tree.Dim(Pair); lane = -1; clock.Reset(); car.GridNoBurn = false; if (car.OnMark) car.GridRelease(); Next(Phase.Open); }
 
+        /// <summary>He stands in his lane as one stands there who wants to run: he has no use for the reverse gear.</summary>
+        bool Straight => Vector3.Dot(car.transform.forward, site.Down) > 0.97f && Mathf.Abs(Here(car).y - LaneT) < 1.6f;
+
         // ---- his pedals before the start ----------------------------------------------------------------------------------
         void Pedals(float x)
         {
@@ -357,6 +360,8 @@ namespace PSXRacing
                 dudT = car.OnMark && !car.GridBurning && car.throttleInput > 0.8f ? dudT + Time.deltaTime : dudT; if (dudT > 3f) burns = false;   // (full revs and no wheel turns: he need not try on)
                 // (12-29: a front drive with gas and lever still at a walk pulled through its lever, burned nothing and went through the beam. The help
                 // stops him first, then he burns; and nobody comes to the last metres faster than it can stop him there)
+                // (12-30: the same key brakes and is the reverse gear. Who stopped here on the brake to read, and stayed on it, backed away from the line)
+                if (!ByHand && brake && !gas && x > -26f && car.Grid == CarController.GridPhase.Off && Mathf.Abs(v) < 0.12f && Straight) { car.brakeInput = 0f; car.handbrakeInput = true; return; }
                 if (ByHand || x < -46f || car.Grid != CarController.GridPhase.Off || v < 0.3f) return;
                 float most = burn && x > -26f ? 0f : Mathf.Sqrt(9f + 2f * 3f * (-CreepFrom - x));
                 if (v > most + 0.05f) { car.throttleInput = 0f; car.brakeInput = Mathf.Max(car.brakeInput, most > 0f ? Mathf.Clamp01(0.05f + (v - most) * 0.3f) : 0.8f); }
@@ -371,7 +376,8 @@ namespace PSXRacing
             // THE LAST METRES ARE ONE MOVEMENT (12-30). He comes rolling, or gives gas once: from there to the line the car drives itself and stops itself.
             // A brake on the way only makes it slower. It used to hold the car in the first beam and ask him for a touch more, again and again
             if (x > 0.14f) rolling = false;
-            if (launched || car.Grid != CarController.GridPhase.Off || x > 0.14f || v < -0.1f) return;
+            if (launched || car.Grid != CarController.GridPhase.Off || x > 0.14f) return;
+            if (v < -0.1f) { if (gas && !brake && v > -0.6f && car.currentGear < 0) car.currentGear = 1; return; }   // (the box leaves its reverse gear only at a third of the gas, and in PC148B the help gave less: the car stood there and backed away, "A LITTLE GAS" on the screen)
             if (!rolling)
             {
                 if (v < 0.3f && (!gas || brake)) { if (brake) { car.throttleInput = car.brakeInput = 0f; car.handbrakeInput = true; } return; }   // (he stands: a held brake is no reverse gear so close to the line)
@@ -410,7 +416,8 @@ namespace PSXRacing
         static int Hands => ToolHands >= 0 ? ToolHands : TouchControls.Showing ? 2 : Gamepad.current != null ? 1 : 0;
         string Stop => Hands == 1 ? "LT" : "BRAKE";
         string Gas => Hands == 1 ? "RT" : "GAS";
-        string Burn { get { float f = car.frontDriveShare; return !burns || f > 0.001f && f < 0.999f ? null : (Mathf.Abs(car.forwardSpeed) > 0.6f && !car.OnMark ? "STOP, THEN " : "") + Gas + " + " + (f > 0.999f ? (Hands == 1 ? "B" : "HANDBRAKE") : Stop) + ": WARM THE TIRES"; } }
+        bool walks;   // (he still rolls: with some slack, or the words change four times a second as he brakes)
+        string Burn { get { float f = car.frontDriveShare; return !burns || f > 0.001f && f < 0.999f ? null : (walks && !car.OnMark ? "STOP, THEN " : "") + Gas + " + " + (f > 0.999f ? (Hands == 1 ? "B" : "HANDBRAKE") : Stop) + ": WARM THE TIRES"; } }
         bool told;
 
         void Words(Vector2 q, float x, float dt)
@@ -418,6 +425,7 @@ namespace PSXRacing
             offer = false;
             if (page != null && page.IsOpen) { line = null; return; }
             if (sayT > 0f) { sayT -= dt; line = say; return; }
+            { float a = Mathf.Abs(car.forwardSpeed); walks = walks ? a > 0.3f : a > 1.2f; }
             line = null; bool standing = Mathf.Abs(car.forwardSpeed) < 0.6f && (input == null || input.inputEnabled) && !PauseMenu.IsOpen;
             switch (phase)
             {
