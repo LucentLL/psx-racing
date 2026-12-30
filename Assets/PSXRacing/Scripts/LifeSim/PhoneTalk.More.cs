@@ -211,7 +211,7 @@ namespace PSXRacing.LifeSim
         static int PartPrice(LifeState s, YardPart part)
         {
             var car = s.ActiveCar;
-            var q = Junkyard.GetQuote(s, car, car != null ? CarCatalog.Get(car.specId) : null, part);
+            var q = Junkyard.GetQuote(s, car, car != null ? CarCatalog.Get(car) : null, part);
             return q.available ? q.price : Junkyard.RackKeepPrice(part);
         }
 
@@ -232,7 +232,7 @@ namespace PSXRacing.LifeSim
         {
             var l = new List<YardPart>();
             var car = s.ActiveCar;
-            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            var spec = car != null ? CarCatalog.Get(car) : null;
             if (spec == null || s.junkyard == null) return l;
             var worth = new Dictionary<YardPart, int>();
             foreach (var p in s.junkyard)

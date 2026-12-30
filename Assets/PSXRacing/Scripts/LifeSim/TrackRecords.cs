@@ -99,7 +99,7 @@ namespace PSXRacing.LifeSim
         public static int ClassOf(OwnedCar car, CarSpec spec) =>
             spec == null ? Street : spec.IsRaceCar ? Open : ClassOf(LbPerHp(car, spec));
 
-        public static int ClassOf(OwnedCar car) => ClassOf(car, car != null ? CarCatalog.Get(car.specId) : null);
+        public static int ClassOf(OwnedCar car) => ClassOf(car, car != null ? CarCatalog.Get(car) : null);
 
         // ================= keys, months, clocks =================
         public static string Key(string trackId, int cls) => trackId + "|" + cls;
@@ -449,7 +449,7 @@ namespace PSXRacing.LifeSim
         {
             var t = TrackCatalog.At(RaceHandoff.TrackIndex);
             if (t == null) return "solo run";
-            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            var spec = car != null ? CarCatalog.Get(car) : null;
             var sp = RaceHandoff.RunSplits;
             var run = new RecTime
             {

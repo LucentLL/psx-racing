@@ -94,13 +94,14 @@ namespace PSXRacing.LifeSim
         /// </summary>
         public static Vector3 BlowerGain(CarSpec spec)
         {
-            if (!blowerGains.TryGetValue(spec.id, out var g)) blowerGains[spec.id] = g = Gain(Engine(spec, 0, true, false));
+            string key = spec.TurboOff ? spec.id + " (turbo off)" : spec.id;
+            if (!blowerGains.TryGetValue(key, out var g)) blowerGains[key] = g = Gain(Engine(spec, 0, true, false));
             return g;
         }
 
         /// <summary>The same for a car as it stands: everything that is bolted on, nothing that is wrong with it.</summary>
         public static void Now(OwnedCar car, CarSpec spec, out int hp, out int nm) =>
-            Peak(spec, Upgrades.GetStage(car, Upgrades.Kind.Power), car.supercharged && !car.turbo, car.turbo, out hp, out nm, out _);
+            Peak(CarCatalog.As(spec, car.turboOff), Upgrades.GetStage(car, Upgrades.Kind.Power), car.supercharged && !car.turbo, car.turbo, out hp, out nm, out _);
 
         /// <summary>Horsepower at the crank against the revs, the pedal down, from a little over idle to the limiter.</summary>
         public static Vector2[] Curve(CarSpec spec, int stage, bool blower, bool kit)
@@ -118,15 +119,34 @@ namespace PSXRacing.LifeSim
         }
 
         public static Vector2[] CurveNow(OwnedCar car, CarSpec spec) =>
-            Curve(spec, Upgrades.GetStage(car, Upgrades.Kind.Power), car.supercharged && !car.turbo, car.turbo);
+            Curve(CarCatalog.As(spec, car.turboOff), Upgrades.GetStage(car, Upgrades.Kind.Power), car.supercharged && !car.turbo, car.turbo);
 
         /// <summary>The way a car's engine is on. A stock one is on none: null.</summary>
         public static Path? On(OwnedCar car, CarSpec spec)
         {
             if (car == null || spec == null) return null;
+            spec = CarCatalog.As(spec, car.turboOff);
             if (spec.IsTurbo || car.turbo) return Path.Turbo;
             if (spec.IsSupercharged || car.supercharged) return Path.Blower;
             return Upgrades.GetStage(car, Upgrades.Kind.Power) > 0 ? Path.Natural : (Path?)null;
+        }
+
+        /// <summary>The sheet the engine is on when it goes that way; null = the game does not offer it.</summary>
+        public static CarSpec SheetOf(CarSpec spec, Path p)
+        {
+            var fac = spec.Factory;
+            if (fac.CanFitTurboKit) return fac;
+            if (p == Path.Turbo) return fac.IsTurbo ? fac : null;
+            return fac.IsTurbo ? fac.WithoutTurbo : p == Path.Blower && fac.IsSupercharged ? fac : null;
+        }
+
+        /// <summary>Horsepower fully built on that way, 0 = not offered.</summary>
+        public static int Full(CarSpec spec, Path p)
+        {
+            var on = SheetOf(spec, p);
+            if (on == null) return 0;
+            Peak(on, Upgrades.MaxStage, p == Path.Blower && on.CanFitTurboKit, p == Path.Turbo && !on.IsTurbo, out int hp, out _, out _);
+            return hp;
         }
 
         /// <summary>The three, always all of them and always in this order: one that is not offered for an engine says why.</summary>
@@ -142,9 +162,12 @@ namespace PSXRacing.LifeSim
             return rows;
         }
 
-        static Row Of(LifeState s, OwnedCar car, CarSpec spec, Path p)
+        static Row Of(LifeState s, OwnedCar car, CarSpec given, Path p)
         {
-            bool kit = p == Path.Turbo && !spec.IsTurbo, own = !spec.CanFitTurboKit;   // (own: the factory chose its way)
+            // (own: the factory chose its way and the game has no figures for another; turned: the factory's turbo can come off)
+            var fac = given.Factory;
+            bool kit = p == Path.Turbo && !fac.IsTurbo, own = !given.ThreeWays, turned = fac.IsTurbo && !own;
+            var spec = SheetOf(given, p);
             var r = new Row
             {
                 path = p,
@@ -152,18 +175,20 @@ namespace PSXRacing.LifeSim
                 icon = p == Path.Natural ? "engine" : p == Path.Turbo ? "turbo" : "blower",
                 drive = p == Path.Natural ? "PULLS TO THE TOP, NO LAG" : p == Path.Turbo ? "LAG FIRST, THEN THE BOOST" : "PULLS FROM IDLE, FADES AT THE TOP",
             };
-            if (own && (p == Path.Turbo) != spec.IsTurbo || own && p == Path.Natural)
+            if (spec == null)
             {
                 // (Such engines are built both ways in real life. What is missing is ours: the catalog has their figures with the factory's boost only.)
-                r.never = spec.IsTurbo ? "The game has no figures yet for this engine without its turbo." : "The game has no figures yet for this engine without its blower.";
+                r.never = fac.IsTurbo ? "The game has no figures yet for this engine without its turbo." : "The game has no figures yet for this engine without its blower.";
                 return r;
             }
 
             int fitted = Upgrades.GetStage(car, Upgrades.Kind.Power);
             var job = Upgrades.PendingFor(s, car, Upgrades.Kind.Power);
             bool blower = p == Path.Blower && !own;
-            r.line = p == Path.Turbo ? spec.IsTurbo ? "engine_boost" : "turbo_kit" : p == Path.Natural || own ? "engine_na" : "supercharger";
-            r.shut = !own && (kit ? !car.turbo && (fitted > 0 || car.supercharged || job != null) : car.turbo);
+            r.line = p == Path.Turbo ? kit ? "turbo_kit" : "engine_boost" : p == Path.Natural || own ? "engine_na" : "supercharger";
+            bool off = car.turboOff || job != null && job.turboOff;
+            r.shut = !own && (turned ? p == Path.Turbo ? off : !off && (fitted > 0 || job != null)
+                                     : kit ? !car.turbo && (fitted > 0 || car.supercharged || job != null) : car.turbo);
             r.stage = r.shut ? 0 : fitted;
             r.coming = r.shut || job == null ? 0 : job.upgradeStage;
             r.here = !r.shut && (p == Path.Turbo ? fitted > 0 : p == Path.Blower ? own ? fitted > 0 : car.supercharged : fitted > 0 && !car.supercharged);
@@ -192,7 +217,9 @@ namespace PSXRacing.LifeSim
                 if (!on) { r.blowerPrice = o.price; r.diy += o.price; r.skill = Mathf.Max(r.skill, o.skillReq); }
             }
             r.back = own ? -1 : whole;
-            r.closes = own ? "THE ONLY WAY OFFERED SO FAR" : p == Path.Natural ? car.supercharged ? "CLOSES TURBO. YOUR BLOWER STAYS ON" : "CLOSES TURBO. A BLOWER CAN STILL GO ON"
+            r.closes = own ? "THE ONLY WAY OFFERED SO FAR"
+                     : turned && p != Path.Turbo ? p == Path.Blower ? "THE TURBO COMES OFF. TAKES EVERY NA STAGE" : car.supercharged ? "THE TURBO IS OFF. YOUR BLOWER STAYS ON" : "THE TURBO COMES OFF. A BLOWER CAN STILL GO ON"
+                     : p == Path.Natural ? car.supercharged ? "CLOSES TURBO. YOUR BLOWER STAYS ON" : "CLOSES TURBO. A BLOWER CAN STILL GO ON"
                      : p == Path.Turbo ? "CLOSES THE OTHER TWO" : "CLOSES TURBO. TAKES EVERY NA STAGE";
             return r;
         }

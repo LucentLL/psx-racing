@@ -129,7 +129,7 @@ namespace PSXRacing.LifeSim
             float top = CdTop, h = BodyH - 18f, w = ColW, sw = Mathf.Round(w * 0.56f), x = ColL + sw + CdGap, rw = w - sw - CdGap;
             if (car != null)
             {
-                Viewer.ShowOwned(car, CarCatalog.Get(car.specId));
+                Viewer.ShowOwned(car, CarCatalog.Get(car));
                 if (Viewer.Shown != null) Viewer.AttachStudio(CdPanel("DynoStage", ColL, top, sw, h, Color.black));
             }
             CdPanel("DynoBook", x, top, rw, h);
@@ -157,7 +157,7 @@ namespace PSXRacing.LifeSim
         {
             var v = DynoShop.Of(S);
             var car = DynoShop.CarOf(S);
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             DynoEngineOn(v, car, spec);
 
             float w = ColW, h = BodyH - 14f, band = Mathf.Clamp(h * 0.32f, 126f, 196f), up = h - band - CdGap, sw = Mathf.Round(w * 0.56f);
@@ -348,7 +348,7 @@ namespace PSXRacing.LifeSim
             else
             {
                 var before = v.pulls.Count > 0 ? v.pulls[v.pulls.Count - 1] : null;
-                dynoLast = Dyno.Paper(S, car, CarCatalog.Get(car.specId), dynoRoll.made, DynoShop.Before(S));
+                dynoLast = Dyno.Paper(S, car, CarCatalog.Get(car), dynoRoll.made, DynoShop.Before(S));
                 v.pulls.Add(dynoLast);
                 dynoSaid = DynoShop.Versus(before, dynoLast);
             }

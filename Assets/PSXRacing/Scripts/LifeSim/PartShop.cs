@@ -75,14 +75,24 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
+        /// <summary>The sheet a line works on: a factory turbo has two, and its NA ladder and the blower are on the one without the
+        /// turbo (EngineNatural). Every other line, and every other car, has the one it was asked with.</summary>
+        public static CarSpec SheetFor(CarSpec spec, Line l)
+        {
+            if (spec == null || l == null || !spec.Factory.IsTurbo) return spec;
+            if (l.key == "engine_boost") return spec.Factory;
+            return l.key == "engine_na" || l.mod == Upgrades.Mod.Supercharger ? spec.WithoutTurbo ?? spec : spec;
+        }
+
         /// <summary>Can this MODEL of car ever have this line? Not whether it may be bought today.</summary>
         public static bool Offered(CarSpec spec, Line l)
         {
             if (spec == null || l == null) return false;
-            if (l.mod.HasValue) return Upgrades.CarRefuses(spec, l.mod.Value) == null;
+            if (l.mod.HasValue) return Upgrades.CarRefuses(SheetFor(spec, l), l.mod.Value) == null;
             if (Upgrades.RaceCarRefuses(spec, l.kind) != null) return false;
             if (l.kind != Upgrades.Kind.Power) return true;
-            return spec.IsTurbo ? l.key == "engine_boost" : l.kit ? spec.CanFitTurboKit : l.key == "engine_na";
+            return spec.Factory.IsTurbo ? l.key == "engine_boost" || l.key == "engine_na" && spec.WithoutTurbo != null
+                 : l.kit ? spec.CanFitTurboKit : l.key == "engine_na";
         }
 
         public static List<Line> LinesOf(CarSpec spec, Group g)
@@ -141,7 +151,8 @@ namespace PSXRacing.LifeSim
 
         /// <summary>Is the engine committed to the OTHER power path?</summary>
         public static bool OtherPath(OwnedCar car, CarSpec spec, Line l) =>
-            car != null && spec != null && l.IsLadder && l.kind == Upgrades.Kind.Power && spec.CanFitTurboKit && car.turbo != l.kit;
+            car != null && spec != null && l.IsLadder && l.kind == Upgrades.Kind.Power &&
+            (spec.Factory.IsTurbo ? spec.ThreeWays && (l.key == "engine_na") != car.turboOff : spec.CanFitTurboKit && car.turbo != l.kit);
 
         /// <summary>The stage fitted on THIS line (0..4, or 0/1 for a one-off part).</summary>
         public static int StageOf(OwnedCar car, CarSpec spec, Line l)
@@ -151,22 +162,38 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>A job already on its way on this line (the other power path's is not this line's).</summary>
-        public static PendingPart PendingOf(LifeState s, OwnedCar car, CarSpec spec, Line l) =>
-            !l.IsLadder || OtherPath(car, spec, l) ? null : Upgrades.PendingFor(s, car, l.kind);
+        public static PendingPart PendingOf(LifeState s, OwnedCar car, CarSpec spec, Line l)
+        {
+            var job = l.IsLadder ? Upgrades.PendingFor(s, car, l.kind) : null;
+            if (job == null) return null;
+            // (the first NA stage of a turbo car: the car is still a turbo until the job is done)
+            if (l.kind == Upgrades.Kind.Power && spec != null && spec.Factory.IsTurbo) return (l.key == "engine_na") == (car.turboOff || job.turboOff) ? job : null;
+            return OtherPath(car, spec, l) ? null : job;
+        }
 
         public static string StageName(CarSpec spec, Line l, int stage) =>
             l.mod.HasValue ? (stage > 0 ? l.name : "NOT INSTALLED")
-            : l.kind == Upgrades.Kind.Power ? Upgrades.PowerStageName(spec, l.kit, stage)
+            : l.kind == Upgrades.Kind.Power ? Upgrades.PowerStageName(SheetFor(spec, l), l.kit, stage)
             : Upgrades.StageName(null, spec, l.kind, stage);
 
         /// <summary>The quote for a stage, whether or not the car is ready for it.</summary>
         public static Upgrades.Plan PlanTo(LifeState s, OwnedCar car, CarSpec spec, Line l, int stage) =>
-            Upgrades.PlanFrom(s, car, spec, l.kind, stage - 1, l.kit);
+            Upgrades.PlanFrom(s, car, SheetFor(spec, l), l.kind, stage - 1, l.kit);
 
         /// <summary>Why nothing on this ladder can be bought NOW because of the engine's other path or the blower; null = open.</summary>
         public static string PathRefusal(LifeState s, OwnedCar car, CarSpec spec, Line l)
         {
-            if (!spec.CanFitTurboKit) return null;
+            if (!spec.ThreeWays) return null;
+            bool engine = l.IsLadder && l.kind == Upgrades.Kind.Power;
+            if (spec.Factory.IsTurbo)
+            {
+                if (!engine && l.mod != Upgrades.Mod.Supercharger) return null;
+                int built = Upgrades.GetStage(car, Upgrades.Kind.Power);
+                var job = Upgrades.PendingFor(s, car, Upgrades.Kind.Power);
+                if (l.key == "engine_boost")
+                    return car.turboOff ? car.supercharged ? "THE BLOWER IS INSTALLED" : "THE ENGINE HAS AN NA BUILD" : job != null && job.turboOff ? "AN NA STAGE IS BOOKED" : null;
+                return car.turboOff ? null : built > 0 ? "ITS TURBO IS BUILT UP" : job != null && !job.turboOff ? "A TURBO STAGE IS BOOKED" : null;
+            }
             if (l.mod == Upgrades.Mod.Supercharger) return car.turbo ? "THE ENGINE HAS A TURBO KIT" : null;
             if (!l.IsLadder || l.kind != Upgrades.Kind.Power) return null;
             if (l.kit)
@@ -214,6 +241,7 @@ namespace PSXRacing.LifeSim
         public static List<Num> Changes(LifeState s, OwnedCar car, CarSpec spec, Line l, int stage)
         {
             var r = new List<Num>();
+            spec = SheetFor(spec, l);
             int kg = Upgrades.EffectiveKg(car, spec);
             var st = Upgrades.StagesOf(car);
             if (l.mod.HasValue) { ModChanges(car, spec, l, kg, r); return r; }
@@ -225,15 +253,16 @@ namespace PSXRacing.LifeSim
                 case Upgrades.Kind.Power:
                 {
                     // (what the engine makes of the stage: with the blower that is on it, and the boost its revs allow)
-                    bool blown = car.supercharged && !l.kit;
-                    EnginePaths.Peak(spec, from, blown, l.kit, out int a, out int na, out _);
+                    bool blown = car.supercharged && !l.kit && spec.CanFitTurboKit;
+                    var was = Before(car, spec, from);
+                    EnginePaths.Peak(was, from, blown, l.kit, out int a, out int na, out _);
                     EnginePaths.Peak(spec, stage, blown, l.kit, out int b, out int nb, out _);
                     r.Add(N("POWER", a + "", b + " HP", Signed(b - a)));
                     int ta = Upgrades.TorqueIn(na), tb = Upgrades.TorqueIn(nb);
                     r.Add(N("TORQUE", ta + "", tb + " " + Upgrades.TorqueUnit.ToUpperInvariant(), Signed(tb - ta)));
                     int pa = Upgrades.PowerToWeightIn(a, kg), pb = Upgrades.PowerToWeightIn(b, kg);
                     r.Add(N("POWER TO WEIGHT", pa + "", pb + " " + Upgrades.PowerToWeightUnit.ToUpperInvariant(), Signed(pb - pa)));
-                    int va = Speed(spec.BuildTopSpeedMps(from, blown, l.kit)), vb = Speed(spec.BuildTopSpeedMps(stage, blown, l.kit));
+                    int va = Speed(was.BuildTopSpeedMps(from, blown, l.kit)), vb = Speed(spec.BuildTopSpeedMps(stage, blown, l.kit));
                     r.Add(N("TOP SPEED", va + "", vb + " " + SpeedUnit, Signed(vb - va)));
                     break;
                 }
@@ -282,6 +311,9 @@ namespace PSXRacing.LifeSim
             return r;
         }
 
+        /// <summary>What a first step starts from: a factory turbo still has its turbo, so the numbers before it are that engine's.</summary>
+        static CarSpec Before(OwnedCar car, CarSpec spec, int from) => from == 0 && spec.TurboOff && !car.turboOff ? spec.Factory : spec;
+
         static void ModChanges(OwnedCar car, CarSpec spec, Line l, int kg, List<Num> r)
         {
             switch (l.mod.Value)
@@ -289,8 +321,9 @@ namespace PSXRacing.LifeSim
                 case Upgrades.Mod.Supercharger:
                 {
                     int stage = Upgrades.GetStage(car, Upgrades.Kind.Power);
-                    int va = Speed(spec.BuildTopSpeedMps(stage, false, false)), vb = Speed(spec.BuildTopSpeedMps(stage, true, false));
-                    EnginePaths.Peak(spec, stage, false, false, out int a, out int na, out _);
+                    var was = Before(car, spec, stage);
+                    int va = Speed(was.BuildTopSpeedMps(stage, false, false)), vb = Speed(spec.BuildTopSpeedMps(stage, true, false));
+                    EnginePaths.Peak(was, stage, false, false, out int a, out int na, out _);
                     EnginePaths.Peak(spec, stage, true, false, out int b, out int nb, out _);
                     r.Add(N("POWER", a + "", b + " HP", Signed(b - a)));
                     int ta = Upgrades.TorqueIn(na), tb = Upgrades.TorqueIn(nb);
@@ -324,6 +357,10 @@ namespace PSXRacing.LifeSim
         {
             stage = Mathf.Clamp(stage, 1, MaxStage(l));
             string k = l.IsLadder ? l.key + stage : l.key;
+            bool off = SheetFor(spec, l) != null && SheetFor(spec, l).TurboOff;
+            if (off && k == "engine_na1") return "The turbo and its pipes come off. Manifolds of its own, a free exhaust and a re-mapped ECU let the engine breathe by itself. It makes less than it did with the boost, and it answers the throttle at once. The other three stages build on it.";
+            if (off && k == "engine_na4") return "Forged inside, higher compression, balanced and blueprinted: all this engine can give without boost. A turbo build ends higher. This one never makes you wait.";
+            if (off && k == "supercharger") return "The turbo comes off and a belt-driven Roots blower takes its place. It pushes from idle, so there is no lag, and it whines. The gain is " + Mathf.RoundToInt((CarTune.SuperchargerPeak - 1f) * 100f) + "% low down and fades to " + Mathf.RoundToInt((CarTune.SuperchargerTop - 1f) * 100f) + "% at the redline, over the engine without its turbo. Every NA stage goes on under it.";
             switch (k)
             {
                 case "engine_na1": return "A cold intake and a free-flowing exhaust let the engine breathe. It is the biggest single step of this build and the cheapest power there is. More power drinks more fuel.";

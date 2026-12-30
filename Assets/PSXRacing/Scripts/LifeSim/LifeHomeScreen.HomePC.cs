@@ -738,7 +738,7 @@ namespace PSXRacing.LifeSim
         void SiteJunkyard(ref float y, float px, float pw)
         {
             var car = S.ActiveCar;
-            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            var spec = car != null ? CarCatalog.Get(car) : null;
             PcPara(car != null ? "Prices quoted for your " + car.displayName + ". A part that does not fit it is priced as a spare for your shelf."
                                : "No car on file: every part is priced as a spare for your shelf.", 20, px, ref y, pw, PcInk);
             // round MENU-OPEN: the part the yard holds for this player, said first.

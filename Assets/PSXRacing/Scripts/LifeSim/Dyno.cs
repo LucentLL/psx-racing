@@ -173,7 +173,7 @@ namespace PSXRacing.LifeSim
         /// <summary>A pull of this car now, written down. It is not in any folder yet: <see cref="Keep"/>. Null for a car the game has no sheet of.</summary>
         public static DynoRun Measure(LifeState s, OwnedCar car, string shop = ShopName, Func<float, float, float, float> heat = null)
         {
-            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            var spec = car != null ? CarCatalog.Get(car) : null;
             if (s == null || spec == null) return null;
             return Paper(s, car, spec, Pull(EngineOf(car, spec), CarController.DefaultDrivetrainEfficiency, FaultCatalog.Aggregate_(car).accelMult, heat), Last(s, car.id), shop);
         }

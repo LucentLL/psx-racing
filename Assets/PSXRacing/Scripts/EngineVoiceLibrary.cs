@@ -553,7 +553,8 @@ namespace PSXRacing
         /// before the countdown's first engine fires.</summary>
         public static void PrefetchHandoff()
         {
-            PrefetchSpec(RaceHandoff.CarSpecId);
+            var mine = RaceHandoff.CarSheet;   // (not by its id: with its turbo off it speaks with another voice)
+            if (mine != null) try { Prefetch(Resolve(mine)); } catch (System.Exception e) { Debug.LogWarning("[Engines] prefetch " + mine.id + ": " + e.Message); }
             var ids = RaceHandoff.OpponentSpecIds;
             if (string.IsNullOrEmpty(ids)) return;
             foreach (var id in ids.Split(';')) if (id.Trim().Length > 0) PrefetchSpec(id);

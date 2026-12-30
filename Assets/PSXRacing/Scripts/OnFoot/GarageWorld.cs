@@ -249,7 +249,7 @@ namespace PSXRacing.OnFoot
                 hook.focus = floorFocus.transform;
 
                 if (car == null) continue;
-                var spec = CarCatalog.Get(car.specId);
+                var spec = CarCatalog.Get(car);
                 var def = spec != null ? CarModelLibrary.LoadFor(spec)
                                        : CarModelLibrary.Load(CarModelLibrary.Default);
                 if (def == null) continue;
@@ -301,7 +301,7 @@ namespace PSXRacing.OnFoot
         {
             var car = S.ActiveCar;
             if (car == null || bays.Length == 0 || bays[0] == null) return;
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             var def = spec != null ? CarModelLibrary.LoadFor(spec) : CarModelLibrary.Load(CarModelLibrary.Default);
             if (def == null) return;
             liveSt = new BayState { bay = bays[0], car = car, garage = true, live = true };
@@ -804,7 +804,7 @@ namespace PSXRacing.OnFoot
                 }
 
                 bool active = car.id == S.activeCar;
-                var spec = CarCatalog.Get(car.specId);
+                var spec = CarCatalog.Get(car);
                 hook.title = car.displayName.ToUpperInvariant() + (active ? "   ·   YOURS" : "");
                 hook.detail = Condition(car) + "   ·   " + car.odoMiles.ToString("N0") + " mi" +
                               (spec != null ? "   ·   " + spec.name : "");
@@ -1231,7 +1231,7 @@ namespace PSXRacing.OnFoot
             {
                 var car = S.ActiveCar;
                 if (car == null || !LiveHere) return;
-                var spec = CarCatalog.Get(car.specId);
+                var spec = CarCatalog.Get(car);
                 t.title = car.displayName.ToUpperInvariant() + "   ·   YOURS";
                 t.detail = Condition(car) + "   ·   " + car.odoMiles.ToString("N0") + " mi" +
                            (spec != null ? "   ·   " + spec.name : "");

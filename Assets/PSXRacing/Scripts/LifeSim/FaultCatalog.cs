@@ -258,7 +258,7 @@ namespace PSXRacing.LifeSim
 
         /// <summary>The pool the car's own catalog row reads (jpn without one).</summary>
         public static string FamilyOf(OwnedCar car) =>
-            PoolOrigin(car != null ? CarCatalog.Get(car.specId)?.origin : null, null);
+            PoolOrigin(car != null ? CarCatalog.Get(car)?.origin : null, null);
 
         /// <summary>The pool a roll reads: the origin given, or the car's own
         /// when none was, as its family. Off, the old rule exactly.</summary>
@@ -267,7 +267,7 @@ namespace PSXRacing.LifeSim
             Load();
             if (!FamilyOn)
                 return origin != null && originCostMult.ContainsKey(origin) ? origin : "jpn";
-            if (string.IsNullOrEmpty(origin) && car != null) origin = CarCatalog.Get(car.specId)?.origin;
+            if (string.IsNullOrEmpty(origin) && car != null) origin = CarCatalog.Get(car)?.origin;
             return Family(origin);
         }
 

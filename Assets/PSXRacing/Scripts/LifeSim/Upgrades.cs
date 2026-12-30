@@ -221,8 +221,9 @@ namespace PSXRacing.LifeSim
         /// </summary>
         public static Plan NextStagePlan(LifeState s, OwnedCar car, CarSpec spec, Kind kind)
         {
-            if (s == null || car == null || spec == null || RaceCarRefuses(spec, kind) != null)
+            if (s == null || car == null || spec == null || RaceCarRefuses(spec, kind) != null || kind == Kind.Power && TurboOffRefuses(s, car, spec) != null)
                 return new Plan { kind = kind, valid = false };
+            if (car.turboOff) spec = CarCatalog.As(spec, true);
             return PlanStep(s, car, spec, kind, GetStage(car, kind), car.turbo);
         }
 
@@ -232,7 +233,12 @@ namespace PSXRacing.LifeSim
         // power stage: the NA ladder (the POWER row) or a TURBO KIT (a row of
         // its own until one is chosen). The choice holds until the engine is
         // put back to stock (RevertEngine). A factory turbo car has only the
-        // turbo ladder, under the POWER row, and names it that way.
+        // turbo ladder, under the POWER row, and names it that way - unless the
+        // game has the figures of its engine without the turbo (EngineNatural,
+        // 2026-12-30): then the NA ladder and the blower are open to it as well,
+        // on the sheet CarSpec.WithoutTurbo. Whoever asks for a stage of them
+        // hands that sheet over; the turbo is off (OwnedCar.turboOff) from the
+        // day the first part is ON, and back with the engine back to stock.
 
         /// <summary>The turbo ladder on an NA engine.</summary>
         public static readonly string[] TurboKitStageNames =
@@ -246,6 +252,7 @@ namespace PSXRacing.LifeSim
         {
             stage = Mathf.Clamp(stage, 0, MaxStage);
             if (spec != null && spec.IsTurbo) return FactoryTurboStageNames[stage];
+            if (spec != null && spec.TurboOff && stage == 1) return "TURBO OFF + NA MANIFOLDS";
             if (spec != null && spec.OnTurboPath(turboKit)) return TurboKitStageNames[stage];
             return StageNames[(int)Kind.Power][stage];
         }
@@ -255,12 +262,23 @@ namespace PSXRacing.LifeSim
             kind == Kind.Power ? PowerStageName(spec, car != null && car.turbo, stage)
                                : StageNames[(int)kind][Mathf.Clamp(stage, 0, MaxStage)];
 
+        /// <summary>Why the factory's turbo cannot come off now, for an NA stage or a blower; null = it can, or it is off, or there
+        /// is none. <paramref name="spec"/>: the sheet without it.</summary>
+        public static string TurboOffRefuses(LifeState s, OwnedCar car, CarSpec spec)
+        {
+            if (car == null || spec == null || !spec.TurboOff || car.turboOff) return null;
+            if (GetStage(car, Kind.Power) > 0) return "TURBO BUILD INSTALLED";
+            var job = s != null ? PendingFor(s, car, Kind.Power) : null;
+            return job != null && !job.turboOff ? "TURBO STAGE BOOKED" : null;
+        }
+
         /// <summary>Why this car cannot start the turbo path now, or null.</summary>
         public static string TurboKitRefuses(LifeState s, OwnedCar car, CarSpec spec)
         {
             if (car == null || spec == null) return "no car";
             if (spec.IsBuiltToTune) return AlreadyBuilt(spec);
-            if (spec.IsTurbo) return "ALREADY TURBOCHARGED";
+            if (car.turboOff) return car.supercharged ? "BLOWER INSTALLED — NA BUILD" : "NA BUILD INSTALLED";
+            if (spec.Factory.IsTurbo) return "ALREADY TURBOCHARGED";
             if (!spec.CanFitTurboKit) return "ALREADY SUPERCHARGED";
             if (car.turbo) return "TURBO INSTALLED";
             if (car.supercharged) return "BLOWER INSTALLED — NA BUILD";
@@ -282,9 +300,9 @@ namespace PSXRacing.LifeSim
         public static string RevertRefuses(LifeState s, OwnedCar car, CarSpec spec)
         {
             if (s == null || car == null || spec == null) return "no car";
-            if (!spec.CanFitTurboKit) return "one path only";
+            if (!spec.ThreeWays) return "one path only";
             if (PendingFor(s, car, Kind.Power) != null) return "power work booked";
-            if (GetStage(car, Kind.Power) <= 0 && !car.turbo && !car.supercharged) return "already stock";
+            if (GetStage(car, Kind.Power) <= 0 && !car.turbo && !car.supercharged && !car.turboOff) return "already stock";
             return null;
         }
 
@@ -293,6 +311,7 @@ namespace PSXRacing.LifeSim
         public static int RevertRefund(LifeState s, OwnedCar car, CarSpec spec)
         {
             if (s == null || car == null || spec == null) return 0;
+            spec = CarCatalog.As(spec, car.turboOff);
             int refund = 0, stage = GetStage(car, Kind.Power);
             for (int from = 0; from < stage; from++)
                 refund += PlanStep(s, car, spec, Kind.Power, from, car.turbo).diyPrice / 2;
@@ -309,8 +328,9 @@ namespace PSXRacing.LifeSim
         /// <summary>
         /// Put the engine back to stock so the other path can be chosen: the
         /// power stages and the blower come off and sell for half of what they
-        /// cost to fit yourself. Refused on a race car, a factory turbo (one
-        /// path, nothing to change to) and while power work is booked.
+        /// cost to fit yourself. A factory turbo that was off goes back on.
+        /// Refused on a car with one path (a race car, a factory boost without
+        /// figures for the others) and while power work is booked.
         /// </summary>
         public static string RevertEngine(LifeState s, OwnedCar car, CarSpec spec, out int refund)
         {
@@ -320,9 +340,11 @@ namespace PSXRacing.LifeSim
             SetStage(car, Kind.Power, 0);
             car.supercharged = false;
             car.turbo = false;
+            bool on = car.turboOff;
+            car.turboOff = false;
             s.money += refund;
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + car.displayName +
-                              " engine back to stock (" + MenuKit.Money(refund) + " for the parts)");
+                              " engine back to stock" + (on ? ", its turbo is on again" : "") + " (" + MenuKit.Money(refund) + " for the parts)");
             return null;
         }
 
@@ -370,8 +392,8 @@ namespace PSXRacing.LifeSim
                     // a straight, in the unit the player reads.
                     bool blown = car.supercharged && !turboKit;
                     p.sideEffect = "top speed " + TopSpeedText(spec, from, blown, turboKit) + " -> " +
-                                   TopSpeedText(spec, to, blown, turboKit) + " (+" +
-                                   CarTune.TopSpeedGainPct(to, blown, spec.PathShare(turboKit)) + "% over stock)" +
+                                   TopSpeedText(spec, to, blown, turboKit) + (spec.TurboOff ? "" : " (+" +
+                                   CarTune.TopSpeedGainPct(to, blown, spec.PathShare(turboKit)) + "% over stock)") +
                                    (spec.OnTurboPath(turboKit) ? "  ·  turbo lag grows with each stage" : "");
                     break;
                 case Kind.Weight:
@@ -526,6 +548,12 @@ namespace PSXRacing.LifeSim
                 string no = TurboKitRefuses(s, car, spec);
                 if (no != null) return no;
             }
+            if (car.turboOff) spec = CarCatalog.As(spec, true);
+            if (kind == Kind.Power && !turboKit)
+            {
+                string no = TurboOffRefuses(s, car, spec);
+                if (no != null) return no;
+            }
             var plan = turboKit ? TurboKitPlan(s, car, spec) : NextStagePlan(s, car, spec, kind);
             if (!plan.valid) return "already maxed";
             if (PendingFor(s, car, kind) != null) return "already booked";
@@ -561,6 +589,7 @@ namespace PSXRacing.LifeSim
                 venue = useShop ? 1 : 0,
                 upgradeKind = UpgradeKindKey(kind),
                 upgradeStage = plan.toStage,
+                turboOff = kind == Kind.Power && spec.TurboOff,
             });
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": booked " + KindLabels[(int)kind] +
                               " stage " + plan.toStage + " (" + MenuKit.Money(price) + ", " +
@@ -616,7 +645,7 @@ namespace PSXRacing.LifeSim
         public static bool FactoryFitted(OwnedCar car, Mod mod)
         {
             if (car == null || mod != Mod.LimitedSlip || car.welded) return false;
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             return spec != null && spec.HasFactoryLsd;
         }
 
@@ -798,6 +827,8 @@ namespace PSXRacing.LifeSim
             // The blower is an NA part: a turbo build has its boost already.
             if (mod == Mod.Supercharger && car != null && car.turbo)
             { o.blockedReason = "TURBO INSTALLED"; return o; }
+            string turbo = mod == Mod.Supercharger ? TurboOffRefuses(s, car, spec) : null;
+            if (turbo != null) { o.blockedReason = turbo; return o; }
             // A weld and a plate pack are the same hole in the car. Whichever
             // went in first blocks the other, and says which.
             if (mod == Mod.LimitedSlip && car != null && car.welded)
@@ -817,6 +848,7 @@ namespace PSXRacing.LifeSim
             // weld as available and this would then null-ref on the fitting.
             // Order has the same guard for the same reason.
             if (s == null || car == null) return "no car";
+            if (car.turboOff) spec = CarCatalog.As(spec, true);
             var o = OfferFor(s, car, spec, mod);
             if (!o.available) return o.blockedReason ?? "unavailable";
             if (!o.canDiy) return "needs skill " + o.skillReq;
@@ -829,6 +861,7 @@ namespace PSXRacing.LifeSim
             s.mechSkill = Mathf.Min(100f, s.mechSkill +
                                     FaultCatalog.DiySkillGain(s.mechSkill, o.skillReq));
             SetMod(car, mod, true);
+            if (mod == Mod.Supercharger && spec != null && spec.TurboOff) car.turboOff = true;   // (it goes where the turbo was)
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": installed " + o.name + " (" +
                               MenuKit.Money(o.price) + ")");
             return null;
@@ -861,14 +894,17 @@ namespace PSXRacing.LifeSim
         public static string PowerToWeightUnit => SpeedUnits.Mph ? "hp / ton" : "hp / tonne";
 
         /// <summary>A blower of ours is on it and working (a turbo kit, a factory boost and a car built to race have none).</summary>
-        public static bool Blown(OwnedCar car, CarSpec spec) => car != null && spec != null && car.supercharged && !car.turbo && spec.CanFitTurboKit;
+        public static bool Blown(OwnedCar car, CarSpec spec) => car != null && spec != null && car.supercharged && !car.turbo && Own(car, spec).CanFitTurboKit;
+
+        /// <summary>The sheet of this car with the engine it has now, whichever of its two the caller holds.</summary>
+        static CarSpec Own(OwnedCar car, CarSpec spec) => car == null ? spec : CarCatalog.As(spec, car.turboOff);
 
         /// <summary>Peak torque as built, Nm, the blower's share in it.</summary>
         public static int EffectiveTorqueNm(OwnedCar car, CarSpec spec) =>
             spec == null ? 0
             : spec.IsBuiltToTune ? spec.peakTorqueNm
-            : Blown(car, spec) ? Mathf.RoundToInt(spec.TorqueAtStage(GetStage(car, Kind.Power), false) * EnginePaths.BlowerGain(spec).y)
-            : spec.TorqueAtStage(GetStage(car, Kind.Power), car != null && car.turbo);
+            : Blown(car, spec) ? Mathf.RoundToInt(Own(car, spec).TorqueAtStage(GetStage(car, Kind.Power), false) * EnginePaths.BlowerGain(Own(car, spec)).y)
+            : Own(car, spec).TorqueAtStage(GetStage(car, Kind.Power), car != null && car.turbo);
 
         /// <summary>Crank HP as built — what the SPECS screen should show
         /// instead of the factory figure once anything is bolted on. A race
@@ -878,8 +914,8 @@ namespace PSXRacing.LifeSim
         public static int EffectiveHp(OwnedCar car, CarSpec spec, bool blower = true) =>
             spec == null ? 0
             : spec.IsBuiltToTune ? spec.hp
-            : blower && Blown(car, spec) ? Mathf.RoundToInt(spec.HpAtStage(GetStage(car, Kind.Power), false) * EnginePaths.BlowerGain(spec).x)
-            : spec.HpAtStage(GetStage(car, Kind.Power), car != null && car.turbo);
+            : blower && Blown(car, spec) ? Mathf.RoundToInt(Own(car, spec).HpAtStage(GetStage(car, Kind.Power), false) * EnginePaths.BlowerGain(Own(car, spec)).x)
+            : Own(car, spec).HpAtStage(GetStage(car, Kind.Power), car != null && car.turbo);
 
         public static int EffectiveKg(OwnedCar car, CarSpec spec) =>
             spec == null ? 0
@@ -892,12 +928,13 @@ namespace PSXRacing.LifeSim
         /// </summary>
         public static float EffectiveTopSpeedMps(OwnedCar car, CarSpec spec) =>
             spec == null ? 0f
-            : spec.BuildTopSpeedMps(GetStage(car, Kind.Power), car != null && car.supercharged,
+            : Own(car, spec).BuildTopSpeedMps(GetStage(car, Kind.Power), car != null && car.supercharged,
                                     car != null && car.turbo);
 
         /// <summary>The build's top speed over stock, whole percent.</summary>
         public static int EffectiveTopSpeedPct(OwnedCar car, CarSpec spec) =>
             spec == null || spec.IsBuiltToTune ? 0
+            : car != null && car.turboOff && spec.Factory.topSpeedMps > 1f ? Mathf.RoundToInt((EffectiveTopSpeedMps(car, spec) / spec.Factory.topSpeedMps - 1f) * 100f)
             : CarTune.TopSpeedGainPct(GetStage(car, Kind.Power),
                                       car != null && car.supercharged && !car.turbo,
                                       spec.PathShare(car != null && car.turbo));

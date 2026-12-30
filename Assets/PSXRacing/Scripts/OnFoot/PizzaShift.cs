@@ -119,7 +119,7 @@ namespace PSXRacing.OnFoot
             if (anchor == null) return;
 
             var car = S.ActiveCar;
-            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            var spec = car != null ? CarCatalog.Get(car) : null;
             var def = CarShell.DefFor(spec);
             if (car == null || def == null) return;
 

@@ -260,7 +260,7 @@ namespace PSXRacing.LifeSim
             if (car.noWheels && (p.stat == "tires" || p.upgradeKind == "tires"))
             { f.reason = "no wheels on it"; return f; }
 
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             var kind = p.IsUpgrade ? Upgrades.KindFromKey(p.upgradeKind) : Upgrades.Kind.Power;
 
             // ---- REPLACE: a known fault this part covers ----

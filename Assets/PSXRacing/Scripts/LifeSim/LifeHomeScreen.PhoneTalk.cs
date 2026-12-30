@@ -372,7 +372,7 @@ namespace PSXRacing.LifeSim
 
             // ---- the picture: the car where it is, or who this is ----
             talkCar = car;
-            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            var spec = car != null ? CarCatalog.Get(car) : null;
             bool pictured = spec != null && CarViewPanel(spec, picX + leftW * 0.5f, picY, leftW, picH, null, car) != null;
             if (!pictured)
             {

@@ -102,7 +102,7 @@ namespace PSXRacing.LifeSim
         /// <summary>car_facts priceClass (economy 1.0, sport 1.15, exotic 2.5, race 3.0).</summary>
         public static float ClassFactor(OwnedCar car)
         {
-            var spec = car != null && !string.IsNullOrEmpty(car.specId) ? CarCatalog.Get(car.specId) : null;
+            var spec = car != null && !string.IsNullOrEmpty(car.specId) ? CarCatalog.Get(car) : null;
             return spec == null ? 1f : Mathf.Max(1f, CarFacts.PriceClass(spec));
         }
 

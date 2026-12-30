@@ -18,7 +18,8 @@ namespace PSXRacing.LifeSim
             StripName("SPECS");
             float y = CdTop, foot = 48f, room = y - CdFloor - foot - G;
             int effHp = Upgrades.EffectiveHp(car, spec), effKg = Upgrades.EffectiveKg(car, spec), effNm = Upgrades.EffectiveTorqueNm(car, spec);
-            int topStock = Mathf.RoundToInt(SpeedUnits.FromKmh(spec.topSpeedMps * 3.6f)), topBuilt = Mathf.RoundToInt(SpeedUnits.FromKmh(Upgrades.EffectiveTopSpeedMps(car, spec) * 3.6f));
+            var fac = spec.Factory;   // (stock is what the factory built)
+            int topStock = Mathf.RoundToInt(SpeedUnits.FromKmh(fac.topSpeedMps * 3.6f)), topBuilt = Mathf.RoundToInt(SpeedUnits.FromKmh(Upgrades.EffectiveTopSpeedMps(car, spec) * 3.6f));
 
             // the figures, as built; what the catalog says under them when the build moved them
             float th = Mathf.Clamp(room * 0.24f, 78f, 104f), tw = (ColW - 2f * G) / 3f;
@@ -31,8 +32,8 @@ namespace PSXRacing.LifeSim
                 if (stock != null) EvLine("WAS " + stock, 20, x + tw * 0.62f + 14f, ty - 30f, tw * 0.38f - 28f, th - 38f, MenuKit.Dim, TextAnchor.MiddleRight, false, null, 0.9f);
             }
             Tile(0, "TOP SPEED", topBuilt + " " + SpeedUnits.Label, topBuilt != topStock ? topStock.ToString() : null);
-            Tile(1, "POWER", CarSpec.ToHp(effHp) + " HP", effHp != spec.hp ? CarSpec.ToHp(spec.hp).ToString() : null);
-            Tile(2, "TORQUE", Upgrades.TorqueText(effNm).ToUpperInvariant(), effNm != spec.peakTorqueNm ? Upgrades.TorqueIn(spec.peakTorqueNm).ToString() : null);
+            Tile(1, "POWER", CarSpec.ToHp(effHp) + " HP", effHp != fac.hp ? CarSpec.ToHp(fac.hp).ToString() : null);
+            Tile(2, "TORQUE", Upgrades.TorqueText(effNm).ToUpperInvariant(), effNm != fac.peakTorqueNm ? Upgrades.TorqueIn(fac.peakTorqueNm).ToString() : null);
             Tile(3, "WEIGHT", Upgrades.WeightText(effKg).ToUpperInvariant(), effKg != spec.kg ? Upgrades.WeightIn(spec.kg).ToString("N0") : null);
             Tile(4, "POWER TO WEIGHT", effKg > 0 ? Upgrades.PowerToWeightIn(CarSpec.ToHp(effHp), effKg) + " " + Upgrades.PowerToWeightUnit.ToUpperInvariant() : "-", null);
             Tile(5, "YEAR", spec.modelYear.ToString(), null);
@@ -41,7 +42,7 @@ namespace PSXRacing.LifeSim
             // the rest, two columns of lines on one panel
             bool sidePicked = DebugCarOps.IsRHD(S, car) != DriveSide.IsRHD(spec.id);
             string boost = spec.IsTurbo ? "TURBOCHARGED" : spec.IsSupercharged ? "SUPERCHARGED" : car.turbo && spec.CanFitTurboKit ? "TURBO KIT"
-                         : car.supercharged ? "ROOTS BLOWER" : "NATURALLY ASPIRATED";
+                         : car.supercharged ? "ROOTS BLOWER" : spec.TurboOff ? "NATURALLY ASPIRATED, TURBO OFF" : "NATURALLY ASPIRATED";
             var facts = new List<(string k, string v)>
             {
                 ("DRIVETRAIN", spec.drv),
@@ -65,9 +66,9 @@ namespace PSXRacing.LifeSim
             }
             for (int i = 0; i < facts.Count; i++) Fact(facts[i].k, facts[i].v, ColL + pad + (i % 2) * (colW + pad), colW, i / 2);
             Fact("BUILDS TO", spec.IsBuiltToTune ? Upgrades.AlreadyBuilt(spec).ToUpperInvariant()
-                : !spec.CanFitTurboKit ? CarSpec.ToHp(spec.builtHp) + " HP AT STAGE 4"
-                : Built(false, false) + " HP NATURALLY ASPIRATED  ·  " + Built(false, true) + " HP TURBO  ·  " + Built(true, false) + " HP SUPERCHARGED", ColL + pad, ColW - 2f * pad, rows - 1);
-            int Built(bool blower, bool kit) { EnginePaths.Peak(spec, Upgrades.MaxStage, blower, kit, out int full, out _, out _); return full; }   // (the engine page's three)
+                : !spec.ThreeWays ? CarSpec.ToHp(spec.builtHp) + " HP AT STAGE 4"
+                : Built(EnginePaths.Path.Natural) + " HP NATURALLY ASPIRATED  ·  " + Built(EnginePaths.Path.Turbo) + " HP TURBO  ·  " + Built(EnginePaths.Path.Blower) + " HP SUPERCHARGED", ColL + pad, ColW - 2f * pad, rows - 1);
+            int Built(EnginePaths.Path p) => EnginePaths.Full(spec, p);   // (the engine page's three)
 
             // The same diagram the inspection draws: the layout of its drivetrain is as much a spec as its power.
             CdAction("Btn_X-RAY VIEW", "X-RAY VIEW", null, ColL, CdFloor + foot, Mathf.Min(ColW, 340f), foot, CdPressBg, () =>
@@ -252,7 +253,7 @@ namespace PSXRacing.LifeSim
             StripExit();
             float y = CdTop;
             var car = S.ActiveCar;
-            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            var spec = car != null ? CarCatalog.Get(car) : null;
             if (yardView == "junk")
             {
                 JunkBlock(ref y);   // R0c: JUNK IT
@@ -304,7 +305,7 @@ namespace PSXRacing.LifeSim
             var b = CdButton("Btn_yard_" + part.shelf + "_" + part.label, x, y, w, h, usable ? CdPressBg : new Color(0.125f, 0.125f, 0.13f, 1f), usable ? (UnityEngine.Events.UnityAction)(() =>
             {
                 string err = keep ? Junkyard.BuyToShelf(S, part)
-                                  : Junkyard.Buy(S, S.ActiveCar, S.ActiveCar != null ? CarCatalog.Get(S.ActiveCar.specId) : null, part);
+                                  : Junkyard.Buy(S, S.ActiveCar, S.ActiveCar != null ? CarCatalog.Get(S.ActiveCar) : null, part);
                 LifeSimManager.Save();
                 Rebuild();
                 Toast(err ?? (Shown.Of(part.label) + (keep ? " — on your shelf at home" : " — home in the trunk")));

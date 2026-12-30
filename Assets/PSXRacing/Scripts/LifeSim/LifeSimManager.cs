@@ -1051,7 +1051,7 @@ namespace PSXRacing.LifeSim
             int refunded = 0, cars = 0;
             foreach (var car in s.cars)
             {
-                var spec = car != null ? CarCatalog.Get(car.specId) : null;
+                var spec = car != null ? CarCatalog.Get(car) : null;
                 if (spec == null || !spec.IsBuiltToTune) continue;
                 bool had = car.turbo;
                 int back = Upgrades.StripRaceCar(s, car, spec);
@@ -1297,7 +1297,7 @@ namespace PSXRacing.LifeSim
                 foreach (var car in s.cars)
                 {
                     if (!car.aeroKit) continue;
-                    var spec = CarCatalog.Get(car.specId);
+                    var spec = CarCatalog.Get(car);
                     if (Upgrades.AeroKitAllowed(spec)) continue;
                     car.aeroKit = false;
                     var setup = car.setup;
@@ -1467,7 +1467,7 @@ namespace PSXRacing.LifeSim
                 int refunded = 0, cars = 0;
                 foreach (var car in s.cars)
                 {
-                    var spec = car != null ? CarCatalog.Get(car.specId) : null;
+                    var spec = car != null ? CarCatalog.Get(car) : null;
                     if (spec == null || !spec.IsRaceCar) continue;
                     int back = Upgrades.StripRaceCar(s, car, spec);
                     if (back <= 0) continue;
@@ -1496,7 +1496,7 @@ namespace PSXRacing.LifeSim
                 int moved = 0, refunded = 0;
                 foreach (var car in s.cars)
                 {
-                    var spec = car != null ? CarCatalog.Get(car.specId) : null;
+                    var spec = car != null ? CarCatalog.Get(car) : null;
                     if (spec == null || !spec.CanFitTurboKit) continue;
                     bool pendingPower = s.pendingParts.Exists(p => p.carId == car.id && p.upgradeKind == "power");
                     if (car.upPower <= 0 && !pendingPower) continue;

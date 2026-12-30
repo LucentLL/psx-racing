@@ -730,6 +730,10 @@ namespace PSXRacing.LifeSim
         /// TURBO one (CarTune, "two ladders"). Chosen with the first turbo
         /// stage; a factory turbo car is on that path without it.</summary>
         public bool turbo;
+        /// <summary>The FACTORY turbo is off: an NA build or a blower is on a turbo car (EngineNatural). Set when the first of them
+        /// goes on, cleared by the way back to stock. ADDED field: false in every save from before, and an older build that
+        /// does not know it drives the car with its turbo.</summary>
+        public bool turboOff;
 
         // The six adjustable parts. Each one exists to UNLOCK a group of
         // sliders on the advanced-tuning screen rather than to change the car
@@ -907,6 +911,8 @@ namespace PSXRacing.LifeSim
         /// <summary>Stage this job installs, 1-4. Ignored when
         /// <see cref="upgradeKind"/> is empty.</summary>
         public int upgradeStage;
+        /// <summary>An NA stage on a car with a factory turbo: the turbo comes off when this job is done (<see cref="OwnedCar.turboOff"/>).</summary>
+        public bool turboOff;
 
         /// <summary>
         /// The bottom-end job this is, when it is one: "rebuild" or "swap" —

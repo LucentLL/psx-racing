@@ -41,6 +41,8 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestEnginePathPage), TestEnginePathPage);
                 Guard(nameof(TestBlowerCounts), TestBlowerCounts);
                 Guard(nameof(TestBenchWords), TestBenchWords);
+                Guard(nameof(TestTurboOff), TestTurboOff);
+                Guard(nameof(TestTurboOffPage), TestTurboOffPage);
             }
             finally { BenchHoldSaves(false); LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
         }
@@ -283,7 +285,7 @@ namespace PSXRacing.EditorTools
             Line("THE ENGINE'S WAYS, THE NUMBERS: every road car of the catalog");
             if (!CarCatalog.Ready) { Check(false, "the catalog loads"); return; }
             var s = LifeSimManager.State;
-            int cars = 0, na = 0, turbo = 0, blown = 0, turboTop = 0, blowerTop = 0;
+            int cars = 0, na = 0, turbo = 0, blown = 0, opened = 0, turboTop = 0, blowerTop = 0;
             string wrong = null, offRule = null, offCurve = null, offSum = null, offQuote = null, lowest = null;
             string stockLow = null;
             float worst = 1f, stockNear = 1f;
@@ -293,10 +295,11 @@ namespace PSXRacing.EditorTools
                 cars++;
                 var car = new OwnedCar { id = "paths", specId = spec.id, displayName = spec.id };
                 var rows = EnginePaths.For(s, car, spec);
-                bool nat = spec.CanFitTurboKit;
+                bool nat = spec.CanFitTurboKit, all = spec.ThreeWays;   // (a factory turbo with the figures without it: EngineNatural)
+                if (all && !nat) opened++;
                 if (nat) na++; else if (spec.IsTurbo) turbo++; else blown++;
                 EnginePaths.Row n = rows[0], t = rows[1], b = rows[2];
-                if (rows.Count != 3 || nat != (n.never == null) || (nat || spec.IsTurbo) != (t.never == null) || (nat || spec.IsSupercharged) != (b.never == null)) offRule = offRule ?? spec.id;
+                if (rows.Count != 3 || all != (n.never == null) || (all || spec.IsTurbo) != (t.never == null) || (all || spec.IsSupercharged) != (b.never == null)) offRule = offRule ?? spec.id;
                 EnginePaths.Now(car, spec, out int hpNow, out int nmNow);
                 float near = Mathf.Min(hpNow / (float)CarSpec.ToHp(spec.hp), nmNow / (float)spec.peakTorqueNm);
                 if (nat && (hpNow != CarSpec.ToHp(spec.hp) || Mathf.Abs(nmNow - spec.peakTorqueNm) > 1)) wrong = wrong ?? spec.id + " " + hpNow + "/" + CarSpec.ToHp(spec.hp) + " hp, " + nmNow + "/" + spec.peakTorqueNm + " Nm";
@@ -306,17 +309,18 @@ namespace PSXRacing.EditorTools
                     if (r.never != null) { if (r.line != null || r.never.Length < 20) offRule = offRule ?? spec.id; continue; }
                     float top = 0f; foreach (var v in r.curve) top = Mathf.Max(top, v.y);
                     if (Mathf.Abs(top - r.hp) > Mathf.Max(3f, r.hp * 0.04f)) offCurve = offCurve ?? spec.id + " " + r.path + ": " + r.hp + " hp, the curve " + top.ToString("0");
-                    int quote = CarSpec.ToHp(spec.HpAtStage(Upgrades.MaxStage, r.path == EnginePaths.Path.Turbo));
+                    var sheet = EnginePaths.SheetOf(spec, r.path);
+                    int quote = CarSpec.ToHp(sheet.HpAtStage(Upgrades.MaxStage, r.path == EnginePaths.Path.Turbo));
                     if (r.path == EnginePaths.Path.Natural && r.hp != quote) offQuote = offQuote ?? spec.id + " " + r.hp + "/" + quote;
                     if (r.path == EnginePaths.Path.Turbo && r.hp / (float)quote < worst) { worst = r.hp / (float)quote; lowest = spec.id + " " + r.hp + " of " + quote; }
                     int diy = r.blowerPrice, days = 0;
-                    for (int f = 0; f < Upgrades.MaxStage; f++) { var p = Upgrades.PlanFrom(s, car, spec, Upgrades.Kind.Power, f, r.path == EnginePaths.Path.Turbo && nat); diy += p.diyPrice; days += p.days; }
+                    for (int f = 0; f < Upgrades.MaxStage; f++) { var p = Upgrades.PlanFrom(s, car, sheet, Upgrades.Kind.Power, f, r.path == EnginePaths.Path.Turbo && nat); diy += p.diyPrice; days += p.days; }
                     if (diy != r.diy || days != r.days || r.jobs != 4) offSum = offSum ?? spec.id + " " + r.path + " " + r.diy + "/" + diy;
                 }
-                if (nat && b.hp <= n.hp) wrong = wrong ?? spec.id + ": the blower adds nothing";
+                if (all && b.hp <= n.hp) wrong = wrong ?? spec.id + ": the blower adds nothing";
                 if (t.most) turboTop++; if (b.most) blowerTop++;
             }
-            Check(offRule == null && cars > 250, "each way is open where the shop's rules allow it, and says why where they do not", offRule ?? cars + " cars: " + na + " open to all three, " + turbo + " turbo, " + blown + " blown from the factory");
+            Check(offRule == null && cars > 250, "each way is open where the shop's rules allow it, and says why where they do not", offRule ?? cars + " cars: " + na + " without a boost of their own, " + turbo + " turbo (" + opened + " of them open to all three), " + blown + " blown from the factory");
             Check(wrong == null, "a stock car makes its sheet's figures, and a blower adds to them", wrong);
             Check(stockNear > 0.9f, "a stock turbo's figures are near its sheet's (its boost is a little late for some torque peaks)", stockLow);
             Check(offQuote == null, "an NA build makes what the shop sold", offQuote);

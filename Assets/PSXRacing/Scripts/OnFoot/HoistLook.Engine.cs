@@ -53,7 +53,7 @@ namespace PSXRacing.OnFoot
             known = false;
             var cars = s != null ? CarWhere.HomeOrder(s) : null;
             var car = s == null ? null : s.ActiveCar ?? (cars.Count > 0 ? cars[0] : null);
-            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            var spec = car != null ? CarCatalog.Get(car) : null;
             if (spec == null) return;
             kind = EngineLibrary.Choose(spec, CarParts.PartsDef(CarModelLibrary.LoadFor(spec)));
             known = true;

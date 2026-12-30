@@ -32,10 +32,11 @@ namespace PSXRacing.LifeSim
         {
             var car = GarageCar;
             if (car == null) { tab = "garage"; Rebuild(); return; }
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             var line = PartShop.Find(partLine);
             if (spec == null || line == null || !PartShop.Offered(spec, line)) { tab = "tune"; Rebuild(); return; }
             partGroup = line.group;
+            spec = PartShop.SheetFor(spec, line);   // (a factory turbo's NA ladder and blower: the engine without it)
 
             int max = PartShop.MaxStage(line), fitted = PartShop.StageOf(car, spec, line);
             var pend = PartShop.PendingOf(S, car, spec, line);
@@ -122,7 +123,7 @@ namespace PSXRacing.LifeSim
         {
             int n = Upgrades.MaxStage, first = blower ? 0 : 1;
             int fitted = PartShop.StageOf(car, spec, line.IsLadder ? line : PartShop.Find("engine_na"));
-            if (!line.IsLadder) pend = Upgrades.PendingFor(S, car, Upgrades.Kind.Power);
+            if (!line.IsLadder) pend = PartShop.PendingOf(S, car, spec, PartShop.Find("engine_na"));
             const float H = 42f;
             float Link = blower ? 14f : 18f;
             y -= 3f;
@@ -214,10 +215,10 @@ namespace PSXRacing.LifeSim
         {
             if (line.IsLadder ? line.kind == Upgrades.Kind.Power : line.mod == Upgrades.Mod.Supercharger)
             {
-                int Full(bool blown, bool kit) { EnginePaths.Peak(spec, Upgrades.MaxStage, blown, kit, out int hp, out _, out _); return hp; }
-                return spec.CanFitTurboKit
-                    ? "Fully built: " + Full(false, false) + " hp without boost, " + Full(true, false) + " hp with a blower, " + Full(false, true) + " hp with a turbo."
-                    : "Fully built: " + Full(false, false) + " hp.";
+                int Full(EnginePaths.Path p) => EnginePaths.Full(spec, p);
+                return spec.ThreeWays
+                    ? "Fully built: " + Full(EnginePaths.Path.Natural) + " hp without boost, " + Full(EnginePaths.Path.Blower) + " hp with a blower, " + Full(EnginePaths.Path.Turbo) + " hp with a turbo."
+                    : "Fully built: " + Full(spec.IsTurbo ? EnginePaths.Path.Turbo : EnginePaths.Path.Blower) + " hp.";
             }
             if (line.IsLadder && line.kind == Upgrades.Kind.Brakes)
                 foreach (var n in PartShop.Changes(S, car, spec, line, stage))
@@ -283,6 +284,7 @@ namespace PSXRacing.LifeSim
             // The very part, on your own shelf (v24): free. A used turbo belongs on the turbo line, and starts that path.
             var spare = Spares.ForUpgrade(S, car, kind);
             if (spare != null && kind == Upgrades.Kind.Power && spec.CanFitTurboKit && !car.turbo && spare.IsTurbo != line.kit) spare = null;
+            if (kind == Upgrades.Kind.Power && spec.TurboOff && !car.turboOff) spare = null;   // (a shelf part goes on the engine as it is: with its turbo)
             if (spare != null)
             {
                 var sp = Spares.Plan(S, car, spare, false, Spares.Use.Upgrade);
@@ -326,7 +328,7 @@ namespace PSXRacing.LifeSim
             partStage = 0;   // the stage just paid for stays on screen, as "on its way"
             var line = PartShop.Find(partLine);
             if (err == null && line != null && line.IsLadder && GarageCar != null)
-                focusAfterRebuild = "stage" + Mathf.Min(PartShop.StageOf(GarageCar, CarCatalog.Get(GarageCar.specId), line) + 1, PartShop.MaxStage(line));
+                focusAfterRebuild = "stage" + Mathf.Min(PartShop.StageOf(GarageCar, CarCatalog.Get(GarageCar), line) + 1, PartShop.MaxStage(line));
             Booked(err, ok);
         }
 

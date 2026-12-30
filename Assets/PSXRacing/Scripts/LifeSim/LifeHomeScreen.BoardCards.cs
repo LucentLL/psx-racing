@@ -15,7 +15,7 @@ namespace PSXRacing.LifeSim
         {
             const float RowH = 25f, Head = 24f;
             var them = Blacklist.ResolveCar(who);
-            var mine = me != null ? CarCatalog.Get(me.specId) : null;
+            var mine = me != null ? CarCatalog.Get(me) : null;
             float free = y - foot, table = Head + 3f * RowH;
             if (them == null || free < table) return;
             float stage = free - table - 8f;

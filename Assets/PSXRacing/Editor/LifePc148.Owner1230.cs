@@ -71,6 +71,12 @@ namespace PSXRacing.EditorTools
                     s.viewings.Add(new Viewing { car = theirs, source = "paper", standsAsked = true, standsRefused = true });
                     return new (string, object)[] { ("inspectCarId", theirs.id), ("benchCarId", theirs.id), ("inspectComp", Inspection.Comp.Suspension) };
                 });
+                // a factory turbo with the figures without it
+                const string S14 = "nissan_silvia_k_s_aero__s14___93";
+                Page("6_turbo_three_ways", "enginepaths", null, S14);
+                Page("6_turbo_off_stage1", "partline", (s, c) => new (string, object)[] { ("partGroup", PartShop.Group.Engine), ("partLine", "engine_na") }, S14);
+                Page("6_turbo_off_built", "enginepaths", (s, c) => { c.turboOff = true; Upgrades.SetStage(c, Upgrades.Kind.Power, 2); return null; }, S14);
+                Page("6_turbo_off_specs", "specs", (s, c) => { c.turboOff = c.supercharged = true; Upgrades.SetStage(c, Upgrades.Kind.Power, 2); return null; }, S14);
                 Page("5_specs_blower", "specs", (s, c) => { c.supercharged = true; return null; });
                 Page("5_event_stands", "prerace", (s, c) =>
                 {

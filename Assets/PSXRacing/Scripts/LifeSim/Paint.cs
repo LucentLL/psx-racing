@@ -75,7 +75,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The same question when the caller has only the car.</summary>
         public static int SkinFor(OwnedCar car)
         {
-            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            var spec = car != null ? CarCatalog.Get(car) : null;
             return SkinFor(car, spec, DefFor(spec));
         }
 
@@ -216,7 +216,7 @@ namespace PSXRacing.LifeSim
         public static string Respray(LifeState s, OwnedCar car, int skin)
         {
             if (s == null || car == null) return "no car";
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             var def = DefFor(spec);
             if (def == null || def.SkinCount == 0) return "no colors for this shell";
             bool mix = PaintMix.IsMix(skin);

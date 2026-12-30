@@ -481,7 +481,7 @@ namespace PSXRacing.LifeSim
 
         static string CarColor(OwnedCar c)
         {
-            var def = Paint.DefFor(CarCatalog.Get(c.specId));
+            var def = Paint.DefFor(CarCatalog.Get(c));
             string w = def != null ? Showroom.PaintName(def, Paint.SkinFor(c)) : null;
             return string.IsNullOrEmpty(w) ? "" : w.ToLowerInvariant();
         }

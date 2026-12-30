@@ -69,7 +69,7 @@ namespace PSXRacing.LifeSim
             float y = small ? -4f : -6f;
 
             // ---- title row: the car, its layout, where it stands, the block's time ----
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             string layout = spec != null && !string.IsNullOrEmpty(spec.drv) ? spec.drv.ToUpperInvariant() : "FR";
             var acc = Toolbox.AccessFor(S, car);
             string toolsLine = "TOOLS: JACK" + (acc.lift ? ", LIFT" : "") + (acc.impact ? ", WRENCH" : "") +
@@ -295,7 +295,7 @@ namespace PSXRacing.LifeSim
             {
                 bool wheels = inspectComp == Inspection.Comp.Wheels, can = wheels && WheelSets.CanFit(S, car);
                 // Two rows of buttons as soon as the wheels are off: the set goes on the rack from here, and comes back from here.
-                var spec = CarCatalog.Get(car.specId);
+                var spec = CarCatalog.Get(car);
                 string own = WheelSets.Current(car, spec);
                 bool toRack = can && owned && !GapAtTrack && !car.noWheels && inspectWheelsOff;
                 bool back = can && owned && car.noWheels && S.wheelRack.Contains(own);

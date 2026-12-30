@@ -395,7 +395,7 @@ namespace PSXRacing.LifeSim
                         Toast(err ?? (label.ToLowerInvariant() + " going onto your " + PhoneTalk.CarWord(car) + ", " + days + "d"));
                     }));
                 float l = -cw * 0.5f, cy = -(ch - 58f) * 0.5f, right = l + cw - 14f, tx = l + 74f;
-                CarSwatch(b.transform, "CarPaint", l + 14f, -(ch - 30f) * 0.5f, 46f, 30f, PaintOf(CarCatalog.Get(car.specId), car), 7f);
+                CarSwatch(b.transform, "CarPaint", l + 14f, -(ch - 30f) * 0.5f, 46f, 30f, PaintOf(CarCatalog.Get(car), car), 7f);
                 float dw = CdPill(b.transform, plan.ok ? plan.days == 1 ? "1 DAY" : plan.days + " DAYS" : "CAN'T", right, cy, plan.ok ? StGoodBg : StNoneBg, 28f, cw * 0.4f) + 10f;
                 EvLine(car.displayName, 24, tx, cy, right - dw - tx, 30f, plan.ok ? Color.white : EvSilver, TextAnchor.MiddleLeft, true, b.transform);
                 string says = plan.ok ? plan.what + (plan.skillReq > 0 ? "  ·  SKILL " + plan.skillReq : "") + (car.id == S.activeCar ? "  ·  YOU DRIVE THIS" : "") : plan.reason;

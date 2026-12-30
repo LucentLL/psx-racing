@@ -452,7 +452,7 @@ namespace PSXRacing.LifeSim
         public static string CarRefusal(EventDef ev, OwnedCar car, EventEntry entry = null)
         {
             if (car == null) return "NO CAR";
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             return StandsBlown(ev, car, entry) ? null : RuleRefusal(ev, spec, HpOf(car, spec));
         }
 
@@ -460,7 +460,7 @@ namespace PSXRacing.LifeSim
         /// that entry, and the page says why.</summary>
         public static bool StandsBlown(EventDef ev, OwnedCar car, EventEntry entry)
         {
-            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            var spec = car != null ? CarCatalog.Get(car) : null;
             return entry != null && !entry.blowerCounts && Upgrades.Blown(car, spec) && RuleRefusal(ev, spec, HpOf(car, spec)) != null &&
                    RuleRefusal(ev, spec, CarSpec.ToHp(Upgrades.EffectiveHp(car, spec, false))) == null;
         }
@@ -1012,7 +1012,7 @@ namespace PSXRacing.LifeSim
         public static string AwardClubPoints(LifeState s, OwnedCar car, int pos, int day)
         {
             if (s == null || car == null || pos < 1 || pos > ClubPoints.Length) return "";
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             if (spec == null) return "";
             int pts = ClubPoints[pos - 1];
             var words = new List<string>();

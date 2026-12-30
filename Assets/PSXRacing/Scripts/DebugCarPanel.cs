@@ -157,7 +157,7 @@ namespace PSXRacing
         static LifeState S => Edition.HasCareer ? LifeSimManager.State : null;
 
         OwnedCar Car => target ?? DebugCarOps.TargetCar(S);
-        static CarSpec SpecOf(OwnedCar car) => car != null ? CarCatalog.Get(car.specId) : null;
+        static CarSpec SpecOf(OwnedCar car) => car != null ? CarCatalog.Get(car) : null;
 
         public void Open()
         {

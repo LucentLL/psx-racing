@@ -591,7 +591,7 @@ namespace PSXRacing.LifeSim
         /// <summary>His car is over the limit by its blower, which did not count when he signed up: the entry stands. Null = nothing to say.</summary>
         static string EvStandsLine(EventDef ev, OwnedCar car, EventEntry entry) =>
             !Events.StandsBlown(ev, car, entry) ? null
-                : Events.HpOf(car, CarCatalog.Get(car.specId)) + " HP WITH ITS BLOWER, OVER " + ev.maxHp + ": THIS ENTRY STANDS TO ITS END";
+                : Events.HpOf(car, CarCatalog.Get(car)) + " HP WITH ITS BLOWER, OVER " + ev.maxHp + ": THIS ENTRY STANDS TO ITS END";
 
         /// <summary>
         /// AN EVENT'S PAGE: the banner, one big round SIGN UP with the fee on it

@@ -25,7 +25,7 @@ namespace PSXRacing.LifeSim
         {
             var car = GarageCar;
             if (car == null) { tab = "garage"; Rebuild(); return; }
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             if (spec == null || spec.IsBuiltToTune) { tab = "tune"; Rebuild(); return; }
             partRevertArmed = false;
             partGroup = PartShop.Group.Engine;
@@ -88,7 +88,8 @@ namespace PSXRacing.LifeSim
             r -= ow + 12f;
             if (r - x > 60f) EvLine(word, 20, x, top, r - x, 32f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, PsSq);
             if (tall)
-                EvLine(spec.CanFitTurboKit ? "One engine, one way: the first part you fit chooses it. Back to stock opens the others again, and the parts sell for half."
+                EvLine(spec.Factory.IsTurbo && spec.ThreeWays ? "It came with a turbo. The first part you fit chooses its way. Back to stock puts the turbo back on, and the parts sell for half."
+                     : spec.CanFitTurboKit ? "One engine, one way: the first part you fit chooses it. Back to stock opens the others again, and the parts sell for half."
                                            : "It came from the factory with its " + (spec.IsTurbo ? "turbo" : "blower") + ". Each stage is built on the one before it.",
                     20, ColL + 14f, y - 36f, ColW - 28f, 24f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, PsSq);
             return y - h - 8f;
@@ -103,6 +104,7 @@ namespace PSXRacing.LifeSim
             if (r.shut)
             {
                 ink = MenuKit.Accent;
+                if (r.path != EnginePaths.Path.Turbo && spec.Factory.IsTurbo) return fitted > 0 ? "CLOSED: ITS TURBO IS BUILT UP" : "CLOSED: A TURBO STAGE IS BOOKED";
                 return car.turbo ? fitted > 0 ? "CLOSED: A TURBO KIT IS ON" : "CLOSED: A TURBO KIT IS BOOKED" : car.supercharged ? "CLOSED: A BLOWER IS ON" : fitted > 0 ? "CLOSED: AN NA BUILD IS ON" : "CLOSED: AN NA STAGE IS BOOKED";
             }
             if (r.coming > 0)
@@ -113,8 +115,9 @@ namespace PSXRacing.LifeSim
             }
             string stage = r.stage >= Upgrades.MaxStage ? "FULLY BUILT" : "STAGE " + r.stage + " OF " + Upgrades.MaxStage;
             ink = MenuKit.Accent;
-            if (!spec.CanFitTurboKit) return (spec.IsTurbo ? "FACTORY TURBO, " : "FACTORY BLOWER, ") + (r.stage > 0 ? stage : "STOCK");
+            if (!spec.ThreeWays) return (spec.IsTurbo ? "FACTORY TURBO, " : "FACTORY BLOWER, ") + (r.stage > 0 ? stage : "STOCK");
             if (r.here) return r.path != EnginePaths.Path.Blower ? "YOURS: " + stage : r.Done ? "YOURS: FULLY BUILT" : r.stage > 0 ? "YOURS: BLOWER + STAGE " + r.stage : "YOURS: THE BLOWER IS ON";
+            if (r.path == EnginePaths.Path.Turbo && spec.Factory.IsTurbo) return "YOURS: FACTORY TURBO, STOCK";
             ink = MenuKit.Good;
             if (r.path == EnginePaths.Path.Natural && car.supercharged) return "OPEN UNDER YOUR BLOWER";
             return r.path == EnginePaths.Path.Blower && fitted > 0 ? "OPEN: GOES ON YOUR NA BUILD" : "OPEN";
@@ -137,7 +140,7 @@ namespace PSXRacing.LifeSim
             Transform p;
             if (can)
             {
-                if (r.here || !spec.CanFitTurboKit) EvRound(body, "WayEdge", x - 3f, y + 3f, w + 6f, h + 6f, MenuKit.Accent, 15f);
+                if (r.here || !spec.ThreeWays || r.path == EnginePaths.Path.Turbo && spec.Factory.IsTurbo && !r.shut) EvRound(body, "WayEdge", x - 3f, y + 3f, w + 6f, h + 6f, MenuKit.Accent, 15f);
                 p = PsButton(EpKey(r.path), x, y, w, h, 12f, PsCard, () => OpenEngineWay(r)).transform;
             }
             else p = EvRound(body, "WayNever", x, y, w, h, PsBox, 12f).transform;
