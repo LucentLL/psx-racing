@@ -1694,6 +1694,11 @@ namespace PSXRacing.City
                         float ru = (sections[k].s - sA) / sSpan * len;
                         if (ru > -CurbCutWingM && ru < len + CurbCutWingM) wingRampU.Add(ru);
                     }
+                if (CurbStartOn && Mathf.Abs(sSpan) > 1e-3f)   // (12-30, CityMeshes.CurbStart.cs) and where the next piece of the street has no curb
+                    for (int k = 0; k < 2; k++)
+                    {
+                        int q = k == 0 ? 0 : sections.Count - 1; if (arr[q] <= 0f) continue; float ru = (sections[q].s - sA) / sSpan * len; if (ru <= -CurbCutWingM || ru >= len + CurbCutWingM || !CsJointEnd(map, e, k == 0 ? e.a : e.b, side)) continue; wingRampU.Add(ru); CsCurbEnds++;
+                    }
                 cutWingNow = CutWingOf(map, e.index);
                 wsNow = strip; anyCut = CurbCutWings(map, o, eA, eB, outA, outB, wA, wB, len, steps); wsNow = false;
                 if (anyCut && wkTell.Count > 0) WkWhyCut(map, e, sA, side, new Vector2(eA.x + o.x, eA.z + o.z), new Vector2(eB.x + o.x, eB.z + o.z), outA, wA);
@@ -1771,7 +1776,12 @@ namespace PSXRacing.City
                     }
                     if (!(StreetDressOn && Cs2GraniteDress(StreetDressOf(map, e))) && panA && panB)
                     {
-                        if (PanChainNow) { bool nearA = map.nodeEdges[e.a].Count >= 3, nearB = map.nodeEdges[e.b].Count >= 3; bool Mouth(float s) => (nearA && s - sections[0].s < PanJunctionClearM + 0.6f) || (nearB && sections[sections.Count - 1].s - s < PanJunctionClearM + 0.6f); panCa = j == 1 && (PanOn(e, i, true) || Mouth(Mathf.Lerp(sA, sB, u0)) || (i == 1 && PanOverJoint(map, e, e.a, side))); panCb = j == cutT.Count - 1 && (PanOn(e, i, false) || Mouth(Mathf.Lerp(sA, sB, u1)) || (i == sections.Count - 1 && PanOverJoint(map, e, e.b, side))); }
+                        if (PanChainNow) { bool nearA = map.nodeEdges[e.a].Count >= 3, nearB = map.nodeEdges[e.b].Count >= 3; bool Mouth(float s) => (nearA && s - sections[0].s < PanJunctionClearM + 0.6f) || (nearB && sections[sections.Count - 1].s - s < PanJunctionClearM + 0.6f); panCa = j == 1 && (PanOn(e, i, true) || Mouth(Mathf.Lerp(sA, sB, u0)) || (i == 1 && PanOverJoint(map, e, e.a, side))); panCb = j == cutT.Count - 1 && (PanOn(e, i, false) || Mouth(Mathf.Lerp(sA, sB, u1)) || (i == sections.Count - 1 && PanOverJoint(map, e, e.b, side)));
+                            if (CurbStartOn)
+                            {   // (12-30, CityMeshes.CurbStart.cs) what another tile lays is not seen here: the street's own width there, or the junction's place, says it
+                                bool Away(int node) { var p = map.nodes[node]; return p.x < panMin.x || p.x >= panMax.x || p.y < panMin.y || p.y >= panMax.y; } bool MouthA(float s) => nearA && s - sections[0].s < PanJunctionClearM + 0.6f && Away(e.a); bool MouthB(float s) => nearB && sections[sections.Count - 1].s - s < PanJunctionClearM + 0.6f && Away(e.b); float s0 = Mathf.Lerp(sA, sB, u0), s1 = Mathf.Lerp(sA, sB, u1);
+                                panTa = j == 1 && ((PanOn(e, i, true) && arr[i - 2] >= CurbOnlyMinM) || MouthA(s0) || MouthB(s0) || (i == 1 && PanOverJoint(map, e, e.a, side))); panTb = j == cutT.Count - 1 && ((PanOn(e, i, false) && arr[i + 1] >= CurbOnlyMinM) || MouthA(s1) || MouthB(s1) || (i == sections.Count - 1 && PanOverJoint(map, e, e.b, side)));
+                            } }
                         float f0 = u0 == t0 ? 0f : (u0 - t0) / (t1 - t0), f1 = u1 == t1 ? 1f : (u1 - t0) / (t1 - t0); Cs2Gutter(i, Vector3.Lerp(pA, pB, f0), Vector3.Lerp(pA, pB, f1), f0 == 0f ? oA : Vector2.Lerp(oA, oB, f0).normalized, f1 == 1f ? oB : Vector2.Lerp(oA, oB, f1).normalized, Mathf.Lerp(sA, sB, u0) / 8f, Mathf.Lerp(sA, sB, u1) / 8f, rl0, rl1); if (panOnly) PanCurbM += Vector2.Distance(new Vector2(pA.x, pA.z), new Vector2(pB.x, pB.z));
                     }
                     float lm = Vector2.Distance(new Vector2(pA.x, pA.z), new Vector2(pB.x, pB.z));
