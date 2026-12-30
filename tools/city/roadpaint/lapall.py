@@ -1,6 +1,6 @@
 # lapall.py PREFIX [notiles] : the whole lap in stretches of 250 m, photo | today | new, with the check of the drawing
 import sys,os; PRE=sys.argv[1]; NT='notiles' in sys.argv; sys.argv=['x']; import lapview as V,lap7; from PIL import Image
-O,c=lap7.roads(True); g=None if NT else V.tiles(); D='C:/Users/mcgee/PSXWork/lanes145/paint/v/'
+O,c,_=lap7.final(True); g=None if NT else V.tiles(); D='C:/Users/mcgee/PSXWork/lanes145/paint/v/'
 for nm,y0,y1 in(('Harris out',-12,34),('University west',-14,34),('Tryon north',-14,44)):
     r=O[nm]; a=0; k=0
     while a<r.L-20:

@@ -18,10 +18,10 @@ namespace PSXRacing.City
         static readonly Dictionary<int, SortedDictionary<int, List<Vector2>>> pwRows = new Dictionary<int, SortedDictionary<int, List<Vector2>>>();   // piece: style * 256 + number: (place, left of the piece's line)
         static readonly Dictionary<int, float> pwPhase = new Dictionary<int, float>();
         public static int PwPieces, PwLines; public static float PwMetres;
-        static void PwClear() { pwRows.Clear(); pwPhase.Clear(); }
+        static void PwClear() { pwRows.Clear(); pwPhase.Clear(); poPieces.Clear(); poMeasured.Clear(); }
         static void PwAdd(int edge, byte style, byte id, byte kind, float a0, float a1)
         {
-            if (kind == 37) { pwPhase[edge] = a0; return; }
+            if (kind == 37) { pwPhase[edge] = a0; poPieces.Add(edge); return; }
             if (!pwRows.TryGetValue(edge, out var by)) pwRows[edge] = by = new SortedDictionary<int, List<Vector2>>(); int key = style * 256 + id; if (!by.TryGetValue(key, out var l)) by[key] = l = new List<Vector2>(8); l.Add(new Vector2(a0, a1));
         }
         /// <summary>This piece's white line k is not painted by the rules: its lines come from the street's profile.</summary>
@@ -63,6 +63,7 @@ namespace PSXRacing.City
                 ms.InsertRange(0, add); PwPieces++;
             }
             Debug.Log($"[City] white lines laid from the streets' profiles: {PwPieces} pieces of road, {PwLines} lines, {PwMetres:0} m of paint");
+            ProfileOverSay(map);
         }
     }
 }
