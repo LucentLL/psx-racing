@@ -88,7 +88,7 @@ namespace PSXRacing
             }
             // what a pedal held half way does to the revs while the brake holds the car
             string revs = ""; foreach (float g in new[] { 0.3f, 0.5f, 0.6f, 0.7f, 0.85f, 1f }) { yield return At(); for (float t = Time.time; Time.time - t < 3f;) { car.GridHold(); car.GridNoBurn = true; Foot(g, 1f); yield return null; } revs += $"{DN(g * 100f, "0")} % {DN(car.currentRPM, "0")}; "; }
-            car.GridNoBurn = false; FootSay("REVS after 3 s of gas with the brake held: " + revs + $"marked {DN(car.LaunchLo, "0")} to {DN(car.LaunchHi, "0")}");
+            car.GridNoBurn = false; car.GridRelease(); FootSay("REVS after 3 s of gas with the brake held: " + revs + $"marked {DN(car.LaunchLo, "0")} to {DN(car.LaunchHi, "0")}");
             FootEnd(); car.allowReverse = rev;
         }
 
