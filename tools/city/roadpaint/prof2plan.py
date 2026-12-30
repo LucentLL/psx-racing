@@ -15,7 +15,9 @@ def across(P,s,M):   # where the line square to the piece at its station s meets
     j=k[np.abs(v[k]).argmin()]; f=-u[j]/(u[j+1]-u[j]); return float(v[j]+f*(v[j+1]-v[j]))
 EXIT,SHORT=getattr(lap7,'EXIT',{}),getattr(lap7,'SHORT',{}); ONE=getattr(lap7,'ONE',{}); LOG+=lap7.final.note; TWO=list(dict.fromkeys(r.two for r in O.values() if getattr(r,'two',None)))   # ramps that leave as a lane of the road | an exit lane shorter than its own taper: the ramp's zone draws it (row 6) | one lane that joins beside the shoulder
 nt=lambda r,g:[z for z in r.slots if z.kind=='T' and z.o0<=g<=z.c1]
-ONLY={(14495,'R'),(10117,'R')}; ARR={}
+ONLY={(14495,'R'),(10117,'R'),(13700,'R')}; ARR={}
+AHEAD=2.44+1.5   # the word follows its arrow; the game lays the pair so that the word's far end stands where the arrow's would: the arrow stays at its place when the pair goes on by the word and the gap
+word=lambda r,z,st: any(abs(st-v)<.6 and (k is None or k==z.k) for v,k in [(u if isinstance(u,(list,tuple)) else (u,None)) for u in tuple(getattr(r,'only',()))+tuple(map(tuple,r.own.get(r.name,{}).get('only',())))])   # arrows with ONLY behind them on the photo: own['only'] = [[station, lane k], ..]
 for nm,r in O.items():   # arrows: every turn lane 18 m before its end and 37 m before that; at a stop bar the through lanes beside them too, the outer one with a right turn where no right-turn lane stands beside it
     q=[]
     for z in r.slots:
@@ -31,8 +33,13 @@ for nm,r in O.items():   # arrows: every turn lane 18 m before its end and 37 m 
     q+=[(r.slots[0],g_,4) for g_ in getattr(r,'own_arrows',())]   # a slip roadway's own right-turn arrows, read on the photo
     if getattr(r,'photo_arrows',None) is not None:   # every arrow of this street stands where the photo has it: (station, code), in the outermost lane that may go there
         q=[]
-        for g_,cd in r.photo_arrows:
+        for g_,cd,*k_ in r.photo_arrows:   # (station, code[, lane]): the lane by its number where two turn lanes lie side by side
             Z=[z for z in r.slots if z.o1-1<=g_<=z.c1+1]; L_=[z for z in Z if z.kind=='L']; R_=[z for z in Z if z.kind=='R']; T_=sorted([z for z in Z if z.kind=='T'],key=lambda z:z.k)
+            if k_:
+                Z=[z for z in Z if z.k==k_[0]]
+                if Z: q.append((Z[0],g_,cd))
+                else: WARN.append((r.ch[0][0],'arrow without its lane',g_,k_))
+                continue
             z=(L_ or T_)[0] if cd in(1,3) else (R_ or T_[::-1])[0] if cd in(4,6) else T_[0]; q.append((z,g_,cd))
     ARR[nm]=q
 def own(y,a,b):   # a line's place outside its own stretch: straight on (the profile's value there may belong to the next lane: 12 ft hooks at stop bars)
@@ -115,6 +122,7 @@ def whites(nm,r,P,L,a,b,x,n=0,head=True):   # the white lines of the profile on 
     WB=[]
     for q0,q1,sp,ln in PF.Road.own.get(nm,{}).get('wbars',()) if not getattr(r,'two',None) else ():   # slanted white bars across a wide paved shoulder: from the outer edge forward to the lanes' edge line
         for q in np.arange(q0,q1-ln+.1,sp): j0_,j1_=int(round(q)),int(round(q+ln)); WB.append((float(q+ln/2),[(r.xy(r.ER+.25)[j0_],r.xy(r.lo2-.1)[j1_])],5))
+    WB+=[((p_[0]+q_[0])/2,[tuple(RL.at(r.B.M+r.B.N*v,r.g,np.array([u]))[0] for u,v in(p_,q_))],5) for p_,q_ in PF.Road.own.get(nm,{}).get('wmark',())]   # single white bars read on the photo (hatching beside a right-turn slip, chevrons)
     for e,bars,sty in (([(*z,5) for z in r.chevrons()] if not getattr(r,'two',None) else [])+YB+WB):   # chevrons of a hatched strip: bars one foot wide, each a line of its own (style 5 white)
         if not a<=e<b: continue
         for p,q in bars:
@@ -215,7 +223,7 @@ for nm,r in O.items():
         if abs(r.w-3.6576)>.02: rw.append((0,0,31,0.,round(r.w,3)))
         ar=[]
         for z,st,gl in ARR[nm]:
-            if a<=st<b and z in on: ar.append((0,z.k-p0+(16 if (i,z.kind) in ONLY and z.c0-st<30 else 0),30,x(st),float(gl)))
+            if a<=st<b and z in on: ar.append((0,z.k-p0+(16 if (i,z.kind) in ONLY and z.c0-st<30 or gl==4 and word(r,z,st) else 0),30,x(st+(AHEAD if gl==4 and word(r,z,st) else 0.)),float(gl)))
         rw+=ar or [(0,0,30,round(L/2,1),0.)]
         rw+=whites(nm,r,P,L,a,b,x); rw+=side_rows(P,L,r,on,p0,p1,a,b,x,0)
         ROWS[i]=[(i,)+q for q in rw]; LOG.append((nm,i,round(L,1),N,bin(mk)[2:],' '.join('%d/%d/%d:%.0f-%.0f'%(q[2],q[0],q[1],q[3],q[4]) for q in rw),' '.join(map(str,on))))
@@ -256,7 +264,7 @@ for T in TWO:
         # no row of kind 31 (lane width) here: the sides of the lanes (kind 38) say it, and on two-way pieces with both the cars drove on the left (East McCullough, 12-30)
         n=0
         for q,(R_,nn,u,v,x,on) in enumerate(D):
-            ar=[(q,z.k-lo[q],30,x(st),float(gl)) for z,st,gl in ARR[nn] if u<=st<v and z in on and z.k>=lo[q]]; rw+=ar or [(q,0,30,round(L/2,1),0.)]
+            ar=[(q,z.k-lo[q]+(16 if gl==4 and word(R_,z,st) else 0),30,x(st+(AHEAD if gl==4 and word(R_,z,st) else 0.)),float(gl)) for z,st,gl in ARR[nn] if u<=st<v and z in on and z.k>=lo[q]]; rw+=ar or [(q,0,30,round(L/2,1),0.)]
         for h,(R_,nn,u,v,x,on) in enumerate(((D[0] if f else D[1]),(D[1] if f else D[0]))):
             w_=whites(nn,R_,P,L,u,v,x,n,h==0); n=max([n]+[q_[1]+1 for q_ in w_ if q_[2]==36]); rw+=w_
         for q,(R_,nn,u,v,x,on) in enumerate(D): rw+=side_rows(P,L,R_,on,lo[q],hi[q],u,v,x,q)
