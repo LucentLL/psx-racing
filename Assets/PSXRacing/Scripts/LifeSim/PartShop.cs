@@ -257,13 +257,13 @@ namespace PSXRacing.LifeSim
                     var was = Before(car, spec, from);
                     EnginePaths.Peak(was, from, blown, l.kit, out int a, out int na, out _);
                     EnginePaths.Peak(spec, stage, blown, l.kit, out int b, out int nb, out _);
-                    r.Add(N("POWER", a + "", b + " HP", Signed(b - a)));
+                    r.Add(N("POWER", a + "", b + " HP", Signed(b - a), b >= a));
                     int ta = Upgrades.TorqueIn(na), tb = Upgrades.TorqueIn(nb);
-                    r.Add(N("TORQUE", ta + "", tb + " " + Upgrades.TorqueUnit.ToUpperInvariant(), Signed(tb - ta)));
+                    r.Add(N("TORQUE", ta + "", tb + " " + Upgrades.TorqueUnit.ToUpperInvariant(), Signed(tb - ta), tb >= ta));
                     int pa = Upgrades.PowerToWeightIn(a, kg), pb = Upgrades.PowerToWeightIn(b, kg);
-                    r.Add(N("POWER TO WEIGHT", pa + "", pb + " " + Upgrades.PowerToWeightUnit.ToUpperInvariant(), Signed(pb - pa)));
+                    r.Add(N("POWER TO WEIGHT", pa + "", pb + " " + Upgrades.PowerToWeightUnit.ToUpperInvariant(), Signed(pb - pa), pb >= pa));
                     int va = Speed(was.BuildTopSpeedMps(from, blown, l.kit)), vb = Speed(spec.BuildTopSpeedMps(stage, blown, l.kit));
-                    r.Add(N("TOP SPEED", va + "", vb + " " + SpeedUnit, Signed(vb - va)));
+                    r.Add(N("TOP SPEED", va + "", vb + " " + SpeedUnit, Signed(vb - va), vb >= va));
                     break;
                 }
                 case Upgrades.Kind.Weight:
@@ -325,12 +325,12 @@ namespace PSXRacing.LifeSim
                     int va = Speed(was.BuildTopSpeedMps(stage, false, false)), vb = Speed(spec.BuildTopSpeedMps(stage, true, false));
                     EnginePaths.Peak(was, stage, false, false, out int a, out int na, out _);
                     EnginePaths.Peak(spec, stage, true, false, out int b, out int nb, out _);
-                    r.Add(N("POWER", a + "", b + " HP", Signed(b - a)));
+                    r.Add(N("POWER", a + "", b + " HP", Signed(b - a), b >= a));
                     int ta = Upgrades.TorqueIn(na), tb = Upgrades.TorqueIn(nb);
-                    r.Add(N("TORQUE", ta + "", tb + " " + Upgrades.TorqueUnit.ToUpperInvariant(), Signed(tb - ta)));
+                    r.Add(N("TORQUE", ta + "", tb + " " + Upgrades.TorqueUnit.ToUpperInvariant(), Signed(tb - ta), tb >= ta));
                     int pa = Upgrades.PowerToWeightIn(a, kg), pb = Upgrades.PowerToWeightIn(b, kg);
-                    r.Add(N("POWER TO WEIGHT", pa + "", pb + " " + Upgrades.PowerToWeightUnit.ToUpperInvariant(), Signed(pb - pa)));
-                    r.Add(N("TOP SPEED", va + "", vb + " " + SpeedUnit, Signed(vb - va)));
+                    r.Add(N("POWER TO WEIGHT", pa + "", pb + " " + Upgrades.PowerToWeightUnit.ToUpperInvariant(), Signed(pb - pa), pb >= pa));
+                    r.Add(N("TOP SPEED", va + "", vb + " " + SpeedUnit, Signed(vb - va), vb >= va));
                     break;
                 }
                 case Upgrades.Mod.WeldedDiff:
