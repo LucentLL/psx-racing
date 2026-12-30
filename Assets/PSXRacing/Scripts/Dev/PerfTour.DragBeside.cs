@@ -33,7 +33,7 @@ namespace PSXRacing
             float gas = 0f, brk = 1f, wheel = 0f; DragSay($"BESIDE: he drives {car.activeSpec?.id}, {car.activeSpec?.hp} hp, {car.activeSpec?.drv}, engine {DN(car.faultAccelMult)}"); run.Tool = () => { car.Converter = true; car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = false; }; int good = 0, done = 0;
 #if ENABLE_INPUT_SYSTEM
             // (PSX_BESIDE_HANDS=keys, pad, or both (the odd cases by keys, the even ones by the pad): the same drive, but by a keyboard or a pad and the game's own input, as he drives)
-            string hands = System.Environment.GetEnvironmentVariable("PSX_BESIDE_HANDS"); bool devices = hands == "keys" || hands == "pad" || hands == "both"; if (devices) { FootBegin(); footKeys = hands == "keys"; run.Tool = () => Hands(gas, brk, wheel); }
+            string hands = System.Environment.GetEnvironmentVariable("PSX_BESIDE_HANDS"); bool devices = hands == "keys" || hands == "pad" || hands == "both"; var driver = car.GetComponent<PlayerCarInput>(); if (devices && driver != null) { driver.enabled = true; driver.inputEnabled = true; } if (devices) { FootBegin(); footKeys = hands == "keys"; run.Tool = () => Hands(gas, brk, wheel); }
 #endif
  var pace = new List<string>(); float worst = -99f;
             if (off != null) ChaseCamera.PreviewView(ChaseCamera.View.Chase);
@@ -107,7 +107,7 @@ namespace PSXRacing
             DragSay("BESIDE pace, s from the call into the lane to: he stands on the line / he holds the brake / the other car is on the line: " + string.Join(";  ", pace) + $"; the other car at the latest {DN(worst)} s after he stood");
             DragSay($"BESIDE: {good} of {done} -> {(good == done ? "PASS" : "FAIL")}"); CollisionResponder.HitDetail -= DragHit; run.Tool = null; CrashStopGap.StartClean(car);
 #if ENABLE_INPUT_SYSTEM
-            if (devices) FootEnd();
+            if (devices) { FootEnd(); if (driver != null) { driver.inputEnabled = false; driver.enabled = false; } }
 #endif
         }
     }
