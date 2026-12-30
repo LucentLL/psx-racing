@@ -296,7 +296,7 @@ namespace PSXRacing.LifeSim
                 if (wheels && owned)
                 {
                     if (car.noWheels) Row("NO WHEELS ON IT  ·  " + Toolbox.RaiseName(Toolbox.RaiseOf(S, car)), MenuKit.Bad, true);
-                    else Row((inspectWheelsOff ? "Off, beside the car: " : "On it: ") + WheelSets.Label(own));
+                    else Row((inspectWheelsOff ? "Off it: " : "On it: ") + WheelSets.Label(own));
                 }
                 if (wheels && !can) Row(WheelsWhyNot(car, acc), MenuKit.Accent);
                 Row("Your skill: " + Mathf.FloorToInt(k) + " - " + Workbench.SkillWord(k));
