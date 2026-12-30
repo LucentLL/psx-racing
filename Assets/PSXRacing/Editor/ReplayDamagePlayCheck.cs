@@ -540,6 +540,7 @@ namespace PSXRacing.EditorTools
                 File.WriteAllBytes(Path.Combine(dir, name + "_" + say + ".png"), tex.EncodeToPNG());
                 DestroyImmediate(tex);
             }
+            StageLoadShotsRunner.Numbers(name, null);
         }
     }
 
