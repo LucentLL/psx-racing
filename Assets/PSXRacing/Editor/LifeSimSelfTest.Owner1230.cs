@@ -43,7 +43,7 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestBenchWords), TestBenchWords);
                 Guard(nameof(TestTurboOff), TestTurboOff);
                 Guard(nameof(TestTurboOffPage), TestTurboOffPage);
-                Guard(nameof(TestBoardSentence), TestBoardSentence);
+                Guard(nameof(TestBoardSentence), () => { bool menuWas = HomeMenu.On; HomeMenu.On = true; try { TestBoardSentence(); } finally { HomeMenu.On = menuWas; } });
                 Guard(nameof(TestOnePlate), TestOnePlate);
                 Guard(nameof(TestShiftButton), TestShiftButton);
                 Guard(nameof(TestWorkOrderRules), TestWorkOrderRules);
@@ -56,7 +56,7 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestCompression), TestCompression);
                 Guard(nameof(TestFreePartsOldSave), TestFreePartsOldSave);
                 Guard(nameof(TestFreePartsPage), () => { bool menuWas = HomeMenu.On; HomeMenu.On = true; try { TestFreePartsPage(); } finally { HomeMenu.On = menuWas; } });
-                Guard(nameof(TestPartPictures), TestPartPictures);
+                Guard(nameof(TestPartPictures), () => { bool menuWas = HomeMenu.On; HomeMenu.On = true; try { TestPartPictures(); } finally { HomeMenu.On = menuWas; } });
             }
             finally { BenchHoldSaves(false); LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
         }

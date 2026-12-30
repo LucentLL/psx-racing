@@ -685,7 +685,8 @@ namespace PSXRacing.EditorTools
                 }
             }
             Check(bad.Count == 0, calls + " calls at random to everybody: always a way on, six answers at most, every word filled", bad.Count == 0 ? "ok" : string.Join(" | ", bad.Take(6)));
-            var mine = PhoneTalk.Nodes.Select(x => x.id).Where(i => !i.StartsWith("shop.") && !i.StartsWith("ev.") && !i.StartsWith("order.") && i != "boss.nojob" && i != "buyer.gone").ToList();   // (those two answer a number that is out of the list by then)
+            var mine = PhoneTalk.Nodes.Select(x => x.id).Where(i => !i.StartsWith("shop.") && !i.StartsWith("ev.") && !i.StartsWith("order.") && i != "boss.nojob" && i != "buyer.gone"
+                                                       && i != "parts.booked" && i != "parts.none").ToList();   // (nojob and gone answer a number that is out of the list by then; the parts' two come back from the parts pages, which this caller never opens: TestWorkOrder)
             var never = mine.Where(i => !nodes.Contains(i)).ToList();
             Check(never.Count == 0, "every moment of these calls was reached (" + mine.Count + ")", never.Count == 0 ? "all" : string.Join(" ", never));
             var keys = new HashSet<string>();
