@@ -22,27 +22,25 @@ namespace PSXRacing.City
         {
             foreach (var g in rbRings)
             {
-                if (g.id != p.ring || g.yields.Count == 0) continue; var mid = 0.5f * (p.lo + p.hi); if ((mid - g.c).sqrMagnitude > 9f) continue;   // the middle itself, not another part of the same junction
+                if (g.id != p.ring || g.yields.Count == 0) continue; var parts = new List<RbPatch>(); foreach (var l in rbAt.Values) foreach (var q in l) if (q.ring == g.id) parts.Add(q);   // a middle on a tile's border is cut in two
                 foreach (var (at, up) in g.yields)
                 {
                     // the yield sign stands right of the entry lane: the lane's middle is 3 m to its left
-                    var look = (at + new Vector2(up.y, -up.x) * 3f - g.c).normalized; Vector3 foot = default; bool got = false;
-                    for (float d = (p.hi - p.lo).magnitude * 0.5f; d > 2f && !got; d -= 0.25f)
-                    {
-                        if (!Lawn(g.c + look * d, out _)) continue; got = Lawn(g.c + look * (d - 0.9f), out foot); break;
-                    }
-                    if (!got) { RbArrowsNoLawn++; continue; }
-                    long key = LKey(tx, tz); if (!rbArrows.TryGetValue(key, out var l)) rbArrows[key] = l = new List<(Vector3, Vector2)>(); l.Add((foot, look));
+                    var look = (at + new Vector2(up.y, -up.x) * 3f - g.c).normalized; float edge = -1f;
+                    for (float d = 0f; d < 40f; d += 0.25f) { bool on = false; foreach (var q in parts) if (Lawn(q, g.c + look * d, null, out _)) { on = true; break; } if (!on) break; edge = d; }
+                    var spot = g.c + look * (edge - 0.9f); if (edge < 2f) { RbArrowsNoLawn++; continue; }
+                    if (!Lawn(p, spot, V, out var foot)) continue;   // the part in the other tile holds it
+                    long key = LKey(tx, tz); if (!rbArrows.TryGetValue(key, out var l2)) rbArrows[key] = l2 = new List<(Vector3, Vector2)>(); l2.Add((foot, look));
                 }
             }
-            bool Lawn(Vector2 q, out Vector3 on)
+            static bool Lawn(RbPatch p, Vector2 q, System.Func<int, Vector3> V, out Vector3 on)
             {
                 on = default;
                 for (int i = 0; i + 2 < p.tri.Length; i += 3)
                 {
                     if (p.mat[i / 3] != RbGrass) continue; Vector2 a = p.p[p.tri[i]], b = p.p[p.tri[i + 1]] - a, c = p.p[p.tri[i + 2]] - a, r = q - a; float D = b.x * c.y - b.y * c.x; if (Mathf.Abs(D) < 1e-6f) continue;
                     float s = (r.x * c.y - r.y * c.x) / D, t = (b.x * r.y - b.y * r.x) / D; if (s < -1e-4f || t < -1e-4f || s + t > 1.0002f) continue;
-                    float y0 = V(p.tri[i]).y, y1 = V(p.tri[i + 1]).y, y2 = V(p.tri[i + 2]).y; on = new Vector3(q.x, y0 + s * (y1 - y0) + t * (y2 - y0), q.y); return true;
+                    if (V == null) return true; float y0 = V(p.tri[i]).y, y1 = V(p.tri[i + 1]).y, y2 = V(p.tri[i + 2]).y; on = new Vector3(q.x, y0 + s * (y1 - y0) + t * (y2 - y0), q.y); return true;
                 }
                 return false;
             }
@@ -57,7 +55,7 @@ namespace PSXRacing.City
             var l = CityMeshes.TakeRingArrows(tx, tz); if (l == null) return;
             foreach (var (foot, look) in l)
             {
-                var p = new Vector2(foot.x, foot.z); if ((occ.At(p) & (byte)(RoadsideOccupancy.Building | RoadsideOccupancy.Other)) != 0 || !OffPoles(p, p, 0.4f)) continue;
+                var p = new Vector2(foot.x, foot.z); bool taken = (occ.At(p) & (byte)(RoadsideOccupancy.Building | RoadsideOccupancy.Other)) != 0; if (taken || !OffPoles(p, p, 0.4f)) { Debug.LogWarning($"[Roundabouts] no arrows at ({p.x:0.0},{p.y:0.0}): {(taken ? "the ground is taken" : "a pole")}"); continue; }
                 RingArrow(foot, look); occ.MarkCapsule(p, p, 0.8f + RoadsideOccupancy.CellPadM, RoadsideOccupancy.Other); CityMeshes.RbArrowsStood++;
             }
         }
