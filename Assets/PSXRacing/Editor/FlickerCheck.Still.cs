@@ -330,8 +330,19 @@ namespace PSXRacing.EditorTools
             return true;
         }
 
+        static Camera[] dryCams = new Camera[16];
+        /// <summary>Without graphics Unity falls over at the first particle a camera draws: every camera is given an empty layer to draw,
+        /// so that the pipeline still calls the lamps' push for each of them (its mask is not the interface's alone).</summary>
+        static void DryCameras()
+        {
+            int n = Camera.allCamerasCount; if (dryCams.Length < n) dryCams = new Camera[n * 2];
+            n = Camera.GetAllCameras(dryCams);
+            for (int i = 0; i < n; i++) if (dryCams[i].cullingMask != 1 << 31 && (dryCams[i].cullingMask & ~(1 << 5)) != 0) dryCams[i].cullingMask = 1 << 31;
+        }
+
         IEnumerator StillCheck()
         {
+            if (!Draw) { RenderPipelineManager.beginContextRendering += (c, l) => DryCameras(); Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None); Application.SetStackTraceLogType(LogType.Warning, StackTraceLogType.None); }
             GatherNames();
             stage = "race coming up";
             float t0 = Time.realtimeSinceStartup;
