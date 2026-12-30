@@ -24,6 +24,14 @@ for q in sys.argv[5:]:
         for nm,v in json.load(open(os.environ['NEWS']))['streets'].items():
             q=np.asarray(k.P[v['piece']],float); h,kn=k.lrec(k.lane['laneplan'][0][v['piece']],k.L(v['piece'])); S_,a_=kn; c_=F.cum(q); ss=np.arange(0,c_[-1],1.); X=np.array([F.at(q,t) for t in ss]); d_=np.gradient(X,axis=0); d_/=np.hypot(*d_.T)[:,None]; nn=np.c_[-d_[:,1],d_[:,0]]
             for j in(0,1): w_=np.interp(ss,S_,a_[:,j]/100.); E_=X+nn*w_[:,None]; d.line([px(c) for c in E_[int(os.environ.get('SKIP','8')):]],fill=(0,255,90),width=3)
+    if os.environ.get('SURV'):      # the county's edge of pavement, red
+        import sys as _s; _s.path[:0]=[r'D:\Claude Code\wt\ground\tools\city']; import county_pavement as cp
+        if 'G_' not in globals(): globals()['G_']=cp.County(r'C:\Users\mcgee\PSXWork\county_pavement_2026-11-27\Impervious_RightOfWay.gpkg')
+        for s_,nm_,g_ in G_.query(x-H,z-H,x+H,z+H):
+            if s_!='Edge-of-Pavement': continue
+            for h_ in getattr(g_,'geoms',[g_]):
+                if h_.geom_type!='Polygon': continue
+                for r_ in [h_.exterior,*h_.interiors]: d.line([px(c) for c in r_.coords],fill=(255,40,40),width=2)
     if os.environ.get('GRID'):
         g=float(os.environ['GRID'])
         for v in np.arange(math.ceil((x-H)/g)*g,x+H,g): c=px((v,z)); d.line([c[0],0,c[0],Z],fill=(255,255,255),width=1); d.text((c[0]+2,Z-20),'%d'%v,fill='white',font=fs,stroke_width=2,stroke_fill='black')

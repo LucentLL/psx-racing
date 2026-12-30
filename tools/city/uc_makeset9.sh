@@ -1,0 +1,4 @@
+# uc/makeset9.sh (as makeset8, CUTS="piece:meters:new .." for pieces cut since BASE) OUT BASE NE NN "junctions solved again" "their folders" : the lap's outline set = BASE without those crossings + the new solves, then the smooth edge, side curbs and the snap onto the edge (env8.sh first)
+set -e; O=$1; rm -rf uc/b18; py -3 uc/oldrop.py $2 uc/b18 $3 $4 $5 $CUTS | tail -1 | cut -c1-160; DROP=uc/drop11.tsv py -3 tsjoin.py $O uc/b18 $6 | tail -1 | cut -c1-200
+py -3 uc/edge2file.py $O "$JM" $JEDGE | tail -1 | cut -c1-200; py -3 -W ignore uc/legopen.py $O "$JM" $PROF uc/lap_c7.npy 2>&1 | tail -1 | cut -c1-300; py -3 -W ignore uc/sidecurb.py $O "$JM" $PROF uc/lap_c7.npy 2>&1 | head -1 | cut -c1-160; py -3 -W ignore uc/sidefade.py $O "$JM" $PROF uc/lap_c7.npy 2>&1 | tail -1 | cut -c1-120; py -3 -W ignore uc/olsnap.py $O $JEDGE $PROF 2>&1 | tail -1 | cut -c1-200
+py -3 uc/notch.py $O | cut -c1-300   # (12-30) no notch in a corner of the curb

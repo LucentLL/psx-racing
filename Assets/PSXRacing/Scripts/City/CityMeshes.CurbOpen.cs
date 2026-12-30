@@ -18,6 +18,8 @@ namespace PSXRacing.City
 
         // an entry of kind 2: the photo shows a closed curb here, the entrances and driveways the map's data put in this patch are left out
         static List<Vector2[]> copnShut; static List<Vector2[]> copnFile; static List<bool> copnFileBlack;
+        // an entry of kind 3 (GROUND 12-30): a street without a piece of its own joins here: the curb is down and the asphalt goes through, no concrete lip and no sidewalk across
+        static readonly List<Vector2[]> copnStreet = new List<Vector2[]>();
         static void CurbOpenLoad()
         {
             if (copnShut != null) return; copnShut = new List<Vector2[]>(); copnFile = new List<Vector2[]>(); copnFileBlack = new List<bool>();
@@ -37,7 +39,7 @@ namespace PSXRacing.City
                 }
             }
             catch (System.Exception ex) { Debug.LogWarning("[City] charlotte_curbopen.bytes not used: " + ex.Message); return; }
-            for (int k = 0; k < all.Count; k++) { int q = k < kind.Count ? kind[k] : 0; if (q == 2) copnShut.Add(all[k]); else { copnFile.Add(all[k]); copnFileBlack.Add(q == 1); } }
+            for (int k = 0; k < all.Count; k++) { int q = k < kind.Count ? kind[k] : 0; if (q == 2) copnShut.Add(all[k]); else { copnFile.Add(all[k]); copnFileBlack.Add(q == 1 || q == 3); if (q == 3) copnStreet.Add(all[k]); } }
         }
         static bool CoIn(Vector2[] Q, Vector2 p)
         {
@@ -122,7 +124,7 @@ namespace PSXRacing.City
         /// <summary>Where the photo shows asphalt up to the walk, the concrete the walk's builder laid behind its cut goes over to the lots' asphalt, same places.</summary>
         static void CurbOpenAsphalt(TileMeshes tm)
         {
-            if (copnBlack.Count == 0) return; var pv = buckets[(int)Slot.Pavement]; if (pv.t.Count == 0) return; Vector3 o = tm.origin; Bucket ab = null; int w = 0;
+            if (copnBlack.Count == 0) return; var pv = buckets[(int)Slot.Pavement]; Vector3 o = tm.origin; if (pv.t.Count == 0) { if (copnStreet.Count > 0) CurbOpenStreets(o); return; } Bucket ab = null; int w = 0;
             for (int k = 0; k + 2 < pv.t.Count; k += 3)
             {
                 Vector3 a = pv.v[pv.t[k]], b = pv.v[pv.t[k + 1]], c = pv.v[pv.t[k + 2]]; var m = new Vector2((a.x + b.x + c.x) / 3f + o.x, (a.z + b.z + c.z) / 3f + o.z); bool black = false;
@@ -139,6 +141,22 @@ namespace PSXRacing.City
                 ab.t.Add(at); ab.t.Add(at + 1); ab.t.Add(at + 2);
             }
             if (w < pv.t.Count) pv.t.RemoveRange(w, pv.t.Count - w);
+            if (copnStreet.Count > 0) CurbOpenStreets(o);
+        }
+        /// <summary>In a street's mouth (kind 3) the lip and the sidewalk's concrete across it go over to asphalt too, same places.</summary>
+        static void CurbOpenStreets(Vector3 o)
+        {
+            var sw = buckets[(int)Slot.Sidewalk]; Bucket ab = null; int w = 0;
+            for (int k = 0; k + 2 < sw.t.Count; k += 3)
+            {
+                Vector3 a = sw.v[sw.t[k]], b = sw.v[sw.t[k + 1]], c = sw.v[sw.t[k + 2]]; var m = new Vector2((a.x + b.x + c.x) / 3f + o.x, (a.z + b.z + c.z) / 3f + o.z); bool street = false;
+                foreach (var Q in copnStreet) if (CoIn(Q, m)) { street = true; break; }
+                if (!street) { sw.t[w] = sw.t[k]; sw.t[w + 1] = sw.t[k + 1]; sw.t[w + 2] = sw.t[k + 2]; w += 3; continue; }
+                if (ab == null) ab = buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)]; int at = ab.v.Count;
+                foreach (var p in new[] { a, b, c }) { ab.v.Add(p); ab.uv.Add(new Vector2((p.x + o.x) / 12f, (p.z + o.z) / 12f)); }
+                ab.t.Add(at); ab.t.Add(at + 1); ab.t.Add(at + 2);
+            }
+            if (w < sw.t.Count) sw.t.RemoveRange(w, sw.t.Count - w);
         }
         static float CoArea2(Vector2[] p) { float a = 0f; for (int k = 0; k < p.Length; k++) { var u = p[k]; var w = p[(k + 1) % p.Length]; a += u.x * w.y - w.x * u.y; } return a; }
         /// <summary>The part of a polygon on one side of the line a-b (side +1: left of it); null: nothing worth keeping.</summary>
