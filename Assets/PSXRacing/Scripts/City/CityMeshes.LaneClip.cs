@@ -55,14 +55,15 @@ namespace PSXRacing.City
                 foreach (var s in new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver, Slot.Concrete })
                 {
                     // (round C) the ceiling is the structure's: its concrete (soffits, fascias, a union's slab) alone
-                    lCeiling = s == Slot.Concrete || BridgeFixGroundOn;
+                    lCeiling = s == Slot.Concrete || BridgeFixGroundOn || (bridgeWalkLaid && (s == Slot.Sidewalk || s == Slot.WalkPaver));   // (MEDIANS-1228) a bridge's own walk over the road below it
                     ClipBucket(buckets[(int)s], s.ToString());
                 }
-                lCeiling = BridgeFixGroundOn;
+                lCeiling = BridgeFixGroundOn || bridgeWalkLaid;
                 ClipBucket(kerbBucket, "kerbs");
                 ClipBucket(bankBucket, "banks");
                 lCeiling = false;
             }
+            bridgeWalkLaid = false;
             LaneClipMs += clock.Elapsed.TotalMilliseconds;
         }
 

@@ -17,7 +17,7 @@ namespace PSXRacing.City
         //  What a car drives on is the road as it was before the cuts (TileMeshes.roadsCollider).
         // ==================================================================
         public static bool PaintPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_PAINTPLAN") == "1";
-        public static int PpZones, PpShapes, PpTrisBefore, PpTrisAfter, PpCutTris, PpPaintTris, PpErased, PpSignalTris;
+        public static int PpZones, PpShapes, PpTrisBefore, PpTrisAfter, PpCutTris, PpPaintTris, PpErased, PpSignalTris, PpRows;
 
         sealed class PpShape { public Vector2[] p; public bool yellow; public Vector2 at, dir; public float half, v0, x0, x1, z0, z1; }
         static List<PpShape> ppZones, ppShapes; static List<Vector2[]> ppLines, ppLanes, ppBars, ppCurbs = new List<Vector2[]>();   // the lines between lanes; the middle of every traffic lane in driving direction; the stop bars
@@ -236,7 +236,7 @@ namespace PSXRacing.City
             foreach (var z in ppZones) if (z.x1 > rx0 && z.x0 < rx1 && z.z1 > rz0 && z.z0 < rz1) ppZ.Add(z);
             if (ppZ.Count == 0) return false;
             foreach (var s in ppShapes) if (s.x1 > rx0 && s.x0 < rx1 && s.z1 > rz0 && s.z0 < rz1) ppS.Add(s);
-            var before = MeshFrom("roads", RoadAndStructureSlots, out _, false); if (before == null) return false;
+            ThinRoadsFirst(); var before = MeshFrom("roads", RoadAndStructureSlots, out _, false); if (before == null) return false;
             var o = new Vector2(tm.origin.x, tm.origin.z); int nb = 0, na = 0; bool any = false;
             var add = new List<(int slot, List<Vector3> p, List<Vector2> uv, int src, int a, int b, int c)>();
             var pieces = new List<(List<Vector3> p, float du)>(); var next = new List<(List<Vector3> p, float du)>();
@@ -307,7 +307,14 @@ namespace PSXRacing.City
                         if (changed)
                         {
                             keep = false; any = true; PpCutTris++;
-                            foreach (var pc in pieces) { add.Add(((int)sl, pc.p, PpUv(pc.p, A, B, C, ua, ub, uc, pc.du), (int)sl, ia, ib, ic)); }
+                            // the generator's solid line inside a junction is a strip of its own with ONE row of the picture on it: erased, that row stood as a plain dark stripe across the lane
+                            // (University City Boulevard, 12-28). Such a piece takes the junction's asphalt in the ground's own coordinates, like the pavement round it.
+                            bool row = lay != null && Mathf.Max(ua.y, Mathf.Max(ub.y, uc.y)) - Mathf.Min(ua.y, Mathf.Min(ub.y, uc.y)) < 1e-3f; int plain = (int)SlotOf(JunctionProfile, (Surface)surf);
+                            foreach (var pc in pieces)
+                            {
+                                if (row && pc.du != 0f) { PpRows++; add.Add((plain, pc.p, pc.p.ConvertAll(q => new Vector2((q.x + o.x) / 12f, (q.z + o.y) / 12f)), (int)sl, ia, ib, ic)); }
+                                else add.Add(((int)sl, pc.p, PpUv(pc.p, A, B, C, ua, ub, uc, pc.du), (int)sl, ia, ib, ic));
+                            }
                             pieces.Clear();
                             if (cut)
                             {

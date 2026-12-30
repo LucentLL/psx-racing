@@ -522,6 +522,8 @@ namespace PSXRacing.City
         public static Surface SurfaceOf(CityMap.Edge e, bool elevated)
         {
             if (elevated && plainBridge.Count > 0 && plainBridge.ContainsKey(e.index)) elevated = false;   // (CROSSING144) asphalt across the bridge, as on the road
+            // (GROUND 12-29) the surface the photo shows, a freeway's or a ramp's own; the deck of an asphalt road stays a deck
+            if (rtSurface.Count > 0 && rtSurface.TryGetValue(e.index, out var photo) && (photo == Surface.ConcreteNew || !elevated)) return photo;
             bool fresh = IsFresh(AgeSeedOf(e));   // one age per chain (WP-11; LINEFIX: and on through every joint of two roads)
             // (road-surface round 2) the arms of a junction built as one surface take its main arm's age: one pavement
             var rf = rsFresh;
@@ -2132,6 +2134,7 @@ namespace PSXRacing.City
             // decides each pair offline (LineModel.RefugeList.cs), so the
             // trims above already see every pair as it is drawn
             if (AppStripOn) AsSolve(map, t);   // (MEDIANS-143)
+            LineModel.EaseTell(map);   // (GROUND 12-29) reading only
             return t;
         }
 
@@ -2616,6 +2619,7 @@ namespace PSXRacing.City
             MendTile(tm, tx, tz);   // (ROADSALL, PSX_CITY_MEND) what the seat census still finds open is closed here (CityMeshes.Mend.cs)
             if (LotStepOn) { IwMark(); LotSteps(map, tm, min); IslePathsLawn(tm, min, min + Vector2.one * TileSize); }   // (GROUND 145) a step in a driveway's asphalt becomes a slope (CityMeshes.LotStep.cs)
             if (SealOn) { yield return 0; SealGround(); yield return 0; }   // (GROUND-143) no hairline between a cut sheet and an uncut one (CityMeshes.GroundSeal.cs)
+            if (FurnFeetOn && !ToolsGroundOnly) FurnitureStands(map, trims, tm);   // (MEDIANS-145) the main streets' benches, bins and planters, on the walk as it is drawn (CityMeshes.FurnitureFeet.cs)
             CurbOpenAsphalt(tm);   // (LANES 145) no concrete apron where the photo shows asphalt up to the walk (CityMeshes.CurbOpen.cs)
             CrSay(map, trims, tx, tz); if (SeamLapOn) { yield return 0; SeamLap(tm.origin); yield return 0; }   // (GROUND 145) no crack under 2 in between two sheets (CityMeshes.GroundSeal.cs)
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);
@@ -3967,7 +3971,8 @@ namespace PSXRacing.City
         {
             var result = new List<Seat>();
             BesideSeatAt.Clear();
-            if (!BesideSeatOn || !SeatIntoOnly || (!BesideSeatAll && map.listHash != BesideSeatGraph)) return result;
+            if (!BesideSeatOn || !SeatIntoOnly || (!BesideSeatAll && map.listHash != BesideSeatGraph && !MouthSeatOn)) return result;
+            HashSet<int> olArm = MouthSeatOn && !BesideSeatAll ? OlArms(map) : null; bool old = map.listHash == BesideSeatGraph;   // (GROUND 12-29, PSX_CITY_MOUTHSEAT=1) and at the crossings on their surveyed outline: a turn lane had no tie to its street at a fan node and stood 1.8 in over it (South Caldwell at East 4th, -2029.8,4294.4)
             float DistTo(CityMap.Edge M, Vector2 q)
             {
                 float best = float.MaxValue;
@@ -3978,7 +3983,7 @@ namespace PSXRacing.City
             {
                 var arms = map.nodeEdges[n];
                 if (arms == null || arms.Count < 3 || !trims.patch[n] || (trims.bulb != null && trims.bulb[n]) || skipNodes.Contains(n)) continue;
-                if (!BesideSeatAll && !BesideSeatNodes.Contains(n)) continue;
+                bool named = BesideSeatAll || old && BesideSeatNodes.Contains(n); if (!named && olArm == null) continue;
                 foreach (int ei in arms)
                 {
                     var L = map.edges[ei];
@@ -4001,7 +4006,7 @@ namespace PSXRacing.City
                         float d = DistTo(M, pt);
                         if (d <= M.HalfMax + L.HalfMax + 1.5f && d < bestD) { bestD = d; host = M; }
                     }
-                    if (host == null) continue;
+                    if (host == null || !named && !olArm.Contains(ei) && !olArm.Contains(host.index)) continue;
                     var seat = SeatOf(map, trims, L, host, n, true);
                     if (seat == null) continue;
                     result.Add(seat);
@@ -4633,7 +4638,7 @@ namespace PSXRacing.City
                     {
                         if (runOpen) { strips += IdentStrip(bk, A, B, latLA, latRA, latLB, latRB, runA, runB, cA, cB, fullPl, lay.W, v0, v1); runOpen = false; }
                         if (op && !(opRumbleNow && (prevK < 0 || edge))) { opStripPlain = true; Strip(bk, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, 0f, 0f, v0, v1); opStripPlain = false; strips++; }   // (ROADS-1C: a freeway shoulder keeps its texture: the rumble strip)
-                        else if (e.plan != null && (prevK < 0 || edge) && Mathf.Max(nA - cA, nB - cB) > 0.5f)
+                        else if (e.plan != null && (prevK < 0 || edge) && Mathf.Max(nA - cA, nB - cB) > 0.5f && !RwOwnShoulder(e))
                             strips += SlShoulder(bk, tex, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, v0, v1);   // (LANES-4) a parking or bike lane's width outside the edge line: asphalt at its own scale
                         else if (e.plan != null && SlTrueOn && prevK >= 0 && !edge && Mathf.Max(nA - cA, nB - cB) > 1.25f * SlBandM(tex))
                             strips += SlShoulder(bk, tex, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, v0, v1);   // (ROADSALL) two lanes' width with no line between them: the same
@@ -4939,7 +4944,7 @@ namespace PSXRacing.City
                 var e = map.edges[ei];
                 if (e.a == e.b && e.length < 1f) continue;
                 float sMin = trims.atA[ei], sMax = e.length - trims.atB[ei];
-                if (sMax - sMin < 0.6f) continue;   // the fans own all of it
+                if (sMax - sMin < 0.6f) { OlLampsInside(map, trims, tm, e, min, max); continue; }   // the fans own all of it (its lamps: CityMeshes.OutlineLamps.cs)
 
                 // ---- sections ----
                 foreach (var _ in BuildSectionsSteps(map, trims, tm, e, sMin, sMax, FineSteps ? WarmEvery : 0)) yield return 0;   // city-build-hitches: a long edge's in steps
@@ -5042,7 +5047,7 @@ namespace PSXRacing.City
                         // plan A2: no fascia on a union side (the slab carries on
                         // across the gap); the partner of a union stands no pier,
                         // its owner a bent under both
-                        EmitDeckBox(buckets[(int)Slot.Concrete], A, B, v0, v1, f.l.union, f.r.union);
+                        EmitDeckBox(buckets[(int)Slot.Concrete], BwWide(e, A), BwWide(e, B), v0, v1, f.l.union, f.r.union);
                         if (BridgeDetailOn) EmitGirders(map, e, i);   // the bridges pass: girders under the slab
                         sincePier += B.s - A.s;
                         if (sincePier >= PierEvery)
@@ -5071,6 +5076,7 @@ namespace PSXRacing.City
                 if (ToolsLampsOnly) { int had = tm.lamps.Count; LampSides = false; PlaceLamps(map, trims, tm, e, min, max); LampSides = true; tm.lamps.RemoveRange(had, tm.lamps.Count - had); }   // (the count: both rules on the same road, the old one's posts gone before the new one looks for them)
 #endif
                 PlaceLamps(map, trims, tm, e, min, max);
+                if (bridgeWalkEdges.Count > 0) BridgeLamps(map, trims, tm, e, min, max);
                 EmitStreetHardware(map, trims, tm, e, min, max);   // (curbs2, 11-11) inlets, manholes, lids: CityMeshes.Curbs2
             }
 
@@ -5334,8 +5340,8 @@ namespace PSXRacing.City
             // the same verge, DOT offset, building and pavement rules - and in
             // the run-off they BREAK AWAY (TryLamp), as uptown's acorns do.
             if (CityPoles.Enabled && CityPoles.IsPoleEdge(map, e) && !(RouteLamps && RaceRunOff.OnRoute(map, e.index))) return;
-            int n = sections.Count;
-            if (n < 2) { LampTrace?.Invoke(e.index, -2f, -1); return; }
+            int n = sections.Count; bool ol = OlLampEdge(e); var was = OlLampTrims(trims, ol);   // (12-28) beside an outline: the stations it had without it (CityMeshes.OutlineLamps.cs)
+            if (n < 2 && !ol) { LampTrace?.Invoke(e.index, -2f, -1); return; }
             if (lampTrims != trims || lampFanReach == null || lampFanReach.Length != map.nodes.Length)
             {
                 // per map (the trims are): fan reaches fill in as nodes are met
@@ -5344,8 +5350,8 @@ namespace PSXRacing.City
                 for (int k = 0; k < lampFanReach.Length; k++) lampFanReach[k] = -1f;
             }
             LampPlanOf(map, e, out float gap, out bool outsideOnly, out float height, out byte kind);
-            float lo = sections[0].s + LampEndClear(map, trims, e, e.a);
-            float hi = sections[n - 1].s - LampEndClear(map, trims, e, e.b);
+            float lo = (ol ? was.atA[e.index] : sections[0].s) + LampEndClear(map, was, e, e.a);
+            float hi = (ol ? e.length - was.atB[e.index] : sections[n - 1].s) - LampEndClear(map, was, e, e.b);
             float run = hi - lo;
             if (run < LampMinRunM) { LampTrace?.Invoke(e.index, -1f, -1); return; }
             int count = Mathf.Max(1, Mathf.RoundToInt(run / gap));
@@ -5355,8 +5361,8 @@ namespace PSXRacing.City
             float endA = 0.5f, nudgeShare = LampNudgeShare;
             if (Lamps3)
             {
-                endA = trims.patch[e.a] ? 0f : 0.5f;
-                float endB = trims.patch[e.b] ? 0f : 0.5f;
+                endA = was.patch[e.a] ? 0f : 0.5f;
+                float endB = was.patch[e.b] ? 0f : 0.5f;
                 int nIn = Mathf.Max(0, Mathf.RoundToInt(run / gap - endA - endB));
                 float slots = endA + nIn + endB;
                 if (slots < 0.5f) { endA = 0.5f; slots = 1f; nIn = 0; }   // a short run between two junctions: one, in its middle
@@ -5387,7 +5393,7 @@ namespace PSXRacing.City
                         if (Mathf.Abs(dS) > nudgeShare * step) continue;
                         float s = s0 + dS;
                         if (s < lo || s > hi) continue;
-                        int r = TryLamp(map, trims, tm, e, s, side, height, kind, speed);
+                        int r = LampAt(map, trims, tm, e, s, side, height, kind, speed, ol);
                         if (why < 0) why = r;
                         if (r == 0) { placed = true; if (Lamps3) lampPlacedS.Add(s); break; }
                     }
@@ -5395,13 +5401,16 @@ namespace PSXRacing.City
                 // (branchdrop 11-06) by a lane drop held to its node the branch runs on the
                 // held lane, over the verge this lamp stood on: it stands that far further out
                 float held = placed || why != LampRejectSide ? 0f : LineModel.BranchDropHeldShift(e);
-                for (int attempt = 0; held > 0f && attempt < (outsideOnly ? 1 : 2) && !placed; attempt++)
+                for (int attempt = 0; held > 0f && n >= 2 && attempt < (outsideOnly ? 1 : 2) && !placed; attempt++)
                     foreach (float dS in LampNudges)
                     {
                         float s = s0 + dS;
                         if (Mathf.Abs(dS) > LampNudgeShare * step || s < lo || s > hi) continue;
                         if (TryLamp(map, trims, tm, e, s, attempt == 0 ? first : -first, height, kind, speed, held) == 0) { placed = true; if (Lamps3) lampPlacedS.Add(s); break; }
                     }
+                if (!placed && RwBeside(map, e))   // (12-28) behind the retaining wall that runs past it now, beside a ramp with its real width
+                    foreach (float dS in LampNudges3) { float s = s0 + dS; if (Mathf.Abs(dS) > 0.45f * step || s < lo || s > hi || !RwBehindWall(first, s - LampRunMarginM, s + LampRunMarginM) || TryLamp(map, trims, tm, e, s, first, height, kind, speed, 0.3f) != 0) continue; placed = true; if (Lamps3) lampPlacedS.Add(s); break; }
+                if (!placed && ol && OlLampNear(map, trims, tm, e, s0, first, height, kind, speed)) { placed = true; if (Lamps3) lampPlacedS.Add(s0); }   // (12-28)
                 if (!placed && why > 0) tm.lampRejects[why]++;
                 LampTrace?.Invoke(e.index, s0, placed ? 0 : why);
             }
@@ -5449,7 +5458,7 @@ namespace PSXRacing.City
                     for (int side = -1; side <= 1 && !placed; side += 2)
                     {
                         if (outsideOnly && side > 0) continue;
-                        if (TryLamp(map, trims, tm, e, s, side, height, kind, speed) == 0) { placed = true; ps.Add(s); tm.lampStations++; LampTrace?.Invoke(e.index, s, 0); }
+                        if (LampAt(map, trims, tm, e, s, side, height, kind, speed, OlLampEdge(e)) == 0) { placed = true; ps.Add(s); tm.lampStations++; LampTrace?.Invoke(e.index, s, 0); }
                     }
                 }
                 if (!placed) { ps.Add(mid); }   // nothing can stand there: leave the gap and look at the next one
@@ -5462,7 +5471,7 @@ namespace PSXRacing.City
         /// <see cref="LampRejectNames"/> index) for every station, when set;
         /// (edge, -1, -1) for an edge shorter than its junctions' fans leave
         /// room for, (edge, -2, -1) for one the tile drew no span of.</summary>
-        public static System.Action<int, float, int> LampTrace;
+        public static System.Action<int, float, int> LampTrace = System.Environment.GetEnvironmentVariable("PSX_LAMP_TELL") == "1" ? (e, s, why) => Debug.Log($"[Lamp] street {e} at {s:0.0} m: {(why == 0 ? "stands" : why > 0 ? LampRejectNames[why] : "no room for one")}") : (System.Action<int, float, int>)null;
 
         /// <summary>How far from a node's end of the ribbon the first lamp
         /// stands back: clear of a junction fan's mouth, nothing at a mitred
@@ -5484,12 +5493,12 @@ namespace PSXRacing.City
                            float height, byte kind, float speed, float heldOut = 0f, float strip = 0f)
         {
             // (12-26) in the planting strip where the sidewalk lies behind one, as they stand along the real streets; else behind the walk (CityMeshes.WalkStrip.cs)
-            if (WalkStripOn && strip <= 0f && heldOut <= 0f && WalkBandNear(map, e, side, s, out float wsIn, out _, out float wsBack))
+            if (!olHit && WalkStripOn && strip <= 0f && heldOut <= 0f && WalkBandNear(map, e, side, s, out float wsIn, out _, out float wsBack))
             {
                 if (wsIn >= 1.1f && TryLamp(map, trims, tm, e, s, side, height, kind, speed, 0f, Mathf.Clamp(0.5f * wsIn, 0.75f, wsIn - 0.35f)) == 0) return 0;
                 if (TryLamp(map, trims, tm, e, s, side, height, kind, speed, 0f, wsBack + 0.4f) == 0) return 0;
             }
-            if (heldOut <= 0f && !LampSideClear(side, s - LampRunMarginM, s + LampRunMarginM)) return LampRejectSide;
+            if (!olHit && heldOut <= 0f && !LampSideClear(side, s - LampRunMarginM, s + LampRunMarginM)) return LampRejectSide;
             // (street dress) never where a street tree stands (its grate is 1.5 m long)
             if (StreetDressOn && StreetTreeGap(map, trims, e, s) < 2f) return LampRejectSide;
             foreach (float se in lampEnds)
@@ -5497,14 +5506,19 @@ namespace PSXRacing.City
 
             // the drawn edge at the station: interpolated between the two
             // sections round it, as EmitStrip lays the verge from them
+            Vector3 ed; Vector2 outw;
+            if (olHit) { ed = new Vector3(olHitAt.x, olHitY, olHitAt.y); outw = olHitOut; }   // (12-28) an outline's curb
+            else
+            {
             int n = sections.Count, i = 1, hiI = n - 1;
             while (i < hiI) { int mid = (i + hiI) >> 1; if (sections[mid].s < s) i = mid + 1; else hiI = mid; }
             var A = sections[i - 1]; var B = sections[i];
             float t = Mathf.Clamp01((s - A.s) / Mathf.Max(B.s - A.s, 1e-4f));
-            var ed = Vector3.Lerp(A.Edge(side), B.Edge(side), t) + tm.origin;
-            var outw = Vector2.Lerp(A.Out(side), B.Out(side), t);
+            ed = Vector3.Lerp(A.Edge(side), B.Edge(side), t) + tm.origin;
+            outw = Vector2.Lerp(A.Out(side), B.Out(side), t);
             if (outw.sqrMagnitude < 1e-6f) return LampRejectSide;
             outw.Normalize();
+            }
             var edgeW = new Vector2(ed.x, ed.z);
 
             float shoulder = ShoulderOf(e, side);
@@ -5514,7 +5528,7 @@ namespace PSXRacing.City
             off += heldOut; if (strip > 0f) off = strip;
             float arm = IsAcornKind(kind) ? 0f : Mathf.Clamp(off - LampArmBackM, LampArmMinM, LampArmMaxM);
             var footP = edgeW + outw * off;
-            var headP = footP - outw * arm; if (strip > 0f && WsCrossed(map, trims, footP, 0.9f)) return LampRejectBuilding;
+            var headP = footP - outw * arm; if ((strip > 0f || olHit) && WsCrossed(map, trims, footP, 0.9f) || olHit && OlOnPath(footP)) return LampRejectBuilding;
 
             // NOISE WALLS (12-03; owner's photos 9 and 10): a lamp never stands behind a wall. Across a
             // SHOULDER wall it stands on the wall's safety barrier (the middle of the panel, in front of
@@ -5664,6 +5678,11 @@ namespace PSXRacing.City
                 float len = Mathf.Sqrt(L2);
 
                 float tf = Mathf.Clamp01(Vector2.Dot(foot - a, d) / L2);
+                if (OutlineLampsOn && OlAt(o, o.s[si] + len * tf) is OlRec ow)   // (12-28) inside an outline the outline is the pavement, not the reach of a piece that is not drawn
+                {
+                    if (o.YAt(o.s[si] + len * tf) > yRef - LampBandM && OlLampOn(ow, foot)) { LampClashWith = oi; return o.YAt(o.s[si] + len * tf) > yRef + RoadsideRules.CarBandM ? LampRejectOverhead : LampRejectPavement; }
+                    continue;
+                }
                 float atF = o.s[si] + len * tf;
                 float yF = o.YAt(atF);
                 float need = LampPavementClearM;
@@ -5700,6 +5719,11 @@ namespace PSXRacing.City
             foreach (int nd in lampNodes)
             {
                 if (!trims.patch[nd]) continue;
+                if (OutlineLampsOn && olOf.TryGetValue(nd, out var ox))   // (12-28) its own shape, not a disc of 300 to 1,200 ft
+                {
+                    if (map.nodeY[nd] > yRef - LampBandM && OlLampOn(ox, foot)) { LampClashWith = -1 - nd; return map.nodeY[nd] > yRef + RoadsideRules.CarBandM ? LampRejectOverhead : LampRejectPavement; }
+                    continue;
+                }
                 float reach = LampFanReach(map, trims, nd) + LampPavementClearM;
                 if ((map.nodes[nd] - foot).sqrMagnitude < reach * reach && map.nodeY[nd] > yRef - LampBandM)
                 {
@@ -5967,7 +5991,7 @@ namespace PSXRacing.City
         static void StructureEnds(CityMap map, Trims trims, CityMap.Edge e, List<float> ends)
         {
             using var _hz = new HitchZone(HitchClock.Ends);   // city-build-hitches: the zone clock
-            ends.Clear(); plainNow = plainBridge.Count > 0 && plainBridge.TryGetValue(e.index, out approachNow); if (!plainNow) approachNow = ApproachRailM;
+            ends.Clear(); plainNow = plainBridge.Count > 0 && plainBridge.TryGetValue(e.index, out approachNow); if (!plainNow) approachNow = bridgeWalkEdges.Count > 0 && BridgeWalkNear(map, e) ? 0f : ApproachRailM;
             if (e.stS.Length < 2) return;
             InternalStructureEnds(e, ends);
             for (int end = 0; end < 2; end++)
@@ -7477,6 +7501,7 @@ namespace PSXRacing.City
             {
                 float outAm = flare[i - 1] + Mathf.Max(shift[i - 1], VertexRailOut(e, A, side, tm.origin) + shyA),
                       outBm = flare[i] + Mathf.Max(shift[i], VertexRailOut(e, B, side, tm.origin) + shyB);
+                if (f.elev && bridgeWalkEdges.Count > 0) { outAm += BwOut(e, side, A.s); outBm += BwOut(e, side, B.s); EmitBridgeWalk(map, e, A, B, side); }   // (MEDIANS-1228) the walk, the wall behind it (CityMeshes.BridgeWalk.cs)
                 float drop = f.elev ? CityElevation.DeckThick : RailBuryM + 0.5f * Mathf.Max(outAm, outBm);
                 // A flared or eased rail stands over the verge, which falls at
                 // most 1V:6H past a 4% shoulder: half its offset buries its
@@ -10106,9 +10131,9 @@ namespace PSXRacing.City
         {
             stripInnerSegs.Add((profPrev[0] - o, prof[0] - o));   // its inner edge (CloseOpenGround: a road edge a verge starts from)
             var cen = (profPrev[1] + profPrev[2] + prof[1] + prof[2]) * 0.25f;
-            bool paved = stripSurface == 0 ? PavedAt(map, cen.x, cen.z) : stripSurface == 2;
+            bool paved = stripSurface == 0 ? PavedAt(map, cen.x, cen.z) || PlazaAt(map, cen) : stripSurface == 2;
             var bk = GroundBucket(paved);
-            bool leThroat = LotEntThroatBucket(map, cen, ref bk);   // (lot entrances) a lot entrance's throat is the lot's asphalt
+            lotEntConc = false; bool leThroat = LotEntThroatBucket(map, cen, ref bk), conc = lotEntConc && !leThroat;   // (lot entrances) a lot entrance's throat is the lot's asphalt
             if (gmStrip != null) GmStripTell(cen, profPrev, prof, paved, leThroat);
             if (bk != prevBk) { prevBase = AddProfile(bk, profPrev, o, paved); prevBk = bk; }
             int curBase = AddProfile(bk, prof, o, paved);
@@ -10123,6 +10148,7 @@ namespace PSXRacing.City
             for (int q = 0; q < bands; q++)
             {
                 if (SoftEdgeOn && !paved && !leThroat && StripBandOnLot(map, o, prof, q, noFins)) continue;   // (GROUND-143) over a lot's asphalt the slope is asphalt: no grass spike into the lot (paved ground stays: an asphalt tongue in Uptown's concrete was worse, -1755,5323)
+                if (conc && ThroatBandOnLot(map, o, prof, q, noFins)) continue;
                 StripTris(bk, prevBase + q, prevBase + q + 1, curBase + q + 1, curBase + q, noFins);
                 if (groundLog != null)
                 {

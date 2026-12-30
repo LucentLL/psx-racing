@@ -325,7 +325,7 @@ namespace PSXRacing.City
                     var e = map.edges[ei];
                     // the storage: chain distance trim .. trim + storage
                     float s0 = e.length - (pk.trim + pk.storage - d0), s1 = e.length - (pk.trim - d0);
-                    s0 = Mathf.Max(0f, s0); s1 = Mathf.Min(e.length, s1);
+                    s0 = Mathf.Max(0f, s0); s1 = Mathf.Min(e.length, s1); PcTrim(ei, true, ref s0, ref s1);
                     if (s1 - s0 < 0.3f) continue;
                     AddMark(new PaintMark { style = MkAuxLS, edge = ei, s0 = s0, s1 = s1, side = 1, zone = -1, what = "turn pocket" });
                     MarkStats.pocketLines++; MarkStats.pocketM += s1 - s0;

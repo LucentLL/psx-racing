@@ -31,8 +31,14 @@ namespace PSXRacing.EditorTools
             log.AppendLine($"signals {tx},{tz}: {st.junctions} junctions, {st.signalJunctions} with signals, {st.stopBars} stop lines, {st.heads.Count} heads, {st.poles.Count} poles, {st.stops.Count} stop signs");
             foreach (var j in CitySignals.All(map, trims)) if (Mathf.FloorToInt(j.centre.x / CityMeshes.TileSize) == tx && Mathf.FloorToInt(j.centre.y / CityMeshes.TileSize) == tz && j.approaches.Count > 0)
                 log.AppendLine($"  junction n{string.Join("/", j.nodes)} at ({j.centre.x:0.0},{j.centre.y:0.0}) signal {j.signal}: " + string.Join("; ", j.approaches.Select(a => $"e{a.edge} {map.edges[a.edge].name} stop at ({a.at.x:0.0},{a.at.y:0.0})")));
+            var ms = new List<Mesh> { st.mesh, st.lamps };
+            if (RaEnv("PSX_GM_SIGNS") == "1")   // (GROUND 145) and the signs the game puts up: the structures and boards, the freeway guide signs
+            {
+                var gs = CitySigns.Build(map, trims, bld, tm, occ, tx, tz); ms.Add(gs.mesh); ms.Add(gs.guideMesh); log.AppendLine($"signs {tx},{tz}: {gs.signs.Count}, {gs.gantries} over the road, {gs.guides} beside it, {gs.refusedGantries} refused");
+                foreach (var q in gs.signs) log.AppendLine($"  sign {q.kind} at ({q.pos.x:0.0},{q.pos.y:0.0}) legs ({q.legA.x:0.0},{q.legA.y:0.0}) ({q.legB.x:0.0},{q.legB.y:0.0})");
+            }
             using (var w = new BinaryWriter(File.Create(path)))
-                foreach (var m in new[] { st.mesh, st.lamps })
+                foreach (var m in ms)
                 {
                     if (m == null) { w.Write(0); w.Write(0); continue; }
                     var v = m.vertices; var uv = m.uv; var t = m.triangles; w.Write(v.Length); w.Write(t.Length);

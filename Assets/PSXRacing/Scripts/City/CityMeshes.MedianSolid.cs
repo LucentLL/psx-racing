@@ -384,6 +384,13 @@ namespace PSXRacing.City
             if (!MedianSolidOn || !msSolved || !msLeft.TryGetValue(e.index, out var l)) return false; foreach (var r in l) if (s >= r.x - 1.01f && s <= r.y + 1.01f) return true; return false;
         }
         static Dictionary<int, List<Vector2>> msLeft = new Dictionary<int, List<Vector2>>();
+        /// <summary>(12-26) A wide median's side has the curb alone along the street (PrepareWalks, "inner"): its width at s, else 0. The corner round the median's nose asks here too, or the curb ends at the junction's row
+        /// (University City Boulevard at North Tryon: 200 ft round the end of the railroad median without a curb).</summary>
+        static float MsInnerW(CityMap map, CityMap.Edge e, int side, float s)
+        {
+            if (!MouthPlanOn || !MedianSolidOn || side <= 0 || !e.oneway || WalkSide(map, e, side) || !WalkSide(map, e, -1)) return 0f; s = Mathf.Clamp(s, 0f, e.length);
+            return MsLeaves(e, s) && PlannedWalkW(map, e, -1, s) >= CurbOnlyMinM ? CurbOnlyW : 0f;
+        }
 
         /// <summary>Reads every median strip of the tile (TileSteps, before the roads are laid).</summary>
         static void MsSolve(CityMap map, Trims trims, Vector2 min, Vector2 max, bool corners = true)
@@ -443,7 +450,7 @@ namespace PSXRacing.City
                 var ea = MsEdgeAt(map, c, Mathf.Max(0f, S - 3f), out float sa); var eb = MsEdgeAt(map, c, Mathf.Min(c.len, S + 3f), out float sb); var T = (eb.PointAt(sb) - ea.PointAt(sa)).normalized; R.N[i] = new Vector2(-T.y, T.x);
                 if (e.ElevatedAt(s) || !MsTwinAt(map, c, S, e, R.P[i], T, R.N[i], out var tw, out float sTw, out float D)) { if (why != null) why[i] = "no twin"; swWhy[i] = 1; continue; }
                 var tc = msOf[tw.index]; if (tc.id < c.id || (tc == c && msAt[tw.index] + sTw < S)) { if (why != null) why[i] = "the twin's"; continue; }   // one owner a pair
-                if (tw.ElevatedAt(sTw)) { if (why != null) why[i] = "deck"; continue; } if (RingSplitter(map, e, tw)) { if (why != null) why[i] = "a ring's splitter island"; continue; }   // (CityMeshes.RingSplit.cs)
+                if (tw.ElevatedAt(sTw)) { if (why != null) why[i] = "deck"; continue; } if (RingSplitter(map, e, tw) || RoundaboutOn && RbInside(R.P[i] + R.N[i] * (0.5f * D))) { if (why != null) why[i] = "a ring's splitter island"; continue; }   // (CityMeshes.RingSplit.cs)
                 R.tw[i] = tw.index; R.ts[i] = sTw; R.D[i] = D; R.yP[i] = e.YAt(s) + MtDy(map, trims, e, s, 1f); R.yQ[i] = tw.YAt(sTw) + MtDy(map, trims, tw, sTw, 1f); if (Mathf.Abs(R.yP[i] - R.yQ[i]) > 5f) { R.tw[i] = -1; continue; }
                 var Q = R.P[i] + R.N[i] * D; if ((i & 7) == 0 || i == 0 || R.tw[i - 1] < 0) { var q0 = R.P[i]; var q1 = R.P[i] + T * 8f; var q2 = Q + T * 8f; MsGather(map, trims, Vector2.Min(Vector2.Min(q0, q1), Vector2.Min(Q, q2)) - Vector2.one * 2f, Vector2.Max(Vector2.Max(q0, q1), Vector2.Max(Q, q2)) + Vector2.one * 2f); }
                 LineModel.Extents(e, s, out float em, out float ep); LineModel.Extents(tw, sTw, out float tm, out float tp); float cA = 0.5f * (ep - em), cB = D - 0.5f * (tp - tm);

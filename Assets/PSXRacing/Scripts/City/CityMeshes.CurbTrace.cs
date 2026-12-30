@@ -39,7 +39,8 @@ namespace PSXRacing.City
 
         /// <summary>0 where the curb of this side is traced, 1 from 8 m past the traced stretch: an exit or turn lane may not push the road out over a curb read from the photo
         /// (University City Boulevard at W.T. Harris: the exit lane put it 2.5 to 4 ft too far out).</summary>
-        internal static float CtFree(int ei, float s, bool plus)
+        internal static float CtFree(int ei, float s, bool plus) => OlFree(ei, s, plus) * CtFree0(ei, s, plus);
+        static float CtFree0(int ei, float s, bool plus)
         {
             if (!PaintPlanOn || ctOf == null || !ctOf.TryGetValue(ei * 2 + (plus ? 0 : 1), out var l)) return 1f;
             float best = CtRun; foreach (var c in l) best = Mathf.Min(best, Mathf.Max(0f, Mathf.Max(c[0].x - s, s - c[c.Length - 1].x))); return best <= 0.6f ? 0f : best / CtRun;

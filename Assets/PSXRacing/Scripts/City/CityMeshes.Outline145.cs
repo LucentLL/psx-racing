@@ -22,6 +22,10 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool Outline145On = System.Environment.GetEnvironmentVariable("PSX_CITY_OUTLINE145") == "1";
+        /// <summary>PSX_CITY_OUTLINEPROFILE=1 (12-26, 23:3x; MEDIANS at University City): the pavement inside a surveyed outline keeps the height every street of it has along its own line. Off: only the rows' heights count, and where
+        /// a row lies far out (180 ft on the south leg of North Tryon Street) the pavement sank up to 17 in below the street and the lawns beside it stood over the curb.</summary>
+        public static bool OutlineProfileOn = System.Environment.GetEnvironmentVariable("PSX_CITY_OUTLINEPROFILE") == "1";
+        public static readonly List<string> OlProfiled = new List<string>();
         const string OlFile = "charlotte_outlines.bytes"; const float OlMostM = 6f, OlOverM = 1f;
         sealed class OlRec { public JunctionSurfaces.Built b; public Vector2[] R, L; public List<Vector2> ring; public List<List<Vector2>> holes; public List<int> kind; public long[] open; public List<Vector2> line; public List<(Vector2 a, Vector2 b)> mouths = new List<(Vector2, Vector2)>(); }
         static List<OlRec> olAll; static bool olTried; static readonly Dictionary<int, OlRec> olOf = new Dictionary<int, OlRec>(); static readonly List<JunctionSurfaces.Built> olGone = new List<JunctionSurfaces.Built>(); static readonly List<int> olPut = new List<int>();
@@ -72,14 +76,38 @@ namespace PSXRacing.City
 
         static readonly Dictionary<int, float[]> olCurb = new Dictionary<int, float[]>();
         /// <summary>Near an outline's row the road's curb is the surveyed one (the lane plan's own measure may hold a corner's curve in its widths, or stop short of it: the road met the corner with a step). False: this side has none here.</summary>
-        static bool OlCurbAt(CityMap map, int ei, float s, bool plus, ref float t)
+        /// <param name="w">(12-29) How much it counts, 0 to 1: at the row the surveyed curb alone decides, also where the plan's lanes would need more (13th Street under the railroad bridge stood 11 ft out: a third lane that is not there).</param>
+        static bool OlCurbAt(CityMap map, int ei, float s, bool plus, ref float t, out float w)
         {
-            if (!Outline145On || OlLoad(map) == null || !olCurb.TryGetValue(ei, out var v)) return false;
+            w = 0f; if (!Outline145On || OlLoad(map) == null || !olCurb.TryGetValue(ei, out var v)) return false;
             int n = v.Length / 5, k = 0, o = plus ? 1 : 2; while (k < n && v[5 * k] < s) k++;
-            int a = Mathf.Clamp(k - 1, 0, n - 1), b = Mathf.Min(k, n - 1); float d = v[5 * b] - v[5 * a], u = d > 1e-4f ? Mathf.Clamp01((s - v[5 * a]) / d) : 0f, w = Mathf.Lerp(v[5 * a + o + 2], v[5 * b + o + 2], u) * Mathf.Clamp01(1f - (Mathf.Max(v[0] - s, s - v[5 * (n - 1)]) - 1.1f) / 4f); if (w < 0.01f) return false;   // (behind the row the plan's own value comes back: what stands at the node is the joint with the next piece, and a difference there is eased back along the road)
+            int a = Mathf.Clamp(k - 1, 0, n - 1), b = Mathf.Min(k, n - 1); float d = v[5 * b] - v[5 * a], u = d > 1e-4f ? Mathf.Clamp01((s - v[5 * a]) / d) : 0f; w = Mathf.Lerp(v[5 * a + o + 2], v[5 * b + o + 2], u) * Mathf.Clamp01(1f - (Mathf.Max(v[0] - s, s - v[5 * (n - 1)]) - 1.1f) / 4f); if (w < 0.01f)
+            {
+                // (GROUND 12-29) inside the crossing, behind the row, the plan may know nothing at all: the row's own width goes on to the node. Left unknown, that gap was eased back along the street, over the surveyed curb (Brevard at 6th: 3 ft too wide)
+                w = 0f; if (!float.IsNaN(t)) return false; int z = 5 * (n - 1); if (s < v[0] && v[o + 2] >= 0.99f) { t = v[o]; return true; } if (s > v[z] && v[z + o + 2] >= 0.99f) { t = v[z + o]; return true; } return false;
+            }   // (behind the row the plan's own value comes back: what stands at the node is the joint with the next piece, and a difference there is eased back along the road)
             float x = v[5 * a + o + 2] <= 0f ? v[5 * b + o] : v[5 * b + o + 2] <= 0f ? v[5 * a + o] : Mathf.Lerp(v[5 * a + o], v[5 * b + o], u); t = float.IsNaN(t) ? x : Mathf.Lerp(t, x, w); return true;
         }
 
+        /// <summary>(GROUND 12-29, PSX_CITY_OUTLINEPROFILE=1) 0 where an outline's own curb holds this side of the street, 1 elsewhere: an exit or turn lane may not push the road out over a surveyed curb (North Tryon at 13th, 16 ft
+        /// too wide at the row). Behind the row, inside the crossing, the row's word goes on to the node.</summary>
+        static float OlFree(int ei, float s, bool plus)
+        {
+            if (!OutlineProfileOn || olAll == null || !olCurb.TryGetValue(ei, out var v)) return 1f;
+            int z = v.Length - 5, o = plus ? 3 : 4; if (s <= v[0]) return v[o] >= 0.99f ? 0f : 1f; if (s >= v[z]) return v[z + o] >= 0.99f ? 0f : 1f;
+            int k = 5; while (k < z && v[k] < s) k += 5; float d = v[k] - v[k - 5]; return 1f - Mathf.Clamp01(Mathf.Lerp(v[k - 5 + o], v[k + o], d > 1e-4f ? (s - v[k - 5]) / d : 0f));
+        }
+
+        /// <summary>(GROUND 12-29, PSX_CITY_OUTLINEPROFILE=1) A planned street piece whose curb is traced, or surveyed at an outline's row. The merge zones took back the narrowing its surveyed width had been measured with, and the street stood a lane too wide
+        /// (North Tryon Street north of 13th: 11 ft at the crossing).</summary>
+        internal static bool OlKeepsWidth(CityMap map, int ei)
+        {
+            if (!OutlineProfileOn || !Outline145On || map.edges[ei].plan == null || OlLoad(map) == null || !(olCurb.ContainsKey(ei) || CtHas(ei))) return false;
+            Debug.Log($"[OlKeepsWidth] piece {ei} {map.edges[ei].name}: a merge leaves its surveyed width alone"); return true;
+        }
+
+        /// <summary>A street without a lane plan of its own (a ramp) whose curb at an outline's row is surveyed: its pavement goes to that row's width too.</summary>
+        static bool OlRowHas(CityMap map, int ei) => RoundaboutOn && Outline145On && OlLoad(map) != null && olCurb.ContainsKey(ei);
         /// <summary>Before the stored junctions: every outline of the plan that fits the roads is that junction.</summary>
         static void OlSolve(CityMap map, List<JunctionSurfaces.Built> got, Dictionary<int, JunctionSurfaces.Built> at)
         {
@@ -97,8 +125,16 @@ namespace PSXRacing.City
             }
             cpPatchedOf = null; if (RoundaboutOn) RbReady();   // (the rings' splitter islands stand in the island plan before a tile asks it)
             Debug.Log($"[Outline145] {OlTaken} junctions on their surveyed outline, {OlRefused} refused{(OlWhy.Count > 0 ? ": " + string.Join("; ", OlWhy) : "")}, {sw.Elapsed.TotalMilliseconds:0} ms");
-            string f = System.Environment.GetEnvironmentVariable("PSX_OL_ROWS"); if (!string.IsNullOrEmpty(f)) System.IO.File.WriteAllText(f, "junction\tpiece\tend\ts\tleft_off_ft\tright_off_ft\twidth_ft\n" + string.Join("\n", OlRows) + "\n");
+            if (OutlineProfileOn) Debug.Log("[Outline145] streets' own heights kept, largest difference from the rows' surface: " + string.Join("; ", OlProfiled));
+            string f = System.Environment.GetEnvironmentVariable("PSX_OL_ROWS"); if (!string.IsNullOrEmpty(f)) System.IO.File.WriteAllText(f, "junction\tpiece\tend\ts\tleft_off_ft\tright_off_ft\twidth_ft\tshared\n" + string.Join("\n", OlRows) + "\n");
+            // (tools) every street's pavement edges as built, every 4 m, for the comparison of the whole city with the survey without a tile: piece, metres, left (towards SectionLeft), right
+            f = System.Environment.GetEnvironmentVariable("PSX_EXT_DUMP"); if (!string.IsNullOrEmpty(f)) using (var w = new System.IO.BinaryWriter(System.IO.File.Create(f))) foreach (var e in map.edges) { if (e.a == e.b || e.length < 4f) continue; int n = Mathf.CeilToInt(e.length / 4f); for (int i = 0; i <= n; i++) { float t = e.length * i / n; LineModel.Extents(e, t, out float eM, out float eP); w.Write(e.index); w.Write(t); w.Write(eP); w.Write(eM); } }
+            // (tools) and the outer edges of the lanes themselves, without shoulder, merge lane or what the survey adds: PSX_LANE_DUMP, the same layout
+            f = System.Environment.GetEnvironmentVariable("PSX_LANE_DUMP"); if (!string.IsNullOrEmpty(f)) using (var w = new System.IO.BinaryWriter(System.IO.File.Create(f))) foreach (var e in map.edges) { if (e.a == e.b || e.length < 4f) continue; int n = Mathf.CeilToInt(e.length / 4f); for (int i = 0; i <= n; i++) { float t = e.length * i / n; LineModel.ExtentsNoAux(e, t, out float eM, out float eP); w.Write(e.index); w.Write(t); w.Write(eP - e.shl); w.Write(eM - e.shr); } }
         }
+
+        /// <summary>The street pieces that are an arm of a surveyed outline.</summary>
+        static HashSet<int> OlArms(CityMap map) { var h = new HashSet<int>(); if (Outline145On && OlLoad(map) is List<OlRec> l) foreach (var x in l) foreach (var a in x.b.res.arms) h.Add(a.id); return h; }
 
         /// <summary>The rows on the road's own corners (what is left between road and survey is taken out over a few feet), the heights from the road, the sheet filled.</summary>
         static bool OlFit(CityMap map, OlRec x, out string why)
@@ -110,8 +146,9 @@ namespace PSXRacing.City
                 LineModel.Extents(e, s, out float eM, out float eP); var p = e.PointAt(s) - b.origin;
                 if ((p - x.line[i]).sqrMagnitude > 0.01f) { why = $"solved on another map: street e{a.id} runs {(p - x.line[i]).magnitude:0.00} m from where it ran"; return false; }
                 nL[i] = p + left * (a.fromA ? eP : eM); nR[i] = p - left * (a.fromA ? eM : eP); float s2 = Mathf.Clamp(a.fromA ? s + 2f : s - 2f, 0f, e.length), run = Mathf.Abs(s2 - s); r.yR[i] = r.yL[i] = e.YAt(s); r.grade[i] = run > 0.5f ? (e.YAt(s2) - r.yR[i]) / run : 0f;
-                var u = (r.rowL[i] - r.rowR[i]).normalized; float dl = Vector2.Dot(nL[i] - r.rowL[i], u), dr = Vector2.Dot(r.rowR[i] - nR[i], u); OlRows.Add(string.Format(ic, "{0}\t{1}\t{2}\t{3:0.00}\t{4:0.0}\t{5:0.0}\t{6:0.0}", b.ownerNode, a.id, a.fromA ? "a" : "b", s, dl / 0.3048f, dr / 0.3048f, (r.rowL[i] - r.rowR[i]).magnitude / 0.3048f));
+                var u = (r.rowL[i] - r.rowR[i]).normalized; float dl = Vector2.Dot(nL[i] - r.rowL[i], u), dr = Vector2.Dot(r.rowR[i] - nR[i], u);
                 bool inL = System.Array.IndexOf(x.open, ((long)a.id << 32) | (uint)r.arms[(i + 1) % na].id) >= 0, inR = System.Array.IndexOf(x.open, ((long)r.arms[(i + na - 1) % na].id << 32) | (uint)a.id) >= 0;
+                OlRows.Add(string.Format(ic, "{0}\t{1}\t{2}\t{3:0.00}\t{4:0.0}\t{5:0.0}\t{6:0.0}\t{7}", b.ownerNode, a.id, a.fromA ? "a" : "b", s, dl / 0.3048f, dr / 0.3048f, (r.rowL[i] - r.rowR[i]).magnitude / 0.3048f, (inL ? "L" : "") + (inR ? "R" : "")));   // (shared: no curb on that side, the next street begins there)
                 if ((!inL && Mathf.Abs(dl) > OlMostM) || (!inR && Mathf.Abs(dr) > OlMostM)) { why = $"the street e{a.id} lies {Mathf.Max(Mathf.Abs(dl), Mathf.Abs(dr)):0.0} m off the survey at its row"; return false; }
             }
             // two halves of a street with no median between them at the row: each road measures itself across to the far curb, and the two rows would lie over each other (node 9143, Eastway Drive: the outline crossed itself and was refused). They meet where the survey has them meet
@@ -132,7 +169,7 @@ namespace PSXRacing.City
                 if (di.magnitude > 0.02f) { Cut(0.5f * Li); Cut(Li); } if (dj.magnitude > 0.02f) { float tot = arc[cnt]; Cut(tot - Lj); Cut(tot - 0.5f * Lj); }
                 float at0 = 0f, all = arc[cnt]; for (int q = 1; q + 1 < S.Count; q++) { at0 += (S[q] - S[q - 1]).magnitude; ring.Add(S[q] + di * (1f - SpSm(at0 / Li)) + dj * (1f - SpSm((all - at0) / Lj))); }
             }
-            r.rowR = nR; r.rowL = nL; string fit = JunctionOutline.FitRows(r); if (fit != null) { why = fit; return false; }
+            r.rowR = nR; r.rowL = nL; string fit = JunctionOutline.FitRows(r); if (fit != null) { why = fit; return false; } r.prof = null; if (OutlineProfileOn) OlProfile(map, b);
             var holes = new List<List<Vector2>>(r.holes); int nh = holes.Count; var hk = new List<int>(r.holeKind); bool ok, lean = JunctionOutline.Lean; float floor = JunctionOutline.LeanFloorM; JunctionOutline.Lean = true; JunctionOutline.LeanFloorM = 2.5f;
             try { ok = JunctionOutline.Refill(r, ring, holes); } finally { JunctionOutline.Lean = lean; JunctionOutline.LeanFloorM = floor; }
             if (!ok) { why = "the outline crosses itself or does not fill (" + (JunctionOutline.SelfCross(ring) ?? "fill") + ")"; return false; } if (r.holes.Count != nh) { why = "an island the fill does not hold"; return false; } for (int h = 0; h < nh; h++) r.holeKind[h] = hk[h];
@@ -153,6 +190,20 @@ namespace PSXRacing.City
                 for (int k = 0; k <= 4; k++) { float s = Mathf.Lerp(u, v, k / 4f); h = Mathf.Min(h, e.plan.P(s)); l = Mathf.Max(l, -e.plan.M(s)); }
                 if (h - l < 1.2f) continue; Vector2 A = Vector2.Lerp(e.pts[seg], e.pts[seg + 1], (u - s0) / Mathf.Max(1e-3f, s1 - s0)), B = Vector2.Lerp(e.pts[seg], e.pts[seg + 1], (v - s0) / Mathf.Max(1e-3f, s1 - s0)); var m = lf * (0.5f * (h + l)); G2Add(A + m, B + m, 0.5f * (h - l) - 0.3f, 0f, 0f, 2);
             }
+        }
+        /// <summary>The streets inside the outline and the arms up to their rows, a point every 10 ft, and how much higher each runs there than the surface through the rows alone.</summary>
+        static void OlProfile(CityMap map, JunctionSurfaces.Built b)
+        {
+            var r = b.res; var L = new List<(Vector2[], float[])>(); float most = 0f; Vector2 at = default; int by = -1;
+            void Line(int ei, float s0, float s1)
+            {
+                var e = map.edges[ei]; if (s1 - s0 < 0.5f || e.tunnel) return; int n = Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / 3f)); var q = new Vector2[n + 1]; var dy = new float[n + 1];
+                for (int i = 0; i <= n; i++) { float s = Mathf.Lerp(s0, s1, i / (float)n); q[i] = e.PointAt(s) - b.origin; dy[i] = e.YAt(s) - r.HeightRows(q[i]); if (Mathf.Abs(dy[i]) > Mathf.Abs(most)) { most = dy[i]; at = q[i] + b.origin; by = ei; } }
+                L.Add((q, dy));
+            }
+            foreach (int ei in b.inside) Line(ei, 0f, map.edges[ei].length);
+            foreach (var a in r.arms) { if (b.inside.Contains(a.id) || !b.rowOf.TryGetValue(a.id, out float row)) continue; var e = map.edges[a.id]; if (a.fromA) Line(a.id, 0f, Mathf.Min(row, e.length)); else Line(a.id, Mathf.Max(0f, e.length - row), e.length); }
+            if (L.Count > 0) r.prof = L; OlProfiled.Add(System.FormattableString.Invariant($"{b.ownerNode} {most / 0.0254f:0} in at {at.x:0.0},{at.y:0.0} (piece {by})"));
         }
         static bool ArmAt(OlRec x, int e, bool atA) { foreach (var a in x.b.res.arms) if (a.id == e && a.fromA == atA) return true; return false; }
 

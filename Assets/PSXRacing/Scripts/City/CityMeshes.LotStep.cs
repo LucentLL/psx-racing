@@ -21,6 +21,23 @@ namespace PSXRacing.City
         public static int LotStepCells, LotStepPlaces, LotStepBig; public static float LotStepMostM;
         const float LsCell = 0.2f, LsLeastM = 0.022f, LsMostM = 0.36f, LsSlope = 0.08f, LsUnderM = 0.012f, LsPitM = 0.15f, LsPitMostM = 0.75f, LsBank = 0.33f;
 
+        /// <summary>(GROUND 12-29, with PSX_CITY_OUTLINEPROFILE=1; the lots along Davidson Street) Beside the edge it comes from the slope starts half an inch under the plane of that sheet. It started level with
+        /// the sheet's height one square farther in, broke through it here and there, and a straight edge between concrete and asphalt became a saw.</summary>
+        static void LsRim(Dictionary<int, (float e, float top)> up, float[] H, float[] Gx, float[] Gz, short[] S, int N, short Grass)
+        {
+            var low = new List<(int p, float e)>();
+            foreach (var kv in up)
+            {
+                int p = kv.Key, i = p % N, j = p / N; if (S[p] == Grass) continue; float e = kv.Value.e, y = H[p] + e, cap = y;
+                for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++)
+                    {
+                        int a = i + di, b = j + dj; if (di == 0 && dj == 0 || a < 0 || b < 0 || a >= N || b >= N) continue; int q = b * N + a; if (S[q] < 0 || S[q] == Grass || up.ContainsKey(q) || H[q] - H[p] < LsLeastM || Gx[q] * Gx[q] + Gz[q] * Gz[q] > 0.04f) continue;
+                        float t = H[q] - (Gx[q] * di + Gz[q] * dj) * LsCell - LsUnderM; if (t > y - 0.05f) cap = Mathf.Min(cap, t);
+                    }
+                if (cap < y) low.Add((p, Mathf.Max(0.003f, cap - H[p])));
+            }
+            foreach (var (p, e) in low) up[p] = (e, up[p].top);
+        }
         static int LsLawn(short[] s, Dictionary<int, (float e, float top)> d, short g) { int n = 0; foreach (int q in d.Keys) if (s[q] == g) n++; return n; }
         static float MostOf(Dictionary<int, (float e, float top)> d) { float m = 0f; foreach (var v in d.Values) m = Mathf.Max(m, v.e); return m; }
 
@@ -170,7 +187,8 @@ namespace PSXRacing.City
             if (LawnIsleOn) foreach (var kv in up) if (S[kv.Key] == Grass) LawnTopPut(min.x + kv.Key % N * LsCell, min.y + kv.Key / N * LsCell, kv.Value.top + o.y);
             if (up.Count == 0) return;
             Debug.Log($"[LotStep] tile {Mathf.RoundToInt(min.x / TileSize)}_{Mathf.RoundToInt(min.y / TileSize)}: {up.Count} cells filled at the steps, {LsLawn(S, up, Grass)} of them lawn, up to {MostOf(up) / 0.0254f:0.0} in");
-            if (LotStepThinOn) LtSmooth(up, H, S, N, Grass); var thin = new Dictionary<int, LtSheet>(); var stay = new HashSet<int>(); void Stay(int m) { stay.Add(m); stay.Add(m + 1); stay.Add(m + N); stay.Add(m + N + 1); } int thin0 = LotThinFrom, thin1 = LotThinTo;
+            if (LotStepThinOn) LtSmooth(up, H, S, N, Grass);
+            if (OutlineProfileOn) LsRim(up, H, Gx, Gz, S, N, Grass); var thin = new Dictionary<int, LtSheet>(); var stay = new HashSet<int>(); void Stay(int m) { stay.Add(m); stay.Add(m + 1); stay.Add(m + N); stay.Add(m + N + 1); } int thin0 = LotThinFrom, thin1 = LotThinTo;
             // the slope: its rim under the asphalt that stays, under a curb or a walk that stands higher
             var at = new Dictionary<int, int>(); var done = new HashSet<int>();
             // where asphalt meets lawn the slope ends on the line on which they met before, not in steps of the grid: that line is read from the faces in those cells

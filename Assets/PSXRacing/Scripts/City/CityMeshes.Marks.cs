@@ -222,7 +222,7 @@ namespace PSXRacing.City
                     if (mirror && q.auxArm < 0) dHi = -q.auxXF + q.auxLt;   // (round A) through the mirrored taper
                     float a = q.fromA ? dLo - q.d0 : e.length - (dHi - q.d0);
                     float b = q.fromA ? dHi - q.d0 : e.length - (dLo - q.d0);
-                    a = Mathf.Max(0f, a); b = Mathf.Min(e.length, b);
+                    a = Mathf.Max(0f, a); b = Mathf.Min(e.length, b); PcTrim(ei, q.side > 0, ref a, ref b);
                     if (b - a < 0.3f) continue;
                     bool pocket = (leftTurn && q.side > 0 && PocketClass(map, e)) || (z.bay && BayMarksOn);
                     // (c7roads round 4, A3) a bay: an arrow every BayArrowEveryM back from its end, at least one

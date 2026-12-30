@@ -128,6 +128,7 @@ namespace PSXRacing.City
             {
                 var ez = map.edges[ei].lmEase;
                 if (ez == null) continue;
+                if (on && CityMeshes.OlKeepsWidth(map, ei)) continue;   // (GROUND 12-29) its curb is the surveyed one already: the lane would count twice
                 for (int i = 0; i < ez.Length; i++) if (ez[i].tag == tag && !ez[i].aux) { ez[i].centreOnly = on; n++; }
             }
             return n;
@@ -152,7 +153,7 @@ namespace PSXRacing.City
         public static float AuxAt(CityMap.Edge e, in Ease z, float s)
         {
             float d = z.d0 + (z.fromA ? s : e.length - s);
-            return AuxProfile(z, z.auxArm * d);
+            return AuxProfile(z, z.auxArm * d) * CityMeshes.PcFree(e.index, s, z.side > 0);   // (GROUND 12-29) none where the plan holds the curb: pavement, edge line and marks alike
         }
 
         /// <summary>The aux widening at host-chain distance x (see
@@ -326,7 +327,7 @@ namespace PSXRacing.City
                     if (w < 0f) { if (ez[i].side > 0) { if (w < np) np = w; } else if (w < nm) nm = w; continue; }
                     // (LANES-4) on a planned road the exit or turn lane lies on the surveyed pavement: past it only where it is wider
                     if (planned && ez[i].aux) { if (!survey) continue; w *= CityMeshes.CtFree(e.index, s, ez[i].side > 0); if (ez[i].side > 0) { if (w > xp) xp = w; } else if (w > xm) xm = w; continue; }
-                    if (planned && ez[i].widen && ez[i].tag == CityMeshes.ApronTag) w *= CityMeshes.CtFree(e.index, s, ez[i].side > 0);   // (LANES 145) nor does a ramp's apron where the curb is traced (W.T. Harris at I-85: 12 ft too wide past the ramp)
+                    if (planned && ez[i].widen && ez[i].tag == CityMeshes.ApronTag) w *= CityMeshes.CtFree(e.index, s, ez[i].side > 0) * CityMeshes.PcFree(e.index, s, ez[i].side > 0);   // (LANES 145) nor does a ramp's apron where the curb is traced (W.T. Harris at I-85: 12 ft too wide past the ramp)
                     if (ez[i].side > 0) { if (w > ap) ap = w; } else if (w > am) am = w;
                     continue;
                 }
@@ -2300,7 +2301,7 @@ namespace PSXRacing.City
                                    CityMap.Edge e, int fromNode, float shift, float len, float d0, int depth)
         {
             // (LANES-6) on a surveyed road the plan carries the lanes across this joint at their real place: a shift here would be a second bend
-            if (depth == 0 && CityMeshes.SurveyLanesOn && CityMeshes.SurveyJoinShift(e, fromNode, shift)) { ReShiftsPlanned++; return; }
+            if (depth == 0 && CityMeshes.SurveyLanesOn && (CityMeshes.SurveyJoinShift(e, fromNode, shift) || LrHas(e))) { ReShiftsPlanned++; return; }
             if (depth == 0) len = Mathf.Max(0.5f, Mathf.Min(len, ShiftRunOn || forkHoldRun ? RoomAlongShift(map, partner, e, fromNode) : RoomAlongFloor(map, partner, e, fromNode, 1, true, len)));
             (add[e.index] ??= new List<Ease>(2)).Add(new Ease { shift = true, fromA = e.a == fromNode, dw = shift, len = len, d0 = d0 });
             shiftLog?.Add(e.index);
@@ -2323,6 +2324,7 @@ namespace PSXRacing.City
                               CityMap.Edge e, int fromNode, int side, float dw, float len, float d0, CityMap.Edge narrow, bool flip, int depth,
                               float dwOther = 0f, byte twoRole = 0, long tag = 0, bool coin = false, int narrowProf = -1, float hold = 0f)
         {
+            if (depth == 0 && LrJoint(e, fromNode, side, dw, narrow, ref coin)) return;   // (MEDIANS 145) the plan has the lanes of both pieces at one place
             // the join's tag (roads pass L5): set at the join, carried on through
             if (depth == 0) tag = EaseTag(fromNode, e.index, side);
             // never longer than the run it eases: the next change along owns the

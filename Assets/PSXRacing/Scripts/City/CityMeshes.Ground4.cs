@@ -36,7 +36,7 @@ namespace PSXRacing.City
         static int StripLotAt(CityMap map, Vector2 q)
         {
             if (OnRoadStrip(q)) return 0;   // the grass along the walk stays, whichever lot runs up to it
-            foreach (int li in tileLots) { var L = map.lots[li]; if (!L.filler && q.x >= L.box.x && q.x <= L.box.z && q.y >= L.box.y && q.y <= L.box.w && LotClass(map, li, q, true) == 1) return L.survey >= 2 ? 2 : 1; }
+            foreach (int li in tileLots) { var L = map.lots[li]; if (!L.filler && q.x >= L.box.x && q.x <= L.box.z && q.y >= L.box.y && q.y <= L.box.w && LotClass(map, li, q, true) == 1) return L.survey >= 2 || LotCorridorConcrete(map, L) ? 2 : 1; }
             return 0;
         }
 
@@ -50,6 +50,31 @@ namespace PSXRacing.City
             int k = StripLotAt(map, new Vector2(m.x, m.z)); if (k == 0) return false;
             var bk = k == 1 ? buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)] : GroundBucket(true); int at = bk.v.Count;
             foreach (var p in new[] { a, b, c, d }) { bk.v.Add(p - o); bk.uv.Add(k == 1 ? new Vector2(p.x / 12f, p.z / 12f) : GroundUV(true, p.x, p.z)); }
+            StripTris(bk, at, at + 1, at + 2, at + 3, noFins); return true;
+        }
+
+        /// <summary>(GROUND 12-29, with PSX_CITY_OUTLINEPROFILE=1) A plaza that runs up to the walk (Winona and Carson at South Tryon): no strip of lawn between the two.</summary>
+        static bool PlazaAt(CityMap map, Vector3 p)
+        {
+            if (!OutlineProfileOn || !SurveyLotsOn) return false; var q = new Vector2(p.x, p.z);
+            foreach (int li in tileLots)
+            {
+                var L = map.lots[li]; if (L.survey != 3 || q.x < L.box.x || q.x > L.box.z || q.y < L.box.y || q.y > L.box.w || !InRing(L.ring, q)) continue; bool hole = false;
+                if (L.holes != null) foreach (var h in L.holes) if (InRing(h, q)) { hole = true; break; }
+                if (!hole) return true;
+            }
+            return false;
+        }
+
+        /// <summary>(GROUND 12-29) A concrete throat (LotEntConcrete) ends where its lot begins: the bands of it that lie over the lot's asphalt are asphalt. As concrete they stood on the lot as a star.</summary>
+        static readonly bool throatTell = System.Environment.GetEnvironmentVariable("PSX_CITY_THROAT_TELL") == "1";
+        static bool ThroatBandOnLot(CityMap map, Vector3 o, Vector3[] prof, int q, bool noFins)
+        {
+            Vector3 a = profPrev[q], b = profPrev[q + 1], c = prof[q + 1], d = prof[q]; var m = (a + b + c + d) * 0.25f; if (StripLotAt(map, new Vector2(m.x, m.z)) != 1) return false;
+            // the lot's own asphalt lies under it: no band at all. It kept the height of the full curb, and the lot was raised to it: 2.7 in over the lowered walk (3rd Street at -2355,4227; today's game is level there)
+            int on = 0; for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) { var v = Vector3.Lerp(Vector3.Lerp(a, d, 0.2f + 0.3f * i), Vector3.Lerp(b, c, 0.2f + 0.3f * i), 0.2f + 0.3f * k); if (StripLotAt(map, new Vector2(v.x, v.z)) == 1) on++; }
+            if (throatTell) Debug.Log($"[ThroatBand] {on} of 9 at ({m.x:0.0},{m.z:0.0}) y {m.y:0.000} band {q}"); if (on >= 6) return true;
+            var bk = buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)]; int at = bk.v.Count; foreach (var p in new[] { a, b, c, d }) { bk.v.Add(p - o); bk.uv.Add(new Vector2(p.x / 12f, p.z / 12f)); }
             StripTris(bk, at, at + 1, at + 2, at + 3, noFins); return true;
         }
 

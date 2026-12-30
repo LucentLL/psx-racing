@@ -12,6 +12,8 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool ThinSheetOn = System.Environment.GetEnvironmentVariable("PSX_CITY_THINSHEET") == "1";
+        /// <summary>(12-28) The concrete solids thinned with the sheets; only with PSX_CITY_THINSTRUCT=1 beside PSX_CITY_THINSHEET=1; without it they stay, and every corner of the sheets on them.</summary>
+        static readonly bool ThStructToo = System.Environment.GetEnvironmentVariable("PSX_CITY_THINSTRUCT") == "1";
         const float ThTolM = 0.003f, ThRimM = 0.0015f, ThUvM = 0.006f, ThLongM = 12f, ThLightDot = 0.9985f, ThTurnDot = 0.995f, ThSlim = 0.05f;
         public static int ThinFrom, ThinTo, ThinColFrom, ThinColTo;
 
@@ -143,7 +145,8 @@ namespace PSXRacing.City
         /// <summary>The tile's ground, roads and curbs, finished with their light, thinned together; then the road's collision copy.</summary>
         static void ThinSheets(TileMeshes tm)
         {
-            if (!ThinSheetOn || RecordTap) return; var ms = new List<Mesh>(); foreach (var m in new[] { tm.ground, tm.roads, tm.kerbs }) if (m != null) ms.Add(m); if (ms.Count == 0) return;
+            if (!ThinSheetOn || RecordTap) return; var ms = new List<Mesh>(); foreach (var m in new[] { tm.ground, tm.roads, tm.kerbs, ThStructToo ? tm.structure : null }) if (m != null) ms.Add(m);   // (the structure: aprons, island noses and their curbs hold the pavement's rim)
+            if (ms.Count == 0) return;
             var pool = new ThPool(); var data = new List<(Mesh m, List<Vector3> v, List<Vector3> n, List<Vector2> u, int sheet0)>(); int sheet = 0;
             foreach (var m in ms)
             {
@@ -154,7 +157,7 @@ namespace PSXRacing.City
                     pool.Add(sheet++, v, n, u, t, keep);
                 }
             }
-            ThHold(pool, tm); int from = pool.fs.Count; pool.Thin(ThTolM); int to = 0;
+            ThHold(pool, tm, ThStructToo); int from = pool.fs.Count; pool.Thin(ThTolM); int to = 0;
             foreach (var d in data)
             {
                 var v = d.v; var src = new List<int>(); var idx = new List<List<int>>(); int subs = d.m.subMeshCount; for (int s = 0; s < subs; s++) idx.Add(new List<int>()); var at = new Dictionary<int, int>();
@@ -171,11 +174,29 @@ namespace PSXRacing.City
             }
             Debug.Log($"[ThinSheet] tile at ({tm.origin.x:0}, {tm.origin.z:0}): ground, roads and curbs {from} -> {to} triangles, the road's collision {cf} -> {ct}");
         }
+        /// <summary>(12-28) The pavement of a painted tile, thinned BEFORE the paint is cut into it: every small triangle under a line made slivers on both sides of it (Sunset Road's rings: 19,468 triangles of pavement, 34,675 with
+        /// the paint). The rims stay corner for corner: the ground, the curbs and the walks beside it are not touched yet.</summary>
+        static void ThinRoadsFirst()
+        {
+            if (!ThinSheetOn || RecordTap) return; var pool = new ThPool(); int sheet = 0; var fixedS = new List<bool>();
+            foreach (var sl in RoadAndStructureSlots)
+            {
+                var bk = buckets[(int)sl]; bool keep = sl == Slot.Concrete || sl == Slot.DeckFloor || bk.col != null; fixedS.Add(keep); if (bk.t.Count > 0) pool.Add(sheet, bk.v, null, bk.uv, bk.t, keep); sheet++;
+            }
+            int nf = pool.fs.Count; if (nf < 500) return; var use = new Dictionary<long, int>(3 * nf);
+            for (int k = 0; k < nf; k++) for (int c = 0; c < 3; c++) { int i = pool.wp[pool.f[3 * k + c]], j = pool.wp[pool.f[3 * k + (c + 1) % 3]]; long key = i < j ? ((long)i << 32) | (uint)j : ((long)j << 32) | (uint)i; use[key] = use.TryGetValue(key, out int n) ? n + 1 : 1; }
+            foreach (var kv in use) if (kv.Value != 2) { pool.hold[(int)(kv.Key >> 32)] = true; pool.hold[(int)(uint)kv.Key] = true; }
+            for (int i = 0; i < pool.P.Count; i++) { var q = pool.P[i]; if (Mathf.Abs(q.x) < 0.002f || Mathf.Abs(q.x - TileSize) < 0.002f || Mathf.Abs(q.z) < 0.002f || Mathf.Abs(q.z - TileSize) < 0.002f) pool.hold[i] = true; }
+            pool.Thin(ThTolM); int to = 0; for (int s = 0; s < fixedS.Count; s++) if (!fixedS[s]) buckets[(int)RoadAndStructureSlots[s]].t.Clear();
+            for (int k = 0; k < nf; k++) { if (pool.gone[k]) continue; to++; int s = pool.fs[k]; if (fixedS[s]) continue; var t = buckets[(int)RoadAndStructureSlots[s]].t; for (int c = 0; c < 3; c++) t.Add(pool.wsrc[pool.f[3 * k + c]]); }
+            Debug.Log($"[ThinSheet] before the paint: {nf} -> {to} triangles");
+        }
+
         /// <summary>The corners that stay: on the tile's border, and where a wall, a bank, a rail or the water meets the sheets.</summary>
-        static void ThHold(ThPool pool, TileMeshes tm)
+        static void ThHold(ThPool pool, TileMeshes tm, bool structIn = false)
         {
             for (int i = 0; i < pool.P.Count; i++) { var p = pool.P[i]; if (Mathf.Abs(p.x) < 0.002f || Mathf.Abs(p.x - TileSize) < 0.002f || Mathf.Abs(p.z) < 0.002f || Mathf.Abs(p.z - TileSize) < 0.002f) pool.hold[i] = true; }
-            var v = new List<Vector3>(); foreach (var m in new[] { tm.structure, tm.banks, tm.water, tm.barriers }) { if (m == null) continue; m.GetVertices(v); foreach (var p in v) { int i = pool.Pos(p, false); if (i >= 0) pool.hold[i] = true; } }
+            var v = new List<Vector3>(); foreach (var m in new[] { structIn ? null : tm.structure, tm.banks, tm.water, tm.barriers }) { if (m == null) continue; m.GetVertices(v); foreach (var p in v) { int i = pool.Pos(p, false); if (i >= 0) pool.hold[i] = true; } }
         }
         static void ThWrite(Mesh m, List<int> src, List<List<int>> idx)
         {

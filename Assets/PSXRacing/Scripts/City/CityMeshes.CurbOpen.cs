@@ -61,10 +61,12 @@ namespace PSXRacing.City
         {
             EnsureLots(map); if (copnIn == apronsByTile) return; copnIn = apronsByTile; CurbOpenings = 0; copnQuads.Clear(); copnBlack.Clear();
             CurbOpenLoad(); var add = copnFile; for (int k = 0; k < add.Count; k++) if (copnFileBlack[k]) copnBlack.Add(add[k]);
-            var gone = new HashSet<int>();
             if (copnShut.Count > 0)   // a lot's own mouth in a closed patch (KrLotMouths)
-                for (int i = 0; i < apronQuads.Length; i++) { var Q = apronQuads[i]; if (Q != null && Q[0] != Q[1] && CurbShutNear(Q[0]) && (CurbShutAt(0.5f * (Q[0] + Q[1])) || CurbShutAt(0.25f * (Q[0] + Q[1] + Q[2] + Q[3])))) { apronQuads[i] = new[] { Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero }; gone.Add(i); } }
-            if (gone.Count > 0) foreach (var l in apronsByTile.Values) l.RemoveAll(gone.Contains);   // (MEDIANS, 12-26) every point lies 'inside' a quad of no size: all walks of its tile lay as low as in a driveway
+            {
+                for (int i = 0; i < apronQuads.Length; i++) { var Q = apronQuads[i]; if (Q != null && Q[0] != Q[1] && CurbShutNear(Q[0]) && (CurbShutAt(0.5f * (Q[0] + Q[1])) || CurbShutAt(0.25f * (Q[0] + Q[1] + Q[2] + Q[3])))) apronQuads[i] = new[] { Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero }; }
+                // out of the tiles' lists too: a patch of four zeros contains every point (ApronAt), and all curbs of its tile went down to the street
+                foreach (var l in apronsByTile.Values) l.RemoveAll(i => apronQuads[i][0] == apronQuads[i][1]);
+            }
             CurbOpenings = add.Count; if (add.Count == 0) return; copnQuads.AddRange(add);
             int at = apronQuads.Length; System.Array.Resize(ref apronQuads, at + add.Count);
             for (int i = 0; i < add.Count; i++)
