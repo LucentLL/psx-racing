@@ -639,6 +639,7 @@ namespace PSXRacing.City
             var by = new Dictionary<long, List<int>>();
             for (int i = 0; i < na; i++)
             {
+                if (ShutWaysOn && CurbShutEntrance(map, i)) continue;   // (GROUND 12-30) the photo shows a closed curb here: no ramp either. The verge still ran up to it as asphalt, a star on the lawn (Harris at 5990,13670)
                 var en = map.lotEntrances[i];
                 LotEntFrame(map.edges[en.edge], en.s, en.side, out var mouth, out var n, out var t);
                 // (the asphalt the throat is laid in: the lot's own, new or old)
