@@ -504,7 +504,7 @@ namespace PSXRacing.City
             // (a metre or two of a junction's row between two stretches of wide land is land as well: a paved strip lay across the grass there)
             for (int i = 0; i < n;) { if (R.st[i] != MsOpen) { i++; continue; } int a = i; while (i < n && R.st[i] == MsOpen) i++; bool Land(int j) => j >= 0 && j < n && R.st[j] == MsNone && (R.wide[j] || MsMeets(R, j) || (r2 != null && r2[j] != 0)); if (i - a <= 4 && Land(a - 1) && Land(i)) for (int j = a; j < i; j++) { R.st[j] = MsNone; R.wide[j] = true; } }
             if (DeckJointOn) { DjReach(map, trims, R, why); any |= R.joint != null; }   // (MEDIANS-144) on over the last metres to a bridge's joint: CityMeshes.DeckJoint.cs
-            LeShut(map, R, why); LeNotch(map, R, r2, why); SwFill(map, trims, R, swWhy, r2, own, why); IpOpen(R, r2, ref gp, why);   // (LeShut: CityMeshes.LooseEnds.cs) (PC145) a few stations without an answer between two with one: CityMeshes.SplitWedge.cs
+            LeShut(map, R, why); LeNotch(map, R, r2, why); SwFill(map, trims, R, swWhy, r2, own, why); IpOpen(R, r2, ref gp, why); if (RailPlantOn && r2 != null) RpEnds(R, r2, why);   // (LeShut: CityMeshes.LooseEnds.cs) (PC145) a few stations without an answer between two with one: CityMeshes.SplitWedge.cs
             if (!any && why == null) return; if (gp != null && r2 == null) { MsBeside(map, trims, R, gp); if (why != null) MsSay(R, why); return; }
             if (gp != null) for (int i = 0; i < n; i++) if (gp[i] != null) R.st[i] = MsOpen;
             R.track = r2; MsPlan(map, R, false); MsShape(map, R); MsRoundEnds(map, trims, R); MsSplitGore(map, R, 1); MsSplitGore(map, R, -1);
@@ -712,6 +712,15 @@ namespace PSXRacing.City
         /// <summary>(MEDIANS 12-30, PSX_CITY_RAILPLANT=1; off: as before) The strips between a track and the curb beside it are planted. North Tryon Street's had a concrete top from end to end wherever they are under 15 ft wide;
         /// on the photo they are shrubs and grass for 5,000 ft and concrete only in the last 20 to 30 ft before a crossing (those ends stand in charlotte_pavespots.bytes). Only at traced places.</summary>
         public static readonly bool RailPlantOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAILPLANT") == "1";
+        /// <summary>(12-30) A track's strip of a few stations with the corner's own land before and behind it: laid by itself it was a dark strip of asphalt across the concrete at the head of the reservation (North Tryon Street at McCullough). It is that land too.</summary>
+        static void RpEnds(MsRun R, byte[] r2, string[] why)
+        {
+            int n = R.n; for (int i = 0; i < n;)
+            {
+                if (r2[i] == 0) { i++; continue; } int a = i; while (i < n && r2[i] != 0) i++; if (a == 0 || i >= n || R.S[i - 1] - R.S[a] > 5f || R.meet == null || !R.meet[a - 1] || !R.meet[i] || !RailBedAt(R, a)) continue;
+                for (int j = a; j < i; j++) { r2[j] = 0; R.st[j] = MsNone; R.meet[j] = true; if (why != null) why[j] = "a track's strip of a few steps, the corner's own land round it"; }
+            }
+        }
         static bool RailBedAt(MsRun R, int i) => RailPlantOn && (PpZoneAt(R.P[i]) || LineModel.LaneYellowRows(R.e[i], 0) != null);   // (12-30, 11:00) the paint plan's zones are the crossings only: between them the strip stayed concrete. A street whose yellow line was read from the photo from end to end counts as well
         /// <summary>Concrete from kerb to kerb up to this width; wider is planted or grass (a concrete plaza is no median).</summary>
         const float MsConcreteMaxM = 4.5f;

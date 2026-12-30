@@ -11,6 +11,19 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static readonly bool OnePaintOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEPAINT") == "1"; public static int OpWalksOut, OpBarsOut, OpBarsCut;
+        static readonly List<PpShape> opStrokes = new List<PpShape>();   // the paint plan's strokes: v0 = the piece of street they lie on
+        static bool OpHasStrokes() => OnePaintOn && LineSheetsOn && PaintPlanOn && PpLoad() && opStrokes.Count > 0;
+        /// <summary>The strokes of chevrons and hatching, each one shape on the map's own coordinates with its ends along the lines it joins: laid piece by piece they were torn at every joint of two pieces and at every row of the road.</summary>
+        static void OpStrokes(CityMap map)
+        {
+            if (!OpHasStrokes()) return; int n = 0;
+            foreach (var q in opStrokes)
+            {
+                int ei = Mathf.RoundToInt(q.v0); if (ei < 0 || ei >= map.edges.Length) continue; var e = map.edges[ei]; CityElevation.ProjectOn(e, q.at, out float s); s = Mathf.Clamp(s, 0f, e.length); if ((e.PointAt(s) - q.at).sqrMagnitude > 900f) continue;
+                q.y = e.YAt(s); q.leveled = true; lsAll.Add(q); n++;
+            }
+            Debug.Log($"[City] strokes of chevrons and hatching: {n} of {opStrokes.Count}");
+        }
         static readonly HashSet<int> opSecond = new HashSet<int>();   // piece * 2 + (1 at its end b): a stop bar with the same road's own bar right behind it
 
         static void OpBars(CityMap map, Trims t)
@@ -27,6 +40,21 @@ namespace PSXRacing.City
                         if (b.edge == a.edge || !j.signal && b.ctl != 2 || map.edges[b.edge].name != ea.name || Vector2.Dot(a.u, b.u) < 0.95f) continue; var d = a.at - b.at; float on = Vector2.Dot(d, a.u); if (on < 1f || on > 14f) continue;
                         float side = Vector2.Dot(d, a.Right); if (side + a.inR < b.inL + 0.5f || side + a.inL > b.inR - 0.5f) continue;
                         if (opSecond.Add(a.edge * 2 + (ea.b == a.node ? 1 : 0))) why.Append($" {a.edge} behind {b.edge} at ({a.at.x:0},{a.at.y:0}), {on:0.0} m;"); break;
+                    }
+                }
+            }
+            // (the bar traced from the photograph: a narrow zone of the paint plan straight across the lanes)
+            if (PaintPlanOn && PpLoad())
+            {
+                var T = new List<(Vector2 c, Vector2 u, float half)>();
+                foreach (var z in ppZones) { if (z.p.Length != 4) continue; Vector2 a = z.p[1] - z.p[0], b = z.p[2] - z.p[1]; float la = a.magnitude, lb = b.magnitude; if (Mathf.Min(la, lb) > 1.8f || Mathf.Max(la, lb) < 2.5f) continue; T.Add((0.25f * (z.p[0] + z.p[1] + z.p[2] + z.p[3]), la > lb ? a / la : b / lb, 0.5f * Mathf.Max(la, lb))); }
+                if (T.Count > 0) foreach (var j in CitySignals.All(map, t))
+                {
+                    if (j.approaches == null) continue;
+                    foreach (var a in j.approaches)
+                    {
+                        if (!j.signal && a.ctl != 2 || !pwPhase.ContainsKey(a.edge)) continue; var m = a.at + a.Right * (0.5f * (a.inL + a.inR)); float wide = a.inR - a.inL;
+                        foreach (var z in T) { var d = z.c - m; if (Mathf.Abs(Vector2.Dot(d, a.u)) > 9f || Mathf.Abs(Vector2.Dot(z.u, a.u)) > 0.4f || Mathf.Abs(Vector2.Dot(d, a.Right)) > z.half + 0.5f * wide - Mathf.Min(1.5f, 0.4f * wide)) continue; if (opSecond.Add(a.edge * 2 + (map.edges[a.edge].b == a.node ? 1 : 0))) why.Append($" {a.edge} beside the traced bar at ({z.c.x:0},{z.c.y:0});"); break; }
                     }
                 }
             }

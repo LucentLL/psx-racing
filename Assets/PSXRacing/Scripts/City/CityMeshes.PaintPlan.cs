@@ -19,7 +19,7 @@ namespace PSXRacing.City
         public static bool PaintPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_PAINTPLAN") == "1";
         public static int PpZones, PpShapes, PpTrisBefore, PpTrisAfter, PpCutTris, PpPaintTris, PpErased, PpSignalTris, PpRows;
 
-        sealed class PpShape { public Vector2[] p; public bool yellow; public Vector2 at, dir; public float half, v0, x0, x1, z0, z1, y; public bool leveled; }
+        sealed class PpShape { public Vector2[] p; public bool yellow; public Vector2 at, dir; public float half, v0, x0, x1, z0, z1, y; public bool leveled, stroke; }
         static List<PpShape> ppZones, ppShapes; static List<Vector2[]> ppLines, ppLanes, ppBars, ppCurbs = new List<Vector2[]>();   // the lines between lanes; the middle of every traffic lane in driving direction; the stop bars
         static readonly List<PpShape> ppZ = new List<PpShape>(), ppS = new List<PpShape>();
         struct PpNew { public int a, b, c; public float wa, wb, wc; }
@@ -29,7 +29,7 @@ namespace PSXRacing.City
         static bool PpLoad()
         {
             if (ppZones != null) return ppZones.Count > 0;
-            ppZones = new List<PpShape>(); ppShapes = new List<PpShape>();
+            ppZones = new List<PpShape>(); ppShapes = new List<PpShape>(); opStrokes.Clear();
             var ta = Resources.Load<TextAsset>("charlotte_paintplan"); if (ta == null) return false;
             try
             {
@@ -39,7 +39,7 @@ namespace PSXRacing.City
                     for (int pass = 0; pass < 2; pass++)
                         for (int n = r.ReadInt32(); n > 0; n--)
                         {
-                            var s = new PpShape { p = new Vector2[r.ReadByte()], yellow = r.ReadByte() != 0 };
+                            var s = new PpShape { p = new Vector2[r.ReadByte()] }; int how = r.ReadByte(); s.yellow = (how & 1) != 0; s.stroke = (how & 2) != 0;   // (MEDIANS 145) 2: a stroke of a chevron or of hatching, painted without a zone (CityMeshes.OnePaint.cs)
                             Vector2 V() => new Vector2(r.ReadSingle(), r.ReadSingle()) * CityMap.LayoutScale;
                             for (int k = 0; k < s.p.Length; k++) s.p[k] = V();
                             float a = 0f; for (int k = 1; k + 1 < s.p.Length; k++) { var u = s.p[k] - s.p[0]; var w = s.p[k + 1] - s.p[0]; a += u.x * w.y - w.x * u.y; }   // from a corner: at 11 km the products of two places are off by more than a shape's area
@@ -47,6 +47,7 @@ namespace PSXRacing.City
                             s.at = V(); s.dir = new Vector2(r.ReadSingle(), r.ReadSingle()); s.half = r.ReadSingle(); s.v0 = r.ReadSingle();
                             s.x0 = s.z0 = float.MaxValue; s.x1 = s.z1 = float.MinValue;
                             foreach (var q in s.p) { s.x0 = Mathf.Min(s.x0, q.x); s.x1 = Mathf.Max(s.x1, q.x); s.z0 = Mathf.Min(s.z0, q.y); s.z1 = Mathf.Max(s.z1, q.y); }
+                            if (s.stroke) { if (OnePaintOn) opStrokes.Add(s); continue; }
                             (pass == 0 ? ppZones : ppShapes).Add(s);
                         }
                     List<Vector2[]> Curves()
@@ -253,7 +254,7 @@ namespace PSXRacing.City
                     int ia = bk.t[ti], ib = bk.t[ti + 1], ic = bk.t[ti + 2]; Vector3 A = bk.v[ia], B = bk.v[ib], C = bk.v[ic]; bool keep = true;
                     float x0 = Mathf.Min(A.x, Mathf.Min(B.x, C.x)) + o.x, x1 = Mathf.Max(A.x, Mathf.Max(B.x, C.x)) + o.x, z0 = Mathf.Min(A.z, Mathf.Min(B.z, C.z)) + o.y, z1 = Mathf.Max(A.z, Mathf.Max(B.z, C.z)) + o.y;
                     bool near = false; foreach (var z in ppZ) if (z.x1 > x0 && z.x0 < x1 && z.z1 > z0 && z.z0 < z1) { near = true; break; }
-                    bool zone = near; if (!near && lay == null) foreach (var s in lsNow) if (s.x1 > x0 && s.x0 < x1 && s.z1 > z0 && s.z0 < z1 && LsLevel(s, A, B, C, o)) { near = true; break; }
+                    bool zone = near; if (!near && (lay == null || opStrokes.Count > 0)) foreach (var s in lsNow) if ((lay == null || s.stroke) && s.x1 > x0 && s.x0 < x1 && s.z1 > z0 && s.z0 < z1 && LsLevel(s, A, B, C, o)) { near = true; break; }
                     if (near && !RaUnseen(A, B, C) && Mathf.Abs((B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z)) > 1e-4f)
                     {
                         foreach (var q in pieces) FreePoly(q.p); pieces.Clear();
@@ -290,9 +291,9 @@ namespace PSXRacing.City
                             }
                             if (!changed) { foreach (var q in pieces) FreePoly(q.p); pieces.Clear(); f = NewPoly(); f.Add(A); f.Add(B); f.Add(C); if (PpArea(f) < 0f) f.Reverse(); pieces.Add((f, 0f)); }
                         }
-                        for (int si = zone ? 0 : ppS.Count; si < ppS.Count + (lay == null ? lsNow.Count : 0); si++)
+                        for (int si = zone ? 0 : ppS.Count; si < ppS.Count + (lay == null || opStrokes.Count > 0 ? lsNow.Count : 0); si++)
                         {
-                            var s = si < ppS.Count ? ppS[si] : lsNow[si - ppS.Count]; if (si >= ppS.Count && !LsLevel(s, A, B, C, o)) continue;
+                            var s = si < ppS.Count ? ppS[si] : lsNow[si - ppS.Count]; if (si >= ppS.Count && (lay != null && !s.stroke || !LsLevel(s, A, B, C, o))) continue;
                             if (s.x1 <= x0 || s.x0 >= x1 || s.z1 <= z0 || s.z0 >= z1) continue;
                             next.Clear();
                             foreach (var pc in pieces)

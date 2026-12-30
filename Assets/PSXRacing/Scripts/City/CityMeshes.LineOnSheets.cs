@@ -18,7 +18,7 @@ namespace PSXRacing.City
         /// <summary>Every profile line of the map in bits of a metre, on the map's own coordinates.</summary>
         static void LsGather(CityMap map)
         {
-            lsAll.Clear(); if (!LineSheetsOn || pwPhase.Count == 0) { lsOff.Clear(); return; }
+            lsAll.Clear(); if (!LineSheetsOn || pwPhase.Count == 0) { lsOff.Clear(); return; } OpStrokes(map);
             void Bit(CityMap.Edge e, Vector2[] p, bool yellow)
             {
                 if (p == null || p.Length != 4) return; float s0 = p[0].y, s1 = p[2].y; if (s1 - s0 < 0.05f) return; int n = Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / LsBitM));
@@ -70,7 +70,7 @@ namespace PSXRacing.City
                         var bk = buckets[slot]; Vector3 A = bk.v[bk.t[t]], B = bk.v[bk.t[t + 1]], C = bk.v[bk.t[t + 2]]; float dd = (B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z); if (Mathf.Abs(dd) < 1e-6f) continue;
                         PpBary(p, A, B, C, out float wa, out float wb, out float wc); if (wa < -1e-4f || wb < -1e-4f || wc < -1e-4f) continue; float y = A.y * wa + B.y * wb + C.y * wc; if (Mathf.Abs(y - s.y) > LsLevelM || y <= top) continue; top = y; on = slot;
                     }
-                    need = on >= 0 && plain.Contains(on);
+                    need = on >= 0 && (s.stroke || plain.Contains(on));
                 }
                 if (need) lsNow.Add(s);
             }
