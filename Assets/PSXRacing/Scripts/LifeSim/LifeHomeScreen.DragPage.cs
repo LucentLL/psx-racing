@@ -77,6 +77,10 @@ namespace PSXRacing.LifeSim
             var shut = StripShut(out string next); bool closed = shut != DragWeather.Shut.No;
             float H = closed ? 50f : 28f; var plate = MenuKit.Rect(sq, "PcMarkerName_" + p.id, new Vector2(0.5f, 0.5f), new Vector2(1f, closed ? 1f : 0.5f), at + new Vector2(-(mark * 0.5f + 4f), closed ? mark * 0.5f : 0f), new Vector2(200f, H), new Color(0.05f, 0.06f, 0.07f, 0.88f));
             var t = MenuKit.Label(plate, p.name + (closed ? ": CLOSED, " + DragWeather.Word(shut) + "\nNEXT RUNS " + (next ?? "WHEN IT IS DRY") : ""), closed ? 18 : 20, new Vector2(0.5f, 0.5f), Vector2.zero, TextAnchor.MiddleCenter, new Color(1f, 0.72f, 0.20f, 1f), 600f, H, bold: true); var ol = t.GetComponent<Outline>(); if (ol != null) ol.enabled = false;
+            // (a narrow map, as on a 4:3 screen, has no room for the long line to the left of the mark: three short ones, and smaller letters if even they are too long)
+            float room = sq.rect.width * 0.5f + at.x - (mark * 0.5f + 4f) - 4f;
+            if (closed && room > 60f && t.preferredWidth + 16f > room) { H = 72f; t.text = p.name + "\nCLOSED, " + DragWeather.Word(shut) + "\nNEXT RUNS " + (next ?? "WHEN IT IS DRY"); }
+            while (room > 60f && t.fontSize > 12 && t.preferredWidth + 16f > room) t.fontSize--;
             float w = Mathf.Ceil(t.preferredWidth) + 4f; plate.sizeDelta = new Vector2(w + 12f, H); t.rectTransform.sizeDelta = new Vector2(w, H);
             plate.gameObject.AddComponent<PcClick>().act = () => OpenSite(p);
         }
