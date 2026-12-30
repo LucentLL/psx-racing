@@ -25,8 +25,8 @@ def strip(i,L):   # the photo along the piece: [along DS][across DV] of three co
         p,n=P[a:a+b],N[a:a+b]; cx,cz=(p.min(0)+p.max(0))/2; M=max(np.ptp(p[:,0]),np.ptp(p[:,1]))+38; Z=int(M*KP); ph=np.array(mos.pmos(cx,cz,M,Z)[0]).astype('f4'); X=p[:,None,:]+n[:,None,:]*V[None,:,None]; xy=[((cz+M/2)-X[...,1])*Z/M,(X[...,0]-(cx-M/2))*Z/M]
         for q in range(3): O[a:a+b,:,q]=map_coordinates(ph[...,q],xy,order=1)
     return s,O
-def stripes(I):   # along x across -> response of a bright stripe 0.1-0.2 m wide
-    J=I-np.median(I,1)[:,None]; H=gaussian_filter1d(J,1.4,axis=1); r=8; H=H-np.maximum(np.roll(H,r,1),np.roll(H,-r,1)); H[:,:r]=0; H[:,-r:]=0; return np.clip(H,-20,30)
+def stripes(I,CL=30):   # along x across -> response of a bright stripe 0.1-0.2 m wide
+    J=I-np.median(I,1)[:,None]; H=gaussian_filter1d(J,1.4,axis=1); r=8; H=H-np.maximum(np.roll(H,r,1),np.roll(H,-r,1)); H[:,:r]=0; H[:,-r:]=0; return np.clip(H,-20,CL)
 W0=len(V)
 def prof(H,HS,s):   # per slope: strength over v (in noise units), share of the length that is painted
     o=[]; n=len(s); sm=s-s.mean(); k=int(round(.84*(n-1))); R0=np.arange(n)[:,None]*W0; h=H.ravel(); hs=HS.ravel()
@@ -108,6 +108,12 @@ def tint(O,H,s,s0,vs):   # color of a line's paint against the asphalt beside it
     for v in vs:
         k=iv(v); h=H[q][:,max(0,k-6):k+7]; c=h.argmax(1); w=h.max(1); t=np.argsort(-w)[:max(4,len(q)//4)]; X=(max(0,k-6)+c[t]); r=q[t]; pa=O[r,X]; bg=(O[r,np.clip(X-12,0,W0-1)]+O[r,np.clip(X+12,0,W0-1)])/2; d=(pa-bg).mean(0); o.append(float((d[0]-d[2])/max(8.,d.mean())))
     return o
+def brighter(H,s,s0,vs):   # brighter paint 0.45 to 1.3 m beside a chosen line: the line is something else (11164: power lines across the road, the dashes stood 0.7 m further left). Paint = the brightest quarter of 14 m, so that one dash is enough
+    q=(s>=s0-7)&(s<=s0+7); h=maximum_filter1d(H[q],5,axis=1); n=max(4,h.shape[0]//4); w=np.sort(h,0)[-n:].mean(0); r0,r1=int(.45/DV),int(1.3/DV)
+    for v in vs:
+        k=iv(v); o=max(w[max(0,k-3):k+4].max(),1.); z=np.r_[w[max(0,k-r1):max(1,k-r0)],w[k+r0:k+r1]]
+        if len(z) and z.max()>max(8.,1.5*o): return True
+    return False
 def left_over(COL,vs,PW,b,side,lim,ref0):   # a strong stripe at lane distance beyond the outermost line, asphalt behind it
     v=max(vs) if side>0 else min(vs); r=[v+side*2.75,v+side*4.4]; a,z=sorted(iv(x) for x in r); 
     if abs(r[0])>16 or z-a<3: return False
@@ -144,7 +150,7 @@ for i,P in enumerate(c.P):
     for a,b in zip(P,P[1:]):
         for t in np.linspace(0,1,2+int(np.hypot(*(b-a))//20)): p=a+(b-a)*t; TG[int(p[0]//40),int(p[1]//40)].add(i)
 for i in ids:
-    L=c.L[i]; ow=bool(c.E[i]['oneway']); T=pl.get(i,L); ok=~np.isnan(T[:,1])&~np.isnan(T[:,2]); hard=ok.sum()>1; m=max(1,int(round(L/STEP))); cs=(np.arange(m)+.5)*L/m; Q={True:[],False:[]}; NN={True:[],False:[]}; s,O=strip(i,L); H1=stripes(O.mean(2)); H2=stripes((O[...,0]+O[...,1])/2-O[...,2]); sg=8*.1/DS; S1=gaussian_filter1d(H1,sg,axis=0,truncate=2.5); S2=gaussian_filter1d(H2,sg,axis=0,truncate=2.5); PRO=[]; edge=[]; cache={}; EK=[]; CC=[]; CMX={}; CW=[]
+    L=c.L[i]; ow=bool(c.E[i]['oneway']); T=pl.get(i,L); ok=~np.isnan(T[:,1])&~np.isnan(T[:,2]); hard=ok.sum()>1; m=max(1,int(round(L/STEP))); cs=(np.arange(m)+.5)*L/m; Q={True:[],False:[]}; NN={True:[],False:[]}; s,O=strip(i,L); H1=stripes(O.mean(2)); H3=stripes(O.mean(2),250); H2=stripes((O[...,0]+O[...,1])/2-O[...,2]); sg=8*.1/DS; S1=gaussian_filter1d(H1,sg,axis=0,truncate=2.5); S2=gaussian_filter1d(H2,sg,axis=0,truncate=2.5); PRO=[]; edge=[]; cache={}; EK=[]; CC=[]; CMX={}; CW=[]
     for s0 in cs:
         a,b=max(0,s0-WN/2),min(L,s0+WN/2)
         if L>WN: a,b=(0,WN) if a==0 else (L-WN,L) if b==L else (a,b)
@@ -225,8 +231,10 @@ for i in ids:
                 a,b=iv(min(PV)-4.4),iv(min(PV)-2.75); zz=np.max([q[0] for q in PRO[j][1]],0)[a:b+1]
                 if not((zz>=3)&(CW[j][a:b+1]>.62)).any(): why='room for two'
             if not why and su and bend(i,cs[j])>6: why='bend'
+            if not why and su and brighter(H3,s,cs[j],PV): why='brighter line beside'
+            if not why and su and NN[d][j]=='game': why='number not read'   # 3 of 4 wrong places of the 64 of 22:30 had the game's number (a shoulder and a crosswalk counted as lanes, a third lane missed): only a number somebody has read counts
             if why and su: su=0; K[why]+=L/m
             K['sure' if su else 'not sure']+=L/m; K['sure, number from the game']+=L/m*(su and NN[d][j]=='game');  so=[v for v,cv,z in zip(PV,p[3],p[2]) if cv>.62 and z>=3]; fm=lambda z:' '.join('%+.2f'%v for v in sorted(z,reverse=True)) or '-'
             R.append((i,round(cs[j],1),fm(PV),'%+.2f'%YL[j][0] if YL and YL[j] else '-',fm(so),su,'ab' if d else 'ba',round(st,1),NN[d][j],ed,why))
 csv.writer(open(OUT,'w',newline='',encoding='utf-8'),delimiter='\t').writerows([('edge','s_from_a_m','lines_between_lanes_m','yellow_m','of_these_solid_m','sure','direction','strength_of_weakest','number_from','edges_from','why_not')]+R)
-B=K['all']; print('refused: '+' | '.join('%s %.1f %%'%(k,100*K[k]/B) for k in('gap','not on asphalt','another line beside','yellow','solid line','room for two','bend'))); print('%s | %.0f m of roadway | sure %.0f %% (of it %.0f %% with the game\'s number of lanes) | not sure %.0f %% | no line to read (crossing, one lane) %.0f %% | yellow line not found %.0f %% | number of lanes not known %.0f %% | %.1f min of one processor, %.1f min by the clock'%(ST[:28],B,100*K['sure']/B,100*K['sure, number from the game']/max(K['sure'],1),100*K['not sure']/B,100*K['no line (crossing, one lane)']/B,100*K['two ways, yellow line not found']/B,100*K['number of lanes not known']/B,(time.process_time()-TT0)/60,(time.time()-T00)/60))
+B=K['all']; print('refused: '+' | '.join('%s %.1f %%'%(k,100*K[k]/B) for k in('gap','not on asphalt','another line beside','yellow','solid line','room for two','bend','brighter line beside','number not read'))); print('%s | %.0f m of roadway | sure %.0f %% (of it %.0f %% with the game\'s number of lanes) | not sure %.0f %% | no line to read (crossing, one lane) %.0f %% | yellow line not found %.0f %% | number of lanes not known %.0f %% | %.1f min of one processor, %.1f min by the clock'%(ST[:28],B,100*K['sure']/B,100*K['sure, number from the game']/max(K['sure'],1),100*K['not sure']/B,100*K['no line (crossing, one lane)']/B,100*K['two ways, yellow line not found']/B,100*K['number of lanes not known']/B,(time.process_time()-TT0)/60,(time.time()-T00)/60))
