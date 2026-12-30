@@ -49,7 +49,7 @@ namespace PSXRacing.City
             int og0 = g0, og1 = g1; var sub = new List<FanCorner>(cnt * 3 + 1); var cut = new List<bool>(cnt * 3 + 1);
             for (int q = 0; q <= cnt; q++)
             {
-                var a = ring[(g0 + q) % nR]; sub.Add(a); cut.Add(false); if (q == cnt) break; var b = ring[(g0 + q + 1) % nR]; float L = new Vector2(b.pos.x - a.pos.x, b.pos.z - a.pos.z).magnitude; int n = Mathf.Clamp(Mathf.CeilToInt(L / KrStepM), 1, 60);
+                var a = ring[(g0 + q) % nR]; sub.Add(a); cut.Add(false); if (q == cnt) break; var b = ring[(g0 + q + 1) % nR]; float L = new Vector2(b.pos.x - a.pos.x, b.pos.z - a.pos.z).magnitude; int n = Mathf.Clamp(Mathf.CeilToInt(L / (LandPadOn && LpAt(map, new Vector2(0.5f * (a.pos.x + b.pos.x) + origin.x, 0.5f * (a.pos.z + b.pos.z) + origin.z), Vector2.zero, 0.5f * L) ? LpStepM : KrStepM)), 1, 60);
                 for (int m = 1; m < n; m++) { var x = a; float t = (float)m / n; x.pos = Vector3.Lerp(a.pos, b.pos, t); x.yArm = Mathf.Lerp(a.yArm, b.yArm, t); x.arc = x.extra = true; x.mouthNext = false; sub.Add(x); cut.Add(true); }
             }
             ring = sub; nR = sub.Count; cnt = nR - 1; g0 = 0; g1 = cnt;
@@ -61,7 +61,8 @@ namespace PSXRacing.City
             bool inside = WsInside(map, trims, node, ring, c2, origin, at, st0, wk0, st1, wk1, out var inS, out var inK); strip |= inside;   // (12-26) a street that lies inside the junction has its own strip
             for (int q = 0; q <= cnt; q++)
             {
-                var kq = ring[(g0 + q) % nR]; var o = GroupOut(ring, c2, (g0 + q) % nR); var p = new Vector2(kq.pos.x + origin.x, kq.pos.z + origin.z); float want = q == 0 ? want0 : q == cnt ? want1 : Mathf.Lerp(midA, midB, LineModel.Smooth(at[q] / at[cnt])); if (slip8 != null && q > 0 && q < cnt) want = SpInsideWalkW(map, slip8, p, want); if (inside && q > 0 && q < cnt) want = inS[q] + inK[q]; if (want <= 0f) continue; if (Outline145On && OlMouth(node, p)) { narrowed = true; if (dbg) krNote.Append($" {q}mouth"); continue; }
+                var kq = ring[(g0 + q) % nR]; var o = GroupOut(ring, c2, (g0 + q) % nR); var p = new Vector2(kq.pos.x + origin.x, kq.pos.z + origin.z); float want = q == 0 ? want0 : q == cnt ? want1 : Mathf.Lerp(midA, midB, LineModel.Smooth(at[q] / at[cnt])); if (slip8 != null && q > 0 && q < cnt) want = SpInsideWalkW(map, slip8, p, want); if (inside && q > 0 && q < cnt) want = inS[q] + inK[q]; if (want <= 0f) continue; if (LandPadOn && want < WalkMinM && LpAt(map, p, o)) want = LpWideM;   // (MEDIANS 145, CityMeshes.LandingPads.cs)
+                if (Outline145On && OlMouth(node, p)) { narrowed = true; if (dbg) krNote.Append($" {q}mouth"); continue; }
                 if (MsStripAt(p + o * 0.35f, kq.pos.y)) { narrowed = true; if (dbg) krNote.Append($" {q}med"); continue; }   // (the median pass paves it or stands there)
                 if (OnPavement(map, trims, p + o * 0.3f, kq.pos.y, k0.edge, k1.edge, fans: false)) { narrowed = true; if (dbg) krNote.Append($" {q}pav"); continue; }
                 float cl = WalkClear(map, trims, p, o, kq.pos.y + CurbH, want); if (cl < want - 0.05f) narrowed = true; w[q] = cl >= CurbOnlyMinM ? cl : 0f; if (dbg) krNote.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, " {0}:{1:0.00}/{2:0.00}", q, cl, want);

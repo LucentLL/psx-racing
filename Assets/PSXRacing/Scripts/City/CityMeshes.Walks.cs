@@ -741,7 +741,7 @@ namespace PSXRacing.City
 #endif
                         continue;
                     }
-                    if (inner) { float wk = WalkClear(map, trims, pw, outw, ed.y + CurbH, CurbOnlyW); if (wk >= CurbOnlyMinM && !WalkOnPavement(map, trims, pw, outw, wk, ed.y, e.index)) arr[k] = wk; continue; }
+                    if (inner) { float wk = WalkClear(map, trims, pw, outw, ed.y + CurbH, LpMedianW(map, e, S.s)); if (wk >= CurbOnlyMinM && !WalkOnPavement(map, trims, pw, outw, wk, ed.y, e.index)) arr[k] = wk; continue; }
                     if (k == 0 || k == n - 1)
                     {
                         int node = k == 0 ? e.a : e.b;
