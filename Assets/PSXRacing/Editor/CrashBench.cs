@@ -148,6 +148,7 @@ namespace PSXRacing.EditorTools
                 var t = player.transform;
                 foreach (var o in Object.FindObjectsByType<CarController>(FindObjectsSortMode.None))
                     if (o != null && o.gameObject != player && (o.transform.position - t.position).magnitude < 40f) o.gameObject.SetActive(false);
+                NoPink();
                 var body = player.GetComponent<CarBody>();
                 var box = player.GetComponent<BoxCollider>();
                 var car = player.GetComponent<CarController>();
@@ -183,6 +184,7 @@ namespace PSXRacing.EditorTools
                     void Dress() => DamageView.Dress(t, body.bodyRenderer, box.center, box.size, owned, def, body.LengthScale, wheels, radii);
                     void Picture(string name, string view)
                     {
+                        if (There(Path.Combine(outDir, name + "_" + view + ".png"))) return;
                         // four corners, a standing man's eye; then one square on the struck place
                         float x = view.EndsWith("R") ? 1f : -1f, z = view.StartsWith("F") ? 1f : -1f;
                         Vector3 eye = new Vector3(x * 3.1f, 1.45f, z * 4.6f), at = new Vector3(0f, 0.55f, z * 0.35f);
@@ -200,9 +202,10 @@ namespace PSXRacing.EditorTools
                         cam.transform.SetPositionAndRotation(t.TransformPoint(eye + g), Quaternion.LookRotation(t.TransformPoint(at + g) - t.TransformPoint(eye + g), Vector3.up));
                         PCLook.Trees(cam);
                         var tex = PCLook.Shot(cam, W, H);
-                        File.WriteAllBytes(Path.Combine(outDir, name + "_" + view + ".png"), tex.EncodeToPNG());
+                        Keep(Path.Combine(outDir, name + "_" + view + ".png"), tex);
                         Object.DestroyImmediate(tex);
                     }
+                    if (Env("PSX_CB_LAMPS", "0") == "1") { try { Lamps(key, outDir, cam, t, body, box, def, lights, st, owned, sh, sun, globals, Dress); } catch (System.Exception e) { L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
                     if (Env("PSX_CB_SAME", "0") == "1") { try { SameLoops(key, body, def, st, owned, sh, Dress); } catch (System.Exception e) { sameFails++; L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
                     if (stretch) { try { StretchOf(key, body, st, owned, sh, Dress); Covers(key, body, def, st, owned, sh, Dress); } catch (System.Exception e) { stretchFails++; L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
                     // ---- undamaged first, row on: nothing may change on a car nobody hit
@@ -215,6 +218,7 @@ namespace PSXRacing.EditorTools
                     foreach (var c in Cases(sh))
                     {
                         if (only.Length > 0 ? !only.Contains(c.id) : char.IsDigit(c.id[c.id.Length - 1])) continue;
+                        if (only.Length > 0 && views.All(v => There(Path.Combine(outDir, shot + "_" + c.id + "_new_" + v + ".png")))) continue;
                         bool old = c.id == "medium" || c.id == "heavy" || c.id == "side" || c.id == "crush", taut = c.id[0] == 'k' || c.id == "own0";
                         foreach (bool on in old || taut ? new[] { false, true } : new[] { true })
                         {
