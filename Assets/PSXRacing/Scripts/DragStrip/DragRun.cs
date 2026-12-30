@@ -385,7 +385,7 @@ namespace PSXRacing
             }
             float left = Goal - x;
             if (left < 0.04f && v < 0.6f) { car.GridHold(); car.GridNoBurn = true; was = ready = false; return; }
-            float want = Mathf.Max(0.12f, Mathf.Min(DragRival.Creep(left), brake ? 0.9f : 3f)); car.handbrakeInput = false; if (car.currentGear < 1) car.currentGear = 1;
+            float want = Mathf.Max(0.12f, Mathf.Min(DragRival.Creep(left), brake ? 1.4f : 3f)); car.handbrakeInput = false; if (car.currentGear < 1) car.currentGear = 1;
             bool fast = v > want + 0.05f; car.brakeInput = fast ? Mathf.Clamp01(0.05f + (v - want) * 0.3f) : 0f; car.throttleInput = fast ? 0f : Mathf.Clamp01((want - v) * 0.4f + 0.08f);
         }
 
