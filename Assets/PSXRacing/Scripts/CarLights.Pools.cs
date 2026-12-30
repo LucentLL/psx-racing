@@ -166,10 +166,9 @@ namespace PSXRacing
             poolCmd.Clear();
             poolCmd.SetRenderTarget(poolTex);
             poolCmd.ClearRenderTarget(false, true, Color.clear);
-            poolCmd.SetViewProjectionMatrices(Matrix4x4.identity, StreetLights.SplatProj(span));
             poolMat.SetFloat(PoolBaseId, baseY);
             poolMat.SetVector(SplatCosId, new Vector4(cosOuter, cosInner, BeamRange, 0f));
-            poolCmd.DrawMesh(poolMesh, Matrix4x4.Translate(new Vector3(-origin.x, -origin.y, 0f)), poolMat, 0, 1);
+            poolCmd.DrawMesh(poolMesh, StreetLights.SplatWindow(origin, span), poolMat, 0, 1);
             Graphics.ExecuteCommandBuffer(poolCmd);
             Shader.SetGlobalTexture(PoolTexId, poolTex);
             Shader.SetGlobalVector(PoolSTId, new Vector4(origin.x, origin.y, 1f / span, 1f));
