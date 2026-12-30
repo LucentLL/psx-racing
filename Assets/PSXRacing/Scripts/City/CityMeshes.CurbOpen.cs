@@ -14,10 +14,17 @@ namespace PSXRacing.City
         //  Each is an entrance's apron (curb down to the lip, the sidewalk carried across, paving to its depth). No file: nothing changes.
         // ==================================================================
         public static int CurbOpenings;   // patches laid
+        public static int CurbShutWays;   // ways to parking lots left out where the curb is closed
         static Dictionary<long, List<int>> copnIn; static readonly List<Vector2[]> copnQuads = new List<Vector2[]>(), copnBlack = new List<Vector2[]>();
 
         // an entry of kind 2: the photo shows a closed curb here, the entrances and driveways the map's data put in this patch are left out
         static List<Vector2[]> copnShut; static List<Vector2[]> copnFile; static List<bool> copnFileBlack;
+        // an entry of kind 3 (GROUND 12-30): a street without a piece of its own joins here: the curb is down and the asphalt goes through, no concrete lip, no gutter plate and no sidewalk across.
+        // PSX_CITY_STREETOPEN=1; off: such an entry is laid as kind 1 (an apron whose paving is asphalt)
+        public static readonly bool StreetOpenOn = System.Environment.GetEnvironmentVariable("PSX_CITY_STREETOPEN") == "1";
+        // PSX_CITY_SHUTWAYS=1: where an entry of kind 2 closes the curb the game does not pave a way to the parking lot behind it either (LotEntCorridor); off: as before, the way lay in the grass up to the closed curb
+        public static readonly bool ShutWaysOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SHUTWAYS") == "1";
+        static readonly List<Vector2[]> copnStreet = new List<Vector2[]>();
         static void CurbOpenLoad()
         {
             if (copnShut != null) return; copnShut = new List<Vector2[]>(); copnFile = new List<Vector2[]>(); copnFileBlack = new List<bool>();
@@ -37,7 +44,7 @@ namespace PSXRacing.City
                 }
             }
             catch (System.Exception ex) { Debug.LogWarning("[City] charlotte_curbopen.bytes not used: " + ex.Message); return; }
-            for (int k = 0; k < all.Count; k++) { int q = k < kind.Count ? kind[k] : 0; if (q == 2) copnShut.Add(all[k]); else { copnFile.Add(all[k]); copnFileBlack.Add(q == 1); } }
+            for (int k = 0; k < all.Count; k++) { int q = k < kind.Count ? kind[k] : 0; if (q == 2) copnShut.Add(all[k]); else { copnFile.Add(all[k]); copnFileBlack.Add(q == 1 || q == 3); if (q == 3 && StreetOpenOn) copnStreet.Add(all[k]); } }
         }
         static bool CoIn(Vector2[] Q, Vector2 p)
         {
@@ -76,7 +83,7 @@ namespace PSXRacing.City
                     for (int tz = Mathf.FloorToInt(lo.y / TileSize); tz <= Mathf.FloorToInt(hi.y / TileSize); tz++)
                     { long k = LotTileKey(tx, tz); if (!apronsByTile.TryGetValue(k, out var l)) apronsByTile[k] = l = new List<int>(4); l.Add(at + i); }
             }
-            Debug.Log($"[City] curb openings from the photos: {CurbOpenings} patches, {copnShut.Count} places where the curb is closed");
+            Debug.Log($"[City] curb openings from the photos: {CurbOpenings} patches, {copnShut.Count} places where the curb is closed, {CurbShutWays} ways to lots left out there");
         }
         /// <summary>A surveyed car park keeps off a street by its walk and a strip of grass (SurveyRoadStrips). Not in an opening: there it runs up to the walk.
         /// Cut out of each strip: the openings' patches (convex, so what is left is convex pieces).</summary>
@@ -122,7 +129,7 @@ namespace PSXRacing.City
         /// <summary>Where the photo shows asphalt up to the walk, the concrete the walk's builder laid behind its cut goes over to the lots' asphalt, same places.</summary>
         static void CurbOpenAsphalt(TileMeshes tm)
         {
-            if (copnBlack.Count == 0) return; var pv = buckets[(int)Slot.Pavement]; if (pv.t.Count == 0) return; Vector3 o = tm.origin; Bucket ab = null; int w = 0;
+            if (copnBlack.Count == 0) return; var pv = buckets[(int)Slot.Pavement]; Vector3 o = tm.origin; if (pv.t.Count == 0) { if (copnStreet.Count > 0) CurbOpenStreets(o); return; } Bucket ab = null; int w = 0;
             for (int k = 0; k + 2 < pv.t.Count; k += 3)
             {
                 Vector3 a = pv.v[pv.t[k]], b = pv.v[pv.t[k + 1]], c = pv.v[pv.t[k + 2]]; var m = new Vector2((a.x + b.x + c.x) / 3f + o.x, (a.z + b.z + c.z) / 3f + o.z); bool black = false;
@@ -139,6 +146,36 @@ namespace PSXRacing.City
                 ab.t.Add(at); ab.t.Add(at + 1); ab.t.Add(at + 2);
             }
             if (w < pv.t.Count) pv.t.RemoveRange(w, pv.t.Count - w);
+            if (copnStreet.Count > 0) CurbOpenStreets(o);
+        }
+        static bool CurbStreetNear(Vector3 pA, Vector3 pB) { var m = new Vector2(0.5f * (pA.x + pB.x) + tileOrigin.x, 0.5f * (pA.z + pB.z) + tileOrigin.z); foreach (var Q in copnStreet) if ((Q[0] - m).sqrMagnitude < 3600f) return true; return false; }
+        /// <summary>The gutter's plate runs to a street's mouth (kind 3) and on behind it, not across: the part of a stretch outside the mouths, to a hand's breadth.</summary>
+        static void CurbStreetPan(Vector3 pA, Vector3 pB, Vector2 oA, Vector2 oB)
+        {
+            int n = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(pA, pB) / 0.1f)), from = -1;
+            for (int i = 0; i <= n; i++)
+            {
+                bool free = i < n; if (free) { var c = Vector3.Lerp(pA, pB, (i + 0.5f) / n); var q = new Vector2(c.x + tileOrigin.x, c.z + tileOrigin.z); foreach (var Q in copnStreet) if (CoIn(Q, q)) { free = false; break; } }
+                if (free && from < 0) from = i;
+                if (free || from < 0) continue;
+                float f0 = from / (float)n, f1 = i / (float)n; from = -1;
+                PanAdd(Vector3.Lerp(pA, pB, f0), Vector3.Lerp(pA, pB, f1), Vector2.Lerp(oA, oB, f0).normalized, Vector2.Lerp(oA, oB, f1).normalized, false, f0 == 0f ? panCa : false, f1 == 1f ? panCb : false);
+            }
+        }
+        /// <summary>In a street's mouth (kind 3) the lip and the sidewalk's concrete across it go over to asphalt too, same places.</summary>
+        static void CurbOpenStreets(Vector3 o)
+        {
+            var sw = buckets[(int)Slot.Sidewalk]; Bucket ab = null; int w = 0;
+            for (int k = 0; k + 2 < sw.t.Count; k += 3)
+            {
+                Vector3 a = sw.v[sw.t[k]], b = sw.v[sw.t[k + 1]], c = sw.v[sw.t[k + 2]]; var m = new Vector2((a.x + b.x + c.x) / 3f + o.x, (a.z + b.z + c.z) / 3f + o.z); bool street = false;
+                foreach (var Q in copnStreet) if (CoIn(Q, m)) { street = true; break; }
+                if (!street) { sw.t[w] = sw.t[k]; sw.t[w + 1] = sw.t[k + 1]; sw.t[w + 2] = sw.t[k + 2]; w += 3; continue; }
+                if (ab == null) ab = buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)]; int at = ab.v.Count;
+                foreach (var p in new[] { a, b, c }) { ab.v.Add(p); ab.uv.Add(new Vector2((p.x + o.x) / 12f, (p.z + o.z) / 12f)); }
+                ab.t.Add(at); ab.t.Add(at + 1); ab.t.Add(at + 2);
+            }
+            if (w < sw.t.Count) sw.t.RemoveRange(w, sw.t.Count - w);
         }
         static float CoArea2(Vector2[] p) { float a = 0f; for (int k = 0; k < p.Length; k++) { var u = p[k]; var w = p[(k + 1) % p.Length]; a += u.x * w.y - w.x * u.y; } return a; }
         /// <summary>The part of a polygon on one side of the line a-b (side +1: left of it); null: nothing worth keeping.</summary>

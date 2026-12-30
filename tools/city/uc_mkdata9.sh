@@ -1,0 +1,6 @@
+# uc/mkdata9.sh NN [PROFILE] : the lap's new street file (uc/set9b.py) from data79 -> dataNN, complete, with heights
+cd /c/Users/mcgee/PSXWork/ground/j145; . ./lowme.sh; T="D:/Claude Code/scratch_1224/ground/t145"; R=Assets/PSXRacing/Resources; N=$1; P=${2:-profile14c.tsv}; [ ! -e "$T/data$N" ] || { echo "data$N is there"; exit 1; }
+py -3 -W ignore uc/set9b.py "$T/data79" "$T/data$N" </dev/null > uc/set9b.log 2>&1; tail -2 uc/set9b.log | cut -c1-120; grep -q "pieces" uc/set9b.log || exit 1
+cp -n "$T/data79/$R/"*.bytes "$T/data$N/$R/"; cp -rn "$T/data79/$R/CityTracks" "$T/data79/$R/CityCheckpoints" "$T/data$N/$R/"; cp -n "$T/data79/CityPlan/"* "$T/data$N/CityPlan/"; cp "$T/data$N/$R/charlotte_city.bytes" "$T/data$N/city_noheights.bytes"; echo "shape ready $(date +%H:%M)"
+bash uc/heights7.sh "$T/data$N" uc/j32/rows145.tsv 2>&1 | tail -3 | cut -c1-240; cp "$T/data$N/$R/charlotte_city.bytes" "$T/data$N/city_bends.bytes"
+py -3 -W ignore "D:/Claude Code/wt/ground/tools/city/soft_heights.py" "$T/data$N/city_bends.bytes" "$T/data$N/$R/charlotte_city.bytes" C:/Users/mcgee/PSXWork/ground/j145/uc/$P 2>&1 | tail -3 | cut -c1-200; py -3 -W ignore uc/drivefix.py "$T/data$N" 20 | tail -2 | cut -c1-200; date +%H:%M; echo data$N ready

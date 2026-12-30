@@ -441,7 +441,7 @@ namespace PSXRacing.City
             // a section skewed across its edge (a junction mouth's turn) would lay the pan across the road
             var run = new Vector2(pB.x - pA.x, pB.z - pA.z);
             if (run.sqrMagnitude < 1e-4f || Mathf.Abs(Vector2.Dot(run.normalized, oA)) > 0.35f || Mathf.Abs(Vector2.Dot(run.normalized, oB)) > 0.35f) { if (PanTell != null) PanTell($"no pan, piece askew at {pA.x + tileOrigin.x:0.00},{pA.z + tileOrigin.z:0.00} to {pB.x + tileOrigin.x:0.00},{pB.z + tileOrigin.z:0.00}, out {oA.x:0.00},{oA.y:0.00} / {oB.x:0.00},{oB.y:0.00}"); return; }
-            if (PanChainNow) { if (!(RsMaskOn && RsMasked(0.5f * (pA + pB)) && RsMasked(pA) && RsMasked(pB))) PanAdd(pA, pB, oA, oB, false, panCa, panCb); return; }   // (ROADSALL) one pan along the kerb: CityMeshes.PanChain.cs
+            if (PanChainNow) { if (!(RsMaskOn && RsMasked(0.5f * (pA + pB)) && RsMasked(pA) && RsMasked(pB))) { if (copnStreet.Count > 0 && CurbStreetNear(pA, pB)) CurbStreetPan(pA, pB, oA, oB); else PanAdd(pA, pB, oA, oB, false, panCa, panCb); } return; }   // (ROADSALL) one pan along the kerb: CityMeshes.PanChain.cs
             var A = sections[i - 1]; var B = sections[i];
             Vector3 iA = pA - new Vector3(oA.x, 0f, oA.y) * CurbGutterM, iB = pB - new Vector3(oB.x, 0f, oB.y) * CurbGutterM;
             iA.y = RoadYIn(A, B, iA) + GutterLiftM; iB.y = RoadYIn(A, B, iB) + GutterLiftM;
