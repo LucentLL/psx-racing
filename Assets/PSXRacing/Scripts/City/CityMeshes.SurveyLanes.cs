@@ -141,6 +141,7 @@ namespace PSXRacing.City
                 float lat = PlusOf(e) - (RoadProfiles.All[e.profile].shl + (e.lsNB + 0.5f) * RoadProfiles.LaneM), dirS = atA ? 1f : -1f;
                 float cwBack = CitySignals.CrosswalkStopBack(map, t, e, nd), sEnd = atA ? t.TrimAt(e, e.a) : e.length - t.TrimAt(e, e.b), head = sEnd + dirS * (cwBack > 0f ? cwBack + 1.75f : 3f);
                 float room = len - Mathf.Abs(head - (atA ? 0f : e.length));
+                if (MiddleArrowsRead(e, !atA)) continue;   // (the photograph's stand there)
                 if (turnsHere && room > ArrowH) Group(map, t, e, head, !atA, lat, -1, 1f, "centre pocket", false);
                 if (room >= 24f) Group(map, t, e, head + dirS * (room - ArrowH - 3f), !atA, lat, -1, 1f, "centre pocket", false);
             }
