@@ -483,53 +483,54 @@ namespace PSXRacing.LifeSim
             if (ladder)
             {
                 string note = !S.blInvited ? "You are not on the list. Somebody has to ask you first."
-                    : live ? "YOUR SERIES WITH " + ch.alias + " IS ON: " + (Blacklist.AwaitingYourPick(S) ? "you name the next road. " : Blacklist.SeriesLine(S).ToLowerInvariant().Replace("  ·  ", ", ") + ". ") + "TO THE RACE is on the row."
-                    : above == null ? "The whole board is yours." : Blacklist.ChallengeRefusal(S) ?? ("Next up: " + above.alias + ". CHALLENGE is on the row.");
-                FitNoCut(PcText(note, 20, px, cy, pw, 28f, dim), pw);
-                cy -= 32f;
-            }
-            int first = ladder ? 0 : 1;
-            if (!ladder && lines.Count > 0) { FitNoCut(PcText(lines[0], 20, px, cy, pw, 28f, dim, bold: true), pw); cy -= 32f; }
-            var board = ladder ? Blacklist.Board(S) : null;
-            const float RowH = 34f;
-            for (int i = first; i < lines.Count; i++)
-            {
-                string[] parts = lines[i].Split('|');
-                bool you = parts[0].Contains("(YOU)");
-                float btnW = 0f;
-                if (ladder && S.blInvited && !live && above != null && board != null && i < board.Count && board[i].alias == above.alias)
+                    : live ? "YOUR SERIES WITH " + ch.alias + " IS ON: " + (Blacklist.AwaitingYourPick(S) ? "you name the next road. " : Blacklist.SeriesLine(S).ToLowerInvariant().Replace("  ·  ", ", ") + ".")
+                    : above == null ? "The whole board is yours." : "You are #" + Blacklist.PlayerRank(S) + ". " +   // (his own row can lie on the second screen)
+                        (Blacklist.ChallengeRefusal(S) is string no ? above.alias + ": " + no + "." : "Next up: " + above.alias + ".");
+                // THE BUTTON STANDS HERE, over the names (12-30): on the row of the name above him it lay under the foot of a flat screen,
+                // and he begins as the last of eleven.
+                const float BtnW = 236f;
+                bool act = S.blInvited && (live || above != null);
+                float nw = act ? pw - BtnW - 14f : pw;
+                FitNoCut(PcText(note, 20, px, cy, nw, 32f, dim), nw);
+                if (live)
+                    // The series that is on: its page is the way to the start line, from here as from MAIN's CALL-OUT row.
+                    PcButton("TO THE RACE", px + pw - BtnW, cy, BtnW, 32f, () => { raceFromSite = true; confirmDecline = false; tab = "rivals"; Rebuild(); },
+                        18, new Color(1f, 0.84f, 0.30f, 1f), PcOnBright).gameObject.name = "Btn_rank_race";
+                else if (act)
                 {
-                    btnW = 170f;
                     string stop = Blacklist.CanChallengeUp(S) ? (CarWhere.Available(S, S.ActiveCar) ? null : "NO CAR") : "NOT TAKING CALLS";
                     var alias = above.alias;
-                    PcButton(stop ?? "CHALLENGE", px + pw - btnW, cy + 2f, btnW, RowH - 2f, stop != null ? null : (UnityEngine.Events.UnityAction)(() =>
+                    PcButton(stop ?? "CHALLENGE " + alias, px + pw - BtnW, cy, BtnW, 32f, stop != null ? null : (UnityEngine.Events.UnityAction)(() =>
                     {
                         Blacklist.ChallengeUp(S);
+                        focusAfterRebuild = "rank_race";
                         LifeSimManager.Save();
                         Rebuild();
                         Toast("BEST OF " + Blacklist.SeriesRaces + " vs " + alias + " — " + Blacklist.ChallengeDays + " DAYS");
                     }), 18, new Color(1f, 0.84f, 0.30f, 1f), PcOnBright).gameObject.name = "Btn_rank_challenge";
                 }
-                // The series that is on: its page is the way to the start line, from here as from MAIN's CALL-OUT row.
-                if (ladder && live && board != null && i < board.Count && board[i].alias == ch.alias)
-                {
-                    btnW = 170f;
-                    PcButton("TO THE RACE", px + pw - btnW, cy + 2f, btnW, RowH - 2f, () => { raceFromSite = true; confirmDecline = false; tab = "rivals"; Rebuild(); },
-                        18, new Color(1f, 0.84f, 0.30f, 1f), PcOnBright).gameObject.name = "Btn_rank_race";
-                }
+                cy -= 38f;
+            }
+            int first = ladder ? 0 : 1;
+            if (!ladder && lines.Count > 0) { FitNoCut(PcText(lines[0], 20, px, cy, pw, 28f, dim, bold: true), pw); cy -= 32f; }
+            const float RowH = 34f;
+            for (int i = first; i < lines.Count; i++)
+            {
+                string[] parts = lines[i].Split('|');
+                bool you = parts[0].Contains("(YOU)");
                 // Three columns (who | car or road | record), every word whole: a column too narrow takes a smaller type.
                 Color rowInk = you ? head : ink;
                 if (parts.Length >= 3)
                 {
                     float recW = 150f, colA = pcRankPage.StartsWith("type:") ? pw * 0.30f : pw * 0.27f;
-                    float colB = pw - colA - recW - btnW - 16f;
+                    float colB = pw - colA - recW - 16f;
                     FitNoCut(PcText(parts[0], 20, px, cy, colA - 6f, RowH, rowInk, bold: you), colA - 6f);
                     FitNoCut(PcText(parts[1], 20, px + colA, cy, colB, RowH, rowInk, bold: you), colB);
                     FitNoCut(PcText(parts[2], 20, px + colA + colB + 6f, cy, recW, RowH, rowInk, TextAnchor.MiddleRight), recW);
                 }
                 else
                 {
-                    float recW = 220f, nameW = pw - recW - btnW - 12f;
+                    float recW = 220f, nameW = pw - recW - 12f;
                     FitNoCut(PcText(parts[0], 20, px, cy, nameW, RowH, rowInk, bold: you), nameW);
                     if (parts.Length > 1) FitNoCut(PcText(parts[1], 20, px + nameW + 4f, cy, recW, RowH, rowInk, TextAnchor.MiddleRight), recW);
                 }

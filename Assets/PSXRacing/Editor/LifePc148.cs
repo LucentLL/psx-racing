@@ -28,6 +28,7 @@ namespace PSXRacing.EditorTools
         public static void PlayGapRace() => Play("gaprace");
         public static void PlayArcade() => Play("arcade");
         public static void PlayHoist() => Play("hoist");
+        public static void PlayInvite() => Play("invite");
         static void Play(string part)
         {
             Environment.SetEnvironmentVariable("PSX_DESKSHOTS_PLAY", "1");

@@ -116,6 +116,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Press(GamepadButton b)
         {
+            if (byKeys) { yield return Type(KeyFor(b)); yield break; }
             InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(b));
             yield return Frames(3);
             InputSystem.QueueStateEvent(pad, new GamepadState());
@@ -693,6 +694,7 @@ namespace PSXRacing.EditorTools
             if (only == "gaprace") yield return GapRacePlay();
             if (only == "arcade") yield return ArcadeLists();   // DeskPlayCheck.Arcade.cs
             if (only == "hoist") yield return HoistPlay();   // DeskPlayCheck.Hoist.cs
+            if (only == "invite") yield return Invite();   // DeskPlayCheck.Invite.cs
             if (DeskSet.On && only.Contains("desk"))
             {
                 Call("PcShutDown");

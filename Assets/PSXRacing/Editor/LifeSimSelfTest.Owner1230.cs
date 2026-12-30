@@ -36,6 +36,7 @@ namespace PSXRacing.EditorTools
             try
             {
                 Guard(nameof(TestBenchWheels), TestBenchWheels);
+                Guard(nameof(TestInviteLetter), TestInviteLetter);
             }
             finally { BenchHoldSaves(false); LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
         }
@@ -158,5 +159,63 @@ namespace PSXRacing.EditorTools
             }
             finally { Workbench.On = onWas; }
         }
+
+        // =================== 2. the invitation ===================
+
+        /// <summary>What the letter says and opens, where KOL shows the list, and that the page leads to the race. (Pressed from the
+        /// house to GO, with pad, keys and a finger: DeskPlayCheck.Invite.cs.)</summary>
+        static void TestInviteLetter()
+        {
+            Line("THE INVITATION: the letter names the list's page, KOL shows it first, the page leads to the race");
+            bool menuWas = HomeMenu.On, onlineWas = LifeHomeScreen.PcOnline, bootsWas = DeskSet.Boots;
+            HomeMenu.On = true; LifeHomeScreen.PcOnline = true; DeskSet.Boots = false;
+            try
+            {
+                string world = BenchWorld(40f);
+                string talk = Resources.Load<TextAsset>("PhoneTexts").text;
+                Check(System.Text.RegularExpressions.Regex.IsMatch(talk, @"note\.rival = .*\{list\}") && System.Text.RegularExpressions.Regex.IsMatch(talk, @"note\.rival\.live = .*\{list\}"), "the rival's page in the phone says where the list is");
+                foreach (var (what, size) in HandSizes)
+                {
+                    var s = BenchLoad(world, out var car);
+                    s.mail.Clear(); s.blInvited = false; s.blChallenge = null; s.playerJob = ""; s.clubs.Clear();
+                    s.streetRep = 0f;   // (a page that opens hands out the invitation itself: not yet)
+                    s.pcVisited.Clear(); s.pcVisited.AddRange(new[] { "web", "dealer", "ranks" });
+                    List<string> Addresses(PageHand p) { var l = new List<string>(); foreach (var a in (System.Collections.IEnumerable)p.Call("PcAddresses", "web")) l.Add((string)a.GetType().GetField("id").GetValue(a)); return l; }
+                    using (var p = new PageHand("computer", size, ("pcView", "web")))
+                        Check(Addresses(p)[0] == "dealer" && !p.Has("list_line"), what + ": not on the list: the last used address first, no line for it", string.Join(" ", Addresses(p)));
+                    s.streetRep = Blacklist.InviteRep + 1f;
+                    Check(Blacklist.CheckInvite(s) == Blacklist.InviteHead && Blacklist.SiteNew(s), what + ": invited: the page is news, though he had looked at it once");
+                    var letter = s.mail[s.mail.Count - 1];
+                    Check(!letter.body.Contains(KolNet.Name) && !letter.body.Contains("~"), "no address is written into the save", letter.body);
+                    using (var p = new PageHand("mail", size, ("mailOpen", letter)))
+                    {
+                        Check(p.Says(Blacklist.SiteName) && p.Says(Blacklist.SiteShort) && !p.Says("RIVALS tab"), what + ": the letter names the page and its address, no tab", p.Words().Replace('\n', '|'));
+                        Check(p.Says("OPEN THE SITE") && p.Press("mail_act") && p.Get<string>("tab") == "computer" && p.Get<string>("pcView") == "ranks", what + ": its button opens it on the computer", p.Get<string>("tab") + " " + p.Get<string>("pcView"));
+                        Check(!Blacklist.SiteNew(s), what + ": now he has looked");
+                    }
+                    // the letter an older build wrote is worded by this one
+                    letter.body = "Word gets around. Eleven names, you're the last one. The RIVALS tab is open.";
+                    using (var p = new PageHand("mail", size, ("mailOpen", letter)))
+                        Check(p.Says(Blacklist.SiteShort) && !p.Says("RIVALS tab"), what + ": an older save's letter names it too");
+                    s.pcVisited.Remove("ranks");
+                    using (var p = new PageHand("computer", size, ("pcView", "web")))
+                    {
+                        Check(Addresses(p)[0] == "ranks", what + ": KOL has the list first until he has looked", string.Join(" ", Addresses(p)));
+                        Check(p.Has("list_line") && p.Says("#11 OF 11"), what + ": the start page has a line for it", p.Words().Replace('\n', '|'));
+                        Check(p.Press("list_line") && p.Get<string>("pcView") == "ranks" && p.Has("rank_challenge"), what + ": pressed: the list, over the names who is next, with CHALLENGE", p.Buttons());
+                        Check(!p.Says("on MAIN"), what + ": it names no tab that is gone");
+                        Check(p.Press("rank_challenge") && s.blChallenge != null && s.blChallenge.Live && p.Has("rank_race") && !p.Has("rank_challenge"), what + ": CHALLENGE: the series is on, TO THE RACE stands there", p.Buttons());
+                        Check(p.Press("rank_race") && p.Get<string>("tab") == "rivals" && p.Has("BL_RACE"), what + ": the race's page", p.Buttons());
+                        p.Call("GoBack");
+                        Check(p.Get<string>("tab") == "computer" && p.Get<string>("pcView") == "ranks", what + ": BACK from it is the list", p.Get<string>("tab") + " " + p.Get<string>("pcView"));
+                    }
+                    using (var p = new PageHand("computer", size, ("pcView", "web")))
+                        Check(p.Says("RACE 1 OF 3 WITH " + s.blChallenge.alias), what + ": and the start page says which race is due", p.Words().Replace('\n', '|'));
+                }
+            }
+            finally { HomeMenu.On = menuWas; LifeHomeScreen.PcOnline = onlineWas; DeskSet.Boots = bootsWas; }
+        }
+
+        // =================== 3. the engine's ways ===================
     }
 }
