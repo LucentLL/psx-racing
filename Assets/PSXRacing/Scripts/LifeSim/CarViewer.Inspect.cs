@@ -33,6 +33,12 @@ namespace PSXRacing.LifeSim
         public int LitCount => glows.Count;
         /// <summary>A piece was asked for by its name (not only a place to look at, "+...").</summary>
         public bool LitAsked { get { if (lit != null) foreach (var n in lit) if (!n.StartsWith("+")) return true; return false; } }
+        /// <summary>The tools: the lit pieces are drawn or not (the difference is what can be seen of them).</summary>
+        public void LitShown(bool on) { foreach (var g in glows) if (g.r != null) g.r.enabled = on; }
+        /// <summary>The tools: is the engine there, in the bay or on its own?</summary>
+        public bool EngineUp { get { if (view == InspectView.Engine) return enginePieces.Count > 0; var b = view == InspectView.Bay ? CarEngineBay.Of(bodyFilter) : null; return b != null && b.Shown; } }
+        /// <summary>The tools: where the eye stands (degrees round from the nose, degrees up).</summary>
+        public Vector2 InspectFrom => new Vector2(eye.az, eye.up);
         /// <summary>The picture that is shown (the tools).</summary>
         public RenderTexture Target2 => Target;
         /// <summary>Tests: the camera eases (false: it is there at once, as in the picture tools).</summary>
@@ -91,8 +97,9 @@ namespace PSXRacing.LifeSim
             }
             if (other) { eyeSet = false; step = 0; }
 
-            // the hood: only in the bay's view; everything else sees the car shut
-            if (v != InspectView.Bay && hoodOurs) ShutHood();
+            // the hood: only in the bay's view; everything else sees the car shut (but the engine on its own: no car is in that
+            // picture, and it is still open when he looks back)
+            if (v != InspectView.Bay && v != InspectView.Engine && hoodOurs) ShutHood();
             if (v == InspectView.Bay && (CarParts.MaskOf(bodyFilter) & CarParts.Hood) != 0) step = 2;
             // the running gear: under the car, and behind a wheel that is off
             if (inspectionGear != null)
@@ -283,7 +290,7 @@ namespace PSXRacing.LifeSim
                     var e = EngineBox();
                     want.az = 58f; want.up = 24f; want.at = e.center;
                     float len = Mathf.Sqrt(e.size.x * e.size.x + e.size.z * e.size.z);
-                    want.back = Mathf.Max(e.size.y * 0.66f / tan, len * 0.52f / wide) + len * 0.35f;
+                    want.back = Mathf.Max(e.size.y * 0.62f / tan, len * 0.52f / wide) + len * 0.30f;
                     if (any)
                     {
                         Vector3 v = box.center - e.center;
@@ -291,6 +298,7 @@ namespace PSXRacing.LifeSim
                         // its own side of the engine, a little round to the default; from above or below as it lies
                         if (h.magnitude > 0.06f) want.az = Mathf.MoveTowardsAngle(Vector3.SignedAngle(Nose, h, Vector3.up), want.az, 28f);
                         want.up = v.y > 0.10f ? 34f : v.y < -0.10f ? -16f : 14f;
+                        if (SeenFrom.TryGetValue(engineKeyUsed + "/" + lit[0], out var s)) { want.az = s.x; want.up = s.y; }
                         want.at = Vector3.Lerp(e.center, box.center, 0.5f);
                         want.back *= 0.82f;
                     }
@@ -302,7 +310,14 @@ namespace PSXRacing.LifeSim
                     want.az = 90f; want.up = -58f; want.at = floor + Vector3.up * 0.32f;
                     float full = Mathf.Max(carLength * 0.53f / wide, (carWidth * 0.86f + 0.5f) * 0.55f / tan) + 0.3f;
                     want.back = full;
-                    if (any)
+                    if (any && lit != null && System.Array.IndexOf(lit, "+corner") >= 0)
+                    {
+                        // one corner of the car, the front one on his side, from under its middle: the wheel stands behind it
+                        var c = CornerBox();
+                        want.at = c.center; want.az = CornerFrom.x; want.up = CornerFrom.y;
+                        want.back = Mathf.Clamp(c.size.magnitude * 0.62f / tan, 1.1f, full * 0.7f);
+                    }
+                    else if (any)
                     {
                         want.at = Vector3.Lerp(want.at, box.center, 0.85f);
                         want.back = Mathf.Clamp(Mathf.Max(box.size.x * 0.7f / wide, (box.size.z * 0.86f + box.size.y) * 0.7f / tan) + 0.5f, full * 0.42f, full);
@@ -326,10 +341,38 @@ namespace PSXRacing.LifeSim
                 default:
                     upMin = 2f; upMax = 82f;
                     want.az = 38f; want.up = 15f;
-                    want.at = floor + Vector3.up * carHeight * 0.45f;
-                    want.back = carLength * 0.35f + Mathf.Max(carLength * 0.5f / wide, carHeight * 0.68f / tan);
+                    want.at = floor + Vector3.up * carHeight * 0.25f;      // (low: the near corner of the nose stays in)
+                    want.back = carLength * 0.37f + Mathf.Max(carLength * 0.5f / wide, carHeight * 0.74f / tan);
                     break;
             }
+        }
+
+        /// <summary>Where a piece of the engine on its own is seen best, for the few that its own side of the engine hides (degrees round,
+        /// degrees up; measured by InspectPictureShots.Parts, which prints the best place of every one).</summary>
+        static readonly Dictionary<string, Vector2> SeenFrom = new Dictionary<string, Vector2>
+        {
+            [EngineReal.I4FR + "/Eng_Head"] = new Vector2(150f, 10f),
+            [EngineReal.I4FR + "/Eng_ThrottleBody"] = new Vector2(-60f, 10f),
+            [EngineReal.I4FR + "/Eng_WaterPump"] = new Vector2(-30f, -22f),
+            [EngineReal.I4FF + "/Eng_Head"] = new Vector2(0f, 10f),
+            [EngineReal.I4FF + "/Eng_CamSensor"] = new Vector2(-150f, 40f),
+        };
+
+        static readonly Vector2 CornerFrom = new Vector2(-60f, -30f);
+
+        /// <summary>The lit pieces at one corner of the car: the foremost one on the side that is looked at.</summary>
+        Bounds CornerBox()
+        {
+            Vector3 near = Quaternion.AngleAxis(90f, Vector3.up) * Nose; Bounds b = default; float best = float.MinValue;
+            foreach (var g in glows)
+            {
+                if (g.r == null) continue;
+                var c = g.r.bounds.center; float s = Vector3.Dot(c, Nose) + 0.5f * Vector3.Dot(c, near);
+                if (s > best) { best = s; b = g.r.bounds; }
+            }
+            var first = b.center;
+            foreach (var g in glows) if (g.r != null && Flat(g.r.bounds.center - first).magnitude < 0.45f) b.Encapsulate(g.r.bounds);
+            return b;
         }
 
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
@@ -527,10 +570,14 @@ namespace PSXRacing.LifeSim
             bool cooling = System.Array.IndexOf(lit, "Bay_Radiator") >= 0 || System.Array.IndexOf(lit, "Bay_Fan") >= 0 ||
                            System.Array.IndexOf(lit, "Bay_Overflow") >= 0 || System.Array.IndexOf(lit, "Bay_CoolantLine") >= 0 ||
                            System.Array.IndexOf(lit, "+cooling") >= 0;
+            // (what is asked for behind the radiator and the fan: they are off the car)
+            bool pump = System.Array.IndexOf(lit, "Eng_WaterPump") >= 0 || System.Array.IndexOf(lit, "+pump") >= 0, fan = System.Array.IndexOf(lit, "Bay_Fan") >= 0;
             switch (name)
             {
-                case "Bay_Fan_Clutch": return true;                // (bolted to the engine)
-                case "Bay_Radiator": case "Bay_Fan": case "Bay_Overflow": case "Bay_CoolantLine": case "Bay_RadiatorTabs": return cooling;
+                case "Bay_Fan_Clutch": return cooling && !pump;    // (it hides the whole front of the engine: only with the cooling)
+                case "Bay_Fan": return cooling && !pump;
+                case "Bay_Radiator": case "Bay_CoolantLine": case "Bay_RadiatorTabs": return cooling && !pump && !fan;
+                case "Bay_Overflow": return cooling && !pump;
                 case "Bay_Battery": case "Bay_BatteryTray": return System.Array.IndexOf(lit, "Bay_Battery") >= 0;
                 default: return false;
             }

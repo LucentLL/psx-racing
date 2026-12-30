@@ -189,25 +189,15 @@ namespace PSXRacing.LifeSim
         string nextWheelKey, shownWheelKey = "";
         bool shownOwnBrakes;
 
-        /// <summary>Shells with a rotor (or drum) and caliper painted on their own
-        /// wheelhouse walls: taking the wheels off already shows them. Read off a
-        /// render of each shell's walls, both sides, wheels off. The rest get the
-        /// drawn disc: bare walls, and gt_liftback_97, whose wall art is broken into
-        /// spikes and strips, so the disc is the better picture until that is fixed.</summary>
+        /// <summary>Shells whose own wheelhouse walls show a rotor and caliper: with the wheels off they need no other. Read off
+        /// pictures of every shell on the list of 2026-11-06, both sides, wheels off (pc149, 2026-12-30): of twenty only these
+        /// three still have them, the models delivered since came with bare walls and stood there as black holes. The last four
+        /// are worn by no catalogue car and were not looked at. Everything else gets hub, disc and caliper (ModelledBrakes).</summary>
         static readonly System.Collections.Generic.HashSet<string> PaintedBrakes =
             new System.Collections.Generic.HashSet<string>
             {
-                "charger_70", "civic_eg", "coupe_03", "crown_victoria", "fastback_96", "fixed_roof_99",
-                "fullsize_police", "fullsize_taxi", "fullsize_trooper", "gt_hardtop_73",
-                "gtr_89", "gtr_99", "hatch_76", "hatch_83_popup", "liftback_95",
-                "pony_fastback_69", "rally_coupe_98", "roadster_99", "roadster_na_popup",
-                "viper_gts",
-                // cars-1116: the owner's new shells (S13, F-body, FC painted)
-                "coupe_88", "pony_coupe_67", "rotary_coupe_87",
-                // cars2-1222: the new deliveries of the A70, Z30, NSX shape, sedan 98 and the three FDs have bare
-                // walls, the two 911 shapes a dark hub (rendered wheels off, all four sides): off this list, they get the drawn disc.
-                // cars-1127: the owner's 1996 pony coupe (rotor + caliper modelled on the body)
-                "pony_coupe_96",
+                "civic_eg", "coupe_88", "rally_coupe_98",
+                "crown_victoria", "fullsize_police", "fullsize_taxi", "fullsize_trooper",
             };
 
         readonly MeshRenderer[] brakeRenderers = new MeshRenderer[4];

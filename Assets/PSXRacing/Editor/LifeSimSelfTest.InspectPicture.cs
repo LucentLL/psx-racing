@@ -86,7 +86,19 @@ namespace PSXRacing.EditorTools
                         Check(p.words.Length <= 38, sub.key + ": its words fit the picture's foot", p.words);
                     }
                 Check(bare.Count == 0, "every part of the inspection has a picture and its words", string.Join(" ", bare));
+                foreach (var q in PictureOf.Covered)
+                {
+                    var d = CarEngineBay.EngineAssets.Get(q.Key.Split('/')[0]);
+                    foreach (var piece in q.Value.pieces) if (!piece.StartsWith("+") && (d == null || !d.pieces.Any(e => e.name == piece))) none.Add(q.Key + ": " + piece);
+                    Check(PictureOf.Parts.ContainsKey(q.Key.Split('/')[1]) && q.Value.words.Length <= 38, q.Key + ": a part of the page, its words fit", q.Value.words);
+                }
                 Check(none.Count == 0, "every piece a part names is in a model", string.Join(", ", none));
+                Check(PictureOf.NotFromAbove.All(k => PictureOf.Parts.ContainsKey(k.Split('/').Last())), "what is not seen from above is a part of the page");
+                var eg = CarCatalog.Get("honda_civic_sir_ii__eg___95");
+                var cover = PictureOf.For(Inspection.Comp.Engine, "valvecover", eg, Paint.DefFor(eg), false, out string at0, out _);
+                var pan = PictureOf.For(Inspection.Comp.Engine, "oilpan", eg, Paint.DefFor(eg), false, out string at1, out _);
+                Check(cover == CarViewer.InspectView.Bay && at0 == null && pan == CarViewer.InspectView.Engine && at1 != null,
+                      "the valve cover is looked at over the bay, the oil pan on the engine out of the car", at1);
 
                 // ---- the brakes behind a wheel ----
                 var set = Resources.Load<GameObject>("RunningGearHD/brakes");

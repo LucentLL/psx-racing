@@ -88,6 +88,72 @@ namespace PSXRacing.EditorTools
             Object.DestroyImmediate(t);
         }
 
+        /// <summary>How much of the picture the lit pieces take, in thousandths: drawn with them and without.</summary>
+        internal static float Seen(CarViewer v)
+        {
+            Color32[] Read()
+            {
+                v.RenderNow();
+                var rt = v.Target2; var was = RenderTexture.active; RenderTexture.active = rt;
+                var t = new Texture2D(rt.width, rt.height, TextureFormat.RGBA32, false);
+                t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); RenderTexture.active = was;
+                var p = t.GetPixels32(); Object.DestroyImmediate(t); return p;
+            }
+            v.LitShown(false); var b = Read(); v.LitShown(true); var a = Read();      // (with them last: the picture that is saved)
+            int n = 0;
+            for (int i = 0; i < a.Length; i++) if (Mathf.Abs(a[i].r - b[i].r) + Mathf.Abs(a[i].g - b[i].g) + Mathf.Abs(a[i].b - b[i].b) > 40) n++;
+            return n * 1000f / a.Length;
+        }
+
+        /// <summary>What can be seen of every lit part of the finished engines, over the bay and on its own, and from where it would be
+        /// seen best (PSX_SEEN_ALLROUND=1: 36 places round it, slow).</summary>
+        public static void Parts()
+        {
+            log.Clear(); failures = 0;
+            foreach (var id in new[] { Z, Civic, Teg, S14, SC })
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                var spec = CarCatalog.Get(id); var def = Paint.DefFor(spec);
+                var v = new GameObject("Viewer").AddComponent<CarViewer>(); v.width = 390; v.height = 150;
+                foreach (var c in new[] { Inspection.Comp.Engine, Inspection.Comp.Transmission, Inspection.Comp.Cooling })
+                    foreach (var part in Inspection.SubsOf(c).Select(s => s.key))
+                    {
+                        var pieces = BenchPicture.Pieces(c, part, BenchPicture.EngineOf(spec, def));
+                        if (pieces == null || pieces.All(p => p.StartsWith("+"))) { Say($"{id} {part}: nothing to light"); continue; }
+                        string s = $"{id} {part}:";
+                        if (CarViewer.HasBay(def))
+                        {
+                            v.ShowInspect(null, spec, CarViewer.InspectView.Bay, pieces, false, 2.6f); v.SetVisible(true);
+                            v.RenderNow(); v.RenderNow();
+                            s += $"  bay {Seen(v):0.0} ({v.LitCount} lit)"; Save(v.Target2, "seen_" + def.key + "_" + part + "_bay");
+                        }
+                        v.ShowInspect(null, spec, CarViewer.InspectView.Engine, pieces, false, 2.6f); v.SetVisible(true);
+                        v.RenderNow(); v.RenderNow();
+                        float now = Seen(v); Vector2 at = v.InspectFrom; int lit = v.LitCount;
+                        Save(v.Target2, "seen_" + def.key + "_" + part + "_engine");
+                        float best = 0f; Vector2 from = at; var row = new StringBuilder();
+                        if (lit > 0 && System.Environment.GetEnvironmentVariable("PSX_SEEN_ALLROUND") == "1")
+                            foreach (float up in new[] { -25f, 10f, 40f })
+                                for (float az = -150f; az <= 180f; az += 30f)
+                                {
+                                    var e = v.InspectFrom; v.InspectTurn(az - e.x, up - e.y); float q = Seen(v);
+                                    row.Append($" {q:0}"); if (az > 150f) row.Append(" /");
+                                    if (q > best) { best = q; from = new Vector2(az, up); }
+                                }
+                        Say(s + $"  engine {now:0.0} from {at.x:0}/{at.y:0} ({lit} lit), best {best:0.0} from {from.x:0}/{from.y:0} |{row}");
+                    }
+            }
+            Say("PARTS DONE");
+        }
+
+        /// <summary>One editor start for both; the parts' numbers go to PSXRacing_inspectparts.txt.</summary>
+        public static void PartsStill()
+        {
+            Parts();
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_inspectparts.txt"), log.ToString());
+            Still();
+        }
+
         // ------------------------------------------------------------------
 
         static readonly (string name, int w, int h)[] Sizes = { ("fhd", 1920, 1080), ("phone", 2400, 1080), ("t4x3", 1440, 1080) };
@@ -114,6 +180,7 @@ namespace PSXRacing.EditorTools
                 LifeSimManager.State.money = 8400;
                 var cars = new Dictionary<string, OwnedCar>();
                 foreach (var id in new[] { R34, Z, Civic, Teg, S14, SC }) cars[id] = Own(id, "pic_" + cars.Count);
+                LifeSimManager.State.tools.Add(Toolbox.Impact);      // (or the page would not take a wheel off)
                 void Page(string label, string id, Inspection.Comp c, string part = "", bool off = false, bool drawing = false, bool standIn = false)
                 {
                     BenchPicture.Drawing = drawing; EngineReal.ShowLayout = standIn;
@@ -164,6 +231,7 @@ namespace PSXRacing.EditorTools
             LifeSimManager.UseScratchSave("inspectpicture");
             LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex);
             LifeSimManager.State.money = 8400;
+            LifeSimManager.State.tools.Add(Toolbox.Impact);      // (or the page would not take a wheel off)
             Own(Z, "pic_z"); Own(Civic, "pic_civic"); Own(S14, "pic_s14"); Own(R34, "pic_r34");
             LifeSimManager.State.activeCar = "pic_z";
             LifeSimManager.Save();
@@ -222,19 +290,24 @@ namespace PSXRacing.EditorTools
         IEnumerator Body()
         {
             for (int i = 0; i < 30; i++) yield return null;
-            page = FindAnyObjectByType<LifeHomeScreen>();
+            page = FindAnyObjectByType<LifeHomeScreen>(); CarViewer.InspectEase = System.Environment.GetEnvironmentVariable("PSX_PICTURE_QUICK") != "1";
             InspectPictureShots.Check(page != null, "the home screen is up, " + SystemInfo.graphicsDeviceName);
             if (page == null) yield break;
             string dir = InspectPictureShots.Dir;
             var viewerF = typeof(LifeHomeScreen).GetField("viewer", Any);
             var worst = new Dictionary<string, float>();
             // the drawing first (what a press costs without any of this), then the pictures, then the pictures again
-            foreach (int round in new[] { 0, 1, 2 })
+            // (PSX_PICTURE_QUICK=1: one round, two cars, few frames: what it looks like, on the processor, no times)
+            bool quick = System.Environment.GetEnvironmentVariable("PSX_PICTURE_QUICK") == "1";
+            int settle = quick ? 8 : 45;
+            foreach (int round in quick ? new[] { 1 } : new[] { 0, 1, 2 })
             {
                 BenchPicture.Drawing = round == 0;
-                foreach (var car in new[] { "pic_z", "pic_civic", "pic_s14", "pic_r34" })
+                string onlyCars = System.Environment.GetEnvironmentVariable("PSX_PICTURE_CARS");
+                foreach (var car in !string.IsNullOrEmpty(onlyCars) ? onlyCars.Split(',') : quick ? new[] { "pic_z", "pic_r34" } : new[] { "pic_z", "pic_civic", "pic_s14", "pic_r34" })
                     foreach (var c in Inspection.Order)
                     {
+                        if (System.Environment.GetEnvironmentVariable("PSX_PICTURE_COMPS") is string cs && cs != "" && !cs.Split(',').Contains(c.ToString())) continue;
                         var parts = new List<string> { "" };
                         if (round > 0) parts.AddRange(Inspection.SubsOf(c).Select(s => s.key));
                         foreach (var part in parts)
@@ -242,28 +315,46 @@ namespace PSXRacing.EditorTools
                             bool off = c == Inspection.Comp.Wheels && part != "tires" && part != "rims";
                             float before = 0f; for (int i = 0; i < 4; i++) { yield return null; before = Mathf.Max(before, Time.unscaledDeltaTime); }
                             Press(car, c, part, off);
-                            float top = 0f, t0 = Time.realtimeSinceStartup; int at = 0, n = 0; CarViewer v = null;
-                            while (n < 45 || v != null && !v.LitSettled && Time.realtimeSinceStartup - t0 < 6f)
+                            float top = 0f, t0 = Time.realtimeSinceStartup; int at = 0, n = 0; CarViewer v = null; int firsts = 0;
+                            while (n < settle || v != null && !v.LitSettled && Time.realtimeSinceStartup - t0 < 6f)
                             {
                                 yield return null; n++;
                                 v = (CarViewer)viewerF.GetValue(page);
                                 if (Time.unscaledDeltaTime > top) { top = Time.unscaledDeltaTime; at = n; }
+                                // what the first frames of a car's engine look like (this very press is not measured)
+                                if (round == 1 && c == Inspection.Comp.Engine && part == "" && v != null && v.EngineUp && firsts < 2)
+                                { InspectPictureShots.Save(v.Target2, "first_" + car.Substring(4) + "_" + firsts++); top = 0f; }
                             }
                             string what = car.Substring(4) + " " + c + (part.Length > 0 ? " / " + part : "") + (round == 0 ? ", drawing" : ", " + (v != null ? v.Inspecting.ToString() : "none"));
                             var asked = BenchPicture.Pieces(c, part);
                             bool named = asked != null && asked.Any(a => !a.StartsWith("+"));
                             bool shows = round > 0 && v != null && v.Inspecting != CarViewer.InspectView.None;
                             InspectPictureShots.Say($"    round {round}: {what}: longest frame {top * 1000f:0.0} ms (frame {at} after the press; {before * 1000f:0.0} before)" +
-                                (shows && named ? $"; {v.LitCount} pieces lit" + (v.LitSettled ? "" : ", NOT SETTLED") : ""));
+                                (shows && named ? $"; {v.LitCount} pieces lit" + (v.LitSettled ? "" : ", NOT SETTLED") + (round == 1 ? $", {InspectPictureShots.Seen(v):0.0} thousandths of the picture" : "") : ""));
                             string k = round + (shows ? " picture" : " drawing");
                             worst[k] = Mathf.Max(worst.TryGetValue(k, out var w) ? w : 0f, top);
                             if (round == 1 && shows) InspectPictureShots.Save(v.Target2, "play_" + car.Substring(4) + "_" + c + (part.Length > 0 ? "_" + part : ""));
+                            if (quick && shows && v.Inspecting == CarViewer.InspectView.Under && (asked.Contains("+corner") || part == "mounts" || part == "endlinks"))
+                            {
+                                var row = new StringBuilder(); float best = 0f; Vector2 from = v.InspectFrom;
+                                foreach (float up in new[] { -10f, -30f, -55f })
+                                {
+                                    for (float az = -150f; az <= 180f; az += 30f)
+                                    {
+                                        var e = v.InspectFrom; v.InspectTurn(Mathf.DeltaAngle(e.x, az), up - e.y); float q = InspectPictureShots.Seen(v);
+                                        row.Append($" {q:0.0}"); if (q > best) { best = q; from = new Vector2(az, up); }
+                                    }
+                                    row.Append(" /");
+                                }
+                                { var e = v.InspectFrom; v.InspectTurn(Mathf.DeltaAngle(e.x, from.x), from.y - e.y); v.RenderNow(); InspectPictureShots.Save(v.Target2, "best_" + car.Substring(4) + "_" + part); }
+                                InspectPictureShots.Say($"      best {best:0.0} from {from.x:0}/{from.y:0} |{row}");
+                            }
                             if (round == 1 && shows && named && c != Inspection.Comp.Body) InspectPictureShots.Check(v.LitSettled && v.LitCount > 0, what + ": its piece is found and lit", v.LitCount);
                         }
                     }
             }
             foreach (var k in worst) InspectPictureShots.Say($"  longest frame, round {k.Key}: {k.Value * 1000f:0.0} ms");
-            InspectPictureShots.Check(worst.Where(k => k.Key.EndsWith("picture")).All(k => k.Value < 0.050f), "no frame of 50 ms when the picture changes");
+            if (!quick) InspectPictureShots.Check(worst.Where(k => k.Key.EndsWith("picture")).All(k => k.Value < 0.050f), "no frame of 50 ms when the picture changes");
             // turned, tilted, zoomed
             Press("pic_z", Inspection.Comp.Engine, "", false);
             for (int i = 0; i < 60; i++) yield return null;

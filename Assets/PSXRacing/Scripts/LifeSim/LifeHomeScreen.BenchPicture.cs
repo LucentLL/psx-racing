@@ -43,18 +43,18 @@ namespace PSXRacing.LifeSim
             // the driveline
             ["propshaft"] = ("PROP SHAFT", new[] { "RG_Propshaft", "RG_PropshaftFront", "RG_CenterBearing", "RG_SlipYoke", "RG_GearboxFlange", "RG_PinionFlange" }),
             ["diff"] = ("DIFFERENTIAL", new[] { "RG_Diff" }),
-            ["cvboots"] = ("CV BOOTS", new[] { "RG_CVBoot_*" }),
+            ["cvboots"] = ("CV BOOTS", new[] { "RG_CVBoot_*", "+corner" }),
             // the steering
-            ["tierods"] = ("TIE RODS", new[] { "RG_TieRod_*" }),
+            ["tierods"] = ("TIE RODS", new[] { "RG_TieRod_*", "+corner" }),
             ["pslines"] = ("STEERING PUMP AND RACK", new[] { "Eng_PSPump", "RG_Rack", "RG_RackBar" }),
             ["rackboots"] = ("RACK BOOTS", new[] { "RG_RackBoot_*" }),
             // the suspension
-            ["struts"] = ("STRUTS", new[] { "RG_StrutBody_*", "RG_StrutRod_*" }),
+            ["struts"] = ("STRUTS", new[] { "RG_StrutBody_*", "RG_StrutRod_*", "+corner" }),
             ["controlarms"] = ("CONTROL ARMS", new[] { "RG_LowerArm_*", "RG_TensionRod_*", "RG_UpperLinkA_*", "RG_UpperLinkB_*", "RG_ToeLink_*" }),
-            ["balljoints"] = ("KNUCKLES, THE BALL JOINTS ON THEM", new[] { "RG_Knuckle_*" }),
-            ["springs"] = ("SPRINGS", new[] { "RG_Spring_*" }),
+            ["balljoints"] = ("KNUCKLES, THE BALL JOINTS ON THEM", new[] { "RG_Knuckle_*", "+corner" }),
+            ["springs"] = ("SPRINGS", new[] { "RG_Spring_*", "+corner" }),
             ["endlinks"] = ("SWAY BARS AND END LINKS", new[] { "RG_EndLink_*", "RG_SwayBar_*" }),
-            // wheels and brakes ("+": looked at, nothing lit)
+            // wheels and brakes ("+": where to look, nothing lit; "+corner": all of them are lit, one is looked at)
             ["tires"] = ("TIRE", new[] { "+wheel" }),
             ["rims"] = ("RIM", new[] { "+wheel" }),
             ["pads"] = ("CALIPERS, THE PADS IN THEM", new[] { "RG_Caliper_*" }),
@@ -63,6 +63,32 @@ namespace PSXRacing.LifeSim
             // the body
             ["exhaust"] = ("EXHAUST", new[] { "RG_Exhaust", "RG_MidPipe", "RG_Muffler", "RG_ExhaustMounts" }),
         };
+
+        /// <summary>On this engine the part cannot be seen from anywhere: what lies over it is lit, and the words say so.</summary>
+        public static readonly Dictionary<string, (string words, string[] pieces)> Covered = new Dictionary<string, (string, string[])>
+        {
+            [EngineReal.I4FR + "/plugs"] = ("COILS AND PLUGS, UNDER THIS COVER", new[] { "Eng_ValveCover" }),
+            [EngineReal.I6FR + "/waterpump"] = ("WATER PUMP, UNDER THE TIMING COVER", new[] { "Eng_TimingCover", "+pump" }),
+            [EngineReal.I6FR + "/plugs"] = ("COILS AND PLUGS, UNDER THIS COVER", new[] { "Eng_ValveCover" }),
+        };
+
+        /// <summary>Parts nobody sees over an open hood (measured on the finished models, InspectPictureShots.Parts: under two thousandths of
+        /// the picture): they are shown on the engine out of the car. "engine/part": on that engine only.</summary>
+        public static readonly HashSet<string> NotFromAbove = new HashSet<string>
+        { "headgasket", "oilpan", "transpan", "clutch", "mounts", "waterpump", EngineReal.I4FR + "/throttle", EngineReal.I4FF + "/fan" };
+
+        /// <summary>The part on this engine (the asset's key, null: any).</summary>
+        static bool PartOf(string part, string engine, out (string words, string[] pieces) p)
+        {
+            p = default;
+            if (string.IsNullOrEmpty(part)) return false;
+            return engine != null && Covered.TryGetValue(engine + "/" + part, out p) || Parts.TryGetValue(part, out p);
+        }
+        public static string WordsOf(string part, string engine) => PartOf(part, engine, out var p) ? p.words : null;
+
+        /// <summary>The asset of the engine this car would show.</summary>
+        public static string EngineOf(CarSpec spec, CarModelDef def) =>
+            spec == null || def == null ? null : EngineReal.Engine(EngineLibrary.Choose(spec, CarParts.PartsDef(def) ?? def));
 
         /// <summary>The picture for this system and part of this car, None = the drawing.</summary>
         /// <param name="note">A line for the picture (out of the car, how near the engine is to his), or why there is only the drawing.</param>
@@ -94,15 +120,16 @@ namespace PSXRacing.LifeSim
             else if (near == EngineReal.Likeness.Layout) note = "STAND-IN: " + (shape.StartsWith("I") ? "AN " : "A ") + shape + ", NOT THIS CAR'S ENGINE";
             if (gear && near != EngineReal.Likeness.Layout && (part == "oilpan" || part == "transpan" || part == "clutch" || part == "mounts" || comp == Inspection.Comp.Transmission))
                 return CarViewer.InspectView.Under;
-            if (CarViewer.HasBay(def)) return CarViewer.InspectView.Bay;
+            if (CarViewer.HasBay(def) && comp != Inspection.Comp.Transmission && !NotFromAbove.Contains(part) &&
+                !NotFromAbove.Contains(EngineReal.Engine(choice) + "/" + part)) return CarViewer.InspectView.Bay;
             where = "OUT OF THE CAR";
             return CarViewer.InspectView.Engine;
         }
 
         /// <summary>What to light, for the viewer (null: nothing).</summary>
-        public static string[] Pieces(Inspection.Comp comp, string part)
+        public static string[] Pieces(Inspection.Comp comp, string part, string engine = null)
         {
-            if (!string.IsNullOrEmpty(part) && Parts.TryGetValue(part, out var p))
+            if (PartOf(part, engine, out var p))
                 return comp == Inspection.Comp.Cooling ? With(p.pieces, "+cooling") : p.pieces;
             return comp == Inspection.Comp.Cooling ? new[] { "+cooling" } : null;
         }
@@ -121,7 +148,7 @@ namespace PSXRacing.LifeSim
         Text benchPicWords;
         string benchPicMissing;
 
-        const float PicLineH = 24f, PicPad = 8f;
+        const float PicLineH = 24f, PicPad = 8f, PicBtnH = 30f;
 
         /// <summary>The picture field of the inspection: the real parts, or the drawing over the car, and one button from the one to
         /// the other.</summary>
@@ -139,10 +166,11 @@ namespace PSXRacing.LifeSim
             if (real)
             {
                 bool off = inspectWheelsOff || car.noWheels;
-                var pieces = BenchPicture.Pieces(inspectComp, part);
+                string engine = BenchPicture.EngineOf(spec, def);
+                var pieces = v == CarViewer.InspectView.Body ? null : BenchPicture.Pieces(inspectComp, part, engine);    // (the whole car: nothing is lit)
                 Viewer.ShowInspect(car, spec, v, pieces, off, w / h);
                 if (Viewer.Shown != null) Viewer.AttachTo(panel);
-                if (BenchPicture.Parts.TryGetValue(part, out var p)) words = p.words;
+                words = pieces == null ? null : BenchPicture.WordsOf(part, engine);
                 if (v == CarViewer.InspectView.Wheels && !off && (part == "pads" || part == "rotors" || part == "bearings"))
                     words = "TAKE THE WHEELS OFF TO SEE THEM";
                 else if (words != null && pieces != null) benchPicMissing = words + ": NOT ON THIS MODEL";
@@ -150,12 +178,15 @@ namespace PSXRacing.LifeSim
             }
             else
             {
-                DrawChassis(panel, w, h, inspectComp, car);
                 if (can) note = null;     // (his own choice: nothing to explain)
+                // the line or the button has a strip of its own over the drawing: neither lies on a wheel of it
+                float head = def == null ? 0f : can ? PicBtnH : note != null ? PicLineH : 0f;
+                var under = head <= 0f ? panel : MenuKit.Rect(panel, "PicDrawing", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -head), new Vector2(w, h - head));
+                DrawChassis(under, w, h - head, inspectComp, car);
             }
             if (def == null) return;      // the row is off: the page as it was
 
-            float btnW = 104f, btnH = 28f, left = -w * 0.5f + PicPad;
+            float btnW = 104f, btnH = PicBtnH - 2f, left = -w * 0.5f + PicPad;
             if (note != null)
             {
                 float nw = w - 2f * PicPad - (can ? btnW + 6f : 0f);
@@ -168,6 +199,7 @@ namespace PSXRacing.LifeSim
                 PicStrip(panel, h - PicLineH, Mathf.Min(ww, EvTextW(words, 20, true)) + 2f * PicPad);
                 benchPicWords = EvLine(words, 20, left, -(h - PicLineH), ww, PicLineH, PicAmber, TextAnchor.MiddleLeft, true, panel, 1f);
             }
+            if (real && viewer != null) BenchPictureWords();      // (known at once when the models are in already)
             if (can)
             {
                 string cap = real ? "DRAWING" : "PICTURE";
@@ -194,6 +226,11 @@ namespace PSXRacing.LifeSim
         void BenchPictureTick()
         {
             viewer.InspectKeys(Time.unscaledDeltaTime);
+            BenchPictureWords();
+        }
+
+        void BenchPictureWords()
+        {
             if (benchPicMissing == null || benchPicWords == null || !viewer.LitSettled) return;
             if (viewer.LitCount == 0 && viewer.LitAsked) benchPicWords.text = benchPicMissing;
             benchPicMissing = null;
