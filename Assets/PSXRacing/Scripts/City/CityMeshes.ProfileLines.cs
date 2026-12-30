@@ -10,23 +10,47 @@ namespace PSXRacing.City
     ///   kind 36, a line:  traffic byte = style (0 solid, 1 broken, 2 dots), side = a number that keeps lines apart, a0 = place along the piece, a1 = the line's place there in metres left of the piece's own line.
     ///   kind 37, a piece: a0 = metres along the street at the piece's end a. The broken lines keep one rhythm over all joints with it.
     /// A crosswalk, a stop bar and a rail crossing break the lines as before; a line that ends within 14 m of its stop bar ends at the bar. The yellow line of a divided street has rows of its own (34, CityMeshes.FreeYellow.cs).
+    /// Styles 5 (white) and 6 (yellow) are the 1 ft bars of a hatched strip, each a line of its own.
     /// Styles 3 and 4 are yellow, solid and broken: the two lines in the middle of a two-way street, and the four of its middle lane. A piece with such a row paints no yellow line of its own either.
     /// No such rows: nothing here runs.
     /// </summary>
     public static partial class CityMeshes
     {
-        const string ProfileLine = "profile line"; const float PwHalfW = 0.05f, PwStepM = 6f, PwDashM = 3.048f, PwDashEveryM = 12.192f, PwDotM = 0.9144f, PwDotEveryM = 3.6576f, PwBarReachM = 14f;
+        const string ProfileLine = "profile line"; const float PwHalfW = 0.05f, PwStepM = 6f, PwDashM = 3.048f, PwDashEveryM = 12.192f, PwDotM = 0.9144f, PwDotEveryM = 3.6576f, PwBarReachM = 14f, PwBarHalfW = 0.15f;
         static readonly Dictionary<int, SortedDictionary<int, List<Vector2>>> pwRows = new Dictionary<int, SortedDictionary<int, List<Vector2>>>();   // piece: style * 256 + number: (place, left of the piece's line)
         static readonly Dictionary<int, float> pwPhase = new Dictionary<int, float>(); static readonly HashSet<int> pwYellow = new HashSet<int>();   // pwYellow: pieces whose yellow lines come from the profile too
         public static int PwPieces, PwLines; public static float PwMetres;
         static void PwClear() { pwRows.Clear(); pwPhase.Clear(); pwYellow.Clear(); poPieces.Clear(); poMeasured.Clear(); }
         static void PwAdd(int edge, byte style, byte id, byte kind, float a0, float a1)
         {
-            if (kind == 37) { pwPhase[edge] = a0; poPieces.Add(edge); return; } if (style > 2) pwYellow.Add(edge);
+            if (kind == 37) { pwPhase[edge] = a0; poPieces.Add(edge); return; } if (style == 3 || style == 4) pwYellow.Add(edge);
             if (!pwRows.TryGetValue(edge, out var by)) pwRows[edge] = by = new SortedDictionary<int, List<Vector2>>(); int key = style * 256 + id; if (!by.TryGetValue(key, out var l)) by[key] = l = new List<Vector2>(8); l.Add(new Vector2(a0, a1));
         }
         /// <summary>This piece's line k is not painted by the rules: its lines come from the street's profile (a yellow one only where the profile has the yellow line).</summary>
         internal static bool PwOff(CityMap.Edge e, int k) => pwPhase.Count > 0 && k >= 0 && pwPhase.ContainsKey(e.index) && (pwYellow.Contains(e.index) || !YcIsYellow(e, k));
+        /// <summary>(MEDIANS 145) Both pieces of a through road have all their lines from the profile: the patch between them carries none of its own (it drew the same line twice over 17 m at University City Boulevard's opening).</summary>
+        static bool PwBoth(CityMap.Edge a, CityMap.Edge b) => pwPhase.Count > 0 && pwPhase.ContainsKey(a.index) && pwPhase.ContainsKey(b.index) && (FyWhole(a) || pwYellow.Contains(a.index)) && (FyWhole(b) || pwYellow.Contains(b.index));
+
+        /// <summary>The line of these rows (place along the piece, metres left of it) on the ground, map view: straight from row to row, 15 m longer at both ends. The rows are measured square to the piece's line
+        /// between 0.7 m before and 0.7 m behind the place (prof2plan.py), and that is undone here.</summary>
+        internal static Vector2[] PwWorld(CityMap.Edge e, List<Vector2> l)
+        {
+            var w = new List<Vector2>(l.Count + 2); foreach (var q in l) { float s = Mathf.Clamp(q.x, 0f, e.length); Vector2 d = e.PointAt(Mathf.Min(s + 0.7f, e.length)) - e.PointAt(Mathf.Max(0f, s - 0.7f)); if (d.sqrMagnitude < 1e-8f) continue; d.Normalize(); w.Add(e.PointAt(s) + new Vector2(-d.y, d.x) * q.y); }
+            if (w.Count < 2) return null; Vector2 a = w[0] - w[1], b = w[w.Count - 1] - w[w.Count - 2]; if (a.sqrMagnitude < 1e-6f || b.sqrMagnitude < 1e-6f) return null; w.Insert(0, w[0] + a.normalized * 15f); w.Add(w[w.Count - 1] + b.normalized * 15f); return w.ToArray();
+        }
+
+        /// <summary>A row of the road's mesh from w0 (lateral l0) to w1 (lateral l1): the stretch a..b of a painted line is moved to where the line itself passes this row. Between two cross-sections the mesh turns
+        /// evenly, the piece's own line in corners: near the end of a piece that turns away from its street by 17 degrees (12596, North Tryon before Harris) a lane line laid by its lateral alone wandered 0.4 m and shook.</summary>
+        static void PwSeat(Vector2[] line, Vector3 w0, Vector3 w1, float l0, float l1, ref float a, ref float b)
+        {
+            Vector2 o = new Vector2(w0.x + tileOrigin.x, w0.z + tileOrigin.z), d = new Vector2(w1.x - w0.x, w1.z - w0.z); float dd = d.sqrMagnitude, mid = 0.5f * (a + b), best = 1.2f, at = 0f; if (dd < 1e-4f || l1 - l0 < 1e-3f) return;
+            for (int i = 0; i + 1 < line.Length; i++)
+            {
+                Vector2 p = line[i] - o, r = line[i + 1] - line[i]; float c = d.x * r.y - d.y * r.x; if (Mathf.Abs(c) < 1e-7f) continue; float v = (p.x * d.y - p.y * d.x) / c; if (v < -1e-4f || v > 1.0001f) continue;
+                float lat = Mathf.LerpUnclamped(l0, l1, (p.x * r.y - p.y * r.x) / c); if (Mathf.Abs(lat - mid) < best) { best = Mathf.Abs(lat - mid); at = lat - mid; }
+            }
+            if (best < 1.2f) { a += at; b += at; }
+        }
 
         static void ProfileLines(CityMap map, Trims t)
         {
@@ -42,14 +66,15 @@ namespace PSXRacing.City
                 var add = new List<PaintMark>(16); bool ownYellow = pwYellow.Contains(ei); if (ownYellow) ms.RemoveAll(m => m.style == MkGlyph && m.yellow && m.zone == SpSplitZone); for (int k = 0; k < lay.kind.Length; k++) if (ownYellow || !YcIsYellow(e, k)) add.Add(new PaintMark { style = MkOff, edge = ei, s0 = -1f, s1 = e.length + 1f, k = k, what = "laid from the profile" });
                 if (pwRows.TryGetValue(ei, out var by)) foreach (var q in by)
                 {
-                    var l = q.Value; if (l.Count < 2) continue; l.Sort((a, b) => a.x.CompareTo(b.x)); int style = q.Key / 256; bool yel = style > 2; if (yel) style -= 3; float s0 = Mathf.Max(0f, l[0].x), s1 = Mathf.Min(e.length, l[l.Count - 1].x);
-                    if (bars.TryGetValue(ei * 2 + 1, out float bar) && Mathf.Abs(s1 - bar) < PwBarReachM) s1 = Mathf.Min(e.length, bar); if (!e.oneway && bars.TryGetValue(ei * 2, out bar) && Mathf.Abs(s0 - bar) < PwBarReachM && s0 > 0.5f) s0 = Mathf.Max(0f, bar);
+                    var l = q.Value; if (l.Count < 2) continue; l.Sort((a, b) => a.x.CompareTo(b.x)); int style = q.Key / 256; bool bar9 = style > 4, yel = style == 3 || style == 4 || style == 6; if (bar9) style = 0; else if (yel) style -= 3; float s0 = Mathf.Max(0f, l[0].x), s1 = Mathf.Min(e.length, l[l.Count - 1].x);
+                    float bar = 0f; if (!bar9 && bars.TryGetValue(ei * 2 + 1, out bar) && Mathf.Abs(s1 - bar) < PwBarReachM) s1 = Mathf.Min(e.length, bar); if (!bar9 && !e.oneway && bars.TryGetValue(ei * 2, out bar) && Mathf.Abs(s0 - bar) < PwBarReachM && s0 > 0.5f) s0 = Mathf.Max(0f, bar);
                     float At(float s) { if (s <= l[0].x) return l[0].y; for (int k = 1; k < l.Count; k++) if (s <= l[k].x) return Mathf.Lerp(l[k - 1].y, l[k].y, Mathf.InverseLerp(l[k - 1].x, l[k].x, s)); return l[l.Count - 1].y; }
+                    var world = PwWorld(e, l);
                     var pcs = new List<Vector2[]>(16); var bp = new List<float>(64);
                     void Lay(float a, float b)
                     {
                         if (b - a < 0.15f) return; foreach (var g in gaps) if (g.x < b - 0.02f && g.y > a + 0.02f) { Lay(a, Mathf.Min(b, g.x)); Lay(Mathf.Max(a, g.y), b); return; }
-                        float la = At(a), lb = At(b), hw = (style == 2 ? DWHalf : PwHalfW) * Mathf.Clamp(Mathf.Sqrt((b - a) * (b - a) + (lb - la) * (lb - la)) / (b - a), 1f, 2f);
+                        float la = At(a), lb = At(b), hw = (bar9 ? PwBarHalfW : style == 2 ? DWHalf : PwHalfW) * Mathf.Clamp(Mathf.Sqrt((b - a) * (b - a) + (lb - la) * (lb - la)) / (b - a), 1f, 2f);
                         pcs.Add(new[] { new Vector2(la - hw, a), new Vector2(la + hw, a), new Vector2(lb + hw, b), new Vector2(lb - hw, b) }); bp.Add(a); bp.Add(b); PwMetres += b - a;
                     }
                     if (style == 0) { int m = Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / PwStepM)); for (int i = 0; i < m; i++) Lay(Mathf.Lerp(s0, s1, (float)i / m), Mathf.Lerp(s0, s1, (float)(i + 1) / m)); }
@@ -58,9 +83,9 @@ namespace PSXRacing.City
                         float on = style == 1 ? PwDashM : PwDotM, every = style == 1 ? PwDashEveryM : PwDotEveryM, ph = pwPhase[ei];
                         for (float s = Mathf.Floor((s0 + ph) / every) * every - ph; s < s1; s += every) Lay(Mathf.Max(s0, s), Mathf.Min(s1, s + on));
                     }
-                    if (gaps.Count > 0) FyNoStubs(pcs, bp, style == 0 ? FyStubM : style == 1 ? 0.9f : 0.3f);   // (MEDIANS 145) no dot between two bars
+                    if (gaps.Count > 0) FyNoStubs(pcs, bp, style == 0 ? 3f : style == 1 ? 0.9f : 0.3f);   // (MEDIANS 145) no dot between two bars
                     if (pcs.Count == 0) continue; bp.Sort(); var uq = new List<float>(bp.Count); foreach (float v in bp) if (uq.Count == 0 || v - uq[uq.Count - 1] > 1e-3f) uq.Add(v); if (uq.Count < 2) continue; var tg = e.TangentAt(0.5f * (s0 + s1));
-                    add.Add(new PaintMark { style = MkGlyph, edge = ei, s0 = uq[0], s1 = uq[uq.Count - 1], pieces = pcs, bps = uq.ToArray(), side = 0, yellow = yel, zone = yel ? SpSplitZone : 0, what = ProfileLine, hdg = Mathf.Repeat(Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg, 360f) }); PwLines++;
+                    add.Add(new PaintMark { style = MkGlyph, edge = ei, s0 = uq[0], s1 = uq[uq.Count - 1], pieces = pcs, bps = uq.ToArray(), line = world, side = 0, yellow = yel, zone = yel ? SpSplitZone : 0, what = ProfileLine, hdg = Mathf.Repeat(Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg, 360f) }); PwLines++;
                 }
                 ms.InsertRange(0, add); PwPieces++;
             }

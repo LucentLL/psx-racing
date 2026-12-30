@@ -234,7 +234,7 @@ namespace PSXRacing.City
         }
 
         /// <summary>Is the point on the pavement of a junction of the outline plan (mouths included)?</summary>
-        static bool OlPaved(Vector2 p)
+        internal static bool OlPaved(Vector2 p)
         {
             if (olAll == null) return false;
             foreach (var x in olAll)

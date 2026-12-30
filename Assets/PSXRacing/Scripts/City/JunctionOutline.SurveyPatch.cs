@@ -113,6 +113,7 @@ namespace PSXRacing.City
                 foreach (var mk in ms)
                 {
                     if (mk.style != MkGlyph || mk.pieces == null || ((only || spWalksOnly) && mk.what != "crosswalk" && mk.what != ProfileLine)) continue;
+                    bool own145 = mk.what == ProfileLine; rsOnAxis = !own145 && spAxis.ContainsKey(e.index);   // (MEDIANS 145) a line from the profile is smooth as it is: neither bent nor laid along another axis
                     // (ROADSALL, 12-23) a crosswalk lies where the photograph has it, also within the old mouth: it was cut off along the old mouth's line, its bars shorter and shorter towards one kerb (n914)
                     float lo0 = lo, hi0 = hi; if (SpWholeWalkOn && mk.what == "crosswalk" || mk.what == ProfileLine) { if (atA) lo0 = 0f; else hi0 = e.length; }
                     if (Mathf.Max(mk.s0, mk.s1) <= lo0 + 0.01f || Mathf.Min(mk.s0, mk.s1) >= hi0 - 0.01f) continue;
@@ -122,12 +123,12 @@ namespace PSXRacing.City
                         float y0 = float.MaxValue, y1 = float.MinValue; foreach (var q in pc) { y0 = Mathf.Min(y0, q.y); y1 = Mathf.Max(y1, q.y); }
                         if (y1 <= lo0 || y0 >= hi0) continue;   // that piece lies on the ribbon: drawn there
                         int gk0 = throughStrips.Count;
-                        if (y0 >= lo0 && y1 <= hi0) { RsPoly(origin, e, pc, mk.yellow); SpGlyphPieces++; for (int g2 = gk0; g2 < throughStrips.Count; g2++) throughStrips[g2].armA = e.index; if (spBendHost != null && !spAxis.ContainsKey(e.index)) SpBendGlyphs(map, js, e, origin, gk0); continue; }
+                        if (y0 >= lo0 && y1 <= hi0) { RsPoly(origin, e, pc, mk.yellow); SpGlyphPieces++; for (int g2 = gk0; g2 < throughStrips.Count; g2++) throughStrips[g2].armA = e.index; if (!own145 && spBendHost != null && !spAxis.ContainsKey(e.index)) SpBendGlyphs(map, js, e, origin, gk0); continue; }
                         // (PATCH-4) a piece across the row: the ribbon draws its part beyond the row (its columns), the patch the
                         // part inside - clipped at the row, never both (n2198's doubled ONLY: the census's c3 / e3)
                         var cp = SpClipS(SpClipS(new List<Vector2>(pc), lo0, true), hi0, false);
                         for (int q = 1; q + 1 < cp.Count; q++) { RsPoly(origin, e, new[] { cp[0], cp[q], cp[q + 1] }, mk.yellow); SpGlyphPieces++; }
-                        for (int g2 = gk0; g2 < throughStrips.Count; g2++) throughStrips[g2].armA = e.index; if (spBendHost != null && !spAxis.ContainsKey(e.index)) SpBendGlyphs(map, js, e, origin, gk0);
+                        for (int g2 = gk0; g2 < throughStrips.Count; g2++) throughStrips[g2].armA = e.index; if (!own145 && spBendHost != null && !spAxis.ContainsKey(e.index)) SpBendGlyphs(map, js, e, origin, gk0);
                     }
                 }
             }
@@ -1018,7 +1019,7 @@ namespace PSXRacing.City
                     {
                         // (a branch: the old builder ran two ribbons through the node; where one of the through road's ribbons began
                         // farther out - n1403's 11 m - its centre and lane lines had a hole) from one's old end to the other's
-                        var Ah = map.edges[h7a]; var Bh = map.edges[h7b]; int na7 = NodeOfE(Ah), nb7 = NodeOfE(Bh); var c7 = trims.control;
+                        var Ah = map.edges[h7a]; var Bh = map.edges[h7b]; if (PwBoth(Ah, Bh)) return; int na7 = NodeOfE(Ah), nb7 = NodeOfE(Bh); var c7 = trims.control;
                         if (c7.TrimAt(Ah, na7) + c7.TrimAt(Bh, nb7) > 1f)
                         {
                             var tr7 = -OutDir(Ah, na7); bool sl7 = false, sr7 = false;
@@ -1033,7 +1034,7 @@ namespace PSXRacing.City
                 if (throughStrips.Count == 0) return;
                 if (iA >= 0)
                 {
-                    var A7 = map.edges[list[iA]]; var B7 = map.edges[list[iB]];
+                    var A7 = map.edges[list[iA]]; var B7 = map.edges[list[iB]]; if (PwBoth(A7, B7)) { ReleaseStrips(); return; }
                     SpDropUndrawnEdges(map, js, A7, B7, origin, 0);
                     foreach (var st in throughStrips) { st.armA = A7.index; st.armB = B7.index; }
                     foreach (var st in throughStrips)

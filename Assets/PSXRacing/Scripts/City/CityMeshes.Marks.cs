@@ -59,6 +59,8 @@ namespace PSXRacing.City
             public float[] px, pd; public bool fromA; public float c0, xN, blend; public int sideH;
             public List<Vector2[]> pieces; public float[] bps; public float hdg;
             public int zone; public string what; public bool yellow;
+            /// <summary>(LANES 145) MkGlyph: the painted line itself, map view; its pieces are moved onto it row by row (CityMeshes.ProfileLines.cs). Null: they lie by their laterals, as ever.</summary>
+            public Vector2[] line;
             /// <summary>(road forks 12-05) MkAuxDW / MkAuxLS: the lanes the aux run carries (lane lines between them).</summary>
             public int lanes;
             /// <summary>(round A, 12-13/14) a MIRROR zone's aux mark: the trunk hands these lanes over, so they are full
@@ -2106,6 +2108,7 @@ namespace PSXRacing.City
                         // (and its slanted end is a point at its first corner: the bar is as wide as its second one, or it was a wedge over the whole row)
                         float ra9 = sa, rb9 = sb; if (CrossPlanOn) { float e0 = y0, e1 = y1; if (pc.Length == 4) { float s0 = float.MaxValue, s1 = float.MinValue; int lo9 = 0, hi9 = 0; for (int q = 1; q < 4; q++) { if (pc[q].y < pc[lo9].y) lo9 = q; if (pc[q].y > pc[hi9].y) hi9 = q; } for (int q = 0; q < 4; q++) { if (q != lo9) s0 = Mathf.Min(s0, pc[q].y); if (q != hi9) s1 = Mathf.Max(s1, pc[q].y); } if (s0 - y0 < 0.04f && s1 - s0 > 0.3f) e0 = s0; if (y1 - s1 < 0.04f && s1 - s0 > 0.3f) e1 = s1; } if (ra9 < e0 && e0 - ra9 < 0.065f) ra9 = e0; if (rb9 > e1 && rb9 - e1 < 0.065f) rb9 = e1; if (rb9 - ra9 < 1e-3f) { ra9 = sa; rb9 = sb; } }
                         if (!Cross(pc, ra9, out float a0, out float a1) || !Cross(pc, rb9, out float b0, out float b1)) continue;
+                        if (m.line != null) { PwSeat(m.line, P(ta, loA, out _), P(ta, hiA, out _), loA, hiA, ref a0, ref a1); PwSeat(m.line, P(tb, loB, out _), P(tb, hiB, out _), loB, hiB, ref b0, ref b1); }
                         a0 = Mathf.Max(a0, loA); a1 = Mathf.Min(a1, hiA); b0 = Mathf.Max(b0, loB); b1 = Mathf.Min(b1, hiB);
                         if (a1 - a0 < 1e-3f && b1 - b0 < 1e-3f) continue;
                         if (a1 < a0) a1 = a0;

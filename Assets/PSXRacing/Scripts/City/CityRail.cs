@@ -1345,6 +1345,7 @@ namespace PSXRacing.City
                     var p = Vector2.Lerp(a, b, t); var n = Vector2.Lerp(na, nb, t).normalized;
                     int near = t < 0.5f ? i : j;
                     if (w.past == null || w.past[near] < 1.5f) continue;   // never in a lane or on a shoulder
+                    if (CityMeshes.OlPaved(p) || CityMeshes.OlPaved(p + n * DeckHalf) || CityMeshes.OlPaved(p - n * DeckHalf)) continue;   // (MEDIANS 145) nor inside a surveyed crossing: between its streets' lanes the middle of University City Boulevard x North Tryon counted as free ground
                     float top = Mathf.Lerp(ya, yb, t) - gd;
                     float g = CityMeshes.SharedGroundAt(map, trims, bld, p.x, p.y);
                     if (top - g < 1f) continue;

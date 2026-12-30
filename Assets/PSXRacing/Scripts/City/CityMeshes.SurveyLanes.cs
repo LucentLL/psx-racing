@@ -225,6 +225,7 @@ namespace PSXRacing.City
                             else if (kind == 32) LineModel.LaneGapAdd(e, a0, a1);   // (MEDIANS 145) ... and how far apart its two directions stand (a median on an undivided piece, the wedge of paint before one)
                             else if (kind == 29 || kind == 30 || kind == 36 || kind == 37) ReadPaintAdd(e, traffic, side, kind, a0, a1);   // (LANES 145) CityMeshes.ReadPaint.cs
                             else if (kind == 38) LineModel.ProfileLaneAdd(e, traffic, side, a0, a1);   // (LANES 145) LineModel.ProfileLanes.cs: the sides of the lanes of a street with a profile
+                            else if (kind == 39) LineModel.ProfileStripAdd(e, traffic, side, a0, a1);   // (LANES 145) ... and a strip that belongs to no lane (guide island, hatched strip)
                             else if (kind == 33) slBarsAt.Add((e, a0, a1, traffic == 0 ? MedianBarStepM : traffic * 0.1f));   // (LANES 145) slanted yellow bars between the two yellow lines, as read on the photograph
                             else if (kind == 34) LineModel.LaneYellowAdd(e, side, a0, a1);   // (MEDIANS 145) the yellow line's own place, as read on the photograph
                             else if (kind == 35) flAt.Add((e, traffic, side, a0, a1));   // (MEDIANS 145) CityMeshes.FreeLines.cs: a white line that belongs to no lane of the piece
