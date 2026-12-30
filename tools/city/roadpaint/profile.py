@@ -276,7 +276,27 @@ class Road:
             else: a=a+dn-s.rbuf(z); y0=np.where(on,a,np.nan); y1=np.where(on,a-v*s.w,np.nan)
             s.band.append([z,y0,y1]); hi=np.fmax(hi,y0); lo=np.fmin(lo,y1)
         s.band.sort(key=lambda b:(b[0].k,b[0].o0))
-        s.hi,s.lo=hi,lo; s.gl=s.gr=.45; s.EL=hi+s.gl; full=lambda z:np.clip(z.w(g),0,1); loT=np.full(n,np.nan); [loT.__setitem__(slice(None),np.fmin(loT,b[2])) for b in s.band if b[0].kind=='T']; shv=lambda z:np.interp(g,[z.o1,max(z.o1+1,z.c0)],z.sh) if hasattr(z,'sh') else s.gr; loR=np.full(n,np.nan); [loR.__setitem__(slice(None),np.fmin(loR,b[2]-(min(s.shR,.45)+(shv(b[0])-min(s.shR,.45))*full(b[0]) if b[0].kind=='R' else shv(b[0])))) for b in s.band]; s.ER=np.fmin(loR,loT-s.sh_()); s.EL=s.EL+s.xl; s.ER=s.ER+s.xr; s.lo2=lo; s.tk=lambda p,q:p0[q]<=p<p0[q]+nT[q]; s.T=[]
+        s.hi,s.lo=hi,lo; s.gl=s.gr=.45; s.EL=hi+s.gl; full=lambda z:np.clip(z.w(g),0,1); loT=np.full(n,np.nan); [loT.__setitem__(slice(None),np.fmin(loT,b[2])) for b in s.band if b[0].kind=='T']; shv=lambda z:np.interp(g,[z.o1,max(z.o1+1,z.c0)],z.sh) if hasattr(z,'sh') else s.gr; loR=np.full(n,np.nan); [loR.__setitem__(slice(None),np.fmin(loR,b[2]-(min(s.shR,.45)+(shv(b[0])-min(s.shR,.45))*full(b[0]) if b[0].kind=='R' else shv(b[0])))) for b in s.band]; s.ER=np.fmin(loR,loT-s.sh_()); s.EL=s.EL+s.xl; s.ER=s.ER+s.xr; s.lo2=lo; s.tk=lambda p,q:p0[q]<=p<p0[q]+nT[q]; s.T=[]; s.outermost(); s.EL=np.fmax(s.EL,s.hi+.3); s.ER=np.fmin(s.ER,s.lo2)   # no line off the pavement: where a road ends in the middle of a street its edges run over to the neighbor's, but never inside the lines (Harris Boulevard 1,725 to 1,962 m)
+    yel=(); rgt=()   # lines read on the photo from a table of their own (slip roadways): as own['yel'] and own['rgt']
+    def seen(s,key):   # own['yel'] | own['rgt'] = [[[station, y], ..], ..]: the left (yellow) line of the outermost lane and the right line of the outermost lane as they run on the photo: where a turn lane opens slower or faster than the rule, or a lane is wider. Runs over to the computed line within 10 m at an end that is not the road's own -> (y, weight)
+        from scipy.interpolate import PchipInterpolator as PC; from scipy.ndimage import gaussian_filter1d as GF
+        n=len(s.g); V=np.zeros(n); W=np.zeros(n)
+        for L in list(s.own.get(s.name,{}).get(key,()))+list(getattr(s,key)):
+            st,y=map(np.array,zip(*sorted((float(a),float(b)) for a,b in L))); v=GF(PC(st,y)(np.clip(s.g,st[0],st[-1])),2.5,mode='nearest'); a,b=st[0],st[-1]; w=np.where((s.g<a)|(s.g>b),0.,(ease((s.g-a+1.)/10.) if a>1 else 1.)*(ease((b+1.-s.g)/10.) if b<n-2 else 1.)); V=np.where(w>0,v,V); W=np.maximum(W,w)
+        return V,W
+    def outermost(s):   # after bands(): the read lines take the place of the computed ones, the pavement's edge keeps its distance from them
+        for key,sd in(('yel','L'),('rgt','R')):
+            V,W=s.seen(key)
+            for z in s.slots:   # behind the node where a lane leaves as a slip roadway the reading is the slip roadway's
+                if sd=='R' and z.side=='R' and z.kind=='R' and z.c0==z.c1: W[(s.g>z.c1)&(s.g<z.c1+45)]=0
+            if not W.any(): continue
+            old=s.hi if sd=='L' else s.lo; d=np.where(W>0,(V-old)*W,0.); d=np.where(np.isfinite(d),d,0.); new_=old+d
+            for b in s.band:   # the lane that stands outermost goes with its line; a through lane at the left keeps its own left line (a wide lane before its turn lane is marked)
+                q=1 if sd=='L' else 2
+                if sd=='L' and b[0].kind!='L' and not len(s.yel): continue   # (a slip roadway is one lane, both its lines are read)
+                k=np.isfinite(b[q])&(np.abs(b[q]-old)<1e-6)&(W>0); b[q]=np.where(k,new_,b[q])
+            if sd=='L': s.hi=new_; s.EL=s.EL+d
+            else: s.lo=new_; s.lo2=new_; s.ER=s.ER+d
     cur=(); own={}; unsure=.3; pts={}; force={}   # force = {road: {station: lanes that end (+) or begin (-) at the left}} where the photo says so and the lines do not
     def curbs(s,outer,med):   # curb points -> places of the line r0, where no turn lane stands at that side; only those within 1.5 m of the first fit
         O=[]; C=[]
@@ -380,8 +400,11 @@ class Road:
     def lines(s):   # everything that is painted lengthwise: (place y per station, stations from, to, color w|y, 0 solid 1 broken 2 dots)
         g=s.g; O=[]; J=np.zeros(len(g),bool)
         for a,b in s.J: J[int(a):int(b)+1]=True
+        inner=True
         def add(y,k,col,ds,free=J):
             k=k&~free&np.isfinite(y)
+            if inner:
+                for a,b in s.own.get(s.name,{}).get('noline',()): k=k&~((g>=a)&(g<b))   # own['noline'] = stretches without any line between lanes on the photo
             for a,b,x in runs(list(k)):
                 if x and b-a>1: O.append((y,a,b,col,ds))
         B=collections.defaultdict(list); [B[b[0].k].append(b) for b in s.band]; n=len(g); q=np.arange(n)
@@ -392,7 +415,8 @@ class Road:
                     v1,v2=z.w(g),z2.w(g); v=np.minimum(v1,v2); bf=s.buff(z)-(s.buff(z2) if z2.kind=='L' else 0.) if z.kind=='L' else 0.; sp=(np.asarray(bf)>.04)&(v1>.5)&(v2>.25) if np.ndim(bf) else ((np.asarray(rb)>.04)&(v2>.5) if np.ndim(rb) else np.zeros(n,bool)); (add(yb,sp,'w',0) if np.ndim(bf) else None); y=ya2 if z.side=='L' and not np.ndim(rb) else yb; op=np.array([any(x.o1>x.o0 and x.o0<=t<x.o1 for x in(z,z2)) for t in g])&~sp; th1=(s.p0<=p)&(p<s.p0+s.nT); th2=(s.p0<=p+1)&(p+1<s.p0+s.nT)
                     stop=min([z0.c1 for z0,t in((z,th1),(z2,th2)) if not t[int(max(0,min(n-1,z0.c1-3)))]]+[1e9]) ; turn=~(th1&th2); near=turn&((g>stop-s.SOLID)|sp)&(g<=stop+.5)&(not any(getattr(x,'dots',False) for x in(z,z2)))
                     mg=(v<=.98)&~op&~sp; add(y,(v>.98)&~op&~near&~turn,'w',1); add(y,(v>.25)&mg,'w',2); add(y,((v>.98)|sp)&near&~op,'w',0); far=(g<stop-s.SOLID-45.)&(stop-s.SOLID-45.-max([x.o1 for x in(z,z2)])>60.); add(y,(v>.98)&turn&~near&~op&~far,'w',2); add(y,(v>.98)&turn&~near&~op&far,'w',1); add(y,(v>(.6 if z.o1>z.o0 and z2.o1>z2.o0 and abs(z.o0-z2.o0)<1 else .1))&op,'w',2)
-        N=J.copy(); N|=s.gap if s.gap is not None else False; [N.__setitem__(slice(int(max(0,a)),int(b)+1),True) for a,b in s.open]; [(add(s.hi-.05,(g>=a)&(g<b),'w',d),N.__setitem__(slice(int(a),int(b)),True)) for a,b,d in s.wh]; N|=s.noy; add(s.hi-.05,np.isfinite(s.hi),'y',0,N) if not getattr(s,'two',None) else [O.append((y,a_,b_,'y',d_)) for R_,y,a_,b_,d_ in s.two.yellow() if R_ is s]
+        inner=False
+        N=J.copy(); N|=s.gap if s.gap is not None else False; [N.__setitem__(slice(int(max(0,a)),int(b)+1),True) for a,b in tuple(s.open)+tuple(getattr(s,'blank',()))]; [(add(s.hi-.05,(g>=a)&(g<b),'w',d),N.__setitem__(slice(int(a),int(b)),True)) for a,b,d in s.wh]; N|=s.noy; add(s.hi-.05,np.isfinite(s.hi),'y',0,N) if not getattr(s,'two',None) else [O.append((y,a_,b_,'y',d_)) for R_,y,a_,b_,d_ in s.two.yellow() if R_ is s]
         E=J.copy(); [E.__setitem__(slice(int(max(0,np.ceil(z.c1)-1)),int(max(np.ceil(z.c1),z.c1+getattr(z,'eo',0 if s.slip(z.c1) else 15)))),True) for z in s.slots if z.side=='R' and z.kind=='R' and z.c0==z.c1]; [E.__setitem__(slice(int(max(0,z.o0-getattr(z,'tip',12))),int(z.o0)+1),True) for z in s.slots if z.side=='R' and z.o0==z.o1 and z.o0>20 and not J[int(max(0,z.o0-6)):int(z.o0)+1].any()]; [E.__setitem__(slice(int(a),int(b)),True) for a,b in tuple(s.eoff)+tuple(s.own.get(s.name,{}).get('noedge',()))]   # own['noedge'] = stretches with no edge line at the curb on the photo | open at the mouth a right turn lane ends at
         for a,b in s.mouths(): E[int(max(0,a)):int(max(0,b))+1]=True
         if s.shR>.9 or s.edge: add(s.lo2+.05,np.isfinite(s.lo2),'w',0,E)   # the white edge line where a shoulder lies beside the lanes

@@ -6,7 +6,7 @@ class Duo(TW.Two):   # both directions on one base line, each with its own left 
     def __init__(s,c,i,P,rd,name,q):
         ch=[(i,True)]; w=q.get('w',11)*PF.FT; base=[tuple(p) for p in np.array(c.P[i],float)[::4,:2]]
         s.name=name; s.A=A=PF.Road(c,ch,P,rd,[],q.get('mph',30.),name+' >',wl=60.,trace=base,w=w); s.B=B=PF.Road(c,[(i,False)],P,rd,[],q.get('mph',30.),name+' <',wl=60.,trace=base[::-1],w=w); A.B.L_=A.L; TW.mirror(B,A); n=s.n=len(A.g); s.g=A.g; s.L=A.L; s.w=w; s.ch=ch; s.c=c; s.mph=q.get('mph',30.); s.mid=[None]*n; s.room=np.zeros(n); s.outer=((),())
-        A.two=B.two=s
+        A.two=B.two=s; s.gaps=q.get('gaps',())
         for R in(A,B): R.lk=[]; R.edge=False; R.side=[('R',0.,0) for _ in R.chg]
         f=lambda z:(lambda x,y:PC(x,y)(np.clip(s.g,x[0],x[-1])))(*map(np.array,zip(*z))); ya,yb=f(q['A']),f(q['B']); off=np.array([float((np.array(RL.at(np.array(c.P[i],float)[:,:2],RL.cum(np.array(c.P[i],float)[:,:2]),np.array([g])))[0]-A.B.M[j])@A.B.N[j]) for j,g in enumerate(s.g)])   # the readings count from the map's line
         A.r0=ya+off; B.r0=-(yb+off)[::-1]; [R.finish() for R in(A,B)]

@@ -86,6 +86,7 @@ class Two:
         O=[]; A,B=s.A,s.B; n=s.n; J=np.zeros(n,bool)
         for R in(A,B):
             for a,b in R.J: k=slice(int(a),int(b)+1); (J if R is A else J[::-1])[k]=True
+        for a,b in getattr(s,'gaps',()): J[int(a):int(b)+1]=True   # an opening the photo shows and the map has no street for
         hB=-B.hi[::-1]; gap=hB-A.hi; mid=np.array([m=='C' for m in s.mid])&(gap>.8*s.w)
         for R in(A,B):
             y=R.hi-.1; k=np.isfinite(y)&~(J if R is A else J[::-1]); [O.append((R,y,a,b,0)) for a,b,x in PF.runs(list(k)) if x and b-a>1]
