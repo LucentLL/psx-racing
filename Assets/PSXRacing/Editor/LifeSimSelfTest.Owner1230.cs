@@ -37,6 +37,8 @@ namespace PSXRacing.EditorTools
             {
                 Guard(nameof(TestBenchWheels), TestBenchWheels);
                 Guard(nameof(TestInviteLetter), TestInviteLetter);
+                Guard(nameof(TestEnginePathNumbers), TestEnginePathNumbers);
+                Guard(nameof(TestEnginePathPage), TestEnginePathPage);
             }
             finally { BenchHoldSaves(false); LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
         }
@@ -217,5 +219,109 @@ namespace PSXRacing.EditorTools
         }
 
         // =================== 3. the engine's ways ===================
+
+        /// <summary>The numbers of the three ways for every car of the catalog: they are the engine's own, the paths' rules are the shop's.</summary>
+        static void TestEnginePathNumbers()
+        {
+            Line("THE ENGINE'S WAYS, THE NUMBERS: every road car of the catalog");
+            if (!CarCatalog.Ready) { Check(false, "the catalog loads"); return; }
+            var s = LifeSimManager.State;
+            int cars = 0, na = 0, turbo = 0, blown = 0, turboTop = 0, blowerTop = 0;
+            string wrong = null, offRule = null, offCurve = null, offSum = null, offQuote = null, lowest = null;
+            string stockLow = null;
+            float worst = 1f, stockNear = 1f;
+            foreach (var spec in CarCatalog.All)
+            {
+                if (spec.IsBuiltToTune || spec.hp <= 0) continue;
+                cars++;
+                var car = new OwnedCar { id = "paths", specId = spec.id, displayName = spec.id };
+                var rows = EnginePaths.For(s, car, spec);
+                bool nat = spec.CanFitTurboKit;
+                if (nat) na++; else if (spec.IsTurbo) turbo++; else blown++;
+                EnginePaths.Row n = rows[0], t = rows[1], b = rows[2];
+                if (rows.Count != 3 || nat != (n.never == null) || (nat || spec.IsTurbo) != (t.never == null) || (nat || spec.IsSupercharged) != (b.never == null)) offRule = offRule ?? spec.id;
+                EnginePaths.Now(car, spec, out int hpNow, out int nmNow);
+                float near = Mathf.Min(hpNow / (float)CarSpec.ToHp(spec.hp), nmNow / (float)spec.peakTorqueNm);
+                if (nat && (hpNow != CarSpec.ToHp(spec.hp) || Mathf.Abs(nmNow - spec.peakTorqueNm) > 1)) wrong = wrong ?? spec.id + " " + hpNow + "/" + CarSpec.ToHp(spec.hp) + " hp, " + nmNow + "/" + spec.peakTorqueNm + " Nm";
+                if (near < stockNear) { stockNear = near; stockLow = spec.id + " " + hpNow + "/" + CarSpec.ToHp(spec.hp) + " hp, " + nmNow + "/" + spec.peakTorqueNm + " Nm"; }
+                foreach (var r in rows)
+                {
+                    if (r.never != null) { if (r.line != null || r.never.Length < 20) offRule = offRule ?? spec.id; continue; }
+                    float top = 0f; foreach (var v in r.curve) top = Mathf.Max(top, v.y);
+                    if (Mathf.Abs(top - r.hp) > Mathf.Max(3f, r.hp * 0.04f)) offCurve = offCurve ?? spec.id + " " + r.path + ": " + r.hp + " hp, the curve " + top.ToString("0");
+                    int quote = CarSpec.ToHp(spec.HpAtStage(Upgrades.MaxStage, r.path == EnginePaths.Path.Turbo));
+                    if (r.path == EnginePaths.Path.Natural && r.hp != quote) offQuote = offQuote ?? spec.id + " " + r.hp + "/" + quote;
+                    if (r.path == EnginePaths.Path.Turbo && r.hp / (float)quote < worst) { worst = r.hp / (float)quote; lowest = spec.id + " " + r.hp + " of " + quote; }
+                    int diy = r.blowerPrice, days = 0;
+                    for (int f = 0; f < Upgrades.MaxStage; f++) { var p = Upgrades.PlanFrom(s, car, spec, Upgrades.Kind.Power, f, r.path == EnginePaths.Path.Turbo && nat); diy += p.diyPrice; days += p.days; }
+                    if (diy != r.diy || days != r.days || r.jobs != 4) offSum = offSum ?? spec.id + " " + r.path + " " + r.diy + "/" + diy;
+                }
+                if (nat && b.hp <= n.hp) wrong = wrong ?? spec.id + ": the blower adds nothing";
+                if (t.most) turboTop++; if (b.most) blowerTop++;
+            }
+            Check(offRule == null && cars > 250, "each way is open where the shop's rules allow it, and says why where they do not", offRule ?? cars + " cars: " + na + " open to all three, " + turbo + " turbo, " + blown + " blown from the factory");
+            Check(wrong == null, "a stock car makes its sheet's figures, and a blower adds to them", wrong);
+            Check(stockNear > 0.9f, "a stock turbo's figures are near its sheet's (its boost is a little late for some torque peaks)", stockLow);
+            Check(offQuote == null, "an NA build makes what the shop sold", offQuote);
+            Check(offCurve == null, "the figure is the top of the curve that is drawn (within 4 %)", offCurve);
+            Check(offSum == null, "price and days are the sum of the stages' own", offSum);
+            Check(worst > 0.9f, "a turbo build's figure is what the boost at those revs gives: never far under the quoted one", lowest);
+            Line("       most power: turbo on " + turboTop + " cars, blower on " + blowerTop);
+        }
+
+        static void TestEnginePathPage()
+        {
+            Line("THE ENGINE'S PAGE: three ways side by side, the stages of the chosen one, and back");
+            if (!CarCatalog.Ready) { Check(false, "the catalog loads"); return; }
+            string[] ways = { "way_natural", "way_turbo", "way_blower" };
+            string world = BenchWorld(100f);
+            foreach (var (what, size) in HandSizes)
+            {
+                var s = BenchLoad(world, out var car);
+                var spec = CarCatalog.Get(car.specId);
+                Check(spec.CanFitTurboKit, "(the test's car has all three ways)", spec.id);
+                s.money = 400000; s.mechSkill = 100f;
+                car.supercharged = car.turbo = false; Upgrades.SetStage(car, Upgrades.Kind.Power, 0);
+                using (var p = new PageHand("tune", size, ("garageCarId", car.id)))
+                {
+                    Check(p.Has("ENGINE") && !p.Has("TURBO + BLOWER") && p.Says("3 WAYS OPEN"), what + ": one tile for the engine, it says three ways are open", p.Buttons());
+                    Check(p.Press("ENGINE") && p.Get<string>("tab") == "enginepaths" && ways.All(p.Has), what + ": pressed: the three ways", p.Buttons());
+                    Check(p.Overlap(ways) == null, what + ": none on another", p.Overlap(ways));
+                    foreach (var r in EnginePaths.For(s, car, spec))
+                        Check(p.Says(r.hp + " HP") && p.Says(MenuKit.Money(r.diy)) && p.Says(MenuKit.Money(r.shop + r.blowerPrice)) && p.Says(r.closes) && p.Says(MenuKit.Money(r.back)),
+                              what + ": " + r.name + ": its power, both prices, what it closes, what the way back costs", r.hp + " hp, " + r.diy + ", " + r.shop + ", " + r.days + " days, back " + r.back);
+                    // the blower's way: the blower before the NA stages
+                    Check(p.Press("way_blower") && p.Get<string>("partLine") == "supercharger" && p.Has("stage0") && p.Has("stage4"), what + ": SUPERCHARGED: the blower and the four stages in one chain", p.Buttons());
+                    Check(p.Overlap("stage0", "stage1", "stage2", "stage3", "stage4", "way_diy", "BUY") == null, what + ": none on another", p.Overlap("stage0", "stage1", "stage2", "stage3", "stage4", "way_diy", "BUY"));
+                    Check(p.Press("stage2") && p.Get<string>("partLine") == "engine_na" && p.Has("stage0"), what + ": a stage of it: the NA stage, the blower still before it", p.Get<string>("partLine"));
+                    Check(p.Press("stage0") && p.Press("BUY") && car.supercharged, what + ": the blower bought", car.supercharged);
+                    p.Call("GoBack");
+                    Check(p.Get<string>("tab") == "enginepaths" && p.Says("YOURS: THE BLOWER IS ON") && p.Says("CLOSED: A BLOWER IS ON") && p.Says("OPEN UNDER YOUR BLOWER"), what + ": BACK: the ways; this one is his, the turbo's is closed", p.Words().Replace('\n', '|'));
+                    Check(p.Press("way_turbo") && p.Has("REVERT") && !p.Has("BUY"), what + ": the closed way shows its stages and the way back to stock, nothing to buy", p.Buttons());
+                    Check(p.Press("REVERT") && p.Press("REVERT") && !car.supercharged, what + ": back to stock, asked twice");
+                    Check(p.Has("BUY"), what + ": and the kit can be had", p.Buttons());
+                    int st = s.pendingParts.Count;
+                    Check(p.Press("BUY") && car.turbo && s.pendingParts.Count == st + 1, what + ": ordered: the engine is on the turbo's way", s.pendingParts.Count);
+                    p.Call("GoBack");
+                    Check(p.Says("STAGE 1 READY") && p.Says("CLOSED: A TURBO KIT IS BOOKED") && p.Says("BACK TO STOCK: AFTER THAT JOB"), what + ": the page has the day it is ready, the others are closed", p.Words().Replace('\n', '|'));
+                    Check(p.Press("way_blower") && p.Says("THE ENGINE HAS A TURBO KIT") && !p.Has("BUY"), what + ": the blower says why it cannot go on", p.Buttons());
+                    p.Call("GoBack"); p.Call("GoBack");
+                    Check(p.Get<string>("tab") == "tune", what + ": BACK twice: the shop", p.Get<string>("tab"));
+                }
+
+                // his R34: a turbo from the factory
+                s = BenchLoad(world, out _);
+                var r34 = CarCatalog.All.First(c => c.id.Contains("skyline_gt_r") && c.id.Contains("r34") && c.IsTurbo && !c.IsBuiltToTune);
+                var sky = CarMarket.MakeOwnedCar(s, r34, 90, 40000f, r34.price);
+                using (var p = new PageHand("enginepaths", size, ("garageCarId", sky.id)))
+                {
+                    Check(p.Has("way_turbo") && !p.Has("way_natural") && !p.Has("way_blower"), what + ": a factory turbo: its own way can be pressed", p.Buttons());
+                    Check(p.Says("There is no build without it") && p.Says("A blower does not go on top"), what + ": the other two stand there with the reason", p.Words().Replace('\n', '|'));
+                    Check(p.Press("way_turbo") && p.Get<string>("partLine") == "engine_boost" && p.Has("stage4") && !p.Has("stage0"), what + ": pressed: its stages", p.Buttons());
+                    p.Call("GoBack");
+                    Check(p.Get<string>("tab") == "enginepaths", what + ": BACK: the engine's page", p.Get<string>("tab"));
+                }
+            }
+        }
     }
 }

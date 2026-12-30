@@ -1,0 +1,184 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.LifeSim
+{
+    /// <summary>
+    /// THE WAYS AN ENGINE CAN GO (owner, 2026-12-30: "Engine buildings should show multiple paths to peak power (Natural
+    /// Aspirated, Turbo, and Supercharged (if possible))"): what each gives when it is fully built, what it still costs from
+    /// where the engine stands today, what it closes and what the way back pays. The page that shows them side by side is
+    /// LifeHomeScreen.EnginePaths.cs.
+    ///
+    /// No rule lives here. The ladders, the prices, the skill and every refusal are <see cref="Upgrades"/>'; power and torque
+    /// come out of <see cref="EngineCurve"/>, the engine the race and the dyno run on, so that a boost that is not there yet,
+    /// or a blower that fades, is in the numbers.
+    /// </summary>
+    public static class EnginePaths
+    {
+        public enum Path { Natural, Turbo, Blower }
+
+        /// <summary>One way, for one car as it stands.</summary>
+        public sealed class Row
+        {
+            public Path path;
+            public string name, icon;
+            /// <summary>The parts shop's line its first press opens (PartShop.Find). Null = this engine cannot go there.</summary>
+            public string line;
+            /// <summary>Why this model never can, in a sentence. Null = it can.</summary>
+            public string never;
+            /// <summary>The engine is on another way now: back to stock comes first.</summary>
+            public bool shut;
+            /// <summary>Something of it is fitted.</summary>
+            public bool here;
+            /// <summary>Stages fitted, and the one being fitted (0 = none).</summary>
+            public int stage, coming;
+            public bool Done => stage >= Upgrades.MaxStage && blowerPrice == 0;
+            /// <summary>Fully built, at the crank: horsepower and Nm.</summary>
+            public int hp, nm, hpRpm;
+            /// <summary>The highest of the ways this car has.</summary>
+            public bool most;
+            /// <summary>What is still to pay from here, and the days of it one stage after the other.</summary>
+            public int diy, shop, days, jobs, skill;
+            /// <summary>The blower's part of <see cref="diy"/>, 0 = none to buy. No shop fits one.</summary>
+            public int blowerPrice;
+            /// <summary>What the parts of the whole way sell for when the engine goes back to stock; -1 = this engine cannot go back.</summary>
+            public int back;
+            /// <summary>How it drives, what it closes: a line each.</summary>
+            public string drive, closes;
+            /// <summary>Rpm across, horsepower up, fully built.</summary>
+            public Vector2[] curve;
+        }
+
+        const float NmRpmPerHp = 7120.91f;   // (745.69987 W, 2 pi / 60)
+
+        /// <summary>A stage of the ladder with these parts on it: the engine the race would build.</summary>
+        static EngineCurve Engine(CarSpec spec, int stage, bool blower, bool kit) =>
+            EngineCurve.Of(spec, new CarTune.Stages { power = stage }, blower, kit);
+
+        /// <summary>
+        /// Peak power (horsepower) and torque (Nm) at the crank: the shop's own figures for the stage, times what the engine
+        /// makes of them with the boost its revs allow and with a blower's gain where it has one. Without either it is the figure itself.
+        /// </summary>
+        public static void Peak(CarSpec spec, int stage, bool blower, bool kit, out int hp, out int nm, out int hpRpm)
+        {
+            stage = CarTune.Clamp(stage);
+            int ps = spec.IsBuiltToTune ? spec.hp : spec.HpAtStage(stage, kit);
+            nm = spec.IsBuiltToTune ? spec.peakTorqueNm : spec.TorqueAtStage(stage, kit);
+            hpRpm = 0;
+            var e = Engine(spec, stage, blower, kit);
+            float p0 = 0f, p = 0f, t0 = 0f, t = 0f;
+            if (e.rpm != null)
+                for (int i = 0; i < e.rpm.Length; i++)
+                {
+                    float r = e.rpm[i], made = e.Crank(r, 1f, e.Share(e.FullBoost(r)));
+                    p0 = Mathf.Max(p0, e.nm[i] * r); t0 = Mathf.Max(t0, e.nm[i]);
+                    t = Mathf.Max(t, made);
+                    if (made * r > p) { p = made * r; hpRpm = Mathf.RoundToInt(r); }
+                }
+            hp = p0 > 0f ? Mathf.RoundToInt(ps * p / p0 * CarSpec.PsToHp) : CarSpec.ToHp(ps);
+            if (t0 > 0f) nm = Mathf.RoundToInt(nm * t / t0);
+        }
+
+        /// <summary>The same for a car as it stands: everything that is bolted on, nothing that is wrong with it.</summary>
+        public static void Now(OwnedCar car, CarSpec spec, out int hp, out int nm) =>
+            Peak(spec, Upgrades.GetStage(car, Upgrades.Kind.Power), car.supercharged && !car.turbo, car.turbo, out hp, out nm, out _);
+
+        /// <summary>Horsepower at the crank against the revs, the pedal down, from a little over idle to the limiter.</summary>
+        public static Vector2[] Curve(CarSpec spec, int stage, bool blower, bool kit)
+        {
+            var e = Engine(spec, stage, blower, kit);
+            const int N = 48;
+            var r = new Vector2[N + 1];
+            float a = Dyno.From(e), z = Mathf.Max(a + 500f, e.limiter);
+            for (int i = 0; i <= N; i++)
+            {
+                float rpm = Mathf.Lerp(a, z, i / (float)N);
+                r[i] = new Vector2(rpm, e.Crank(rpm, 1f, e.Share(e.FullBoost(rpm))) * rpm / NmRpmPerHp);
+            }
+            return r;
+        }
+
+        public static Vector2[] CurveNow(OwnedCar car, CarSpec spec) =>
+            Curve(spec, Upgrades.GetStage(car, Upgrades.Kind.Power), car.supercharged && !car.turbo, car.turbo);
+
+        /// <summary>The way a car's engine is on. A stock one is on none: null.</summary>
+        public static Path? On(OwnedCar car, CarSpec spec)
+        {
+            if (car == null || spec == null) return null;
+            if (spec.IsTurbo || car.turbo) return Path.Turbo;
+            if (spec.IsSupercharged || car.supercharged) return Path.Blower;
+            return Upgrades.GetStage(car, Upgrades.Kind.Power) > 0 ? Path.Natural : (Path?)null;
+        }
+
+        /// <summary>The three, always all of them and always in this order: one an engine can never have says why.</summary>
+        public static List<Row> For(LifeState s, OwnedCar car, CarSpec spec)
+        {
+            var rows = new List<Row>();
+            foreach (Path p in new[] { Path.Natural, Path.Turbo, Path.Blower }) rows.Add(Of(s, car, spec, p));
+            Row top = null;
+            foreach (var r in rows) if (r.never == null && (top == null || r.hp > top.hp)) top = r;
+            int able = rows.FindAll(r => r.never == null).Count;
+            if (top != null && able > 1) top.most = true;
+            foreach (var r in rows) if (r.most) r.drive = "MOST POWER. " + r.drive;
+            return rows;
+        }
+
+        static Row Of(LifeState s, OwnedCar car, CarSpec spec, Path p)
+        {
+            bool kit = p == Path.Turbo && !spec.IsTurbo, own = !spec.CanFitTurboKit;   // (own: the factory chose its way)
+            var r = new Row
+            {
+                path = p,
+                name = p == Path.Natural ? "NATURALLY ASPIRATED" : p == Path.Turbo ? "TURBO" : "SUPERCHARGED",
+                icon = p == Path.Natural ? "engine" : p == Path.Turbo ? "turbo" : "blower",
+                drive = p == Path.Natural ? "PULLS TO THE TOP, NO LAG" : p == Path.Turbo ? "LAG FIRST, THEN THE BOOST" : "PULLS FROM IDLE, FADES AT THE TOP",
+            };
+            if (own && (p == Path.Turbo) != spec.IsTurbo || own && p == Path.Natural)
+            {
+                r.never = spec.IsTurbo
+                    ? p == Path.Natural ? "This engine left the factory with a turbo, and its parts are made to work with one. There is no build without it."
+                                        : "This engine left the factory with a turbo. A blower does not go on top of one."
+                    : p == Path.Natural ? "This engine left the factory with a blower, and its parts are made to work with one. There is no build without it."
+                                        : "This engine left the factory with a blower. A turbo does not go on top of one.";
+                return r;
+            }
+
+            int fitted = Upgrades.GetStage(car, Upgrades.Kind.Power);
+            var job = Upgrades.PendingFor(s, car, Upgrades.Kind.Power);
+            bool blower = p == Path.Blower && !own;
+            r.line = p == Path.Turbo ? spec.IsTurbo ? "engine_boost" : "turbo_kit" : p == Path.Natural || own ? "engine_na" : "supercharger";
+            r.shut = !own && (kit ? !car.turbo && (fitted > 0 || car.supercharged || job != null) : car.turbo);
+            r.stage = r.shut ? 0 : fitted;
+            r.coming = r.shut || job == null ? 0 : job.upgradeStage;
+            r.here = !r.shut && (p == Path.Turbo ? fitted > 0 : p == Path.Blower ? own ? fitted > 0 : car.supercharged : fitted > 0 && !car.supercharged);
+
+            Peak(spec, Upgrades.MaxStage, blower, kit, out r.hp, out r.nm, out r.hpRpm);
+            r.curve = Curve(spec, Upgrades.MaxStage, blower, kit);
+
+            // What is still to pay: a stage that is booked is paid for.
+            int whole = 0;
+            for (int from = 0; from < Upgrades.MaxStage; from++)
+            {
+                var plan = Upgrades.PlanFrom(s, car, spec, Upgrades.Kind.Power, from, kit);
+                if (!plan.valid) continue;
+                whole += plan.diyPrice / 2;
+                if (from < Mathf.Max(r.stage, r.coming)) continue;
+                r.diy += plan.diyPrice; r.shop += plan.shopPrice; r.days += plan.days; r.jobs++;
+                r.skill = Mathf.Max(r.skill, plan.skillReq);
+            }
+            if (blower)
+            {
+                bool on = car.supercharged;
+                car.supercharged = false;   // (quoted as if not fitted: OfferFor answers INSTALLED otherwise)
+                var o = Upgrades.OfferFor(s, car, spec, Upgrades.Mod.Supercharger);
+                car.supercharged = on;
+                whole += o.price / 2;
+                if (!on) { r.blowerPrice = o.price; r.diy += o.price; r.skill = Mathf.Max(r.skill, o.skillReq); }
+            }
+            r.back = own ? -1 : whole;
+            r.closes = own ? "THE ONLY WAY FOR THIS ENGINE" : p == Path.Natural ? car.supercharged ? "CLOSES TURBO. YOUR BLOWER STAYS ON" : "CLOSES TURBO. A BLOWER CAN STILL GO ON"
+                     : p == Path.Turbo ? "CLOSES THE OTHER TWO" : "CLOSES TURBO. TAKES EVERY NA STAGE";
+            return r;
+        }
+    }
+}

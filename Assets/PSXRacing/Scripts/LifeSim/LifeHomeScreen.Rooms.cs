@@ -35,6 +35,7 @@ namespace PSXRacing.LifeSim
                 case "tune":
                 case "setup":
                 case "partgroup":
+                case "enginepaths":
                 case "partline":
                 case "partfit":
                 case "plate": return RoomOf(GarageCar);

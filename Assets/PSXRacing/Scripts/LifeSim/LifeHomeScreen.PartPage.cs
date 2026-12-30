@@ -43,8 +43,8 @@ namespace PSXRacing.LifeSim
             int next = Mathf.Min(fitted + 1, max);
             int stage = partStage <= 0 ? next : Mathf.Clamp(partStage, 1, max);
 
-            string group = PartShop.GroupName(spec, line.group);
-            float y = PsTitle(PartShop.GroupIcon(line.group), line.name, group == line.name ? "PARTS  >" : "PARTS  >  " + group + "  >", car);
+            string group = PartShop.GroupName(spec, line.group), title = PartShop.LineTitle(spec, line);
+            float y = PsTitle(PartShop.LineIcon(line), title, group == line.name ? "PARTS  >" : "PARTS  >  " + group + "  >", car);
             float room = y - PsFloor, slack = Mathf.Max(0f, room - 386f);
 
             // ---- the left: the picture, and what the part does ----
@@ -53,7 +53,7 @@ namespace PSXRacing.LifeSim
             EvRound(body, "PartPicBack", ColL, y, lw, ph, PsDeep, 14f);
             var tex = PartShop.Pic(line, stage);
             if (tex != null) PsPicture(body, "PartPic", tex, ColL + 5f, y - 5f, lw - 10f, ph - 10f, Color.white, true);
-            else PsIcon(body, PartShop.GroupIcon(line.group), ColL + (lw - ph * 0.6f) * 0.5f, y - ph * 0.2f, ph * 0.6f, PsSlot);
+            else PsIcon(body, PartShop.LineIcon(line), ColL + (lw - ph * 0.6f) * 0.5f, y - ph * 0.2f, ph * 0.6f, PsSlot);
             float ly = y - ph - 10f;
             // One block of text, the hint in it as the last line: where a word wraps depends on the screen, and two
             // blocks placed by a measured height lay over each other at 3840 x 2160 (seen 12-22).
@@ -68,7 +68,8 @@ namespace PSXRacing.LifeSim
             // ---- the right: the chain, the numbers, the ways, the button ----
             float x = ColL + lw + 18f, w = ColR - x;
             float ry = y;
-            if (line.IsLadder) ry = PsChain(stage, fitted, pend, shut, x, ry, w);
+            bool blower = EpWithBlower(car, spec, line);
+            if (line.IsLadder || blower) ry = PsChain(line, blower, line.IsLadder ? stage : 0, car, spec, pend, shut, x, ry, w);
 
             bool coming = pend != null && pend.upgradeStage == stage;
             string badge = stage <= fitted ? "INSTALLED" : coming ? "ON ITS WAY" : shut != null ? "CLOSED"
@@ -114,32 +115,43 @@ namespace PSXRacing.LifeSim
             else PsWays(line.IsLadder ? PsLadderWays(car, spec, line) : PsModWays(car, spec, line), x, ry, w, btnTop, Bh);
         }
 
-        /// <summary>The stages as a chain of buttons: fitted (amber, ticked), on its way (green), the next (amber outline), locked. Any can be looked at.</summary>
-        float PsChain(int stage, int fitted, PendingPart pend, string shut, float x, float y, float w)
+        /// <summary>The stages as a chain of buttons: fitted (amber, ticked), on its way (green), the next (amber outline), locked. Any can be
+        /// looked at. With <paramref name="blower"/> the blower stands before them, as 0: the NA stages are the rest of its way, and
+        /// either can be first.</summary>
+        float PsChain(PartShop.Line line, bool blower, int stage, OwnedCar car, CarSpec spec, PendingPart pend, string shut, float x, float y, float w)
         {
-            int n = Upgrades.MaxStage;
-            const float H = 42f, Link = 18f;
+            int n = Upgrades.MaxStage, first = blower ? 0 : 1;
+            int fitted = PartShop.StageOf(car, spec, line.IsLadder ? line : PartShop.Find("engine_na"));
+            if (!line.IsLadder) pend = Upgrades.PendingFor(S, car, Upgrades.Kind.Power);
+            const float H = 42f;
+            float Link = blower ? 14f : 18f;
             y -= 3f;
-            float cw = (w - 6f - Link * (n - 1)) / n;
-            for (int i = 1; i < n; i++)
-                EvRound(body, "Link", x + 3f + i * (cw + Link) - Link - 3f, y - H * 0.5f + 3f, Link + 6f, 6f, i < fitted ? MenuKit.Accent : PsSlot, 3f);
-            for (int i = 1; i <= n; i++)
+            float head = blower ? Mathf.Clamp(w * 0.2f, 118f, 126f) + Link : 0f, cw = (w - 6f - head - Link * (n - 1)) / n;
+            bool words = cw >= 118f || !blower;   // (a narrow screen has room for the number alone)
+            for (int i = first; i < n; i++)
+                EvRound(body, "Link", x + 3f + head + i * (cw + Link) - Link - 3f, y - H * 0.5f + 3f, Link + 6f, 6f,
+                    i == 0 ? car.supercharged && fitted > 0 ? MenuKit.Accent : PsSlot : i < fitted ? MenuKit.Accent : PsSlot, 3f);
+            for (int i = first; i <= n; i++)
             {
-                float cx = x + 3f + (i - 1) * (cw + Link);
-                bool own = i <= fitted, on = i == stage;
-                bool coming = pend != null && pend.upgradeStage == i;
-                bool nxt = !own && !coming && shut == null && pend == null && i == fitted + 1;
+                float cx = i == 0 ? x + 3f : x + 3f + head + (i - 1) * (cw + Link), nw = i == 0 ? head - Link : cw;
+                bool own = i == 0 ? car.supercharged : i <= fitted, on = i == stage;
+                bool coming = i > 0 && pend != null && pend.upgradeStage == i;
+                bool nxt = !own && !coming && shut == null && (i == 0 || pend == null && i == fitted + 1);
                 Color edge = own || nxt ? MenuKit.Accent : coming ? MenuKit.Good : PsSlot;
                 Color fill = own ? MenuKit.Accent : on ? PsBoxLit : PsBox;
                 Color ink = own ? PsInk : coming ? MenuKit.Good : nxt ? MenuKit.Accent : PsGrey;
-                if (on) EvRound(body, "Chosen", cx - 3f, y + 3f, cw + 6f, H + 6f, Color.white, H * 0.5f + 3f);
-                EvRound(body, "Edge", cx, y, cw, H, edge, H * 0.5f);
-                float iw = cw - 5f, ih = H - 5f;
+                if (on) EvRound(body, "Chosen", cx - 3f, y + 3f, nw + 6f, H + 6f, Color.white, H * 0.5f + 3f);
+                EvRound(body, "Edge", cx, y, nw, H, edge, H * 0.5f);
+                float iw = nw - 5f, ih = H - 5f;
                 int cap = i;
-                var b = PsButton("stage" + i, cx + 2.5f, y - 2.5f, iw, ih, ih * 0.5f, fill,
-                    () => { partStage = cap; partHow = -1; partRevertArmed = false; Rebuild(); });
+                var b = PsButton("stage" + i, cx + 2.5f, y - 2.5f, iw, ih, ih * 0.5f, fill, () =>
+                {
+                    if (blower) partLine = cap == 0 ? "supercharger" : "engine_na";
+                    if (blower && cap > 0) engineWay = EnginePaths.Path.Blower;   // (the blower stays before them)
+                    partStage = cap; partHow = -1; partRevertArmed = false; Rebuild();
+                });
                 Transform p = b.transform;
-                string ic = own ? "check" : coming ? "clock" : nxt ? "" : "lock", txt = "STAGE " + i;
+                string ic = own ? "check" : coming ? "clock" : nxt ? "" : "lock", txt = i == 0 ? "BLOWER" : words ? "STAGE " + i : i.ToString();
                 float icw = ic == "" ? 0f : 23f, tw = Mathf.Min(EvTextW(txt, 20, true) * 0.84f + 4f, iw - 16f - icw);
                 float tx = -(tw + icw) * 0.5f;
                 if (ic != "") PsIcon(p, ic, tx, -(ih - 18f) * 0.5f, 18f, ink);
@@ -200,10 +212,13 @@ namespace PSXRacing.LifeSim
         /// <summary>A hint about the choice, not the stage: the ceilings of the two power paths, the tires' limit on the brakes.</summary>
         string PsAside(OwnedCar car, CarSpec spec, PartShop.Line line, int stage)
         {
-            if (line.IsLadder && line.kind == Upgrades.Kind.Power)
+            if (line.IsLadder ? line.kind == Upgrades.Kind.Power : line.mod == Upgrades.Mod.Supercharger)
+            {
+                int Full(bool blown, bool kit) { EnginePaths.Peak(spec, Upgrades.MaxStage, blown, kit, out int hp, out _, out _); return hp; }
                 return spec.CanFitTurboKit
-                    ? "Fully built: " + CarSpec.ToHp(spec.CeilingHp(false)) + " hp without a turbo, " + CarSpec.ToHp(spec.CeilingHp(true)) + " hp with one."
-                    : "Fully built: " + CarSpec.ToHp(spec.CeilingHp(car.turbo)) + " hp.";
+                    ? "Fully built: " + Full(false, false) + " hp without boost, " + Full(true, false) + " hp with a blower, " + Full(false, true) + " hp with a turbo."
+                    : "Fully built: " + Full(false, false) + " hp.";
+            }
             if (line.IsLadder && line.kind == Upgrades.Kind.Brakes)
                 foreach (var n in PartShop.Changes(S, car, spec, line, stage))
                     if (n.label == "STOPS AT" && n.same) return "The tires are the limit now: better ones let these brakes stop harder.";

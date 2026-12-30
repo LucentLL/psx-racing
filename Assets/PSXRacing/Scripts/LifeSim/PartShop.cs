@@ -23,11 +23,13 @@ namespace PSXRacing.LifeSim
     /// </summary>
     public static class PartShop
     {
-        public enum Group { Engine, Turbo, Drivetrain, Suspension, Brakes, Tires, Weight, Seat }
+        /// <summary>The engine is ONE group, whatever way it goes (owner, 12-30): its lines are the stages behind the page that shows
+        /// the ways side by side (<see cref="EnginePaths"/>).</summary>
+        public enum Group { Engine, Drivetrain, Suspension, Brakes, Tires, Weight, Seat }
 
         public static readonly Group[] AllGroups =
         {
-            Group.Engine, Group.Turbo, Group.Drivetrain, Group.Suspension,
+            Group.Engine, Group.Drivetrain, Group.Suspension,
             Group.Brakes, Group.Tires, Group.Weight, Group.Seat,
         };
 
@@ -48,9 +50,9 @@ namespace PSXRacing.LifeSim
         static readonly Line[] Lines =
         {
             new Line { key = "engine_na", name = "NATURALLY ASPIRATED BUILD", group = Group.Engine, kind = Upgrades.Kind.Power },
-            new Line { key = "engine_boost", name = "ENGINE + BOOST", group = Group.Turbo, kind = Upgrades.Kind.Power },
-            new Line { key = "turbo_kit", name = "TURBO KIT", group = Group.Turbo, kind = Upgrades.Kind.Power, kit = true },
-            new Line { key = "supercharger", name = "SUPERCHARGER", group = Group.Turbo, mod = Upgrades.Mod.Supercharger },
+            new Line { key = "engine_boost", name = "ENGINE + BOOST", group = Group.Engine, kind = Upgrades.Kind.Power },
+            new Line { key = "turbo_kit", name = "TURBO KIT", group = Group.Engine, kind = Upgrades.Kind.Power, kit = true },
+            new Line { key = "supercharger", name = "SUPERCHARGER", group = Group.Engine, mod = Upgrades.Mod.Supercharger },
             new Line { key = "lsd", name = "LIMITED-SLIP DIFF", group = Group.Drivetrain, mod = Upgrades.Mod.LimitedSlip },
             new Line { key = "welded_diff", name = "WELDED DIFF", group = Group.Drivetrain, mod = Upgrades.Mod.WeldedDiff },
             new Line { key = "final_drive", name = "FINAL DRIVE SET", group = Group.Drivetrain, mod = Upgrades.Mod.FinalDrive },
@@ -103,7 +105,6 @@ namespace PSXRacing.LifeSim
             switch (g)
             {
                 case Group.Engine: return "ENGINE";
-                case Group.Turbo: return spec != null && spec.IsTurbo ? "ENGINE + TURBO" : "TURBO + BLOWER";
                 case Group.Drivetrain: return "DRIVETRAIN";
                 case Group.Suspension: return "SUSPENSION";
                 case Group.Brakes: return "BRAKES";
@@ -118,7 +119,6 @@ namespace PSXRacing.LifeSim
             switch (g)
             {
                 case Group.Engine: return "engine";
-                case Group.Turbo: return "turbo";
                 case Group.Drivetrain: return "drivetrain";
                 case Group.Suspension: return "suspension";
                 case Group.Brakes: return "brakes";
@@ -127,6 +127,13 @@ namespace PSXRacing.LifeSim
                 default: return "seat";
             }
         }
+
+        /// <summary>A line's own icon: the engine's ways have one each.</summary>
+        public static string LineIcon(Line l) =>
+            l.mod == Upgrades.Mod.Supercharger ? "blower" : l.kit || l.key == "engine_boost" ? "turbo" : GroupIcon(l.group);
+
+        /// <summary>A line's title on its page: the ladder of a car with a factory blower is not a build without boost.</summary>
+        public static string LineTitle(CarSpec spec, Line l) => l.key == "engine_na" && spec != null && spec.IsSupercharged ? "ENGINE + BLOWER" : l.name;
 
         // ---------------- where the car stands on a line ----------------
 
@@ -159,7 +166,9 @@ namespace PSXRacing.LifeSim
         /// <summary>Why nothing on this ladder can be bought NOW because of the engine's other path or the blower; null = open.</summary>
         public static string PathRefusal(LifeState s, OwnedCar car, CarSpec spec, Line l)
         {
-            if (!l.IsLadder || l.kind != Upgrades.Kind.Power || !spec.CanFitTurboKit) return null;
+            if (!spec.CanFitTurboKit) return null;
+            if (l.mod == Upgrades.Mod.Supercharger) return car.turbo ? "THE ENGINE HAS A TURBO KIT" : null;
+            if (!l.IsLadder || l.kind != Upgrades.Kind.Power) return null;
             if (l.kit)
             {
                 if (car.turbo) return null;
@@ -207,7 +216,7 @@ namespace PSXRacing.LifeSim
             var r = new List<Num>();
             int kg = Upgrades.EffectiveKg(car, spec);
             var st = Upgrades.StagesOf(car);
-            if (l.mod.HasValue) { ModChanges(car, spec, l, r); return r; }
+            if (l.mod.HasValue) { ModChanges(car, spec, l, kg, r); return r; }
 
             int from = Mathf.Max(0, stage - 1);
             var p = PlanTo(s, car, spec, l, stage);
@@ -215,13 +224,15 @@ namespace PSXRacing.LifeSim
             {
                 case Upgrades.Kind.Power:
                 {
-                    int a = CarSpec.ToHp(p.fromVal), b = CarSpec.ToHp(p.toVal);
+                    // (what the engine makes of the stage: with the blower that is on it, and the boost its revs allow)
+                    bool blown = car.supercharged && !l.kit;
+                    EnginePaths.Peak(spec, from, blown, l.kit, out int a, out int na, out _);
+                    EnginePaths.Peak(spec, stage, blown, l.kit, out int b, out int nb, out _);
                     r.Add(N("POWER", a + "", b + " HP", Signed(b - a)));
-                    int ta = Upgrades.TorqueIn(p.fromTqNm), tb = Upgrades.TorqueIn(p.toTqNm);
+                    int ta = Upgrades.TorqueIn(na), tb = Upgrades.TorqueIn(nb);
                     r.Add(N("TORQUE", ta + "", tb + " " + Upgrades.TorqueUnit.ToUpperInvariant(), Signed(tb - ta)));
                     int pa = Upgrades.PowerToWeightIn(a, kg), pb = Upgrades.PowerToWeightIn(b, kg);
                     r.Add(N("POWER TO WEIGHT", pa + "", pb + " " + Upgrades.PowerToWeightUnit.ToUpperInvariant(), Signed(pb - pa)));
-                    bool blown = car.supercharged && !l.kit;
                     int va = Speed(spec.BuildTopSpeedMps(from, blown, l.kit)), vb = Speed(spec.BuildTopSpeedMps(stage, blown, l.kit));
                     r.Add(N("TOP SPEED", va + "", vb + " " + SpeedUnit, Signed(vb - va)));
                     break;
@@ -230,7 +241,7 @@ namespace PSXRacing.LifeSim
                 {
                     int wa = Upgrades.WeightIn(p.fromVal), wb = Upgrades.WeightIn(p.toVal);
                     r.Add(N("WEIGHT", wa.ToString("N0"), wb.ToString("N0") + " " + Upgrades.WeightUnit.ToUpperInvariant(), Signed(wb - wa)));
-                    int hp = CarSpec.ToHp(Upgrades.EffectiveHp(car, spec));
+                    EnginePaths.Now(car, spec, out int hp, out _);
                     int pa = Upgrades.PowerToWeightIn(hp, p.fromVal), pb = Upgrades.PowerToWeightIn(hp, p.toVal);
                     r.Add(N("POWER TO WEIGHT", pa + "", pb + " " + Upgrades.PowerToWeightUnit.ToUpperInvariant(), Signed(pb - pa)));
                     break;
@@ -271,7 +282,7 @@ namespace PSXRacing.LifeSim
             return r;
         }
 
-        static void ModChanges(OwnedCar car, CarSpec spec, Line l, List<Num> r)
+        static void ModChanges(OwnedCar car, CarSpec spec, Line l, int kg, List<Num> r)
         {
             switch (l.mod.Value)
             {
@@ -279,8 +290,13 @@ namespace PSXRacing.LifeSim
                 {
                     int stage = Upgrades.GetStage(car, Upgrades.Kind.Power);
                     int va = Speed(spec.BuildTopSpeedMps(stage, false, false)), vb = Speed(spec.BuildTopSpeedMps(stage, true, false));
-                    r.Add(N("LOW-REV TORQUE", "+0", "+" + Mathf.RoundToInt((CarTune.SuperchargerPeak - 1f) * 100f) + "%", ""));
-                    r.Add(N("AT THE REDLINE", "+0", "+" + Mathf.RoundToInt((CarTune.SuperchargerTop - 1f) * 100f) + "%", ""));
+                    EnginePaths.Peak(spec, stage, false, false, out int a, out int na, out _);
+                    EnginePaths.Peak(spec, stage, true, false, out int b, out int nb, out _);
+                    r.Add(N("POWER", a + "", b + " HP", Signed(b - a)));
+                    int ta = Upgrades.TorqueIn(na), tb = Upgrades.TorqueIn(nb);
+                    r.Add(N("TORQUE", ta + "", tb + " " + Upgrades.TorqueUnit.ToUpperInvariant(), Signed(tb - ta)));
+                    int pa = Upgrades.PowerToWeightIn(a, kg), pb = Upgrades.PowerToWeightIn(b, kg);
+                    r.Add(N("POWER TO WEIGHT", pa + "", pb + " " + Upgrades.PowerToWeightUnit.ToUpperInvariant(), Signed(pb - pa)));
                     r.Add(N("TOP SPEED", va + "", vb + " " + SpeedUnit, Signed(vb - va)));
                     break;
                 }
@@ -313,7 +329,9 @@ namespace PSXRacing.LifeSim
                 case "engine_na1": return "A cold intake and a free-flowing exhaust let the engine breathe. It is the biggest single step of this build and the cheapest power there is. More power drinks more fuel.";
                 case "engine_na2": return "Longer cams hold the valves open and a re-mapped ECU feeds the extra air. The power arrives with the revs and answers the throttle at once: no lag.";
                 case "engine_na3": return "Ported heads and bigger valves. The engine pulls to the redline without running out of breath. Each step from here costs more for a little less.";
-                case "engine_na4": return "Forged inside, balanced and blueprinted: all this engine can give without boost. A turbo build ends higher. This one never makes you wait.";
+                case "engine_na4": return spec != null && spec.IsSupercharged
+                    ? "Forged inside, balanced and blueprinted: all this engine can give behind its blower. It pushes from idle, so it never makes you wait."
+                    : "Forged inside, balanced and blueprinted: all this engine can give without boost. A turbo build ends higher. This one never makes you wait.";
                 case "turbo_kit1": return "A small turbo, manifold and fuel. The boost comes in with the revs, after a moment of lag. This commits the engine to the turbo path: an NA build or a blower needs the engine back to stock first.";
                 case "turbo_kit2": return "A bigger turbo pushes more air and the intercooler keeps it cool and dense. More power at the top. It wakes up later in the rev range and takes longer to spool.";
                 case "turbo_kit3": return "A race turbo with the pump and injectors to feed it. The power comes in one lump, so be straight before it lands. The lag grows again.";
@@ -322,7 +340,7 @@ namespace PSXRacing.LifeSim
                 case "engine_boost2": return "A bigger turbo, and an intercooler that keeps its air cool and dense. More power at the top. It wakes up later in the rev range and takes longer to spool.";
                 case "engine_boost3": return "A race turbo with the pump and injectors to feed it. The power comes in one lump, so be straight before it lands. The lag grows again.";
                 case "engine_boost4": return "Forged inside for the biggest turbo the block will hold: the highest power this engine can make. Off boost it is an ordinary engine. Keep the revs up.";
-                case "supercharger": return "A belt-driven Roots blower. It pushes from idle, so there is no lag, and it whines. The gain fades towards the redline. It goes on any NA build, but the engine cannot take a turbo as well.";
+                case "supercharger": return "A belt-driven Roots blower. It pushes from idle, so there is no lag, and it whines. The gain is " + Mathf.RoundToInt((CarTune.SuperchargerPeak - 1f) * 100f) + "% low down and fades to " + Mathf.RoundToInt((CarTune.SuperchargerTop - 1f) * 100f) + "% at the redline. It goes on any NA build, but the engine cannot take a turbo as well.";
                 case "lsd": return "Plates that make both driven wheels pull together out of a corner. It arrives OPEN: it changes nothing until you set how hard it locks on the tuning page. It cannot go in with a welded diff.";
                 case "welded_diff": return "The cheapest locked diff there is. Both driven wheels always turn together, so the tail breaks away as one: easy to slide, hard to park. It fights the steering in tight corners, and it cannot be adjusted.";
                 case "final_drive": return "A set of final drive gears. A shorter one pulls harder in every gear; a longer one runs further before the redline. It arrives at the factory ratio: choose yours on the tuning page.";

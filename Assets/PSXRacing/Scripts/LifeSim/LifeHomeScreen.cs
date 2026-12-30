@@ -1561,6 +1561,7 @@ namespace PSXRacing.LifeSim
                 case "tune": BuildTune(); break;
                 case "setup": BuildSetup(); break;
                 case "partgroup": BuildPartGroup(); break;   // the parts shop's deeper pages
+                case "enginepaths": BuildEnginePaths(); break;
                 case "partline": BuildPartLine(); break;
                 case "repairs": BuildRepairs(); break;
                 case "market": BuildMarket(); break;
@@ -1839,6 +1840,7 @@ namespace PSXRacing.LifeSim
                 // row is — the two screens are one errand.
                 case "setup": return "tune";
                 case "partgroup":
+                case "enginepaths":
                 case "partline":
                 case "repairs": return "tune";   // (PartsParentOf knows the step between)
                 // Everything you can do to ONE car backs out to that car's page,
@@ -4414,8 +4416,9 @@ namespace PSXRacing.LifeSim
                 Viewer.ShowOwned(car, spec);
                 if (Viewer.Shown != null)
                 {
+                    if (side) Viewer.SetWheelsOff(inspectWheelsOff || car.noWheels);   // (before the picture: outside play mode it is drawn once)
                     var raw = Viewer.AttachTo(panel);
-                    if (side) { Viewer.SetWheelsOff(inspectWheelsOff || car.noWheels); return; }
+                    if (side) return;
                     raw.color = new Color(0.40f, 0.41f, 0.45f, 1f);   // dimmed, not see-through: the parts in it are the picture
                     overCar = true;
                 }
