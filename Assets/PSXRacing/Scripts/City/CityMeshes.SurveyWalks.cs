@@ -311,10 +311,10 @@ namespace PSXRacing.City
         static float SurveyWalkOnlyW(CityMap map, CityMap.Edge e, int side, float s, float dflt)
         {
             if (CurbOnly(map, e)) return dflt;
-            if (SurveyNearJunction(map, e, side, s)) return Outline145On && OlWalkOn(map, e, side, s, out float wo) ? wo : PwMedianSide(e, side) ? CurbOnlyW : dflt;
+            if (SurveyNearJunction(map, e, side, s)) return Outline145On && OlWalkOn(map, e, side, s, out float wo) ? wo : PwMedianSide(e, side) ? LpMedianW(map, e, s) : dflt;
             float w = SurveyWalkAt(map, e, side, s);
-            if (w < 0f) return PwMedianSide(e, side) ? CurbOnlyW : dflt;
-            if (w == 0f) { if ((SurveyDbg & 2) == 0 && SurveyRuralAt(map, e, s)) return 0f; return (SurveyDbg & 4) != 0 ? dflt : CurbOnlyW; }   // (round 4) rural: no curb either; else the curb runs on
+            if (w < 0f) return PwMedianSide(e, side) ? LpMedianW(map, e, s) : dflt;
+            if (w == 0f) { if ((SurveyDbg & 2) == 0 && SurveyRuralAt(map, e, s)) return 0f; return (SurveyDbg & 4) != 0 ? dflt : PwMedianSide(e, side) ? LpMedianW(map, e, s) : CurbOnlyW; }   // (round 4) rural: no curb either; else the curb runs on
             return (SurveyDbg & 8) != 0 ? dflt : Mathf.Clamp(w, WalkMinM, 4f);
         }
 
