@@ -99,7 +99,7 @@ namespace PSXRacing.LifeSim
         static float Time(List<float> l, int r) => l != null && r < l.Count ? l[r] : 0f;
 
         /// <summary>Two of the others against each other, by the same tree and the same rule as his runs.</summary>
-        static void Race(Pair p, System.Random rng)
+        internal static void Race(Pair p, System.Random rng)
         {
             float Roll(float a, float b) => a + (b - a) * (float)rng.NextDouble();
             bool Go(Racer x, out float et, out float at)

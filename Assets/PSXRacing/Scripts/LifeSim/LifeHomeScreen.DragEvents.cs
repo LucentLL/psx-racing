@@ -31,6 +31,18 @@ namespace PSXRacing.LifeSim
             });
         }
 
+        /// <summary>To the strip for his club's drag night (Clubs.Strip.cs): set down in its line, or (byRoad) from home with the way there on the round map.</summary>
+        void StartClubNight(ClubDef c, bool byRoad)
+        {
+            if (!CarIsHere()) return; if (c == null || !Clubs.RacesDueNow(S).Contains(c)) { Rebuild(); return; }
+            if (!DragVisit.InMenu) { Toast("the strip is not in this build"); return; } string wrong = Clubs.RaceCarRefusal(S, c); if (wrong != null) { Toast(wrong); return; }
+            if (S.ActiveCar.fuel <= 1f) { Toast("tank is dry — you are not driving anywhere"); return; }
+            if (AskTime("THE STRIP", "RACE ANYWAY", () => StartClubNight(c, byRoad), "race", attending: SkipAsk.ClubRace + ":" + c.id)) return;
+            StartFreeRoam(() => { RaceHandoff.TimeOfDayIndex = RaceHour(); DragVisit.Ask(DragVisit.InLine, byRoad); if (!byRoad) RaceHandoff.DragClub = c.id; });   // (signed in there: DragNight.Take, or ComeBy at the gate)
+        }
+        /// <summary>What the club does there this week, for its cards.</summary>
+        static string NightWords(int day) => Clubs.IsFixtureWeek(day) ? "FIVE PAIRS, ONE OF THEM IS YOURS" : "PICK WHOM YOU RUN, THREE RUNS";
+
         /// <summary>How a day at the strip goes, where the page of a road race has the maps of its roads.</summary>
         void DragWords(EventDef ev, float px, ref float y, float w, float room)
         {

@@ -1129,6 +1129,12 @@ namespace PSXRacing.LifeSim
         public static readonly int[] WinPrize = { 500, 300, 150, 75 };
         static readonly int[] TierRepGain = { 6, 4, 2, 2 };
         public const int LossRepGain = 1;
+        /// <summary>A race that is not run on a road (a club's drag night) counts like one: his record, the street rep, the rep-decay clock.</summary>
+        internal static void CountRace(LifeState s, bool won)
+        {
+            s.lastAnyRaceDay = s.day; s.streetRacesTotal++; if (won) s.streetRacesWon++;
+            s.streetRep = Mathf.Min(100f, s.streetRep + (won ? TierRepGain[StreetTier(s.streetRep).idx] : LossRepGain));
+        }
 
         // Race wear (fast-travel factors converted to meters, x the H78
         // mileage ramp). RaceWearScale is THE balance knob: 1.0 = a race wears
@@ -1391,6 +1397,8 @@ namespace PSXRacing.LifeSim
             // 0b2. A DRAG EVENT (dragevent-1230) banks its rounds at the strip; what is open when he comes home is settled here, before the block too.
             bool dragEvent = !string.IsNullOrEmpty(RaceHandoff.DragEvent) && RaceHandoff.FreeRoam && !RaceHandoff.Delivery && !RaceHandoff.CommuteLeg;
             string dragLine = dragEvent ? Events.DragHome(s, RaceHandoff.DragRained) : null; dragEvent &= dragLine != null;
+            // 0b3. ... and so does a club's drag night (Clubs.Strip.cs).
+            string nightLine = !string.IsNullOrEmpty(RaceHandoff.DragClub) && RaceHandoff.FreeRoam && !RaceHandoff.Delivery && !RaceHandoff.CommuteLeg ? Clubs.NightHome(s, RaceHandoff.DragRained) : null;
             // 0c. A SOLO RUN (v35) goes on the track's boards before the block is spent too: a NIGHT run on the last
             // day of the month is that month's, and the rollover settles it.
             bool soloRun = RaceHandoff.RecordRun && !RaceHandoff.FreeRoam && !RaceHandoff.Delivery;
@@ -1420,7 +1428,7 @@ namespace PSXRacing.LifeSim
             // is written into the day as the work it was.
             // ... and NOT a visit to the drag strip that the rain ended before his first run (DragVisit.Free, 12-30).
             if (!RaceHandoff.Delivery && !RaceHandoff.CommuteLeg && !RaceHandoff.MeetRace && !RaceHandoff.DragFree)
-                SpendActivitySlot(s, !RaceHandoff.FreeRoam || dragEvent ? ActRace
+                SpendActivitySlot(s, !RaceHandoff.FreeRoam || dragEvent || nightLine != null ? ActRace
                                      : CarMeets.RacedTonight(s) ? ActMeet
                                      : PizzaRun.ShiftOn ? ActWork
                                      : Town.CityVisit.PaidByTheDrive ? ActViewing : ActDrive);
@@ -1545,7 +1553,7 @@ namespace PSXRacing.LifeSim
                 // a shop, across the line between your street and the town —
                 // so it is "on the road", not a drive that has ended.
                 if (dragEvent) { s.lastAnyRaceDay = s.day; int dp = Events.PlaceOf(Events.DragEntry(s, out _), 0); if (dp >= 1) s.streetRacesTotal++; if (dp == 1) s.streetRacesWon++; }   // rep-decay clock and his record, as with any race
-                summary = dragLine ?? DragVisit.Diary() ?? (RaceHandoff.CommuteLeg ? "on the road — " : "free roam — ") +
+                summary = dragLine ?? nightLine ?? DragVisit.Diary() ?? (RaceHandoff.CommuteLeg ? "on the road — " : "free roam — ") +
                           SpeedUnits.Distance(RaceHandoff.MetersDriven) +
                           " in " + (string.IsNullOrEmpty(RaceHandoff.FreeRoamPlace)
                               ? "Charlotte" : RaceHandoff.FreeRoamPlace.ToLowerInvariant());

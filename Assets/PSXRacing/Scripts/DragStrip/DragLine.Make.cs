@@ -54,7 +54,7 @@ namespace PSXRacing
         {
             doing = "who comes";
             specs = new List<CarSpec>(); var ev = run.meet; int most = 14;
-            if (ev != null) { foreach (var r in ev.ladder.racers) if (!r.you && r.spec != run.rival.spec && !specs.Contains(r.spec)) specs.Add(r.spec); most = Mathf.Max(0, Pairs * 2 - specs.Count); }   // (at an event the other racers stand in the line, and whoever else is there)
+            if (ev != null) { foreach (var x in ev.Cars) if (x != null && x != run.rival.spec && !specs.Contains(x) && specs.Count < Pairs * 2) specs.Add(x); most = Mathf.Max(0, Pairs * 2 - specs.Count); }   // (at an event the other racers stand in the line, and whoever else is there)
             if (most > 0) foreach (var s in DragField.Draw(me, most, dice.Next(9999))) if (s != null && s.hp > 0 && s.kg > 0 && s != run.rival.spec) specs.Add(s);
             specs.Sort((a, b) => (a.hp / (float)a.kg).CompareTo(b.hp / (float)b.kg));   // (neighbours race each other)
             while (made < Pairs * 2)

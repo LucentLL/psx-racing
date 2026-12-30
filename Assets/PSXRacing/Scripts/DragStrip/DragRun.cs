@@ -107,7 +107,7 @@ namespace PSXRacing
         public DragMeet meet { get; private set; } bool metAsked, metHere;
         /// <summary>Who stands in the other lane next: the event's man, or somebody of about his pace.</summary>
         CarSpec Theirs(bool another) => ToolSpec ?? meet?.Next?.spec ?? DragRival.Pick(car, another ? ++seed : seed);
-        void Meets() { var r = meet?.Next; rival.who = r != null && ToolSpec == null ? r.name : null; if (r != null) rival.skill = r.skill; }
+        void Meets() { var r = meet?.Next; rival.who = r != null && ToolSpec == null ? r.name : null; infoKey = -1; if (r != null) rival.skill = r.skill; }
         DragSite site; CarController car; PlayerCarInput input; string line; bool offer, unread, ready, was, launched; float readyT, wantT, lostT, stopT, sayT, phaseT; string say; double before; System.Random dice = new System.Random();
         DragSlip page; bool cutting; int seed;
         const float Goal = -0.05f, CreepFrom = 4f, KeepsM = 60f;   // (so far past the beam the lane is still his)
@@ -297,7 +297,7 @@ namespace PSXRacing
             Tool?.Invoke();
             var q = Here(car);
             // (he has driven here himself for an event of this block; or he has come round into the line and the car there is the one he has just beaten: the next one, behind a short black)
-            if (on && !metHere && shutKnown) { metHere = true; if (meet == null && phase == Phase.Open && shut == DragWeather.Shut.No) { meet = DragMeet.Arrive(); if (meet != null) Say(meet.ev.name + ": YOU ARE EXPECTED\nGET IN LINE", 6f); } }
+            if (on && !metHere && shutKnown) { metHere = true; if (meet == null && phase == Phase.Open && shut == DragWeather.Shut.No) { meet = DragMeet.Arrive(); if (meet != null) Say(meet.Name + ": YOU ARE EXPECTED\nGET IN LINE", 6f); } }
             if (meet != null && meet.swap && meet.Live && phase == Phase.Open && (DragLine.InLine || lane >= 0) && shut == DragWeather.Shut.No) { StartCoroutine(Cut(To.Line)); return; }
             Sleep(q);
             float x = (float)DragRival.FrontAxle(site, car), dt = Time.deltaTime;
@@ -509,7 +509,7 @@ namespace PSXRacing
                     if (todo != null) line = line == null ? todo : line + "\n" + todo;
                     return;
                 case Phase.Done:   // (an event does not make him drive the half mile back: the ladder, and the next round, from wherever he stops past the line)
-                    if (meet != null && unread && x > DragSite.QuarterMile) { if (standing) Sheet(); else line = "SLOW DOWN AND STOP\nTHE LADDER IS NEXT"; }
+                    if (meet != null && unread && x > DragSite.QuarterMile) { if (standing) Sheet(); else line = "SLOW DOWN AND STOP\nTHE " + meet.SheetWord + " IS NEXT"; }
                     return;
                 case Phase.Open:
                     if (shut != DragWeather.Shut.No)
@@ -518,7 +518,7 @@ namespace PSXRacing
                         if (visit || DragLine.InLine) line = DragWeather.Word(shut) + ": NO RUNS UNTIL THE TRACK IS DRY\n" + (shutNext != null ? "NEXT RUNS: " + shutNext : visit ? "WAIT, OR GO HOME" : "WAIT, OR DRIVE OFF");
                         else if (q.x > -70f && q.x < 60f && q.y > -110f && q.y < 24f) line = ShutWords;   // (in the rows, or before the tree)
                         // (he came by the menu, so there is no road home to drive: one press, and nothing is lost by it)
-                        if (visit) { offer = true; action = "LEAVE"; line += "\n" + (Hands == 2 ? "TAP LEAVE" : Hands == 1 ? "PRESS X / A" : "PRESS F") + " - GO HOME" + (meet != null && meet.Live ? ", YOUR ENTRY IS PAID BACK" : WashedOut ? ", IT COSTS YOU NOTHING" : ""); if (Used()) { Log("he goes home from the rain delay" + (WashedOut ? ", without a run: it costs nothing" : "")); PauseMenu.EndDrive(); } }
+                        if (visit) { offer = true; action = "LEAVE"; line += "\n" + (Hands == 2 ? "TAP LEAVE" : Hands == 1 ? "PRESS X / A" : "PRESS F") + " - GO HOME" + (meet != null && meet.Live ? ", " + meet.RainWord : WashedOut ? ", IT COSTS YOU NOTHING" : ""); if (Used()) { Log("he goes home from the rain delay" + (WashedOut ? ", without a run: it costs nothing" : "")); PauseMenu.EndDrive(); } }
                         if (line != null) return;
                     }
                     else if (Facing && q.x > -46f && q.x < (lane >= 0 ? KeepsM : 0f) && Mathf.Abs(q.y) < 18f && rival != null)
@@ -530,7 +530,7 @@ namespace PSXRacing
                         return;
                     }
                     if (line != null && standing) { Skip(); return; }   // (12-29: in a lane too, with nobody to race yet)
-                    if (meet != null && unread && Near(q) && (Mathf.Abs(q.y) > 19.5f || x > DragSite.QuarterMile)) { if (standing) Sheet(); else line = "SLOW DOWN AND STOP\nTHE LADDER IS NEXT"; return; }
+                    if (meet != null && unread && Near(q) && (Mathf.Abs(q.y) > 19.5f || x > DragSite.QuarterMile)) { if (standing) Sheet(); else line = "SLOW DOWN AND STOP\nTHE " + meet.SheetWord + " IS NEXT"; return; }
                     if (unread && !told && Mathf.Abs(q.y) > 19.5f) { told = true; Say("TIME SLIP: STOP AT THE BOOTH ON THE RETURN ROAD", 5f); }
                     if (unread && standing && Mathf.Abs(q.y) > 19.5f && Near(q))
                     {
@@ -554,14 +554,14 @@ namespace PSXRacing
 
         // ---- the ladder of an event (DragBoard) ------------------------------------------------------------------------------
         DragBoard board;
-        void Sheet() { offer = true; action = "LADDER"; line = (Hands == 2 ? "TAP LADDER" : Hands == 1 ? "PRESS X / A" : "PRESS F") + " - " + (meet.Live ? "THE LADDER AND " + (meet.Round == 0 ? "ROUND 1" : "THE " + meet.RoundName) : "THE LADDER"); if (Used()) OpenLadder(); }
+        void Sheet() { offer = true; action = meet.SheetWord; line = (Hands == 2 ? "TAP " + meet.SheetWord : Hands == 1 ? "PRESS X / A" : "PRESS F") + " - " + meet.SheetLine; if (Used()) OpenLadder(); }
         public DragBoard LadderPage => board;
         public void OpenLadder()
         {
             if (meet == null || cutting) return; if (board == null) board = gameObject.AddComponent<DragBoard>(); if (board.IsOpen) return;
-            unread = offer = false; if (input != null) input.inputEnabled = false; car.handbrakeInput = true; bool here = DragLine.InLine && !meet.swap;
+            unread = offer = false; if (input != null) input.inputEnabled = false; car.handbrakeInput = true; bool Here() => DragLine.InLine && !meet.swap;
             board.onClosed = () => { if (input != null) input.inputEnabled = true; car.handbrakeInput = false; };
-            board.next = () => { if (!here) StartCoroutine(Cut(To.Line)); }; board.slip = Last != null ? () => OpenSlip(OpenLadder) : (Action)null; board.home = DragVisit.Visiting ? PauseMenu.EndDriveAsked : (Action)null; board.stay = () => StartCoroutine(Cut(To.Pits));
+            board.next = () => { if (!Here()) StartCoroutine(Cut(To.Line)); }; board.slip = Last != null ? () => OpenSlip(OpenLadder) : (Action)null; board.home = DragVisit.Visiting ? PauseMenu.EndDriveAsked : (Action)null; board.stay = () => StartCoroutine(Cut(To.Pits));
             board.Open(meet);
         }
 

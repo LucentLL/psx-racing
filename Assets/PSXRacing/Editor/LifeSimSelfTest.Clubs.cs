@@ -140,7 +140,7 @@ namespace PSXRacing.EditorTools
                     (sh.col == c.raceCol && c.raceSlot >= sh.slot && c.raceSlot < sh.slot + 2));
                 Check(!clash && !(c.meetCol == c.raceCol && c.meetSlot == c.raceSlot),
                       c.name + "'s meet and race miss the shifts and each other", c.MeetWhen + " / " + c.RaceWhen);
-                Check(TrackCatalog.Offered(Clubs.RaceVenue(c, 3)), c.name + "'s race road is in this build");
+                Check(TrackCatalog.Offered(Clubs.RaceVenue(c, 3)) || c.strip && TrackCatalog.At(Clubs.RaceVenue(c, 3)).strip, c.name + "'s race road is in this build");
                 Check(Clubs.PerksOf(c).Count >= 3 && Clubs.PerksOf(c).Exists(p => p.kind == Clubs.PerkPaint && p.live) &&
                       Clubs.PerksOf(c).Exists(p => p.kind == Clubs.PerkMechanic && p.live),
                       c.name + " has a perk table with a live paint and mechanic perk");

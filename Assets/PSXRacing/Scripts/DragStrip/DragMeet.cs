@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using PSXRacing.LifeSim;
 using UnityEngine;
 
@@ -8,7 +9,7 @@ namespace PSXRacing
     /// his rounds and writes each of them into the career the moment it is over, so that whatever happens to the game he goes on where he was.
     /// The rules are <see cref="Events"/>' (Events.Drag.cs), the pairs <see cref="DragLadder"/>'s.
     /// </summary>
-    public sealed class DragMeet
+    public class DragMeet
     {
         public readonly LifeState s; public readonly EventDef ev; public readonly EventEntry entry;
         /// <summary>The eight, and who has beaten whom so far.</summary>
@@ -16,9 +17,18 @@ namespace PSXRacing
         /// <summary>What the event came to for him; null while he is in it.</summary>
         public string result { get; private set; }
         /// <summary>He still has a round to run.</summary>
-        public bool Live => Events.PlaceOf(entry, 0) == Events.Pending;
-        public int Round => entry.dragWon;
-        public string RoundName => DragLadder.RoundWord(entry.dragWon);
+        public virtual bool Live => Events.PlaceOf(entry, 0) == Events.Pending;
+        public virtual int Round => entry.dragWon;
+        public virtual string RoundName => DragLadder.RoundWord(entry.dragWon);
+        /// <summary>"ROOKIE DRAGS".</summary>
+        public virtual string Name => ev.name;
+        /// <summary>What hangs on the tower's window, for the button and in a line.</summary>
+        public virtual string SheetWord => "LADDER";
+        public virtual string SheetLine => Live ? "THE LADDER AND " + (Round == 0 ? "ROUND 1" : "THE " + RoundName) : "THE LADDER";
+        /// <summary>What going home from a strip the rain has shut means for him.</summary>
+        public virtual string RainWord => "YOUR ENTRY IS PAID BACK";
+        /// <summary>The cars of the others, for the waiting line.</summary>
+        public virtual IEnumerable<CarSpec> Cars { get { foreach (var r in ladder.racers) if (!r.you) yield return r.spec; } }
         /// <summary>"RUNNER-UP".</summary>
         public string PlaceName => Live ? null : DragLadder.PlaceWord(Events.PlaceOf(entry, 0));
         public int Prize => entry.prize != null && entry.prize.Count > 0 ? entry.prize[0] : 0;
@@ -26,6 +36,8 @@ namespace PSXRacing
         public bool swap;
         readonly CarSpec spec; readonly float dial;
 
+        /// <summary>For a day that is no event (<see cref="DragNight"/>).</summary>
+        protected DragMeet(LifeState s) { this.s = s; }
         DragMeet(LifeState s, EventDef ev, EventEntry e)
         {
             this.s = s; this.ev = ev; entry = e; var car = s.FindCar(RaceHandoff.CarId) ?? s.ActiveCar; spec = CarCatalog.Get(car); dial = Promise(car, spec); Draw();
@@ -39,38 +51,44 @@ namespace PSXRacing
         /// <summary>The event this drive goes to, once his career and his car are there; null: an ordinary visit.</summary>
         public static DragMeet Begin()
         {
+            if (!string.IsNullOrEmpty(RaceHandoff.DragClub)) return DragNight.Take();
             if (string.IsNullOrEmpty(RaceHandoff.DragEvent) || !RaceHandoff.FromLifeSim || ArcadeMode.Active || !Edition.HasCareer) return null;
             var s = LifeSimManager.State; var e = Events.DragEntry(s, out var ev); return e == null ? null : new DragMeet(s, ev, e);
         }
         /// <summary>He has driven there himself, in the block of an event he has signed up for, in a car it takes: he is in it.</summary>
         public static DragMeet Arrive()
         {
-            if (!string.IsNullOrEmpty(RaceHandoff.DragEvent) || !RaceHandoff.FromLifeSim || !RaceHandoff.FreeRoam || RaceHandoff.Delivery || ArcadeMode.Active || !Edition.HasCareer) return null;
-            var s = LifeSimManager.State; var d = Events.DueNow(s); if (!d.Valid || !d.ev.drag || Events.CarRefusal(d.ev, s.FindCar(RaceHandoff.CarId) ?? s.ActiveCar, d.entry) != null) return null;
+            if (!string.IsNullOrEmpty(RaceHandoff.DragEvent + RaceHandoff.DragClub) || !RaceHandoff.FromLifeSim || !RaceHandoff.FreeRoam || RaceHandoff.Delivery || ArcadeMode.Active || !Edition.HasCareer) return null;
+            var s = LifeSimManager.State; var d = Events.DueNow(s); if (!d.Valid || !d.ev.drag || Events.CarRefusal(d.ev, s.FindCar(RaceHandoff.CarId) ?? s.ActiveCar, d.entry) != null) return DragNight.ComeBy(s);
             RaceHandoff.DragEvent = d.entry.Key; Events.Begin(s, d); var m = Begin(); if (m != null) { m.swap = true; Keep(); } return m;
         }
-        static void Keep() => LifeSimManager.Save();
+        protected static void Keep() => LifeSimManager.Save();
         void Draw() => ladder = DragLadder.Of(ev, entry.edition, entry, spec, dial);
 
         /// <summary>Whom he meets now; null when it is over for him.</summary>
-        public DragLadder.Racer Next => Live ? ladder.Next : null;
+        public virtual DragLadder.Racer Next => Live ? ladder.Next : null;
 
         /// <summary>The tree runs. From here on a run that never comes back is a round lost.</summary>
-        public void Runs() { if (!Live || entry.dragOn) return; Events.DragUnderWay(entry); Keep(); }
+        public virtual void Runs() { if (!Live || entry.dragOn) return; Events.DragUnderWay(entry); Keep(); }
 
         /// <summary>His run is over. alone: nobody stood in the other lane, and whoever gets away has the round. Returns the words for it.</summary>
-        public string Over(DragClock c, int mine, bool alone)
+        public virtual string Over(DragClock c, int mine, bool alone)
         {
-            if (!Live) return null; var me = c.lane[mine]; var him = c.lane[1 - mine]; int w = c.Winner; string round = RoundName; var other = Next;
-            bool again = alone ? !me.Gone : w < 0; if (again) { Events.DragAgain(entry); Keep(); Debug.Log($"[DragMeet] {round}: no winner, it is run again"); return "NO WINNER: " + round + " IS RUN AGAIN"; }
-            bool won = alone || w == mine; float T(DragClock.Lane l) => l.Finished ? (float)l.Et(DragClock.B1320) : 0f;
-            result = Events.DragRound(s, ev, entry, won, T(me), T(him), s.FindCar(RaceHandoff.CarId) ?? s.ActiveCar); Draw(); swap = Live; Keep();
+            if (!Live) return null; int w = c.Winner; string round = RoundName; var other = Next; bool won = Won(c, mine, alone, out bool again, out float my, out float his);
+            if (again) { Events.DragAgain(entry); Keep(); Debug.Log($"[DragMeet] {round}: no winner, it is run again"); return "NO WINNER: " + round + " IS RUN AGAIN"; }
+            result = Events.DragRound(s, ev, entry, won, my, his, s.FindCar(RaceHandoff.CarId) ?? s.ActiveCar); Draw(); swap = Live; Keep();
             Debug.Log($"[DragMeet] {round} against {(other != null ? other.name : "?")}: {(won ? "won" : "lost")}{(alone ? ", alone" : "")}{(result != null ? "; " + result : ", next " + (Next != null ? Next.name + " (" + Next.spec.id + ")" : "?"))}");
             return !won ? "YOU ARE OUT IN " + (Round == 0 ? round : "THE " + round) : result != null ? "YOU HAVE WON THE " + ev.name : "YOU WIN " + (Round == 1 ? round : "THE " + round);
         }
 
-        /// <summary>What leaving now would cost, for the question before it.</summary>
-        public string LeaveCost()
+        /// <summary>Has he won the run, and what did the two of them take (0 = no time)? again: it did not count, they run once more.</summary>
+        protected static bool Won(DragClock c, int mine, bool alone, out bool again, out float my, out float his)
+        {
+            float T(DragClock.Lane l) => l.Finished ? (float)l.Et(DragClock.B1320) : 0f; var me = c.lane[mine]; var him = c.lane[1 - mine]; my = T(me); his = T(him); again = alone ? !me.Gone : c.Winner < 0; return alone || c.Winner == mine;
+        }
+
+        /// <summary>What leaving now would cost, for the question before it; null: nothing, nobody asks.</summary>
+        public virtual string LeaveCost()
         {
             int place = DragLadder.PlaceAfter(entry.dragWon), prize = place <= ev.prizes.Length ? ev.prizes[place - 1] : 0;
             return entry.dragWon == 0 ? "You have not won a round yet: no prize, and the " + MenuKit.Money(entry.fee) + " entry is gone." : "Your place is then " + (place == 2 ? "2nd" : "3rd") + ", for " + MenuKit.Money(prize) + ".";

@@ -172,7 +172,7 @@ namespace PSXRacing.LifeSim
             y -= 28f;
             EvLine(t.name, 30, tx, y, tw, 36f, Color.white);
             y -= 36f;
-            EvLine(VenueNumbers(t).ToUpperInvariant() + "  ·  ONE ON ONE  ·  " + (fixture ? "A POINT FOR THE CLUB" : "BEAT THEM, TAKE THEIR SPOT"),
+            EvLine((t.strip ? NightWords(S.day) : VenueNumbers(t).ToUpperInvariant() + "  ·  ONE ON ONE") + "  ·  " + (fixture ? "A POINT FOR THE CLUB" : "BEAT THEM, TAKE THEIR SPOT"),
                 20, tx, y, tw, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
             y -= 34f;
             // the driver to beat

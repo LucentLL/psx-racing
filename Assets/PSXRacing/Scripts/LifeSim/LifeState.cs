@@ -438,6 +438,8 @@ namespace PSXRacing.LifeSim
         /// per club id; a club never joined has none. A LIST, never a null
         /// object (JsonUtility).</summary>
         public List<ClubStanding> clubs = new List<ClubStanding>();
+        /// <summary>His last night at the strip with a club (Clubs.Strip.cs); day 0 = never one.</summary>
+        public ClubNight clubNight = new ClubNight();
         /// <summary>Club results for the paper's MOTORING line and the board
         /// page, newest last. Kept beside blNews, not in it: the blacklist is
         /// left as it is.</summary>
@@ -1231,6 +1233,23 @@ namespace PSXRacing.LifeSim
         /// page without turning up at a meet (the elite club's only door, and
         /// the hook for a story that hands one out).</summary>
         public bool invited;
+    }
+
+    /// <summary>A club's drag night as far as he has come (Clubs.Strip.cs).</summary>
+    [Serializable]
+    public class ClubNight
+    {
+        public string club = ""; public int day;
+        /// <summary>Crew against crew: one run, his pair of the five.</summary>
+        public bool match;
+        /// <summary>The tree has run for him and the run is not over; gone home.</summary>
+        public bool on, over;
+        /// <summary>The purse has been won; what the night has paid.</summary>
+        public bool paid; public int money;
+        /// <summary>Whom he runs next.</summary>
+        public string pick = "";
+        /// <summary>His runs: against whom, won or not, his time and the other's (0 = none).</summary>
+        public List<string> who = new List<string>(); public List<bool> won = new List<bool>(); public List<float> et = new List<float>(), his = new List<float>();
     }
 
     /// <summary>

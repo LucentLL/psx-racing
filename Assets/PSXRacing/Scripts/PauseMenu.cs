@@ -303,8 +303,8 @@ namespace PSXRacing
         /// <summary>In the middle of a drag event the way home is the end of it: asked first. False: he is in none.</summary>
         static bool LeavesEvent(System.Action go)
         {
-            var m = DragRun.Active != null ? DragRun.Active.meet : null; if (m == null || !m.Live || DragVisit.Rained) return false;
-            var list = new System.Collections.Generic.List<LifeSim.SkipAsk.Miss> { new LifeSim.SkipAsk.Miss { kind = LifeSim.SkipAsk.Event, key = "drag", name = m.ev.name + " - " + m.RoundName, cost = m.LeaveCost(), when = LifeSim.LifeRules.DateLabel(m.s.day) + "  ·  " + LifeSim.LifeRules.SlotNames[Mathf.Clamp(m.s.slotIndex, 0, LifeSim.LifeRules.SlotCount - 1)] } };
+            var m = DragRun.Active != null ? DragRun.Active.meet : null; string cost = m != null && m.Live ? m.LeaveCost() : null; if (cost == null || DragVisit.Rained) return false;
+            var list = new System.Collections.Generic.List<LifeSim.SkipAsk.Miss> { new LifeSim.SkipAsk.Miss { kind = LifeSim.SkipAsk.Event, key = "drag", name = m.Name + " - " + m.RoundName, cost = cost, when = LifeSim.LifeRules.DateLabel(m.s.day) + "  ·  " + LifeSim.LifeRules.SlotNames[Mathf.Clamp(m.s.slotIndex, 0, LifeSim.LifeRules.SlotCount - 1)] } };
             return LifeSim.SkipPrompt.Put(m.s, list, new LifeSim.SkipPrompt.Doing { ask = "LEAVE {0}?", line = "GOING HOME ENDS IT FOR YOU", yes = "GO HOME ANYWAY", no = "STAY", group = "dragevent" }, go);
         }
         /// <summary>END DRIVE from a page of the strip: a drag event he is still in is asked about, as from this menu.</summary>

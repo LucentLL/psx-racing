@@ -220,15 +220,15 @@ namespace PSXRacing.LifeSim
             {
                 key = "club",
                 tag = "REQUIRED NOW  ·  " + LifeRules.SlotNames[S.slotIndex],
-                title = c.shortName + " CLUB RACE  ·  VS #" + opp.rank + " " + opp.alias,
+                title = c.shortName + (t.strip ? Clubs.IsFixtureWeek(S.day) ? " CLUB MATCH" : " DRAG NIGHT" : " CLUB RACE") + "  ·  VS #" + opp.rank + " " + opp.alias,
                 line = t.name + "  ·  THE CLUB RUNS " + c.rule,
                 refusal = car => CarStays(car) ?? (Clubs.Fits(c, car) ? CarStays(car, LifeRules.RequiredFuelPct(t, car)) : "WRONG CAR") ??
                                  (!opp.Valid || opp.spec == null ? "NOBODY TURNED UP" : null),
                 fits = "QUALIFIES",
-                goLabel = "GO TO RACE", goUnder = "TO THE START LINE",
+                goLabel = "GO TO RACE", goUnder = t.strip ? "TO THE LINE AT THE STRIP" : "TO THE START LINE",
                 go = () => StartClubRace(c),
                 driveLabel = "DRIVE THERE",
-                drive = () => { evOverClubOrd = -1; clubRacePick = c.id; StartTown(); },
+                drive = () => { if (t.strip) { StartClubNight(c, true); return; } evOverClubOrd = -1; clubRacePick = c.id; StartTown(); },
             };
         }
 

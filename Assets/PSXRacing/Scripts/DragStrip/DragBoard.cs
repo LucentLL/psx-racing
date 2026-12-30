@@ -9,7 +9,7 @@ namespace PSXRacing
     /// THE LADDER SHEET of a drag event (dragevent-1230): the paper on the tower's window with the eight names, who has beaten whom in what time, and whom he
     /// meets next. It comes up when he arrives and after each of his runs. One page, nothing scrolls; keys, pad and touch by the menu kit as the time slip.
     /// </summary>
-    public sealed class DragBoard : MonoBehaviour
+    public sealed partial class DragBoard : MonoBehaviour
     {
         public Action onClosed, next, slip, home, stay;
         public bool IsOpen { get; private set; }
@@ -22,8 +22,15 @@ namespace PSXRacing
         {
             if (IsOpen || m == null) return;
             IsOpen = true; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; MenuKit.EnsureEventSystem();
-            canvas = MenuKit.Canvas(transform, "DragBoardCanvas", 140); Draw(canvas, m, this, home != null);
-            var rows = MenuNav.Collect(canvas.transform as RectTransform); MenuNav.Row(rows); if (rows.Count > 0) { MenuNav.Select(rows[0]); MenuNav.Watch(gameObject, rows[0]); }
+            Show(m);
+        }
+        /// <summary>The page, fresh; the cursor on what leads on.</summary>
+        void Show(DragMeet m)
+        {
+            if (canvas != null) { canvas.gameObject.SetActive(false); Destroy(canvas.gameObject); }
+            canvas = MenuKit.Canvas(transform, "DragBoardCanvas", 140); if (m is DragNight n) DrawNight(canvas, n, this, home != null); else Draw(canvas, m, this, home != null);
+            var rows = MenuNav.Collect(canvas.transform as RectTransform); if (m is DragNight) MenuNav.Grid(rows); else MenuNav.Row(rows); if (rows.Count == 0) return;
+            var first = rows.Find(x => x.name.StartsWith("Btn_RUN") || x.name == "Btn_OK") ?? rows[rows.Count > 3 ? rows.Count - 3 : 0]; MenuNav.Select(first); MenuNav.Watch(gameObject, first);
         }
 
         /// <summary>The page itself; the picture tools draw it without a strip.</summary>
@@ -33,12 +40,7 @@ namespace PSXRacing
             MenuKit.Panel(canvas.transform, "Backdrop", new Color(0.05f, 0.05f, 0.05f, 0.80f));
             var sheet = MenuKit.Rect(canvas.transform, "Ladder", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, (Bh + 16f) * 0.5f), new Vector2(wide, tall), Paper);
             float x0 = -wide * 0.5f + 18f, w = wide - 36f;
-            UnityEngine.UI.Text T(string s, int size, float x, float y, float tw, float th, Color c, TextAnchor a = TextAnchor.MiddleLeft, bool bold = false)
-            {
-                var t = MenuKit.Label(sheet, s, size, top, new Vector2(a == TextAnchor.MiddleRight ? x + tw : x, y), a, c, tw, th, bold); float need = t.preferredWidth;
-                if (need > tw) { t.rectTransform.sizeDelta = new Vector2(need, th); t.rectTransform.localScale = new Vector3(tw / need, 1f, 1f); }   // (set narrower, never cut)
-                return t;
-            }
+            void T(string s, int size, float x, float y, float tw, float th, Color c, TextAnchor a = TextAnchor.MiddleLeft, bool bold = false) => Print(sheet, s, size, x, y, tw, th, c, a, bold);
             void Bar(string name, float x, float y, float bw, float bh, Color c) => MenuKit.Rect(sheet, name, top, new Vector2(0f, 1f), new Vector2(x, y), new Vector2(bw, bh), c);
             var l = m.ladder; bool live = m.Live; int place = Events.PlaceOf(m.entry, 0), shown = live ? m.Round : place == 1 ? DragLadder.Rounds : Mathf.Min(DragLadder.Rounds, m.Round + 1);
 
@@ -84,8 +86,18 @@ namespace PSXRacing
             var acts = new System.Collections.Generic.List<(string, Action, Color?)>(); var gold = new Color(0.20f, 0.30f, 0.24f, 1f); string leave = visit ? "GO HOME" : "DRIVE ON"; Action go = visit ? on?.home : null;
             if (live) { acts.Add((m.swap || on == null || on.next != null ? "RUN " + (m.Round == 0 ? "ROUND 1" : "THE " + m.RoundName) : "OK", on?.next, gold)); if (on == null || on.slip != null) acts.Add(("TIME SLIP", on?.slip, null)); acts.Add((leave, go, null)); }
             else { acts.Add((leave, go, gold)); if (on == null || on.slip != null) acts.Add(("TIME SLIP", on?.slip, null)); acts.Add(("STAY AND RUN", on?.stay, null)); }
+            Row(canvas, on, acts, room, high, Bh);
+        }
+        static void Row(Canvas canvas, DragBoard on, System.Collections.Generic.List<(string, Action, Color?)> acts, float room, float high, float Bh)
+        {
             float bw = Mathf.Min(300f, (room - 60f) / acts.Count - 10f), by = -high * 0.5f + 12f + Bh * 0.5f;
             for (int i = 0; i < acts.Count; i++) { var a = acts[i]; MenuKit.Button(canvas.transform, a.Item1, new Vector2(0.5f, 0.5f), new Vector2((i - (acts.Count - 1) * 0.5f) * (bw + 10f), by), new Vector2(bw, Bh), () => on?.Leave(a.Item2), 21, a.Item3); }
+        }
+        /// <summary>A line of print on the paper: set narrower when it is too long, never cut.</summary>
+        static void Print(Transform on, string s, int size, float x, float y, float tw, float th, Color c, TextAnchor a, bool bold)
+        {
+            var t = MenuKit.Label(on, s, size, new Vector2(0.5f, 1f), new Vector2(a == TextAnchor.MiddleRight ? x + tw : a == TextAnchor.MiddleCenter ? x + tw * 0.5f : x, y), a, c, tw, th, bold); float need = t.preferredWidth; t.raycastTarget = false;
+            if (need > tw) { t.rectTransform.sizeDelta = new Vector2(need, th); t.rectTransform.localScale = new Vector3(tw / need, 1f, 1f); }
         }
         void Leave(Action then) { if (!IsOpen) return; IsOpen = false; if (canvas != null) Destroy(canvas.gameObject); canvas = null; onClosed?.Invoke(); then?.Invoke(); }
         public void ToolClose() => Leave(null);

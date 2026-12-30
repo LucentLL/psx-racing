@@ -240,6 +240,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestPackSounds), TestPackSounds);   // doors, tyres, menus: LifeSimSelfTest.Sound.cs
             Guard(nameof(TestMusicFolder), TestMusicFolder);   // what the Music folder plays, and what it says of the rest: LifeSimSelfTest.Music.cs
             Guard(nameof(TestDragEvents), TestDragEvents);   // the drag events: LifeSimSelfTest.DragEvents.cs
+            Guard(nameof(TestDragNight), TestDragNight);   // a club's drag night: LifeSimSelfTest.DragNight.cs
             Guard(nameof(TestDragRain), TestDragRain);   // the drag strip shut in the rain: LifeSimSelfTest.DragRain.cs
             Guard(nameof(TestWaterB), TestWaterB);   // water part B: LifeSimSelfTest.WaterB.cs
             Guard(nameof(TestTapes), TestTapes);
