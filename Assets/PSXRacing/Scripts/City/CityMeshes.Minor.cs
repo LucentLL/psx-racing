@@ -183,6 +183,7 @@ namespace PSXRacing.City
             {
                 byte ka = layA.kind[la.k];
                 bool edgeA = ka == LineModel.KEdgeP || ka == LineModel.KEdgeM;
+                if (pwPhase.Count > 0 && pwPhase.ContainsKey(B.index) && PwOff(A, la.k)) continue;   // (LANES 145) both streets have this line from their profile, over the mouth too: the rules laid it a second time, solid and up to 2 ft beside it
                 float leftA = sgnA > 0f ? la.lat : -la.lat;
                 if (edgeA && tpNoEdges) continue;   // round 4: no edge line across a median crossing
                 // an edge line on the side a street opens on is broken there

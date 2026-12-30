@@ -104,7 +104,7 @@ namespace PSXRacing.City
                     else
                     {
                         float on = style == 1 ? PwDashM : PwDotM, every = style == 1 ? PwDashEveryM : PwDotEveryM, ph = pwPhase[ei];
-                        for (float s = Mathf.Floor((s0 + ph) / every) * every - ph; s < s1; s += every) Bend(Mathf.Max(s0, s), Mathf.Min(s1, s + on), PwStepM);
+                        for (float s = Mathf.Floor((s0 + ph) / every) * every - ph; s < s1; s += every) if (Mathf.Min(s1, s + on) - Mathf.Max(s0, s) > 0.16f * on) Bend(Mathf.Max(s0, s), Mathf.Min(s1, s + on), PwStepM);   // (a dash that reaches a few inches into the next piece ends at the joint: the inches lay there as a speck, GROUND 12-30)
                     }
                     if (gaps.Count > 0) FyNoStubs(pcs, bp, style == 0 ? 3f : style == 1 ? 0.9f : 0.3f);   // (MEDIANS 145) no dot between two bars
                     if (pcs.Count == 0) continue; bp.Sort(); var uq = new List<float>(bp.Count); foreach (float v in bp) if (uq.Count == 0 || v - uq[uq.Count - 1] > 1e-3f) uq.Add(v); if (uq.Count < 2) continue; var tg = e.TangentAt(0.5f * (s0 + s1));

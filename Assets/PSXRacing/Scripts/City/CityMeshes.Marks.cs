@@ -1234,16 +1234,17 @@ namespace PSXRacing.City
             float sLo = forward ? sRef - len : sRef, sHi = forward ? sRef : sRef + len;
             float d0 = t.TrimAt(e, e.a) + 1f, d1 = e.length - t.TrimAt(e, e.b) - 1f;
             if (sLo < d0 || sHi > d1) { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, "no room", sLo - d0, d1 - sHi); return false; }
-            float sMidG = 0.5f * (sLo + sHi), shMid = LineModel.ShiftAt(e, sMidG);
+            bool prof = LineModel.PlHas(e);   // (LANES 145) on a street with a profile SqueezeLat puts even lanes on the profile's own: the plan's shift is in those already. Counted twice it laid the arrow of a lane on its neighbor's line, or not at all (100 of 186 on the University City lap)
+            float sMidG = 0.5f * (sLo + sHi), shMid = prof ? 0f : LineModel.ShiftAt(e, sMidG);
             // (ROADSALL) the lane plan's own slow shift is not a taper of the lanes: taken out of the test, the glyph follows it (0 with the plan off)
-            float plMid = LineModel.PlanShift(e, sMidG);
+            float plMid = prof ? 0f : LineModel.PlanShift(e, sMidG);
             // (LANES-8) an exit's or a slip road's lane runs OUTSIDE the lanes these arrows belong to, and moves none of them: with the survey's
             // edges that lane is drawn where today it was refused, and the through lanes beside it lost their arrows (University City Boulevard e15318)
             bool auxBeside = SurveyLanesOn && e.plan != null && glyph != 0;
             for (float s = sLo; s <= sHi + 1e-3f; s += 1f)
             {
                 float sc = Mathf.Min(s, sHi);
-                if (what == ReadArrow) { if (ReadLaneThere(e, sc, LineModel.SqueezeLat(e, sc, laneLat + shMid + (SurveyLanesOn ? LineModel.PlanShift(e, sc) - plMid : 0f)), out float wide)) continue; MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, "lane too narrow", wide, sc); return false; }   // (LANES 145) the photograph has it in this lane: only this lane is asked
+                if (what == ReadArrow) { if (ReadLaneThere(e, sc, LineModel.SqueezeLat(e, sc, laneLat + shMid + (SurveyLanesOn && !prof ? LineModel.PlanShift(e, sc) - plMid : 0f)), out float wide)) continue; MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, "lane too narrow", wide, sc); return false; }   // (LANES 145) the photograph has it in this lane: only this lane is asked
                 LineModel.Extents(e, sc, out float eM, out float eP);
                 float plSh = SurveyLanesOn ? LineModel.PlanShift(e, sc) : 0f;
                 // (a left-turn pocket beside the lanes is not a change of theirs)
@@ -1287,7 +1288,7 @@ namespace PSXRacing.City
                     float back = foot - p[i].y * sy;
                     float s = forward ? sRef - back : sRef + back;
                     float lat = forward ? laneLat - p[i].x : laneLat + p[i].x;
-                    if (SurveyLanesOn) lat += LineModel.PlanShift(e, s) - plMid;   // (ROADSALL) the glyph lies in its lane along the plan's slow shift
+                    if (SurveyLanesOn && !prof) lat += LineModel.PlanShift(e, s) - plMid;   // (ROADSALL) the glyph lies in its lane along the plan's slow shift
                     lat = LineModel.SqueezeLat(e, s, lat);
                     q[i] = new Vector2(lat, s);
                     bps.Add(s);
