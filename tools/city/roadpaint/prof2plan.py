@@ -13,7 +13,7 @@ def across(P,s,M):   # where the line square to the piece at its station s meets
             if 0<=j2<len(u) and np.isfinite(u[j2]) and abs(u[j]-u[j2])>.05 and abs((v[j]-v[j2])/(u[j]-u[j2]))<1.5: return float(v[j]-u[j]*(v[j]-v[j2])/(u[j]-u[j2]))
         return float(v[j])
     j=k[np.abs(v[k]).argmin()]; f=-u[j]/(u[j+1]-u[j]); return float(v[j]+f*(v[j+1]-v[j]))
-EXIT,SHORT=getattr(lap7,'EXIT',{}),getattr(lap7,'SHORT',{}); ONE={2273:(5.,25.)} if lap7.__name__=='lap7' else getattr(lap7,'ONE',{}); LOG+=lap7.final.note; TWO={r.two for r in O.values() if getattr(r,'two',None)}   # ramps that leave as a lane of the road | an exit lane shorter than its own taper: the ramp's zone draws it (row 6) | one lane that joins beside the shoulder
+EXIT,SHORT=getattr(lap7,'EXIT',{}),getattr(lap7,'SHORT',{}); ONE=getattr(lap7,'ONE',{}); LOG+=lap7.final.note; TWO={r.two for r in O.values() if getattr(r,'two',None)}   # ramps that leave as a lane of the road | an exit lane shorter than its own taper: the ramp's zone draws it (row 6) | one lane that joins beside the shoulder
 nt=lambda r,g:[z for z in r.slots if z.kind=='T' and z.o0<=g<=z.c1]
 ONLY={(14495,'R'),(10117,'R')}; ARR={}
 for nm,r in O.items():   # arrows: every turn lane 18 m before its end and 37 m before that; at a stop bar the through lanes beside them too, the outer one with a right turn where no right-turn lane stands beside it
@@ -110,7 +110,7 @@ def whites(nm,r,P,L,a,b,x,n=0,head=True):   # the white lines of the profile on 
     WB=[]
     for q0,q1,sp,ln in PF.Road.own.get(nm,{}).get('wbars',()) if not getattr(r,'two',None) else ():   # slanted white bars across a wide paved shoulder: from the outer edge forward to the lanes' edge line
         for q in np.arange(q0,q1-ln+.1,sp): j0_,j1_=int(round(q)),int(round(q+ln)); WB.append((float(q+ln/2),[(r.xy(r.ER+.25)[j0_],r.xy(r.lo2-.1)[j1_])],5))
-    for e,bars,sty in ([(*z,5) for z in r.chevrons()]+YB+WB if not getattr(r,'two',None) else ()):   # chevrons of a hatched strip: bars one foot wide, each a line of its own (style 5 white)
+    for e,bars,sty in (([(*z,5) for z in r.chevrons()] if not getattr(r,'two',None) else [])+YB+WB):   # chevrons of a hatched strip: bars one foot wide, each a line of its own (style 5 white)
         if not a<=e<b: continue
         for p,q in bars:
             o=[]
@@ -254,10 +254,10 @@ for T in TWO:
             w_=whites(nn,R_,P,L,u,v,x,n,h==0); n=max([n]+[q_[1]+1 for q_ in w_ if q_[2]==36]); rw+=w_
         for q,(R_,nn,u,v,x,on) in enumerate(D): rw+=side_rows(P,L,R_,on,lo[q],hi[q],u,v,x,q)
         ROWS[i]=[(i,)+q for q in rw]; LOG.append((T.name,i,round(L,1),'%d+%d%s'%(N[0],N[1],' and a middle lane' if cen else ''),bin(mk[0])[2:],bin(mk[1])[2:],' | '.join(' '.join(map(str,d[5])) for d in D)))
-for i in getattr(lap7,'BLANK',()):   # pieces that lie in a crossing over their whole length: no paint lengthwise (a yellow line of no length keeps the rules' own away)
-    if i<len(l.r): ROWS[i]=[(i,)+q for q in ((0,0,37,0.,0.),(3,0,36,0.,0.),(3,0,36,.1,0.),(0,0,30,1.,0.),(1,0,30,1.,0.))]; LOG.append((c.E[i]['name'],i,'crossing, no paint'))
+for i in getattr(lap7,'BLANK',()):   # pieces that lie in a crossing over their whole length: no paint lengthwise (style 1 of kind 37 = no yellow line either)
+    if i<len(l.r): ROWS[i]=[(i,)+q for q in ((1,0,37,0.,0.),(0,0,30,1.,0.),(1,0,30,1.,0.))]; LOG.append((c.E[i]['name'],i,'crossing, no paint'))
 gone=[q for q in R if q[0] in ROWS and q[3] in OWN]; rows=[q for q in R if not(q[0] in ROWS and q[3] in OWN)]+[q for i in ROWS for q in ROWS[i]]
-rows=[q for q in rows if not(q[0] in set(EXIT)|set(SHORT)|set(ONE) and q[3]==6)]+[(i,0,0,6)+q[1] for i,q in SHORT.items()]+[(i,0,0,6)+q for i,q in ONE.items()]
+rows=[q for q in rows if not(q[0] in set(EXIT)|set(SHORT)|set(ONE)|set(getattr(lap7,'TWIN',())) and q[3]==6)]+[(i,0,0,6)+q[1] for i,q in SHORT.items()]+[(i,0,0,6)+q for i,q in ONE.items()]
 for i in ONE:
     e=l.r[i]; l.r[i]=bytes([e[0],5,0])   # one lane, its own standard width
 for i,(to,n,S) in getattr(lap7,'PLAIN',{}).items():   # side streets at the lap whose lanes were read wrong: so many plain lanes, their middle S metres left of the map's line

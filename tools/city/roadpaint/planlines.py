@@ -50,6 +50,10 @@ for k,at,x,d,node in ends:
     elif k[0]<b[1][0]:
         a=np.degrees(np.arccos(np.clip(-b[2]@d,-1,1)))
         if a>5: O.append(('KINK',*k,round(at),*np.round(x,1),'%.0f degrees at the joint with %d'%(a,b[1][0])))
+# STUB: a line shorter than 3 ft that no other piece carries on: a loose dot (Tryon Street before East McCullough, 12-30)
+LEN={k:float(np.hypot(*np.diff(X,axis=0).T).sum()) for k,(K,X) in W.items()}
+for k,v in LEN.items():
+    if v<.9 and k[1]!=2 and not any(q[0]!=k[0] and np.hypot(*(y-x))<.4 for k2,_,x,_,_ in ends if k2==k for q,_,y,_,_ in ends): O.append(('STUB',*k,round(float(W[k][0][0,0])),*np.round(W[k][1][0],1),'%.1f ft'%(v/FT)))
 O.sort(key=lambda q:(q[0],q[1])); cn=collections.Counter(q[0] for q in O); print(len(W),'lines on',len({k[0] for k in W}),'pieces',dict(cn))
 if len(AV)>2: open(AV[2],'w').write('class\tpiece\tstyle\tid\tat\tx\tz\tnote\n'+''.join('\t'.join(map(str,q))+'\n' for q in O))
 for q in O[:70] if len(AV)<4 else O: print(*q,NAME(q[1])[:20])

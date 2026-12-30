@@ -354,6 +354,15 @@ namespace PSXRacing.EditorTools
             dropTile.Invoke(world, new object[] { key });
         }
 
+        // THE FILES MUST FIT THE STREETS (12-30). The street file and the plans made for it (outlines, patches, lots, lanes, medians, mouths,
+        // crosswalks, walks) travel together. A plan made for another number of streets is refused where it is read, with one warning, and the
+        // game goes on without it: a bake with such a set gave a whole city without lane lines, medians and lots and called itself done.
+        // In a bake every such refusal ends the run with an error, before the first tile is written.
+        static readonly List<string> misfit = new List<string>();
+        internal static bool IsMisfit(string msg) => msg != null && msg.StartsWith("[") && System.Text.RegularExpressions.Regex.IsMatch(msg, @"\d+ edges") && msg.Contains("the map");
+        static void HearMisfit(string msg, string stack, LogType type) { if (type == LogType.Warning && misfit.Count < 20 && IsMisfit(msg)) misfit.Add(msg); }
+        static string MisfitReport(CityMap map) => $"THE CITY'S FILES DO NOT BELONG TOGETHER, not baking. The street file has {map.edges.Length} streets; made for another one: " + string.Join(" | ", misfit);
+
         /// <summary>Build and write <paramref name="only"/> (null: every tile
         /// of the city), then the manifest. A partial bake writes a manifest of
         /// just those tiles.</summary>
@@ -379,11 +388,13 @@ namespace PSXRacing.EditorTools
             var map = CityMap.Get();
             if (map == null) { report = "no city data"; return false; }
             GameObject go = null;
+            misfit.Clear(); Application.logMessageReceived += HearMisfit;
             try
             {
                 var world = MakeWorld(out go);
                 var trims = CityWorld.SharedTrims;
                 var blds = CityWorld.SharedBuildings;
+                if (misfit.Count > 0) { report = MisfitReport(map); Debug.LogError("[CityTileBake] " + report); return false; }
                 if (!CityHouses.KeepCheck(map, trims, blds, out string keptWhy)) { report = keptWhy + " - refusing to bake"; Debug.LogError("[CityTileBake] " + report); return false; }
                 Debug.Log("[CityTileBake] " + keptWhy);
                 var tiles = only != null ? new List<Vector2Int>(only) : AllTiles(map);
@@ -469,6 +480,7 @@ namespace PSXRacing.EditorTools
                     keyNow = key; treeBody = null;
                     var c = System.Diagnostics.Stopwatch.StartNew();
                     var tm = CityMeshes.Build(map, trims, blds, t.x, t.y);
+                    if (misfit.Count > 0) { report = MisfitReport(map); Debug.LogError("[CityTileBake] " + report); return false; }   // (most plans are read with the first tile)
                     double b = c.Elapsed.TotalMilliseconds;
                     buildMs += b;
                     if (b > maxBuild) { maxBuild = b; maxTile = t.x + "," + t.y; }
@@ -549,6 +561,7 @@ namespace PSXRacing.EditorTools
             }
             finally
             {
+                Application.logMessageReceived -= HearMisfit;
                 if (go != null)
                 {
                     var w = go.GetComponent<CityWorld>();

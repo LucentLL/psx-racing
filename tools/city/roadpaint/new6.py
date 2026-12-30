@@ -1,5 +1,5 @@
 # new6.py : the six side streets that version 4 adds to the University City lap (GROUND's uc_set6: 25582 to 25588), as two-way profiles. Left lines of the through lanes, both directions, read on the straightened photo: rd10/new6.json {piece: {'A': [[metre, metres to the left]..] first direction, 'B': .. the other one, 'w': lane width in feet, 'mph': ..}} (readings are not in the repo)
-import json,numpy as np,profile as PF,roadline as RL,twoway as TW
+import json,os,numpy as np,profile as PF,roadline as RL,twoway as TW
 from scipy.interpolate import PchipInterpolator as PC
 class Duo(TW.Two):   # both directions on one base line, each with its own left line: a median, a painted island or a turn lane lies between them
     keep=True        # the pavement's edges stay GROUND's
@@ -9,13 +9,43 @@ class Duo(TW.Two):   # both directions on one base line, each with its own left 
         A.two=B.two=s; s.gaps=q.get('gaps',())
         for R in(A,B): R.lk=[]; R.edge=False; R.side=[('R',0.,0) for _ in R.chg]
         f=lambda z:(lambda x,y:PC(x,y)(np.clip(s.g,x[0],x[-1])))(*map(np.array,zip(*z))); ya,yb=f(q['A']),f(q['B']); off=np.array([float((np.array(RL.at(np.array(c.P[i],float)[:,:2],RL.cum(np.array(c.P[i],float)[:,:2]),np.array([g])))[0]-A.B.M[j])@A.B.N[j]) for j,g in enumerate(s.g)])   # the readings count from the map's line
+        for R,k_ in((A,'A'),(B,'B')):   # openings and yellow lines read on the photo, in metres of the piece: the other direction counts from the far end
+            m_=(lambda v:float(v)) if k_=='A' else (lambda v:float(A.L-v)); yo=lambda s_,v:(1 if k_=='A' else -1)*float(v+off[int(np.clip(round(s_),0,n-1))])
+            if q.get('open'+k_): PF.Road.own.setdefault(R.name,{})['open']=[[kd,m_(at),m_(u),m_(v)] for kd,at,u,v in q['open'+k_]]
+            if q.get('yel'+k_): R.yel=[[(m_(s_),yo(s_,v)) for s_,v in q['yel'+k_]]]
         A.r0=ya+off; B.r0=-(yb+off)[::-1]; [R.finish() for R in(A,B)]
+        O=[]   # slanted yellow bars of the hatched strips: q['bars'] = [[[metre, 'A' | 'B' | metres to the left], [the same]], ..], 'A' | 'B' = on the yellow line of that direction, so that every bar runs whole from line to line
+        for e in q.get('bars',()):
+            o=[]
+            for u,v in e:
+                j=int(np.clip(round(u),0,n-1)); X=A.xy(A.hi-.05)[j] if v=='A' else B.xy(B.hi-.05)[n-1-j] if v=='B' else A.xy(np.full(n,float(v)+off[j]))[j]; o.append([float(X[0]),float(X[1])])
+            O.append(o)
+        if O: PF.Road.ybars[A.name]=O
+SHOP=bool(os.environ.get('SHOP'))   # Shopping Center Drive east of North Tryon Street (13220, 15334, 13222): after version 4.1, own switch until it is accepted
+def table_():
+    Q=json.load(open('rd10/new6.json')); Q.update(json.load(open('rd10/shop.json')) if SHOP else {}); return Q
 def streets(c):
-    rd=PF.Read(c,['rd10/ext_new.txt']); Q=json.load(open('rd10/new6.json')); CH,P=RL.chains(c); return {q['name']:Duo(c,int(i),P,rd,q['name'],q) for i,q in Q.items()}
+    rd=PF.Read(c,['rd10/ext_new.txt']+(['rd10/ext_shop.txt'] if SHOP else [])); CH,P=RL.chains(c); return {q['name']:Duo(c,int(i),P,rd,q['name'],q) for i,q in table_().items() if not q.get('one')}
+def ways(c):   # one-way halves of such a street, read line by line in metres of the piece: 'line' = left line of the through lanes, 'yel' | 'rgt' = left line and right edge of the outermost lanes -> {name: (Road, piece)}
+    rd=PF.Read(c,['rd10/ext_shop.txt']); O={}
+    if not SHOP: return O
+    CH,P=RL.chains(c)
+    for i,q in table_().items():
+        if not q.get('one'): continue
+        i=int(i); X=np.array(c.P[i],float)[:,:2]; K=RL.cum(X); nm=q['name']; own=PF.Road.own.setdefault(nm,{}); [own.__setitem__(k,q[k]) for k in('noline','solid') if k in q]
+        r=PF.Road(c,[(i,True)],P,rd,[],q.get('mph',30.),nm,wl=60.,trace=[tuple(p) for p in X[::4]],w=q.get('w',11)*PF.FT); r.lk=[]; r.edge=False; r.side=[('R',0.,0) for _ in r.chg]
+        off=np.array([float((RL.at(X,K,np.array([min(g,K[-1])]))[0]-r.B.M[j])@r.B.N[j]) for j,g in enumerate(r.g)]); at=lambda s_:off[int(np.clip(round(s_),0,len(off)-1))]
+        x,y=map(np.array,zip(*q['line'])); r.r0=PC(x,y)(np.clip(r.g,x[0],x[-1]))+off
+        for k in('yel','rgt'):
+            if k in q: setattr(r,k,[[(float(s_),float(v+at(s_))) for s_,v in q[k]]])
+        if 'solid_line' in q: a,b,v=q['solid_line']; own['noline']=[[0,r.L+1]]; own['extra']=[[[[float(a),float(v+at(a))],[float(b),float(v+at(b))]],'w',0]]
+        if q.get('ybars'): w_=lambda s_,v:[float(z) for z in r.wpt(i,s_,v)]; PF.Road.ybars[nm]=[[w_(*u),w_(*v)] for u,v in q['ybars']]
+        r.finish(); O[nm]=(r,i)
+    return O
 
 def medians(T):   # the raised medians of these streets: between the two left edges, a foot inside, round ends
     from shapely.geometry import Polygon
-    Q=json.load(open('rd10/new6.json')); O=[]
+    Q=table_(); O=[]
     for t in T.values():
         i=t.ch[0][0]
         for a,b,kind in Q[str(i)].get('med',()):
