@@ -410,7 +410,7 @@ namespace PSXRacing
                 }
                 float l0 = Time.realtimeSinceStartup;
                 bool pedals = ShotLink.Query(Request() ?? "", "pedals") == "1"; if (pedals) PedalsBegin();   // (REVIEW 12-25) PerfTour.Pedals.cs
-                bool footRun = ShotLink.Query(Request() ?? "", "pedals") == "2";   // (12-30) PerfTour.LightFoot.cs
+                string footKind = ShotLink.Query(Request() ?? "", "pedals") ?? ""; bool footRun = footKind == "2", revRun = footKind == "4";   // (12-30) PerfTour.LightFoot.cs, PerfTour.RevCheck.cs
                 SceneGate.Load(scene);
                 car = null;
                 TrackPath path = null;
@@ -441,6 +441,7 @@ namespace PSXRacing
                 if (car == null || path == null) { Say("FAIL " + id + ": the stage never came up"); Post(id + "_summary.txt", "FAIL the stage never came up"); continue; }
                 float loadS = Time.realtimeSinceStartup - l0;
                 if (footRun) { yield return FootStart(id); continue; }
+                if (revRun) { yield return RevStart(id); continue; }
                 // (STARTSIDE 12-22) &gridpic=1: the grid as it stands at the green, before a car has moved; &gridpic=only: and no drive
                 string gridPic = ShotLink.Query(Request() ?? "", "gridpic") ?? "";
                 if (gridPic.Length > 0) StartPictures(id, RaceManager.Instance.allCars);

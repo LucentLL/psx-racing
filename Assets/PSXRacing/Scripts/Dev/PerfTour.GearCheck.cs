@@ -70,22 +70,28 @@ namespace PSXRacing
 
         IEnumerator DragGear(CityWorld world)
         {
-            int.TryParse(System.Environment.GetEnvironmentVariable("PSX_GEAR_FROM") ?? "", out gearFrom); gearCase = gearBad = 0; yield return DragStand(world, 150f, -158f, 150f, 0.2f);
-            var hand = car.GetComponent<PlayerCarInput>(); if (hand != null) { hand.enabled = true; hand.inputEnabled = true; } bool rev = car.allowReverse; car.allowReverse = true; car.manualMode = false; if (DragRun.Active != null) DragRun.Active.Tool = null; FootBegin(); var was = car.activeSpec; float worn = car.faultAccelMult;
-            var go = new GameObject("Gear plank") { layer = CityWorld.RoadLayer }; go.AddComponent<BoxCollider>().size = new Vector3(16f, 1f, 500f); gearPlank = go.transform; var mid = dragSite.World(300f, -158f, 0f); mid.y = dragSite.Lawn(150f, -158f) + 45f; go.transform.position = mid;
-            foreach (string id in new[] { "honda_ballade_sports_cr_x_1_5i__83", "sileighty__98", "audi_quattro__82" })
+            yield return DragStand(world, 150f, -158f, 150f, 0.2f);
+            var hand = car.GetComponent<PlayerCarInput>(); if (hand != null) { hand.enabled = true; hand.inputEnabled = true; } bool rev = car.allowReverse; car.allowReverse = true; car.manualMode = false; if (DragRun.Active != null) DragRun.Active.Tool = null; FootBegin(); PlankMake(); var was = car.activeSpec; float worn = car.faultAccelMult;
+            yield return GearAll(); FootEnd(); Destroy(gearPlank.gameObject); car.allowReverse = rev; var own = car.GetComponent<CarBody>(); if (was != null) { if (own != null) own.ApplySpec(was); car.ApplySpec(was); } car.faultAccelMult = worn; CrashStopGap.StartClean(car);
+        }
+
+        /// <summary>The cases, on the plank there is.</summary>
+        IEnumerator GearAll()
+        {
+            int.TryParse(System.Environment.GetEnvironmentVariable("PSX_GEAR_FROM") ?? "", out gearFrom); gearCase = gearBad = 0;
+            foreach (string id in RevCars)
             {
-                var spec = CarCatalog.Get(id); if (spec == null) { FootSay("GEAR no car " + id); continue; } var shell = car.GetComponent<CarBody>(); if (shell != null) shell.ApplySpec(spec); car.ApplySpec(spec); car.faultAccelMult = 1f; car.manualMode = false; string who = spec.drv;
+                if (!CarIs(id)) continue; string who = car.activeSpec.drv;
                 foreach (float rise in new[] { 0f, 6f, -6f })
                 {
-                    gearRise = rise; go.transform.rotation = Quaternion.LookRotation((dragSite.Down + Vector3.up * rise * 0.01f).normalized); Physics.SyncTransforms(); yield return null;
+                    PlankTilt(rise); yield return null;
                     foreach (float g in new[] { 0.1f, 0.2f, 0.3f, 1f }) { yield return GearGo(who, false, g, 1f, 1f); yield return GearGo(who, false, g, 5f, 1f); yield return GearGo(who, false, g, 1f, 0.28f); }
                     yield return GearGo(who, true, 1f, 1f, 1f); yield return GearGo(who, true, 1f, 5f, 1f); yield return GearBack(who, false); yield return GearBack(who, true); yield return GearPark(who, false); yield return GearPark(who, true);
                     if (rise != 0f) continue; car.manualMode = true; int bad = gearBad;   // (the manual box is as it was: a light foot leaves its reverse gear no sooner than before)
                     yield return GearGo(who + " MANUAL", false, 0.2f, 1f, 1f); yield return GearGo(who + " MANUAL", false, 1f, 1f, 1f); yield return GearBack(who + " MANUAL", false); car.manualMode = false; gearBad = bad;
                 }
             }
-            FootSay($"GEAR DONE {gearCase} cases, {gearBad} NOT OK (the manual box is only shown)"); FootEnd(); Destroy(go); car.allowReverse = rev; var own = car.GetComponent<CarBody>(); if (was != null) { if (own != null) own.ApplySpec(was); car.ApplySpec(was); } car.faultAccelMult = worn; CrashStopGap.StartClean(car);
+            FootSay($"GEAR DONE {gearCase} cases, {gearBad} NOT OK (the manual box is only shown)");
         }
 #else
         IEnumerator DragGear(CityWorld world) { yield break; }
