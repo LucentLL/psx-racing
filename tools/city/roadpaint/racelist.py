@@ -1,4 +1,4 @@
-# racelist.py list | draw FOLDERNO OUTDIR : the reader sheets for the race routes: every piece a race runs over (no freeway, no ramp, more than one lane a side) whose number of lanes is not read over its whole length.
+# racelist.py list | draw FOLDERNO OUTDIR : the reader sheets for the race routes: every piece a race runs over (no freeway, no ramp) whose number of lanes is not read over its whole length.
 # list: writes tmp/race_sheets.tsv (one row per strip: folder, picture, row, street, piece, from, to, part, parts, readers) and tmp/race_sheets_sum.txt. Folders of 60 to 80 strips; a street is only divided when it is longer than a folder.
 # draw: the pictures of one folder as folder10.py makes them (12 px a meter, 13 m to each side, photo above, gray below, ruler outside, nothing drawn on the photo), pieces.tsv and RULES.txt. Two readers who know nothing of each other get the same folder.
 # First line printed: how much of the race routes the list holds, and what it leaves out by name.
@@ -12,7 +12,7 @@ if AV[1]=='list':
     B=S.mine(c,[e['i'] for e in A]); Q=[]; K=collections.Counter(); tot=sum(c.L[e['i']] for e in A)
     for e in A:
         i=e['i']; L=c.L[i]; v=B[i]; un=[z[0] is None or (z[0]!='X' and not e['oneway'] and z[1] is None) for z in v]; u=L*sum(un)/len(un)
-        if not multi(e): K['one lane a side in the plan']+=L; K['of these not read']+=u; continue
+        if not multi(e): K['(in the list) one lane a side in today\'s plan']+=L
         if (e['name'] or '')[:7]=='Eastway': K['Eastway, read by two']+=L; continue
         r=2 if u>max(3.,.05*L) else 1; K['readers %d'%r]+=L; Q.append((e['name'] or 'no name',i,L,r))
     # order: a street with its pieces along its own direction; long streets first, short ones fill the folders

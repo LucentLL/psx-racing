@@ -2,7 +2,7 @@
 #  weak  : weakest line under 4.7 and not carried by a neighbor of 4.7 or more within 0.3 m sideways (1923: a seam between wheel tracks at 3.6 to 4.6 beside the worn line)
 #  alone : every neighbor was refused by a check (15422: a median's curb in a crossing, both neighbors "not on asphalt")
 #  other roadway : one-way piece, the lines lie nearer to the map line of another piece than to its own (4237, 5877, 13791, 15779: the survey's left curb is the one beyond the median)
-#  room for two : one-way piece, more than 5.8 m between the outermost line and the surveyed curb (10137: the yellow edge line taken for the first lane line, everything one lane too far left)
+#  (room for two is now a check of photolines.py itself, which also asks for a solid edge line there)
 import sys,csv,collections,os; import numpy as np
 CV='C:/Users/mcgee/PSXWork/batch1/from_ground/citycurb/outer_curb_v3.tsv'; _=None
 def city():
@@ -37,7 +37,6 @@ def tidy(T):
                 if r[5]!='1' or not P[j]: continue
                 y=''; e=min(R.get(i,[]),key=lambda z:abs(z[0]-float(r[1])),default=None)
                 if other(i,float(r[1]),float(np.mean(P[j]))): y='other roadway'
-                elif e and abs(e[0]-float(r[1]))<=9 and min(P[j])+e[1]>5.8: y='room for two'
                 if y: r[5]='0'; r[10]=y; K[y]+=1
         o=[r[5]=='1' for r in v]; w=[r[10] for r in v]
         for j,r in enumerate(v):
