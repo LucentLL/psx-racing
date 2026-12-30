@@ -437,6 +437,14 @@ namespace PSXRacing
                 def = () => StreetLights.LightWallsDefault,
                 apply = () => StreetLights.N4TouchNow(),
             });
+            // lampstill-1230 (his PC150 replay video, 12-30): CarLights.PoolMap.cs
+            Register(new LabRow
+            {
+                id = "poolonce", group = LabGroup.Lights, name = "FAR HEADLIGHTS: STEADY MAP", when = LabWhen.Now,
+                look = "Night, a race or a replay: the light other cars throw on the road is drawn again only when a car or the camera moves. OLD: drawn twice in every picture, in a pause too.",
+                env = new[] { "PSX_POOLONCE" }, members = new[] { "CarLights.PoolOnce" },
+                def = () => CarLights.PoolOnceDefault,
+            });
             // carshade-1223 (his PC138B, 12-23): the edge of what a beam sees (CarLights.OccView.cs, PSXHeadlights.cginc)
             Register(new LabRow
             {

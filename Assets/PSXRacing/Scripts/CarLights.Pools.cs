@@ -146,30 +146,32 @@ namespace PSXRacing
             }
             PoolLamps = lamps;
             if (lamps == 0) { PoolsOff(); return; }
-            if (poolTex == null || !poolTex.IsCreated())
+            // (lampstill-1230, LAB "poolonce", CarLights.PoolMap.cs) the same lamps in the same window: the map that hangs there stays
+            if (!PoolOnce) poolWasN = -1;   // (switched back on: ask nothing of an older map)
+            if (!(PoolOnce && PoolMapStands(new Vector4(origin.x, origin.y, span, baseY), new Vector4(cosOuter, cosInner, BeamRange, 0f))))
             {
-                if (poolTex != null) Object.Destroy(poolTex);
-                poolTex = new RenderTexture(PoolRes, PoolRes, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
+                if (PoolOnce) (poolTex, poolTexOther) = (poolTexOther, poolTex);   // (the finished one is left as it is)
+                if (poolTex == null || !poolTex.IsCreated())
                 {
-                    name = "PSXCarPools", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp,
-                    useMipMap = false, autoGenerateMips = false, hideFlags = HideFlags.DontSave,
-                };
-                poolTex.Create();
+                    if (poolTex != null) Object.Destroy(poolTex);
+                    poolTex = NewPoolMap();
+                }
+                var poolMesh = poolRing.Next();   // (12-24: twice a frame, GpuSafe.cs)
+                poolMesh.Clear();
+                poolMesh.SetVertices(pV);
+                poolMesh.SetUVs(0, pU0); poolMesh.SetUVs(1, pU1); poolMesh.SetUVs(2, pU2); poolMesh.SetUVs(3, pU3);
+                poolMesh.SetTriangles(pI, 0, false);
+                poolMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1e6f);
+                if (poolCmd == null) poolCmd = new CommandBuffer { name = "PSX car pools" };
+                poolCmd.Clear();
+                poolCmd.SetRenderTarget(poolTex);
+                poolCmd.ClearRenderTarget(false, true, Color.clear);
+                poolMat.SetFloat(PoolBaseId, baseY);
+                poolMat.SetVector(SplatCosId, new Vector4(cosOuter, cosInner, BeamRange, 0f));
+                poolCmd.DrawMesh(poolMesh, StreetLights.SplatWindow(origin, span), poolMat, 0, 1);
+                Graphics.ExecuteCommandBuffer(poolCmd);
+                PoolDraws++;
             }
-            var poolMesh = poolRing.Next();   // (12-24: twice a frame, GpuSafe.cs)
-            poolMesh.Clear();
-            poolMesh.SetVertices(pV);
-            poolMesh.SetUVs(0, pU0); poolMesh.SetUVs(1, pU1); poolMesh.SetUVs(2, pU2); poolMesh.SetUVs(3, pU3);
-            poolMesh.SetTriangles(pI, 0, false);
-            poolMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1e6f);
-            if (poolCmd == null) poolCmd = new CommandBuffer { name = "PSX car pools" };
-            poolCmd.Clear();
-            poolCmd.SetRenderTarget(poolTex);
-            poolCmd.ClearRenderTarget(false, true, Color.clear);
-            poolMat.SetFloat(PoolBaseId, baseY);
-            poolMat.SetVector(SplatCosId, new Vector4(cosOuter, cosInner, BeamRange, 0f));
-            poolCmd.DrawMesh(poolMesh, StreetLights.SplatWindow(origin, span), poolMat, 0, 1);
-            Graphics.ExecuteCommandBuffer(poolCmd);
             Shader.SetGlobalTexture(PoolTexId, poolTex);
             Shader.SetGlobalVector(PoolSTId, new Vector4(origin.x, origin.y, 1f / span, 1f));
             PoolWindowWas(origin, span);
