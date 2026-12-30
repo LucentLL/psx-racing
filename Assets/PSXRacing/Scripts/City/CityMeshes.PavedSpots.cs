@@ -15,6 +15,13 @@ namespace PSXRacing.City
         public static readonly bool PaveSpotsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_PAVESPOTS") == "1";
         static List<Vector2[]> paveSpots; static bool paveSpotsTried;
 
+        /// <summary>(MEDIANS 12-30) Does a listed spot cover this point (city metres)?</summary>
+        static bool PaveSpotAt(Vector3 v)
+        {
+            if (paveSpots == null) return false; bool any = false;
+            foreach (var p in paveSpots) { bool c = false; for (int i = 0, j = p.Length - 1; i < p.Length; j = i++) if (p[i].y > v.z != p[j].y > v.z && v.x < (p[j].x - p[i].x) * (v.z - p[i].y) / (p[j].y - p[i].y) + p[i].x) c = !c; any |= c; }
+            return any;
+        }
         /// <summary>The paved spots join the tile's paved outlines (PrepareGround2).</summary>
         static void G2PaveSpots(Vector2 lo, Vector2 hi)
         {

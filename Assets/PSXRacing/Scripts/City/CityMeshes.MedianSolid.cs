@@ -683,7 +683,8 @@ namespace PSXRacing.City
                 for (int j = a; j <= b; j++)
                 {
                     var e = map.edges[R.e[j]]; var tw = map.edges[R.tw[j]]; float w = R.eB[j] - R.eA[j], da = openA ? R.S[j] - R.S[a] : 1000f, db = openB ? R.S[b] - R.S[j] : 1000f; bool conc = MedianConcreteWays.Contains(e.wayId) || MedianConcreteRoad(e), narrow = w < MsConcreteMaxM; byte t;
-                    if (R.sub) t = (byte)(mw < MsConcreteMaxM ? MedianTopConcrete : MedianTopGrass);   // (beside a track: one top from end to end)
+                    if (R.sub && RailBedAt(R, j)) t = (byte)(PaveSpotAt(R.V(j, 0.5f * (R.eA[j] + R.eB[j]), 0f)) ? MedianTopConcrete : MedianTopBed);   // (12-30) beside a track at a traced place: plants, concrete only where the photo's list has it (the ends at a crossing)
+                    else if (R.sub) t = (byte)(mw < MsConcreteMaxM ? MedianTopConcrete : MedianTopGrass);   // (beside a track: one top from end to end)
                     else if (w < MedianConcreteMaxW) t = MedianTopConcrete;
                     else if (R.k[j] <= 0f || MedianFast(map, e)) t = MedianTopGrass;
                     else if (narrow && (conc || BayAuxAt(e, R.s[j]) || BayAuxAt(tw, R.ts[j]) || Mathf.Min(da, db) < MedianPocketM || Mathf.Min(da, MedianEvalNearM) + Mathf.Min(db, MedianEvalNearM) < 2f * MedianPocketM + MedianBedMinM)) t = MedianTopConcrete;
@@ -691,8 +692,8 @@ namespace PSXRacing.City
                     R.top[j] = t;
                 }
                 // no patch of one kind shorter than eight metres between two of another
-                for (int j = a; j <= b;) { int q = j; while (q <= b && R.top[q] == R.top[j]) q++; if (q - j < 8 && j > a) { for (int m = j; m < q; m++) R.top[m] = R.top[j - 1]; } j = q; }
-                for (int j = a; j <= b; j++) { int q = j; while (q <= b && R.top[q] == R.top[a]) q++; if (q <= b && q - a < 8) for (int m = a; m < q; m++) R.top[m] = R.top[q]; break; }
+                if (!(R.sub && RailBedAt(R, a))) for (int j = a; j <= b;) { int q = j; while (q <= b && R.top[q] == R.top[j]) q++; if (q - j < 8 && j > a) { for (int m = j; m < q; m++) R.top[m] = R.top[j - 1]; } j = q; }
+                if (!(R.sub && RailBedAt(R, a))) for (int j = a; j <= b; j++) { int q = j; while (q <= b && R.top[q] == R.top[a]) q++; if (q <= b && q - a < 8) for (int m = a; m < q; m++) R.top[m] = R.top[q]; break; }
                 if (R.pk != null) MsPlanTop(map, R, a, b, openA, openB);
             }
             DjTops(R);
@@ -707,6 +708,10 @@ namespace PSXRacing.City
                 R.keep[i] = k;
             }
         }
+        /// <summary>(MEDIANS 12-30, PSX_CITY_RAILPLANT=1; off: as before) The strips between a track and the curb beside it are planted. North Tryon Street's had a concrete top from end to end wherever they are under 15 ft wide;
+        /// on the photo they are shrubs and grass for 5,000 ft and concrete only in the last 20 to 30 ft before a crossing (those ends stand in charlotte_pavespots.bytes). Only at traced places (PpZoneAt).</summary>
+        public static readonly bool RailPlantOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAILPLANT") == "1";
+        static bool RailBedAt(MsRun R, int i) => RailPlantOn && PpZoneAt(R.P[i]);
         /// <summary>Concrete from kerb to kerb up to this width; wider is planted or grass (a concrete plaza is no median).</summary>
         const float MsConcreteMaxM = 4.5f;
 
