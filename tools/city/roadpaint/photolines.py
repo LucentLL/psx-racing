@@ -85,6 +85,13 @@ def borders(i,s0,T,ok,hard,ow):   # left, right, how known
     if ow and le is not None and (L is None or abs(L-le)>1.): le=None if L is None else L
     elif ow and le is None: le=L
     return le,ri,'survey' if le is not None and ri is not None else 'right' if ri is not None else 'none'
+def twin(i,s):   # one-way piece: how far to the left the next piece's map line runs beside it (the other roadway), or None
+    p=at(c.P[i],[s])[0]; t=tan(c.P[i],s); n=np.array([-t[1],t[0]]); b=None
+    for j in set().union(*(TG.get((int(p[0]//40)+a,int(p[1]//40)+b),()) for a in(-1,0,1) for b in(-1,0,1))):
+        if j==i or c.E[j]['link']: continue
+        P=c.P[j]; a=P[:-1]; d=P[1:]-a; l=np.hypot(*d.T); l[l<1e-6]=1; u=d/l[:,None]; k=((p-a)*u).sum(1); r=(a+u*k[:,None]-p)@n; ok=(k>=0)&(k<=l)&(np.abs(u@t)>.9)&(r>5)&(r<45)
+        if ok.any() and (b is None or r[ok].min()<b): b=float(r[ok].min())
+    return b
 def lanes_ok(COL,vs,left,right,twoway,PW,first):   # every lane lies on asphalt like its neighbors, lanes 2.5 to 4.8 m; no strong line left over beside the outermost ones
     vs=sorted(vs,reverse=True); g=[a-b for a,b in zip(vs,vs[1:])]
     if any(not 2.5<=x<=4.8 for x in g): return 'gap'
@@ -132,6 +139,10 @@ def yellow(cs,PRO,edge,m,lim):   # best yellow stripe per window as a smooth run
     js=sorted(run); return [(float(np.interp(cs[j],[cs[q] for q in js],[run[q][0] for q in js])),run[j][1] if j in run else 0.,np.mean([run[q][2] for q in js]),np.mean([run[q][1] for q in js])) if len(js)>=max(1,.35*m) else None for j in range(m)]
 def bend(i,x):   # how far the map line turns within 7 m either side, degrees
     L=c.L[i]; a=np.unwrap([np.arctan2(*tan(c.P[i],min(L,max(0,z)))[::-1]) for z in np.arange(max(0,x-7),min(L,x+7)+.1,2.)]); return np.degrees(a.max()-a.min())
+TG=collections.defaultdict(set)
+for i,P in enumerate(c.P):
+    for a,b in zip(P,P[1:]):
+        for t in np.linspace(0,1,2+int(np.hypot(*(b-a))//20)): p=a+(b-a)*t; TG[int(p[0]//40),int(p[1]//40)].add(i)
 for i in ids:
     L=c.L[i]; ow=bool(c.E[i]['oneway']); T=pl.get(i,L); ok=~np.isnan(T[:,1])&~np.isnan(T[:,2]); hard=ok.sum()>1; m=max(1,int(round(L/STEP))); cs=(np.arange(m)+.5)*L/m; Q={True:[],False:[]}; NN={True:[],False:[]}; s,O=strip(i,L); H1=stripes(O.mean(2)); H2=stripes((O[...,0]+O[...,1])/2-O[...,2]); sg=8*.1/DS; S1=gaussian_filter1d(H1,sg,axis=0,truncate=2.5); S2=gaussian_filter1d(H2,sg,axis=0,truncate=2.5); PRO=[]; edge=[]; cache={}; EK=[]; CC=[]; CMX={}; CW=[]
     for s0 in cs:
@@ -140,8 +151,11 @@ for i in ids:
         u,v=int(a/DS),max(int(a/DS)+2,min(len(s),int(b/DS))); key=(u,v)
         if key not in cache: cache[key]=(float(s[u:v].mean()),prof(H1[u:v],S1[u:v],s[u:v]),prof(H2[u:v],S2[u:v],s[u:v])); CMX[key]=maximum_filter1d(np.max([q[1] for q in cache[key][1]],0),5)   # how solid a stripe is, best over all slants
         PRO.append(cache[key]); CW.append(CMX[key]); u=max(0,int((s0-6)/DS)); CC.append(gaussian_filter1d(np.median(O[u:u+int(12/DS)],0),2,axis=0)); B=borders(i,s0,T,ok,hard,ow)
+        if ow and B and B[0] is not None:   # the survey knows outer curbs: left of a median that is the far curb of the other roadway, no border of this one
+            tw=twin(i,s0)
+            if tw: r=A[i][min(len(A[i])-1,int(s0/L*len(A[i])))][0]; n=sum(r) if r and r!='X' else len(game(i,True,s0)) or 2; B=(None,B[1],'right') if B[0]>tw/2+1.8*n else B
         if B and B[2]=='survey': edge.append(B[:2]); EK.append('survey')
-        elif B and B[2]=='right': r=A[i][min(len(A[i])-1,int(s0/L*len(A[i])))][0]; n=sum(r) if r and r!='X' else len(game(i,True,s0)) or 2; edge.append((min(16.,B[1]+3.6*n+3.5),B[1])); EK.append('right')
+        elif B and B[2]=='right' and B[1] is not None: r=A[i][min(len(A[i])-1,int(s0/L*len(A[i])))][0]; n=sum(r) if r and r!='X' else len(game(i,True,s0)) or 2; edge.append((min(16.,B[1]+3.6*n+3.5),B[1])); EK.append('right')
         else: y=game(i,True,s0)+game(i,False,s0); edge.append((max(y)+4.,min(y)-4.5) if y else (9.,-9.)); EK.append('none')
     soft=ow and any(k!='survey' for k in EK); YL=yellow(cs,PRO,edge,m,3 if not ow else 0) if not ow or soft else None
     if ow and YL and not(YL[0] and YL[0][2]>.45 and YL[0][3]>=4): YL=None   # one way: only a solid yellow edge line counts
@@ -200,14 +214,19 @@ for i in ids:
             why=''; PV=PVs[j]
             if PV:
                 yy=YL[j][0] if YL and YL[j] and not ow else None; why=lanes_ok(CC[j],PV,edge[j][0],edge[j][1],yy,PRO[j][1],max(PV) if d else min(PV))
-                if not why and not(p[5][0]+p[5][2]) and max(CW[j][iv(v)] for v in p[1])>.62: why='solid line'
+                if not why:   # solid is only the line beside a turn lane; any other solid one is the roadway's edge line
+                    o=sorted(p[1],reverse=d); tl,tr=p[5][0],p[5][2]; may=set(range(tl))|set(range(len(o)-tr,len(o)))
+                    if any(CW[j][iv(v)]>.62 for z,v in enumerate(o) if z not in may): why='solid line'
                 if not why and max(np.median([q for q in YQ[max(0,j-2):j+3] if q is not None and len(q)==len(PV)],0))>TN: why='yellow'
                 if not why and (NN[d][j]=='game' or ed!='survey' or max(CW[j][iv(v)] for v in p[1])>.62):
                     ref0=np.median(CC[j][iv(min(PV)-1.9):iv(max(PV)+1.9)+1],0)
                     if left_over(CC[j],PV,PRO[j][1],p[6],-1 if d else 1,0,ref0) or ow and left_over(CC[j],PV,PRO[j][1],p[6],1,0,ref0): why='another line beside'
+            if not why and su and ow and ed!='none' and min(PV)-edge[j][1]>5.8:   # room for two lanes beside the last line: only where a solid edge line stands at a lane's width
+                a,b=iv(min(PV)-4.4),iv(min(PV)-2.75); zz=np.max([q[0] for q in PRO[j][1]],0)[a:b+1]
+                if not((zz>=3)&(CW[j][a:b+1]>.62)).any(): why='room for two'
             if not why and su and bend(i,cs[j])>6: why='bend'
             if why and su: su=0; K[why]+=L/m
             K['sure' if su else 'not sure']+=L/m; K['sure, number from the game']+=L/m*(su and NN[d][j]=='game');  so=[v for v,cv,z in zip(PV,p[3],p[2]) if cv>.62 and z>=3]; fm=lambda z:' '.join('%+.2f'%v for v in sorted(z,reverse=True)) or '-'
             R.append((i,round(cs[j],1),fm(PV),'%+.2f'%YL[j][0] if YL and YL[j] else '-',fm(so),su,'ab' if d else 'ba',round(st,1),NN[d][j],ed,why))
 csv.writer(open(OUT,'w',newline='',encoding='utf-8'),delimiter='\t').writerows([('edge','s_from_a_m','lines_between_lanes_m','yellow_m','of_these_solid_m','sure','direction','strength_of_weakest','number_from','edges_from','why_not')]+R)
-B=K['all']; print('refused: '+' | '.join('%s %.1f %%'%(k,100*K[k]/B) for k in('gap','not on asphalt','another line beside','yellow','solid line','bend'))); print('%s | %.0f m of roadway | sure %.0f %% (of it %.0f %% with the game\'s number of lanes) | not sure %.0f %% | no line to read (crossing, one lane) %.0f %% | yellow line not found %.0f %% | number of lanes not known %.0f %% | %.1f min of one processor, %.1f min by the clock'%(ST[:28],B,100*K['sure']/B,100*K['sure, number from the game']/max(K['sure'],1),100*K['not sure']/B,100*K['no line (crossing, one lane)']/B,100*K['two ways, yellow line not found']/B,100*K['number of lanes not known']/B,(time.process_time()-TT0)/60,(time.time()-T00)/60))
+B=K['all']; print('refused: '+' | '.join('%s %.1f %%'%(k,100*K[k]/B) for k in('gap','not on asphalt','another line beside','yellow','solid line','room for two','bend'))); print('%s | %.0f m of roadway | sure %.0f %% (of it %.0f %% with the game\'s number of lanes) | not sure %.0f %% | no line to read (crossing, one lane) %.0f %% | yellow line not found %.0f %% | number of lanes not known %.0f %% | %.1f min of one processor, %.1f min by the clock'%(ST[:28],B,100*K['sure']/B,100*K['sure, number from the game']/max(K['sure'],1),100*K['not sure']/B,100*K['no line (crossing, one lane)']/B,100*K['two ways, yellow line not found']/B,100*K['number of lanes not known']/B,(time.process_time()-TT0)/60,(time.time()-T00)/60))
