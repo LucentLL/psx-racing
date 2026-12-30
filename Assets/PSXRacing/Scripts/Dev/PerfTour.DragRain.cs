@@ -1,0 +1,86 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using PSXRacing.City;
+using PSXRacing.LifeSim;
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// Part <c>rain</c> (12-30; needs no card): the strip in the rain (the owner's slide 11: "sanctioned doesn't happen if its raining"). He comes in the rain: nobody runs, the boards and the
+    /// words say closed; it dries while he is there; the rain starts while he is in line, while he is called, while his tree runs. The rain itself is the game's own (Seasons.Forced).
+    /// PSX_RAIN=2,3: these cases alone; with a card: pictures.
+    /// </summary>
+    public partial class PerfTour
+    {
+        IEnumerator DragRain(CityWorld world, OffscreenView off)
+        {
+            var line = DragLine.Active; var run = DragRun.Active; if (line == null || run == null) { DragSay("RAIN none: the row dragline or dragtree is off"); yield break; }
+            var only = new HashSet<int>(); foreach (string p in (System.Environment.GetEnvironmentVariable("PSX_RAIN") ?? "").Split(',')) if (int.TryParse(p.Trim(), out int v0)) only.Add(v0);
+            car.manualMode = false; DebugWorldOps.SetHour(2); { var hand = car.GetComponent<PlayerCarInput>(); if (hand != null) hand.inputEnabled = true; } if (off != null) ChaseCamera.PreviewView(ChaseCamera.View.Chase);
+            float gas = 0f, brk = 1f, wheel = 0f; run.Tool = () => { car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = false; }; int good = 0, done = 0; var dry = Seasons.BenchWeather(Weather.Clear, Seasons.Now); var wet = Seasons.BenchWeather(Weather.Rain, Seasons.Now, 0.7f);
+            string log = "", said = null; float t0 = Time.time; int shots = 0; void Shot(string n) { if (off != null) DragShot(off, $"rain_{++shots:00}_{n}"); }
+            void Hear() { string w = (DragRun.Prompt ?? "").Replace("\n", " / "); if (w != said) { said = w; log += $"\n      {DN(Time.time - t0)} s: \"{w}\""; } }
+            IEnumerator Wait(float s) { for (float w0 = Time.time; Time.time - w0 < s;) { gas = 0f; brk = 1f; wheel = 0f; Hear(); yield return null; } }
+            int Up() { int n = 0; foreach (var d in line.Cars) foreach (var c in d.car) if (c.Seen) n++; return n; }
+            void Result(int k, string name, bool ok, string what) { done++; if (ok) good++; DragSay($"RAIN {k}, {name}: {(ok ? "OK" : "NOT OK")}: {what}{log}"); }
+            void Begin() { log = ""; said = null; t0 = Time.time; }
+            bool Do(int k) => only.Count == 0 || only.Contains(k);
+
+            Seasons.Forced = dry; yield return DragStand(world, 150f, -158f, 150f, 0.5f); yield return Wait(3f);
+            if (Do(1))
+            {
+                Begin(); yield return Far(world); Seasons.Forced = wet; yield return Wait(4f); yield return DragStand(world, -53.25f, -100f, 90f, 0.5f); yield return Wait(6f);
+                bool nobody = Up() == 0 && !run.rival.gameObject.activeSelf; string words = DragRun.Prompt ?? ""; Shot("closed_line");
+                yield return DragStand(world, -14f, -4.68f, 0f, 0.5f); yield return Wait(5f); string lane = DragRun.Prompt ?? ""; Shot("closed_boards"); int held = run.lane;
+                Result(1, "he comes in the rain", nobody && run.shut == DragWeather.Shut.Rain && words.Contains("RAIN") && lane.Contains("CLOSED") && held < 0, $"{run.shut}, {Up()} cars of the line stand, the other car {(run.rival.gameObject.activeSelf ? "stands there" : "is not there")}, lane {held}");
+                // it dries: twenty seconds, then he may run (against the tree alone until the others come back)
+                Begin(); Seasons.Forced = dry; yield return Wait(12f); bool still = run.shut != DragWeather.Shut.No; yield return Wait(14f); bool open = run.shut == DragWeather.Shut.No; int pop = Up(); yield return Far(world); yield return Wait(3f); yield return DragStand(world, -45f, -140f, 60f, 0.5f); yield return Wait(5f);
+                Result(1, "it dries while he is there", still && open && pop == 0 && Up() > 0 && run.rival.gameObject.activeSelf, $"closed for twenty seconds more {still}, then open {open}; {pop} cars out of thin air; when he comes again {Up()} stand, the other car {(run.rival.gameObject.activeSelf ? "stands there" : "IS NOT THERE")}");
+            }
+            if (Do(2))
+            {
+                // in line, the other car beside him
+                Begin(); Seasons.Forced = dry; for (float w0 = Time.time; (!run.rival.Waiting || run.shut != DragWeather.Shut.No) && Time.time - w0 < 200f;) yield return null; run.ToolLine(); yield return null; while (run.Cutting) yield return null; yield return Wait(3f); int runs = line.Runs; int ahead = line.Ahead;
+                Seasons.Forced = wet; log += "\n      it begins to rain"; yield return Wait(8f); Shot("in_line"); int called = line.Runs; yield return Wait(50f); int later = line.Runs; bool level = run.rival.IsLevel; int box = 0; foreach (var d in line.Cars) if (d.step >= DragLine.Step.ToBox && d.step <= DragLine.Step.Staged) box++;
+                string words = DragRun.Prompt ?? ""; Seasons.Forced = dry; log += "\n      it stops"; yield return Wait(26f); bool open = run.shut == DragWeather.Shut.No; float w1 = Time.time; bool turn = false;
+                while (Time.time - w1 < 200f && !turn) { var q = dragSite.Strip(car.Body.position.x, car.Body.position.z); float goal = -62f - 7f * Mathf.Max(0, line.Ahead), v = car.forwardSpeed, want = Mathf.Min(3f, DragRival.Creep(goal - q.y)); var f = car.transform.forward; wheel = Mathf.Clamp(-(Mathf.Atan2(-50.15f - q.x, 7f) - Mathf.Atan2(Vector3.Dot(f, dragSite.Down), Vector3.Dot(f, dragSite.Right))) * 1.6f, -1f, 1f); gas = want < 0.05f ? 0f : Mathf.Clamp01((want - v) * 0.3f + 0.06f); brk = want < 0.05f ? 0.7f : v > want + 0.2f ? 0.2f : 0f; Hear(); turn = (DragRun.Prompt ?? "").StartsWith("YOUR TURN"); yield return null; }
+                Result(2, "the rain starts while he is in line", later == called && box == 0 && level && words.Contains("RAIN") && open && turn, $"{ahead} ahead; runs before {runs}, eight seconds into the rain {called}, a minute into it {later}, {box} pairs at the trees; the other car {(level ? "still beside him" : "NOT beside him")}; dry again: open {open}, his turn {(turn ? DN(Time.time - w1) + " s later" : "NEVER")}");
+                yield return DragStand(world, 150f, -158f, 150f, 0.2f);
+            }
+            if (Do(3))
+            {
+                Begin(); Seasons.Forced = dry; for (float w0 = Time.time; (!run.rival.Waiting || run.shut != DragWeather.Shut.No) && Time.time - w0 < 260f;) yield return null; run.ToolRun(1); yield return null; while (run.Cutting) yield return null; yield return Wait(4f); int lane = run.lane; bool clock = run.clock.Running;
+                Seasons.Forced = wet; log += "\n      it begins to rain"; yield return Wait(4f); int after = run.lane; Shot("called_off"); bool tree = run.clock.Running; yield return Wait(20f); var r = dragSite.Strip(run.rival.car.Body.position.x, run.rival.car.Body.position.z);
+                Result(3, "the rain starts when he is called", lane >= 0 && !clock && after < 0 && !tree && r.x > 60f, $"lane {lane} before, {after} after; the tree {(tree ? "RUNS" : "is dark")}; the other car is at s {DN(r.x)}, {run.rival.job}");
+                yield return DragStand(world, 150f, -158f, 150f, 0.2f);
+            }
+            if (Do(4))
+            {
+                Begin(); Seasons.Forced = dry; for (float w0 = Time.time; (!run.rival.Waiting || run.shut != DragWeather.Shut.No) && Time.time - w0 < 260f;) yield return null; run.ToolRun(1); yield return null; while (run.Cutting) yield return null; var last = run.Last; float w1 = Time.time; bool rained = false;
+                while (Time.time - w1 < 120f)
+                {
+                    var q = dragSite.Strip(car.Body.position.x, car.Body.position.z); float v = car.forwardSpeed, x = (float)DragRival.FrontAxle(dragSite, car); var f = car.transform.forward; Hear(); if (run.lane >= 0) wheel = Mathf.Clamp((Mathf.Atan2(DragSite.Lanes[run.lane] - q.y, Mathf.Clamp(0.55f * v, 5f, 30f)) - Mathf.Atan2(Vector3.Dot(f, dragSite.Right), Vector3.Dot(f, dragSite.Down))) * 1.6f, -1f, 1f);
+                    if (run.clock.Running && !rained) { rained = true; Seasons.Forced = wet; log += $"\n      {DN(Time.time - t0)} s: his tree runs, it begins to rain"; }
+                    if (run.clock.Running && Time.timeAsDouble > run.clock.Green + 0.3) { gas = 1f; brk = 0f; } else if (car.OnMark && car.GridNoBurn) { brk = 1f; gas = car.currentRPM < 0.5f * (car.LaunchLo + car.LaunchHi) ? 0.7f : 0f; } else if (x < -4f) { gas = v < 3f ? 0.3f : 0f; brk = 0f; } else { gas = 0.35f; brk = 0f; }
+                    if (rained && !ReferenceEquals(run.Last, last)) break; if (q.x > 420f) { gas = 0f; brk = 0.3f; } yield return null;
+                }
+                bool slip = !ReferenceEquals(run.Last, last); yield return Wait(8f); Shot("run_done"); Result(4, "the rain starts when his tree runs", rained && slip && run.shut == DragWeather.Shut.Rain, slip ? "the run counts: " + run.Last.OneLine : "NO SLIP"); yield return DragStand(world, 150f, -158f, 150f, 0.2f);
+            }
+            if (Do(5))
+            {
+                // sent here by a menu that did not know (the weather turned on his way): he begins in the pits
+                Begin(); Seasons.Forced = wet; yield return Wait(4f); RaceHandoff.DragSeat = DragVisit.AtTree; yield return null; for (float w0 = Time.time; !run.Cutting && Time.time - w0 < 5f;) yield return null; while (run.Cutting) yield return null; yield return Wait(2f); var q = dragSite.Strip(car.Body.position.x, car.Body.position.z);
+                Result(5, "a place at the tree asked for in the rain", run.lane < 0 && q.y < -60f, $"he stands at s {DN(q.x)} t {DN(q.y)}, lane {run.lane}");
+            }
+            Seasons.Forced = dry; yield return Wait(26f); Seasons.Forced = null; DragSay($"RAIN: {good} of {done} -> {(good == done ? "PASS" : "FAIL")}"); run.Tool = null; CrashStopGap.StartClean(car);
+        }
+        /// <summary>At his house, thirteen miles away: the strip rests.</summary>
+        IEnumerator Far(CityWorld world)
+        {
+            world.EnsureRing(dragHome, 1); yield return null; car.TeleportTo(dragHome + Vector3.up * 0.1f, dragHomeTurn); for (float t0 = Time.time; Time.time - t0 < 4f;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; }
+            for (float t0 = Time.time; !DragLine.Settled && Time.time - t0 < 20f;) yield return null;
+        }
+    }
+}

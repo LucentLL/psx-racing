@@ -57,7 +57,7 @@ namespace PSXRacing
                 if (goes) { Take(From(q, Trunk(Row(q.x), out _))); Now(Job.Behind); return; }
                 int r = Next(q); if (r >= 0 && r != into && Mathf.Abs(Painted[into] - q.x) < 0.5f) { Take(Into(q, r)); into = r; }   // (he has changed his row)
                 sideT = IsLevel && Mathf.Abs(car.forwardSpeed) < 0.3f ? sideT + dt : 0f;
-                if (!met && sideT > 0.4f) { met = true; Debug.Log($"[DragRun] the other car stands beside him, {Mathf.Abs(q.x - his.x):0.0} m to the {(q.x < his.x ? "right" : "left")}, {q.y - his.y:0.0} m ahead"); run.Say("YOU RUN AGAINST THE CAR BESIDE YOU\n" + spec.name.ToUpperInvariant() + ", " + spec.hp + " HP", 4.5f); }
+                if (!met && sideT > 0.4f) { met = true; Debug.Log($"[DragRun] the other car stands beside him, {Mathf.Abs(q.x - his.x):0.0} m to the {(q.x < his.x ? "right" : "left")}, {q.y - his.y:0.0} m ahead"); if (!DragLine.HisTurn) run.Say("YOU RUN AGAINST THE CAR BESIDE YOU\n" + spec.name.ToUpperInvariant() + ", " + spec.hp + " HP", 4.5f); }   // (never over YOUR TURN)
             }
         }
         /// <summary>The row beside the player's that he can still get into behind him; -1: not yet.</summary>

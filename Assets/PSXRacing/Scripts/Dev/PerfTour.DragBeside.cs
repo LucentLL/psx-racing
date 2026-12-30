@@ -28,15 +28,15 @@ namespace PSXRacing
             };
             var only = new HashSet<int>(); foreach (string p in (System.Environment.GetEnvironmentVariable("PSX_BESIDE") ?? "").Split(',')) if (int.TryParse(p.Trim(), out int v0)) only.Add(v0);
             CollisionResponder.HitDetail -= DragHit; CollisionResponder.HitDetail += DragHit; car.manualMode = false; DebugWorldOps.SetHour(2); { var hand = car.GetComponent<PlayerCarInput>(); if (hand != null) hand.inputEnabled = true; }
-            float gas = 0f, brk = 1f, wheel = 0f; run.Tool = () => { car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = false; }; int good = 0, done = 0;
+            float gas = 0f, brk = 1f, wheel = 0f; DragSay($"BESIDE: he drives {car.activeSpec?.id}, {car.activeSpec?.hp} hp, {car.activeSpec?.drv}, engine {DN(car.faultAccelMult)}"); run.Tool = () => { car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = false; }; int good = 0, done = 0;
             if (off != null) ChaseCamera.PreviewView(ChaseCamera.View.Chase);
             yield return DragStand(world, 150f, -158f, 150f, 0.5f);
             for (int k = 0; k < plan.Length; k++)
             {
                 var p = plan[k]; if (only.Count > 0 && !only.Contains(k + 1)) continue; if (DragLate("beside " + (k + 1))) break;
-                for (float w0 = Time.time; !run.rival.Waiting && Time.time - w0 < 150f;) { gas = 0f; brk = 1f; wheel = 0f; yield return null; }   // (each case from a car at its place)
+                for (float w0 = Time.time; (!run.rival.Waiting || DragLine.InLine || Time.time - w0 < 2f) && Time.time - w0 < 150f;) { gas = 0f; brk = 1f; wheel = 0f; yield return null; }   // (each case from a car at its place, and he out of the line)
                 gas = 0f; brk = 1f; wheel = 0f; float row = p.row; if (p.menu) { run.ToolLine(); yield return null; while (run.Cutting) yield return null; } else yield return DragStand(world, row, p.start, 90f, 0.1f);
-                dragHits = ""; dragHitN = 0; var log = new StringBuilder(); float t0 = Time.time, stood = float.NaN, level = float.NaN, moved = 0f, off1 = 0f, still = 0f, beside = 0f, close = 99f, hisLine = float.NaN, itsLine = float.NaN, laneAt = float.NaN, turnAt = float.NaN, leftAt = float.NaN; string said = null, end = "TIME OUT", job = null, step = "row"; int shot = 0, loose = 0, second = 0; Vector2[] way = null; var was = new HashSet<DragLine.Shown>(); var last = run.Last;
+                dragHits = ""; dragHitN = 0; var log = new StringBuilder(); float t0 = Time.time, stood = float.NaN, level = float.NaN, moved = 0f, off1 = 0f, still = 0f, beside = 0f, close = 99f, hisLine = float.NaN, itsLine = float.NaN, laneAt = float.NaN, turnAt = float.NaN, leftAt = float.NaN; float toldAt = -9f; string said = null, end = "TIME OUT", job = null, step = "row"; int shot = 0, loose = 0, second = 0; Vector2[] way = null; var was = new HashSet<DragLine.Shown>(); var last = run.Last;
                 void Shot(string n) { if (off != null) DragShot(off, $"beside_{k + 1}_{++shot:00}_{n}"); }
                 while (Time.time - t0 < (p.again ? 420f : 260f))
                 {
@@ -58,6 +58,7 @@ namespace PSXRacing
                     }
                     else if (step == "in")
                     {
+                        if (now - toldAt > 3f) { toldAt = now; log.Append($"\n      {DN(now)} s, he s {DN(q.x)} t {DN(q.y)}, {DN(v)} m/s, asks gas {DN(gas)} brake {DN(brk)} wheel {DN(wheel)}, the car has gas {DN(car.throttleInput)} brake {DN(car.brakeInput)} lever {car.handbrakeInput}, gear {car.currentGear}, {car.currentRPM:0} rpm, grid {car.Grid}, engine {DN(car.faultAccelMult)}, its rival {(q - r).magnitude:0.0} m off"); }
                         int n = 0; float best = 1e9f; for (int i = 0; i < way.Length; i++) { float e = (way[i] - q).sqrMagnitude; if (e < best) { best = e; n = i; } } var aim = way[Mathf.Min(way.Length - 1, n + 6)] - q; var h = new Vector2(Vector3.Dot(f, dragSite.Down), Vector3.Dot(f, dragSite.Right)); float turn = Mathf.Atan2(h.x * aim.y - h.y * aim.x, Vector2.Dot(h, aim));
                         wheel = Mathf.Clamp(Mathf.Atan(2f * car.wheelbase * Mathf.Sin(turn) / Mathf.Max(3f, aim.magnitude)) * Mathf.Rad2Deg / 26f, -1f, 1f); gas = v < 5f ? 0.4f : 0f; brk = v > 6f ? 0.3f : 0f; if (off != null && second == 0 && q.y > -38f) { second = 1; Shot("in"); }
                         if (run.lane >= 0) { laneAt = now; step = "stage"; }

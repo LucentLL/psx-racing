@@ -330,6 +330,8 @@ namespace PSXRacing
             d.clock.Reset(); d.off = false; d.Now(Step.Home); for (int i = 0; i < 2; i++) { var w = home[d.side * 2 + i]; d.car[i].Put(site, w, w.Length - 1 - from - 14f * i); d.car[i].Mute(); }
         }
 
+        /// <summary>He is the first of the line and a side is free for him.</summary>
+        internal static bool HisTurn { get { var l = Active; return l != null && InLine && l.order.IndexOf(l.his) == 0 && l.run.rival != null && l.run.rival.Ready && l.Mine() >= 0; } }
         /// <summary>The line in the middle of the HUD while he waits; skip = he may press for the start.</summary>
         public static string Words(out bool skip)
         {
@@ -371,6 +373,8 @@ namespace PSXRacing
             if (!inside && inT > 0.4f && run.phase == DragRun.Phase.Open) order.Add(his);
             // (his place is where he stands: a pair with a longer way to the front than his comes after him, however the two were called)
             if (InRows()) for (int i = order.IndexOf(his); i > 0; i--) { var d = order[i - 1]; float mine = Front - q.y + 3f; if (d.player || d.car[0].Left <= mine && d.car[1].Left <= mine) break; order[i - 1] = his; order[i] = d; }
+            // (and who stands or drives in before him runs before him: he backed up, or came into the row behind a pair that was still rolling up to its place)
+            if (InRows()) for (int i = order.IndexOf(his); i >= 0 && i < order.Count - 1; i++) { var d = order[i + 1]; float mine = Front - q.y - 3f; if (d.player || d.step != Step.Line || d.car[0].Left > mine || d.car[1].Left > mine) break; order[i + 1] = his; order[i] = d; told = -1; }
             bool near = q.x > -76f && q.x < -8f && q.y > -126f && q.y < 22f; gone = near ? 0f : gone + dt;   // (the rows, and the way from them into the lanes)
             if (inside && (run.lane >= 0 || outT > 25f || gone > 1.2f)) { order.Remove(his); if (run.lane >= 0) { lastSide = run.lane >> 1; sinceCall = 0f; } }
         }
