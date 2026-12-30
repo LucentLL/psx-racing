@@ -31,9 +31,9 @@ namespace PSXRacing
             Seasons.Forced = dry; yield return DragStand(world, 150f, -158f, 150f, 0.5f); yield return Wait(3f);
             if (Do(1))
             {
-                Begin(); yield return Far(world); Seasons.Forced = wet; yield return Wait(4f); yield return DragStand(world, -53.25f, -100f, 90f, 0.5f); yield return Wait(6f);
-                bool nobody = Up() == 0 && !run.rival.gameObject.activeSelf; string words = DragRun.Prompt ?? ""; Shot("closed_line");
-                yield return DragStand(world, -14f, -4.68f, 0f, 0.5f); yield return Wait(5f); string lane = DragRun.Prompt ?? ""; Shot("closed_boards"); int held = run.lane;
+                Begin(); yield return Far(world); if (off != null) DebugWorldOps.SetWeather((int)Weather.Rain, -1, 0.72f); Seasons.Forced = wet; yield return Wait(4f); yield return DragStand(world, -53.25f, off != null ? -62f : -100f, 90f, 0.5f); yield return Wait(6f);   // (for the pictures the city wears the rain too)
+                bool nobody = Up() == 0 && !run.rival.gameObject.activeSelf; string words = DragRun.Prompt ?? ""; Shot("closed_line"); while (dragDrawing) yield return null;
+                yield return DragStand(world, -14f, -4.68f, 0f, 0.5f); yield return Wait(5f); string lane = DragRun.Prompt ?? ""; Shot("closed_boards"); while (dragDrawing) yield return null; int held = run.lane; if (off != null) DebugWorldOps.SetWeather(-1, -1);
                 Result(1, "he comes in the rain", nobody && run.shut == DragWeather.Shut.Rain && words.Contains("RAIN") && lane.Contains("CLOSED") && held < 0, $"{run.shut}, {Up()} cars of the line stand, the other car {(run.rival.gameObject.activeSelf ? "stands there" : "is not there")}, lane {held}");
                 // it dries: twenty seconds, then he may run (against the tree alone until the others come back)
                 Begin(); Seasons.Forced = dry; yield return Wait(12f); bool still = run.shut != DragWeather.Shut.No; yield return Wait(14f); bool open = run.shut == DragWeather.Shut.No; int pop = Up(); yield return Far(world); yield return Wait(3f); yield return DragStand(world, -45f, -140f, 60f, 0.5f); yield return Wait(5f);
