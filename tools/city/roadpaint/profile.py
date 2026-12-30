@@ -449,6 +449,12 @@ class Road:
         E=J.copy(); [E.__setitem__(slice(int(max(0,np.ceil(z.c1)-1)),int(max(np.ceil(z.c1),z.c1+getattr(z,'eo',0 if s.slip(z.c1) else 15)))),True) for z in s.slots if z.side=='R' and z.kind=='R' and z.c0==z.c1]; [E.__setitem__(slice(int(max(0,z.o0-getattr(z,'tip',12))),int(z.o0)+1),True) for z in s.slots if z.side=='R' and z.o0==z.o1 and z.o0>20 and not J[int(max(0,z.o0-6)):int(z.o0)+1].any()]; [E.__setitem__(slice(int(a),int(b)),True) for a,b in tuple(s.eoff)+tuple(s.own.get(s.name,{}).get('noedge',()))]   # own['noedge'] = stretches with no edge line at the curb on the photo | open at the mouth a right turn lane ends at
         for a,b in s.mouths(): E[int(max(0,a)):int(max(0,b))+1]=True
         if s.shR>.9 or s.edge: add(s.lo2+.05,np.isfinite(s.lo2),'w',0,E)   # the white edge line where a shoulder lies beside the lanes
+        cut=s.own.get(s.name,{}).get('cut',())   # own['cut'] = stretches without any line on the photo, the yellow one included (the opening of a side street the map has not)
+        if cut:
+            C=np.zeros(n,bool); [C.__setitem__((g>=a)&(g<b),True) for a,b in cut]; P_=[]
+            for y,a,b,col,ds in O:
+                k=np.zeros(n,bool); k[int(max(0,a)):int(b)]=True; P_+=[(y,u,v,col,ds) for u,v,x in runs(list(k&~C)) if x and v-u>1]
+            O=P_
         for pts,col,ds in s.own.get(s.name,{}).get('extra',()):   # the same, given as [station, metres to the left]
             st_,y_=map(np.array,zip(*pts)); y=np.where((g>=st_[0])&(g<=st_[-1]),PCH(st_,y_)(np.clip(g,st_[0],st_[-1])),np.nan); O.append((y,int(st_[0]),int(st_[-1]),col,ds))
         for pts,col,ds in s.extra.get(s.name,()):   # single lines read on the photo (a curve that leads a turn lane through the opening)

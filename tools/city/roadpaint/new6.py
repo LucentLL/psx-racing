@@ -12,7 +12,12 @@ class Duo(TW.Two):   # both directions on one base line, each with its own left 
         for R,k_ in((A,'A'),(B,'B')):   # openings and yellow lines read on the photo, in metres of the piece: the other direction counts from the far end
             m_=(lambda v:float(v)) if k_=='A' else (lambda v:float(A.L-v)); yo=lambda s_,v:(1 if k_=='A' else -1)*float(v+off[int(np.clip(round(s_),0,n-1))])
             if q.get('open'+k_): PF.Road.own.setdefault(R.name,{})['open']=[[kd,m_(at),m_(u),m_(v)] for kd,at,u,v in q['open'+k_]]
-            if q.get('yel'+k_): R.yel=[[(m_(s_),yo(s_,v)) for s_,v in q['yel'+k_]]]
+            for kk in('yel','rgt'):
+                if q.get(kk+k_): setattr(R,kk,[sorted((m_(s_),yo(s_,v)) for s_,v in q[kk+k_])])
+            if q.get('cut'+k_): PF.Road.own.setdefault(R.name,{})['cut']=[sorted((m_(u),m_(v))) for u,v in q['cut'+k_]]
+            if q.get('arrows'+k_): R.photo_arrows=[(m_(u),cd) for u,cd in q['arrows'+k_]]
+            if q.get('noline'+k_): PF.Road.own.setdefault(R.name,{})['noline']=[sorted((m_(u),m_(v))) for u,v in q['noline'+k_]]
+            if q.get('extra'+k_): PF.Road.own.setdefault(R.name,{})['extra']=[[sorted([m_(s_),yo(s_,v)] for s_,v in pt),cl,ds] for pt,cl,ds in q['extra'+k_]]
         A.r0=ya+off; B.r0=-(yb+off)[::-1]; [R.finish() for R in(A,B)]
         O=[]   # slanted yellow bars of the hatched strips: q['bars'] = [[[metre, 'A' | 'B' | metres to the left], [the same]], ..], 'A' | 'B' = on the yellow line of that direction, so that every bar runs whole from line to line
         for e in q.get('bars',()):
@@ -39,6 +44,8 @@ def ways(c):   # one-way halves of such a street, read line by line in metres of
         for k in('yel','rgt'):
             if k in q: setattr(r,k,[[(float(s_),float(v+at(s_))) for s_,v in q[k]]])
         if 'solid_line' in q: a,b,v=q['solid_line']; own['noline']=[[0,r.L+1]]; own['extra']=[[[[float(a),float(v+at(a))],[float(b),float(v+at(b))]],'w',0]]
+        if q.get('extra'): own['extra']=[[[[float(u),float(v+at(u))] for u,v in pt],cl,ds] for pt,cl,ds in q['extra']]
+        if q.get('arrows'): r.photo_arrows=[(float(u),cd) for u,cd in q['arrows']]
         if q.get('ybars'): w_=lambda s_,v:[float(z) for z in r.wpt(i,s_,v)]; PF.Road.ybars[nm]=[[w_(*u),w_(*v)] for u,v in q['ybars']]
         r.finish(); O[nm]=(r,i)
     return O

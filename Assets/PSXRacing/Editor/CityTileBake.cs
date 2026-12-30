@@ -42,7 +42,7 @@ namespace PSXRacing.EditorTools
     [InitializeOnLoad]
     public static class CityTileBake
     {
-        static CityTileBake() { CityTileCache.EditorFingerprint = Fingerprint; }
+        static CityTileBake() { CityTileCache.EditorFingerprint = Fingerprint; Application.logMessageReceived += HearMisfit; }
 
         static string ProjectDir => Path.GetDirectoryName(Application.dataPath);
 
@@ -359,6 +359,7 @@ namespace PSXRacing.EditorTools
         // game goes on without it: a bake with such a set gave a whole city without lane lines, medians and lots and called itself done.
         // In a bake every such refusal ends the run with an error, before the first tile is written.
         static readonly List<string> misfit = new List<string>();
+        // Heard from the static constructor on: the lane plan, the outlines and the patches are read together with the map, before Bake() begins (the first form listened from Bake() on and let a wrong set through).
         internal static bool IsMisfit(string msg) => msg != null && msg.StartsWith("[") && System.Text.RegularExpressions.Regex.IsMatch(msg, @"\d+ edges") && msg.Contains("the map");
         static void HearMisfit(string msg, string stack, LogType type) { if (type == LogType.Warning && misfit.Count < 20 && IsMisfit(msg)) misfit.Add(msg); }
         static string MisfitReport(CityMap map) => $"THE CITY'S FILES DO NOT BELONG TOGETHER, not baking. The street file has {map.edges.Length} streets; made for another one: " + string.Join(" | ", misfit);
@@ -388,7 +389,6 @@ namespace PSXRacing.EditorTools
             var map = CityMap.Get();
             if (map == null) { report = "no city data"; return false; }
             GameObject go = null;
-            misfit.Clear(); Application.logMessageReceived += HearMisfit;
             try
             {
                 var world = MakeWorld(out go);
@@ -561,7 +561,7 @@ namespace PSXRacing.EditorTools
             }
             finally
             {
-                Application.logMessageReceived -= HearMisfit;
+                misfit.Clear();
                 if (go != null)
                 {
                     var w = go.GetComponent<CityWorld>();
