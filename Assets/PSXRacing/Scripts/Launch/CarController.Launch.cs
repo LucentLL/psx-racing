@@ -177,7 +177,8 @@ namespace PSXRacing
             {
                 // A LIGHT FOOT AT GO (12-30). The start that follows is one with the revs up and the pedal down. From idle and with a fifth of
                 // the gas there was no torque in it at all: the car stood, or rolled back down the slope. Such a car just drives off
-                bool light = pedal > 0.05f && pedal < LightPedal && !braked && gridState.rpm < gridCar.hold * 0.5f;
+                // (and since the revs follow the pedal, a third of it has 2,800 of them and still no start in it: that foot drives off too)
+                bool light = pedal > 0.05f && !braked && (pedal < 0.35f || pedal < LightPedal && gridState.rpm < gridCar.hold * 0.5f);
                 gridLightT = light ? gridLightT + dt : 0f;
                 if (gridLightT > LightSeconds) { GridRelease(); return 0f; }   // (a foot on its way down has got there by then)
                 if (light) { }
@@ -215,7 +216,7 @@ namespace PSXRacing
                 GridBurning = false;
                 float nm = GridTorque(pedal, true, dt);
                 push = LaunchModel.Launch(in gridCar, ref gridState, pedal, nm, forwardSpeed, gridDriven, dt);
-                push = LaunchModel.NotLess(in gridCar, push, LaunchedAtRPM, GridOldTorque(pedal), gridDriven);
+                push = LaunchModel.NotLess(in gridCar, push, pedal < LightPedal ? gridCar.hold : LaunchedAtRPM, GridOldTorque(pedal), gridDriven);   // (half a pedal: never less than driving off with it)
                 if (currentGear != gridGear || brakeInput > 0.1f || handbrakeInput || gridT > 10f ||
                     (gridQuietT > 0.35f && (forwardSpeed > 3.6f || gridQuietT > 2f)) ||
                     LaunchModel.Over(in gridCar, in gridState, forwardSpeed, nm, gridDriven))
