@@ -9,25 +9,24 @@ namespace PSXRacing.City
     /// line missing over the first yards, the edge line swinging a lane's width across a driveway. Here a piece that has a row of kind 37 paints no white line of its own, and the profile's lines are laid as they are.
     ///   kind 36, a line:  traffic byte = style (0 solid, 1 broken, 2 dots), side = a number that keeps lines apart, a0 = place along the piece, a1 = the line's place there in metres left of the piece's own line.
     ///   kind 37, a piece: a0 = metres along the street at the piece's end a. The broken lines keep one rhythm over all joints with it.
-    /// A crosswalk, a stop bar and a rail crossing break the lines as before; a line that ends within 14 m of its stop bar ends at the bar. The yellow line has rows of its own (34, CityMeshes.FreeYellow.cs).
+    /// A crosswalk, a stop bar and a rail crossing break the lines as before; a line that ends within 14 m of its stop bar ends at the bar. The yellow line of a divided street has rows of its own (34, CityMeshes.FreeYellow.cs).
+    /// Styles 3 and 4 are yellow, solid and broken: the two lines in the middle of a two-way street, and the four of its middle lane. A piece with such a row paints no yellow line of its own either.
     /// No such rows: nothing here runs.
     /// </summary>
     public static partial class CityMeshes
     {
         const string ProfileLine = "profile line"; const float PwHalfW = 0.05f, PwStepM = 6f, PwDashM = 3.048f, PwDashEveryM = 12.192f, PwDotM = 0.9144f, PwDotEveryM = 3.6576f, PwBarReachM = 14f;
         static readonly Dictionary<int, SortedDictionary<int, List<Vector2>>> pwRows = new Dictionary<int, SortedDictionary<int, List<Vector2>>>();   // piece: style * 256 + number: (place, left of the piece's line)
-        static readonly Dictionary<int, float> pwPhase = new Dictionary<int, float>();
+        static readonly Dictionary<int, float> pwPhase = new Dictionary<int, float>(); static readonly HashSet<int> pwYellow = new HashSet<int>();   // pwYellow: pieces whose yellow lines come from the profile too
         public static int PwPieces, PwLines; public static float PwMetres;
-        static void PwClear() { pwRows.Clear(); pwPhase.Clear(); poPieces.Clear(); poMeasured.Clear(); }
+        static void PwClear() { pwRows.Clear(); pwPhase.Clear(); pwYellow.Clear(); poPieces.Clear(); poMeasured.Clear(); }
         static void PwAdd(int edge, byte style, byte id, byte kind, float a0, float a1)
         {
-            if (kind == 37) { pwPhase[edge] = a0; poPieces.Add(edge); return; }
+            if (kind == 37) { pwPhase[edge] = a0; poPieces.Add(edge); return; } if (style > 2) pwYellow.Add(edge);
             if (!pwRows.TryGetValue(edge, out var by)) pwRows[edge] = by = new SortedDictionary<int, List<Vector2>>(); int key = style * 256 + id; if (!by.TryGetValue(key, out var l)) by[key] = l = new List<Vector2>(8); l.Add(new Vector2(a0, a1));
         }
-        /// <summary>This piece's white line k is not painted by the rules: its lines come from the street's profile.</summary>
-        /// <summary>Has this piece of road a profile (a row of kind 37)?</summary>
-        internal static bool PwHas(int edge) => LineModel.LaneYellowRows(edge, 0) != null && pwPhase.ContainsKey(edge);
-        internal static bool PwOff(CityMap.Edge e, int k) => pwPhase.Count > 0 && k >= 0 && pwPhase.ContainsKey(e.index) && !YcIsYellow(e, k);
+        /// <summary>This piece's line k is not painted by the rules: its lines come from the street's profile (a yellow one only where the profile has the yellow line).</summary>
+        internal static bool PwOff(CityMap.Edge e, int k) => pwPhase.Count > 0 && k >= 0 && pwPhase.ContainsKey(e.index) && (pwYellow.Contains(e.index) || !YcIsYellow(e, k));
 
         static void ProfileLines(CityMap map, Trims t)
         {
@@ -40,10 +39,10 @@ namespace PSXRacing.City
                 if (ei < 0 || ei >= map.edges.Length) continue; var e = map.edges[ei]; if (e.a == e.b || e.length < 0.5f) continue; var lay = LineModel.LayoutOf(e); if (lay == null) continue;
                 if (!Marks.TryGetValue(ei, out var ms)) Marks[ei] = ms = new List<PaintMark>(8);
                 var gaps = new List<Vector2>(4); foreach (var m in ms) if (m.style == MkOff && (m.what == "crosswalk" || m.what == "stop bar" || m.what == "rail crossing")) gaps.Add(new Vector2(Mathf.Min(m.s0, m.s1), Mathf.Max(m.s0, m.s1)));
-                var add = new List<PaintMark>(16); for (int k = 0; k < lay.kind.Length; k++) if (!YcIsYellow(e, k)) add.Add(new PaintMark { style = MkOff, edge = ei, s0 = -1f, s1 = e.length + 1f, k = k, what = "laid from the profile" });
+                var add = new List<PaintMark>(16); bool ownYellow = pwYellow.Contains(ei); if (ownYellow) ms.RemoveAll(m => m.style == MkGlyph && m.yellow && m.zone == SpSplitZone); for (int k = 0; k < lay.kind.Length; k++) if (ownYellow || !YcIsYellow(e, k)) add.Add(new PaintMark { style = MkOff, edge = ei, s0 = -1f, s1 = e.length + 1f, k = k, what = "laid from the profile" });
                 if (pwRows.TryGetValue(ei, out var by)) foreach (var q in by)
                 {
-                    var l = q.Value; if (l.Count < 2) continue; l.Sort((a, b) => a.x.CompareTo(b.x)); int style = q.Key / 256; float s0 = Mathf.Max(0f, l[0].x), s1 = Mathf.Min(e.length, l[l.Count - 1].x);
+                    var l = q.Value; if (l.Count < 2) continue; l.Sort((a, b) => a.x.CompareTo(b.x)); int style = q.Key / 256; bool yel = style > 2; if (yel) style -= 3; float s0 = Mathf.Max(0f, l[0].x), s1 = Mathf.Min(e.length, l[l.Count - 1].x);
                     if (bars.TryGetValue(ei * 2 + 1, out float bar) && Mathf.Abs(s1 - bar) < PwBarReachM) s1 = Mathf.Min(e.length, bar); if (!e.oneway && bars.TryGetValue(ei * 2, out bar) && Mathf.Abs(s0 - bar) < PwBarReachM && s0 > 0.5f) s0 = Mathf.Max(0f, bar);
                     float At(float s) { if (s <= l[0].x) return l[0].y; for (int k = 1; k < l.Count; k++) if (s <= l[k].x) return Mathf.Lerp(l[k - 1].y, l[k].y, Mathf.InverseLerp(l[k - 1].x, l[k].x, s)); return l[l.Count - 1].y; }
                     var pcs = new List<Vector2[]>(16); var bp = new List<float>(64);
@@ -61,7 +60,7 @@ namespace PSXRacing.City
                     }
                     if (gaps.Count > 0) FyNoStubs(pcs, bp, style == 0 ? FyStubM : style == 1 ? 0.9f : 0.3f);   // (MEDIANS 145) no dot between two bars
                     if (pcs.Count == 0) continue; bp.Sort(); var uq = new List<float>(bp.Count); foreach (float v in bp) if (uq.Count == 0 || v - uq[uq.Count - 1] > 1e-3f) uq.Add(v); if (uq.Count < 2) continue; var tg = e.TangentAt(0.5f * (s0 + s1));
-                    add.Add(new PaintMark { style = MkGlyph, edge = ei, s0 = uq[0], s1 = uq[uq.Count - 1], pieces = pcs, bps = uq.ToArray(), side = 0, what = ProfileLine, hdg = Mathf.Repeat(Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg, 360f) }); PwLines++;
+                    add.Add(new PaintMark { style = MkGlyph, edge = ei, s0 = uq[0], s1 = uq[uq.Count - 1], pieces = pcs, bps = uq.ToArray(), side = 0, yellow = yel, zone = yel ? SpSplitZone : 0, what = ProfileLine, hdg = Mathf.Repeat(Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg, 360f) }); PwLines++;
                 }
                 ms.InsertRange(0, add); PwPieces++;
             }

@@ -3073,14 +3073,14 @@ namespace PSXRacing.City
         /// draws.</summary>
         public static void LinesAt(CityMap.Edge e, float s, List<LineAt> into)
         {
-            if (!TaperLinesOn || e.lmEase == null) { LinesAt(e, s, into, null); return; }
+            if (!TaperLinesOn || e.lmEase == null || PlHas(e)) { LinesAt(e, s, into, null); return; }
             var hid = tlHid ?? (tlHid = new List<LineAt>(8)); LinesAt(e, s, into, hid); if (hid.Count > 0) TaperLinesIn(LayoutOf(e), into, hid);
         }
         /// <summary>(LANES 12-25) ... and in <paramref name="hid"/> the lines that are not painted here (their lane is still opening, or closed already), at their own place.</summary>
         public static void LinesAt(CityMap.Edge e, float s, List<LineAt> into, List<LineAt> hid)
         {
             into.Clear(); hid?.Clear();
-            var lay = LayoutOf(e);
+            var lay = LayoutOf(e); if (plCount.Count > 0) { if (PlLines(e, s, lay, into, hid)) return; into.Clear(); hid?.Clear(); }   // (LANES 145) LineModel.ProfileLanes.cs
             int n = lay.m.Length;
             // the active taper each side: the largest reduction there
             int zp = -1, zm = -1; float rp = 0f, rm = 0f;

@@ -157,7 +157,7 @@ namespace PSXRacing.City
             for (int k = n - 1; k >= 0; k--) { byte d = lay.kind[k]; if (clF.Count == 0 ? d == LineModel.KEdgeM : d == LineModel.KWhiteDash) clF.Add(k); else if (clF.Count > 0 && (Yellow(k) || d == LineModel.KEdgeP)) { clF.Add(k); break; } }
             if (nB > 0) for (int k = 0; k < n; k++) { byte d = lay.kind[k]; if (clB.Count == 0 ? d == LineModel.KEdgeP : d == LineModel.KWhiteDash) clB.Add(k); else if (clB.Count > 0 && (Yellow(k) || d == LineModel.KEdgeM)) { clB.Add(k); break; } }
             if (clF.Count != nF + 1 || (nB > 0 && clB.Count != nB + 1)) return null;
-            int row = nF + 1 + (nB > 0 ? nB + 1 : 0), m = Mathf.Max(2, Mathf.CeilToInt(e.length / ClStep) + 1); var T = new float[m * row]; bool own = LineModel.LrWidth(e, 0f, out _), need = own;
+            int row = nF + 1 + (nB > 0 ? nB + 1 : 0), m = Mathf.Max(2, Mathf.CeilToInt(e.length / ClStep) + 1); var T = new float[m * row]; bool own = LineModel.LrWidth(e, 0f, out _) || LineModel.PlHas(e), need = own;
             for (int q = 0; q < m; q++)
             {
                 float s = e.length * q / (m - 1); LineModel.LinesAt(e, s, clVis, clHid); LineModel.ExtentsBefore(e, s, out float eM, out float eP);
