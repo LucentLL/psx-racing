@@ -44,6 +44,15 @@ namespace PSXRacing.City
             w.Sort((a, b) => forward ? lay.m[a].CompareTo(lay.m[b]) : lay.m[b].CompareTo(lay.m[a])); return w;
         }
 
+        static readonly List<LineModel.LineAt> rpAt = new List<LineModel.LineAt>(16);
+        /// <summary>The lane about a drawn place across the road: wide enough for an arrow there. What the other lanes do (a bay not open yet on the far side, a shoulder) is no matter.</summary>
+        static bool ReadLaneThere(CityMap.Edge e, float s, float lat, out float wide)
+        {
+            LineModel.Extents(e, s, out float eM, out float eP); float lo = -eM, hi = eP; rpAt.Clear(); LineModel.LinesAt(e, s, rpAt);
+            foreach (var l in rpAt) if (l.lat <= lat) lo = Mathf.Max(lo, l.lat); else hi = Mathf.Min(hi, l.lat);
+            wide = hi - lo; return wide >= 2.4f && lat - lo >= 0.9f && hi - lat >= 0.9f;
+        }
+
         static void ReadPaintMarks(CityMap map, Trims t)
         {
             RpLines = RpArrows = RpArrowsLost = 0; rpAhead.Clear(); if (!SurveyLanesOn || rpLines.Count + rpArrows.Count == 0) return;

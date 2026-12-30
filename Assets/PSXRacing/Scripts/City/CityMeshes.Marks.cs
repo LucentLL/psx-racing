@@ -1236,6 +1236,7 @@ namespace PSXRacing.City
             for (float s = sLo; s <= sHi + 1e-3f; s += 1f)
             {
                 float sc = Mathf.Min(s, sHi);
+                if (what == ReadArrow) { if (ReadLaneThere(e, sc, LineModel.SqueezeLat(e, sc, laneLat + shMid + (SurveyLanesOn ? LineModel.PlanShift(e, sc) - plMid : 0f)), out float wide)) continue; MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, "lane too narrow", wide, sc); return false; }   // (LANES 145) the photograph has it in this lane: only this lane is asked
                 LineModel.Extents(e, sc, out float eM, out float eP);
                 float plSh = SurveyLanesOn ? LineModel.PlanShift(e, sc) : 0f;
                 // (a left-turn pocket beside the lanes is not a change of theirs)
@@ -1251,6 +1252,7 @@ namespace PSXRacing.City
                 // centre-only ease counts as a narrowing: 47 planned roads lost arrows that way
                 if (e.plan != null) { LineModel.ExtentsNoAux(e, sc, out eM, out eP); float shs = LineModel.ShiftAt(e, sc); eM += shs; eP += pkW - shs; }
                 LineModel.SqueezeAt(e, sc, out float sqM, out float sqP); eM += sqM; eP += sqP;   // (LANES-144) lanes drawn closer together before a split are full lanes: Oakdale Road lost its first arrow to the narrow median
+                if (LineModel.LrWidth(e, sc, out _)) { eM = Mathf.Min(eM, e.lmMinus); eP = Mathf.Min(eP, e.lmPlus + pkW); }   // (LANES 145) lanes with a width of their own: the shoulder beside them is no change of the lanes (Eastway Drive lost 52 of 108 arrows)
                 if ((e.lmPlus != 0f || e.lmMinus != 0f) && (Mathf.Abs(eM - e.lmMinus) > (e.plan != null ? 0.12f : 1e-3f) || Mathf.Abs(eP - pkW - e.lmPlus) > (e.plan != null ? 0.12f : 1e-3f)))   // (LANES-7) a planned lane 12 cm short of full is full: the last metre of an opening cost its arrows
                 { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, "width", eM - e.lmMinus, eP - pkW - e.lmPlus); return false; }
                 if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f || !auxBeside && (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, LineModel.Relayed(e, sc) ? "relayed" : Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f ? "shift" : "aux lane", LineModel.ShiftAt(e, sc) - shMid, plSh - plMid); return false; }
