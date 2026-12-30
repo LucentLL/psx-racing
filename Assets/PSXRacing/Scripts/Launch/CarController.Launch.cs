@@ -193,7 +193,7 @@ namespace PSXRacing
                 // sum was wrong and they stand, it is let out again and not tried twice with the same foot
                 if (pedal < 0.1f || !braked) gridDud = 0f;
                 gridStandT = GridBurning && gridState.slip < 0.5f ? gridStandT + dt : 0f;
-                if (LaunchModel.FollowPedal && gridStandT > 0.6f) gridDud = pedal + 0.08f;
+                if (LaunchModel.FollowPedal && gridStandT > 0.9f) gridDud = pedal + 0.08f;
                 bool burn = pedal > 0.25f && pedal >= gridDud && braked && !GridNoBurn &&
                             (GridBurning || gridState.rpm > Mathf.Lerp(idleRPM, redlineRPM, 0.38f)) &&
                             GridMostNm(pedal) * gridCar.gear * gridCar.eff / gridCar.radius > (LaunchModel.BurnGrip * gridDriven + hold) * 1.04f;
