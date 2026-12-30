@@ -280,6 +280,7 @@ namespace PSXRacing.City
 
         static void FillInto(CityMap map, Tile t)
         {
+            if (PartInto(map, t)) return;   // (CITY PART 1, 12-30: CityHouses.Part.cs)
             var min = new Vector2(t.tx * TileM, t.tz * TileM);
             int cells = Mathf.RoundToInt(TileM / HouseCell);
             for (int cz = 0; cz < cells; cz++)

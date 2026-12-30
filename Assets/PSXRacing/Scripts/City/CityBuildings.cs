@@ -191,6 +191,7 @@ namespace PSXRacing.City
                     }
                 }
             }
+            CityHouses.PartFront(map, byTile);   // (CITY PART 1, 12-30: CityHouses.Part.cs)
             FrontageReport = $"frontage boxes: {placed} placed;{CityMeshes.Sb12BoxReport} low-rise rule (PSX_CITY_LRFRONTAGE {(FrontageRuleOn ? "on" : "off")}): {frontRemoved} removed within {HouseClearM:0} m of a mapped house, {frontLowered} lowered to two storeys";
             Debug.Log($"[City] buildings placed: {placed} (+{landmarks} restaurants, {towers} pack towers on real lots, {map.footprints.Length} footprints; {map.stations.Length} filling stations claimed {stationCells} cells); {FrontageReport}");
             return byTile;
