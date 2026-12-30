@@ -710,9 +710,9 @@ namespace PSXRacing.City
             }
         }
         /// <summary>(MEDIANS 12-30, PSX_CITY_RAILPLANT=1; off: as before) The strips between a track and the curb beside it are planted. North Tryon Street's had a concrete top from end to end wherever they are under 15 ft wide;
-        /// on the photo they are shrubs and grass for 5,000 ft and concrete only in the last 20 to 30 ft before a crossing (those ends stand in charlotte_pavespots.bytes). Only at traced places (PpZoneAt).</summary>
+        /// on the photo they are shrubs and grass for 5,000 ft and concrete only in the last 20 to 30 ft before a crossing (those ends stand in charlotte_pavespots.bytes). Only at traced places.</summary>
         public static readonly bool RailPlantOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAILPLANT") == "1";
-        static bool RailBedAt(MsRun R, int i) => RailPlantOn && PpZoneAt(R.P[i]);
+        static bool RailBedAt(MsRun R, int i) => RailPlantOn && (PpZoneAt(R.P[i]) || LineModel.LaneYellowRows(R.e[i], 0) != null);   // (12-30, 11:00) the paint plan's zones are the crossings only: between them the strip stayed concrete. A street whose yellow line was read from the photo from end to end counts as well
         /// <summary>Concrete from kerb to kerb up to this width; wider is planted or grass (a concrete plaza is no median).</summary>
         const float MsConcreteMaxM = 4.5f;
 
