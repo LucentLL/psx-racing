@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace PSXRacing.City
@@ -158,7 +158,9 @@ namespace PSXRacing.City
         }
 
         /// <summary>The kit has a model for this kind: the generator writes no boxes for it. Thread-safe after Prime.</summary>
-        public static bool Has(byte kind) => (On && primed && kits != null && kind < kits.Length && kits[kind] != null) || (BldgAssume && kind >= BldgFirst) || (ToolsKit && kind < SignalHead3 && kind != CanopyMetal);
+        public static bool Has(byte kind) => (On && primed && kits != null && kind < kits.Length && kits[kind] != null) || (BldgAssume && kind >= BldgFirst) || (ToolsKit && kind < SignalHead3 && kind != CanopyMetal) || (SimKit && (kind < SignalHead3 || kind >= BldgFirst) && kind < Names.Length);
+        /// <summary>tools/citysim loads no model: it takes those as there that the project holds (the street's to the metal canopy, all the building pieces), so that a tile comes out as the editor bakes it.</summary>
+        static readonly bool SimKit = System.Environment.GetEnvironmentVariable("CITYSIM_KIT") == "1";
         /// <summary>Tools (tools/citysim, which loads no model): the bake writes its sockets as the editor does, with every street prop's model there.</summary>
         static readonly bool ToolsKit = System.Environment.GetEnvironmentVariable("PSX_TOOLS_KIT") == "1";
 
