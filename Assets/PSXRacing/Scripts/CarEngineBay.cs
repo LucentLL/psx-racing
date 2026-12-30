@@ -221,6 +221,34 @@ namespace PSXRacing
                 for (int v = k.from; v < k.from + k.count; v++) { var p = kitRest[v]; p.z -= FrontAhead * k.back; kitNow[v] = p; }
             kitF.sharedMesh.vertices = kitNow;
         }
+        /// <summary>INSPECT (pc149): where one piece of the bay stands, by its name: its own mesh and its place under the renderer that
+        /// draws it. False: not in this bay, or the bay is crushed (its pieces no longer have their own shape).</summary>
+        public bool PieceAt(string name, out Mesh mesh, out Transform on, out Vector3 pos, out Quaternion rot, out Vector3 scale, out Material mat)
+        {
+            mesh = null; on = null; pos = Vector3.zero; rot = Quaternion.identity; scale = Vector3.one; mat = null;
+            if (!Ready || disposed || crushOn || engineF == null) return false;
+            foreach (var p in engine.pieces)
+            {
+                if (p.name != name || !Wanted(p)) continue;
+                mesh = PlatformProfile.PC ? p.hd : p.low;
+                on = engineF.transform; mat = engine.material;
+                if (Reflected) scale = new Vector3(-1f, 1f, 1f);
+                return mesh != null;
+            }
+            foreach (var k in kitAt3)
+            {
+                if (k.name != name) continue;
+                mesh = k.mesh; rot = k.rot; scale = k.scale; mat = kit.material;
+                bool front = k.ahead && frontF != null;
+                on = front ? frontF.transform : kitF.transform;
+                pos = front ? k.pos - FrontSeat : k.pos;
+                return mesh != null;
+            }
+            return false;
+        }
+        struct KitAt { public string name; public Mesh mesh; public Vector3 pos, scale; public Quaternion rot; public bool ahead; }
+        readonly List<KitAt> kitAt3 = new List<KitAt>();
+
         struct KitPart { public int from, count; public Vector3 mid, half; public float back; }
         readonly List<KitPart> kitParts = new List<KitPart>();
         Vector3[] kitRest, kitNow; bool kitMoved;
@@ -336,9 +364,11 @@ namespace PSXRacing
             Ready = false;
         }
 
-        bool Wanted(EngineKitDef.Piece p)
+        bool Wanted(EngineKitDef.Piece p) => Wanted(Choice, p);
+
+        /// <summary>Does this car's engine have this piece (its gearbox, its turbo, its kind of fan)?</summary>
+        internal static bool Wanted(EngineLibrary.Choice c, EngineKitDef.Piece p)
         {
-            var c = Choice;
             switch (p.option)
             {
                 case null: case "": return true;
@@ -478,7 +508,7 @@ namespace PSXRacing
             var parts = new List<CombineInstance>(); var front = new List<CombineInstance>();
             bool split = splitFront || CrashShape.On;
             Vector3 seat = Vector3.zero;
-            KitPieces.Clear(); kitParts.Clear(); kitMoved = false; kitNow = null; int kitAt = 0; clutchFrom = clutchCount = 0;
+            KitPieces.Clear(); kitAt3.Clear(); kitParts.Clear(); kitMoved = false; kitNow = null; int kitAt = 0; clutchFrom = clutchCount = 0;
             foreach (var p in kit.pieces)
             {
                 if (!Wanted(p)) continue;
@@ -500,12 +530,20 @@ namespace PSXRacing
                 }
                 bool ahead = split && AtTheFront(p.name);
                 var how = Matrix4x4.TRS(pos, rot, Vector3.one);
+                var stands = new KitAt { name = p.name, mesh = m, pos = pos, rot = rot, scale = Vector3.one, ahead = ahead };
                 if (p.onEngine)
                 {
                     how = Matrix4x4.TRS(et.localPosition, et.localRotation, et.localScale);
-                    if (p.name == "Bay_Fan_Clutch") how *= Matrix4x4.TRS(engine.fanPos, Quaternion.identity, engine.fanScale);
+                    stands.pos = et.localPosition; stands.rot = et.localRotation; stands.scale = et.localScale;
+                    if (p.name == "Bay_Fan_Clutch")
+                    {
+                        how *= Matrix4x4.TRS(engine.fanPos, Quaternion.identity, engine.fanScale);
+                        stands.pos += et.localRotation * Vector3.Scale(et.localScale, engine.fanPos);
+                        stands.scale = Vector3.Scale(et.localScale, engine.fanScale);
+                    }
                     pos = how.MultiplyPoint3x4(m.bounds.center) - new Vector3(0f, 0.2f, 0f);
                 }
+                kitAt3.Add(stands);
                 if (ahead && (front.Count == 0 || p.name == "Bay_Radiator")) seat = pos + new Vector3(0f, 0.2f, 0f);
                 (ahead ? front : parts).Add(new CombineInstance { mesh = m, transform = how });
                 if (split && !ahead && p.name == "Bay_Fan_Clutch") { clutchFrom = kitAt; clutchCount = m.vertexCount; kitAt += m.vertexCount; }   // (bolted to the engine: the nose does not push it)

@@ -3081,6 +3081,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestCarPartsConverter), TestCarPartsConverter);   // carparts stage 2
             Guard(nameof(TestCarPartsRules), TestCarPartsRules);   // carparts stage 3
             Guard(nameof(TestCarPartsEngine), TestCarPartsEngine);   // carparts stage 4
+            Guard(nameof(TestInspectPicture), TestInspectPicture);   // pc149: LifeSimSelfTest.InspectPicture.cs
             TestLampControlMaps();
             TestOneToneCurve();
             TestReversedStageDistance();

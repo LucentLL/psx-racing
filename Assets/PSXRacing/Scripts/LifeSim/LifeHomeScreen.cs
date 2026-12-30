@@ -1914,6 +1914,7 @@ namespace PSXRacing.LifeSim
                 float turn = CarViewer.TurnInput();
                 if (turn != 0f)
                     viewer.Nudge(-turn * 200f * Time.unscaledDeltaTime);
+                if (viewer.Inspecting != CarViewer.InspectView.None) BenchPictureTick();   // pc149
             }
 
             int step = 0;

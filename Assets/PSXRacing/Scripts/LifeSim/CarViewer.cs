@@ -152,7 +152,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The turntable, or a pinned view for the inspection: the car
         /// from straight above with the nose right (the x-ray's frame), or
         /// side-on for its wheels and brakes.</summary>
-        public enum ViewPose { Showroom, Plan, Side }
+        public enum ViewPose { Showroom, Plan, Side, Inspect }   // (Inspect: CarViewer.Inspect.cs)
         ViewPose pose;
         float poseAspect = 1.6f, planHigh = 2f;
 
@@ -164,6 +164,7 @@ namespace PSXRacing.LifeSim
         {
             if (p == ViewPose.Showroom && pose == ViewPose.Showroom) return;
             EnsureRig();
+            if (pose == ViewPose.Inspect && p != pose) InspectPoseLeft();
             pose = p;
             poseAspect = aspect;
             planHigh = planMetresHigh;
@@ -222,6 +223,9 @@ namespace PSXRacing.LifeSim
         {
             wheelsOff = off;
             detailedBrakes = inspectionGear != null && inspectionGear.WheelsOff(off ? 15 : 0);
+            // hub, disc and caliper as they are modelled (pc149); the plain disc only where that set cannot be shown
+            bool bare = off && !detailedBrakes && BrakesFor != 2 && (BrakesFor == 1 || !shownOwnBrakes);
+            bool disc = !ModelledBrakes(bare) && bare;
             for (int i = 0; i < 4; i++)
             {
                 if (wheelRenderers[i] != null) wheelRenderers[i].enabled = !off;
@@ -242,7 +246,7 @@ namespace PSXRacing.LifeSim
                         standRenderers[i].transform.localScale = standScale[i];
                     }
                 }
-                bool drawn = off && !shownOwnBrakes && !detailedBrakes;
+                bool drawn = disc;
                 if (drawn && brakeRenderers[i] == null && wheelFilters[i] != null) BuildBrake(i);
                 if (brakeRenderers[i] == null) continue;
                 brakeRenderers[i].enabled = drawn;
@@ -351,6 +355,7 @@ namespace PSXRacing.LifeSim
         {
             ReleaseSharp();
             ReleaseStudioTargets();
+            InspectDestroyed();
             if (mixMat != null) { if (Application.isPlaying) Destroy(mixMat); else DestroyImmediate(mixMat); }
             if (cam != null) cam.targetTexture = null;
             if (rt == null) return;
@@ -467,11 +472,14 @@ namespace PSXRacing.LifeSim
         {
             EnsureRig();
             if (cam == null || !Visible) return;
+            if (inspectHeld && pose != ViewPose.Inspect) InspectLetGo();
+            if (wheelsOff && brakesDue) SetWheelsOff(true);      // (the modelled brakes were still loading)
             if (wheelsOff && inspectionGear != null)
             {
                 inspectionGear.Refresh();
                 if (detailedBrakes != inspectionGear.Inspecting) SetWheelsOff(true);
             }
+            if (pose == ViewPose.Inspect) InspectTick();
             PoseRollers();
             PosePlate();
             // The showroom (CarViewer.Studio.cs) draws its own, bigger picture.
@@ -596,6 +604,7 @@ namespace PSXRacing.LifeSim
             dressNext = null;
             if (def == null) return;
             EnsureRig();
+            if (inspectHeld && pose != ViewPose.Inspect) InspectLetGo();   // (the hood shut, the parts put away: another page's picture)
             string wheelKey = nextWheelKey ?? "";
             nextWheelKey = null;
             if (def.key == shownKey && skin == shownSkin && geo.Equals(shownGeo) && wheelKey == shownWheelKey)
@@ -731,6 +740,7 @@ namespace PSXRacing.LifeSim
         void PlaceCamera()
         {
             if (cam == null) return;
+            if (pose == ViewPose.Inspect) { PlaceInspect(); return; }
             if (pose == ViewPose.Plan)
             {
                 cam.orthographic = true;
@@ -764,6 +774,7 @@ namespace PSXRacing.LifeSim
         void Update()
         {
             LeaveRoom();
+            InspectUpdate();
             if (!Visible || rig == null) return;
             if (studio && pose == ViewPose.Showroom) { Tick(Time.unscaledTime, Time.unscaledDeltaTime); return; }
             yaw += spin * Time.unscaledDeltaTime + dragYaw;
@@ -812,6 +823,7 @@ namespace PSXRacing.LifeSim
         /// released car does not just stop dead.</summary>
         public void Nudge(float degrees)
         {
+            if (pose == ViewPose.Inspect) { InspectTurn(-degrees, 0f); return; }
             dragYaw += degrees;
             if (studio) HoldAutoSpin();
         }
@@ -833,7 +845,8 @@ namespace PSXRacing.LifeSim
             rrt.offsetMin = Vector2.zero; rrt.offsetMax = Vector2.zero;
             if (pose != ViewPose.Showroom) EnsureSharp(raw);
             raw.texture = Target;
-            go.AddComponent<CarViewerDrag>().viewer = this;
+            if (pose == ViewPose.Inspect) go.AddComponent<InspectHand>().viewer = this;
+            else go.AddComponent<CarViewerDrag>().viewer = this;
             SetVisible(true);
             // Draw one frame immediately so the panel is never shown empty for
             // the frame between being built and LateUpdate coming round.

@@ -1,0 +1,289 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using PSXRacing.LifeSim;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// INSPECT's picture field (pc149), looked at and measured. PSX_PROFILE=PC, PSX_HD=1.
+    ///   Arches  every shell whose wheelhouse was thought to carry painted brakes, its wheels off, both sides: as the body is, and
+    ///           with the modelled set. What he sees in the arch decides CarViewer.PaintedBrakes, not an old list.
+    ///   Still   the inspection page itself at three screens, one shot a kind of picture.
+    ///   Play    the page in the running game: every system and part pressed, the longest frame after each press, the pieces lit.
+    /// Writes Screenshots/inspectpicture/ and PSXRacing_inspectpicture.txt. On a scratch save.
+    /// </summary>
+    public static class InspectPictureShots
+    {
+        internal const string R34 = "nissan_skyline_gt_r_v_spec__r34___99", Z = "nissan_240sx__96", Civic = "honda_civic_sir_ii__eg___95",
+                              Teg = "honda_integra_type_r__dc2___98", S14 = "nissan_silvia_k_s_aero__s14___93", SC = "lexus_sc300__97";
+        internal static readonly StringBuilder log = new StringBuilder();
+        internal static int failures;
+        internal static string Dir { get { string d = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "inspectpicture"); Directory.CreateDirectory(d); return d; } }
+        internal static void Say(string s)
+        {
+            log.AppendLine(s); Debug.Log("[INSPECTPIC] " + s);
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_inspectpicture.txt"), log.ToString());
+        }
+        internal static void Check(bool ok, string what, object got = null)
+        {
+            if (!ok) failures++;
+            Say("  " + (ok ? "ok   " : "FAIL ") + what + (got != null ? "  [" + got + "]" : ""));
+        }
+
+        // ------------------------------------------------------------------
+
+        static readonly string[] Painted =
+        {
+            "charger_70", "civic_eg", "coupe_03", "fastback_96", "fixed_roof_99", "gt_hardtop_73", "gtr_89", "gtr_99", "hatch_76",
+            "hatch_83_popup", "liftback_95", "pony_fastback_69", "rally_coupe_98", "roadster_99", "roadster_na_popup", "viper_gts",
+            "coupe_88", "pony_coupe_67", "rotary_coupe_87", "pony_coupe_96", "crown_victoria", "fullsize_police", "fullsize_taxi", "fullsize_trooper",
+        };
+
+        public static void Arches()
+        {
+            log.Clear(); failures = 0;
+            string only = System.Environment.GetEnvironmentVariable("PSX_ARCHES");
+            var keys = string.IsNullOrEmpty(only) ? Painted : only.Split(',');
+            foreach (var key in keys)
+            {
+                var spec = CarCatalog.All.FirstOrDefault(s => { var d = Paint.DefFor(s); return d != null && d.key == key; });
+                if (spec == null) { Say(key + ": no catalogue car wears it (the page never shows it)"); continue; }
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                var v = new GameObject("Viewer").AddComponent<CarViewer>();
+                v.width = 1500; v.height = 560;
+                foreach (int how in new[] { 2, 1 })
+                    foreach (bool left in new[] { false, true })
+                    {
+                        CarViewer.BrakesFor = how;
+                        try
+                        {
+                            v.ShowInspect(null, spec, CarViewer.InspectView.Wheels, null, true, 1500f / 560f);
+                            v.SetVisible(true);
+                            v.InspectTurn(left ? 180f : 0f, 0f);
+                            v.RenderNow(); v.RenderNow();
+                            Save(v.Picture, key + (left ? "_left" : "_right") + (how == 2 ? "_bare" : "_set"));
+                            v.InspectTurn(left ? -180f : 0f, 0f);
+                        }
+                        finally { CarViewer.BrakesFor = 0; }
+                    }
+                Say(key + ": " + spec.name);
+            }
+            Say("ARCHES DONE");
+        }
+
+        internal static void Save(RenderTexture rt, string name)
+        {
+            var was = RenderTexture.active; RenderTexture.active = rt;
+            var t = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); t.Apply(false);
+            RenderTexture.active = was;
+            File.WriteAllBytes(Path.Combine(Dir, name + ".png"), t.EncodeToPNG());
+            Object.DestroyImmediate(t);
+        }
+
+        // ------------------------------------------------------------------
+
+        static readonly (string name, int w, int h)[] Sizes = { ("fhd", 1920, 1080), ("phone", 2400, 1080), ("t4x3", 1440, 1080) };
+
+        internal static OwnedCar Own(string specId, string id)
+        {
+            var st = LifeSimManager.State;
+            var spec = CarCatalog.Get(specId);
+            var car = new OwnedCar { id = id, specId = spec.id, displayName = spec.name, catalogPrice = spec.price, paidPrice = spec.price, odoMiles = 88000f };
+            st.cars.Add(car);
+            Toolbox.SetRaise(st, car, Toolbox.Raise.Stands);
+            Inspection.Enter(st, car);
+            return car;
+        }
+
+        public static void Still()
+        {
+            log.Clear(); failures = 0;
+            LifeSimManager.UseScratchSave("inspectpicture");
+            bool stand = EngineReal.ShowLayout, draw = BenchPicture.Drawing;
+            try
+            {
+                LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex);
+                LifeSimManager.State.money = 8400;
+                var cars = new Dictionary<string, OwnedCar>();
+                foreach (var id in new[] { R34, Z, Civic, Teg, S14, SC }) cars[id] = Own(id, "pic_" + cars.Count);
+                void Page(string label, string id, Inspection.Comp c, string part = "", bool off = false, bool drawing = false, bool standIn = false)
+                {
+                    BenchPicture.Drawing = drawing; EngineReal.ShowLayout = standIn;
+                    LifeSimManager.State.activeCar = cars[id].id;
+                    LifeHomePreview.Shoot(Dir, label, "inspect", sizes: Sizes, fields: new (string, object)[]
+                    { ("inspectCarId", cars[id].id), ("benchCarId", cars[id].id), ("inspectComp", c), ("benchSubKey", part), ("inspectWheelsOff", off) });
+                }
+                Page("r34_a_drawing", R34, Inspection.Comp.Engine);
+                Page("r34_b_standin", R34, Inspection.Comp.Engine, standIn: true);
+                Page("r34_c_standin_valvecover", R34, Inspection.Comp.Engine, "valvecover", standIn: true);
+                Page("r34_d_wheels_on", R34, Inspection.Comp.Wheels);
+                Page("r34_e_wheels_off", R34, Inspection.Comp.Wheels, "", true);
+                Page("r34_f_rotors", R34, Inspection.Comp.Wheels, "rotors", true);
+                Page("r34_g_pads_wheels_on", R34, Inspection.Comp.Wheels, "pads");
+                Page("r34_h_suspension", R34, Inspection.Comp.Suspension, "struts");
+                Page("r34_i_body", R34, Inspection.Comp.Body, "panels");
+                Page("z_a_bay", Z, Inspection.Comp.Engine);
+                Page("z_b_plugs", Z, Inspection.Comp.Engine, "plugs");
+                Page("z_c_intake", Z, Inspection.Comp.Engine, "intake");
+                Page("z_d_radiator", Z, Inspection.Comp.Cooling, "radcore");
+                Page("z_e_battery", Z, Inspection.Comp.Engine, "battery");
+                Page("z_f_drawing", Z, Inspection.Comp.Engine, "plugs", drawing: true);
+                Page("civic_a_bay", Civic, Inspection.Comp.Engine);
+                Page("civic_b_valvecover", Civic, Inspection.Comp.Engine, "valvecover");
+                Page("civic_c_mounts", Civic, Inspection.Comp.Transmission, "mounts");
+                Page("teg_a_engine", Teg, Inspection.Comp.Engine);
+                Page("teg_b_oilpan", Teg, Inspection.Comp.Engine, "oilpan");
+                Page("teg_c_cooling", Teg, Inspection.Comp.Cooling);
+                Page("s14_a_throttle", S14, Inspection.Comp.Engine, "throttle");
+                Page("s14_b_waterpump", S14, Inspection.Comp.Cooling, "waterpump");
+                Page("s14_c_gearbox", S14, Inspection.Comp.Transmission, "transpan");
+                Page("sc_a_engine", SC, Inspection.Comp.Engine);
+                Page("sc_b_overflow", SC, Inspection.Comp.Cooling, "overflow");
+            }
+            finally
+            {
+                EngineReal.ShowLayout = stand; BenchPicture.Drawing = draw;
+                LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave();
+            }
+            Say("STILL DONE");
+        }
+
+        // ------------------------------------------------------------------
+
+        public static void Play()
+        {
+            log.Clear(); failures = 0;
+            LifeSimManager.UseScratchSave("inspectpicture");
+            LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex);
+            LifeSimManager.State.money = 8400;
+            Own(Z, "pic_z"); Own(Civic, "pic_civic"); Own(S14, "pic_s14"); Own(R34, "pic_r34");
+            LifeSimManager.State.activeCar = "pic_z";
+            LifeSimManager.Save();
+            EditorSceneManager.OpenScene("Assets/PSXRacing/Scenes/LifeHome.unity");
+            EditorSettings.enterPlayModeOptionsEnabled = true;
+            EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
+            EditorApplication.playModeStateChanged += OnState;
+            EditorApplication.EnterPlaymode();
+        }
+
+        static void OnState(PlayModeStateChange s)
+        {
+            if (s != PlayModeStateChange.EnteredPlayMode) return;
+            EditorApplication.playModeStateChanged -= OnState;
+            new GameObject("InspectPictureRunner").AddComponent<InspectPictureRunner>();
+        }
+
+        internal static void Finish()
+        {
+            Say(failures == 0 ? "INSPECT PICTURE OK" : "INSPECT PICTURE FAILED (" + failures + ")");
+            LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave();
+            EditorApplication.Exit(failures == 0 ? 0 : 1);
+        }
+    }
+
+    public class InspectPictureRunner : MonoBehaviour
+    {
+        const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        LifeHomeScreen page;
+        float end;
+
+        void Awake() { DontDestroyOnLoad(gameObject); end = Time.realtimeSinceStartup + 1200f; }
+        void Update() { if (Time.realtimeSinceStartup > end) { InspectPictureShots.Check(false, "hard stop"); InspectPictureShots.Finish(); enabled = false; } }
+
+        IEnumerator Start()
+        {
+            var it = Body();
+            while (true)
+            {
+                bool more;
+                try { more = it.MoveNext(); } catch (System.Exception e) { InspectPictureShots.Check(false, "threw", e); break; }
+                if (!more) break;
+                yield return it.Current;
+            }
+            InspectPictureShots.Finish();
+        }
+
+        void Set(string f, object v) => typeof(LifeHomeScreen).GetField(f, Any).SetValue(page, v);
+        void Press(string car, Inspection.Comp c, string part, bool off)
+        {
+            Set("tab", "inspect"); Set("inspectCarId", car); Set("benchCarId", car); Set("inspectComp", c); Set("benchSubKey", part);
+            Set("benchFaultId", ""); Set("benchRoll", null); Set("inspectWheelsOff", off);
+            typeof(LifeHomeScreen).GetMethod("Rebuild", Any, null, System.Type.EmptyTypes, null).Invoke(page, null);
+        }
+
+        IEnumerator Body()
+        {
+            for (int i = 0; i < 30; i++) yield return null;
+            page = FindAnyObjectByType<LifeHomeScreen>();
+            InspectPictureShots.Check(page != null, "the home screen is up, " + SystemInfo.graphicsDeviceName);
+            if (page == null) yield break;
+            string dir = InspectPictureShots.Dir;
+            var viewerF = typeof(LifeHomeScreen).GetField("viewer", Any);
+            var worst = new Dictionary<string, float>();
+            // the drawing first (what a press costs without any of this), then the pictures, then the pictures again
+            foreach (int round in new[] { 0, 1, 2 })
+            {
+                BenchPicture.Drawing = round == 0;
+                foreach (var car in new[] { "pic_z", "pic_civic", "pic_s14", "pic_r34" })
+                    foreach (var c in Inspection.Order)
+                    {
+                        var parts = new List<string> { "" };
+                        if (round > 0) parts.AddRange(Inspection.SubsOf(c).Select(s => s.key));
+                        foreach (var part in parts)
+                        {
+                            bool off = c == Inspection.Comp.Wheels && part != "tires" && part != "rims";
+                            float before = 0f; for (int i = 0; i < 4; i++) { yield return null; before = Mathf.Max(before, Time.unscaledDeltaTime); }
+                            Press(car, c, part, off);
+                            float top = 0f, t0 = Time.realtimeSinceStartup; int at = 0, n = 0; CarViewer v = null;
+                            while (n < 45 || v != null && !v.LitSettled && Time.realtimeSinceStartup - t0 < 6f)
+                            {
+                                yield return null; n++;
+                                v = (CarViewer)viewerF.GetValue(page);
+                                if (Time.unscaledDeltaTime > top) { top = Time.unscaledDeltaTime; at = n; }
+                            }
+                            string what = car.Substring(4) + " " + c + (part.Length > 0 ? " / " + part : "") + (round == 0 ? ", drawing" : ", " + (v != null ? v.Inspecting.ToString() : "none"));
+                            var asked = BenchPicture.Pieces(c, part);
+                            bool named = asked != null && asked.Any(a => !a.StartsWith("+"));
+                            bool shows = round > 0 && v != null && v.Inspecting != CarViewer.InspectView.None;
+                            InspectPictureShots.Say($"    round {round}: {what}: longest frame {top * 1000f:0.0} ms (frame {at} after the press; {before * 1000f:0.0} before)" +
+                                (shows && named ? $"; {v.LitCount} pieces lit" + (v.LitSettled ? "" : ", NOT SETTLED") : ""));
+                            string k = round + (shows ? " picture" : " drawing");
+                            worst[k] = Mathf.Max(worst.TryGetValue(k, out var w) ? w : 0f, top);
+                            if (round == 1 && shows) InspectPictureShots.Save(v.Target2, "play_" + car.Substring(4) + "_" + c + (part.Length > 0 ? "_" + part : ""));
+                            if (round == 1 && shows && named && c != Inspection.Comp.Body) InspectPictureShots.Check(v.LitSettled && v.LitCount > 0, what + ": its piece is found and lit", v.LitCount);
+                        }
+                    }
+            }
+            foreach (var k in worst) InspectPictureShots.Say($"  longest frame, round {k.Key}: {k.Value * 1000f:0.0} ms");
+            InspectPictureShots.Check(worst.Where(k => k.Key.EndsWith("picture")).All(k => k.Value < 0.050f), "no frame of 50 ms when the picture changes");
+            // turned, tilted, zoomed
+            Press("pic_z", Inspection.Comp.Engine, "", false);
+            for (int i = 0; i < 60; i++) yield return null;
+            var vw = (CarViewer)viewerF.GetValue(page);
+            vw.InspectTurn(50f, -18f); vw.InspectZoom(0.55f);
+            for (int i = 0; i < 60; i++) yield return null;
+            InspectPictureShots.Save(vw.Target2, "play_z_turned_zoomed");
+            // memory, then away from the page: everything it held is let go
+            long Mem() { System.GC.Collect(); return UnityEngine.Profiling.Profiler.GetAllocatedMemoryForGraphicsDriver() / 1048576; }
+            Press("pic_z", Inspection.Comp.Suspension, "", false);
+            for (int i = 0; i < 90; i++) yield return null;
+            InspectPictureShots.Say($"  the picture is {vw.Target2.width} x {vw.Target2.height}; graphics memory with the running gear up {Mem()} MB");
+            Set("tab", "main"); typeof(LifeHomeScreen).GetMethod("Rebuild", Any, null, System.Type.EmptyTypes, null).Invoke(page, null);
+            float left = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - left < 4.5f) yield return null;
+            var kits = FindObjectsByType<InspectionKit>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            InspectPictureShots.Check(kits.Length == 0, "away from the page, the running gear is gone", kits.Length);
+            InspectPictureShots.Check(GameObject.Find("InspectEngine") == null, "...and the engine on its own");
+            yield return Resources.UnloadUnusedAssets();
+            InspectPictureShots.Say($"  graphics memory after {Mem()} MB");
+        }
+    }
+}
