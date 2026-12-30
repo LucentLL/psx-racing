@@ -441,9 +441,9 @@ namespace PSXRacing.EditorTools
                     Check(p.Get<string>("tab") == "tune", what + ": BACK twice: the shop", p.Get<string>("tab"));
                 }
 
-                // his R34: a turbo from the factory
+                // a turbo from the factory, and no figures without it (EngineNatural)
                 s = BenchLoad(world, out _);
-                var r34 = CarCatalog.All.First(c => c.id.Contains("skyline_gt_r") && c.id.Contains("r34") && c.IsTurbo && !c.IsBuiltToTune);
+                var r34 = CarCatalog.All.First(c => c.IsTurbo && !c.IsBuiltToTune && c.WithoutTurbo == null);
                 var sky = CarMarket.MakeOwnedCar(s, r34, 90, 40000f, r34.price);
                 using (var p = new PageHand("enginepaths", size, ("garageCarId", sky.id)))
                 {

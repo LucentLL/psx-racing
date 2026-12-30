@@ -56,6 +56,8 @@ namespace PSXRacing.EditorTools
                 Page("3_engine_na_build", "enginepaths", (s, c) => { Upgrades.SetStage(c, Upgrades.Kind.Power, 2); return null; });
                 Page("3_engine_blower", "enginepaths", (s, c) => { Upgrades.SetStage(c, Upgrades.Kind.Power, 4); c.supercharged = true; return null; });
                 Page("3_engine_turbo_booked", "enginepaths", (s, c) => { s.mechSkill = 90f; Upgrades.Order(s, c, CarCatalog.Get(c.specId), Upgrades.Kind.Power, false, true); return null; });
+                Page("3_engine_closed", "enginepaths", null, "mazda_rx_7_type_rs__fd___98");
+                Page("3_engine_r34_stock", "enginepaths", null, R34);
                 Page("3_engine_r34", "enginepaths", (s, c) => { Upgrades.SetStage(c, Upgrades.Kind.Power, 1); return null; }, R34);
                 Page("3_stages_blower", "partline", (s, c) => new (string, object)[] { ("partGroup", PartShop.Group.Engine), ("partLine", "supercharger"), ("engineWay", EnginePaths.Path.Blower) });
                 Page("3_stages_blower_na2", "partline", (s, c) => { Upgrades.SetStage(c, Upgrades.Kind.Power, 1); c.supercharged = true;

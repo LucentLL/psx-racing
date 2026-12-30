@@ -28,18 +28,25 @@ namespace PSXRacing
             public string maker, type;
             public int cc;
             public bool sister;
+            /// <summary>A sister sold under another name: her maker's word. Empty = the same.</summary>
+            public string sisterMaker;
             /// <summary>Metric horsepower and Nm, as the catalog has them. <see cref="built"/> = the fourth stage without boost.</summary>
             public int hp, hpRpm, nm, nmRpm, redline, limiter, built;
             /// <summary>Where the figures are from. An estimate says so.</summary>
             public string from;
 
-            public bool Fits(CarSpec s) => s != null && s.dispCc == cc && s.eType == type && s.id != null && s.id.StartsWith(maker + "_", StringComparison.Ordinal);
+            public bool Fits(CarSpec s) => Is(s, maker);
+            public bool FitsSister(CarSpec s) => sister && Is(s, string.IsNullOrEmpty(sisterMaker) ? maker : sisterMaker);
+            bool Is(CarSpec s, string word) => s != null && s.dispCc == cc && s.eType == type && s.id != null && s.id.StartsWith(word + "_", StringComparison.Ordinal);
         }
 
-        public static Line Sister(string maker, string type, int cc) => new Line { maker = maker, type = type, cc = cc, sister = true, from = "the catalog's sheet of the same engine without a turbo" };
+        public static Line Sister(string maker, string type, int cc, string of = "") => new Line { maker = maker, type = type, cc = cc, sister = true, sisterMaker = of, from = "the catalog's sheet of the same engine without a turbo" };
 
         public static Line Figures(string maker, string type, int cc, int hp, int hpRpm, int nm, int nmRpm, int redline, int limiter, int built, string from) =>
             new Line { maker = maker, type = type, cc = cc, hp = hp, hpRpm = hpRpm, nm = nm, nmRpm = nmRpm, redline = redline, limiter = limiter, built = built, from = from };
+
+        const string Rb26 = "RB26DE, Skyline Autech Version (R32, 1992): 220 PS at 6,800 rpm, 245 Nm at 5,200 rpm: nissan-global.com, heritage collection, 459_skyline_autech_version. " +
+                            "OUR ESTIMATE: redline, limiter and the 300 PS of a full build (14.5 bar at 8,000 rpm would be 310; a real one with 12:1 pistons made about 240)";
 
         /// <summary>One line, one engine.</summary>
         public static readonly Line[] Lines =
@@ -50,6 +57,12 @@ namespace PSXRacing
             Sister("toyota", "L4 (DOHC)", 1998),
             Sister("toyota", "L6 (DOHC)", 2997),
             Sister("mitsubishi", "V6 (DOHC)", 2972),
+            // the same engines under another name
+            Sister("nismo", "L4 (DOHC)", 1998, of: "nissan"),
+            Sister("sileighty", "L4 (DOHC)", 1998, of: "nissan"),
+            Sister("lexus", "L6 (DOHC)", 2997, of: "toyota"),
+            Figures("nissan", "L6 (DOHC)", 2568, hp: 220, hpRpm: 6800, nm: 245, nmRpm: 5200, redline: 7500, limiter: 8000, built: 300, from: Rb26),
+            Figures("nismo", "L6 (DOHC)", 2568, hp: 220, hpRpm: 6800, nm: 245, nmRpm: 5200, redline: 7500, limiter: 8000, built: 300, from: Rb26),
         };
 
         /// <summary>The sheet of this car with its turbo off, or null: no factory turbo, a car built to race, or no line for its engine.</summary>
@@ -93,7 +106,7 @@ namespace PSXRacing
         {
             CarSpec best = null;
             foreach (var s in CarCatalog.All)
-                if (s.IsNaturallyAspirated && !s.IsBuiltToTune && s.hp > 0 && l.Fits(s) &&
+                if (s.IsNaturallyAspirated && !s.IsBuiltToTune && s.hp > 0 && l.FitsSister(s) &&
                     (best == null || Mathf.Abs(s.modelYear - spec.modelYear) < Mathf.Abs(best.modelYear - spec.modelYear))) best = s;
             return best;
         }

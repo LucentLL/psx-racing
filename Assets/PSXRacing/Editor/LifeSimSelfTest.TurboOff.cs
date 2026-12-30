@@ -30,18 +30,19 @@ namespace PSXRacing.EditorTools
                 float top = 0f; for (int i = 0; i < n.curveNm.Length; i++) top = Mathf.Max(top, n.curveNm[i] * n.curveRPM[i] * Mathf.PI / 30f);
                 if (Mathf.Abs(top - n.hp * CarSpec.PsWatts) > 50f) bad = bad ?? c.id + ": the curve does not make its figure";
             }
-            Check(open.Count == 18 && bad == null, "six engines, eighteen cars: a second sheet with the sister's engine in the same car", bad ?? open.Count + ": " + string.Join(", ", open.Select(c => c.id + " " + c.hp + " > " + c.WithoutTurbo.hp).ToArray()));
-            Check(CarCatalog.All.All(c => c.IsTurbo && !c.IsBuiltToTune || c.WithoutTurbo == null) && CarCatalog.All.Count(c => c.IsTurbo && !c.IsBuiltToTune) == 109, "no other car has one, and 91 turbo cars wait for figures");
+            int sisters = open.Count(c => EngineNatural.Lines.First(l => l.Fits(c)).sister);
+            Check(sisters == 21 && open.Count == 41 && bad == null, "21 cars with a sister's engine, 20 with the figures of the RB26: a second sheet for the same car", bad ?? open.Count + ": " + string.Join(", ", open.Select(c => c.id + " " + c.hp + " > " + c.WithoutTurbo.hp).ToArray()));
+            Check(CarCatalog.All.All(c => c.IsTurbo && !c.IsBuiltToTune || c.WithoutTurbo == null) && CarCatalog.All.Count(c => c.IsTurbo && !c.IsBuiltToTune) == 109, "no other car has one, and 68 turbo cars wait for figures");
 
-            // ---- another engine is a line of figures: tried on his R34, not in the game's list ----
-            var gtr = RoadTurbo(c => c.id.Contains("skyline_gt_r") && c.id.Contains("r34"));
-            Check(gtr.WithoutTurbo == null && !gtr.ThreeWays, "his R34 is not offered it yet");
-            var line = EngineNatural.Figures("nissan", "L6 (DOHC)", 2568, 220, 6800, 245, 5200, 7500, 8000, 300, "a test");
-            var na34 = line.Fits(gtr) ? EngineNatural.Sheet(gtr, line) : null;
+            // ---- a line of figures: his R34 ----
+            var gtr = RoadTurbo(c => c.id == "nissan_skyline_gt_r__r34___99");
+            var na34 = gtr.WithoutTurbo;
+            var line = EngineNatural.Lines.First(l => l.Fits(gtr));
+            Check(!line.sister && line.from.Contains("OUR ESTIMATE") && line.from.Contains("nissan-global.com"), "its line says what is the factory's and what is ours", line.from);
             float peak = na34 != null ? na34.PeakPowerRPM(false) : 0f, tq = 0f, tqAt = 0f;
             if (na34 != null) for (int i = 0; i < na34.curveNm.Length; i++) if (na34.curveNm[i] > tq) { tq = na34.curveNm[i]; tqAt = na34.curveRPM[i]; }
             Check(na34 != null && na34.hp == 220 && na34.CeilingHp(false) == 300 && Mathf.Abs(peak - 6800f) <= 400f && Mathf.Abs(tq - 245f) < 5f && Mathf.Abs(tqAt - 5200f) <= 400f && na34.IsNaturallyAspirated && na34.CanFitTurboKit,
-                  "one line of figures makes its sheet: power, torque, their revs, the full build", na34 == null ? "none" : na34.hp + " ps at " + peak + ", " + tq.ToString("0") + " Nm at " + tqAt + ", built " + na34.CeilingHp(false));
+                  "his R34: one line of figures makes its sheet: power, torque, their revs, the full build", na34 == null ? "none" : na34.hp + " ps at " + peak + ", " + tq.ToString("0") + " Nm at " + tqAt + ", built " + na34.CeilingHp(false));
             Check(EngineNatural.Lines.Select(l => l.maker + l.type + l.cc).Distinct().Count() == EngineNatural.Lines.Length && EngineNatural.Lines.All(l => l.from.Length > 10), "no engine stands twice in the list, every line says where it is from");
 
             // ---- the shop ----
@@ -111,8 +112,9 @@ namespace PSXRacing.EditorTools
             // ---- a career from before, and one an older build has rewritten ----
             var old = JsonUtility.FromJson<OwnedCar>("{\"id\":\"o\",\"specId\":\"" + spec.id + "\",\"upPower\":2}");
             Check(!old.turboOff && CarCatalog.Get(old) == spec, "a car from before has its turbo");
-            var stray = new OwnedCar { id = "x", specId = gtr.id, turboOff = true, upPower = 1 };
-            Check(CarCatalog.Get(stray) == gtr && Upgrades.EffectiveHp(stray, gtr) == gtr.HpAtStage(1, false), "a mark on a car without figures does nothing");
+            var none = RoadTurbo(c => c.WithoutTurbo == null);
+            var stray = new OwnedCar { id = "x", specId = none.id, turboOff = true, upPower = 1 };
+            Check(CarCatalog.Get(stray) == none && Upgrades.EffectiveHp(stray, none) == none.HpAtStage(1, false), "a mark on a car without figures does nothing", none.id);
         }
 
         static void TestTurboOffPage()
