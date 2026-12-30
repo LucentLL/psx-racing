@@ -71,12 +71,15 @@ namespace PSXRacing
         static IEnumerator Mp3(string path, Action<int> got)
         {
             string part = Path.Combine(Application.temporaryCachePath, "music_end_" + Guid.NewGuid().ToString("N") + ".mp3");
-            int before = 0, held = 0;
-            var job = Task.Run(() => CutMp3(path, part, out before, out held));
-            while (!job.IsCompleted) yield return null;
-            int end = -1; string why = job.IsFaulted ? job.Exception.GetBaseException().Message : job.Result ? null : "not an MP3 that can be cut";
-            if (why == null)
+            int before = 0, held = 0, end = -1; string why = null;
+            // (two forms: with the file's own first frame, its numbers put right; and without it, should the game not read the first)
+            for (int form = 0; form < 2 && end < 0; form++)
             {
+                bool whole = form == 0;
+                var job = Task.Run(() => CutMp3(path, part, whole, out before, out held));
+                while (!job.IsCompleted) yield return null;
+                why = job.IsFaulted ? job.Exception.GetBaseException().Message : job.Result ? null : "not an MP3 that can be cut";
+                if (why != null) break;
                 AudioClip c = null;
                 yield return MusicLibrary.FromFile(part, (x, err) => { c = x; why = err; }, false);
                 if (c != null)
@@ -111,7 +114,7 @@ namespace PSXRacing
 
         /// <summary>The last seconds of an MP3 as a file of their own, with a first frame that says how many there are.
         /// <paramref name="before"/>: the samples of sound before them, <paramref name="held"/>: those in it.</summary>
-        static bool CutMp3(string path, string to, out int before, out int held)
+        static bool CutMp3(string path, string to, bool whole, out int before, out int held)
         {
             before = held = 0;
             byte[] d = File.ReadAllBytes(path);
@@ -134,13 +137,16 @@ namespace PSXRacing
             if (info < 0) info = Find(d, head, first, "Info");
             using (var f = File.Create(to))
             {
-                if (info >= 0 && info + 12 <= first)
+                if (whole && info >= 0 && info + 16 <= first)
                 {
-                    // the same first frame, with the number of frames that follow and nothing else in it
-                    var x = new byte[first];
-                    Buffer.BlockCopy(d, head, x, 0, info + 4);
-                    x[info + 7] = 1;
-                    x[info + 8] = (byte)(keep >> 24); x[info + 9] = (byte)(keep >> 16); x[info + 10] = (byte)(keep >> 8); x[info + 11] = (byte)keep;
+                    // everything before the sound as it is, with the number of frames and bytes that follow now
+                    var x = new byte[at[1]];
+                    Buffer.BlockCopy(d, 0, x, 0, x.Length);
+                    int p = head + info + 8;
+                    void Put(int v) { x[p] = (byte)(v >> 24); x[p + 1] = (byte)(v >> 16); x[p + 2] = (byte)(v >> 8); x[p + 3] = (byte)v; p += 4; }
+                    int has = d[head + info + 7];
+                    if ((has & 1) != 0) Put(keep);
+                    if ((has & 2) != 0) Put(len + first);
                     f.Write(x, 0, x.Length);
                 }
                 f.Write(d, from, len);
