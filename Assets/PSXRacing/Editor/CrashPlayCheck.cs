@@ -74,6 +74,7 @@ namespace PSXRacing.EditorTools
             RaceHandoff.Solo = true;
             var cars = CarCatalog.All;
             if (cars.Count > 0) RaceHandoff.CarSpecId = cars[0].id;
+            if (System.Environment.GetEnvironmentVariable("PSX_REPLAY_DAMAGE_CHECK") == "1") ReplayDamagePlayCheckRunner.Setup();
             // A career with the bench, as the owner's: its pause menu is built with the RESET CAR row (CarOutPlayCheck).
             // (set both ways: the scratch save is shared by every sandbox of this machine and keeps what the last check left in it, 12-26)
             LifeSimManager.State.debugMode = System.Environment.GetEnvironmentVariable("PSX_CAR_OUT_CHECK") == "1" || System.Environment.GetEnvironmentVariable("PSX_VISUAL_ONLY_CHECK") == "menu";
@@ -92,7 +93,9 @@ namespace PSXRacing.EditorTools
             EditorApplication.playModeStateChanged -= OnState;
             // R1a: the located model's check while it is live; R0a's table
             // check with PSX_FAULT_LOCATED=0.
-            if (System.Environment.GetEnvironmentVariable("PSX_DMG_SIDES_CHECK") == "1")   // DAMAGE-1219: eight directions, three cars
+            if (System.Environment.GetEnvironmentVariable("PSX_REPLAY_DAMAGE_CHECK") == "1")   // 12-30: a replay of a booked race shows each hit when it came
+                Add<ReplayDamagePlayCheckRunner>();
+            else if (System.Environment.GetEnvironmentVariable("PSX_DMG_SIDES_CHECK") == "1")   // DAMAGE-1219: eight directions, three cars
                 Add<DamageSidesRunner>();
             else if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_CAR_OUT_CHECK")))   // 12-25: a car that is out; the race ends only after a real stop
                 Add<CarOutPlayCheckRunner>();
