@@ -39,8 +39,9 @@ namespace PSXRacing.EditorTools
         }
 
         static float worstLamp, worstMetal, worstStrip; static string worstLampAt, worstMetalAt, worstStripAt; static int stretchFails, stretchCars, stretchNone;
-        static void StretchOf(string key, CarBody body, LifeState st, OwnedCar owned, DamageModel.Shell sh, System.Action dress)
+        static void StretchOf(string key, CarBody body, LifeState st, OwnedCar owned, DamageModel.Shell sh, System.Action dress, System.Action<string, string> picture = null)
         {
+            Case stripOf = default; Vector3 stripMid = Vector3.zero;
             bool[] seen = null; byte[] kind = null; stretchCars++; var worst = new CrashStretch.Found(); string lampAt = "-", metalAt = "-", stripAt = "-"; float carMs = 0f, carPull = 0f; int hits = 0, long2 = 0;
             CrashSource of = null; var known = new Dictionary<CrashSource, (bool[] seen, byte[] kind)>();
             for (int from = 0; from < From.Length; from++)
@@ -56,9 +57,16 @@ namespace PSXRacing.EditorTools
                     var o = CrashStretch.Of(s, cb.Work, seen, kind, worst.strip); if (o.strip > CrashStretch.StripMost) long2++;
                     if (o.lamp > worst.lamp) { worst.lamp = o.lamp; lampAt = c.word + ", " + o.lampAt; }
                     if (o.metal > worst.metal) { worst.metal = o.metal; metalAt = c.word + ", " + o.metalAt; }
-                    if (o.strip > worst.strip) { worst.strip = o.strip; stripAt = c.word + ", " + o.stripAt; }
+                    if (o.strip > worst.strip) { worst.strip = o.strip; stripAt = c.word + ", " + o.stripAt; stripOf = c; stripMid = o.stripMid; }
                     worst.lampCm2 = Mathf.Max(worst.lampCm2, o.lampCm2); worst.metalCm2 = Mathf.Max(worst.metalCm2, o.metalCm2);
                 }
+            // PSX_CB_STRIPS=1: the longest strip of this shell, from three meters
+            if (picture != null && worst.strip > CrashStretch.StripMost)
+            {
+                int at = log.Length;
+                Wipe(owned); StrikeCase(st, owned, sh, stripOf); log.Length = at; dress();
+                picture(key + "_strip", System.FormattableString.Invariant($"@{stripMid.x:0.00}_{stripMid.y:0.00}_{stripMid.z:0.00}"));
+            }
             Wipe(owned); dress();
             // (no hit bent this shell: nothing was measured, and that is not a pass)
             if (hits == 0) { stretchNone++; L($"NOT MEASURED {key}: no hit bent this shell ({body.bodyFilter.sharedMesh.vertexCount} vertices, mesh readable {body.bodyFilter.sharedMesh.isReadable})"); return; }

@@ -196,6 +196,11 @@ namespace PSXRacing.EditorTools
                         if (view == "back") { eye = new Vector3(0f, 1.15f, -5.4f); at = new Vector3(0f, 0.6f, -1.4f); fov = 30f; }
                         if (view == "ahead") { eye = new Vector3(0f, 1.15f, 5.6f); at = new Vector3(0f, 0.6f, 1.4f); fov = 30f; }
                         if (view == "flank") { eye = new Vector3(-4.2f, 1.1f, 2.6f); at = new Vector3(-0.6f, 0.55f, 1.35f); fov = 34f; }      // (from the next car, its driver's eye)
+                        if (view[0] == '@')      // (a place on the shell, from three meters, a standing man's eye: "@x_y_z", its nose at -z)
+                        {
+                            var q = view.Substring(1).Split('_').Select(n => float.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); at = new Vector3(-q[0], q[1], -q[2]);
+                            float up3 = 1.62f - at.y, flat = Mathf.Sqrt(9f - up3 * up3); eye = at + new Vector3(Mathf.Sign(at.x) * 0.55f, 0f, Mathf.Sign(at.z) * 0.835f) * flat + Vector3.up * up3; fov = 40f;
+                        }
                         if (view == "nose") { eye = new Vector3(-1.5f, 1.35f, 4.3f); at = new Vector3(-0.1f, 0.6f, 1.6f); fov = 34f; }
                         Vector3 g = new Vector3(0f, box.center.y - def.colliderCenter.y, 0f);
                         cam.fieldOfView = fov;
@@ -207,7 +212,7 @@ namespace PSXRacing.EditorTools
                     }
                     if (Env("PSX_CB_LAMPS", "0") == "1") { try { Lamps(key, outDir, cam, t, body, box, def, lights, st, owned, sh, sun, globals, Dress); } catch (System.Exception e) { L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
                     if (Env("PSX_CB_SAME", "0") == "1") { try { SameLoops(key, body, def, st, owned, sh, Dress); } catch (System.Exception e) { sameFails++; L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
-                    if (stretch) { try { StretchOf(key, body, st, owned, sh, Dress); Covers(key, body, def, st, owned, sh, Dress); } catch (System.Exception e) { stretchFails++; L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
+                    if (stretch) { try { StretchOf(key, body, st, owned, sh, Dress, Env("PSX_CB_STRIPS", "0") == "1" ? Picture : (System.Action<string, string>)null); Covers(key, body, def, st, owned, sh, Dress); } catch (System.Exception e) { stretchFails++; L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
                     // ---- undamaged first, row on: nothing may change on a car nobody hit
                     Vector3[] Stand() { var o = new Vector3[8]; for (int i = 0; i < 4 && wheels != null; i++) { var w = wheels[i].transform.parent; o[2 * i] = w.position; o[2 * i + 1] = w.forward; } return o; }
                     var stood = Stand();

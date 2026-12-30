@@ -17,7 +17,7 @@ namespace PSXRacing.EditorTools
         /// <summary>Not looked at: the pan, a wheel well, the bowl under a pop-up lamp's lid, our own dark walls.</summary>
         public const byte Skip = 9;
 
-        public sealed class Found { public float lamp = 1f, metal = 1f, lampCm2, metalCm2, strip; public string lampAt = "", metalAt = "", stripAt = ""; }
+        public sealed class Found { public float lamp = 1f, metal = 1f, lampCm2, metalCm2, strip; public string lampAt = "", metalAt = "", stripAt = ""; public Vector3 stripMid; }
 
         /// <summary>The largest stretch of a triangle, whole against bent.</summary>
         public static float Longer(Vector3 a, Vector3 b, Vector3 c, Vector3 A, Vector3 B, Vector3 C)
@@ -132,7 +132,7 @@ namespace PSXRacing.EditorTools
                 int r = Root(i); Vector3 p = R[i] + w.Move(i);
                 lo[r] = lo.TryGetValue(r, out var l) ? Vector3.Min(l, p) : p; hi[r] = hi.TryGetValue(r, out var h) ? Vector3.Max(h, p) : p;
             }
-            foreach (var e in lo) { float d = (hi[e.Key] - e.Value).magnitude; if (d > o.strip) { o.strip = d; o.stripAt = At(R[e.Key]); } }
+            foreach (var e in lo) { float d = (hi[e.Key] - e.Value).magnitude; if (d > o.strip) { o.strip = d; o.stripAt = At(R[e.Key]); o.stripMid = (hi[e.Key] + e.Value) * 0.5f; } }
             return o.strip;
         }
     }
