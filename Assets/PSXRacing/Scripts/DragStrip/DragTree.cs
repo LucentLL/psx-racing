@@ -24,6 +24,8 @@ namespace PSXRacing
             new Color32(52, 44, 26, 255), new Color32(52, 44, 26, 255), new Color32(46, 32, 8, 255), new Color32(46, 32, 8, 255),
             new Color32(46, 32, 8, 255), new Color32(8, 36, 24, 255), new Color32(46, 10, 8, 255),
         };
+        /// <summary>A lamp's colour, lit or dark (the small picture on the HUD).</summary>
+        internal static Color32 Of(int lamp, bool on) => on ? Lit[lamp] : Dark[lamp];
         const float TreeS = 12.2f, Face = 0.11f, SideT = 0.24f, UpTau = 0.035f, OutTau = 0.075f, HaloMul = 0.34f;
         /// <summary>The two trees' places across the strip: one for the two lanes on each side of the middle wall.</summary>
         public static readonly float[] TreeT = { -9.3f, 9.3f };

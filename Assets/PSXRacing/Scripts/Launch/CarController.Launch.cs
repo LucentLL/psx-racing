@@ -43,7 +43,9 @@ namespace PSXRacing
 
         LaunchModel.Car gridCar;
         LaunchModel.State gridState;
-        float gridT, gridQuietT, gridDriven, gridBuiltGrip, gridPeak = 1f, gridSide = 1f;
+        /// <summary>Under this much gas, from idle, GO is no launch but a car that drives off; so long the foot may take to get past it.</summary>
+        const float LightPedal = 0.6f, LightSeconds = 0.25f;
+        float gridT, gridQuietT, gridLightT, gridDriven, gridBuiltGrip, gridPeak = 1f, gridSide = 1f;
         float gridMuFront = 1f, gridMuRear = 1f;
         int gridGear = -9, gridTeleport;
 
@@ -68,7 +70,7 @@ namespace PSXRacing
         {
             if (Grid != GridPhase.Held) return;
             Grid = GridPhase.Armed;
-            gridT = gridQuietT = 0f;
+            gridT = gridQuietT = gridLightT = 0f;
         }
 
         // AN EVEN START (LaunchGrid.Even): a grid without the room for a jump leaves as every grid left before 12-25. The driving model
@@ -173,7 +175,13 @@ namespace PSXRacing
 
             if (Grid == GridPhase.Armed)
             {
-                if (pedal > 0.05f && !braked) { Grid = GridPhase.Launch; gridT = 0f; LaunchedAtRPM = gridState.rpm; }
+                // A LIGHT FOOT AT GO (12-30). The start that follows is one with the revs up and the pedal down. From idle and with a fifth of
+                // the gas there was no torque in it at all: the car stood, or rolled back down the slope. Such a car just drives off
+                bool light = pedal > 0.05f && pedal < LightPedal && !braked && gridState.rpm < gridCar.hold * 0.5f;
+                gridLightT = light ? gridLightT + dt : 0f;
+                if (gridLightT > LightSeconds) { GridRelease(); return 0f; }   // (a foot on its way down has got there by then)
+                if (light) { }
+                else if (pedal > 0.05f && !braked) { Grid = GridPhase.Launch; gridT = 0f; LaunchedAtRPM = gridState.rpm; }
                 // nobody is starting: the brake is the driver's own again (reverse), or he has let everything go
                 else if (gridQuietT > (braked ? 0.2f : 1.5f)) { GridRelease(); return 0f; }
             }

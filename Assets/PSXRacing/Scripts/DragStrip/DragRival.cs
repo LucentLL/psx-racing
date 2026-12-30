@@ -24,6 +24,8 @@ namespace PSXRacing
         public int lane { get; private set; }
         /// <summary>0 = a beginner, 1 = the best at this strip.</summary>
         public float skill = 0.6f;
+        /// <summary>Another car, another driver: from one who is new here to one who comes every week.</summary>
+        void Driver() => skill = Roll(0.2f, 0.8f);
 
         // ---- making it -----------------------------------------------------------------------------------------------
         public static DragRival Make(DragSite site, CarController player, CarSpec spec, Transform under)
@@ -66,25 +68,28 @@ namespace PSXRacing
             root.AddComponent<AIDriver>().enabled = false;   // (what tells the game's other parts that this is not the player's car; it never drives here)
             // the player's own grip and no more: he races a car, not a helped one
             car.brakeStabDrift = 0f; car.countersteerAssist = 0.5f; car.allowReverse = false;
-            var me = root.AddComponent<DragRival>(); me.car = car; me.site = site; me.player = player; me.shell = shell; me.box = box; me.spec = spec; me.lamps = lights;
+            var me = root.AddComponent<DragRival>(); me.car = car; me.site = site; me.player = player; me.shell = shell; me.box = box; me.spec = spec; me.lamps = lights; me.Driver();
             root.SetActive(true);
             car.ApplySpec(spec); engine.SetVoice(spec); engine.SetFamily(spec);
             return me;
         }
 
-        /// <summary>A car worth racing the player's: from the ones the game lines up around his, the nearest in power for its weight.</summary>
+        /// <summary>WHO STANDS IN THE OTHER LANE: whoever is there. Drawn from the cars the game lines up around the player's, and only a hopeless pair is left out:
+        /// the first of the draw that is within a fifth or so of him in power for its weight (about a second at the end of the track, either way). His counts as it
+        /// stands there and not as its sheet says: against a worn engine (80 % of it) the very same car was 1.4 s ahead (12-30).</summary>
         public static CarSpec Pick(CarController player, int seed)
         {
             var mine = DragField.Mine(player);
             float hpkg = mine == null || mine.hp <= 0 || mine.kg <= 0 ? 0.2f : player.activeSpec == mine ? mine.HpAtStage(player.activeTune.power, player.turboKit) / Mathf.Max(1f, player.massKg) : mine.hp / (float)mine.kg;
-            CarSpec best = null; float least = float.MaxValue;
-            foreach (var s in DragField.Draw(player, 6, seed))
+            hpkg *= Mathf.Clamp(player.faultAccelMult, 0.4f, 1f); CarSpec best = null; float least = float.MaxValue;
+            foreach (var s in DragField.Draw(player, 14, seed))
             {
-                if (s == null || s.hp <= 0 || s.kg <= 0) continue;
-                float off = Mathf.Abs(Mathf.Log(s.hp / (float)s.kg / hpkg)); if (off < least) { least = off; best = s; }
+                if (s == null || s.hp <= 0 || s.kg <= 0) continue; float than = s.hp / (float)s.kg / hpkg; if (than > PairLeast && than < PairMost) return s;
+                float off = Mathf.Abs(Mathf.Log(than)); if (off < least) { least = off; best = s; }   // (nobody near him: the nearest)
             }
             return best;
         }
+        const float PairLeast = 0.78f, PairMost = 1.22f;
 
         // ---- his ways through the place (s, t) -------------------------------------------------------------------------
         /// <summary>The front of the outermost row, by the tower: the two rows of the line, and who comes to it, never cross his place.</summary>
@@ -122,7 +127,7 @@ namespace PSXRacing
         }
 
         // ---- driving --------------------------------------------------------------------------------------------------
-        Vector2[] way; float[] cum; float along, top, jobT, stuckT; double goAt = double.NaN; float lag = 0.28f, aimReaction, revError; bool frontDrive, allDrive;
+        Vector2[] way; float[] cum; float along, top, jobT, stuckT; double goAt = double.NaN, greenAt; float lag = 0.28f, aimReaction, revError; bool frontDrive, allDrive;
         /// <summary>He may roll from the first beam into the second (the other lane has pre-staged, or is empty).</summary>
         public bool MayStage;
         public bool Waiting => job == Job.Wait;
@@ -137,15 +142,19 @@ namespace PSXRacing
         public void Call(int into)
         {
             lane = into; Take(WayIn(into)); goAt = double.NaN; MayStage = false; frontDrive = car.frontDriveShare > 0.999f; allDrive = !frontDrive && car.frontDriveShare > 0.001f;
-            aimReaction = Mathf.Lerp(0.34f, 0.06f, skill) + Roll(-0.05f, 0.09f); revError = Roll(-1f, 1f) * Mathf.Lerp(0.16f, 0.03f, skill);
-            if (Roll(0f, 1f) < 0.04f) aimReaction = -Roll(0.02f, 0.12f);   // (now and then the other lane goes red)
+            aimReaction = Mathf.Clamp(Mathf.Lerp(0.74f, 0.46f, skill) + Roll(-0.04f, 0.04f), 0.45f, 0.75f); WentAt = double.NaN; revError = Roll(-1f, 1f) * Mathf.Lerp(0.16f, 0.03f, skill);
+            if (Roll(0f, 1f) < 0.04f) aimReaction = -Roll(0.02f, 0.12f);   // (now and then he jumps the start, and gets his red light)
             if (!float.IsNaN(ToolReaction)) aimReaction = ToolReaction;
             Now(Job.ToBox);
         }
         /// <summary>The tree is running: green at this moment (Time.fixedTime's clock).</summary>
-        public void Tree(double green) { goAt = green + aimReaction - lag; }
-        /// <summary>What his reaction came to: the next start is aimed by it.</summary>
-        public void Reacted(double reaction) { lag = Mathf.Clamp(lag + 0.7f * ((float)reaction - aimReaction), 0.1f, 0.7f); }
+        /// <remarks>(12-30, the owner: "the opponent launched before green". His reaction was aimed at 0.06 to 0.34 s and his car needs 0.28 s out of the beam, so he moved
+        /// up to 0.2 s before the lamp. Now it is a person's, 0.45 to 0.75 s, and unless he really jumps the start nothing of him moves before green.)</remarks>
+        public void Tree(double green) { greenAt = green; goAt = green + aimReaction - lag; if (aimReaction >= 0f) goAt = Math.Max(goAt, green + 0.05); }
+        /// <summary>When his car was let go (the clock's time); NaN before.</summary>
+        public double WentAt { get; private set; } = double.NaN;
+        /// <summary>What his reaction came to: so long does this car take out of the beam, and the next start is aimed by it.</summary>
+        public void Reacted(double reaction) { lag = Mathf.Clamp(Mathf.Lerp(lag, (float)(greenAt + reaction - WentAt), 0.7f), 0.1f, 0.7f); }
         /// <summary>Alone down the track (the player has left the lane): no race, home.</summary>
         public void Alone() { if (job == Job.Wait || job >= Job.Race) return; if (car.OnMark) { car.GridRelease(); car.GridNoBurn = false; } Take(WayHome(lane)); top = 26f; Now(Job.Home); }
 
@@ -223,7 +232,7 @@ namespace PSXRacing
                 case Job.Staged:
                 {
                     car.GridMarkStep();
-                    if (!double.IsNaN(goAt) && Time.fixedTimeAsDouble >= goAt) { car.GridNoBurn = false; car.GridGo(); Pedals(1f, 0f, false); Take(WayHome(lane)); Now(Job.Race); return; }
+                    if (!double.IsNaN(goAt) && Time.fixedTimeAsDouble >= goAt) { WentAt = Time.fixedTimeAsDouble; car.GridNoBurn = false; car.GridGo(); Pedals(1f, 0f, false); Take(WayHome(lane)); Now(Job.Race); return; }
                     float best = car.LaunchKnown ? car.LaunchBest : Mathf.Lerp(car.idleRPM, car.redlineRPM, 0.55f);
                     float want = jobT < 1.2f ? car.idleRPM : ToolRevs > 0f ? ToolRevs : Mathf.Clamp(best + revError * car.redlineRPM, 0.25f * car.redlineRPM, car.revLimitRPM - 80f);
                     Pedals(want <= car.idleRPM + 1f ? 0f : Mathf.Clamp(0.27f + (want - car.currentRPM) / 900f, 0.06f, 1f), 0.6f, false);
@@ -323,7 +332,7 @@ namespace PSXRacing
         /// <summary>Another car for him (behind a black screen).</summary>
         public void Wear(CarSpec s)
         {
-            if (s == null || s == spec) return; spec = s; car.GridRelease();
+            if (s == null || s == spec) return; spec = s; Driver(); car.GridRelease();
             shell.ApplySpec(s); car.ApplySpec(s); GetComponent<CollisionResponder>()?.StartOverForNewCar();
             var e = GetComponent<EngineAudio>(); if (e != null) { e.SetVoice(s); e.SetFamily(s); }
         }
