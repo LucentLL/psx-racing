@@ -278,7 +278,7 @@ namespace PSXRacing
             else if (toGo < r.blipAt && toGo > r.blipTo) want = 0.6f * car.redlineRPM;
             else if (toGo < r.blipTo) { r.blipAt = r.blipTo - r.Roll(0.4f, 1.3f); r.blipTo = r.blipAt - r.Roll(0.15f, 0.4f); }
             r.target = want;
-            car.throttleInput = want <= car.idleRPM + 1f ? 0f : Mathf.Clamp(0.27f + (want - car.currentRPM) / 900f, 0.06f, 1f);
+            car.throttleInput = want <= car.idleRPM + 1f ? 0f : Mathf.Clamp((LaunchModel.FollowPedal ? 0.45f : 0.27f) + (want - car.currentRPM) / 900f, 0.06f, 1f);   // (0.45: about where the engine stays)
             return true;
         }
     }

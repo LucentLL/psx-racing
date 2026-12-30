@@ -67,6 +67,8 @@ namespace PSXRacing
             public float floor;
             /// <summary>Everything the clutch can carry once it is fully home.</summary>
             public float clutchNm;
+            /// <summary>Air past the closed throttle, as a share of all it can pass: what keeps it idling (<see cref="Cylinders"/>).</summary>
+            public float idleAir;
             /// <summary>The revs the driving model's own start holds the clutch at (<see cref="NotLess"/>); 0: not asked.</summary>
             public float oldHold;
         }
@@ -113,6 +115,8 @@ namespace PSXRacing
             for (int i = 0; i < 8; i++) sum += torque(Mathf.Lerp(c.idle, c.redline, (i + 0.5f) / 8f));
             float mean = Mathf.Max(1f, sum / 8f);
             c.freeShare = Mathf.Min(0.6f, c.inertia * span / (0.8f * mean));
+            float idles = Drag(in c, c.idle);
+            c.idleAir = Mathf.Min(1f, idles / Mathf.Max(1f, torque(c.idle) * c.freeShare + 0.85f * idles)) * c.idle / c.limit;
 
             // THE REVS THE CLUTCH WANTS. Where the engine's torque alone puts the tires at their peak, if it can; the
             // lowest such figure, but never down in the bottom of the range. An engine too weak for that is slipped
@@ -146,6 +150,29 @@ namespace PSXRacing
             return Mathf.Lerp(air, pedal, 1f - Mathf.Exp(-dt / tau));
         }
 
+        /// <summary>
+        /// HOW FULL THE CYLINDERS GET (12-30). The pedal turns a flap, and a flap a quarter open lets the same air past in a second at any
+        /// revs: at idle, where the engine asks for little, that is all it can take, up high it is a sip. The pedal used to count as a share
+        /// of the torque at every revs alike. So half of it could not lift an engine off its idle (friction took more than that), and a
+        /// little more ran it to the limiter: there were no revs in between that a foot could hold. Now every place of the pedal has its own.
+        /// Flat down it is what it was, and so is the engine with the foot off it. PSX_REVRULE=0: as before, for the checks.
+        /// </summary>
+        public static bool FollowPedal = System.Environment.GetEnvironmentVariable("PSX_REVRULE") != "0";
+        public static float Cylinders(in Car c, float air, float rpm)
+        {
+            if (!FollowPedal) return air;
+            float flap = 1f - Mathf.Cos(0.5f * Mathf.PI * Mathf.Clamp01(air));
+            float flow = c.idleAir * Mathf.Clamp01(air / 0.05f) * (1f - flap) + flap;
+            return Mathf.Min(1f, flow * c.limit / Mathf.Max(c.idle * 0.8f, rpm));
+        }
+        /// <summary>Where a pedal held still holds the engine without a load, on paper (for the checks).</summary>
+        public static float RevsAt(in Car c, float pedal, System.Func<float, float> torque, float from, float seconds = 4f)
+        {
+            var s = new State { rpm = from }; float sum = 0f; int n = 0;
+            for (float t = 0f; t < seconds; t += 1f / 60f) { FreeRev(in c, ref s, pedal, torque(s.rpm), 1f / 60f); if (t > seconds - 0.5f) { sum += s.rpm; n++; } }
+            return sum / n;
+        }
+
         static float Drag(in Car c, float rpm) => c.peakNm * (DragLow + DragHigh * Mathf.Clamp01(rpm / c.redline));
 
         /// <summary>Clutch in, or no load: the engine revs by itself (one physics tick).</summary>
@@ -154,8 +181,9 @@ namespace PSXRacing
         {
             s.air = Fill(s.air, Mathf.Clamp01(pedal), s.rpm, dt);
             s.slip = 0f; s.foot = 0f; s.home = false; s.share = 0f;
-            float nm = Cut(in c, ref s, dt) ? 0f : fullNm * s.air * c.freeShare;
-            nm -= Drag(in c, s.rpm) * (1f - 0.85f * s.air);
+            float fill = Cylinders(in c, s.air, s.rpm);
+            float nm = Cut(in c, ref s, dt) ? 0f : fullNm * fill * c.freeShare;
+            nm -= Drag(in c, s.rpm) * (1f - 0.85f * fill);
             s.rpm = Mathf.Clamp(s.rpm + nm / c.inertia / RadPerRpm * dt, c.idle, c.limit);
         }
 
@@ -292,9 +320,10 @@ namespace PSXRacing
         {
             float toCrank = c.gear / c.radius / RadPerRpm, push = c.gear * c.eff / c.radius;
             s.air = Fill(s.air, Mathf.Clamp01(pedal), s.rpm, dt);
+            float fill = Cylinders(in c, s.air, s.rpm);
             bool cut = Cut(in c, ref s, dt);
-            float drag = Drag(in c, s.rpm) * (1f - s.air);
-            float full = (cut ? 0f : fullNm * s.air) - drag;
+            float drag = Drag(in c, s.rpm) * (1f - fill);
+            float full = (cut ? 0f : fullNm * fill) - drag;
             float h = dt / Substeps;
             for (int i = 0; i < Substeps; i++)
             {

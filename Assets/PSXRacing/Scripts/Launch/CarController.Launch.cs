@@ -188,8 +188,9 @@ namespace PSXRacing
             if (OnMark)
             {
                 float hold = GridBurnHold();
+                // the clutch is only dropped when the engine can keep them turning with THIS pedal, and only from some revs
                 float drive = gridCar.peakNm * gridCar.gear * gridCar.eff / gridCar.radius;
-                // the clutch is only dropped when the engine can keep them turning, and only from some revs
+                if (LaunchModel.FollowPedal) drive *= LaunchModel.Cylinders(in gridCar, pedal, Mathf.Lerp(idleRPM, redlineRPM, 0.38f));
                 bool burn = pedal > 0.25f && braked && !GridNoBurn && drive > (LaunchModel.BurnGrip * gridDriven + hold) * 1.04f &&
                             (GridBurning || gridState.rpm > Mathf.Lerp(idleRPM, redlineRPM, 0.38f));
                 float nm = GridTorque(pedal, burn, dt);
@@ -377,6 +378,8 @@ namespace PSXRacing
             if (to - from < 2f * half) { float mid = 0.5f * (from + to); from = mid - half; to = Mathf.Min(mid + half, revLimitRPM); }
             LaunchLo = from; LaunchHi = to;
         }
+        /// <summary>For the checks: where a pedal held still keeps this engine on its mark, on paper.</summary>
+        public float GridRevsAt(float pedal, float from) => LaunchModel.RevsAt(in gridCar, pedal, r => GridSettledTorque(r), from);
         float MarkRpm(int k) => Mathf.Lerp(Mathf.Lerp(idleRPM, redlineRPM, 0.12f), revLimitRPM - 50f, k / (float)MarkSteps);
 
         /// <summary>Seconds over the first 60 feet on the flat from these revs, by the start's own steps.</summary>
