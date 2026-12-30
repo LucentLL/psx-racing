@@ -454,6 +454,8 @@ namespace PSXRacing.EditorTools
             Same(See(""), whole, "TAPE BACK AT 0 s", false); Picture("T4_back_at_0s");
             yield return Stop(rp, one.at - t0);
             Same(See(""), one, "TAPE AFTER HIT 1, THE SECOND TIME", false);
+            yield return Stop(rp, two.at - t0);
+            Same(See(""), two, "TAPE AFTER HIT 2, THE SECOND TIME", false);
 
             // running over it, and the deck's own scan, forward and back
             var rate = typeof(RaceReplay).GetProperty("Rate");
