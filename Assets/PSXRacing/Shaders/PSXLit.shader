@@ -1664,6 +1664,66 @@ Shader "PSX/Lit"
             #include "PSXFarHaze.cginc"
             // THE ROAD SURFACE (asphalt-1221): the HD tier's asphalt, off unless _PSXAsph.x (Scripts/AsphaltLook.cs)
             #include "PSXAsphalt.cginc"
+        #ifdef PSX_HD
+            // ARROWS AND LETTERS WORN LIKE THE LINES (markwear 12-30). The owner: "the turn lane arrows and "only" lettering all
+            // looks very poor compared to the high quality road textures and road lines". A mark (arrow, letter, stop bar, crosswalk
+            // bar, hatch) is a face of its own whose road uv stands still or crawls: it takes the paint from ONE spot of the road's
+            // texture. That spot lies on the edge line, 0.36 m from the curb, so the gutter's pale concrete lay under the paint and
+            // whatever was worn off showed light grey on white; and there is no wheel path or crack where the road's own frame is
+            // gone. Told apart by that alone (jac, as in PSXAsphaltAt: a true line's face reads 0.2 and up), only where the mask has
+            // paint and the material has lanes. Under it the asphalt; over it wear by the road's age, in the ground's own metres:
+            // broad patches, the tires' tracks along the road, stones coming through close by, and a grey film of rubber.
+            float _PSXMarkWear;       // GLOBAL: 1 = on (Scripts/MarkWear.cs, LAB "mark_wear")
+            #define MKW_PATCH 1.2
+            #define MKW_SPOT  0.55
+            #define MKW_TRACK 1.1
+            #define MKW_LEFT  0.17
+            #define MKW_STONE 0.30
+            #define MKW_MOST  0.80
+            #define MKW_FILM  0.30
+            #define MKW_JAC0 0.10
+            #define MKW_JAC1 0.18
+            // how much of a mark this pixel is: 0 a road, a line; 1 a mark
+            float PSXMarkOf(float2 rdx, float2 rdy, float area)
+            {
+                float jac = abs((rdx.x * rdy.y - rdy.x * rdx.y) * _RoadLane2.x * _RoadLane2.y) / max(area, 1e-10);
+                return step(0.5, _RoadLane.z) * step(_RoadLane2.w, 80.0) * (1.0 - smoothstep(MKW_JAC0, MKW_JAC1, jac));
+            }
+            // the noise sheet drawn out along `d` (3.1 m x 34 m); `n` moves each direction to a place of its own in it
+            float4 PSXMarkStreak(float2 wp, float2 wdx, float2 wdy, float n)
+            {
+                float2 d; sincos(n * 0.19634954, d.y, d.x);
+                float2x2 m = float2x2(float2(-d.y, d.x) / 3.1, d / 34.0);
+                return PSX_RB_GRAD(_PSXAsphNoise, mul(m, wp) + float2(0.17, 0.31) * n, mul(m, wdx), mul(m, wdy));
+            }
+            // x how much of the paint is gone, y the light the rest gives back. vg: the road's v in screen steps (its gradient on
+            // the ground is the road's direction); worn: 0.3 a new road .. 1 an old one
+            float2 PSXMarkWear(float2 wp, float2 wdx, float2 wdy, float2 vg, float worn, PSXAsph s)
+            {
+                float4 p = PSX_RB_GRAD(_PSXAsphNoise, wp / 5.3 + float2(0.11, 0.53), wdx / 5.3, wdy / 5.3);
+                float2x2 t = float2x2(0.8, -0.6, 0.6, 0.8);
+                float4 q = PSX_RB_GRAD(_PSXAsphNoise, mul(t, wp) / 1.9, mul(t, wdx) / 1.9, mul(t, wdy) / 1.9);
+                // the road's direction, held to the two nearest of 16 set ones and blended: a trembling derivative moves a weight,
+                // never the pattern. A mark with no v at all (a bar) has no direction: the patches alone, a little stronger
+                float det = wdx.x * wdy.y - wdx.y * wdy.x;
+                float2 g = float2(vg.x * wdy.y - vg.y * wdx.y, vg.y * wdx.x - vg.x * wdy.x) * sign(det);
+                float has = step(1e-4 * abs(det), length(g)), tr = 0.5, tf = 0.5;
+                [branch] if (has > 0.5)
+                {
+                    float a = atan2(g.y, g.x) / 0.19634954; a -= 16.0 * floor(a / 16.0);
+                    float n0 = floor(a), f = a - n0, n1 = n0 > 14.5 ? 0.0 : n0 + 1.0;
+                    float4 st = lerp(PSXMarkStreak(wp, wdx, wdy, n0), PSXMarkStreak(wp, wdx, wdy, n1), f);
+                    tr = st.r; tf = st.g;
+                }
+                float px = sqrt(max(dot(wdx, wdx), dot(wdy, wdy)));
+                float stone = 0.0, close = saturate(1.0 - px / 0.02);
+                [branch] if (close > 0.0) stone = clamp(PSXAsphGrain(s.uvA, s.axA, s.ayA, 0.6).g - 1.0, -1.0, 1.0) * close;
+                float k = MKW_PATCH * (p.r - 0.5) + MKW_SPOT * (q.g - 0.5) + MKW_TRACK * (tr - 0.5) - MKW_LEFT + 0.35 * (worn - 1.0) + MKW_STONE * stone;
+                float gone = smoothstep(-0.20, 0.20, k) * MKW_MOST * (0.45 + 0.55 * worn);
+                float film = 1.0 - MKW_FILM * worn * smoothstep(0.42, 0.75, tf * 0.65 + p.b * 0.35) - 0.06 * worn * (q.b - 0.5);
+                return float2(gone, film);
+            }
+        #endif
         #ifdef PSX_FACADE
             // THE FACADE'S MATERIALS (Uptown B1b, 2026-10-04). The owner on the
             // B1 facades: "that white coating washed out faded look that cars
@@ -3410,6 +3470,16 @@ Shader "PSX/Lit"
                     float cov = saturate((pm.r + pm.g) * 1.5);
                     if (asphOn > 0.5) cov *= 1.0 - asph.wear;   // (asphalt-1221) worn paint, and tar over it
                     float3 paint = (_RoadPaintW.rgb * pm.r + _RoadPaintY.rgb * pm.g) / max(pm.r + pm.g, 1e-3);
+                    float mkOn = 0.0;   // (markwear 12-30) this is an arrow, a letter, a bar: paint laid on the asphalt, worn
+                    [branch] if (_PSXMarkWear > 0.5 && asphOn > 0.5 && pm.r + pm.g > 0.05)
+                    {
+                        mkOn = PSXMarkOf(uvDx, uvDy, PSXAsphArea(i.wpos, i.wnrm));
+                        [branch] if (mkOn > 0.0)
+                        {
+                            float2 mw = PSXMarkWear(i.wpos.xz, dWx.xz, dWy.xz, float2(uvDx.y, uvDy.y), lerp(0.3, 1.0, asph.pale), asph);
+                            cov *= 1.0 - mw.x * mkOn; paint *= lerp(1.0, mw.y, mkOn);
+                        }
+                    }
                     rb *= pm.b * 2.0;
                     // THE GUTTER PAN (round 2): on a curbed street, the outer metre
                     // of each edge is Codex's gutter set (4 m along x 1 m across,
@@ -3421,7 +3491,7 @@ Shader "PSX/Lit"
                         float acr = uv.x * wM;
                         float dEdge = min(acr, wM - acr);
                         gSide = acr < wM - acr ? 1.0 : -1.0;
-                        rbGutter = 1.0 - smoothstep(0.62, 0.80, dEdge);
+                        rbGutter = (1.0 - smoothstep(0.62, 0.80, dEdge)) * (1.0 - mkOn);   // (markwear: no concrete under a mark)
                         gUV = float2(hdUV.y, dEdge / 1.0);
                         gDx = float2(hdDx.y, uvDx.x * wM * gSide);
                         gDy = float2(hdDy.y, uvDy.x * wM * gSide);

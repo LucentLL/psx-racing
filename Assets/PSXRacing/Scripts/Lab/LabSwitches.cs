@@ -1017,6 +1017,13 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "mark_wear", group = LabGroup.World, name = "ARROWS AND LETTERS: WORN LIKE THE LINES", when = LabWhen.Now, pcOnly = true,
+                def = () => false,
+                look = "With ROAD SURFACE on, in the city. Turn arrows, ONLY, stop bars and crosswalks wear off in patches and tire tracks and show the asphalt beneath, more on an old road. OLD: clean white with pale gray spots.",
+                env = new[] { MarkWear.Env }, members = new[] { "MarkWear.On" },
+            });
+            Register(new LabRow
+            {
                 id = "tunnel2", group = LabGroup.World, name = "PARKWAY TUNNELS", when = LabWhen.BuiltIn,
                 look = "Built into the stage scenes: the tunnels' bore, walls and fixtures. A scene build.",
                 env = new[] { "PSX_TUNNEL2" }, requires = "TunnelLamps.Tunnel2",

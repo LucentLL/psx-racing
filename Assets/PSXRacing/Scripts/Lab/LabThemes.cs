@@ -18,7 +18,7 @@ namespace PSXRacing
             (LabGroup.Lights, "HEADLIGHTS", "beamedges retroreflect leafbeam groundbeam"),
             (LabGroup.Lights, "WET AND GLASS", "wetspecocc wetssr2 lampglints glowround"),
 
-            (LabGroup.World, "ROAD SURFACE", "asphalt asphalt_ages asphalt_vary trackroadhd roaduv2 roadsurface stepfix jlevel"),
+            (LabGroup.World, "ROAD SURFACE", "asphalt asphalt_ages asphalt_vary mark_wear trackroadhd roaduv2 roadsurface stepfix jlevel"),
             (LabGroup.World, "ROAD LINES", "jpaint jthru linefix jointfix fanthru forkgore forklines forks2 baymarks"),
             (LabGroup.World, "JUNCTIONS", "mergefix islandsolid surfjoin baylanes smoothcurb goresplit laneclip"),
             (LabGroup.World, "MEDIANS, WALLS", "medianruns baymedian barfix barfixbeams noisewalls noisewallpanels timberuv"),
