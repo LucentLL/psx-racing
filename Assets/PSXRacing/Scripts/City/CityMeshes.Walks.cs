@@ -888,7 +888,7 @@ namespace PSXRacing.City
                 // a plain continuation (or a through road past a clipped
                 // branch, whose side there is a gap): walks on if every road
                 // here is a walk street
-                foreach (int ai in arms) if (!WalkEdge(map, map.edges[ai])) return SpWalkRunsOn(map, e, node, side);
+                foreach (int ai in arms) if (!WalkEdge(map, map.edges[ai])) return SpWalkRunsOn(map, e, node, side) || (Outline145On && PanPatchAt(node) && CornerKindAt(map, trims, node, e.index, side, edgePt) != 0);   // (GROUND 12-30) a node on the rim of a surveyed outline (a slip lane leaves there): the outline's own side says whether a walk goes on; without it the walk stopped for two feet and lay there as a wedge to the curb (Harris Boulevard, University City Boulevard)
                 return true;
             }
             return CornerKindAt(map, trims, node, e.index, side, edgePt) != 0;
@@ -1781,6 +1781,9 @@ namespace PSXRacing.City
                             {   // (12-30, CityMeshes.CurbStart.cs) what another tile lays is not seen here: the street's own width there, or the junction's place, says it
                                 bool Away(int node) { var p = map.nodes[node]; return p.x < panMin.x || p.x >= panMax.x || p.y < panMin.y || p.y >= panMax.y; } bool MouthA(float s) => nearA && s - sections[0].s < PanJunctionClearM + 0.6f && Away(e.a); bool MouthB(float s) => nearB && sections[sections.Count - 1].s - s < PanJunctionClearM + 0.6f && Away(e.b); float s0 = Mathf.Lerp(sA, sB, u0), s1 = Mathf.Lerp(sA, sB, u1);
                                 panTa = j == 1 && ((PanOn(e, i, true) && arr[i - 2] >= CurbOnlyMinM) || MouthA(s0) || MouthB(s0) || (i == 1 && PanOverJoint(map, e, e.a, side))); panTb = j == cutT.Count - 1 && ((PanOn(e, i, false) && arr[i + 1] >= CurbOnlyMinM) || MouthA(s1) || MouthB(s1) || (i == sections.Count - 1 && PanOverJoint(map, e, e.b, side)));
+                                // (12-30, second round) and where it stops for a junction's own pavement the junction's gutter takes over, also when the street's sections run on beyond that line (Harris Boulevard before North Tryon: a gutter that ran out to nothing over its last ten feet)
+                                if (!Cs2PanClearOfJunction(map, e, s0 - 0.06f, side)) panCa = true; if (!Cs2PanClearOfJunction(map, e, s1 + 0.06f, side)) panCb = true;
+                                if (PanTell != null) PanTell($"pan of e{e.index} side {side} span {i} of {sections.Count} part {j} of {cutT.Count - 1}: s {s0:0.00}..{s1:0.00}, last section {sections[sections.Count - 1].s:0.00}, on {(panCa ? 1 : 0)}{(panCb ? 1 : 0)} other tile {(panTa ? 1 : 0)}{(panTb ? 1 : 0)}, walk {w0:0.00} {w1:0.00}");
                             } }
                         float f0 = u0 == t0 ? 0f : (u0 - t0) / (t1 - t0), f1 = u1 == t1 ? 1f : (u1 - t0) / (t1 - t0); Cs2Gutter(i, Vector3.Lerp(pA, pB, f0), Vector3.Lerp(pA, pB, f1), f0 == 0f ? oA : Vector2.Lerp(oA, oB, f0).normalized, f1 == 1f ? oB : Vector2.Lerp(oA, oB, f1).normalized, Mathf.Lerp(sA, sB, u0) / 8f, Mathf.Lerp(sA, sB, u1) / 8f, rl0, rl1); if (panOnly) PanCurbM += Vector2.Distance(new Vector2(pA.x, pA.z), new Vector2(pB.x, pB.z));
                     }
