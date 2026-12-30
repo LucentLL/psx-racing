@@ -474,7 +474,8 @@ namespace PSXRacing.EditorTools
         /// Writes Screenshots/controls/.
         /// </summary>
         /// <summary>The settings lists that turn by page (12-24): VISUALS, LAB > WORLD with two rows changed, LAB > CARS,
-        /// and a tab of one page, at his window, a small monitor and a phone. Writes Screenshots/settings_pages/.</summary>
+        /// and a tab of one page, at his window, a small monitor and a phone. Writes Screenshots/settings_pages/.
+        /// PSX_SETTINGS_SHOTS: only the labels with this in them.</summary>
         [MenuItem("PSX Racing/Preview Settings Pages")]
         public static void CaptureSettingsPages()
         {
@@ -483,8 +484,10 @@ namespace PSXRacing.EditorTools
             foreach (var f in Directory.GetFiles(outDir, "*.png")) File.Delete(f);
             var sizes = new[] { ("window_2572x1447", 2572, 1447), ("1280x720", 1280, 720), ("phone_1998x891", 1998, 891) };
             LabSwitches.Boot(true);
+            string only = System.Environment.GetEnvironmentVariable("PSX_SETTINGS_SHOTS") ?? "";
             void Shot(string label, SettingsTab tab, int lab, int turns)
             {
+                if (only.Length > 0 && !label.Contains(only)) return;
                 foreach (var p in new[] { SettingsPages.Main, LabCatalog.Pages }) p.Forget();
                 ShootPause(outDir, label, tab, lab, sub: lab >= 0 ? LabCatalog.Pages : null, frontEnd: true, sizes: sizes, turns: turns);
             }
@@ -493,6 +496,9 @@ namespace PSXRacing.EditorTools
                 Shot("gameplay", SettingsTab.Gameplay, -1, 0);
                 Shot("visuals_1", SettingsTab.Visuals, -1, 0);
                 Shot("visuals_2", SettingsTab.Visuals, -1, 1);
+                Shot("lab_keep_1", SettingsTab.System, (int)LabGroup.Keep, 0);
+                Shot("lab_keep_2", SettingsTab.System, (int)LabGroup.Keep, 1);
+                Shot("lab_keep_3", SettingsTab.System, (int)LabGroup.Keep, 2);
                 Shot("lab_rain", SettingsTab.System, (int)LabGroup.Rain, 0);
                 Shot("lab_world_1", SettingsTab.System, (int)LabGroup.World, 0);
                 LabSwitches.Set(LabSwitches.Find("farhaze2"), false, false);
