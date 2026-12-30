@@ -138,6 +138,23 @@ namespace PSXRacing.LifeSim
             return evWide[key] = EvTextMeasured(s, size, bold);
         }
 
+        /// <summary>How many lines a wrapped paragraph of this size takes in a width, word by word as the text box breaks it.</summary>
+        static int EvLines(string s, int size, float w)
+        {
+            int lines = 0;
+            foreach (var part in (s ?? "").Split('\n'))
+            {
+                string now = "";
+                lines++;
+                foreach (var word in part.Split(' '))
+                {
+                    string longer = now.Length > 0 ? now + " " + word : word;
+                    if (now.Length > 0 && EvTextW(longer, size, false) > w - 1f) { lines++; now = word; } else now = longer;
+                }
+            }
+            return lines;
+        }
+
         static readonly Unity.Profiling.ProfilerMarker KitMeasure = new Unity.Profiling.ProfilerMarker("Kit.Measure");
 
         static float EvTextMeasured(string s, int size, bool bold)

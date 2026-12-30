@@ -131,12 +131,17 @@ namespace PSXRacing.LifeSim
                 float buttons = live ? bh * 0.8f + 8f : 0f;                    // WALK AWAY under it
                 by += buttons;
                 float pickTop = by + 10f + pickH;
-                if (ty - pickTop > 30f)
+                // THE SENTENCE NEEDS ITS OWN HEIGHT (12-30: two lines were drawn where there was room for one, and the second ran
+                // under the car picker). Without that height it is in narrower letters on one line, or not there.
+                float room = ty - 4f - (pickTop + 6f);
+                int saidLines = EvLines(said, 20, iw);
+                if (room >= saidLines * 24f)
                 {
                     CdPara(null, said, ix, ty - 4f, iw, no != null ? EvSilver : MenuKit.Accent);
-                    int saidLines = Mathf.CeilToInt(EvTextW(said, 20, false) * 1.06f / iw);
                     BoardMatch(who, me, ix, ty - 10f - saidLines * 24f, iw, pickTop + 10f);
                 }
+                else if (room >= 24f && EvTextW(said, 20, false) * 0.72f <= iw)
+                    EvLine(said, 20, ix, ty - 4f, iw, 24f, no != null ? EvSilver : MenuKit.Accent, TextAnchor.MiddleLeft, false, null, 1f);
                 CarPicker("bl_car", ix, pickTop, iw, pickH, c => CarStays(c, LifeRules.RequiredFuelPct(road, c)), "READY");
                 if (live)
                 {

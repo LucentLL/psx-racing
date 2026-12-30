@@ -1,0 +1,154 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+using UnityEngine;
+
+namespace PSXRacing
+{
+#if !UNITY_WEBGL || UNITY_EDITOR
+    /// <summary>
+    /// WHERE THE SOUND OF A FILE ENDS (12-30: a song with 1.75 s of silence behind it had a hole every time it repeated).
+    /// A WAV is read from its end backwards on a worker thread. An MP3 is kept compressed, and such a clip does not hand out its
+    /// samples: its last seconds are cut off as a small MP3 of their own and only those are decoded. An OGG is not looked at.
+    /// </summary>
+    public static class MusicTail
+    {
+        /// <summary>Seconds of an MP3's end that are looked at. Longer silence is left out up to there.</summary>
+        const int Seconds = 12;
+        /// <summary>Samples of an MP3 kept after the last one that can be heard: a decoder may be a frame off.</summary>
+        const int Keep = 1152;
+
+        static readonly Dictionary<string, int> known = new Dictionary<string, int>();   // file, length, date -> silent samples at the end
+
+        /// <summary>The first sample of <paramref name="clip"/>, read from <paramref name="path"/>, after which nothing is heard; 0 = not known.</summary>
+        public static IEnumerator SoundEnd(string path, AudioClip clip, Action<int> got)
+        {
+            var info = new FileInfo(path);
+            string key = path + "|" + info.Length + "|" + info.LastWriteTimeUtc.Ticks;
+            if (!known.TryGetValue(key, out int silent))
+            {
+                silent = -1;
+                if (path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+                {
+                    var job = Task.Run(() => Wav(path));
+                    while (!job.IsCompleted) yield return null;
+                    silent = job.IsFaulted ? -1 : job.Result;
+                }
+                else if (path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)) yield return Mp3(path, x => silent = x < 0 ? -1 : Mathf.Max(0, x - Keep));
+                known[key] = silent;
+            }
+            int end = clip.samples - silent;
+            got(silent < 0 ? 0 : Mathf.Clamp(end, 0, clip.samples));
+        }
+
+        /// <summary>Silent samples at the end of a WAV; -1 = it could not be read.</summary>
+        static int Wav(string path)
+        {
+            const int Block = 1 << 15;
+            using (var w = MusicWav.Open(path))
+            {
+                if (w.error != null) return -1;
+                var b = new float[Block * 2];
+                for (int end = w.samples; end > 0; end -= Block)
+                {
+                    int at = Math.Max(0, end - Block), n = w.Read(at, b, end - at);
+                    int last = Last(b, n, 2);
+                    if (last >= 0) return w.samples - 1 - (at + last);
+                }
+                return w.samples;
+            }
+        }
+
+        static int Last(float[] b, int samples, int channels)
+        {
+            for (int i = samples * channels - 1; i >= 0; i--)
+                if (Math.Abs(b[i]) > MusicCheck.Silence) return i / channels;
+            return -1;
+        }
+
+        static IEnumerator Mp3(string path, Action<int> got)
+        {
+            string part = Path.Combine(Application.temporaryCachePath, "music_end_" + Guid.NewGuid().ToString("N") + ".mp3");
+            var job = Task.Run(() => CutMp3(path, part));
+            while (!job.IsCompleted) yield return null;
+            int want = job.IsFaulted ? 0 : job.Result, silent = -1;
+            if (want > 0)
+            {
+                AudioClip c = null;
+                yield return MusicLibrary.FromFile(part, (x, err) => c = x, false);
+                // (the length must be the one that was cut: a decoder that guesses it would move the end)
+                if (c != null && Mathf.Abs(c.samples - want) <= 3 * 1152)
+                {
+                    var b = new float[c.samples * c.channels];
+                    if (c.GetData(b, 0)) silent = c.samples - 1 - Last(b, c.samples, c.channels);
+                }
+                if (c != null) UnityEngine.Object.Destroy(c);
+            }
+            try { File.Delete(part); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            got(silent);
+        }
+
+        static readonly int[] Rates1 = { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 };
+        static readonly int[] Rates2 = { 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160 };
+
+        /// <summary>One frame of an MP3 at <paramref name="i"/>: its length in bytes, 0 = there is none.</summary>
+        static int Frame(byte[] d, int i, out int samples, out int rate)
+        {
+            samples = rate = 0;
+            if (i < 0 || i + 4 > d.Length || d[i] != 0xFF || (d[i + 1] & 0xE0) != 0xE0) return 0;
+            int ver = d[i + 1] >> 3 & 3, layer = d[i + 1] >> 1 & 3, br = d[i + 2] >> 4, sr = d[i + 2] >> 2 & 3;
+            if (ver == 1 || layer != 1 || br == 0 || br == 15 || sr == 3) return 0;
+            rate = new[] { 44100, 48000, 32000 }[sr] >> (ver == 3 ? 0 : ver == 2 ? 1 : 2);
+            samples = ver == 3 ? 1152 : 576;
+            return samples / 8 * (ver == 3 ? Rates1 : Rates2)[br] * 1000 / rate + (d[i + 2] >> 1 & 1);
+        }
+
+        /// <summary>The last seconds of an MP3 as a file of their own, with a first frame that says how many there are. How many
+        /// samples it holds; 0 = this is not an MP3 that can be cut.</summary>
+        static int CutMp3(string path, string to)
+        {
+            byte[] d = File.ReadAllBytes(path);
+            int i = 0;
+            if (d.Length > 10 && d[0] == 'I' && d[1] == 'D' && d[2] == '3') i = 10 + ((d[6] & 127) << 21 | (d[7] & 127) << 14 | (d[8] & 127) << 7 | d[9] & 127);
+            while (i < d.Length - 4 && i < (1 << 20) && Frame(d, i, out _, out _) == 0) i++;
+            var at = new List<int>();
+            int per = 0, rate = 0, head = i;
+            for (; ; )
+            {
+                int n = Frame(d, i, out int s, out int r);
+                if (n <= 0 || i + n > d.Length) break;
+                if (at.Count == 0) { per = s; rate = r; }
+                at.Add(i);
+                i += n;
+            }
+            if (at.Count < 50) return 0;
+            int keep = Math.Min(at.Count - 2, Seconds * rate / per), from = at[at.Count - keep], end = i;
+            int first = at[1] - at[0], info = Find(d, head, first, "Xing"), len = end - from;
+            if (info < 0) info = Find(d, head, first, "Info");
+            using (var f = File.Create(to))
+            {
+                if (info >= 0 && info + 12 <= first)
+                {
+                    // the same first frame, with the number of frames that follow and nothing else in it
+                    var x = new byte[first];
+                    Buffer.BlockCopy(d, head, x, 0, info + 4);
+                    x[info + 7] = 1;
+                    x[info + 8] = (byte)(keep >> 24); x[info + 9] = (byte)(keep >> 16); x[info + 10] = (byte)(keep >> 8); x[info + 11] = (byte)keep;
+                    f.Write(x, 0, x.Length);
+                }
+                f.Write(d, from, len);
+            }
+            return keep * per;
+        }
+
+        static int Find(byte[] d, int at, int len, string s)
+        {
+            for (int i = 4; i + 4 <= len && at + i + 4 <= d.Length; i++)
+                if (d[at + i] == s[0] && d[at + i + 1] == s[1] && d[at + i + 2] == s[2] && d[at + i + 3] == s[3]) return i;
+            return -1;
+        }
+    }
+#endif
+}

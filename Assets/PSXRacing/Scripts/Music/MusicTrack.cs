@@ -36,7 +36,7 @@ namespace PSXRacing
         public int beatsPerBar = 4;
         /// <summary>Where the first beat of the first bar lies, seconds from the file's start.</summary>
         public double firstBeat;
-        /// <summary>The part that repeats, seconds; an end of 0 = the end of the file.</summary>
+        /// <summary>The part that repeats, seconds; an end of 0 = the end of the sound.</summary>
         public double loopStart, loopEnd;
         /// <summary>The track louder or quieter than the game would play it by its loudness, dB.</summary>
         public float volumeDb;
@@ -53,10 +53,12 @@ namespace PSXRacing
         public double BarSeconds => bpm > 1f ? Math.Max(1, beatsPerBar) * 60.0 / bpm : 0.0;
         public string ShownTitle => string.IsNullOrEmpty(title) ? Pretty(id) : title;
 
-        /// <summary>The loop region in samples of a file <paramref name="samples"/> long at <paramref name="rate"/>.</summary>
-        public void LoopSamples(int samples, int rate, out int from, out int to)
+        /// <summary>The loop region in samples of a file <paramref name="samples"/> long at <paramref name="rate"/>. Without a loop
+        /// end of its own a track repeats where its sound ends (<paramref name="soundEnd"/>, 0 = not known), not where the file does:
+        /// a second and more of silence at the end was a hole in every repeat.</summary>
+        public void LoopSamples(int samples, int rate, out int from, out int to, int soundEnd = 0)
         {
-            to = loopEnd > 0.0 ? (int)Math.Round(loopEnd * rate) : samples;
+            to = loopEnd > 0.0 ? (int)Math.Round(loopEnd * rate) : samples - soundEnd > rate / 50 && soundEnd > rate / 2 ? soundEnd : samples;
             if (to > samples || to <= 0) to = samples;
             from = (int)Math.Round(Math.Max(0.0, loopStart) * rate);
             if (from >= to - rate / 2) from = 0;   // a region under half a second is a mistake, not a loop
@@ -128,7 +130,7 @@ namespace PSXRacing
             "beats per bar = 4\r\n" +
             "first beat = 0        (seconds into the file)\r\n" +
             "loop start = 0        (seconds; 0 = the start of the file)\r\n" +
-            "loop end = 0          (seconds; 0 = the end of the file)\r\n" +
+            "loop end = 0          (seconds; 0 = where the sound ends)\r\n" +
             "volume = 0            (dB, + louder, - quieter; the game already makes all tracks equally loud)\r\n" +
             "play in = everywhere  (everywhere, menus or races)\r\n" +
             (oneLevel ? "" :

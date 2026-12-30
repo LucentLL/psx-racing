@@ -43,6 +43,7 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestBenchWords), TestBenchWords);
                 Guard(nameof(TestTurboOff), TestTurboOff);
                 Guard(nameof(TestTurboOffPage), TestTurboOffPage);
+                Guard(nameof(TestBoardSentence), TestBoardSentence);
             }
             finally { BenchHoldSaves(false); LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
         }
@@ -92,6 +93,20 @@ namespace PSXRacing.EditorTools
             public string Words() => string.Join("\n", All<Text>().Where(t => t.enabled && !string.IsNullOrEmpty(t.text)).Select(t => t.text));
             public bool Says(string part) => Words().IndexOf(part, System.StringComparison.OrdinalIgnoreCase) >= 0;
             public string Buttons() => string.Join(", ", All<Button>().Select(b => b.name.StartsWith("Btn_") ? b.name.Substring(4) : b.name));
+            /// <summary>Is a sentence there, and what other words or button does it touch? "" = nothing; null = it is not there.</summary>
+            public string Touches(string sentence, params string[] buttons)
+            {
+                Rect Box(RectTransform t) { var c = new Vector3[4]; t.GetWorldCorners(c); return Rect.MinMaxRect(c[0].x, c[0].y, c[2].x, c[2].y); }
+                var me = All<Text>().FirstOrDefault(t => t.enabled && t.text == sentence);
+                if (me == null) return null;
+                var r = Box(me.rectTransform);
+                float unit = me.rectTransform.lossyScale.y;
+                if (me.preferredHeight > me.rectTransform.rect.height + 1f) return "its own box, too low by " + (me.preferredHeight - me.rectTransform.rect.height);
+                r = Rect.MinMaxRect(r.xMin + 2f * unit, r.yMin + 3f * unit, r.xMax - 2f * unit, r.yMax - 3f * unit);   // (air above and below the letters)
+                foreach (var t in All<Text>()) if (t != me && t.enabled && !string.IsNullOrEmpty(t.text) && Box(t.rectTransform).Overlaps(r)) return "the words " + t.text;
+                foreach (var n in buttons) { var b = Find(n); if (b != null && Box((RectTransform)b.transform).Overlaps(r)) return "the button " + n; }
+                return "";
+            }
             /// <summary>Do two buttons of the page's own body stand on each other?</summary>
             public string Overlap(params string[] names)
             {
@@ -403,6 +418,42 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        static void TestBoardSentence()
+        {
+            Line("THE BLACKLIST: the sentence of the name above keeps off the car picker, one line or two");
+            if (!CarCatalog.Ready) { Check(false, "the catalog loads"); return; }
+            string world = BenchWorld(100f);
+            string[] around = { "bl_car_prev", "bl_car_next", "CHALLENGE", "BL_RACE", "BL_WALK" };
+            foreach (var (what, size) in HandSizes)
+            {
+                int full = 0, gone = 0, all = 0; string worst = null, lost = null;
+                foreach (var who in Blacklist.Rivals)
+                    for (int way = 0; way < 3 + who.taunts.Length; way++)
+                    {
+                        var s = BenchLoad(world, out var car);
+                        s.blInvited = true; s.streetRep = 60f; Blacklist.SeedBoard(s);
+                        var you = Blacklist.EntryOf(s, Blacklist.PlayerKey);
+                        s.blBoard.Remove(you); s.blBoard.Insert(Blacklist.RankOf(s, who.alias), you);
+                        s.blNews = new List<string> { "one", "two", "three", "four", "five" };
+                        s.blChallenge = new RankChallenge();
+                        string said;
+                        if (way == 0) { s.blRematchAlias = who.alias; s.blRematchDay = s.day + 5; said = Blacklist.ChallengeRefusal(s); }
+                        else if (way == 1) { if (Blacklist.ChallengeDown(s) == null) continue; said = "Every race you skip is one you lose."; }
+                        else { if (way == 2) Blacklist.ChallengeUp(s); said = null; }
+                        string line = (way < 3 ? who.taunts.OrderByDescending(x => x.Length).First() : who.taunts[way - 3]).Replace("{playerCar}", "Mitsubishi Lancer Evolution");
+                        said = said ?? who.alias + ": \"" + line + "\"";
+                        using (var p = new PageHand("rivals", size, ("tauntAlias", who.alias), ("tauntLine", line)))
+                        {
+                            all++;
+                            string hit = p.Touches(said, around);
+                            if (hit == null) { gone++; lost = lost ?? said; } else if (hit == "") full++; else worst = worst ?? said + " ON " + hit;
+                        }
+                    }
+                Check(worst == null, what + ": it touches nothing (" + all + " pages: " + full + " with it, " + gone + " without the room)", worst);
+                Line("      " + what + ": left out, for example: " + (lost ?? "none"));
+            }
+        }
+
         static void TestEnginePathPage()
         {
             Line("THE ENGINE'S PAGE: three ways side by side, the stages of the chosen one, and back");
@@ -421,6 +472,7 @@ namespace PSXRacing.EditorTools
                     Check(p.Has("ENGINE") && !p.Has("TURBO + BLOWER") && p.Says("3 WAYS OPEN"), what + ": one tile for the engine, it says three ways are open", p.Buttons());
                     Check(p.Press("ENGINE") && p.Get<string>("tab") == "enginepaths" && ways.All(p.Has), what + ": pressed: the three ways", p.Buttons());
                     Check(p.Overlap(ways) == null, what + ": none on another", p.Overlap(ways));
+                    Check(p.Says("SHOP, BLOWER BY YOU") && p.Says("YOU FIT THE BLOWER"), what + ": the blower's way says who fits the blower", p.Words().Replace('\n', '|'));
                     foreach (var r in EnginePaths.For(s, car, spec))
                         Check(p.Says(r.hp + " HP") && p.Says(MenuKit.Money(r.diy)) && p.Says(MenuKit.Money(r.shop + r.blowerPrice)) && p.Says(r.closes) && p.Says(MenuKit.Money(r.back)),
                               what + ": " + r.name + ": its power, both prices, what it closes, what the way back costs", r.hp + " hp, " + r.diy + ", " + r.shop + ", " + r.days + " days, back " + r.back);

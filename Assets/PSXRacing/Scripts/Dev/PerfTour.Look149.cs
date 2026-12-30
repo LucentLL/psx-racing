@@ -32,7 +32,7 @@ namespace PSXRacing
             RaceHandoff.ClearAll(); RaceHandoff.FromLifeSim = true; RaceHandoff.TrackIndex = venue; RaceHandoff.TimeOfDayIndex = hour >= 0 ? hour : TimeOfDay.Noon;
             if (weather >= 0) RaceHandoff.WeatherOverride = weather;
             RaceHandoff.StartFuelPct = 100f; RaceHandoff.TrafficLevel = TrafficLevels.None; RaceHandoff.Solo = true;
-            LifeHomeScreen.FillCarRequestFor(S, mine); RaceHandoff.CarId = owned; LifeSimManager.Save(); Time.timeScale = 1f;
+            LifeHomeScreen.FillCarRequestFor(S, mine); RaceHandoff.CarId = owned; RaceHandoff.CarSpecId = mine.specId; LifeSimManager.Save(); Time.timeScale = 1f;
             int scene = TrackCatalog.SceneIndex(venue); SceneGate.Load(scene); car = null;
             for (float waited = 0f; waited < 240f; waited += Mathf.Min(Time.unscaledDeltaTime, 1f))
             {

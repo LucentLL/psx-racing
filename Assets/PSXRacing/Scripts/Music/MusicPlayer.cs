@@ -390,7 +390,7 @@ namespace PSXRacing
             var t = pair.entry.track;
             var p = new Play { pair = pair, track = t, rate = pair.amb.frequency, trim = MusicLibrary.Trim(pair.entry) };
             int len = pair.one ? pair.amb.samples : Mathf.Min(pair.amb.samples, pair.top.samples);
-            t.LoopSamples(len, p.rate, out p.loopFrom, out p.loopTo);
+            t.LoopSamples(len, p.rate, out p.loopFrom, out p.loopTo, pair.soundEnd);
             p.native = p.loopFrom == 0 && p.loopTo == pair.amb.samples && (pair.one || pair.amb.samples == pair.top.samples);
             p.goal = 1f; p.gain = 0f; p.perSecond = 1f / Mathf.Max(0.05f, fade);
             int s0 = Mathf.Clamp((int)(fromSeconds * p.rate), 0, Mathf.Max(0, p.loopTo - p.rate));

@@ -45,6 +45,8 @@ namespace PSXRacing.EditorTools
                 MusicCannotPlay(MusicRoom(root, "broken"), standIn);
                 MusicNote(MusicRoom(root, "note"));
                 MusicRows();
+                MusicSilentEnd(MusicRoom(root, "end"));
+                MusicRealFiles(System.Environment.GetEnvironmentVariable("PSX_MUSIC_ENDS"));
             }
             finally
             {
@@ -276,6 +278,75 @@ namespace PSXRacing.EditorTools
 
         // ---- the tools ----
 
+        /// <summary>12-30: the silence at a track's end is left out when it repeats.</summary>
+        static void MusicSilentEnd(string dir)
+        {
+            const int Rate = 48000;
+            Wav(Path.Combine(dir, "Late_AMBIENT.wav"), 3f, 220f, 0.3f, 0f, 1.75f);
+            Wav(Path.Combine(dir, "Late_FULL.wav"), 3.5f, 220f, 0.3f, 0.2f, 1.25f);
+            Wav(Path.Combine(dir, "Own.wav"), 3f, 220f, 0.3f, 0f, 2f);
+            File.WriteAllText(Path.Combine(dir, "Own.txt"), "title = Own\r\nloop end = 4\r\n");
+            Wav(Path.Combine(dir, "Whole.wav"), 3f, 220f, 0.3f);
+            SilentMp3(Path.Combine(dir, "Nothing.mp3"), 300);
+            MusicScan(dir);
+            (int from, int to, int len) Turn(string id)
+            {
+                var e = MusicLibrary.All.FirstOrDefault(x => x.track.id == id);
+                if (e == null) { Check(false, "(the track " + id + " is in the list)"); return (0, 0, 0); }
+                var p = MusicLoad(e);
+                Check(p.error == null && p.amb != null, "(" + id + " loads)", p.error);
+                if (p.amb == null) return (0, 0, 0);
+                e.track.LoopSamples(p.amb.samples, p.amb.frequency, out int a, out int b, p.soundEnd);
+                int n = p.amb.samples;
+                foreach (var c in new[] { p.amb, p.top }) if (c != null) Object.DestroyImmediate(c);
+                return (a, b, n);
+            }
+            var t = Turn("Late");
+            Check(t.from == 0 && t.len == Mathf.RoundToInt(4.75f * Rate) && Mathf.Abs(t.to - 3.5f * Rate) < 200, "two layers, one silent for 1.75 s and one for 1.25 s at the end: it repeats where the later one ends", t.to / (float)Rate);
+            t = Turn("Own");
+            Check(t.to == 4 * Rate, "a loop end written in the text file is kept, silence or not", t.to / (float)Rate);
+            t = Turn("Whole");
+            Check(t.to == t.len, "a file with sound up to its end repeats whole", t.len - t.to);
+            t = Turn("Nothing");
+            Check(t.to == t.len && t.len > 0, "a file of nothing but silence is left alone", t.to);
+        }
+
+        /// <summary>PSX_MUSIC_ENDS = a folder of real tracks: where each file's sound ends as the game finds it, against the whole file decoded.</summary>
+        static void MusicRealFiles(string dir)
+        {
+            if (string.IsNullOrEmpty(dir)) return;
+            foreach (var f in Directory.GetFiles(dir).Where(x => x.EndsWith(".wav") || x.EndsWith(".mp3")))
+            {
+                AudioClip packed = null, open = null; int end = -1;
+                MusicSteps(MusicLibrary.FromFile(f, (c, x) => packed = c));
+                MusicSteps(MusicLibrary.FromFile(f, (c, x) => open = c, false));
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                MusicSteps(MusicTail.SoundEnd(f, packed, x => end = x));
+                double took = clock.Elapsed.TotalSeconds;
+                var b = new float[open.samples * open.channels]; open.GetData(b, 0);
+                int last = b.Length - 1; while (last >= 0 && Mathf.Abs(b[last]) <= MusicCheck.Silence) last--;
+                float s = open.frequency; int heard = last / open.channels + 1;
+                Check(end >= heard - 10 && end - heard < 0.08f * s, "real file " + Path.GetFileName(f) + ": the end is found (" + took.ToString("0.00") + " s)",
+                      "found " + (end / s).ToString("0.000") + ", heard to " + (heard / s).ToString("0.000") + ", file " + (packed.samples / s).ToString("0.000") + " / " + (open.samples / s).ToString("0.000"));
+                Object.DestroyImmediate(packed); Object.DestroyImmediate(open);
+            }
+        }
+
+        static void MusicSteps(IEnumerator start)
+        {
+            var open = new Stack<IEnumerator>();
+            open.Push(start);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (open.Count > 0 && clock.Elapsed.TotalSeconds < 60)
+            {
+                var top = open.Peek();
+                if (top.Current is AsyncOperation busy && !busy.isDone) { System.Threading.Thread.Sleep(2); continue; }
+                if (!top.MoveNext()) { open.Pop(); continue; }
+                if (top.Current is IEnumerator inner) open.Push(inner);
+                else if (top.Current == null) System.Threading.Thread.Sleep(1);
+            }
+        }
+
         static string MusicRoom(string root, string name) => Directory.CreateDirectory(Path.Combine(root, name)).FullName;
 
         /// <summary>The list as the game makes it at its start, with this folder in the place of the one beside the exe.</summary>
@@ -322,10 +393,10 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>A tone, 48 kHz, 16 bit, stereo; <paramref name="drums"/>: a beat of noise over it.</summary>
-        static void Wav(string path, float seconds, float hz, float level, float drums = 0f)
+        static void Wav(string path, float seconds, float hz, float level, float drums = 0f, float silence = 0f)
         {
             const int Rate = 48000;
-            int n = Mathf.RoundToInt(seconds * Rate);
+            int sound = Mathf.RoundToInt(seconds * Rate), n = sound + Mathf.RoundToInt(silence * Rate);
             var rnd = new System.Random(7);
             using (var w = new BinaryWriter(File.Create(path)))
             {
@@ -336,7 +407,7 @@ namespace PSXRacing.EditorTools
                 {
                     float beat = Mathf.Exp(-(i % (Rate / 4)) / 2000f);
                     float v = level * Mathf.Sin(2f * Mathf.PI * hz * i / Rate) + drums * beat * ((float)rnd.NextDouble() * 2f - 1f);
-                    short s = (short)(Mathf.Clamp(v, -1f, 1f) * 32767f);
+                    short s = i < sound ? (short)(Mathf.Clamp(v, -1f, 1f) * 32767f) : (short)0;
                     w.Write(s); w.Write(s);
                 }
             }

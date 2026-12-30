@@ -77,7 +77,7 @@ namespace PSXRacing
         static string N(double v, string f = "0.0") => v.ToString(f, CultureInfo.InvariantCulture);
 
         /// <summary>Quieter than this is silence at the ends (-66 dB).</summary>
-        const float Silence = 0.0005f;
+        public const float Silence = 0.0005f;
 
         /// <summary>Whole-file check of a track's WAV files. <paramref name="paths"/>: layer -> file.</summary>
         public static Report Run(MusicTrack t, Dictionary<MusicLayer, string> paths)
@@ -147,7 +147,7 @@ namespace PSXRacing
                 if (f.peak < 0.01f) r.fixes.Add(f.name + " is silent.");
                 bool stem = f.layer == MusicLayer.Dnb;   // drums alone may well start or end on a rest
                 if (!stem && f.silentHead > 0.01) r.warnings.Add(f.name + " starts with " + N(f.silentHead * 1000.0, "0") + " ms of silence: a hole every time it repeats" + (f.silentHead < 0.08 ? " (typical of a file that was once an MP3)." : "."));
-                if (!stem && f.silentTail > 0.01) r.warnings.Add(f.name + " ends with " + N(f.silentTail * 1000.0, "0") + " ms of silence: a hole every time it repeats. The tails of the end should run over into the start.");
+                if (!stem && f.silentTail > 0.01) r.warnings.Add(f.name + " ends with " + N(f.silentTail * 1000.0, "0") + " ms of silence: the game leaves it out when the track repeats. Better still, the tails of the end run over into the start.");
                 if (!stem && f.fadeHead > 15.0 && f.silentHead <= 0.01) r.warnings.Add(f.name + " seems to fade in at its start: it sinks away every time it repeats. No fades, the end runs straight into the start.");
                 if (!stem && f.fadeTail > 15.0 && f.silentTail < 0.05) r.warnings.Add(f.name + " seems to fade out at its end: it sinks away every time it repeats. No fades, the end runs straight into the start.");
                 if (f.seam > 12.0) r.warnings.Add(f.name + ": the end does not run into the start (a step " + N(f.seam, "0") + " times the sound's own): a click may be heard where it repeats.");
@@ -192,7 +192,7 @@ namespace PSXRacing
                 unknown |= !f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
             }
             if (mp3 != null && !one) r.warnings.Add(mp3 + " is an MP3: " + Mp3Gap);
-            else if (mp3 != null) r.notes.Add("an MP3 has a short gap at its start and its end: it may be heard where the track repeats. A WAV has none.");
+            else if (mp3 != null) r.notes.Add("an MP3 has a short gap at its start: it may be heard where the track repeats. A WAV has none.");
             if (unknown) r.notes.Add("how loud it is was not measured (only WAV files are). Too loud or too quiet beside the others: write  volume = -3  or  volume = +3  in " + t.id + ".txt.");
         }
 

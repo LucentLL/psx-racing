@@ -484,6 +484,8 @@ namespace PSXRacing
             public string error;
             public bool done;
             public float seconds;
+            /// <summary>Where the sound of the two ends, samples: after it the files are silent. 0 = not known (built in, OGG).</summary>
+            public int soundEnd;
         }
 
         /// <summary>Load a track's levels without holding a frame up. <paramref name="p"/>.done when it is over.</summary>
@@ -514,6 +516,14 @@ namespace PSXRacing
                 yield return FromFile(e.files[e.Base], (c, x) => { a = c; err = err ?? x; });
                 if (err == null && !p.one) yield return FromFile(e.files[top], (c, x) => { b = c; err = err ?? x; });
                 p.amb = a; p.top = b; p.error = err;
+                if (err == null && e.track.loopEnd <= 0.0)
+                {
+                    // the later of the two: drums may stop a bar before the rest
+                    int ends = 0;
+                    yield return MusicTail.SoundEnd(e.files[e.Base], a, x => ends = x);
+                    if (ends > 0 && b != null) yield return MusicTail.SoundEnd(e.files[top], b, x => ends = x > 0 ? Math.Max(ends, x) : 0);
+                    p.soundEnd = ends;
+                }
             }
 #endif
             if (p.error == null && !p.one && p.amb.frequency != p.top.frequency) p.error = "the two files have different sample rates";
@@ -534,7 +544,7 @@ namespace PSXRacing
         }
 
 #if !UNITY_WEBGL || UNITY_EDITOR
-        static IEnumerator FromFile(string path, Action<AudioClip, string> got)
+        public static IEnumerator FromFile(string path, Action<AudioClip, string> got, bool compressed = true)
         {
             if (path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) { yield return FromWav(path, got); yield break; }
             // OGG and MP3 are Unity's to decode, on Windows and on Android alike; kept compressed, so a long song costs a
@@ -543,7 +553,7 @@ namespace PSXRacing
             using (var req = UnityWebRequestMultimedia.GetAudioClip(new Uri(path).AbsoluteUri, mp3 ? AudioType.MPEG : AudioType.OGGVORBIS))
             {
                 var h = (DownloadHandlerAudioClip)req.downloadHandler;
-                h.compressed = true;
+                h.compressed = compressed;
                 yield return req.SendWebRequest();
                 if (req.result != UnityWebRequest.Result.Success) { got(null, Path.GetFileName(path) + ": " + req.error); yield break; }
                 var c = h.audioClip;
