@@ -3788,6 +3788,8 @@ namespace PSXRacing
                 fBrake = Mathf.Min(fBrake, EngineBrakeRearCircleShare * rearCircleTotal);
                 driveForce -= fBrake * Mathf.Sign(forwardSpeed);
             }
+            float converter = ConverterPush(accelPedal, brakePedal, ratio);   // (12-30: the automatic at a walk, CarController.Converter.cs)
+            if (converter > driveForce) { driveForce = converter; tractionForce = Mathf.Max(tractionForce, converter); }
             if (Grid != GridPhase.Off) tractionForce = driveForce = GridDrive(dt);
 
             bool abs = Abs;

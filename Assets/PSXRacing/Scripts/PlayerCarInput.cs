@@ -97,7 +97,7 @@ namespace PSXRacing
         void OnDisable()
         {
             if (Active == this) Active = null;
-            if (car != null) car.ClearWheelSteer();
+            if (car != null) { car.ClearWheelSteer(); car.Converter = false; }
         }
 
         void Start()
@@ -323,6 +323,7 @@ namespace PSXRacing
             if (temp != null && temp.Seized) throttle = 0f;
             if (DamageRules.Wrecked(car)) throttle = 0f;   // R1a part 2: the car cannot go on
             if (GasPump.Fuelling) { throttle = 0f; handbrake = true; }
+            car.Converter = inputEnabled && !(tank != null && tank.Starved) && !(temp != null && temp.Seized) && !DamageRules.Wrecked(car) && !GasPump.Fuelling;   // (an engine that runs, a driver in it)
 
             if (ScriptedSteer.HasValue) { analogSteer = ScriptedSteer.Value; wheelDeg = null; }
 
