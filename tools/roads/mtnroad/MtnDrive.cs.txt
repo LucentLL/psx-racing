@@ -71,6 +71,7 @@ namespace PSXRacing.EditorTools
             while (rm.State == RaceManager.RaceState.Countdown) yield return null;
             t0 = Time.time; live = true; if (System.Environment.GetEnvironmentVariable("PSX_MTN_COUNT") == "1") { yield return Count(); yield break; }
             if (System.Environment.GetEnvironmentVariable("PSX_MTN_FRAME") == "1") { yield return Frames(); yield break; }
+            if (System.Environment.GetEnvironmentVariable("PSX_MTN_FRAME") == "town") { yield return TownFrames(); yield break; }
             if (solo) { yield return new WaitForSeconds(2f); yield return Solo(); }
             if (System.Environment.GetEnvironmentVariable("PSX_MTN_ENDTEST") != null) yield return Ends();
         }
@@ -206,6 +207,36 @@ namespace PSXRacing.EditorTools
             }
         }
         // ---- the frame: standing at the spots and driving the mile, uncapped
+        /// <summary>What a town costs: the same view with everything, without the parked cars, without the town (its buildings, yards and cars), in turns, four times each.</summary>
+        IEnumerator TownFrames()
+        {
+            foreach (var c in rm.allCars) if (c != rm.playerCar) c.gameObject.SetActive(false);
+            var car = rm.playerCar; var ai = car.GetComponent<AIDriver>(); if (ai != null) ai.enabled = false; Time.captureDeltaTime = 0f; Time.timeScale = 1f; Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
+            var town = new List<GameObject>(); GameObject cars0 = null;
+            foreach (var t in FindObjectsByType<Transform>(FindObjectsInactive.Exclude)) { if (t.name == "WorldCars") { cars0 = t.gameObject; continue; } if (t.name.StartsWith("Town") && (t.parent == null || !t.parent.name.StartsWith("Town"))) town.Add(t.gameObject); }
+            var cam = Camera.main; int tris = 0, rend = 0; foreach (var g in town) foreach (var r in g.GetComponentsInChildren<Renderer>()) rend++; int cr = 0; if (cars0 != null) foreach (var r in cars0.GetComponentsInChildren<MeshFilter>()) { cr++; if (r.sharedMesh != null) for (int k = 0; k < r.sharedMesh.subMeshCount; k++) tris += (int)(r.sharedMesh.GetIndexCount(k) / 3); }
+            L($"TOWN FRAMES on {SystemInfo.graphicsDeviceName}, screen {Screen.width}x{Screen.height}; town: {town.Count} groups, {rend} renderers; parked cars: {(cars0 != null ? cars0.transform.childCount : 0)}, {cr} meshes, {tris} triangles");
+            var dc = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Draw Calls Count"); var tc = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Triangles Count"); var ft = new FrameTiming[1];
+            foreach (float at in new[] { 6866f, 6900f, 7040f })
+            {
+                At(at, 1.6f, out var p, out var t, out _); if (Top(p, 2f, out var h)) p = h.point; car.TeleportTo(p + Vector3.up * 0.45f, Quaternion.LookRotation(t, Vector3.up)); float b0 = Time.realtimeSinceStartup;
+                while (Time.realtimeSinceStartup - b0 < 5f) { car.throttleInput = 0f; car.brakeInput = 1f; car.handbrakeInput = true; yield return null; }
+                var ms = new[] { new List<float>(), new List<float>(), new List<float>() }; var gp = new[] { new List<float>(), new List<float>(), new List<float>() }; var dn = new double[3]; var tn = new double[3];
+                for (int round = 0; round < 4; round++) for (int m0 = 0; m0 < 3; m0++)
+                {
+                    int m = (m0 + round) % 3; foreach (var g in town) g.SetActive(m != 2); if (cars0 != null) cars0.SetActive(m == 0); float b1 = Time.realtimeSinceStartup, last = b1;
+                    while (Time.realtimeSinceStartup - b1 < 4.5f)
+                    {
+                        yield return null; float now = Time.realtimeSinceStartup; car.throttleInput = 0f; car.brakeInput = 1f; car.handbrakeInput = true; FrameTimingManager.CaptureFrameTimings();
+                        if (now - b1 > 1.5f) { ms[m].Add((now - last) * 1000f); dn[m] += dc.LastValue; tn[m] += tc.LastValue; if (FrameTimingManager.GetLatestTimings(1, ft) > 0 && ft[0].gpuFrameTime > 0) gp[m].Add((float)ft[0].gpuFrameTime); } last = now;
+                    }
+                }
+                string One(int m) { ms[m].Sort(); gp[m].Sort(); int n = ms[m].Count; return $"fastest 10 % under {F(ms[m][n / 10])} ms, middle {F(ms[m][n / 2])}, card {(gp[m].Count > 0 ? F(gp[m][gp[m].Count / 2]) : "-")}, {dn[m] / n:0} draws, {tn[m] / n / 1000:0} k triangles"; }
+                L($"TOWN at {F(at, "0")} m | all: {One(0)} | no parked cars: {One(1)} | no town: {One(2)} | the town costs {F(ms[0][ms[0].Count / 10] - ms[2][ms[2].Count / 10])} ms in the fast tenth, the cars {F(ms[0][ms[0].Count / 10] - ms[1][ms[1].Count / 10])}"); Report();
+                foreach (var g in town) g.SetActive(true); if (cars0 != null) cars0.SetActive(true);
+            }
+            L("FRAMES done"); Report(); EditorApplication.Exit(0);
+        }
         IEnumerator Frames()
         {
             foreach (var c in rm.allCars) if (c != rm.playerCar) c.gameObject.SetActive(false);

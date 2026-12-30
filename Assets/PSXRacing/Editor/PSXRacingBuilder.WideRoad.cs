@@ -35,6 +35,7 @@ namespace PSXRacing.EditorTools
         {
             public float from, to, cl, band, half0; public float[] rest, bridges; public int wild, pastEnd; public WidePart[] parts;
             public int[] gx, gz; public float[] sd, ry, gy;
+            public float lowTo;   // metres from the pavement at which the hand the ground lies under the laid land has run out (0 = it goes on to where the ground is itself again)
             public int i0; public float[] wl, wr, lf, lb, own, noBack, divided, drop;
             public SideRoadRec[] roads; public WideFence[] fences; public WideMast[] masts; public WideLine[] map, pave, clear; public WideOver[] overs;
         }
@@ -193,7 +194,8 @@ namespace PSXRacing.EditorTools
         static float WideGround(float x, float z, float g)
         {
             if (!WideAt(x, z, out float sd, out _, out float gy)) return g;
-            return Mathf.Lerp(g, gy - 0.30f, 1f - Mathf.SmoothStep(0f, 1f, wide.wild != 0 ? Mathf.InverseLerp(15f, 44f, sd) : Mathf.InverseLerp(12f, 40f, sd)));
+            float low = wide.lowTo > 14f ? 0.30f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(14f, wide.lowTo, sd))) : 0.30f;   // no laid land out there: a side road stood a foot over the ground beside it (12-29)
+            return Mathf.Lerp(g, gy - low, 1f - Mathf.SmoothStep(0f, 1f, wide.wild != 0 ? Mathf.InverseLerp(15f, 44f, sd) : Mathf.InverseLerp(12f, 40f, sd)));
         }
 
         /// <summary>From ForEachStageLatticeSample: the lattice stays under all of it.</summary>
@@ -627,7 +629,7 @@ namespace PSXRacing.EditorTools
             var rimLow = WideRimLow(); var own = new TopGrid(); var cnt = new Dictionary<(long, long), int>(); var rim = new List<(WidePart p, Vector3 a, Vector3 b, Vector3 c, (long, long) key)>(); var box = new Dictionary<long, bool>();
             foreach (var p in wide.parts)
             {
-                if (p.m == "white" || p.m == "yellow" || p.m == "curbface" || p.m == "ramp") continue; bool land = p.m == "verge" || p.m == "floor";
+                if (p.m == "white" || p.m == "yellow" || p.m == "curbface" || p.m == "ramp") continue; bool land = p.m == "verge" || p.m == "floor" || p.m == "walk";   // a walk that ends in the open (6,036 m) stands on a bank too
                 for (int k = 0; k + 2 < p.t.Length; k += 3)
                 {
                     Vector3 a = WideCorner(p, p.t[k], rimLow), b = WideCorner(p, p.t[k + 1], rimLow), c = WideCorner(p, p.t[k + 2], rimLow); own.Add(a, b, c, false);
@@ -683,7 +685,7 @@ namespace PSXRacing.EditorTools
                     float yo = beside.At(q.x + n.x * 0.03f, q.z + n.y * 0.03f, out _), yi = beside.At(q.x - n.x * 0.02f, q.z - n.y * 0.02f, out _); float gap = float.IsNegativeInfinity(yo) ? 0.5f : q.y - yo; if (gap > 0.02f && q.y > yi) { open = true; gapMost = Mathf.Max(gapMost, gap); }
                 }
                 if (!open) continue; len += L; most = Mathf.Max(most, gapMost);
-                if (!by.TryGetValue(x.p.k, out var pair)) by[x.p.k] = pair = (new SideBuf(), new SideBuf()); var buf = x.p.m == "verge" ? pair.lawn : pair.floor;
+                if (!by.TryGetValue(x.p.k, out var pair)) by[x.p.k] = pair = (new SideBuf(), new SideBuf()); var buf = x.p.m == "floor" ? pair.floor : pair.lawn;
                 Vector2 na = outAt[RimKey(x.a.x, x.a.z)].normalized, nb = outAt[RimKey(x.b.x, x.b.z)].normalized; if (na == Vector2.zero || Vector2.Dot(na, n) < 0.3f) na = n; if (nb == Vector2.zero || Vector2.Dot(nb, n) < 0.3f) nb = n;
                 int pt = -1, pf = -1;
                 for (int s = 0; s <= m; s++)

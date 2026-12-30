@@ -13,9 +13,9 @@ def say(n,bad,txt):
     fails+=bool(bad); print(('FAIL ' if bad else 'ok   ')+n+': '+txt)
 HARD=('asphalt','gutter','walk','concrete','gravel','sand'); LAND=('verge','floor','median')
 OWN=[k for k in G if k[0].startswith('SideRoad_W')]; own=np.concatenate([G[k] for k in OWN]); own=own[soup.up(own)]; PN=[k for k in OWN if 'SidePaint' in k[1]]; surfk=[k for k in OWN if k not in PN]; S_=np.concatenate([G[k] for k in surfk]); fold=~soup.up(S_); S_=S_[~fold]; ST=soup.Top(S_)
-T=[];K=[]
+T=[];K=[];KK=[]
 for p in d['parts']:
-    if p['m'] in HARD+LAND: v=np.array(p['v'],float).reshape(-1,3); q=np.array(p['t']).reshape(-1,3); T.append(v[q]); K+=[p['m']]*len(q)
+    if p['m'] in HARD+LAND: v=np.array(p['v'],float).reshape(-1,3); q=np.array(p['t']).reshape(-1,3); T.append(v[q]); K+=[p['m']]*len(q); KK+=[p['k']]*len(q)
 T=np.concatenate(T); K=np.array(K); hard=np.isin(K,HARD); wp=np.load(sys.argv[3]) if len(sys.argv)>3 else None
 def lap(P):
     if wp is None: return ''
@@ -97,9 +97,12 @@ if SO:
             dr=mid[:,None]-tp; ds=np.nan_to_num(s0_[:,None]-sv,nan=9.); own=np.maximum(ST.at(Q)[0],SR_.at(Q)[0]).reshape(len(C),-1)>=tp-.01; pit=(dr>.5)&(dr-np.maximum(ds,0)>.5)&(mid[:,None]>-1e8)&~shapely.contains_xy(HU,Q[:,0],Q[:,1]).reshape(len(C),-1); PITS.append((pit.any(1).sum()*.5,np.where(pit,dr-np.maximum(ds,0),0).max()*39.4,r['name'] or r['cls'],lap(q[0]),float(s[pit.any(1)][0]) if pit.any() else 0.,'laid land' if (pit&own).sum()*2>pit.sum() else 'the stage\'s own ground'))
 # 5 things on the pavement
 HP=unary_union([shapely.Polygon(t) for t in T[hard][:,:,[0,2]]]).buffer(-.15); shapely.prepare(HP); st=defaultdict(int); wh={}
+# 12-29: a town's houses and the cars in its lots stand on laid lots on purpose; for them only the street counts: its walk, its gutter and the asphalt within 20 ft of the lap's own line (parts from 29 on = lots and the land around them)
+KK=np.array(KK); cT=T.mean(1)[:,[0,2]]; nearlap=(shapely.distance(shapely.LineString(wp[:,[0,2]]),shapely.points(cT))<6.) if wp is not None else np.ones(len(T),bool)
+HT_=unary_union([shapely.Polygon(t) for t in T[hard&(KK<29)&(np.isin(K,('gutter','walk'))|nearlap)][:,:,[0,2]]]).buffer(-.15); shapely.prepare(HT_)
 for (n,m),t in G.items():
     if (n,m) in OWN or (n,m) in OTH or n.startswith(('Wide','Paint','Line','Collider')): continue
-    b=t.reshape(-1,3); y,_=ST.at(b[:,[0,2]]) if len(b)<200000 else (np.full(len(b),-1e9),0); i=shapely.contains_xy(HP,b[:,0],b[:,2])&(b[:,1]<y+4.5)&(b[:,1]>y+.03)
+    b=t.reshape(-1,3); y,_=ST.at(b[:,[0,2]]) if len(b)<200000 else (np.full(len(b),-1e9),0); i=shapely.contains_xy(HT_ if n.startswith(('Town','Body','Wheel','Glass')) else HP,b[:,0],b[:,2])&(b[:,1]<y+4.5)&(b[:,1]>y+.03)
     if i.any(): st[n]+=int(i.sum()); wh[n]=lap(b[i][0][[0,2]])
 say('things standing on it',st,'none' if not st else ', '.join(f'{n} ({c} corners, {wh[n]})' for n,c in sorted(st.items(),key=lambda q:-q[1])[:12]))
 b_=[p for p in PITS if p[0]>1]; say('no pit beside the side roads',bool(b_),', '.join('%s at %s: %.0f m long from %.0f m out, %.0f in lower than the survey has it (%s)'%(p[2],p[3],p[0],p[4],p[1],p[5]) for p in sorted(b_,key=lambda p:-p[1])[:8]) or '%d looked at'%len(PITS))

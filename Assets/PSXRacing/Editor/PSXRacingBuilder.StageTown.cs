@@ -411,6 +411,8 @@ namespace PSXRacing.EditorTools
                     int r = (h / 20) % 20; roofMat = r < 13 ? "shingle" : r < 16 ? "metalgreen" : r < 18 ? "metalred" : "metalgrey"; pitchDeg = roofMat == "shingle" ? 32f : 24f;
                 }
                 if (forms && !shop && role.Length == 0 && pitchDeg > 0f) pitchDeg = Mathf.Max(pitchDeg, 33f);
+                // (mtnroads) the roof's colour as the photo has it; "flat:" before it = a flat one
+                bool flatRoof = false; if (worldLaid && !string.IsNullOrEmpty(b.roof)) { flatRoof = b.roof.StartsWith("flat:"); roofMat = flatRoof ? b.roof.Substring(5) : b.roof; if (flatRoof) pitchDeg = 0f; }
                 if (look != null) { if (look.wall != null) wall = look.wall; if (look.roof != null) roofMat = look.roof; if (look.pitch >= 0f) pitchDeg = look.pitch; }
                 // the oriented box (for the roof) and how much of it the footprint fills
                 Vector3 cen = Vector3.zero; foreach (var p in ring) cen += p; cen /= ring.Count;
@@ -484,7 +486,7 @@ namespace PSXRacing.EditorTools
                             if (clear && d1 - d0 >= 3.2f)
                             {
                                 var pool = floors == 1 ? MkOne : look != null && look.wall == "cedar" ? MkGables : look != null && look.wall != null ? MkVillage : rect && !deep ? MkFlat : MkTwo;
-                                var fits = MkFit(len, h, pool, out float sc); kitDepth = d1 - d0;
+                                float sc; var fits = worldLaid ? MkTownFit(len, h, (a + c) * 0.5f, floors, rect, deep, flatRoof, out sc) : MkFit(len, h, pool, out sc); kitDepth = d1 - d0;
                                 if (fits != null)
                                 {
                                     float tot = 0f; foreach (var f in fits) tot += f.w * sc;
@@ -498,6 +500,12 @@ namespace PSXRacing.EditorTools
                                     string rt = look != null && look.roof != null ? (look.roof == "metalred" ? "rred" : "rgreen") : slots.Count == 1 ? slots[0].roofT
                                               : roofMat == "metalred" || roofMat == "tilered" ? "rred" : roofMat == "metalgrey" ? "rgrey" : roofMat == "shingle" ? "rbrown" : "rgreen";
                                     foreach (var s in slots) s.roofT = rt;
+                                    if (worldLaid)
+                                    {
+                                        rt = MkRoofOf(roofMat); MkTownColours(slots, a, dir, h, rt);
+                                        // the walls behind go up to the fronts' own top
+                                        if (floors == 1) { float e1 = float.MaxValue, e2 = 0f; foreach (var s in slots) { e1 = Mathf.Min(e1, s.f.eave); e2 = Mathf.Max(e2, s.f.eave); } eave = floorY + (slots.Exists(q => q.f.gable) ? e1 : e2); }
+                                    }
                                     kf0 = pf; kf1 = pl;
                                     // 3 cm in from both corners: the side walls run on past the fronts' own returns (in one plane they flickered, and a
                                     // footprint out of square showed a slit between the two)
@@ -507,7 +515,14 @@ namespace PSXRacing.EditorTools
                                     MkFloors(slots, a, dir, floorY, b.dist, b.st);
                                     var first = slots[0];
                                     t2.wall = "mkw:" + first.Wall + (first.wallT != null ? "@" + first.wallT : ""); t2.trim = "mkm:Pearl"; t2pf = -1; awnBay = false;
-                                    if (slots.Count == 1 && rect)
+                                    if (worldLaid && slots[0].f == MkPorch1)
+                                    {
+                                        // one roof with its ridge along the street, the porch before it (12 ft of rise at most)
+                                        ax = dir; az = new Vector3(-ax.z, 0, ax.x); x0 = w0; x1 = w1; z0 = float.MaxValue; z1 = float.MinValue;
+                                        foreach (var p in ring) { float w = Vector3.Dot(p - cen, az); z0 = Mathf.Min(z0, w); z1 = Mathf.Max(z1, w); }
+                                        pitchDeg = Mathf.Min(27f, Mathf.Atan2(3.6f, (z1 - z0) * 0.5f) * Mathf.Rad2Deg); gable = true; kitEnd = 0;
+                                    }
+                                    else if (slots.Count == 1 && rect)
                                     {
                                         if (first.f.gable)
                                         {

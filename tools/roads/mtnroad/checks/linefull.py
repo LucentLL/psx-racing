@@ -6,7 +6,7 @@ c=np.r_[0,np.cumsum(np.hypot(*np.diff(W[:,[0,2]],axis=0).T))]; q=[p for p in d['
 from scipy.spatial import cKDTree; K=cKDTree(W[:,[0,2]]); idx=np.unique(K.query(tri('white')[:,:,[0,2]].mean(1))[1]); N=len(W); GC=cKDTree(tri('gutter')[:,:,[0,2]].mean(1))
 def fr(i): a=int(i); f=i-a; b=W[(a+1)%N]; t=(b-W[a])[[0,2]]; a0,a2=W[a-1],W[(a+2)%N]; t0=(b-a0)[[0,2]]; t1=(a2-W[a])[[0,2]]; t=t0/np.hypot(*t0)*(1-f)+t1/np.hypot(*t1)*f; return (W[a]*(1-f)+b*f)[[0,2]],t/np.hypot(*t)
 for side in(-1,1):
-    S=np.arange(idx.min(),idx.max(),ST/4); R=np.zeros((len(S),4)); cg=GC.query(W[S.astype(int)%N][:,[0,2]])[0]; use=np.where(cg<15)[0]      # only where a gutter lies near the lap
+    S=np.arange(idx.min(),idx.max(),ST/4); R=np.zeros((len(S),4)); cg=GC.query(W[S.astype(int)%N][:,[0,2]])[0]; use=np.where(cg<15)[0]; LF=[float(x) for x in __import__('os').environ.get('LF_AT','').split(',') if x]; use=use if not LF else use[np.array([min(abs(S[j]*4-x) for x in LF)<45 for j in use])]      # only where a gutter lies near the lap
     for q0 in range(0,len(use),300):
         J=use[q0:q0+300]; X=[]
         for j in J: p,t=fr(S[j]); X.append(p+np.array([t[1],-t[0]])*side*vv[:,None])

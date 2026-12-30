@@ -80,6 +80,7 @@ namespace PSXRacing.EditorTools
             if (File.Exists(Path.Combine(geo, MkFarm + ".mkb"))) all[MkFarm] = MkRead(Path.Combine(geo, MkFarm + ".mkb"), MkFarm);
             mkModels = all;
             Log($"TOWN 3: the owner's building kit is in ({all.Count} models, {mkMats.Count} materials).");
+            MkLowModels();
             return true;
         }
 
@@ -511,6 +512,147 @@ namespace PSXRacing.EditorTools
         static readonly MkFront MkBalcony = new MkFront { model = "mtn_shopfront_kit_balcony_8", wall = "Whitewash", roof = null, w = 8f, eave = 6.8f, rise = 0f, floors = 2 };
         static readonly MkFront MkCornice = new MkFront { model = "mtn_shopfront_kit_cornice_10", wall = "Brick", roof = null, w = 10f, eave = 6.8f, rise = 0f, floors = 2 };
 
+        // ---- (mtnroads 12-29) ONE-STOREY FRONTS OUT OF THE TWO-STOREY ONES. The kit has one front for a shop of one storey, the log one: 22 of Main
+        // Street's 28 shops wore it. A band of the upper floor is taken out of each of the others and what stood over it set down: the steep lap-board
+        // gable, the brick parapet over its awning, the parapet over a porch on posts; and that porch alone, for a shop whose own roof runs along the
+        // street behind it. Used in a town beside a laid street only (worldLaid).
+        static readonly MkFront MkGable1 = new MkFront { model = "mtn_shopfront_low_gable_6", wall = "Clapboard", roof = "GreenRoof", w = 6f, eave = 4.25f, rise = 1.32f, floors = 1, gable = true };
+        static readonly MkFront MkCornice1 = new MkFront { model = "mtn_shopfront_low_cornice_10", wall = "Brick", roof = null, w = 10f, eave = 4.15f, rise = 0f, floors = 1 };
+        static readonly MkFront MkBalcony1 = new MkFront { model = "mtn_shopfront_low_balcony_8", wall = "Whitewash", roof = null, w = 8f, eave = 3.4f, rise = 0f, floors = 1 };
+        static readonly MkFront MkPorch1 = new MkFront { model = "mtn_shopfront_low_porch_8", wall = "Whitewash", roof = null, w = 8f, eave = 3.4f, rise = 0f, floors = 1 };
+
+        static void MkLowModels()
+        {
+            MkLow("mtn_shopfront_kit_gable_6", MkGable1.model, 3.95f, 6.50f);
+            MkLow("mtn_shopfront_kit_cornice_10", MkCornice1.model, 3.95f, 6.60f);
+            MkLow("mtn_shopfront_kit_balcony_8", MkBalcony1.model, 3.17f, 6.57f);
+            MkLow("mtn_shopfront_kit_balcony_8", MkPorch1.model, 3.41f, 99f);
+        }
+
+        /// <summary>A kit model without what lies between two heights: the part over it comes down by the difference (99: nothing over it stays).</summary>
+        static void MkLow(string from, string name, float y0, float y1)
+        {
+            if (!mkModels.TryGetValue(from, out var src) || mkModels.ContainsKey(name)) return;
+            var m = new MkModel { name = name, b = src.b }; float drop = y1 - y0;
+            foreach (var kv in src.sec)
+            {
+                if (kv.Key == "COL") { m.sec[kv.Key] = kv.Value; continue; }
+                var l = new List<MkPrim>();
+                foreach (var pr in kv.Value)
+                {
+                    var P = new List<Vector3>(); var N = new List<Vector3>(); var U = new List<Vector2>(); var I = new List<int>();
+                    for (int t = 0; t + 2 < pr.idx.Length; t += 3)
+                        for (int side = 0; side < 2; side++)
+                        {
+                            float lim = side == 0 ? y0 : y1; var q = new List<(Vector3 p, Vector3 n, Vector2 u)>();
+                            for (int e = 0; e < 3; e++)
+                            {
+                                int i = pr.idx[t + e], j = pr.idx[t + (e + 1) % 3]; float hi = (pr.p[i].y - lim) * (side == 0 ? -1f : 1f), hj = (pr.p[j].y - lim) * (side == 0 ? -1f : 1f);
+                                if (hi >= 0f) q.Add((pr.p[i], pr.n[i], pr.uv[i]));
+                                if (hi >= 0f != hj >= 0f) { float f = hi / (hi - hj); q.Add((Vector3.Lerp(pr.p[i], pr.p[j], f), Vector3.Lerp(pr.n[i], pr.n[j], f).normalized, Vector2.Lerp(pr.uv[i], pr.uv[j], f))); }
+                            }
+                            if (q.Count < 3) continue; int b0 = P.Count;
+                            foreach (var c in q) { P.Add(side == 0 ? c.p : c.p - Vector3.up * drop); N.Add(c.n); U.Add(c.u); }
+                            for (int k = 1; k + 1 < q.Count; k++) { I.Add(b0); I.Add(b0 + k); I.Add(b0 + k + 1); }
+                        }
+                    if (I.Count > 0) l.Add(new MkPrim { mat = pr.mat, p = P.ToArray(), n = N.ToArray(), uv = U.ToArray(), idx = I.ToArray() });
+                }
+                m.sec[kv.Key] = l;
+            }
+            float Y(float y) => y <= y0 ? y : y >= y1 ? y - drop : y0;
+            foreach (var b in src.boxes) { float lo = Y(b.min.y), hi = Y(b.max.y); if (hi - lo < 0.03f) continue; m.boxes.Add(new Bounds(new Vector3(b.center.x, (lo + hi) * 0.5f, b.center.z), new Vector3(b.size.x, hi - lo, b.size.z))); }
+            mkModels[name] = m;
+        }
+
+        /// <summary>Every shop front of the town so far: where, which shape, which wall and awning.</summary>
+        static readonly List<(Vector3 p, string model, string wall, string awn)> mkFrontAt = new List<(Vector3, string, string, string)>();
+        static float MkNearest(Vector3 at, Func<(Vector3 p, string model, string wall, string awn), bool> same) { float d = 200f; foreach (var f in mkFrontAt) if (same(f)) d = Mathf.Min(d, Vector3.Distance(Flat3(f.p), Flat3(at))); return d; }
+
+        /// <summary>The fronts of a shop in a laid town: of all shapes that fit its street wall the one that stands farthest from its like, one shape
+        /// for one building (a long one may take a parapet and a porch by turns); one roof along the street only over the porch that has none of its own.</summary>
+        static List<MkFront> MkTownFit(float L, int h, Vector3 mid, int floors, bool rect, bool deep, bool flat, out float scale)
+        {
+            var pools = new List<MkFront[]>(); bool lone = L < 11.4f;
+            if (!lone)
+            {
+                // a row under one roof: never two alike side by side
+                var row = MkRow(L, h, mid, floors == 1 ? (flat ? new[] { MkCornice1, MkBalcony1 } : new[] { MkLog, MkCornice1, MkGable1, MkBalcony1 }) : flat ? new[] { MkCornice, MkBalcony } : new[] { MkGable, MkBalcony, MkCornice }, out scale);
+                if (row != null) return row;
+            }
+            if (floors == 1)
+            {
+                if (!flat) { pools.Add(new[] { MkLog }); pools.Add(new[] { MkGable1 }); }
+                if (!flat && rect && !deep) { pools.Add(new[] { MkPorch1 }); pools.Add(new[] { MkPorch1 }); }
+                pools.Add(new[] { MkCornice1 }); pools.Add(new[] { MkBalcony1 });
+            }
+            else { if (!flat) pools.Add(new[] { MkGable }); pools.Add(new[] { MkBalcony }); pools.Add(new[] { MkCornice }); }
+            List<MkFront> best = null; float bad = float.MaxValue; scale = 1f; int n = 0;
+            foreach (var pool in pools)
+            {
+                n++; var fits = MkFit(L, h, pool, out float sc); if (fits == null) continue; float tot = 0f; foreach (var f in fits) tot += f.w * sc;
+                float e = 2.5f * Mathf.Abs(Mathf.Log(sc)) + 1.2f * Mathf.Max(0f, 1f - tot / L) + 0.02f * ((h / 41 + n * 5) % 11), near = 0f; var seen = new HashSet<string>();
+                foreach (var f in fits) if (seen.Add(f.model)) near += Mathf.Clamp01(1f - MkNearest(mid, x => x.model == f.model) / 110f); e += 1.6f * near / seen.Count;
+                if (e < bad) { bad = e; best = fits; scale = sc; }
+            }
+            return best;
+        }
+
+        /// <summary>The fronts of a long building: shapes by turns, no two alike side by side, as many as fill the wall with the least stretch (14 % at most); of
+        /// equal ones the row that begins with the shape standing farthest from its like.</summary>
+        static List<MkFront> MkRow(float L, int h, Vector3 mid, MkFront[] shapes, out float scale)
+        {
+            List<MkFront> best = null; float bad = float.MaxValue, bestS = 1f; var cur = new List<MkFront>();
+            void Go(float sum)
+            {
+                if (cur.Count >= 2)
+                {
+                    float sc = L / sum, e = Mathf.Abs(Mathf.Log(sc));
+                    if (e < 0.131f)
+                    {
+                        var use = new Dictionary<string, int>(); int most = 0; foreach (var f in cur) { use.TryGetValue(f.model, out int q); use[f.model] = q + 1; most = Mathf.Max(most, q + 1); }
+                        float t = 2f * e + 0.12f * (most - Mathf.CeilToInt(cur.Count / (float)shapes.Length)) + 0.10f * Mathf.Clamp01(1f - MkNearest(mid, x => x.model == cur[0].model) / 110f) + 0.002f * (Hash(cur[0].w + h % 97, cur.Count + cur[cur.Count - 1].w) % 17);
+                        if (t < bad) { bad = t; best = new List<MkFront>(cur); bestS = sc; }
+                    }
+                }
+                if (cur.Count >= 9) return;
+                foreach (var f in shapes)
+                {
+                    if (cur.Count > 0 && cur[cur.Count - 1].model == f.model || sum + f.w > L * 1.14f) continue;
+                    if (cur.Count > 1 && shapes.Length > 2 && cur[cur.Count - 2].model == f.model) continue;      // and not every other one the same
+                    cur.Add(f); Go(sum + f.w); cur.RemoveAt(cur.Count - 1);
+                }
+            }
+            Go(0f); scale = bestS; return best;
+        }
+
+        static readonly string[] MkTownWall = { "Clapboard@white", "Brick", "Clapboard@sage", "Logs", "Whitewash@cream", "Clapboard@barn", "Clapboard@blue", "Brick@umber", "Clapboard@yellow", "Whitewash", "Logs@dark", "Clapboard@grey", "Clapboard@green", "Logs@silver", "Whitewash@sage" };
+        static readonly string[] MkTownAwn = { "rgreen", "rred", "navy", "rgrey", "plum", "rbrown", "forest", "slate" };
+        /// <summary>Walls, awning and paint of a laid town's shop: of the kit's walls the one worn farthest away, the same for all fronts of one building.</summary>
+        static void MkTownColours(List<MkSlot> slots, Vector3 a, Vector3 dir, int h, string roofT)
+        {
+            string Kind(string w) { int i = w.IndexOf('@'); return i < 0 ? w : w.Substring(0, i); }
+            string wall = null, awn = null; int k0 = 0;
+            foreach (var s in slots)
+            {
+                // a building of one or two fronts has one wall, in a row every shop its own
+                Vector3 at = a + dir * (s.s0 + s.w * 0.5f);
+                if (wall == null || slots.Count > 2)
+                {
+                    bool noLog = s.f.floors == 1 && !s.f.gable || slots.Count == 2 && slots[1].f.floors == 1 && !slots[1].f.gable; float bv = float.MinValue; string was = wall;
+                    for (int k = 0; k < MkTownWall.Length; k++)
+                    {
+                        string w = MkTownWall[k]; if (Kind(w) == "Logs" && noLog || was != null && Kind(w) == Kind(was)) continue;
+                        float d = MkNearest(at, x => x.wall == w) + 0.6f * Mathf.Min(90f, MkNearest(at, x => Kind(x.wall) == Kind(w))) + (h / 17 + k * 7) % 15 * 2f; if (d > bv) { bv = d; wall = w; }
+                    }
+                }
+                { float bv = float.MinValue; string was = awn; for (int k = 0; k < MkTownAwn.Length; k++) { string w = MkTownAwn[k]; if (w == was) continue; float d = MkNearest(at, x => x.awn == w) + (h / 29 + k * 7) % MkTownAwn.Length * 2.5f; if (d > bv) { bv = d; awn = w; } } }
+                int i = wall.IndexOf('@'); s.wallM = Kind(wall); s.wallT = i < 0 ? null : wall.Substring(i + 1); s.awnT = awn; s.roofT = roofT; s.trimT = MkFrontT[(h / 31 + (slots.Count > 2 ? k0 : 0)) % MkFrontT.Length]; k0++;
+                mkFrontAt.Add((at, s.f.model, wall, awn));
+            }
+        }
+        /// <summary>A roof's colour from the town file ("shingle", "metalgrey", "metalgreen", "mkr:Shingle@slate" ...) as the kit's sheet roofs have it.</summary>
+        static string MkRoofOf(string roof) => roof == "metalgreen" ? "rgreen" : roof == "metalred" ? "rred" : roof == "mkr:Shingle@sbrown" ? "rbrown" : roof == "mkr:Shingle@slate" ? "slate" : "rgrey";
+
         /// <summary>One front of a building's street wall: which kit front, its share of the wall, its stretch and its colours.</summary>
         class MkSlot
         {
@@ -627,7 +769,7 @@ namespace PSXRacing.EditorTools
                 if (back > 0f && s.f.gable) MkCrossRoof(buf, s, a + dir * (s.s0 + s.w * 0.5f), dir, outN, back);
                 var M = Matrix4x4.TRS(at, Quaternion.LookRotation(outN, Vector3.up), new Vector3(s.w / s.f.w, 1f, 1f));
                 // (12-23) each shop another trade than its neighbours, its display moved to that trade's quarter of the sheets
-                int trade0 = s.f == MkGable ? 2 : s.f == MkLog ? 1 : s.f == MkBalcony ? 3 : 0, now = slots.Count == 1 && mkGenTrade >= 0 ? mkGenTrade : MkNewTrade(at, s.h);
+                int trade0 = s.f == MkGable || s.f == MkGable1 ? 2 : s.f == MkLog ? 1 : s.f == MkBalcony || s.f == MkBalcony1 || s.f == MkPorch1 ? 3 : 0, now = slots.Count == 1 && mkGenTrade >= 0 ? mkGenTrade : MkNewTrade(at, s.h);
                 int shift = (MkQx[trade0] ^ MkQx[now]) | (MkQy[trade0] ^ MkQy[now]) << 1; if (slots.Count != 1 || mkGenTrade < 0) mkShops.Add((at, now));
                 MkAdd(kb, m.S("LOD" + lod), M, k => MkSlotMat(s, k), (k, uv) => MkStock(k, uv, shift));
                 // the sign: the kit's own board and lettering the first time a design is used in a street, else a generic board of the town's sheet
@@ -892,9 +1034,55 @@ namespace PSXRacing.EditorTools
         static readonly List<(Vector3 p, Vector3 dir, Vector3 outN)> mkGenDoors = new List<(Vector3, Vector3, Vector3)>();
         static void MkGenSteps(TownBuf buf, List<Vector3> cv, List<int> ct, Vector3[] porch, float halfW)
         {
+            if (worldLaid) MkDoorRows(buf, cv, ct, porch, halfW);
             // (a door on the porch has the porch's steps; one beside it needs its own - a lodge's row of shops stood with its doors a metre up)
             foreach (var d in mkGenDoors) { Vector3 q = d.p + d.outN * 0.4f; if (porch == null || !MsInRing(porch, q.x, q.z)) MkStoneSteps(buf, cv, ct, d.p, d.dir, d.outN, d.p.y, 1.6f, halfW); }
             mkGenDoors.Clear(); mkGenTrade = -1;
+        }
+
+        static int mkRows;
+        /// <summary>(mtnroads) A motel's row of doors in a town beside a laid street: one walk at the doors' height along the row, a flight every fourth door and
+        /// a rail where it stands high. A flight at each of seventeen doors, seen along the wall, read as a chequer of lit treads and shaded sides.</summary>
+        static void MkDoorRows(TownBuf buf, List<Vector3> cv, List<int> ct, Vector3[] porch, float halfW)
+        {
+            const float dp = 1.25f; var left = new List<(Vector3 p, Vector3 dir, Vector3 outN)>();
+            foreach (var d in mkGenDoors) { Vector3 q = d.p + d.outN * 0.4f; if (porch == null || !MsInRing(porch, q.x, q.z)) left.Add(d); }
+            while (left.Count > 0)
+            {
+                var o = left[0]; var row = left.FindAll(d => Vector3.Dot(d.outN, o.outN) > 0.99f && Mathf.Abs(Vector3.Dot(d.p - o.p, o.outN)) < 0.3f && Mathf.Abs(d.p.y - o.p.y) < 0.1f);
+                left.RemoveAll(d => row.Contains(d)); row.Sort((x, y) => Vector3.Dot(x.p, o.dir).CompareTo(Vector3.Dot(y.p, o.dir)));
+                for (int i0 = 0, i = 1; i <= row.Count; i++)
+                {
+                    if (i < row.Count && Vector3.Dot(row[i].p - row[i - 1].p, o.dir) < 8f) continue;
+                    var run = row.GetRange(i0, i - i0); i0 = i; if (run.Count < 4) continue;
+                    float y = run[0].p.y, lift = 0f; foreach (var d in run) { Vector3 q = d.p + d.outN * (dp + 0.3f); lift = Mathf.Max(lift, y - WorldGroundY(q.x, q.z)); }
+                    if (lift < 0.3f) continue;
+                    Vector3 P(float s, float u) => run[0].p + o.dir * s + o.outN * u; float S(int k) => Vector3.Dot(run[k].p - run[0].p, o.dir);
+                    float len = S(run.Count - 1) + 1.8f; int n = Mathf.Max(1, Mathf.CeilToInt(len / 3f)); float sl = len / n;
+                    for (int k = 0; k < n; k++)
+                    {
+                        float s = -0.9f + sl * (k + 0.5f), foot = y; foreach (float ds in new[] { -0.5f, 0f, 0.5f }) { Vector3 g = P(s + ds * sl, dp); foot = Mathf.Min(foot, WorldGroundY(g.x, g.z)); }
+                        foot -= 0.35f; float top = y - 0.015f; Vector3 c = P(s, dp * 0.5f); c.y = (top + foot) * 0.5f; buf.Box("mkm:Cast", c, o.dir, Vector3.up, o.outN, sl * 0.5f, (top - foot) * 0.5f, dp * 0.5f);
+                        int v0 = cv.Count; for (int e = 0; e < 8; e++) { Vector3 q = P(s + ((e & 1) != 0 ? 0.5f : -0.5f) * sl, (e & 4) != 0 ? dp : 0f); q.y = (e & 2) != 0 ? top : foot; cv.Add(q); }
+                        foreach (int e in new[] { 0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5, 2, 6, 7, 2, 7, 3 }) ct.Add(v0 + e);
+                    }
+                    var open = new List<float>(); for (int k = run.Count > 6 ? 1 : run.Count / 2; k < run.Count; k += 4) { Vector3 m = run[k].p + o.outN * dp; if (MkStoneSteps(buf, cv, ct, m, run[k].dir, o.outN, y, 1.6f, halfW)) open.Add(S(k)); }
+                    foreach (var d in run) { t3wSteps.Add(d.p); t3wDoors.Add((d.p, d.dir, d.outN, 1.6f)); }
+                    float at = -0.9f; open.Add(len - 0.9f + 0.85f);
+                    foreach (float op in open)
+                    {
+                        float end = op - 0.85f; int m = Mathf.Max(1, Mathf.CeilToInt((end - at) / 2.4f));
+                        for (int k = 0; k < m && end - at > 0.5f; k++)
+                        {
+                            float s0 = at + (end - at) * k / m, s1 = at + (end - at) * (k + 1) / m; Vector3 q = P((s0 + s1) * 0.5f, dp + 0.2f); if (y - WorldGroundY(q.x, q.z) < 0.6f) continue;
+                            Vector3 r0 = P(s0, dp - 0.06f), r1 = P(s1, dp - 0.06f); foreach (float hh in new[] { 0.9f, 0.5f }) MkBeam(buf, "mkm:Charcoal", r0 + Vector3.up * hh, r1 + Vector3.up * hh, 0.02f, 0.02f);
+                            foreach (var r in new[] { r0, r1 }) buf.Box("mkm:Charcoal", r + Vector3.up * 0.44f, o.dir, Vector3.up, o.outN, 0.018f, 0.46f, 0.018f);
+                        }
+                        at = op + 0.85f;
+                    }
+                    mkGenDoors.RemoveAll(d => run.Contains(d)); mkRows++;
+                }
+            }
         }
 
         /// <summary>
@@ -1014,6 +1202,7 @@ namespace PSXRacing.EditorTools
             string lapT = MkLapT[(h / 17) % MkLapT.Length], roofT = MkRoofT[(h / 23) % MkRoofT.Length], slateT = (h / 23) % 3 == 0 ? "sbrown" : null;
             string pineT = new[] { null, "silver", "barn", "dark", "green" }[(h / 17) % 5], logT = new[] { null, "dark", "silver" }[(h / 17) % 3];
             if (farm) lapT = new[] { "white", "white", "cream", "white", "yellow", "white", "sage" }[(h / 17) % 7];
+            if (worldLaid && !string.IsNullOrEmpty(b.roof)) { roofT = MkRoofOf(b.roof); slateT = b.roof == "mkr:Shingle@sbrown" ? "sbrown" : b.roof == "mkr:Shingle@slate" ? "slate" : null; }
             string Mat(string k)
             {
                 switch (k)
@@ -1223,11 +1412,11 @@ namespace PSXRacing.EditorTools
             mkGenFronts++;
         }
 
-        static void MkCounters() { mkPhotoHouses.Clear(); mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = mkOneFrom = mkOneTo = mkHid = 0; mkHideMs = 0; mkCut = mkNoSteps = mkRaised = mkNoDoor = mkBehindRail = 0; mkTris = 0; mkUse.Clear(); mkShops.Clear(); mkBoardAt.Clear(); mkGenTrade = -1; }
+        static void MkCounters() { mkPhotoHouses.Clear(); mkFrontAt.Clear(); mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = mkOneFrom = mkOneTo = mkHid = mkRows = 0; mkHideMs = 0; mkCut = mkNoSteps = mkRaised = mkNoDoor = mkBehindRail = 0; mkTris = 0; mkUse.Clear(); mkShops.Clear(); mkBoardAt.Clear(); mkGenTrade = -1; }
         static string MkSummary()
         {
             var l = new List<string>(); foreach (var kv in mkUse) if (!kv.Key.StartsWith("own")) l.Add(kv.Key.Replace("mtn_", "").Replace("_kit", "") + " " + kv.Value);
-            return $"THE KIT: {mkFronts} street fronts of {mkBays} shops, {mkCabins} cabins, {mkInns} inn, {mkChurches} churches ({string.Join(", ", l)}); {mkTris} kit triangles, {mkNoSteps} doors with no room for steps, {mkNoDoor} left out for that, {mkBehindRail} shops behind the road's rail without a street door, {mkRaised} floors raised to the ground before them; " +
+            return $"THE KIT: {mkFronts} street fronts of {mkBays} shops, {mkCabins} cabins, {mkInns} inn, {mkChurches} churches ({string.Join(", ", l)}); {mkTris} kit triangles, {mkNoSteps} doors with no room for steps, {mkRows} rows of doors on one walk, {mkNoDoor} left out for that, {mkBehindRail} shops behind the road's rail without a street door, {mkRaised} floors raised to the ground before them; " +
                    $"{mkSkirts} stone foundations, {mkStepRuns} runs of steps, {mkSashes} sashes and {mkGenFronts} built shopfronts in generated walls, {mkCut} shops cut into the hill behind them.";
         }
     }

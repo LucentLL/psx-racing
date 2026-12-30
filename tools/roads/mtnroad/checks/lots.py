@@ -12,6 +12,12 @@ def up(t): return t[soup.up(t)]
 HT=up(np.concatenate([soupT(p) for p in d['parts'] if p['m'] in HARDM and len(p['t'])])); TH=soup.Top(HT); HA=up(np.concatenate([soupT(p) for p in d['parts'] if p['m'] in('asphalt','gutter','gravel') and len(p['t'])])); THA=soup.Top(HA); HAU=unary_union(shapely.polygons(HA[:,:,[0,2]])).buffer(.004).buffer(-.004); HU=unary_union(shapely.polygons(HT[:,:,[0,2]])).buffer(.004).buffer(-.004)
 # ---- side roads the lots replace, or that begin behind one
 near=lambda s:min(range(len(d['roads'])),key=lambda i:abs(d['roads'][i]['st']-s)); drop={near(s) for s in LB.DROP}
+for i in sorted(drop):      # a drive that is a street's only way out is no drive to replace (12-29: Hill Street's arm at 6,902 m was gone, the street ended in the woods)
+    e=np.array(d['roads'][i]['xz'],float).reshape(-1,2)[-1]
+    for j,r in enumerate(d['roads']):
+        if j in drop: continue
+        P=np.array(r['xz'],float).reshape(-1,2); q=min(np.hypot(*(P[0]-e)),np.hypot(*(P[-1]-e)))
+        if q<3: sys.exit('FAIL the drive at %d m is the way to %s (%d m): not to be dropped'%(d['roads'][i]['st'],r['name'] or r['cls'],r['st']))
 rings=[]; 
 for name,fr,mat,R,holes,bays in LB.LOTS:
     g=Polygon([world(fr,*x) for x in R],[[world(fr,*x) for x in h] for h in holes]); 

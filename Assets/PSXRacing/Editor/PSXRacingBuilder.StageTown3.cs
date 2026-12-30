@@ -250,6 +250,7 @@ namespace PSXRacing.EditorTools
             float F = s1 - s0;
             // (the kit) from two 6 m fronts on: as one building they stood under one roof, one blank gable over two shops
             if (F < (MtnKitOn ? 11.4f : 15f)) return false;
+            if (worldLaid) return false;   // (mtnroads) one roof on the photo is one building
             int h = Hash(b.xz[0], b.xz[1]);
             float target = 6.5f + (h % 5) * 0.9f;   // 6.5 - 10.1 m a shop
             int n = Mathf.Clamp(Mathf.RoundToInt(F / target), 2, 9);
