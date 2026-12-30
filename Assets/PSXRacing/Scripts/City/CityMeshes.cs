@@ -10459,6 +10459,7 @@ namespace PSXRacing.City
             // (lot entrances, 11-15) behind an entrance's curb cut the strip is the apron's ramp to the lot
             float fillSlope = RoadsideRules.CityFillSlope;
             if (!sh.flat) LotEntRamp(map, s0, outw, y0, run, ref shoulder, ref crossFall, ref fillSlope);
+            if (!sh.flat && fillSlope == RoadsideRules.CityFillSlope) LotBank(map, s0, outw, y0, run, crossFall, ref shoulder, ref fillSlope);   // (GROUND 12-30) a lower lot beside the street
             float Yv(float e) => sh.flat ? y0
                 : y0 - crossFall * Mathf.Min(e, shoulder)
                      - fillSlope * Mathf.Max(0f, e - shoulder);
