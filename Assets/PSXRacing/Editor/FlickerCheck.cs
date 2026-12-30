@@ -190,7 +190,8 @@ namespace PSXRacing.EditorTools
             TitleScreen.Skip = true;
             ToolWatchdog.Arm("FlickerCheck", 40f, Path.Combine(ProjectDir, "PSXRacing_flicker.txt"));
             string mode = Env("PSX_FLK_MODE", "bld");
-            string venue = mode == "race" ? Env("PSX_FLK_VENUE", "UptownLoop") : "Charlotte";
+            bool raced = mode == "race" || mode == "still";
+            string venue = raced ? Env("PSX_FLK_VENUE", "UptownLoop") : "Charlotte";
             if (!TrackCatalog.TryIndexOf(venue, out int v)) { Line("FAIL no venue " + venue); Finish(1); return; }
             int s = TrackCatalog.SceneIndex(v);
             var scenes = EditorBuildSettings.scenes;
@@ -204,7 +205,7 @@ namespace PSXRacing.EditorTools
             RaceHandoff.StartFuelPct = 100f;
             RaceHandoff.CalendarDay = Mathf.RoundToInt(EnvF("PSX_FLK_DAY", 348f));
             var cars = CarCatalog.All;
-            if (mode == "race")
+            if (raced)
             {
                 int n = Mathf.Clamp(Mathf.RoundToInt(EnvF("PSX_FLK_RIVALS", 5f)), 1, 7);
                 if (cars.Count > n + 1)
@@ -231,6 +232,7 @@ namespace PSXRacing.EditorTools
                 foreach (var ln in File.ReadLines(Path.Combine(bake, "manifest.txt"))) { if (ln.StartsWith("fingerprint=")) { fp = ln.Substring(12).Trim(); break; } }
                 if (fp != null) { CityTileCache.EditorFingerprint = () => fp; CityTileCache.Reset(); Line("bake " + bake + " taken as this editor's (stamp " + fp.Substring(0, 12) + ")"); }
             }
+            Rows();
             // PSX_FLK_GUARD=0: the fade table's guard off for this run (the OLD side of the long-jump test)
             if (Env("PSX_FLK_GUARD", "1") == "0") CityTileFade.Guard = false;
             FlickerCheckRunner.OutDir = Env("PSX_FLK_OUT", Path.Combine(ProjectDir, "Flicker", mode));
@@ -242,6 +244,24 @@ namespace PSXRacing.EditorTools
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             EditorApplication.playModeStateChanged += OnState;
             EditorApplication.EnterPlaymode();
+        }
+
+        /// <summary>PSX_FLK_ROWS="lampstreak:1 roadeven:1": the owner's LAB rows as his log names them, put in before play
+        /// (a test run reads no saved row); the load's own "[Lab] ... rows are not at their default" line says what stands.</summary>
+        static void Rows()
+        {
+            string spec = Env("PSX_FLK_ROWS", "");
+            if (spec.Length == 0) return;
+            LabSwitches.Boot(true);
+            int set = 0; var odd = new StringBuilder();
+            foreach (var one in spec.Split(new[] { ' ', ',' }, System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                var kv = one.Split(':');
+                var row = LabSwitches.Find(kv[0]);
+                if (row != null && LabSwitches.Set(row, kv.Length < 2 || kv[1] != "0", false)) set++; else odd.Append(' ').Append(kv[0]);
+            }
+            LabSwitches.ApplyPending();
+            Line("LAB rows put in: " + set + (odd.Length > 0 ? "; not taken:" + odd : ""));
         }
 
         static void OnState(PlayModeStateChange s)
@@ -296,6 +316,7 @@ namespace PSXRacing.EditorTools
             W = Mathf.RoundToInt(EnvF("PSX_FLK_W", 1280f)); H = Mathf.RoundToInt(EnvF("PSX_FLK_H", 720f));
             string mode = Env("PSX_FLK_MODE", "bld");
             if (mode == "race") yield return Race();
+            else if (mode == "still") yield return StillCheck();
             else yield return Building();
             FlickerCheck.Line("FLICKER DONE.");
             FlickerCheck.Finish(0);
