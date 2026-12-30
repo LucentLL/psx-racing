@@ -139,6 +139,7 @@ namespace PSXRacing.City
                         Debug.Log($"[JunctionMeasures] provider {current.provider}: {current.edges.Count} edges, {current.junctions.Count} junctions from Resources/charlotte_measures");
                     }
                 }
+                CityMeshes.ProfileOverMeasures(current);   // (LANES 145) a street with a profile has its lanes and edges from it
                 return current;
             }
         }

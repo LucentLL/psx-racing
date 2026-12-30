@@ -35,7 +35,7 @@ def outline(r,step=1):   # pavement of a roadway as polygon pieces, broken where
 def proj(r,pts):   # world -> (s,y) of the frame road
     d2=((pts[:,None]-r.B.M[None,::4])**2).sum(2); j=d2.argmin(1)*4; e=pts-r.B.M[j]; T=r.B.T[j]; ds=(e*T).sum(1); N=r.B.N[j]; return np.c_[r.g[j]+ds,(e*N).sum(1)]
 def lines(R): return [(R.xy(y,a,b),col,ds,.12,(a,b)) for y,a,b,col,ds in R.lines()]
-PAIR=(('Harris out','Harris back'),('University west','University east'),('Tryon north','Tryon south'))
+PAIR=lap7.PAIR
 ROAD=(66,66,70); SIDE=(84,84,88); GRASS=(96,128,74); MED=(120,146,92); CURB=(196,196,190)
 def new(O,r,s,y,X,c):
     from paintlook import arrow_new
@@ -89,7 +89,7 @@ def stack(P,labels,s,out,note=''):
         O.paste(p,(0,y+h)); y+=p.height+h
     O.save(out,quality=90); print(out,O.size)
 if __name__=='__main__':
-    nm,a,b,y0,y1,out=A[0],float(A[1]),float(A[2]),float(A[3]),float(A[4]),A[5]; O,c=lap7.roads(False); r=O[nm]; s,y,X=frame(r,a,b,y0,y1); ph=Image.fromarray(photo(X)); P=[ph]; L=['PHOTO  %s'%nm]
+    nm,a,b,y0,y1,out=A[0],float(A[1]),float(A[2]),float(A[3]),float(A[4]),A[5]; O,c,_=lap7.final(); r=O[nm]; s,y,X=frame(r,a,b,y0,y1); ph=Image.fromarray(photo(X)); P=[ph]; L=['PHOTO  %s'%nm]
     n=new(O,r,s,y,X,c)
     if 'notiles' not in A: P.append(Image.fromarray(game(X,s,tiles()))); L.append('GAME TODAY (PC148)')
     P.append(n); L.append('NEW PROFILE')
