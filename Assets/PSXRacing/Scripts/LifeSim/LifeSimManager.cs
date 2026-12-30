@@ -1607,6 +1607,7 @@ namespace PSXRacing.LifeSim
             if (s.saveVersion < 36) MigrateToPhone(s);
             if (s.saveVersion < 37) MigrateToFootage(s);
             if (s.saveVersion < 38) MigrateToTrunk(s);
+            if (s.saveVersion < 39) MigrateToPistons(s);
             RepairPreCareerMisses(s);
         }
 
@@ -1652,6 +1653,21 @@ namespace PSXRacing.LifeSim
             s.roadsideMonth = 0;
             s.roadsideUsed = 0;
             s.saveVersion = 32;
+        }
+
+        /// <summary>
+        /// v39, BOOST AND COMPRESSION (2026-12-30, CarTune): from now on an engine built to breathe by itself takes only so much of a
+        /// blower. A car that has one, or has one booked, was bought with all of its power, so its engine has the low-compression
+        /// pistons in it, for nothing. The weight reduction keeps its number: 0 to 4 reads as before. Depends on no other step;
+        /// idempotent; throws nothing on a null.
+        /// </summary>
+        public static void MigrateToPistons(LifeState s)
+        {
+            if (s == null || CodeVersion < 39) return;
+            if (s.cars != null)
+                foreach (var c in s.cars)
+                    if (c != null && c.pistons == 0 && (c.supercharged || Upgrades.ModJob(s, c, Upgrades.Mod.Supercharger) != null)) c.pistons = 2;
+            s.saveVersion = 39;
         }
 
         /// <summary>

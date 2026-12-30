@@ -151,11 +151,13 @@ namespace PSXRacing
             return t;
         }
 
-        /// <summary>The plate of the car the player drives now (the race's car, else the active one); null with no career.</summary>
+        /// <summary>The plate of the car the player drives now (a tape's, the race's car, else the active one); null with no career.</summary>
         public static string PlayerPlate()
         {
             try
             {
+                string told = Clean(RaceHandoff.CarPlate);
+                if (told.Length > 0) return told;
                 var s = LifeSim.LifeSimManager.Loaded;
                 if (s == null) return null;
                 var car = (!string.IsNullOrEmpty(RaceHandoff.CarId) ? s.FindCar(RaceHandoff.CarId) : null) ?? s.ActiveCar;

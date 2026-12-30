@@ -646,7 +646,7 @@ namespace PSXRacing.OnFoot
 
             int crates = 0;
             foreach (var c in S.cars)
-                crates += c.upPower + c.upWeight + c.upBrakes + c.upSuspension + c.upTires +
+                crates += c.upPower + Upgrades.GetStage(c, Upgrades.Kind.Weight) + c.upBrakes + c.upSuspension + c.upTires +
                           (c.welded ? 1 : 0) + (c.supercharged ? 1 : 0);
             crates += S.pendingParts.Count;
             crates = Mathf.Min(crates, 24);
@@ -1063,7 +1063,7 @@ namespace PSXRacing.OnFoot
             var sb = new StringBuilder();
             if (car != null)
             {
-                int stages = car.upPower + car.upWeight + car.upBrakes + car.upSuspension + car.upTires;
+                int stages = car.upPower + Upgrades.GetStage(car, Upgrades.Kind.Weight) + car.upBrakes + car.upSuspension + car.upTires;
                 sb.Append(stages == 0 ? "Nothing bolted to your car yet."
                                       : stages + " upgrade stage" + (stages == 1 ? "" : "s") +
                                         " installed on " + car.displayName + ".");

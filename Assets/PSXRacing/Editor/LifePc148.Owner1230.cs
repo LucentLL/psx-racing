@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 using PSXRacing.LifeSim;
 
@@ -89,6 +90,58 @@ namespace PSXRacing.EditorTools
                     s.day = Events.RaceDay(ev, e.edition, 0); s.slotIndex = Events.RaceSlot(ev, 0);
                     return null;
                 });
+                // the evening's list of 12-30: the shift that is on starts at Tony's
+                (string, object)[] Shift(LifeState s, OwnedCar c)
+                {
+                    s.jobFrom = 0;
+                    for (int d = s.day; d < s.day + 9 && !WorkSchedule.CanClockOn(s); d++) { s.day = d; for (s.slotIndex = 0; s.slotIndex < LifeRules.SlotCount - 1 && !WorkSchedule.CanClockOn(s);) s.slotIndex++; }
+                    foreach (var id in new[] { S14, "mazda_rx_7_type_rs__fd___98", R34 }) { var more = CarCatalog.Get(id); s.cars.Add(CarMarket.MakeOwnedCar(s, more, 82, 60000f, more.price)); }
+                    for (int i = s.cars.Count - 1; i > 0; i--) if (s.cars.IndexOf(s.cars[i]) != i) s.cars.RemoveAt(i);
+                    return null;
+                }
+                Page("7_shift_main", "main", Shift);
+                Page("7_shift_job", "jobs", Shift);
+                Page("7_shift_drive", "drive", Shift);
+                // one work order (life151)
+                (string, object)[] Ordered(LifeState s, OwnedCar c, params string[] picks)
+                {
+                    foreach (var pick in picks) WorkOrder.Pick(c, PartShop.Find(pick.Split(':')[0]), int.Parse(pick.Split(':')[1]));
+                    return null;
+                }
+                (string, object)[] Part(PartShop.Group g, string line, int stage, string call = "") => new (string, object)[] { ("partGroup", g), ("partLine", line), ("partStage", stage), ("partsCall", call) };
+                string[] few = { "engine_na:3", "brakes:2", "lsd:1" }, many = { "engine_na:4", "lsd:1", "final_drive:1", "gear_set:1", "suspension:3", "sway_bars:1", "steering_rack:1", "brakes:3", "tires:2", "strip:1", "track_wheels:1", "pistons:1", "supercharger:1", "seat:3" };
+                Page("8_shop_order", "tune", (s, c) => Ordered(s, c, few));
+                Page("8_brakes_3", "partline", (s, c) => Part(PartShop.Group.Brakes, "brakes", 3));
+                Page("8_brakes_3_on_it", "partline", (s, c) => { Ordered(s, c, few); Ordered(s, c, "brakes:3"); return Part(PartShop.Group.Brakes, "brakes", 3); });
+                Page("8_brakes_booked", "partline", (s, c) => { s.mechSkill = 95f; WorkOrder.Pick(c, PartShop.Find("brakes"), 2); WorkOrder.Place(s, c, CarCatalog.Get(c), WorkOrder.Items(s, c, CarCatalog.Get(c)), false); return Part(PartShop.Group.Brakes, "brakes", 3); });
+                Page("8_lsd", "partline", (s, c) => Part(PartShop.Group.Drivetrain, "lsd", 1));
+                Page("8_order_empty", "workorder", null);
+                Page("8_order_few", "workorder", (s, c) => Ordered(s, c, few));
+                Page("8_order_many", "workorder", (s, c) => { s.mechSkill = 99f; s.money = 90000; return Ordered(s, c, many); });
+                Page("8_call_shop", "tune", (s, c) => { Ordered(s, c, few); return new (string, object)[] { ("partsCall", "mechanic") }; });
+                Page("8_call_part", "partline", (s, c) => { Ordered(s, c, few); return Part(PartShop.Group.Suspension, "suspension", 2, "mechanic"); });
+                Page("8_call_order", "workorder", (s, c) => { Ordered(s, c, few); return new (string, object)[] { ("partsCall", "mechanic") }; });
+                Page("8_ways", "enginepaths", (s, c) => Ordered(s, c, few));
+                Page("8_ways_blower_booked", "enginepaths", (s, c) => { WorkOrder.Pick(c, PartShop.Find("supercharger"), 1); WorkOrder.Pick(c, PartShop.Find("engine_na"), 2); WorkOrder.Place(s, c, CarCatalog.Get(c), WorkOrder.Items(s, c, CarCatalog.Get(c)), true); return null; });
+                // seats, weight, brakes, compression (life151 (c)), on his AE86
+                string ae = CarCatalog.All.First(c => c.name.Contains("SPRINTER TRUENO") && c.name.Contains("AE86")).id;
+                Page("9_seat_stock", "partline", (s, c) => Part(PartShop.Group.Seat, "seat", 0), ae);
+                Page("9_seat_other", "partline", (s, c) => { s.mechSkill = 60f; c.upSeat = 2; return Part(PartShop.Group.Seat, "seat", 4); }, ae);
+                Page("9_seat_in_it", "partline", (s, c) => { c.upSeat = 2; return Part(PartShop.Group.Seat, "seat", 2); }, ae);
+                Page("9_weight", "partgroup", (s, c) => new (string, object)[] { ("partGroup", PartShop.Group.Weight) }, ae);
+                Page("9_strip", "partline", (s, c) => Part(PartShop.Group.Weight, "strip", 0), ae);
+                Page("9_wheels", "partline", (s, c) => Part(PartShop.Group.Weight, "track_wheels", 0), ae);
+                Page("9_light_parts", "partline", (s, c) => Part(PartShop.Group.Weight, "light_parts", 0), ae);
+                Page("9_brakes_2", "partline", (s, c) => { c.upBrakes = 1; return Part(PartShop.Group.Brakes, "brakes", 2); }, ae);
+                Page("9_steering_rack", "partline", (s, c) => Part(PartShop.Group.Suspension, "steering_rack", 0), ae);
+                Page("9_ways_na4", "enginepaths", (s, c) => { c.upPower = 4; return null; }, ae);
+                Page("9_kit_na4", "partline", (s, c) => { c.upPower = 4; return Part(PartShop.Group.Engine, "turbo_kit", 1); }, ae);
+                Page("9_kit_na4_stage3", "partline", (s, c) => { c.upPower = 4; return Part(PartShop.Group.Engine, "turbo_kit", 3); }, ae);
+                Page("9_kit_na2", "partline", (s, c) => { c.upPower = 2; return Part(PartShop.Group.Engine, "turbo_kit", 1); }, ae);
+                Page("9_pistons", "partline", (s, c) => { s.mechSkill = 90f; c.upPower = 1; c.naUnder = 4; c.turbo = true; return Part(PartShop.Group.Engine, "pistons", 0); }, ae);
+                Page("9_blower_na4", "partline", (s, c) => { c.upPower = 4; return Part(PartShop.Group.Engine, "supercharger", 0); }, ae);
+                Page("9_ways_blown_before", "enginepaths", (s, c) => { c.upPower = 4; c.supercharged = true; c.pistons = 2; return null; }, ae);
+                Page("9_pistons_before", "partline", (s, c) => { c.upPower = 4; c.supercharged = true; c.pistons = 2; return Part(PartShop.Group.Engine, "pistons", 0); }, ae);
                 Debug.Log("[Life148] OWNER 12-30 PICTURES DONE, " + cut + " cut texts -> " + dir);
             }
             finally { DeskSet.Boots = bootsWas; LifeHomeScreen.PcOnline = onlineWas; MenuKit.ScreenSizeOverride = Vector2.zero; LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }

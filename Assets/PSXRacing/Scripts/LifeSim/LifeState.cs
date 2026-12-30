@@ -87,7 +87,7 @@ namespace PSXRacing.LifeSim
         // v35 (2026-12-23): TRACK RECORDS - recBoards / recMonth / recDay / recResults (see TrackRecords): the player's own times, never the rivals'. ADDED fields; the step starts the month at the day it finds.
         // v36 (2026-12-24): THE PHONE - phone (see ShopTalk): each car's business with the shop it stands at and its open bill, what was done and paid at each place, the answering machine. ADDED field; the step gives an old career an empty one.
         // v38 (2026-12-28): BETWEEN THE RACES - evTrack / evPacked here, EventEntry.plan / awake / packed, CarFault.patched (see EventGap): what lies in the trunk. ADDED fields; the step gives an old career the floor jack and the hand tools.
-        public int saveVersion = 38;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
+        public int saveVersion = 39;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
 
         /// <summary>
         /// The save version of the BUILD that last wrote this career (R0a,
@@ -708,6 +708,8 @@ namespace PSXRacing.LifeSim
 
         // Upgrade stages 0-4 by category (H875/H879)
         public int upPower;
+        /// <summary>Not a stage any more (life151): which of the four weight jobs are done, as CarTune.WeightCode writes it.
+        /// 0 to 4 reads as it did in every older save.</summary>
         public int upWeight;
         public int upBrakes;
         public int upSuspension;
@@ -734,6 +736,19 @@ namespace PSXRacing.LifeSim
         /// goes on, cleared by the way back to stock. ADDED field: false in every save from before, and an older build that
         /// does not know it drives the car with its turbo.</summary>
         public bool turboOff;
+        /// <summary>The NA build under the turbo kit, when it is one of high compression (3 or 4; CarTune "boost and compression").
+        /// ADDED (v39): 0 in every save from before, where a kit only ever went on a stock engine.</summary>
+        public int naUnder;
+        /// <summary>Low-compression pistons: 0 none, 1 bought, 2 they came with the career (v39: a car that had a blower keeps
+        /// all of its power).</summary>
+        public int pistons;
+        /// <summary>How far the brake pads are gone, percent: 0 = new. ADDED (life151): 0 in every save from before and on every
+        /// car he gets, so no brakes are worn from one day to the next; it grows with the road only (LifeRules.BrakeWearPart).</summary>
+        public float brakeWear;
+
+        /// <summary>What he has picked for the next work order on it, "line:stage" each, not ordered and not paid (WorkOrder).
+        /// ADDED field: empty in every save from before.</summary>
+        public List<string> workPicks = new List<string>();
 
         // The six adjustable parts. Each one exists to UNLOCK a group of
         // sliders on the advanced-tuning screen rather than to change the car

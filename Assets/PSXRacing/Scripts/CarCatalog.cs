@@ -282,10 +282,12 @@ namespace PSXRacing
         /// Searched on a fixed 25 rpm grid so the race side and the garage side
         /// arrive at the same float, and memoised: both ask on every spec.
         /// </summary>
-        public float PeakPowerRPM(bool blower)
+        /// <param name="cap">The most a blower may add (<see cref="BlowCap"/>), 0 = all it can.</param>
+        public float PeakPowerRPM(bool blower, float cap = 0f)
         {
             int slot = blower ? 1 : 0;
-            if (peakPowerRpmMemo != null && peakPowerRpmMemo[slot] > 0f) return peakPowerRpmMemo[slot];
+            bool capped = blower && cap > 0f;
+            if (!capped && peakPowerRpmMemo != null && peakPowerRpmMemo[slot] > 0f) return peakPowerRpmMemo[slot];
             Decode();
             float best = -1f, at = redline;
             float from = Mathf.Max(idleRPM, 500);
@@ -296,9 +298,10 @@ namespace PSXRacing
             for (float rpm = from; rpm <= RevLimitRPM + 1e-3f; rpm += 25f)
             {
                 float p = StockTorqueAt(rpm) * rpm *
-                          (blower ? CarTune.BlowerBoost(rpm, idleRPM, redline) : 1f);
+                          (blower ? capped ? Mathf.Min(cap, CarTune.BlowerBoost(rpm, idleRPM, redline)) : CarTune.BlowerBoost(rpm, idleRPM, redline) : 1f);
                 if (p > best) { best = p; at = rpm; }
             }
+            if (capped) return at;
             if (peakPowerRpmMemo == null) peakPowerRpmMemo = new float[2];
             peakPowerRpmMemo[slot] = at;
             return at;
@@ -357,6 +360,44 @@ namespace PSXRacing
         /// <summary>Crank hp at a power stage on this car's path.</summary>
         public int HpAtStage(int stage, bool turboKit) =>
             CarTune.PowerAtStage(hp, CeilingHp(turboKit), stage);
+
+        // ---- boost on an engine of high compression (CarTune, "boost and compression") ---
+
+        /// <summary>The most a kit or a blower gets out of this engine built to NA stage <paramref name="under"/>.</summary>
+        public int CapHp(int under) => Mathf.Min(HpAtStage(CarTune.MaxStage, true), Mathf.RoundToInt(HpAtStage(under, false) * CarTune.CompGain(under)));
+
+        /// <summary>A turbo kit on an NA build of high compression?</summary>
+        bool KitOnNa(CarTune.Stages t, bool turboKit) => turboKit && t.under >= CarTune.HighComp && CanFitTurboKit;
+
+        /// <summary>Crank hp with these stages on it (without a blower): the ladder's figure, or a kit's on an engine built to breathe by itself.</summary>
+        public int HpOf(CarTune.Stages t, bool turboKit)
+        {
+            if (!KitOnNa(t, turboKit)) return HpAtStage(t.power, turboKit);
+            if (t.power <= 0) return HpAtStage(t.under, false);   // (the kit is paid for and not on yet)
+            int cap = CapHp(t.under);
+            return t.limit ? cap : Mathf.Max(cap, HpAtStage(t.power, true));
+        }
+
+        public int TorqueOf(CarTune.Stages t, bool turboKit) =>
+            hp > 0 ? Mathf.RoundToInt(peakTorqueNm * HpOf(t, turboKit) / (float)hp) : peakTorqueNm;
+
+        /// <summary>Is a kit on this engine still held at what its compression allows?</summary>
+        public bool AtCap(CarTune.Stages t, bool turboKit) => KitOnNa(t, turboKit) && t.power > 0 && HpOf(t, turboKit) <= CapHp(t.under);
+
+        /// <summary>The most a blower may multiply this engine's torque by; 0 = all it can (a normal compression, or no limit asked for).</summary>
+        public float BlowCap(CarTune.Stages t)
+        {
+            if (!t.limit || t.power < CarTune.HighComp || !CanFitTurboKit) return 0f;
+            return Mathf.Max(1f, CapHp(t.power) / (float)Mathf.Max(1, HpAtStage(t.power, false)));
+        }
+
+        /// <summary>The build's top speed, a kit on an NA build by its share of the full build's power.</summary>
+        public float TopSpeedOf(CarTune.Stages t, bool blower, bool turboKit)
+        {
+            if (!KitOnNa(t, turboKit) || builtHp <= hp) return BuildTopSpeedMps(t.power, blower, turboKit);
+            float stock = topSpeedMps > 1f ? topSpeedMps : 60f;
+            return stock * (1f + CarTune.BuiltTopSpeedGain * Mathf.Clamp01((HpOf(t, turboKit) - hp) / (float)(builtHp - hp)));
+        }
 
         /// <summary>The stock gearbox: see the overload below.</summary>
         public float[] BuildGearRatios(float wheelRadius, float finalDrive) =>

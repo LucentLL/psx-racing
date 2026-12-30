@@ -10654,9 +10654,9 @@ namespace PSXRacing.EditorTools
                 Check(Upgrades.EffectiveHp(car, probe) == probe.CeilingHp(car.turbo),
                       "a full power build reaches the ceiling of its path",
                       Upgrades.EffectiveHp(car, probe) + " of " + probe.CeilingHp(car.turbo));
-                Check(Upgrades.EffectiveKg(car, probe) == probe.minKg,
-                      "a full weight build reaches the minimum weight",
-                      Upgrades.EffectiveKg(car, probe));
+                Check(Upgrades.EffectiveKg(car, probe) == probe.minKg - CarTune.SeatSaves(Upgrades.MaxStage),
+                      "a full weight build reaches the minimum weight, and the best seat's few kilos under it",
+                      Upgrades.EffectiveKg(car, probe) + " of " + probe.minKg);
             }
 
             // Mods. The one rule with teeth is that a car which already makes

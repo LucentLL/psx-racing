@@ -74,6 +74,9 @@ namespace PSXRacing.LifeSim
             float y = CdTop, x = ColL, w = ColW;
             int here = 0;
             foreach (var c in S.cars) if (CarWhere.Available(S, c)) here++;
+            // ---- the shift that is on starts at Tony's, not on his drive (owner, 12-30) ----
+            bool shift = ShiftAtCounter;
+            if (shift) NowCard(ShiftNow(), x, ref y, w);
             // ---- what is waiting out there ----
             const float H = 72f;
             CdPanel("Out", x, y, w, H);
@@ -82,7 +85,7 @@ namespace PSXRacing.LifeSim
             bool dyno = DynoShop.DueNow(S);
             float pw = dyno ? 250f : CdPill(null, count, x + w - 16f, y - 22f, here > 0 ? StGoodBg : StBadBg);
             if (dyno) CdAction("Btn_DYNO_PAGE", "GO TO THE DYNO", null, x + w - 10f - pw, y - 8f, pw, H - 16f, MenuKit.Accent, () => { tab = "dyno"; Rebuild(); }, null, 24);   // LifeHomeScreen.DynoShop.cs
-            EvLine("DRIVE: PRESS A CAR AND GO", 28, x + 82f, y - 6f, w - 110f - pw, 36f, MenuKit.Accent);
+            EvLine(shift ? "OR DRIVE OUT: PRESS A CAR AND GO" : "DRIVE: PRESS A CAR AND GO", 28, x + 82f, y - 6f, w - 110f - pw, 36f, MenuKit.Accent);
             EvLine(DriveLine(), 20, x + 82f, y - 41f, w - 110f - pw, 24f, DriveLineInk(), TextAnchor.MiddleLeft, false, null, 0.90f);
             y -= H + CdGap;
             if (S.cars.Count == 0)
@@ -93,6 +96,7 @@ namespace PSXRacing.LifeSim
             }
             const float G = 10f;
             int n = S.cars.Count, cols = n > 8 ? 3 : n > 2 ? 2 : 1, rows = Mathf.CeilToInt(n / (float)cols);
+            while (cols < 3 && rows * (70f + G) - G > y - CdFloor) rows = Mathf.CeilToInt(n / (float)++cols);   // (the shift's card has taken some of the height)
             float cw = cols == 1 ? Mathf.Min(w, 900f) : (w - (cols - 1) * G) / cols, ch = Mathf.Clamp((y - CdFloor - (rows - 1) * G) / rows, 70f, 96f);
             for (int i = 0; i < n; i++)
                 DriveCard(S.cars[i], x + (i % cols) * (cw + G), y - (i / cols) * (ch + G), cw, ch);

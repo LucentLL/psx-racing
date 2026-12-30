@@ -325,13 +325,14 @@ namespace PSXRacing.EditorTools
             Check(gone.Count == 0 && came.Count == 0, what, was.Count + " things" + (gone.Count + came.Count == 0 ? "" : "; gone: " + string.Join(" | ", gone.Take(4)) + "; new: " + string.Join(" | ", came.Take(4))));
         }
 
-        void OnScreen(string where)
+        /// <param name="page">The page under it, with the phone put aside (the parts shop while they are on the line).</param>
+        void OnScreen(string where, bool page = false)
         {
             Canvas.ForceUpdateCanvases();
             var o = Over;
-            if (o == null) { Check(false, where + ": the phone is up"); return; }
+            if (!page && o == null) { Check(false, where + ": the phone is up"); return; }
             var off = new List<string>();
-            foreach (var s in o.Body.GetComponentsInChildren<Selectable>())
+            foreach (var s in page ? screen.GetComponentsInChildren<Selectable>().Concat(FindObjectsByType<Selectable>()).Distinct() : o.Body.GetComponentsInChildren<Selectable>())
             {
                 var c = new Vector3[4];
                 ((RectTransform)s.transform).GetWorldCorners(c);
@@ -354,6 +355,77 @@ namespace PSXRacing.EditorTools
             if (stopAt > 0f && Time.realtimeSinceStartup > stopAt) { Check(false, "finished in time"); Done(); }
         }
 
+        /// <summary>PARTS AND TUNING while they are on the line (life151, slide 3), with the pad alone: the call, three jobs from three categories, one order.</summary>
+        IEnumerator PartsByPhone()
+        {
+            var jobs = new List<PendingPart>(S.pendingParts);
+            int money = S.money;
+            S.money = 60000;
+            yield return Page("main");
+            IEnumerator Call()
+            {
+                yield return Press(GamepadButton.Select);
+                yield return new WaitForSecondsRealtime(0.5f);
+                yield return PadTo("Btn_phone_mechanic");
+                yield return Press(GamepadButton.South);
+                yield return Until(() => At(PhoneStep.Talk), 20f);
+                for (int i = 0; i < 2 && Get<string>("partsCall") == "" && Now != null; i++)   // (which car, when there are two)
+                {
+                    int at = Now.Answers().FindIndex(a => a.key == "parts" || a.key == "car") + 1;
+                    Check(at > 0, "PARTS AND TUNING is an answer", Now.Said);
+                    if (at == 0) break;
+                    yield return PadTo("Btn_talk_" + at);
+                    yield return Press(GamepadButton.South);
+                    yield return Frames(10);
+                }
+                Check(Get<string>("partsCall") == "mechanic" && Get<string>("tab") == "tune" && Over == null, "the parts shop opens, they are on the line", Get<string>("tab"));
+            }
+            yield return Call();
+            var car = S.FindCar(Get<string>("garageCarId"));
+            OnScreen("the shop on the phone", true);
+            foreach (var (tile, line, stage) in new[] { ("Btn_BRAKES", "brakes", 2), ("Btn_TIRES", "tires", 1), ("Btn_WEIGHT", "strip", 0) })
+            {
+                yield return PadTo(tile);
+                yield return Press(GamepadButton.South);
+                if (stage == 0) { yield return PadTo("Btn_part_" + line); yield return Press(GamepadButton.South); }
+                Check(Get<string>("tab") == "partline" && Get<string>("partLine") == line, "A: " + line, Get<string>("tab"));
+                if (stage > 1) { yield return PadTo("Btn_stage" + stage); yield return Press(GamepadButton.South); }
+                Check(Find("Btn_BUY") == null && Find("Btn_way_diy") == null, "nothing is bought alone, and nothing is his own work: he is on the phone");
+                OnScreen(line, true);
+                yield return PadTo("Btn_toorder");
+                yield return Press(GamepadButton.South);
+                Check(WorkOrder.Picked(car, PartShop.Find(line)) == Mathf.Max(1, stage), "A: on the order", string.Join(", ", car.workPicks));
+                for (int i = 0; i < 3 && Get<string>("tab") != "tune"; i++) yield return Press(GamepadButton.East);
+                Check(Get<string>("tab") == "tune" && Get<string>("partsCall") == "mechanic", "B: the shop, still on the line", Get<string>("tab"));
+            }
+            yield return PadTo("Btn_WORK ORDER");
+            yield return Press(GamepadButton.South);
+            var spec = CarCatalog.Get(car);
+            var q = WorkOrder.Of(S, car, spec, WorkOrder.Items(S, car, spec), true);
+            Check(Get<string>("tab") == "workorder" && WorkOrder.Items(S, car, spec).Count == 3, "WORK ORDER: three jobs", WorkOrder.Items(S, car, spec).Count);
+            OnScreen("the order on the phone", true);
+            yield return PadTo("Btn_BUY");
+            yield return Press(GamepadButton.South);
+            yield return Until(() => At(PhoneStep.Talk), 6f);
+            var mine = S.pendingParts.Where(p => p.carId == car.id && !jobs.Contains(p)).ToList();
+            Check(mine.Count == 3 && mine.Select(p => p.readyDay).Distinct().Count() == 1 && mine.All(p => p.venue == CarWhere.VenueMechanic) && S.money == 60000 - q.total, "A: told: one order, one day, paid once", mine.Count + " jobs, " + MenuKit.Money(60000 - S.money));
+            Check(Now != null && Now.node == "parts.booked" && Get<string>("partsCall") == "", "and they say it back", Now?.Said);
+            OnScreen("the talk after it");
+            yield return Press(GamepadButton.East);
+            yield return Frames(10);
+            Check(Over == null && PhoneLine.Now == null && Get<string>("tab") == "main", "B: hung up, MAIN again", Get<string>("tab"));
+
+            yield return Call();
+            yield return Press(GamepadButton.East);
+            yield return Until(() => At(PhoneStep.Talk), 6f);
+            Check(Now != null && Now.node == "parts.none" && S.pendingParts.Count(p => p.carId == car.id && !jobs.Contains(p)) == 3, "B in the shop: nothing ordered, back to the talk", Now?.Said);
+            yield return Press(GamepadButton.East);
+            yield return Frames(10);
+            S.pendingParts.RemoveAll(p => !jobs.Contains(p));
+            S.money = money;
+            LifeSimManager.Save();
+        }
+
         IEnumerator Start()
         {
             stopAt = Time.realtimeSinceStartup + 900f;
@@ -372,6 +444,9 @@ namespace PSXRacing.EditorTools
             PhoneLine.HungUp += c => hangUps++;
             yield return Frames(5);
             var ev = Events.ById("rookie");
+            string part = Environment.GetEnvironmentVariable("PSX_PHONEOVER_ONLY") ?? "";
+            yield return PartsByPhone();
+            if (part == "parts") { Done(); yield break; }
 
             // ---- 1. MAIN: no PHONE page; the pad's VIEW ----
             yield return Page("main");

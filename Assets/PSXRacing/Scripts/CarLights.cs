@@ -356,16 +356,27 @@ namespace PSXRacing
         {
             if (isPlayerCar.HasValue) return isPlayerCar.Value;
             var rm = RaceManager.Instance;
-            if (rm == null || rm.playerCar == null) return false;   // not known yet: asked again
-            isPlayerCar = rm.playerCar.transform == transform || transform.IsChildOf(rm.playerCar.transform);
-            return isPlayerCar.Value;
+            if (rm != null && rm.playerCar != null)
+            {
+                isPlayerCar = rm.playerCar.transform == transform || transform.IsChildOf(rm.playerCar.transform);
+                return isPlayerCar.Value;
+            }
+            // No race here: the town, a delivery, the meet. His is the car with his hands on it. (Owner, 12-30: "every time I drive my
+            // car it randomly has a new license plate number": this said "not his" wherever there is no RaceManager.)
+            if (!handsLooked) { handsLooked = true; hands = GetComponentInParent<PlayerCarInput>(true) != null; }
+            return hands;
         }
+        bool handsLooked, hands;
         /// <summary>The text this car should show now.</summary>
         string WantedPlateText()
         {
             string own = PlateLamps.Clean(plateText);
             if (own.Length > 0) return own;
-            if (IsPlayerCar()) { var p = PlateLamps.PlayerPlate(); if (!string.IsNullOrEmpty(p)) return p; }
+            if (IsPlayerCar())
+            {
+                var p = PlateLamps.PlayerPlate();
+                return !string.IsNullOrEmpty(p) ? p : PlateLamps.NumberFor(PlateLamps.StableHash("his:" + (Def != null ? Def.key : "")));   // (no career: his all the same, and every time)
+            }
             if (plateHeld != null) return plateHeld;
             plateHeld = PlateLamps.Fresh((Def != null ? PlateLamps.StableHash(Def.key) : 0) * 31 + plateId * 7907);
             return plateHeld;

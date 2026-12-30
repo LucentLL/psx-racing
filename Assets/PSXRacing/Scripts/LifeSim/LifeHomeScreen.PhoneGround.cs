@@ -39,7 +39,7 @@ namespace PSXRacing.LifeSim
         static string PendingClub;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void GroundFresh() { groundCarry = null; PendingClub = null; }
+        static void GroundFresh() { groundCarry = null; PendingClub = null; PendingPartsCall = null; }
 
         /// <summary>The phone for a scene on foot. Goes with <paramref name="parent"/>.</summary>
         public static LifeHomeScreen OnGround(IPhoneGround g, Transform parent)
@@ -94,6 +94,7 @@ namespace PSXRacing.LifeSim
             string to = tab;
             if (to == "service" || to == "paint" || to == "dealer") PendingGarageCar = garageCarId;
             if (to == "club") PendingClub = clubView;
+            if (to == "tune") { PendingGarageCar = garageCarId; PendingPartsCall = partsCall; }
             if (to == "buy" && buyTarget != null) { PendingListing = buyTarget.specId; to = "market"; }
             PhoneLine.HangUp();
             ground.Leave(to);

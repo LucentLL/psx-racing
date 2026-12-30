@@ -163,8 +163,8 @@ namespace PSXRacing
         public static FuelProfile For(CarSpec spec, CarTune.Stages tune, bool turboKit)
         {
             if (spec == null) return FuelModel.Fallback;
-            return Of(spec.HpAtStage(tune.power, turboKit),
-                      CarTune.WeightAtStage(spec.kg, spec.minKg, tune.weight));
+            return Of(spec.HpOf(tune, turboKit),
+                      CarTune.MassAt(spec.kg, spec.minKg, spec.IsBuiltToTune, tune));
         }
 
         /// <summary>The garage-side resolve: catalog entry plus the parts on
@@ -175,7 +175,7 @@ namespace PSXRacing
             if (car == null) return FuelModel.Fallback;
             var spec = CarCatalog.Get(car);
             if (spec == null) return FuelModel.Fallback;
-            return For(spec, new CarTune.Stages { power = car.upPower, weight = car.upWeight }, car.turbo);
+            return For(spec, new CarTune.Stages { power = car.upPower, weight = car.upWeight, seat = car.upSeat, under = car.turbo ? car.naUnder : 0, limit = car.pistons == 0 }, car.turbo);
         }
     }
 }

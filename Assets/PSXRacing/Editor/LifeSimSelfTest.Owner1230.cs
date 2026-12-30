@@ -43,7 +43,21 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestBenchWords), TestBenchWords);
                 Guard(nameof(TestTurboOff), TestTurboOff);
                 Guard(nameof(TestTurboOffPage), TestTurboOffPage);
-                Guard(nameof(TestBoardSentence), TestBoardSentence);
+                Guard(nameof(TestBoardSentence), () => { bool menuWas = HomeMenu.On; HomeMenu.On = true; try { TestBoardSentence(); } finally { HomeMenu.On = menuWas; } });
+                Guard(nameof(TestOnePlate), TestOnePlate);
+                Guard(nameof(TestShiftButton), TestShiftButton);
+                Guard(nameof(TestWorkOrderRules), TestWorkOrderRules);
+                Guard(nameof(TestWorkOrderOldSave), TestWorkOrderOldSave);
+                Guard(nameof(TestWorkOrderPage), () => { bool menuWas = HomeMenu.On; HomeMenu.On = true; try { TestWorkOrderPage(); } finally { HomeMenu.On = menuWas; } });   // (as the game has it: the suite runs with the house menu off)
+                Guard(nameof(TestPartsAnswer), TestPartsAnswer);
+                Guard(nameof(TestFreeSeats), TestFreeSeats);
+                Guard(nameof(TestFreeWeight), TestFreeWeight);
+                Guard(nameof(TestBrakeWear), TestBrakeWear);
+                Guard(nameof(TestCompression), TestCompression);
+                Guard(nameof(TestFreePartsOldSave), TestFreePartsOldSave);
+                Guard(nameof(TestFreePartsPage), () => { bool menuWas = HomeMenu.On; HomeMenu.On = true; try { TestFreePartsPage(); } finally { HomeMenu.On = menuWas; } });
+                Guard(nameof(TestTrackWheelWords), TestTrackWheelWords);
+                Guard(nameof(TestPartPictures), () => { bool menuWas = HomeMenu.On; HomeMenu.On = true; try { TestPartPictures(); } finally { HomeMenu.On = menuWas; } });
             }
             finally { BenchHoldSaves(false); LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
         }
@@ -92,6 +106,8 @@ namespace PSXRacing.EditorTools
             }
             public string Words() => string.Join("\n", All<Text>().Where(t => t.enabled && !string.IsNullOrEmpty(t.text)).Select(t => t.text));
             public bool Says(string part) => Words().IndexOf(part, System.StringComparison.OrdinalIgnoreCase) >= 0;
+            /// <summary>The buttons whose name begins so.</summary>
+            public string[] Names(string begin) => All<Button>().Where(b => b.name.StartsWith("Btn_" + begin)).Select(b => b.name.Substring(4)).ToArray();
             public string Buttons() => string.Join(", ", All<Button>().Select(b => b.name.StartsWith("Btn_") ? b.name.Substring(4) : b.name));
             /// <summary>Is a sentence there, and what other words or button does it touch? "" = nothing; null = it is not there.</summary>
             public string Touches(string sentence, params string[] buttons)
@@ -328,9 +344,9 @@ namespace PSXRacing.EditorTools
                     int quote = CarSpec.ToHp(sheet.HpAtStage(Upgrades.MaxStage, r.path == EnginePaths.Path.Turbo));
                     if (r.path == EnginePaths.Path.Natural && r.hp != quote) offQuote = offQuote ?? spec.id + " " + r.hp + "/" + quote;
                     if (r.path == EnginePaths.Path.Turbo && r.hp / (float)quote < worst) { worst = r.hp / (float)quote; lowest = spec.id + " " + r.hp + " of " + quote; }
-                    int diy = r.blowerPrice, days = 0;
+                    int diy = r.blowerPrice, days = r.blowerPrice > 0 ? 3 : 0;
                     for (int f = 0; f < Upgrades.MaxStage; f++) { var p = Upgrades.PlanFrom(s, car, sheet, Upgrades.Kind.Power, f, r.path == EnginePaths.Path.Turbo && nat); diy += p.diyPrice; days += p.days; }
-                    if (diy != r.diy || days != r.days || r.jobs != 4) offSum = offSum ?? spec.id + " " + r.path + " " + r.diy + "/" + diy;
+                    if (diy != r.diy || r.days >= days || r.days < 3 || r.shop <= r.diy || r.jobs != 4) offSum = offSum ?? spec.id + " " + r.path + " " + r.diy + "/" + diy;
                 }
                 if (all && b.hp <= n.hp) wrong = wrong ?? spec.id + ": the blower adds nothing";
                 if (t.most) turboTop++; if (b.most) blowerTop++;
@@ -340,7 +356,7 @@ namespace PSXRacing.EditorTools
             Check(stockNear > 0.9f, "a stock turbo's figures are near its sheet's (its boost is a little late for some torque peaks)", stockLow);
             Check(offQuote == null, "an NA build makes what the shop sold", offQuote);
             Check(offCurve == null, "the figure is the top of the curve that is drawn (within 4 %)", offCurve);
-            Check(offSum == null, "price and days are the sum of the stages' own", offSum);
+            Check(offSum == null, "the price is the sum of the stages' own, the days are those of one work order: fewer than one by one", offSum);
             Check(worst > 0.9f, "a turbo build's figure is what the boost at those revs gives: never far under the quoted one", lowest);
             Line("       most power: turbo on " + turboTop + " cars, blower on " + blowerTop);
         }
@@ -475,9 +491,9 @@ namespace PSXRacing.EditorTools
                     Check(p.Has("ENGINE") && !p.Has("TURBO + BLOWER") && p.Says("3 WAYS OPEN"), what + ": one tile for the engine, it says three ways are open", p.Buttons());
                     Check(p.Press("ENGINE") && p.Get<string>("tab") == "enginepaths" && ways.All(p.Has), what + ": pressed: the three ways", p.Buttons());
                     Check(p.Overlap(ways) == null, what + ": none on another", p.Overlap(ways));
-                    Check(p.Says("SHOP AND YOU") && p.Says("YOU FIT THE BLOWER"), what + ": the blower's way says who fits the blower", p.Words().Replace('\n', '|'));
+                    Check(p.Says("BLOWER + 4 STAGES") && !p.Says("SHOP AND YOU"), what + ": the blower's way: the blower and the stages, at the shop or by himself", p.Words().Replace('\n', '|'));
                     foreach (var r in EnginePaths.For(s, car, spec))
-                        Check(p.Says(r.hp + " HP") && p.Says(MenuKit.Money(r.diy)) && p.Says(MenuKit.Money(r.shop + r.blowerPrice)) && p.Says(r.closes) && p.Says(MenuKit.Money(r.back)),
+                        Check(p.Says(r.hp + " HP") && p.Says(MenuKit.Money(r.diy)) && p.Says(MenuKit.Money(r.shop)) && p.Says(r.closes) && p.Says(MenuKit.Money(r.back)),
                               what + ": " + r.name + ": its power, both prices, what it closes, what the way back costs", r.hp + " hp, " + r.diy + ", " + r.shop + ", " + r.days + " days, back " + r.back);
                     // the blower's way: the blower before the NA stages
                     Check(p.Press("way_blower") && p.Get<string>("partLine") == "supercharger" && p.Has("stage0") && p.Has("stage4"), what + ": SUPERCHARGED: the blower and the four stages in one chain", p.Buttons());

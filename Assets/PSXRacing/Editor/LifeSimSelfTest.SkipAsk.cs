@@ -297,6 +297,7 @@ namespace PSXRacing.EditorTools
                 ("LifeHomeScreen.Spares.cs", "going on\")", "his own bench at home: no time is spent"),
                 ("LifeHomeScreen.PartPage.cs", "ENGINE BACK TO STOCK", "his own bench at home: no time is spent"),
                 ("LifeHomeScreen.PartPage.cs", "Booked(err, ok);", "PsOrdered: the order was asked about (BookIt)"),
+                ("LifeHomeScreen.WorkOrder.cs", "Booked(err == null ? null", "WorkPlace: the same; his own work at home takes no block"),
             };
             var open = new List<string>(); int found = 0;
             foreach (var f in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories))

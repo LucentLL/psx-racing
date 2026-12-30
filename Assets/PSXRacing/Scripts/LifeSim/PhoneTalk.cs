@@ -312,6 +312,7 @@ namespace PSXRacing.LifeSim
             switch (w)
             {
                 case "why": return t.why;
+                case "partswhen": return PartsWhen(t);
                 case "place": return Title(t.place.name);
                 case "car": return CarWord(t.car);
                 case "acar": return An(CarWord(t.car));
@@ -785,6 +786,7 @@ namespace PSXRacing.LifeSim
                         key = "bring", when = t => AtHome(t.s).Count > 0,
                         go = t => { var h = AtHome(t.s); if (h.Count == 1) { t.car = h[0]; return "shop.what"; } return "shop.which"; },
                     },
+                    PartsHello,
                     new TalkAnswer { key = "lot", live = true, when = t => t.place.kind == PlaceKind.Dealer, go = t => { if (t.s.dealerLot.Count == 0) CarMarket.RefreshLot(t.s); t.say = "shop.lot"; return t.node; } },
                     new TalkAnswer { key = "fee", live = true, when = t => t.s.ActiveCar != null, go = t => { t.say = "shop.fee"; return t.node; } },
                     new TalkAnswer
@@ -885,6 +887,7 @@ namespace PSXRacing.LifeSim
                     },
                     new TalkAnswer { key = "whatever", go = t => { if (Body(t) && !t.machine) { ShopTalk.Look(t.s, t.Case); return Whatever(t); } t.Case.blank = true; return Look(t, null); } },
                     hint, nowPizza, nowRegular, nowCash,
+                    PartsHere,
                     new TalkAnswer { key = "asis", go = AsIs },
                     other,
                 },
@@ -1055,13 +1058,13 @@ namespace PSXRacing.LifeSim
                 foreach (var a in AnswersFor(t)) if (a.tag != null && a.tag != Cash && a.tag != Mechanic) n++;
                 return n > 1 ? "note.favor" : null;
             }
-            N(new TalkNode { id = "shop.ordered", sheet = true, line = t => "shop.ordered", note = t => Left(t) ?? BodyNote(t) ?? FavorNote(t) ?? "note.bill", answers = new[] { rushPizza, PaintSoon, rushStreet, rushCash, price, track, sendOn, thanks } });
-            N(new TalkNode { id = "shop.working", sheet = true, line = t => ShopTalk.BillOf(t.Case) > 0 ? "shop.working" : "shop.working.paid", note = t => Left(t) ?? BodyNote(t) ?? FavorNote(t), answers = new[] { rushPizza, PaintSoon, rushStreet, rushCash, price, track, sendOn, thanks, other } });
+            N(new TalkNode { id = "shop.ordered", sheet = true, line = t => "shop.ordered", note = t => Left(t) ?? BodyNote(t) ?? FavorNote(t) ?? "note.bill", answers = new[] { rushPizza, PaintSoon, rushStreet, rushCash, price, track, sendOn, PartsHere, thanks } });
+            N(new TalkNode { id = "shop.working", sheet = true, line = t => ShopTalk.BillOf(t.Case) > 0 ? "shop.working" : "shop.working.paid", note = t => Left(t) ?? BodyNote(t) ?? FavorNote(t), answers = new[] { rushPizza, PaintSoon, rushStreet, rushCash, price, track, sendOn, PartsHere, thanks, other } });
             N(new TalkNode
             {
                 id = "shop.ready", sheet = true, line = t => ShopTalk.BillOf(t.Case) > 0 ? "shop.ready" : "shop.ready.free",
                 note = t => Left(t) ?? (CrashFates.Undrivable(t.car) ? "note.dead" : ShopTalk.BillOf(t.Case) > t.s.money ? "note.plan" : BodyNote(t)),
-                answers = new[] { cab, toBody, towHome, price, later, other },
+                answers = new[] { cab, toBody, towHome, price, PartsHere, later, other },
             });
         }
 

@@ -269,7 +269,7 @@ namespace PSXRacing.EditorTools
             Hands();
             yield return Frames(5);
             var go = Find("Btn_now_go_work");
-            Check(go != null && Find("Btn_now_drive_work") != null, "THE JOB page: straight to work, or the drive");
+            Check(go != null && Find("Btn_now_drive_work") == null, "THE JOB page: straight to work, no drive to it");
             if (go == null) { Done(); yield break; }
             go.GetComponent<Button>().onClick.Invoke();
             yield return Arrived("on foot, the phone on him");

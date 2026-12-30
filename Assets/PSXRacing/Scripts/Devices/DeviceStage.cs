@@ -82,6 +82,8 @@ namespace PSXRacing.Devices
         public bool Up => up;
         public bool Moving => moveStart >= 0f;
         public float UseFov => useFov;
+        /// <summary>Over a drive's own cameras; the last of them, OutputCamera, is at 50.</summary>
+        public const float ShopDepth = 80f;
 
         /// <summary>Build the still life round a device. Null when the device is.</summary>
         /// <param name="shop">The machine on Tony's counter: the same device, another room round it, over the town's own HUD.</param>
@@ -149,7 +151,9 @@ namespace PSXRacing.Devices
             cam.cullingMask = 1 << Layer;
             cam.nearClipPlane = 0.01f;
             cam.farClipPlane = 3f;
-            cam.depth = 5f;
+            // Tony's machine stands in the town, whose window is wiped black at depth 50 before the picture is laid on it (the builder's
+            // OutputCamera): drawn before that, the machine was wiped away with it (owner 12-30: "Today's Orders is blank").
+            cam.depth = shop ? ShopDepth : 5f;
             cam.allowHDR = false;
             cam.useOcclusionCulling = false;
             var data = cam.GetUniversalAdditionalCameraData();

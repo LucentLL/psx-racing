@@ -719,6 +719,7 @@ namespace PSXRacing.LifeSim
                 if (mod == Upgrades.Mod.WeldedDiff) continue;
                 SetMod(car, spec, mod, true);
             }
+            if (car.supercharged && car.pistons == 0) car.pistons = 1;   // (everything: the blower gives all it has on the built engine)
         }
 
         /// <summary>Back to the car the factory built. The driver's TUNE is
@@ -732,6 +733,7 @@ namespace PSXRacing.LifeSim
                 Upgrades.SetStage(car, k, 0);
             foreach (var mod in Upgrades.AllMods) Upgrades.SetMod(car, mod, false);
             car.turboOff = false;
+            car.naUnder = car.pistons = 0;
         }
 
         // ------------------------------------------------------------------

@@ -324,7 +324,7 @@ namespace PSXRacing.LifeSim
                 if (spec == null) { f.reason = "nothing on paper for this car"; return f; }
                 string race = Upgrades.RaceCarRefuses(spec, kind);
                 if (race != null) { f.reason = race.ToLowerInvariant(); return f; }
-                var plan = Upgrades.NextStagePlan(s, car, spec, kind);
+                var plan = Upgrades.UsedPlan(s, car, spec, kind, p.maxStage);
                 if (p.IsTurbo && !spec.OnTurboPath(car.turbo))
                 {
                     string no = Upgrades.TurboKitRefuses(s, car, spec);
@@ -336,7 +336,13 @@ namespace PSXRacing.LifeSim
                     }
                     plan = Upgrades.TurboKitPlan(s, car, spec);
                 }
-                if (!plan.valid) { f.reason = "fully built - nothing to step up"; return f; }
+                if (!plan.valid)
+                {
+                    f.reason = kind == Upgrades.Kind.Weight ? "these are on the car already"
+                             : kind == Upgrades.Kind.Power && car.turbo && Upgrades.KitTop(s, car) < Upgrades.MaxStage ? "too much compression for more boost"
+                             : "fully built - nothing to step up";
+                    return f;
+                }
                 if (plan.toStage > p.maxStage)
                 {
                     f.reason = "car is at stage " + plan.fromStage + " - this is stage " + p.maxStage + " kit";
@@ -346,7 +352,7 @@ namespace PSXRacing.LifeSim
                 f.use = Use.Upgrade;
                 f.stage = plan.toStage;
                 f.stat = "engine";
-                f.what = "STAGE " + plan.toStage + " " + plan.stageName;
+                f.what = (kind == Upgrades.Kind.Weight ? "" : "STAGE " + plan.toStage + " ") + plan.stageName;
                 f.days = plan.days;
                 f.skillReq = plan.skillReq;
                 f.labour = plan.shopPrice - plan.diyPrice;
@@ -421,7 +427,7 @@ namespace PSXRacing.LifeSim
                 add = f.use == Use.Upgrade ? 0 : f.add,
                 readyDay = s.day + f.days,
                 venue = mechanic ? CarWhere.VenueMechanic : CarWhere.VenueDiy,
-                upgradeKind = f.use == Use.Upgrade ? p.upgradeKind : "",
+                upgradeKind = f.use == Use.Upgrade ? Upgrades.JobKey(p.upgradeKind, f.stage) : "",
                 upgradeStage = f.use == Use.Upgrade ? f.stage : 0,
                 junkRisk = Junkyard.FaultRisk(p.grade),
                 fromShelf = true,
@@ -429,7 +435,7 @@ namespace PSXRacing.LifeSim
             });
             // A used turbo onto an unbuilt NA engine starts the turbo path, as
             // fitting it at the yard always did.
-            if (f.use == Use.Upgrade && p.IsTurbo) car.turbo = true;
+            if (f.use == Use.Upgrade && p.IsTurbo) Upgrades.StartKit(s, car, CarCatalog.Get(car));
             s.partsShelf.Remove(p);
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": spare " + Shown.Of(p.label) + " onto " + car.displayName +
                               (mechanic ? " at the mechanic (labor " + MenuKit.Money(f.labour) + ")" : " (DIY)") +
@@ -478,7 +484,7 @@ namespace PSXRacing.LifeSim
 
         /// <summary>The best spare on the shelf for this car's next stage of
         /// <paramref name="kind"/>, or null.</summary>
-        public static SparePart ForUpgrade(LifeState s, OwnedCar car, Upgrades.Kind kind)
+        public static SparePart ForUpgrade(LifeState s, OwnedCar car, Upgrades.Kind kind, Upgrades.Mod? job = null)
         {
             if (s == null || car == null || s.partsShelf == null) return null;
             string key = Upgrades.UpgradeKindKey(kind);
@@ -486,6 +492,7 @@ namespace PSXRacing.LifeSim
             foreach (var p in s.partsShelf)
             {
                 if (p == null || p.upgradeKind != key) continue;
+                if (job.HasValue && (p.maxStage <= 2) != (job == Upgrades.Mod.TrackWheels)) continue;   // (a weight part is the wheels or the carbon)
                 if (!Plan(s, car, p, false, Use.Upgrade, null, gates: false).ok) continue;
                 if (best == null || p.grade > best.grade) best = p;
             }

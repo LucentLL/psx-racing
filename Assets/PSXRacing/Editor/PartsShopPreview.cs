@@ -108,7 +108,9 @@ namespace PSXRacing.EditorTools
             Part("3_engine_na_next", car, "engine_na");
             Part("3_turbo_kit_next", car, "turbo_kit");
             Part("3_seat_next", car, "seat");
-            Part("3_weight_next", car, "weight");
+            Part("3_strip", car, "strip");
+            Part("3_track_wheels", car, "track_wheels");
+            Part("3_seat_fixed", car, "seat", 4);
             Part("3_tires_next", car, "tires");
             Part("3_lsd_no_skill", car, "lsd");
             Shot("4_repairs_none", "repairs", car);

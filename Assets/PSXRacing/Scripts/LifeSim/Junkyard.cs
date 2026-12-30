@@ -473,7 +473,7 @@ namespace PSXRacing.LifeSim
                     return q;
                 }
                 var kind = Upgrades.KindFromKey(part.upgradeKind);
-                var plan = Upgrades.NextStagePlan(s, car, spec, kind);
+                var plan = Upgrades.UsedPlan(s, car, spec, kind, part.maxStage);
                 // A USED TURBO is turbo hardware (CarTune, "two ladders"): it
                 // goes on a turbo engine, or it starts an unbuilt NA engine
                 // down the turbo path - never onto an NA build.
@@ -491,7 +491,13 @@ namespace PSXRacing.LifeSim
                 // Not "already maxed" (owner, 2026-11-11: a pull refused for
                 // that "doesn't make any sense"). It is a reason not to FIT it
                 // to this car; the part still comes home as a spare (Spares).
-                if (!plan.valid) { q.blockedReason = "fully built - nothing to step up"; return q; }
+                if (!plan.valid)
+                {
+                    q.blockedReason = kind == Upgrades.Kind.Weight ? "these are on the car already"
+                                    : kind == Upgrades.Kind.Power && car.turbo && Upgrades.KitTop(s, car) < Upgrades.MaxStage ? "too much compression for more boost"
+                                    : "fully built - nothing to step up";
+                    return q;
+                }
                 if (plan.toStage > part.maxStage)
                 {
                     // The pull is not good enough for where this car already is.
@@ -515,7 +521,7 @@ namespace PSXRacing.LifeSim
                 q.price = Relations.Price(s, "junkyard", Mathf.RoundToInt(plan.diyPrice *
                                            (0.30f + 0.30f * Mathf.Clamp01(part.grade / 100f))));   // the yard's price to this player (round RELATIONS)
                 q.effect = plan.stageName +
-                           "  ·  stage " + plan.toStage +
+                           (kind == Upgrades.Kind.Weight ? "" : "  ·  stage " + plan.toStage) +
                            (plan.unit == "kg" ? "  ·  -" + Upgrades.WeightText(Mathf.RoundToInt(plan.delta))
                             : plan.unit == "hp" ? "  ·  +" + (CarSpec.ToHp(plan.toVal) - CarSpec.ToHp(plan.fromVal)) + " hp"
                                               : "  ·  +" + plan.delta + " " + plan.unit);
@@ -627,13 +633,13 @@ namespace PSXRacing.LifeSim
                 add = q.isUpgrade ? 0 : q.add,
                 readyDay = s.day + q.days,
                 venue = 0,                      // DIY: it is a yard, you fit it
-                upgradeKind = q.isUpgrade ? part.upgradeKind : "",
+                upgradeKind = q.isUpgrade ? Upgrades.JobKey(part.upgradeKind, q.stage) : "",
                 upgradeStage = q.isUpgrade ? q.stage : 0,
                 junkRisk = q.risk,
             });
             // Bought a used turbo for an unbuilt NA engine: it is on the turbo
             // path from here, as a turbo kit from the shop would put it.
-            if (q.isUpgrade && IsTurboPull(part)) car.turbo = true;
+            if (q.isUpgrade && IsTurboPull(part)) Upgrades.StartKit(s, car, spec);
             s.junkyard.Remove(part);
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": bought " + Shown.Of(part.label) +
                               " at the yard (" + MenuKit.Money(q.price) + ", " +
@@ -897,11 +903,11 @@ namespace PSXRacing.LifeSim
                 add = o.quote.isUpgrade ? 0 : o.quote.add,
                 readyDay = s.day + o.quote.days,
                 venue = 0,                      // DIY twice over: you pulled it AND you fit it
-                upgradeKind = o.quote.isUpgrade ? o.part.upgradeKind : "",
+                upgradeKind = o.quote.isUpgrade ? Upgrades.JobKey(o.part.upgradeKind, o.quote.stage) : "",
                 upgradeStage = o.quote.isUpgrade ? o.quote.stage : 0,
                 junkRisk = o.quote.risk,
             });
-            if (o.quote.isUpgrade && IsTurboPull(o.part)) car.turbo = true;
+            if (o.quote.isUpgrade && IsTurboPull(o.part)) Upgrades.StartKit(s, car, carSpec);
 
             Forget(s);
             s.yardPulls.Add(PullKey(s, wreck, slot));

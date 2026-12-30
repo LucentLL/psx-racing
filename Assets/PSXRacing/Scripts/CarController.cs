@@ -436,6 +436,8 @@ namespace PSXRacing
         /// <summary>The turbo's size, as the power stage it was fitted at: a
         /// bigger turbo comes on later and spools slower.</summary>
         public int turboStage;
+        /// <summary>The most the blower may multiply the torque by (EngineCurve.blowCap), 0 = all it can.</summary>
+        [System.NonSerialized] public float blowerCap;
         /// <summary>Boost now, 0..1: builds with revs and throttle at the
         /// turbo's own pace, bleeds off when the throttle shuts. 1 on an
         /// engine without a turbo. For the audio and a boost gauge.</summary>
@@ -1299,7 +1301,7 @@ namespace PSXRacing
         /// <summary>THE ENGINE as it stands (EngineCurve): the drive, the start and the dyno's chart all read it from here.</summary>
         public EngineCurve Engine => new EngineCurve
         {
-            rpm = curveRPM, nm = curveNm, scale = powerScale, blown = supercharged, idle = idleRPM, redline = redlineRPM, limiter = revLimitRPM,
+            rpm = curveRPM, nm = curveNm, scale = powerScale, blown = supercharged, blowCap = blowerCap, idle = idleRPM, redline = redlineRPM, limiter = revLimitRPM,
             stage = turboStage, offBoost = turboOffBoost, faultShape = faultShape,
         };
 
@@ -1341,7 +1343,7 @@ namespace PSXRacing
             activeTune = tune;
             spec.Decode();
 
-            massKg = CarTune.WeightAtStage(spec.kg, spec.minKg, tune.weight);
+            massKg = CarTune.MassAt(spec.kg, spec.minKg, spec.IsBuiltToTune, tune);
             redlineRPM = spec.redline;
             // TO SPEC: the sheet's rev limiter (it was redline + 500 for all).
             revLimitRPM = spec.RevLimitRPM;
@@ -1363,7 +1365,7 @@ namespace PSXRacing
             // puts the engine's power peak (blown, when a blower is fitted) at
             // exactly that speed. DeriveDrag then solves the body to balance
             // there. See CarTune.TopSpeedMult and CarSpec.BuildGearRatios.
-            buildTopSpeed = spec.BuildTopSpeedMps(tune.power, supercharged, turboKit);
+            buildTopSpeed = spec.TopSpeedOf(tune, supercharged, turboKit);
             // THE TURBO: on the turbo path (a factory turbo, or a kit), the
             // torque below the boost comes in with lag. Only the drive force
             // waits for it (TireForces): gearing, top speed and the drag solve
@@ -1371,8 +1373,9 @@ namespace PSXRacing
             // out exactly where its build says.
             turboStage = engine.stage;
             turboOffBoost = engine.offBoost;
+            blowerCap = engine.blowCap;
             Boost = HasTurbo ? 0f : 1f;
-            topSpeedAnchorRPM = spec.PeakPowerRPM(supercharged);
+            topSpeedAnchorRPM = spec.PeakPowerRPM(supercharged, blowerCap);
             var ratios = spec.BuildGearRatios(wheelRadius, finalDrive, buildTopSpeed, topSpeedAnchorRPM);
             if (ratios != null && ratios.Length > 0) gearRatios = ratios;
 
