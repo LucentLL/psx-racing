@@ -93,13 +93,21 @@ namespace PSXRacing
         }
 
         /// <summary>From the staging on: the brake is held through GO and a second longer, then a light foot; then a stop and a start on the race's own road.</summary>
-        void FootHold(RaceManager rm) { if (footPad == null) FootBegin(); footKeys = false; Foot(0f, FootGo > 0f ? 0f : 1f); }
+        void FootHold(RaceManager rm) { if (footPad == null) FootBegin(); footKeys = false; Foot(FootHeld, FootGo > 0f ? 0f : 1f); if (FootHeld > 0f && rm != null && rm.playerCar != null) { var c = rm.playerCar; footRevs = c.currentRPM; footTop = Mathf.Max(footTop, footRevs); footSlip = Mathf.Max(footSlip, c.GridSlip); } }
+        /// <summary>PSX_FOOT_HOLD=0.5: before GO this much gas with the brake held; at GO the brake is let go, the gas stays.</summary>
+        static float FootHeld => float.TryParse(System.Environment.GetEnvironmentVariable("PSX_FOOT_HOLD") ?? "", System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float g) ? g : 0f;
+        float footRevs, footTop, footSlip;
         /// <summary>PSX_FOOT_GO=0.2: at a race's start no brake, and at GO this much gas from idle.</summary>
         static float FootGo => float.TryParse(System.Environment.GetEnvironmentVariable("PSX_FOOT_GO") ?? "", System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float g) ? g : 0f;
 
         IEnumerator FootStart(string id)
         {
             FootSay($"RACE START {id}: {(car.activeSpec != null ? car.activeSpec.id : "?")}, the brake held through GO, grid {car.Grid}, gear {car.currentGear}, manual box {car.manualMode}, reverse allowed {car.allowReverse}");
+            if (FootHeld > 0f)
+            {
+                FootSay($"HELD BEFORE GO: {DN(FootHeld * 100f, "0")} % gas and the brake: {DN(footRevs, "0")} rpm at the end, {DN(footTop, "0")} most (idle {DN(car.idleRPM, "0")}, limit {DN(car.revLimitRPM, "0")}), wheels {DN(footSlip, "0.0")} m/s on the spot");
+                yield return FootCase($"race, pad, {DN(FootHeld * 100f, "0")} % held, the brake let go at GO", false, FootHeld, 0f, 0f, false); FootEnd(); yield break;
+            }
             if (FootGo > 0f) { yield return FootCase($"race, pad, from idle, {DN(FootGo * 100f, "0")} % at GO, no brake", false, FootGo, 0f, 0f, false); FootEnd(); yield break; }
             yield return FootCase("race, pad, 20 %, brake held 1 s after GO", false, 0.2f, 1f, 0.1f, false); yield return FootCase("race, pad, 10 %, a stop on the road", false, 0.1f, 0.6f, 0.3f, true); yield return FootCase("race, keys, a stop on the road", true, 1f, 0.6f, 0.3f, true); FootEnd();
         }
