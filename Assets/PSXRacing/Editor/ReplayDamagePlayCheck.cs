@@ -235,6 +235,9 @@ namespace PSXRacing.EditorTools
             // (the race raises this very row when it is booked, and leaves the other alone)
             string panel = Visual ? VisualOnly.PanelId : DamageModel.PanelId;
             owned.faults.Add(new CarFault { id = panel, label = "old scrape", zone1 = DamageModel.ZFront, stage = 1f, hitId = 71, hitMps = 2f });
+            // (...and has the dent of its own hit with it, as a booking leaves it; the door's is one of a bought car, told by its row alone)
+            if (owned.history == null) owned.history = new List<CarEvent>();
+            owned.history.Add(new CarEvent { hitId = 71, zone1 = DamageModel.ZFront, dents = new List<Dent> { CrashShape.FromRow(owned.faults[0], new Vector3(0.87f, 0.6f, 2.2f)) } });
             owned.faults.Add(new CarFault { id = panel, label = "old dent", zone1 = DamageModel.ZSide, hitSide = -1, stage = 2f, hitId = 72, hitMps = 3f });
             s.activeCar = owned.id; RaceHandoff.CarId = owned.id;
             resp.Damage = null; resp.Ledger = null; resp.ResetDamage();
@@ -323,6 +326,8 @@ namespace PSXRacing.EditorTools
             rp.Begin();
             Check(RaceReplay.Playing, "the replay runs", $"{rp.Duration:0.0} s, hits at {string.Join(", ", L.incidents.Where(i => i.outcome.Any).Select(i => (i.t0 - t0).ToString("0.0")))} s");
             if (!RaceReplay.Playing) yield break;
+            // (it opens on the camcorder, which cuts from clip to clip and moves the clock itself: this stands behind the car)
+            rp.ToolLens(RaceReplay.CamMode.Chase);
             yield return Stop(rp, 0f);
             Same(See(""), whole, "REPLAY AT 0 s"); Picture("1_at_0s");
             // (the pool parks a car that the recording has not on the road yet, TrafficSystem.ShowReplay)
@@ -368,6 +373,7 @@ namespace PSXRacing.EditorTools
             rp.Hold = true;
             rp.Seek(t, hard: true);
             yield return Settled();
+            Check(Mathf.Abs(rp.ReplayTime - t) < 0.05f, $"the replay stands at {t:0.0} s", $"at {rp.ReplayTime:0.00}");
         }
 
         IEnumerator Settled()
