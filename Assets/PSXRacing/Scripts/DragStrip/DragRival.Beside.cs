@@ -20,7 +20,13 @@ namespace PSXRacing
         Vector2 his; float rowsT, goneT, sideT, aimT; bool goes, met, came; int into = -1, sideOn;
         Vector2 Here { get { var p = car.Body.position; return site.Strip(p.x, p.z); } }
         /// <summary>It is about to come up beside him, or on its way: his turn waits for it (not for ever: DragRun.LimitS).</summary>
-        public bool Comes => job == Job.Wait && rowsT > 0f || job == Job.Beside && !came;
+        public bool Comes => job == Job.Wait && (rowsT > 0f || InRows()) || job == Job.Beside && !came;
+        /// <summary>He stands or rolls in the rows, facing up them, and has not been called yet. (Asked for itself the moment the car is back at its place: only from then on is he watched.)</summary>
+        bool InRows()
+        {
+            var run = DragRun.Active; if (player == null || run == null || run.phase != DragRun.Phase.Open || run.lane >= 0) return false; var o = player.transform.position; var p = site.Strip(o.x, o.z);
+            return p.x > -61.3f && p.x < -48.3f && p.y > -106f && p.y <= -57.5f && Vector3.Dot(player.transform.forward, site.Right) > 0.8f;
+        }
         /// <summary>He drives over the track alone.</summary>
         public bool OnTrack { get { if (job != Job.Home) return false; var q = Here; return Mathf.Abs(q.y) < 19.5f && q.x > -46f && q.x < 830f; } }
         /// <summary>He stands level with the player, in the next row.</summary>
@@ -45,7 +51,7 @@ namespace PSXRacing
         void Look(Vector2 q, float dt)
         {
             var run = DragRun.Active; if (player == null || run == null) return; var o = player.transform.position; his = site.Strip(o.x, o.z);
-            bool open = run.phase == DragRun.Phase.Open && run.lane < 0, rows = open && his.x > -61.3f && his.x < -48.3f && his.y > -106f && his.y <= -57.5f && Vector3.Dot(player.transform.forward, site.Right) > 0.8f;
+            bool open = run.phase == DragRun.Phase.Open && run.lane < 0, rows = InRows();
             goes = open && his.x > -62f && his.x < -8f && his.y > -57.5f && his.y < 22f; rowsT = rows ? rowsT + dt : 0f; goneT = !open || goes || rows && job != Job.Behind ? 0f : goneT + dt;
             if (job == Job.Wait)
             {
