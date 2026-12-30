@@ -45,6 +45,11 @@ namespace PSXRacing.City
                 var st = new List<Vector2>(4); float from = -1f; int n = Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / 0.5f));
                 for (int i = 0; i <= n; i++) { float s = Mathf.Lerp(s0, s1, (float)i / n); bool on = true; foreach (var l in ln) on &= Known(l.r, s); if (on && from < 0f) from = s; if (from >= 0f && (!on || i == n)) { float to = on ? s : Mathf.Lerp(s0, s1, (float)(i - 1) / n); if (to - from > 0.3f) st.Add(new Vector2(from, to)); from = -1f; } }
                 var no = new List<Vector2>(2); from = -1f; for (int i = 0; i <= n; i++) { float s = Mathf.Lerp(s0, s1, (float)i / n); bool on = false; foreach (var l in ln) on |= None(l.r, s); if (on && from < 0f) from = s; if (from >= 0f && (!on || i == n)) { if (s - from > 0.3f) no.Add(new Vector2(from, s)); from = -1f; } }   // no line on the photograph
+                if (whole && OnePaintOn) for (int i = 0; i < no.Count; i++)   // the half metre between the last sample with the line and the first without kept the rule's yellow: a dash alone at the mouth of every opening
+                {
+                    float lo = no[i].x - 0.6f, hi = no[i].y + 0.6f; foreach (var r in st) { if (r.y <= no[i].x + 0.01f) lo = Mathf.Max(lo, r.y); if (r.x >= no[i].y - 0.01f) hi = Mathf.Min(hi, r.x); }
+                    no[i] = new Vector2(lo, hi);
+                }
                 if (st.Count == 0 && no.Count == 0) continue; if (!Marks.TryGetValue(ei, out var ms)) Marks[ei] = ms = new List<PaintMark>(4);
                 // where a crosswalk or a stop bar breaks the line today
                 var gap = new List<Vector2>(4); foreach (var m in ms) if (m.style == MkOff && (m.k < 0 || ks.Contains(m.k)) && (m.what == null || !m.what.StartsWith("split:")) && (!whole || m.what == "crosswalk" || m.what == "stop bar" || m.what == "rail crossing")) { gap.Add(new Vector2(m.s0, m.s1)); if (m.s1 - m.s0 > 0.5f && FyWhy.Length < 60000) FyWhy.Append($" {ei}:{m.s0:0.0}-{m.s1:0.0} {m.what ?? "?"};"); }

@@ -25,10 +25,11 @@ namespace PSXRacing.City
             Debug.Log($"[City] strokes of chevrons and hatching: {n} of {opStrokes.Count}");
         }
         static readonly List<(Vector2 c, Vector2 u, float half)> opTraced = new List<(Vector2, Vector2, float)>();   // the bars traced from the photograph
-        /// <summary>Where a line of a piece meets a traced stop bar it ends there, along the bar's own slant: no line of a lane goes on past the bar into the crossing.</summary>
-        static void OpEndAtBar(CityMap.Edge e, System.Func<float, float> at, ref float s0, ref float s1)
+        /// <summary>Where a line of a piece meets a traced stop bar it ends there, along the bar's own slant: no line of a lane goes on past the bar into the crossing.
+        /// Returned: 1 = its far end stands at a bar, 2 = its near end, 0 = no bar.</summary>
+        static int OpEndAtBar(CityMap.Edge e, System.Func<float, float> at, ref float s0, ref float s1)
         {
-            foreach (var z in opTraced)
+            int at_ = 0; foreach (var z in opTraced)
             {
                 if (z.half < 1.25f) continue; CityElevation.ProjectOn(e, z.c, out float sc); float s = Mathf.Clamp(sc, 0f, e.length); if ((e.PointAt(s) - z.c).sqrMagnitude > 900f) continue; bool ok = false; Vector2 p = Vector2.zero, t = Vector2.up;
                 for (int i = 0; i < 5; i++)
@@ -37,8 +38,9 @@ namespace PSXRacing.City
                 }
                 if (!ok || Mathf.Abs(Vector2.Dot(p - z.c, z.u)) > z.half + 0.6f) continue;
                 bool toB = e.oneway; if (!toB) { float c = Mathf.Clamp(sc, 0f, e.length); var tc = e.TangentAt(c); toB = Vector2.Dot(z.c - e.PointAt(c), new Vector2(-tc.y, tc.x)) < 0f; }
-                if (toB) { if (Mathf.Abs(s1 - s) < PwBarReachM) s1 = Mathf.Min(e.length, s); } else if (Mathf.Abs(s0 - s) < PwBarReachM) s0 = Mathf.Max(0f, s);
+                if (toB) { if (Mathf.Abs(s1 - s) < PwBarReachM) { s1 = Mathf.Min(e.length, s); at_ |= 1; } } else if (Mathf.Abs(s0 - s) < PwBarReachM) { s0 = Mathf.Max(0f, s); at_ |= 2; }
             }
+            return at_;
         }
         static readonly HashSet<int> opSecond = new HashSet<int>();   // piece * 2 + (1 at its end b): a stop bar with the same road's own bar right behind it
 
