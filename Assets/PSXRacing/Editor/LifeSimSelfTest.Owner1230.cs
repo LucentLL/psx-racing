@@ -433,7 +433,9 @@ namespace PSXRacing.EditorTools
                         var s = BenchLoad(world, out var car);
                         s.blInvited = true; s.streetRep = 60f; Blacklist.SeedBoard(s);
                         var you = Blacklist.EntryOf(s, Blacklist.PlayerKey);
-                        s.blBoard.Remove(you); s.blBoard.Insert(Blacklist.RankOf(s, who.alias), you);
+                        int at = Blacklist.RankOf(s, who.alias);   // (asked first: the board repairs itself when a name is missing)
+                        s.blBoard.Remove(you); s.blBoard.Insert(at, you);
+                        if (Blacklist.PlayerRank(s) != at + 1) Check(false, "the test puts the player right below " + who.alias, Blacklist.PlayerRank(s));
                         s.blNews = new List<string> { "one", "two", "three", "four", "five" };
                         s.blChallenge = new RankChallenge();
                         string said;
