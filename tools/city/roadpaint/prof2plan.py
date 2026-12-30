@@ -50,13 +50,14 @@ def whites(nm,r,P,L,a,b,x,n=0,head=True):   # the white lines of the profile on 
         if len(K)<2: WARN.append((i_[0],'line without a place',round(u),round(v))); continue
         if K[-1][0]-K[0][0]<.3: continue
         O_+=[(ds,n,36,round(float(s),2),round(float(z),3)) for s,z in thin(np.array(K),X=on_ground(P,np.array(K)))]; n+=1; assert n<256
-    for e,bars in (r.chevrons() if not getattr(r,'two',None) else ()):   # chevrons of a hatched strip: bars one foot wide, each a line of its own (style 5 white)
+    YB=[(r.sy(((p[0]+q[0])/2,(p[1]+q[1])/2))[0],[(np.array(p),np.array(q))],6) for p,q in getattr(r,'ybars',{}).get(nm,())]   # slanted yellow bars, read on the photo
+    for e,bars,sty in ([(*z,5) for z in r.chevrons()]+YB if not getattr(r,'two',None) else ()):   # chevrons of a hatched strip: bars one foot wide, each a line of its own (style 5 white)
         if not a<=e<b: continue
         for p,q in bars:
             o=[]
             for z in(p,q): u=np.hypot(*(St.at(P,np.arange(0,L+.01,.1))-z).T); s=float(u.argmin()*.1); t=np.array(St.tan(P,s)); o.append((s,float((z-St.at(P,[s])[0])@np.array([-t[1],t[0]]))))
             if abs(o[1][0]-o[0][0])<.05: continue
-            o.sort(); O_+=[(5,n,36,round(s,2),round(v,3)) for s,v in o]; n+=1; assert n<256
+            o.sort(); O_+=[(sty,n,36,round(s,2),round(v,3)) for s,v in o]; n+=1; assert n<256
     NLN+=n-n0; return O_
 def sides(r,on,p0,p1):   # places (per station, in the road's own measure) of the lanes' sides p0 .. p1+1, from the middle outward; a lane that is not there has no width
     n=len(r.g); top=np.full(n,np.nan)
@@ -171,7 +172,7 @@ for T in TWO:
             for p in range(lo[q],hi[q]+1):
                 kd={z.kind for z in D[q][5] if z.k==p}
                 if kd and 'T' not in kd: mk[q]|=1<<(p-lo[q])
-        frm=c.E[i]['prof']; to=TWP[tot]; fl=1|8|16|(4 if D[0][0].shR>.9 else 0)|(2 if D[1][0].shR>.9 else 0); l.r[i]=bytes([frm,255 if to==frm else to,fl,N[0],N[1],cen|16,mk[0],mk[1]]); m=max(1,int(L//5)); s0=(L-(m-1)*5)/2; kn=np.r_[0,s0+5*np.arange(m),L]
+        frm=c.E[i]['prof']; to=TWP[tot]; fl=1|8|16|(4 if D[0][0].shR>.9 else 0)|(2 if D[1][0].shR>.9 else 0); l.r[i]=bytes([frm,255 if to==frm else to,fl,N[0],N[1],(cen or 1)|16,mk[0],mk[1]]); m=max(1,int(L//5)); s0=(L-(m-1)*5)/2; kn=np.r_[0,s0+5*np.arange(m),L]
         ER=[d[0].xy(d[0].ER) for d in D]; EM=[d[0].xy(sides(d[0],d[5],lo[q],hi[q])[-1]) for q,d in enumerate(D)]; A=np.array([[across(P,min(max(s,.05),L-.05),M[np.isfinite(M).all(1)]) for M in(ER[1],ER[0],EM[1],EM[0])] for s in kn])
         if getattr(T,'keep',False):   # the pavement's edges stay as the street file's maker surveyed them
             G_=np.array(St.Lanes(BA).get(i,L)); G_=G_[np.isfinite(G_[:,1])&np.isfinite(G_[:,2])]; A[:,0]=np.interp(kn,G_[:,0],G_[:,1]); A[:,1]=-np.abs(np.interp(kn,G_[:,0],G_[:,2]))
@@ -193,6 +194,8 @@ gone=[q for q in R if q[0] in ROWS and q[3] in OWN]; rows=[q for q in R if not(q
 rows=[q for q in rows if not(q[0] in set(EXIT)|set(SHORT)|set(ONE) and q[3]==6)]+[(i,0,0,6)+q[1] for i,q in SHORT.items()]+[(i,0,0,6)+q for i,q in ONE.items()]
 for i in ONE:
     e=l.r[i]; l.r[i]=bytes([e[0],5,0])   # one lane, its own standard width
+for i,(to,n,S) in getattr(lap7,'PLAIN',{}).items():   # side streets at the lap whose lanes were read wrong: so many plain lanes, their middle S metres left of the map's line
+    L=St.cum(np.array(c.P[i])[:,:2])[-1]; l.setn(i,to,n,c.E[i]['prof']); l.put(i,L,S=[(0,S),(L,S)]); rows=[q for q in rows if q[0]!=i or q[3]==2]
 l.t=b'TRNS'+struct.pack('<i',len(rows))+b''.join(struct.pack('<iBBBff',*q) for q in rows)+rest; l.write(OUT); z=St.Lanes(OUT); assert len(z.r)==len(l.r)
 print(len(ROWS),'pieces from the profile,',len(gone),'old rows gone; of these pieces still rows of other kinds:',sorted({q[3] for q in R if q[0] in ROWS and q[3] not in OWN}))
 for q in LOG: print(*q,sep=' | ')

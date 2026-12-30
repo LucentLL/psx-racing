@@ -7,12 +7,16 @@ for r in R:
 W=[]
 for (i,s,n),K in D.items():
     K=np.array(sorted(K)); P=np.array(c.P[i],float)[:,:2]; p=St.at(P,K[:,0]); t=np.array([St.tan(P,q) for q in K[:,0]]); W.append((i,s,n,p+np.c_[-t[:,1],t[:,0]]*K[:,1:2]))
+import isl,os; WY=[np.array(P,float)[:,:2] for ty,k,_,P in isl.ways(os.environ['WAYS']) if ty=='L'] if os.environ.get('WAYS') else []   # the lanes the cars drive (a lane dump), green dots
 S=[]
 for a in AV[4:]:
     q=a.split(','); x,z=float(q[0]),float(q[1]); r=mos.pmos(x,z,m,H); im=r[0] if isinstance(r,tuple) else r; im=im.convert('RGB'); d=ImageDraw.Draw(im); f=lambda p:((p[0]-x)*H/m+H/2,H/2-(p[1]-z)*H/m)
     for i,s,n,X in W:
         if np.abs(X-[x,z]).max(1).min()>m and np.abs(X.mean(0)-[x,z]).max()>400: continue
         k=[f(p) for p in X]; col=[(255,60,255),(0,255,255),(255,140,0),(255,255,0),(255,220,120),(255,0,0),(255,90,0)][s]; d.line(k,fill=col,width=2 if s!=5 else 3); [d.rectangle((a_-2,b_-2,a_+2,b_+2),outline=col) for a_,b_ in (k[0],k[-1])]
+    for P in WY:
+        q=P[np.abs(P-[x,z]).max(1)<m/2]
+        for p in q[::2]: u,v=f(p); d.ellipse((u-1,v-1,u+1,v+1),fill=(80,255,80))
     for e in c.E:
         for p in (c.P[e['i']][0],c.P[e['i']][-1]):
             if abs(p[0]-x)<m/2 and abs(p[1]-z)<m/2: u,v=f(p); d.ellipse((u-3,v-3,u+3,v+3),outline=(0,255,0)); 

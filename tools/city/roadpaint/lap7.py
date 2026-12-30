@@ -4,7 +4,7 @@ MORE={'Harris back':[6378,13942,13943,13944,13945,13946],'University east':[]}  
 PRE={}
 TODAY='D:/Claude Code/scratch_1224/batch1/ten/Assets/PSXRacing/Resources/'; TW='tmp/e8_ways.txt'   # today's street file, lane plan and car lanes of the neighbors
 import sys; sys.argv=['x']; import streetnum as S,roadline as RL,profile as PF,json,csv,collections
-PF.Road.own=json.load(open('rd10/own7.json'))   # single places read by eye where the lines' reader took the edge line for a lane line (readings are not in the repo)
+PF.Road.own=json.load(open('rd10/own7.json')); PF.Road.ybars=PF.Road.own.pop('ybars',{}); PF.Road.noses=PF.Road.own.pop('noses',{})   # single places read by eye where the lines' reader took the edge line for a lane line (readings are not in the repo)
 def roads(verbose=True):
     c=S.city(); u=json.load(open('tmp/uclap.json')); I=set(u['lap'])|set(u['opp']); CH,P=RL.chains(c); rd=PF.Read(c,['rd10/ext10.txt','rd10/ext8.txt','rd10/race7.txt','rd10/pile_a.txt','rd10/pile_b.txt','rd10/ext7.txt']); LN=PF.table(['tmp/race_lines.tsv','tmp/lap_opp_lines.tsv','tmp/ext_lines.tsv','tmp/ext_lines2.tsv','tmp/ext_lines3.tsv','tmp/ext_lines4.tsv','tmp/ext_lines5.tsv']); O={}; PF.Road.sig=PF.signals('D:/Claude Code/scratch_1224/batch1/ten/Assets/PSXRacing/Resources/charlotte_city.bytes')
     PF.Road.pts=json.load(open('rd10/link8.json'))['PTS']
@@ -28,7 +28,7 @@ def roads(verbose=True):
 OUT_L,OUT_R,BACK_L,TURN_R=(json.load(open('rd10/link8.json'))[k] for k in('OUT_L','OUT_R','BACK_L','TURN_R'))   # the link road's white lines, points read on the photo (readings are not in the repo)
 GORE_OUT,GORE_END=(6565.8,12700.6),(6580.,12643.); GORE_IN,TIP_IN=(6676.7,12478.4),(6691.4,12464.9); MED0,MED1=(6561.,12437.),(6579.,12371.)   # painted gore's tip and end (Harris exit; Harris entry) | the concrete median's ends
 CITY='C:/Users/mcgee/PSXWork/lanes145/uc4/Assets/PSXRacing/Resources/charlotte_city.bytes'   # lapnodes6.py: GROUND's uc_set6 with two more nodes moved
-SPLIT={14495:25581}; BLANK=[25582]   # a piece that a new crossing cut in two: the second half
+SPLIT={14495:25581}; BLANK=[25582]; PLAIN={13204:(6,2,.6)}   # a piece that a new crossing cut in two: the second half
 EXIT={2285:'Harris back',148:'Harris out',9614:'Harris back',13224:'University west',13223:'Tryon south',1464:'University west'}; SHORT={3184:('Harris out',(10.,29.))}
 def side(P,d):   # a line of points moved d metres to the left
     P=np.array(P,float); t=np.gradient(P,axis=0); t/=np.hypot(*t.T)[:,None]; return P+np.c_[-t[:,1],t[:,0]]*d

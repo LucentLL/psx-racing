@@ -26,6 +26,8 @@ namespace PSXRacing.City
             if (kind == 37) { pwPhase[edge] = a0; poPieces.Add(edge); return; } if (style == 3 || style == 4) pwYellow.Add(edge);
             if (!pwRows.TryGetValue(edge, out var by)) pwRows[edge] = by = new SortedDictionary<int, List<Vector2>>(); int key = style * 256 + id; if (!by.TryGetValue(key, out var l)) by[key] = l = new List<Vector2>(8); l.Add(new Vector2(a0, a1));
         }
+        /// <summary>This street's lines come from its profile, read on the photograph: the rules add none of their own guesses to it (dots through the box: CityMeshes.JunctionMarks.cs).</summary>
+        internal static bool PwStreet(int edge) => pwPhase.Count > 0 && pwPhase.ContainsKey(edge);
         /// <summary>This piece's line k is not painted by the rules: its lines come from the street's profile (a yellow one only where the profile has the yellow line).</summary>
         internal static bool PwOff(CityMap.Edge e, int k) => pwPhase.Count > 0 && k >= 0 && pwPhase.ContainsKey(e.index) && (pwYellow.Contains(e.index) || !YcIsYellow(e, k));
         /// <summary>(MEDIANS 145) Both pieces of a through road have all their lines from the profile: the patch between them carries none of its own (it drew the same line twice over 17 m at University City Boulevard's opening).</summary>

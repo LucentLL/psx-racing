@@ -31,7 +31,7 @@ namespace PSXRacing.City
         /// <summary>The two lines a lane lies between. False: this piece keeps the even lanes.</summary>
         bool LineLane(CityMap.Edge e, int dir, int lane, float s, out float bl, out float br)
         {
-            bl = br = 0f; int i = e.index; bool eased = (e.lmEase != null && e.lmEase.Length > 0) || LineModel.LrWidth(e, 0f, out _); if (!eased && !CityMeshes.PaintPlanOn) return false;
+            bl = br = 0f; int i = e.index; bool eased = (e.lmEase != null && e.lmEase.Length > 0) || LineModel.LrWidth(e, 0f, out _) || LineModel.PlHas(e); if (!eased && !CityMeshes.PaintPlanOn) return false;
             if (clState == null || clState.Length != map.edges.Length) { clState = new byte[map.edges.Length]; clTab = new float[map.edges.Length][]; }
             if (clState[i] == 0) { clTab[i] = eased ? LineTable(e) : null; var photo = CityMeshes.PaintPlanOn && CityMeshes.PpRoad(e) ? PhotoTable(e, clTab[i]) : null; if (photo != null) clTab[i] = photo; clState[i] = (byte)(photo != null ? 3 : clTab[i] == null ? 1 : 2); }
             if (clState[i] == 1) return false;

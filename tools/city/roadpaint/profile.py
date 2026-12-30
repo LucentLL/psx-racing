@@ -212,7 +212,7 @@ class Road:
                     cr=nj and nj[0]-b<14; c0=[j1 for j0,j1 in Js if j0==nj[0]][0] if cr else max(b-30.,pj[-1] if pj else 0.); lim=min([j0 for j0,j1 in Js if j0>c0+1]+[s.L]); c1=min(c0+TLd,lim)
                     if c1-c0<.6*TLd: notes.append('through lane ends in %.0f m at %d instead of %.0f m'%(c1-c0,b,TLd))
                 if c0<o1: o1=max(o0,min(o1,c0-1))
-                if tn and c0-o1<10 and not ex and not bay and not any(abs(c0-j0)<1 for j0,j1 in Js): notes.append('lane of %d m at %d left out'%(b-a,a)); continue
+                if tn and c0-o1<10 and b<n-1 and not ex and not bay and not any(abs(c0-j0)<1 for j0,j1 in Js): notes.append('lane of %d m at %d left out'%(b-a,a)); continue
                 s.slots.append(Slot('T' if (p0[a:b]<=p).mean()>.5 and (p<p0[a:b]+nT[a:b]).mean()>.5 else sd,p,o0,o1,c0,c1,sd)); s.slots[-1].sh=s.shk.get((p,round(o0)),(.45,.45))
         for kd,at_,o0,o1 in s.own.get(s.name,{}).get('open',()):   # the photo shows a longer opening than the rule: (kind, station, from, to)
             for z in s.slots:
@@ -237,6 +237,8 @@ class Road:
             z=next((z for z in s.slots if z.kind=='L' and z.k==k_ and z.o0-30<a_<z.c0+30),None)
             if e is None or z is None: continue
             bf=s.buff(z); b=s.r0-(k_+1)*s.w
+            for q in getattr(s,'noses',{}).get(s.name,()):   # the first bar ends before the nose of the raised island behind the hatching
+                if abs(q-e)<4: e=min(e,q-bf[int(round(q))]/2-.3)
             while e>st[0]:
                 j=int(round(e)); h=bf[j]
                 if h>.8: j2=min(len(s.g)-1,int(round(e+h/2))); M=lambda f,v:RL.at(s.xy(v),s.g,np.array([f]))[0]; mid=M(e,b+bf/2); O.append((e,[[mid,M(e+h/2,b)],[mid,M(e+h/2,b+bf)]]))
