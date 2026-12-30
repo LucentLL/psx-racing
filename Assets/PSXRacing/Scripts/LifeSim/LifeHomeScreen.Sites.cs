@@ -298,6 +298,18 @@ namespace PSXRacing.LifeSim
             Rebuild();
         }
 
+        /// <summary>The list, opened from outside the computer (the invitation's letter): he sits up to the screen, it boots and
+        /// dials as for any page, and BACK goes the computer's own way.</summary>
+        void PcOpenList()
+        {
+            pcLean = false;
+            if (!PcOnline) { pcDialStart = -1f; pcDialStep = 0; }
+            PcGoRanks("ladder");
+        }
+
+        /// <summary>The call-out's page was opened from the site: BACK is the computer.</summary>
+        bool raceFromSite;
+
         static string RaceKindOf(TrackCatalog.TrackDef d)
         {
             if (d == null) return "";
@@ -404,7 +416,7 @@ namespace PSXRacing.LifeSim
 
         void BuildPcRanks()
         {
-            const string Site = "QUEEN CITY STREET LIST";
+            const string Site = Blacklist.SiteName;
             PcDesktop("Street List");
             PcBox(out float left, out float w, out float top, out float h);
             float y = PcBrowser(Site + " - " + PcWebName, left, top, w, h);
@@ -412,7 +424,7 @@ namespace PSXRacing.LifeSim
             float PageBtn = PcPageBtn;
             float barY = y;
             float freeRight = PcToolbar(ref y, x0, cw, pcDrawing != null ? null : (UnityEngine.Events.UnityAction)(() => { if (pcRankPage != "ladder") PcGoRanks("ladder"); else PcGoDesktop(); }), false, null,
-                KolNet.Url("members", "~qcstreet/") + pcRankPage.Replace(':', '_') + ".html", PageBtn * 2f + 12f);
+                Blacklist.SiteUrl + pcRankPage.Replace(':', '_') + ".html", PageBtn * 2f + 12f);
 
             // The site's own menu: two rows, every page one press away, PRINT at the end.
             float bh = 36f, gap = 4f;
@@ -471,7 +483,7 @@ namespace PSXRacing.LifeSim
             if (ladder)
             {
                 string note = !S.blInvited ? "You are not on the list. Somebody has to ask you first."
-                    : live ? "YOUR SERIES WITH " + ch.alias + " IS ON. The legs are raced from the house: RIVALS on MAIN."
+                    : live ? "YOUR SERIES WITH " + ch.alias + " IS ON: " + (Blacklist.AwaitingYourPick(S) ? "you name the next road. " : Blacklist.SeriesLine(S).ToLowerInvariant().Replace("  ·  ", ", ") + ". ") + "TO THE RACE is on the row."
                     : above == null ? "The whole board is yours." : Blacklist.ChallengeRefusal(S) ?? ("Next up: " + above.alias + ". CHALLENGE is on the row.");
                 FitNoCut(PcText(note, 20, px, cy, pw, 28f, dim), pw);
                 cy -= 32f;
@@ -497,6 +509,13 @@ namespace PSXRacing.LifeSim
                         Rebuild();
                         Toast("BEST OF " + Blacklist.SeriesRaces + " vs " + alias + " — " + Blacklist.ChallengeDays + " DAYS");
                     }), 18, new Color(1f, 0.84f, 0.30f, 1f), PcOnBright).gameObject.name = "Btn_rank_challenge";
+                }
+                // The series that is on: its page is the way to the start line, from here as from MAIN's CALL-OUT row.
+                if (ladder && live && board != null && i < board.Count && board[i].alias == ch.alias)
+                {
+                    btnW = 170f;
+                    PcButton("TO THE RACE", px + pw - btnW, cy + 2f, btnW, RowH - 2f, () => { raceFromSite = true; confirmDecline = false; tab = "rivals"; Rebuild(); },
+                        18, new Color(1f, 0.84f, 0.30f, 1f), PcOnBright).gameObject.name = "Btn_rank_race";
                 }
                 // Three columns (who | car or road | record), every word whole: a column too narrow takes a smaller type.
                 Color rowInk = you ? head : ink;

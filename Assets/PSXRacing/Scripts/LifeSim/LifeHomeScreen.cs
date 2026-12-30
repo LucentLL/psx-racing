@@ -601,7 +601,7 @@ namespace PSXRacing.LifeSim
                 Toast(editionNote);
             if (walkout != null && raceSummary == null) Toast(walkout);
             if (clubWrongCar != null) { Toast(clubWrongCar); clubWrongCar = null; }
-            if (invite != null && raceSummary == null && walkout == null) Toast(invite + " - SEE RIVALS");
+            if (invite != null && raceSummary == null && walkout == null) Toast(invite + " - THE LETTER IS IN YOUR MAIL");
             if (raceSummary != null)
             {
                 // What the race did to the car is the headline, not a footnote —
@@ -610,6 +610,8 @@ namespace PSXRacing.LifeSim
                 // somewhere it should not have, in that order of urgency: see
                 // LifeRules.DrainResultNote.
                 string note = LifeRules.DrainResultNote();
+                // (the invitation comes with a race's rep, so with its result as a rule: said here too, or it was never said)
+                if (invite != null) note = (note != null ? note + "  ·  " : "") + invite + " - THE LETTER IS IN YOUR MAIL";
                 if (soloRun) { if (note != null) Toast(note); }   // the page behind is the result (v35)
                 else if (raceSummary.StartsWith("free roam") || raceSummary.StartsWith("on the road")) Toast(note ?? raceSummary);   // a drive has no race result (12-26)
                 else Toast("RACE RESULT: " + raceSummary + (note != null ? "  ·  " + note : ""));

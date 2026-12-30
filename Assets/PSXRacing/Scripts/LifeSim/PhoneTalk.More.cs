@@ -351,6 +351,7 @@ namespace PSXRacing.LifeSim
                 case "ads": { int n = s.newspaper != null ? s.newspaper.Count : 0; return n == 1 ? "one car" : n + " cars"; }
                 // ---- the name on the list ----
                 case "rival": return riv != null ? Title(riv.alias) : "Nobody";
+                case "list": return Blacklist.SiteName + ", " + Blacklist.SiteShort;
                 case "rrank": return riv != null ? Blacklist.RankOf(s, riv.alias).ToString() : "1";
                 case "myrank": return Blacklist.PlayerRank(s).ToString();
                 case "rcar": return CarWord(Blacklist.CarName(riv));
@@ -441,6 +442,7 @@ namespace PSXRacing.LifeSim
                         if (ch.bet > 0) R("SIDE BET", MenuKit.Money(ch.bet));
                     }
                     R("WINNER GETS", MenuKit.Money(Blacklist.Purse(Mathf.Max(1, Blacklist.StakeRank(s) > 0 ? Blacklist.StakeRank(s) : Blacklist.RankOf(s, r.alias)))));
+                    R("EVERYBODY'S SPOT", "ON " + KolNet.Name);
                     return true;
                 }
                 case PlaceKind.Seller:
