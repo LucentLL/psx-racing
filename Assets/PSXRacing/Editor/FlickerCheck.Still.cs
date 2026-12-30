@@ -377,6 +377,7 @@ namespace PSXRacing.EditorTools
         {
             if (!Draw) { RenderPipelineManager.beginContextRendering += (c, l) => DryCameras(); Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None); foreach (LogType lt in System.Enum.GetValues(typeof(LogType))) Application.SetStackTraceLogType(lt, StackTraceLogType.None); }
             if (Draw) RenderPipelineManager.beginCameraRendering += PoolsAtCamera;   // (after the lamps' own, which the race has just hooked)
+            CarLights.ToolPoolOnly = Env("PSX_FLK_POOLONLY", "0") == "1";   // (a small stage has four cars, each with a place in the table: all of them through the pools)
             GatherNames();
             stage = "race coming up";
             float t0 = Time.realtimeSinceStartup;
