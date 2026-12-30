@@ -538,7 +538,7 @@ namespace PSXRacing
         /// <summary>The panel rows: while one stands for a place, that place is bent.</summary>
         static bool Bodywork(string id) { id = VisualOnly.BaseOf(id); return id == DamageModel.PanelId || id == DamageModel.BarId || id == DamageModel.GlassId; }
 
-        static bool Stands(OwnedCar car, CarEvent e) => Row(car, e) != null;
+        internal static bool Stands(OwnedCar car, CarEvent e) => Row(car, e) != null;
 
         /// <summary>The row that keeps this event's dents on the car, or null: straightened.</summary>
         static CarFault Row(OwnedCar car, CarEvent e)

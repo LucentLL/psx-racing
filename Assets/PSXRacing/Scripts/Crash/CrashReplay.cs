@@ -16,7 +16,7 @@ namespace PSXRacing
             if (!on && !was) return;
             was = on;
             CrashDebris.Clock(on, t);
-            CrashTraffic.Clock(on, t);
+            CrashTraffic.Clock(on && !TapePlayback.Active, t);      // (no traffic rides on a tape)
         }
     }
 }

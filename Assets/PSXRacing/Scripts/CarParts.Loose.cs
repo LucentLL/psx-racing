@@ -225,7 +225,7 @@ namespace PSXRacing
                 bool b = (fromB & p.bit) != 0;
                 p.knock = p.bit == BumperF ? knockF : p.bit == BumperR ? knockR : 0f;
                 if (p.hold == h && p.fromB == b) { if (p.bit == Hood && h == Hold.Hanging) p.swingDeg = Ajar(p.bit); continue; }
-                if (h == Hold.Gone && seen && (was & p.bit) == 0) leaving |= p.bit;
+                if (h == Hold.Gone && (was & p.bit) == 0 && (seen || CrashDebris.Expected(filter, p.bit))) leaving |= p.bit;
                 p.hold = h;
                 p.fromB = b;
                 p.swingV = 0f;
@@ -340,7 +340,7 @@ namespace PSXRacing
                 foreach (var p in parts)
                     if ((leaving & p.bit) != 0)
                     {
-                        if (!RaceReplay.Playing) CutLoose(CrashDebris.Throw(p.part, body, filter.transform, filter, p.bit));
+                        CutLoose(RaceReplay.Playing ? CrashDebris.Take(p.part, filter, p.bit) : CrashDebris.Throw(p.part, body, filter.transform, filter, p.bit));      // (Take: a tape has its way with it)
                         p.hinge.gameObject.SetActive(p.hold != Hold.Gone);
                     }
                 leaving = 0;

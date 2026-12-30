@@ -56,7 +56,9 @@ namespace PSXRacing
         /// began with them (owner, 2026-12-30, PC148B: "In replays, cars start race with damage that they ended the race with.").</summary>
         OwnedCar before;
         /// <summary>The replay's moment of this drive is on the screen and this car came out as this (null: neither).</summary>
-        public OwnedCar InReplayFrom => before != null && ReplayInTime && RaceReplay.DriveClock(out _) ? before : null;
+        public OwnedCar InReplayFrom => before != null && ReplayInTime && (tape != null || RaceReplay.DriveClock(out _)) ? before : null;
+        /// <summary>This car is on a tape (<see cref="TapeHits"/>): what it came out in and what hit it are the tape's, whatever stands at home today.</summary>
+        TapeHits.Car tape;
 
         /// <summary>Steam: a weeping core from this hot, a holed one from this.</summary>
         public const float WeepSteamC = 98f, HoleSteamC = 85f;
@@ -121,6 +123,28 @@ namespace PSXRacing
             look.Bind(car, L);
         }
 
+        /// <summary>A car on a tape: its book was filled from there, and the tape's clock turns it.</summary>
+        internal static void Attach(CarController car, DamageLedger L, TapeHits.Car on)
+        {
+            if (!On || car == null) return;
+            var look = car.GetComponent<DamageLook>();
+            if (look == null) look = car.gameObject.AddComponent<DamageLook>();
+            look.tape = on;
+            look.bodyOnly = on.bodyOnly;
+            look.Bind(car, L);
+            look.heat.AddRange(on.heat);
+        }
+
+        /// <summary>What this car shows and since when, for the tape of the race (the drive's own lists: TapeHits.Take copies them).</summary>
+        internal void ForTape(TapeHits.Car into)
+        {
+            into.before = TapeHits.Seen(before);
+            into.seed = Seed(carId); into.bodyOnly = bodyOnly;
+            if (ledger != null) into.hits.AddRange(ledger.incidents);
+            into.heat.AddRange(heat);
+            if (body != null) CrashDebris.Flown(body.bodyFilter, into.flights);
+        }
+
         /// <summary>The copy a replay starts from. Asked again in the same drive after a booking, the one from before it stands.</summary>
         static OwnedCar CameOut(OwnedCar owned, DamageLedger L, DamageLedger was, OwnedCar kept)
         {
@@ -150,10 +174,10 @@ namespace PSXRacing
             carId = L != null ? L.CarId : "";
             carried.Clear();
             var s = LifeSimManager.State;
-            var owned = s != null && !string.IsNullOrEmpty(carId) ? s.FindCar(carId) : null;
+            var owned = tape != null ? tape.before : s != null && !string.IsNullOrEmpty(carId) ? s.FindCar(carId) : null;
             if (owned != null && owned.faults != null)
                 foreach (var f in owned.faults) if (f != null) carried.Add(f);
-            before = CameOut(owned, L, last, before);
+            before = tape != null ? owned : CameOut(owned, L, last, before);
             nextRead = 0f;
             pushedOnce = false;
         }
@@ -314,7 +338,7 @@ namespace PSXRacing
             float upTo = float.PositiveInfinity;
             bool inReplay = ReplayInTime && RaceReplay.DriveClock(out upTo);
             if (crackWait && paneCi != null && paneCi.Current.scale > 0f) { crackWait = false; nextRead = nextCrackTry = 0f; }   // the cockpit was opened: its crack at once
-            if (!inReplay) upTo = float.PositiveInfinity;
+            if (!inReplay) upTo = tape != null && ReplayInTime ? float.NegativeInfinity : float.PositiveInfinity;      // (the deck has not begun: as it came out)
             bool turned = inReplay != wasInReplay;
             if (turned) { wasInReplay = inReplay; nextRead = nextCrackTry = nextBagTry = 0f; }
             int shape = (ledger != null ? ledger.ShapeVersion : 0) + CrashShape.Flips * 1000;   // DAMAGE-1224: a new dent shows at once
@@ -330,7 +354,7 @@ namespace PSXRacing
                 if (bodyOnly) { Now.lampGlass |= Now.lampOut; Now.lampOut = 0; Now.bags = 0; Now.radStage = 0; }
                 bool changed = !pushedOnce || !Same(Now, pushed);
                 if (Bend(upTo)) changed = true;
-                if (DamageGlass.ByTouch && pushedOnce && !inReplay && !turned && Now.panes != had) CrashGlass.Gone(car.transform, car.GetComponent<CarBody>()?.Def, had, Now.panes);
+                if (DamageGlass.ByTouch && pushedOnce && !inReplay && !turned && tape == null && Now.panes != had) CrashGlass.Gone(car.transform, car.GetComponent<CarBody>()?.Def, had, Now.panes);
                 if (changed || now >= nextPush) { Push(); nextPush = now + 2f; }
                 if (Now.bags > 0 && bagsPlaced == 0) PlaceBags();
                 else if (inReplay && Now.bags == 0 && bagsPlaced > 0) TakeBagsBack();
@@ -362,7 +386,7 @@ namespace PSXRacing
         {
             if (!CrashShape.On && bentSig == 0) return false;
             var s = LifeSimManager.State;
-            var owned = wasInReplay ? before : s != null && !string.IsNullOrEmpty(carId) ? s.FindCar(carId) : null;
+            var owned = wasInReplay || tape != null ? before : s != null && !string.IsNullOrEmpty(carId) ? s.FindCar(carId) : null;
             var bx = body != null ? body.box : null;
             CrashShape.DentsOf(owned, ledger != null ? ledger.incidents : null, upTo, bx != null ? bx.size * 0.5f : new Vector3(0.9f, 0.65f, 2.2f), dents);
             if (!BodyOn) dents.Clear();
@@ -398,7 +422,7 @@ namespace PSXRacing
             Vector3 half = bx != null ? Vector3.Scale(bx.size * 0.5f, new Vector3(Mathf.Abs(ls.x), Mathf.Abs(ls.y), Mathf.Abs(ls.z)))
                                       : new Vector3(0.9f, 0.65f, 2.2f);
             half = Vector3.Max(half, Vector3.one * 0.1f);
-            float seed = Seed(carId);
+            float seed = tape != null ? tape.seed : Seed(carId);
             bool any = Now.Any;
             Vector4 cabin = DamageGlass.Cabin(body != null ? body.Def : null, body != null && body.Def != null ? body.Fit.sz : 1f, half);
             // the shell as it rests on the chassis (CarBodyLean's lean taken out)
@@ -433,7 +457,7 @@ namespace PSXRacing
             if ((CrashShape.On || dents.Count > 0 || bentShown) && body != null && body.bodyFilter != null && bx != null)
             {
                 Matrix4x4 bl = body.bodyFilter.transform.localToWorldMatrix;
-                CrashBody.Apply(body.bodyFilter, CrashShape.ToBox(bt, bx.center, root != null ? restM * bl : bl), dents, ledger != null && (ledger.Acts || ledger.Banks || bodyOnly && car.GetComponent<AIDriver>() == null), false, body.Def);
+                CrashBody.Apply(body.bodyFilter, CrashShape.ToBox(bt, bx.center, root != null ? restM * bl : bl), dents, tape != null ? tape.before != null : ledger != null && (ledger.Acts || ledger.Banks || bodyOnly && car.GetComponent<AIDriver>() == null), false, body.Def);
                 bentShown = dents.Count > 0;
             }
             // round 3: the cockpit model through a shattered pane (DamageCabin)
@@ -491,7 +515,7 @@ namespace PSXRacing
         bool steamFailed;
         /// <summary>How warm the engine was while its radiator leaked, twice a second (coolant below 0: it stood still): a replay
         /// has the engine's own clock switched off, so it steamed at no moment.</summary>
-        struct Warm { public float t, celsius, coolant; }
+        public struct Warm { public float t, celsius, coolant; }
         readonly List<Warm> heat = new List<Warm>();
         float nextHeat;
 

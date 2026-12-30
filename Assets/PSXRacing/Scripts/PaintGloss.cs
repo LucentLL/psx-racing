@@ -37,10 +37,12 @@ namespace PSXRacing
             float g = Mathf.InverseLerp(25f, 90f, car.paint);
             if (car.faults != null)
                 foreach (var f in car.faults)
-                    if (FaultView.Known(f) && System.Array.IndexOf(PaintFaults, f.id) >= 0) g *= 0.6f;
+                    if (Dulls(f)) g *= 0.6f;
             g *= 1f - 0.85f * Mathf.Clamp01(car.dirt);
             return Mathf.Clamp01(g);
         }
+
+        internal static bool Dulls(CarFault f) => FaultView.Known(f) && System.Array.IndexOf(PaintFaults, f.id) >= 0;
 
         /// <summary>The shine of a car in a scene: the player's off the save,
         /// a rival's well kept (0.8..1), traffic anything from tired to new.</summary>

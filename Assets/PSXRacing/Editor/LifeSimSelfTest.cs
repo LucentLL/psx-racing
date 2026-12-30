@@ -241,6 +241,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestMusicFolder), TestMusicFolder);   // what the Music folder plays, and what it says of the rest: LifeSimSelfTest.Music.cs
             Guard(nameof(TestWaterB), TestWaterB);   // water part B: LifeSimSelfTest.WaterB.cs
             Guard(nameof(TestTapes), TestTapes);
+            Guard(nameof(TestTapeHits), TestTapeHits);
             Guard(nameof(TestTapeFacing), TestTapeFacing);   // camcorder tapes: LifeSimSelfTest.Tapes.cs
             RunFootageRules();   // 12-25 one way, once: LifeSimSelfTest.Footage.cs
             Guard(nameof(TestPlaces), () => { HomeMenu.On = true; try { TestPlaces(); } finally { HomeMenu.On = false; } });   // the house menu's known places: LifeSimSelfTest.Places.cs
