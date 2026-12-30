@@ -249,6 +249,7 @@ namespace PSXRacing.City
             // (ROADSALL, 12-23) the 16 road pieces of the two junctions measured by hand in November (University City Boulevard at W.T. Harris and the
             // crossover beside it) have their lanes from that measure, on the same photographs: the plan moved them a second time and drew a lane line
             // through the median's concrete (n4441). PSX_CITY_SP_HANDLANES=0: both on them.
+            if (poPieces.Count > 0) { ProfileOverMeasures(JunctionMeasures.Current); ProfileOverCorners(map, JunctionMeasures.Current); ProfileOverPaint(map); }   // (LANES 145) CityMeshes.ProfileFirst.cs
             var hand = RoadSurfaceOn && SurveyPatchOn && System.Environment.GetEnvironmentVariable("PSX_CITY_SP_HANDLANES") != "0" ? JunctionMeasures.Current : null; int kept = 0;
             if (hand != null) foreach (int e in hand.edges.Keys)
                 if (e >= 0 && e < slEdges && !SlOverHand.Contains(e)) { slTo[e] = 255; slHasSet[e] = false; slN[e] = -1; slKeep[e] = 0; slReal[e] = 0; slHold[e] = 0; slOffs[e] = float.NaN; kept++; for (int q = 0; q < 4; q++) slTurnM.Remove((e << 2) | q); slBays.Remove(e); slStrip.Remove(e); if (slShutEdges.Remove(e)) SlShut.RemoveAll(z => z.edge == e); for (int q = 0; q < 2; q++) { slOpenM.Remove(2 * e + q); slCentre.Remove(2 * e + q); } }

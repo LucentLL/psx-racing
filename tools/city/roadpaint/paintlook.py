@@ -63,9 +63,10 @@ def render(marks,yel,mode,age,eye_s,eye_lat,wh=(960,540),fov=55,pitch=-5.,S=2,mi
     lines=cov.copy(); cov=np.where(mk,1.,cov)*(1-wear); rb=alb.copy(); gut=(1-ss(.62,.8,np.minimum(la,W-la)))*((la>0)&(la<W)); con=CO.at(sv/4,np.minimum(la,W-la),px/4); con=con*.21/con.mean()
     gut=np.where(mk,1. if mode=='old' else 0.,gut); rb=rb*(1-gut[:,None])+con*gut[:,None]; paint=np.where(yk[:,None],np.array([.552,.352,.021]),PW); film=np.ones(la.shape); fl=.7*np.ones(la.shape)
     if mode!='old':
-        A={0:.30,1:.62,2:1.}[age]; P=NO.at(wp[:,0]/5.3+.11,wp[:,1]/5.3+.53,px/5.3); Q=NO.at((.8*wp[:,0]-.6*wp[:,1])/1.9,(.6*wp[:,0]+.8*wp[:,1])/1.9,px/1.9); ST=frac_streak(wp,Tw,(3.1,34.),px)
-        C=mix or {}; a,b,c_,d_=C.get('k',(1.2,.55,1.1,.0)); fld=a*(P[:,0]-.5)+b*(Q[:,1]-.5)+c_*(ST[:,0]-.5)*1.0; stone=np.clip(gr[:,1]-1,-1,1); far=np.clip(1-px/.02,0,1)
-        wm=ss(-.20,.20,fld-C.get('t',.17)+(A-1)*.35+C.get('st',.30)*stone*far); film=1-C.get('film',.30)*A*ss(.42,.75,ST[:,1]*.65+P[:,2]*.35)-.06*A*(Q[:,2]-.5); wm=wm*C.get('max',.80)*(0.45+.55*A); cov=np.where(mk,cov*(1-wm),cov); film=np.where(mk,film,1.)
+        A={0:.30,1:.62,2:1.}[age]; C=mix or {}; mo,mb,fs=C.get('share',(.10,.26,.62)); r2=lambda c,s:(c*wp[:,0]-s*wp[:,1],s*wp[:,0]+c*wp[:,1])
+        P=NO.at(wp[:,0]/5.3+.11,wp[:,1]/5.3+.53,px/5.3); ST=frac_streak(wp,Tw,(3.1,34.),px); u,v=r2(.8,.6); F=NO.at(u/fs,v/fs,px/fs); u,v=r2(.6,-.8); F2=NO.at(u/(fs*.37),v/(fs*.37),px/(fs*.37)); low=np.clip(.5+1.6*(.55*(P[:,0]-.5)+.45*(ST[:,0]-.5)),0,1)
+        share=A*(mo+mb*low); fine=.5+C.get('gain',1.5)*(.55*(F[:,1]-.5)+.30*(F2[:,0]-.5)+.12*np.clip(gr[:,1]-1,-1,1)); sharp=np.clip(1.5-px/.012,0,1); flake=ss(-.07,.07,fine-(1-share)); wm=share*(1-sharp)+flake*sharp
+        film=1-.10*A*ss(.42,.75,ST[:,1]*.65+P[:,2]*.35)-.05*A*(F[:,2]-.5); cov=np.where(mk,cov*(1-wm),cov); film=np.where(mk,film,1.)
     N=nm.copy(); N[:,:2]*=(1-.7*np.where(mk|(lines>.5),cov,0))[:,None]; N/=np.linalg.norm(N,axis=1,keepdims=True); L=np.array([.55,.35,.76]); li=.42+.95*np.clip(N@L,0,1)
     col=(rb*(1-cov[:,None])+paint*film[:,None]*cov[:,None])*li[:,None]; ug=np.array([.10,.13,.05])*(1+.5*(m[:,:1]-.5)); col=np.where(((la<-.15)|(la>W+.15))[:,None],ug*li[:,None],col); kb=((la<=0)&(la>=-.15))|((la>=W)&(la<=W+.15)); col=np.where(kb[:,None],.33*li[:,None],col)
     img[z]=col; img=img.reshape(h//S,S,w//S,S,3).mean((1,3)); e=img*1.55; return Image.fromarray((np.clip(srgb(e/(1+.18*e)),0,1)*255).astype(np.uint8))
@@ -76,6 +77,22 @@ def only_old():
     o+=[rect(x,x+t,0,H),rect(x+w-t,x+w,0,H),rect(x+t,x+w-t,0,t),rect(x+t,x+w-t,H-t,H)]; x+=w+g; o+=[rect(x,x+t,0,H),rect(x+w-t,x+w,0,H),[(x+t,H),(x+t+.12,H),(x+w-t,0),(x+w-t-.12,0)]]; x+=w+g; o+=[rect(x,x+t,0,H),rect(x+t,x+w,0,t)]; x+=w+g; c=x+w/2; y=H*.45
     return o+[rect(c-t/2,c+t/2,0,y),[(c-t/2,y),(c,y),(x+t,H),(x,H)],[(c,y),(c+t/2,y),(x+w,H),(x+w-t,H)]]
 def arrow_old(g): H=3.66; a=H-1; b=H-.7; m=(a+b)/2; return [[(g*x,y) for x,y in q] for q in(rect(.4,.65,0,a),rect(-.05,.65,a,b),[(-.05,m-.5),(-.05,m+.5),(-.65,m)])]
+def only_new(w=.41,v=.11,l=.30,g=.17,H=2.44):   # measured on 26 painted words (onlyfit.py)
+    o=[]; x=-(4*w+3*g)/2; c=x+w/2; q=lambda y0,h0,y1,h1:[(c-h0,y0),(c+h0,y0),(c+h1,y1),(c-h1,y1)]; W2=w/2; I=W2-v
+    cap=[(0,.32*W2),(.06,.66*W2),(.16,.89*W2),(l,W2)]; lo=[q(*cap[k],*cap[k+1]) for k in range(3)]; sd=[]
+    for s in(-1,1): sd+=[[(c+s*W2,l),(c+s*.47*I,l),(c+s*I,l+.12),(c+s*W2,l+.12)]]
+    o+=lo+sd+[[(p,H-y) for p,y in z] for z in lo+sd]; o+=[rect(c-W2,c-I,l+.12,H-l-.12),rect(c+I,c+W2,l+.12,H-l-.12)]; x+=w+g
+    o+=[rect(x,x+v,0,H),rect(x+w-v,x+w,0,H),[(x+v,H),(x+v+.06,H),(x+w-v,0),(x+w-v-.06,0)]]; x+=w+g
+    o+=[rect(x,x+v,0,H),rect(x+v,x+w,0,l)]; x+=w+g; c=x+W2; ym=.45*H; a=.125
+    return o+[rect(c-v/2,c+v/2,0,ym),[(c-v/2,ym),(c,ym),(x+a,H),(x,H)],[(c,ym),(c+v/2,ym),(x+w,H),(x+w-a,H)]]
+def photo_view(i,s,off,back,wh,fov,pitch):   # the overhead photo seen from the driver's eye: piece, station of the word, its lane's middle left of the map line, metres back
+    import streetnum as SN,mos; from street import at,tan; from scipy.ndimage import map_coordinates; from PIL import ImageFilter
+    global CC
+    try: CC
+    except NameError: CC=SN.city()
+    P=CC.P[i]; L=CC.L[i]; o=at(P,np.array([float(s)]))[0]; t=tan(P,min(max(float(s),1),L-1)); w,h=wh; y,x=np.mgrid[0:h,0:w]; f=.5*h/math.tan(math.radians(fov)/2); dx=(x+.5-w/2)/f; dy=-(y+.5-h/2)/f; p=math.radians(pitch); fw=math.cos(p)-dy*math.sin(p); up=math.sin(p)+dy*math.cos(p)
+    z=up<-.004; T=np.where(z,1.12/np.maximum(-up,1e-4),0); al=fw*T-back; la=dx*T-off; X=al*t[0]+la*t[1]; Z=al*t[1]-la*t[0]; M=110; N=2640; ph=np.array(mos.pmos(o[0]+t[0]*38,o[1]+t[1]*38,M,N)[0]).astype('f4'); u=(X-t[0]*38+M/2)*N/M; v=(M/2-(Z-t[1]*38))*N/M
+    im=np.stack([map_coordinates(ph[...,j],[v,u],order=1,mode='nearest') for j in range(3)],-1); im[~z|(T>95)]=(168,196,224); return Image.fromarray(np.clip(im,0,255).astype('u1'))
 AT=[[0,-.93,.66,-.915,.66,-.615,0,-.63],[.66,-.915,1.1,-.8,1.1,-.48,.66,-.615],[1.1,-.8,1.45,-.585,1.45,.17,1.1,-.48],[1.45,-.585,1.66,-.3,1.66,.17,1.45,.17],[1.66,-.3,1.81,.17,1.66,.17],[.66,.17,2.56,.17,1.66,1.05]]
 def arrow_new(sd): y=.5*(3.66-2.56); return [[(sd*p[k+1],y+p[k]) for k in range(0,len(p),2)] for p in AT]
 def put(polys,lat,s): return [[(lat+x,s+y) for x,y in q] for q in polys]

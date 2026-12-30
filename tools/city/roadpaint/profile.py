@@ -39,8 +39,8 @@ class Slot:   # a lane: kind T through | L left turn | R right turn; k = its num
     def __repr__(s): return '%s%d[%d-%d..%d-%d]%s'%(s.kind,s.k,s.o0,s.o1,s.c0,s.c1,s.side)
 class Road:
     """one roadway of a chain: stations g every metre along the chain, driven with rising g"""
-    def __init__(s,c,ch,P,rd,lines,mph,name='',wl=300.):
-        s.c,s.ch,s.name=c,ch,name; s.Q,s.s0=RL.line(P,ch); s.L=s.s0[-1]; dev=0
+    def __init__(s,c,ch,P,rd,lines,mph,name='',wl=300.,trace=None,w=None):   # trace = places (world, across) of the line at the right of the through lanes, read on the photo: for a ramp, which has no lane lines to fit
+        s.c,s.ch,s.name=c,ch,name; s.Q,s.s0=RL.line(P,ch); s.L=s.s0[-1]; s.trace=trace; s.w1=w; s.unkink(rd); dev=0
         for w in(250.,200.,160.,120.,90.,60.,40.,25.):
             s.B=RL.Smooth(s.Q,w,1.); k=RL.cum(s.Q); m=RL.at(s.Q,k,s.B.g); dev=np.abs(((m-s.B.M)*s.B.N).sum(1)).max(); s.bw=w
             if dev<1.6: break
@@ -51,8 +51,39 @@ class Road:
         z=[(p,q) for p,q,x in runs([x=='J' for x in raw]) if x]
         for (_,p),(q,_) in zip(z,z[1:]):   # a few metres of street between two halves of one crossing belong to the crossing
             if q-p<20: raw[p:q]=['J']*(q-p)
-        s.raw=raw; s.known=np.array([x is not None for x in raw]); s.links(P,rd); s.J=[(a,b) for a,b,x in runs([x=='J' for x in raw]) if x]
+        s.raw=raw; s.nostreet(P); s.known=np.array([x is not None for x in raw]); s.links(P,rd); s.J=[(a,b) for a,b,x in runs([x=='J' for x in raw]) if x]
         s.open=[]; s.gap=None; s.sets(); s.width(lines,c); s.fit(lines,c,wl)
+    def unkink(s,rd):   # the map's line inside a crossing is pulled to the crossing's nodes: where it bends more than 0.6 m from the way the street takes before and behind it, the street's own way counts (to 15 m before and behind)
+        n=int(s.L)+1; J=np.zeros(n,bool); s.kink=[]
+        for (i,f),a,b in zip(s.ch,s.s0,s.s0[1:]):
+            F,Bk=rd.piece(i); v=F if f else Bk[::-1]
+            for q in range(int(math.ceil(a)),min(n,int(math.ceil(b)))): J[q]=v[min(len(v)-1,max(0,int(q-a)))]=='J'
+        z=[[a,b] for a,b,x in runs(list(J)) if x]; m=[]
+        for a,b in z:
+            if m and a-m[-1][1]<20: m[-1][1]=b
+            else: m.append([a,b])
+        K=RL.cum(s.Q); g=np.arange(0,s.L+.01,2.); g[-1]=min(g[-1],s.L); X=RL.at(s.Q,K,g); hd=lambda u,v:(lambda d:d/np.hypot(*d))(RL.at(s.Q,K,np.array([v]))[0]-RL.at(s.Q,K,np.array([u]))[0])
+        for a,b in m:
+            p,q=a-15.,b+15.
+            if p<60 and q>s.L-60: continue
+            k=(g>max(0,p))&(g<min(s.L,q)); 
+            if q>s.L-60: A=RL.at(s.Q,K,np.array([p]))[0]; Y=A+hd(p-60,p)*(g[k]-p)[:,None]; k[-1]=True; k&=g>p; Y=A+hd(p-60,p)*(g[k]-p)[:,None]
+            elif p<60: B=RL.at(s.Q,K,np.array([q]))[0]; k[0]=True; k&=g<q; Y=B+hd(q,q+60)*(g[k]-q)[:,None]
+            else: A,B=RL.at(s.Q,K,np.array([p,q])); d=q-p; u=((g[k]-p)/d)[:,None]; h0,h1=hd(p-45,p)*d,hd(q,q+45)*d; Y=(2*u**3-3*u**2+1)*A+(u**3-2*u**2+u)*h0+(-2*u**3+3*u**2)*B+(u**3-u**2)*h1
+            e=float(np.hypot(*(Y-X[k]).T).max())
+            if .6<e<(12 if p<60 or q>s.L-60 else 6): X[k]=Y; s.kink.append((a,b,round(e,1)))
+        if s.kink: s.Q0=s.Q; s.Q=X; k=RL.cum(X)[-1]/s.L; s.s0=np.array(s.s0)*k; s.L=float(s.s0[-1])
+    def nostreet(s,P):   # a crossing read on the photo where our map has no other street: the lanes run through it, and the turn lanes that lead to it are none
+        own={i for i,_ in s.ch}; nd=[(a,s.c.E[i]['a' if f else 'b']) for (i,f),a in zip(s.ch,s.s0)]+[(s.s0[-1],s.c.E[s.ch[-1][0]]['b' if s.ch[-1][1] else 'a'])]; at={}; s.none=[]
+        for e in s.c.E:
+            if e['i'] not in own: at.setdefault(e['a'],[]).append(e['i']); at.setdefault(e['b'],[]).append(e['i'])
+        for a,b in [(a,b) for a,b,x in runs([x=='J' for x in s.raw]) if x]:
+            if any(a-15<=q<=b+15 and at.get(n) for q,n in nd) or a<20 or b>s.L-20: continue
+            t=next((s.raw[q] for q in range(a-1,-1,-1) if s.raw[q] not in(None,'J')),None)
+            if t is None: continue
+            q=a-1; s.none.append((a,b))
+            while q>=0 and a-q<300 and s.raw[q] not in(None,'J') and (s.raw[q][0] or s.raw[q][2]) : s.raw[q]=(0,s.raw[q][1],0); q-=1
+            s.raw[a:b]=[(0,t[1],0)]*(b-a)
     def links(s,P,rd):   # other one-way pieces that leave this roadway or run into it: bays through the median, exits, entries -> (station of the node, 'out'|'in', 'L'|'R', piece, station where they stand clear, station where a bay ends)
         nd={}; s.lk=[]; own={i for i,_ in s.ch}
         for (i,f),a,b in zip(s.ch,s.s0,s.s0[1:]): e=s.c.E[i]; nd[e['a'] if f else e['b']]=a; nd[e['b'] if f else e['a']]=b
@@ -99,7 +130,7 @@ class Road:
         return O
     def width(s,lines,c):
         s.smp=s.samples(lines,c); d=[(a-b,w) for st,y,rs,w in s.smp for j,(a,b) in enumerate(zip(y,y[1:])) if rs[0]<=j+1<rs[0]+rs[1] ]; s.wm=float(np.median([x for x,w in d])) if d else None
-        s.w=float(np.clip(round((s.wm or 3.5)/FT*2)/2*FT,10*FT,12*FT)); s.wt=s.w
+        s.w=float(np.clip(round((s.wm or 3.5)/FT*2)/2*FT,10*FT,12*FT)) if s.w1 is None else s.w1; s.wt=s.w
     def fit(s,lines,c,wl):
         # r = left edge of the leftmost through lane. k = through lanes already ended on the left (r jumps right by one lane there)
         S=[]
@@ -107,6 +138,9 @@ class Road:
             nL=rs[0]; e=[y[j]+(j+1-nL)*s.w for j in range(len(y)) if nL-1<=j<=nL+rs[1]-1]
             if e: S.append((st,float(np.median(e)),w))
         for st,y in s.cur: S.append((st,y,.12))
+        for z in np.array(s.pts.get(s.name,np.zeros((0,2))),float): j=int(np.hypot(*(s.B.M-z).T).argmin()); S.append((float(j),float((z-s.B.M[j])@s.B.N[j]+s.nT[j]*s.w),1.))   # single places of the line at the right of the through lanes, read by eye where no line reading exists
+        if s.trace is not None:   # the line at the right of the through lanes, straight from the photo
+            Z=np.array(s.trace,float); st=[float(s.g[np.hypot(*(s.B.M-z).T).argmin()]) for z in Z]; S=[(a,float(y+s.nT[int(a)]*s.w),1.) for a,y,z in zip(st,s.B.off(Z,st),Z)]
         S.sort(); s.S=S; st=np.array([x[0] for x in S]); y=np.array([x[1] for x in S]); w=np.array([x[2] for x in S]); s.side=[]
         off=np.zeros(len(S))
         for b,x,z in s.chg:   # which side does the lane begin or end on? the one where the other lanes go on straighter
@@ -142,7 +176,9 @@ class Road:
                 elif sd=='R' and pj and a-pj[-1]<14 and [q for q in s.lk if q[1]=='in' and q[2]=='R' and pj[-1]-5<q[0]<pj[-1]+45]: o0=o1=float([q for q in s.lk if q[1]=='in' and q[2]=='R' and pj[-1]-5<q[0]<pj[-1]+45][0][0])   # a right-turn roadway that joins as this lane: the lane begins at its node
                 elif pj and a-pj[-1]<14: o0=o1=float(pj[-1])
                 elif en and not (pj and pj[-1]>a-60): o0=o1=float(en[0][0])   # the ramp's lane is one of the road from its node on
-                else: o0=max(a-T8/2,pj[-1] if pj else 0.); o1=o0+T8
+                else:
+                    if sd=='R' and (s.mph or 0)>=45 and not thr(p,a): T8=max(T8,min(15*s.w,.4*(b-a)))   # a right-turn lane at 45 mph and more opens over 15 of its widths
+                    o0=max(a-T8/2,pj[-1] if pj else 0.); o1=o0+T8
                 # ends
                 e=float(b); tn=not thr(p,b-1); bay=[q for q in s.lk if q[1]=='out' and q[2]==sd=='L' and q[5] and a-25<q[0]<b+8]; ex=[q for q in s.lk if q[1]=='out' and q[2]==sd=='R' and q[4] and (b-90 if not tn else a-25)<q[0]<b+60]
                 if b>=n-1 or (s.iJ[b:].all() and not tn): c0=c1=s.L
@@ -160,7 +196,9 @@ class Road:
         for z in s.slots:   # two lanes of one side that begin together open together, one taper for both
             for x in s.slots:
                 if x is not z and x.side==z.side and abs(x.k-z.k)==1 and z.o1>z.o0 and x.o1>x.o0 and 0<=x.o0-z.o0<T8*.9: a,b=min(z.o0,x.o0),max(z.o1,x.o1); z.o0=x.o0=a; z.o1=x.o1=b
-        s.notes=notes; lo=np.full(n,np.nan); hi=np.full(n,np.nan); s.band=[]
+        s.notes=notes; s.bands()
+    def bands(s):   # places of all lanes and of both edges, from the slots: again after a slot was changed
+        g=s.g; n=len(g); p0=s.p0; nT=np.array(s.nT); lo=np.full(n,np.nan); hi=np.full(n,np.nan); s.band=[]
         sh={}
         for z in sorted(s.slots,key=lambda z:(z.side!='L',-z.k if z.side=='L' else z.k)):   # from the through lanes outward: a lane stands on the outer edge of the one inside it while that one opens or closes
             v=z.w(g); on=(g>=z.o0)&(g<=z.c1)&(v>0); dn=np.zeros(n)
@@ -171,8 +209,8 @@ class Road:
             else: a=a+dn; y0=np.where(on,a,np.nan); y1=np.where(on,a-v*s.w,np.nan)
             s.band.append([z,y0,y1]); hi=np.fmax(hi,y0); lo=np.fmin(lo,y1)
         s.band.sort(key=lambda b:(b[0].k,b[0].o0))
-        s.hi,s.lo=hi,lo; s.gl=s.gr=.45; s.EL=hi+s.gl; loT=np.full(n,np.nan); [loT.__setitem__(slice(None),np.fmin(loT,b[2])) for b in s.band if b[0].kind=='T']; shv=lambda z:np.interp(g,[z.o1,max(z.o1+1,z.c0)],z.sh) if hasattr(z,'sh') else s.gr; loR=np.full(n,np.nan); [loR.__setitem__(slice(None),np.fmin(loR,b[2]-shv(b[0]))) for b in s.band]; s.ER=np.fmin(loR,loT-s.shR); s.EL=s.EL+s.xl; s.ER=s.ER+s.xr; s.lo2=lo; s.tk=lambda p,q:p0[q]<=p<p0[q]+nT[q]; s.T=[]
-    cur=()
+        s.hi,s.lo=hi,lo; s.gl=s.gr=.45; s.EL=hi+s.gl; full=lambda z:np.clip(z.w(g),0,1); loT=np.full(n,np.nan); [loT.__setitem__(slice(None),np.fmin(loT,b[2])) for b in s.band if b[0].kind=='T']; shv=lambda z:np.interp(g,[z.o1,max(z.o1+1,z.c0)],z.sh) if hasattr(z,'sh') else s.gr; loR=np.full(n,np.nan); [loR.__setitem__(slice(None),np.fmin(loR,b[2]-(min(s.shR,.45)+(shv(b[0])-min(s.shR,.45))*full(b[0]) if b[0].kind=='R' else shv(b[0])))) for b in s.band]; s.ER=np.fmin(loR,loT-s.shR); s.EL=s.EL+s.xl; s.ER=s.ER+s.xr; s.lo2=lo; s.tk=lambda p,q:p0[q]<=p<p0[q]+nT[q]; s.T=[]
+    cur=(); pts={}
     def curbs(s,outer,med):   # curb points -> places of the line r0, where no turn lane stands at that side; only those within 1.5 m of the first fit
         O=[]
         for P,sd in((outer,'R'),(med,'L')):
@@ -235,7 +273,7 @@ class Road:
         if J: return ('crossing',round(float(d),2),nx)
         xl,xr=eL-(s.EL[g]+d),eR-(s.ER[g]+d); D=max(40.,f(d),f(d+xl),f(d+xr)); far=max([j1 for j0,j1 in s.J if j1<s.L-20]+[0.]) if end else min([j0 for j0,j1 in s.J if j0>20]+[s.L]); D=min(D,(s.L-far) if end else far)
         e=ease((s.g-(s.L-D))/D) if end else ease((D-s.g)/D); s.r0=s.r0+d*e; s.xl=s.xl+xl*e; s.xr=s.xr+xr*e; s.finish(); return (round(float(d),2),round(float(d+xl),2),round(float(d+xr),2),round(D),nx,round(f(d)))
-    SOLID=50.; sig=None
+    SOLID=50.; sig=None; edge=False; noy=False; eoff=(); wh=()   # edge = the photo has a white edge line also without a shoulder | wh = stretches where the line at the left is white: (from, to, 0 solid 2 dots)
     def arrows(s):   # turn lanes: 15 m before their end and 45 m before that, where the lane has its full width: (station, y middle, 'L'|'R')
         O=[]
         for z in s.slots:
@@ -266,15 +304,15 @@ class Road:
             for z,ya,yb in B[p]:
                 for z2,ya2,yb2 in B.get(p+1,()):   # the line between lane p and lane p+1
                     v1,v2=z.w(g),z2.w(g); v=np.minimum(v1,v2); y=np.where(z.side=='L',ya2,yb) if z.side=='L' else yb; op=np.array([any(x.o1>x.o0 and x.o0<=t<x.o1 for x in(z,z2)) for t in g]); th1=(s.p0<=p)&(p<s.p0+s.nT); th2=(s.p0<=p+1)&(p+1<s.p0+s.nT)
-                    stop=min([z0.c1 for z0,t in((z,th1),(z2,th2)) if not t[int(max(0,min(n-1,z0.c1-3)))]]+[1e9]) ; turn=~(th1&th2); near=turn&(g>stop-s.SOLID)&(g<=stop+.5)
+                    stop=min([z0.c1 for z0,t in((z,th1),(z2,th2)) if not t[int(max(0,min(n-1,z0.c1-3)))]]+[1e9]) ; turn=~(th1&th2); near=turn&(g>stop-s.SOLID)&(g<=stop+.5)&(not any(getattr(x,'dots',False) for x in(z,z2)))
                     mg=(v<=.98)&~op; add(y,(v>.98)&~op&~near&~turn,'w',1); add(y,(v>.25)&mg,'w',2); add(y,(v>.98)&near&~op,'w',0); far=(g<stop-s.SOLID-45.)&(stop-s.SOLID-45.-max([x.o1 for x in(z,z2)])>60.); add(y,(v>.98)&turn&~near&~op&~far,'w',2); add(y,(v>.98)&turn&~near&~op&far,'w',1); add(y,(v>(.6 if z.o1>z.o0 and z2.o1>z2.o0 and abs(z.o0-z2.o0)<1 else .1))&op,'w',2)
-        N=J.copy(); N|=s.gap if s.gap is not None else False; [N.__setitem__(slice(int(max(0,a)),int(b)+1),True) for a,b in s.open]; add(s.hi-.05,np.isfinite(s.hi),'y',0,N)
-        E=J.copy(); [E.__setitem__(slice(int(max(0,z.c1-1)),int(z.c1)+15),True) for z in s.slots if z.side=='R' and z.kind=='R' and z.c0==z.c1]   # open at the mouth a right turn lane ends at
-        if s.shR>.9: add(s.lo2+.05,np.isfinite(s.lo2),'w',0,E)   # the white edge line where a shoulder lies beside the lanes
+        N=J.copy(); N|=s.gap if s.gap is not None else False; [N.__setitem__(slice(int(max(0,a)),int(b)+1),True) for a,b in s.open]; [(add(s.hi-.05,(g>=a)&(g<b),'w',d),N.__setitem__(slice(int(a),int(b)),True)) for a,b,d in s.wh]; N|=s.noy; add(s.hi-.05,np.isfinite(s.hi),'y',0,N)
+        E=J.copy(); [E.__setitem__(slice(int(max(0,z.c1-1)),int(z.c1+getattr(z,'eo',15))),True) for z in s.slots if z.side=='R' and z.kind=='R' and z.c0==z.c1]; [E.__setitem__(slice(int(max(0,z.o0-getattr(z,'tip',12))),int(z.o0)+1),True) for z in s.slots if z.side=='R' and z.o0==z.o1 and z.o0>20 and not J[int(max(0,z.o0-6)):int(z.o0)+1].any()]; [E.__setitem__(slice(int(a),int(b)),True) for a,b in s.eoff]   # open at the mouth a right turn lane ends at
+        if s.shR>.9 or s.edge: add(s.lo2+.05,np.isfinite(s.lo2),'w',0,E)   # the white edge line where a shoulder lies beside the lanes
         return O
     def check(s,every=3):   # no full lane of pavement without a line, no line off the pavement, no two lines closer than 7 ft: (station, what, metres)
         L=s.lines(); O=[]; J=np.zeros(len(s.g),bool)
-        for a,b in s.J+s.open+[(z.c1-1,z.c1+15) for z in s.slots if z.side=='R' and z.kind=='R' and z.c0==z.c1]: J[int(a):int(b)+1]=True
+        for a,b in s.J+s.open+[(z.c1-1,z.c1+15) for z in s.slots if z.side=='R' and z.kind=='R' and z.c0==z.c1]+[(max(0,z.o0-getattr(z,'tip',12)-1),z.o0+1) for z in s.slots if z.side=='R' and z.o0==z.o1 and z.o0>20]: J[int(a):int(b)+1]=True   # crossings, openings, the mouth of a roadway that leaves or joins
         for q in range(0,len(s.g),every):
             if J[q] or not np.isfinite(s.hi[q]): continue
             y=sorted([float(v[q]) for v,a,b,_,_ in L if a<=q<b],reverse=True); e=[float(s.EL[q])]+[v for v in y if v<s.EL[q]-.6 and v>s.ER[q]+.3]+[float(s.ER[q])]; d=[a-b for a,b in zip(e,e[1:])]
@@ -297,8 +335,8 @@ def median(A,B):   # what lies between two halves of a street, along A: (s, y at
     for a,b in A.J+A.open: op[int(max(0,a)):int(b)+1]=True
     for a,b in B.J+B.open:
         z=pr(B.B.M[[int(min(len(B.g)-1,max(0,a))),int(min(len(B.g)-1,b))]])[:,0]; op[int(max(0,z.min())):int(max(0,z.max()))+1]=True
-    gap=yb-A.EL; P=[]; no=[]
-    for a,b,x in runs(list(~op&(gap>.6))):
+    gap=yb-A.EL; P=[]; no=[]; fl=np.zeros(len(g),bool); [fl.__setitem__(slice(int(a),int(b)),True) for a,b in getattr(A,'flat',())]   # flat = no median of its own there: painted, or the ground between two roads
+    for a,b,x in runs(list(~op&~fl&(gap>.6))):
         if not x: continue
         if b-a<12: no.append((a,b)); op[a:b]=True; continue
         s=np.arange(a,b); y0=A.EL[a:b]+.0; y1=yb[a:b]; L=np.r_[np.c_[s,y0],np.c_[s,y1][::-1]]; pg=Polygon(L).buffer(0); r0,r1=.48*np.median(gap[a+1:a+9]),.48*np.median(gap[b-9:b-1])

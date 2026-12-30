@@ -23,7 +23,7 @@ for nm,r in O.items():
         log.append((nm,n,o,t,'bay '+str([i for i,h in BAY if c.E[i]['a']==n])))
     cut[nm]=[(i,a,b) for (i,_),a,b in zip(r.ch,s,s[1:])]; assert min(np.diff(s))>=min(GAP-.01,min(np.diff(r.s0))),(nm,min(np.diff(s)))
     if s==list(map(float,r.s0)): continue
-    Q=np.array(r.Q); K=RL.cum(Q)
+    Q=np.array(getattr(r,'Q0',r.Q)); K=RL.cum(Q)
     for k in range(len(nd)):
         if abs(s[k]-r.s0[k])>1e-6: c.node(nd[k],RL.at(Q,K,np.array([s[k]]))[0])
     for (i,_),a,b,a0,b0 in zip(r.ch,s,s[1:],r.s0,r.s0[1:]):
