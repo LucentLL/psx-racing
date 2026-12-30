@@ -71,8 +71,8 @@ namespace PSXRacing
             if (Do(5))
             {
                 // sent here by a menu that did not know (the weather turned on his way): he begins in the pits
-                Begin(); Seasons.Forced = wet; yield return Wait(4f); RaceHandoff.DragSeat = DragVisit.AtTree; yield return null; for (float w0 = Time.time; !run.Cutting && Time.time - w0 < 5f;) yield return null; while (run.Cutting) yield return null; yield return Wait(2f); var q = dragSite.Strip(car.Body.position.x, car.Body.position.z);
-                Result(5, "a place at the tree asked for in the rain", run.lane < 0 && q.y < -60f, $"he stands at s {DN(q.x)} t {DN(q.y)}, lane {run.lane}");
+                Begin(); Seasons.Forced = wet; yield return DragStand(world, 24f, -150f, 0f, 0.2f); yield return Wait(4f); RaceHandoff.DragSeat = DragVisit.AtTree; yield return null; for (float w0 = Time.time; !run.Cutting && Time.time - w0 < 5f;) yield return null; bool cut = run.Cutting; while (run.Cutting) yield return null; yield return Wait(2f); var q = dragSite.Strip(car.Body.position.x, car.Body.position.z);
+                Result(5, "a place at the tree asked for in the rain", cut && run.lane < 0 && q.y < -60f && q.x > 100f, $"{(cut ? "set down" : "NOT SET DOWN")}, he stands at s {DN(q.x)} t {DN(q.y)}, lane {run.lane}");
             }
             Seasons.Forced = dry; yield return Wait(26f); Seasons.Forced = null; DragSay($"RAIN: {good} of {done} -> {(good == done ? "PASS" : "FAIL")}"); run.Tool = null; CrashStopGap.StartClean(car);
         }
