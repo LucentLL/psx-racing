@@ -260,6 +260,7 @@ namespace PSXRacing
         IEnumerator Start()
         {
             for (int i = 0; i < 30; i++) yield return null;
+            DragBlanks();
             ApplyAB();
             try { SeedCareer(); TourSave(); }
             catch (System.Exception e) { Say("FAIL the career would not seed: " + e.Message); }

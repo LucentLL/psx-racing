@@ -125,9 +125,20 @@ namespace PSXRacing
         }
         /// <summary>A picture of a part that runs unseen on Windows' own renderer: six frames drawn, the last one kept.</summary>
         void DragLook(OffscreenView off, string name) { if (off == null) return; if (dragStills) StartCoroutine(DragStill(off, name)); else DragShot(off, name); }
+        /// <summary>On Windows' own renderer a frame of the city takes seconds, and a drive has thousands of them: until a picture is wanted every camera
+        /// draws an empty world. The mask is put back as soon as the frame is recorded, so nothing in the game ever sees it.</summary>
+        static bool dragBlank; static readonly System.Collections.Generic.Dictionary<Camera, int> dragBlanked = new System.Collections.Generic.Dictionary<Camera, int>();
+        static void DragBlanks()
+        {
+            if (dragBlank || !SystemInfo.graphicsDeviceName.Contains("Basic Render")) return; string parts = ShotLink.Query(Request() ?? "", "drag") ?? ""; if (parts.Length == 0) return;
+            foreach (var p in parts.Split(',')) if (p.Trim() != "beside" && p.Trim() != "rain" && p.Trim() != "event") return;
+            dragBlank = true;
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += (c, cam) => { if (dragBlank && cam.cullingMask != 0) { dragBlanked[cam] = cam.cullingMask; cam.cullingMask = 0; } };
+            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += (c, cam) => { if (dragBlanked.TryGetValue(cam, out int m)) { cam.cullingMask = m; dragBlanked.Remove(cam); } };
+        }
         IEnumerator DragStill(OffscreenView off, string name)
         {
-            while (dragDrawing) yield return null; dragDrawing = true; off.enabled = true; DragHud(off); for (int i = 0; i < 6; i++) yield return null; DragShot(off, name); off.enabled = false; dragDrawing = false;
+            while (dragDrawing) yield return null; dragDrawing = true; bool blank = dragBlank; dragBlank = false; off.enabled = true; DragHud(off); for (int i = 0; i < 6; i++) yield return null; DragShot(off, name); off.enabled = false; dragDrawing = false; dragBlank = blank;
         }
         bool dragStills, dragDrawing;
         float dragShotAt; bool dragRaw; OffscreenView dragView;
