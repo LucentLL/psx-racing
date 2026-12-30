@@ -167,7 +167,9 @@ namespace PSXRacing
         /// <summary>How much light the trunk's own walls give back: its floor most, the wall to the cabin and the lid's lining less. All at 9 it was one
         /// black hole under the open lid (coordinator, 12-29). From 88 to 100 only: there PSXCarPaint gives a gray of its own, below that it is times the
         /// paint's picture, black on a dark green car whatever stands here.</summary>
-        static byte Trunk(int r) => (byte)(r >= 1 && r < 5 ? 99 : r == 7 ? 91 : r == 8 ? 88 : 93);
+        static byte Trunk(int r) => (byte)(r == 0 ? 89 : r == 7 ? 91 : r == 8 ? 92 : 93);
+        /// <summary>...and its floor, row by row: carpet, lightest at the tail, almost black at the front (97 is the strip's own).</summary>
+        static byte Carpet(int row) => (byte)(row <= 1 ? 89 : row == 2 ? 91 : row == 3 ? 93 : row == 4 ? 96 : 99);
         public const byte Back = 255;
         /// <summary>A place that goes exactly where another goes (the bonnet's folded edge); -1: its own.</summary>
         public int[] parentOf;
@@ -1169,10 +1171,11 @@ namespace PSXRacing
                         if (rides >= 0 && rides != w) rim2.Add(q);
                         return q;
                     }
-                    void Quad(int p0, int w0, int p1, int w1, int w2, int w3, Vector3 nn, byte d, byte dl)
+                    // (along: d at its first and its last corner, dl at the two between them)
+                    void Quad(int p0, int w0, int p1, int w1, int w2, int w3, Vector3 nn, byte d, byte dl, bool along = false)
                     {
                         bool turn = Vector3.Dot(Vector3.Cross(WP[w1] - WP[w0], WP[w2] - WP[w0]), nn) < 0f;
-                        int q0 = Add(WP[w0], nn, p0, w0, d), q1 = Add(WP[w1], nn, p1, w1, d), q2 = Add(WP[w2], nn, p1, w2, dl), q3 = Add(WP[w3], nn, p0, w3, dl);
+                        int q0 = Add(WP[w0], nn, p0, w0, d), q1 = Add(WP[w1], nn, p1, w1, along ? dl : d), q2 = Add(WP[w2], nn, p1, w2, dl), q3 = Add(WP[w3], nn, p0, w3, along ? d : dl);
                         if (turn) { l.Add(q0); l.Add(q2); l.Add(q1); l.Add(q0); l.Add(q3); l.Add(q2); }
                         else { l.Add(q0); l.Add(q1); l.Add(q2); l.Add(q0); l.Add(q2); l.Add(q3); }
                     }
@@ -1197,8 +1200,8 @@ namespace PSXRacing
                             float by = ma.z > trunkLine.bay ? 0.16f : own ? 0.09f : 0.05f;
                             // (a tailgate's sides: down to its shelf, or beside the sprung gate one looked through the whole car, 12-29)
                             bool Side(int w) => trunkLine.Near(WP[w], 0) && Mathf.Abs(trunkLine.Out(WP[w], 0)) < 0.004f;
-                            if (trunkLine.hatch && Side(wa) && Side(wb)) Quad(va, ta2, vb, tb2, In(sides, wb, by, tb2, true), In(sides, wa, by, ta2, true), -away, 60, 9);
-                            else if (trunkLine.hatch && ma.z > trunkLine.bay) Quad(va, ta2, vb, tb2, Ledge(wb), Ledge(wa), -away, 60, 9);
+                            if (trunkLine.hatch && Side(wa) && Side(wb)) Quad(va, ta2, vb, tb2, In(sides, wb, by, tb2, true), In(sides, wa, by, ta2, true), -away, 96, 90);      // (the shelf's gray, not the paint's)
+                            else if (trunkLine.hatch && ma.z > trunkLine.bay) Quad(va, ta2, vb, tb2, Ledge(wb), Ledge(wa), -away, 96, 95);
                             else Quad(va, ta2, vb, tb2, In(wall, wb, by, own ? tb2 : -2 - wb), In(wall, wa, by, own ? ta2 : -2 - wa), -away, 60, 9);
                         }
                     }
@@ -1262,7 +1265,7 @@ namespace PSXRacing
                                 if ((WP[g0] - WP[g1]).sqrMagnitude < 1e-6f && (WP[g2] - WP[g3]).sqrMagnitude < 1e-6f) continue;
                                 if (r == 8 && trunkLine.end != null) Quad(any, g0, any, g1, g2, g3, Vector3.up, 88, 88);      // (between the lid and its lining one saw the road, 12-28)
                                 if (r == 7 && trunkLine.end != null) Quad(any, g0, any, g1, g2, g3, new Vector3(0f, 1f, -1f), 91, 91);      // (the lid slides over it: either side)
-                                Quad(any, g0, any, g1, g2, g3, r == 8 ? Vector3.down : r == 7 ? new Vector3(0f, -1f, 1f) : r >= 1 && r < 5 ? Vector3.up : Vector3.forward, Trunk(r), Trunk(r));      // (7 lies almost level until the lid goes up)
+                                Quad(any, g0, any, g1, g2, g3, r == 8 ? Vector3.down : r == 7 ? new Vector3(0f, -1f, 1f) : r >= 1 && r < 5 ? Vector3.up : Vector3.forward, r >= 1 && r < 5 ? Carpet(r) : Trunk(r), r >= 1 && r < 5 ? Carpet(r + 1) : Trunk(r));      // (7 lies almost level until the lid goes up)
                             }
                         // (a lid cut all round on the deck: the box has sides of its own from the wall in front to the one behind)
                         if (trunkLine.end != null)
@@ -1275,8 +1278,8 @@ namespace PSXRacing
                                     foreach (int w in lids) { float m2 = (WP[w] - p).sqrMagnitude; if (m2 < best) { best = m2; near = w; } }
                                     p.x = Mathf.Sign(p.x) * (half - 0.018f); p.y = WP[near].y - 0.006f;
                                     int hi1 = WP.Count; WP.Add(p); WC.Add(WC[near]); while (par.Count < WP.Count - 1) par.Add(-1); par.Add(-2 - near);
-                                    if (was >= 0) Quad(any, was, any, hi1, grid[r * (cols + 1) + q], grid[(r - 1) * (cols + 1) + q], new Vector3(Mathf.Sign(p.x), 0f, 0f), 95, 95);
-                                    if (was >= 0) Quad(any, was, any, hi1, grid[r * (cols + 1) + q], grid[(r - 1) * (cols + 1) + q], new Vector3(-Mathf.Sign(p.x), 0f, 0f), 95, 95);
+                                    if (was >= 0) Quad(any, was, any, hi1, grid[r * (cols + 1) + q], grid[(r - 1) * (cols + 1) + q], new Vector3(Mathf.Sign(p.x), 0f, 0f), Carpet(r - 1), Carpet(r), true);
+                                    if (was >= 0) Quad(any, was, any, hi1, grid[r * (cols + 1) + q], grid[(r - 1) * (cols + 1) + q], new Vector3(-Mathf.Sign(p.x), 0f, 0f), Carpet(r - 1), Carpet(r), true);
                                     was = hi1;
                                 }
                             }
