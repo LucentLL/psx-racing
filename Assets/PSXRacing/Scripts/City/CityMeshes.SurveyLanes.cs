@@ -203,7 +203,7 @@ namespace PSXRacing.City
                         for (int k = 0; k < slN[e] + 2; k++) { L.Add(r.ReadInt16()); R.Add(r.ReadInt16()); S.Add(r.ReadInt16()); }
                     }
                     // (LANES-6) after the edges: how far a turn lane's line runs solid, and bays that end inside a piece of road, both as photographed
-                    slTurnM.Clear(); slBays.Clear(); slOpenM.Clear(); slCentre.Clear(); slStrip.Clear(); SlNarrow.Clear(); SlNarrowOwn.Clear(); SlShut.Clear(); slShutEdges.Clear(); SlTight.Clear(); SlRule.Clear(); SlExpress.Clear(); SlExitLane.Clear(); SlBayMore.Clear(); SlOpenTaper.Clear(); SlStands.Clear(); SlOverHand.Clear(); SlKerbSteps.Clear(); ReadPaintClear(); LineModel.LaneRoomClear(); slBarsAt.Clear();
+                    slTurnM.Clear(); slBays.Clear(); slOpenM.Clear(); slCentre.Clear(); slStrip.Clear(); SlNarrow.Clear(); SlNarrowOwn.Clear(); SlShut.Clear(); slShutEdges.Clear(); SlTight.Clear(); SlRule.Clear(); SlExpress.Clear(); SlExitLane.Clear(); SlBayMore.Clear(); SlOpenTaper.Clear(); SlStands.Clear(); SlOverHand.Clear(); SlKerbSteps.Clear(); ReadPaintClear(); LineModel.LaneRoomClear(); slBarsAt.Clear(); flAt.Clear();
                     if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "TRNS")
                         for (int k = r.ReadInt32(); k > 0; k--)
                         {
@@ -225,6 +225,8 @@ namespace PSXRacing.City
                             else if (kind == 32) LineModel.LaneGapAdd(e, a0, a1);   // (MEDIANS 145) ... and how far apart its two directions stand (a median on an undivided piece, the wedge of paint before one)
                             else if (kind == 29 || kind == 30) ReadPaintAdd(e, traffic, side, kind, a0, a1);   // (LANES 145) CityMeshes.ReadPaint.cs
                             else if (kind == 33) slBarsAt.Add((e, a0, a1, traffic == 0 ? MedianBarStepM : traffic * 0.1f));   // (LANES 145) slanted yellow bars between the two yellow lines, as read on the photograph
+                            else if (kind == 34) LineModel.LaneYellowAdd(e, side, a0, a1);   // (MEDIANS 145) the yellow line's own place, as read on the photograph
+                            else if (kind == 35) flAt.Add((e, traffic, side, a0, a1));   // (MEDIANS 145) CityMeshes.FreeLines.cs: a white line that belongs to no lane of the piece
                             else if (kind >= 20 && kind <= 27) StripAdd(e, kind, a0, a1);   // (LANES-144) CityMeshes.MidStrip.cs
                             else { if (!slBays.TryGetValue(e, out var bl)) slBays[e] = bl = new List<(bool, bool, float, float)>(2); bl.Add((traffic == 0, side == 0, a0, a1)); }
                         }
@@ -379,6 +381,7 @@ namespace PSXRacing.City
                 Bars(e, s0, s1);
             }
             foreach (var r in slBarsAt) { var e = map.edges[r.edge]; if (e.a != e.b && !e.oneway) Bars(e, Mathf.Max(0f, t.TrimAt(e, e.a) + 1f), Mathf.Min(r.s1, e.length - t.TrimAt(e, e.b) - 1f), r.s0, r.step, 0.6f); }
+            FreeLines(map, t);
             void Bars(CityMap.Edge e, float s0, float s1, float first = 0f, float step = MedianBarStepM, float least = 1.2f)
             {
                 if (s1 - s0 < 8f) return;
