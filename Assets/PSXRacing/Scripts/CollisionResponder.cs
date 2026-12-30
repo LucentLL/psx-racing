@@ -309,6 +309,7 @@ namespace PSXRacing
 
         void OnCollisionEnter(Collision c)
         {
+            if (RaceReplay.Playing) return;      // (switched off it is still told: what touches a car in a replay is no hit, and nothing is booked by watching)
             Hits?.Touch(c);   // before the ledger: it reads what the car lost so far
             (Damage ?? RivalBook(c) ?? LedgerOrCensus())?.OnContact(c, true, Time.time);
             if (!Measure(c, out float normalSpeed, out float incidence, out Vector3 n)) return;
@@ -443,6 +444,7 @@ namespace PSXRacing
 
         void OnCollisionStay(Collision c)
         {
+            if (RaceReplay.Playing) return;
             Hits?.Touch(c);
             Damage?.OnContact(c, false, Time.time);
             if (!Classify(c, out float normalSpeed, out float incidence, out Vector3 n)) return;

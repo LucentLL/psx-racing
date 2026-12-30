@@ -719,6 +719,7 @@ namespace PSXRacing
             TouchControls.Instance?.SetReplayMode(true);
 
             Seek(0f, hard: true);
+            CrashReplay.Step();
         }
 
         static Behaviour[] PauseList(CarController c)
@@ -774,6 +775,7 @@ namespace PSXRacing
             if (speedBlur != null) speedBlur.ReplayLeft();
             speedBlur = null;
             TouchControls.Instance?.SetReplayMode(false);
+            CrashReplay.Step();
         }
 
         void Update()
@@ -857,6 +859,7 @@ namespace PSXRacing
             // one, so the fields are written here as well as on the step.
             HoldClock(paused && PictureClock.On);
             ApplyVisuals(PictureClock.On ? DrawnReplayTime() : replayTime);
+            CrashReplay.Step();
         }
 
         // ------------------------------------------------------------------

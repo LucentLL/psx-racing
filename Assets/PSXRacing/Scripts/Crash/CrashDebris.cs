@@ -7,28 +7,47 @@ namespace PSXRacing
     /// A PANEL THAT CAME OFF (DAMAGE-1224): a bumper, a fender, a bonnet on its way to the road. One mesh, no rigid body
     /// and no collider, so it can touch neither a car nor a tyre: it flies, bounces, slides and lies flat by its own
     /// few lines and is then switched off. At most <see cref="Most"/> lie about; the oldest goes first.
+    /// Its way is kept: a replay shows it on its car until it was thrown, then flying and lying where it did (owner,
+    /// 2026-12-30: "In replays, cars start race with damage that they ended the race with." - so did the road).
     /// </summary>
     public sealed class CrashDebris : MonoBehaviour
     {
         public const int Most = 12;
+        /// <summary>One that made room for a newer one is out of sight, for the replay; beyond this it is gone.</summary>
+        const int Kept = 36;
         static readonly List<CrashDebris> all = new List<CrashDebris>();
-        public static int Count { get { all.RemoveAll(d => d == null); return all.Count; } }
+        public static int Count { get { all.RemoveAll(d => d == null); int n = 0; foreach (var d in all) if (!d.Away) n++; return n; } }
 
         Vector3 vel, spin, thin;
         float half, flat, age;
         Mesh own;
 
+        // ---- for a replay
+        struct Pose { public float t; public Vector3 p; public Quaternion q; }
+        readonly List<Pose> way = new List<Pose>();
+        Renderer drawn;
+        MeshFilter car;
+        int bit;
+        float until = float.PositiveInfinity;
+        bool Away => until < float.PositiveInfinity;
+        /// <summary>Where it sat on its car's body, and where the replay found it.</summary>
+        Pose seat, live;
+        bool shown;
+        static bool timed;
+
         /// <summary>The panel's own middle and size, in its own frame.</summary>
         public Vector3 middle, size;
 
         /// <summary>This panel leaves its car: a copy of it as it is now (bent), with the car's speed.</summary>
-        public static CrashDebris Throw(Transform panel, Rigidbody car, Transform body)
+        public static CrashDebris Throw(Transform panel, Rigidbody car, Transform body, MeshFilter off = null, int bit = 0)
         {
             var mf = panel != null ? panel.GetComponent<MeshFilter>() : null;
             var mr = panel != null ? panel.GetComponent<MeshRenderer>() : null;
             if (mf == null || mr == null || mf.sharedMesh == null || !Application.isPlaying) return null;
             all.RemoveAll(d => d == null);
-            while (all.Count >= Most) { var old = all[0]; all.RemoveAt(0); Destroy(old.gameObject); }
+            while (all.Count >= Kept) { var old = all[0]; all.RemoveAt(0); Destroy(old.gameObject); }
+            for (int i = 0, n = Count; n >= Most && i < all.Count; i++)
+                if (!all[i].Away) { all[i].until = Time.time; all[i].drawn.enabled = false; all[i].enabled = false; n--; }
             var m = mf.sharedMesh;
             var go = new GameObject("CrashDebris " + panel.name) { layer = panel.gameObject.layer };
             go.transform.SetPositionAndRotation(panel.position, panel.rotation);
@@ -56,11 +75,64 @@ namespace PSXRacing
             d.vel = v * 0.85f + away.normalized * 2.2f + Vector3.up * (1.6f + 0.05f * Mathf.Min(30f, v.magnitude));
             float seed = Mathf.Repeat(at.x * 7.31f + at.z * 3.17f, 1f);
             d.spin = new Vector3(120f + 160f * seed, 90f - 180f * seed, 60f * seed) * (0.6f + 0.02f * Mathf.Min(30f, v.magnitude));
+            d.drawn = r; d.car = off; d.bit = bit;
+            if (off != null)
+            {
+                var f = off.transform;
+                d.seat = new Pose { p = f.InverseTransformPoint(panel.position), q = Quaternion.Inverse(f.rotation) * panel.rotation };
+            }
+            d.Note();
             all.Add(d);
             return d;
         }
 
+        void Note() => way.Add(new Pose { t = Time.time, p = transform.position, q = transform.rotation });
+
+        /// <summary>From CrashReplay: the replay's moment, or that it was left.</summary>
+        internal static void Clock(bool on, float t)
+        {
+            timed = on;
+            for (int i = all.Count - 1; i >= 0; i--)
+                if (all[i] == null) all.RemoveAt(i); else all[i].At(on, t);
+        }
+
+        void At(bool on, float t)
+        {
+            if (!on)
+            {
+                if (!shown) return;
+                shown = false;
+                transform.SetPositionAndRotation(live.p, live.q);
+                drawn.enabled = !Away;
+                return;
+            }
+            if (!shown) { shown = true; live = new Pose { p = transform.position, q = transform.rotation }; }
+            bool flown = t >= way[0].t;
+            // (the car stands there with the whole hit from its first touch; the panel flew a few tenths later)
+            bool held = !flown && car != null && car.gameObject.activeInHierarchy && CarParts.Lost(car, bit);
+            drawn.enabled = held || flown && t < until;
+            if (held) transform.SetPositionAndRotation(car.transform.TransformPoint(seat.p), car.transform.rotation * seat.q);
+            if (!flown || t >= until) return;
+            int lo = 0, hi = way.Count - 1;
+            while (lo < hi) { int m = (lo + hi + 1) / 2; if (way[m].t <= t) lo = m; else hi = m - 1; }
+            var a = way[lo];
+            if (lo + 1 < way.Count)
+            {
+                var b = way[lo + 1];
+                float u = Mathf.InverseLerp(a.t, b.t, t);
+                a.p = Vector3.Lerp(a.p, b.p, u); a.q = Quaternion.Slerp(a.q, b.q, u);
+            }
+            transform.SetPositionAndRotation(a.p, a.q);
+        }
+
         void Update()
+        {
+            if (timed && RaceReplay.Playing) return;
+            Fly();
+            if (!enabled || Time.time - way[way.Count - 1].t >= 0.04f) Note();
+        }
+
+        void Fly()
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (dt <= 0f) return;

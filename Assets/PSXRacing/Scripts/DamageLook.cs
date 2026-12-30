@@ -51,6 +51,12 @@ namespace PSXRacing
         /// car came out with from the start. PSX_REPLAY_DAMAGE=0 / LAB OLD: the finished car throughout.</summary>
         public static bool ReplayInTime = Env("PSX_REPLAY_DAMAGE");
         bool wasInReplay;
+        /// <summary>The car as it came out for this drive: what a replay starts from. A copy, for the booking at the finish line
+        /// (DamageBank) raises the car's own rows and puts the race's hits into its history, and from then on every replay
+        /// began with them (owner, 2026-12-30, PC148B: "In replays, cars start race with damage that they ended the race with.").</summary>
+        OwnedCar before;
+        /// <summary>The replay's moment of this drive is on the screen and this car came out as this (null: neither).</summary>
+        public OwnedCar InReplayFrom => before != null && ReplayInTime && RaceReplay.DriveClock(out _) ? before : null;
 
         /// <summary>Steam: a weeping core from this hot, a holed one from this.</summary>
         public const float WeepSteamC = 98f, HoleSteamC = 85f;
@@ -115,13 +121,25 @@ namespace PSXRacing
             look.Bind(car, L);
         }
 
+        /// <summary>The copy a replay starts from. Asked again in the same drive after a booking, the one from before it stands.</summary>
+        static OwnedCar CameOut(OwnedCar owned, DamageLedger L, DamageLedger was, OwnedCar kept)
+        {
+            if (owned == null) return null;
+            if (kept != null && L == was && L != null && owned.history != null)
+                foreach (var i in L.incidents)
+                    if (owned.history.Exists(e => e != null && e.hitId == i.hitId)) return kept;
+            return JsonUtility.FromJson<OwnedCar>(JsonUtility.ToJson(owned));
+        }
+
         /// <summary>The arcade's VISUAL ONLY: the body alone.</summary>
         public bool bodyOnly;
 
         void Bind(CarController c, DamageLedger L)
         {
             car = c;
+            var last = ledger;
             ledger = L;
+            if (L != last) { heat.Clear(); nextHeat = 0f; }
             body = c.GetComponent<CarBody>();
             if (body != null) CrashBody.Warm(body.Def);   // DAMAGE-1224
             CrashGlass.Warm(car);
@@ -135,6 +153,7 @@ namespace PSXRacing
             var owned = s != null && !string.IsNullOrEmpty(carId) ? s.FindCar(carId) : null;
             if (owned != null && owned.faults != null)
                 foreach (var f in owned.faults) if (f != null) carried.Add(f);
+            before = CameOut(owned, L, last, before);
             nextRead = 0f;
             pushedOnce = false;
         }
@@ -296,21 +315,22 @@ namespace PSXRacing
             bool inReplay = ReplayInTime && RaceReplay.DriveClock(out upTo);
             if (crackWait && paneCi != null && paneCi.Current.scale > 0f) { crackWait = false; nextRead = nextCrackTry = 0f; }   // the cockpit was opened: its crack at once
             if (!inReplay) upTo = float.PositiveInfinity;
-            if (inReplay != wasInReplay) { wasInReplay = inReplay; nextRead = 0f; }
+            bool turned = inReplay != wasInReplay;
+            if (turned) { wasInReplay = inReplay; nextRead = nextCrackTry = nextBagTry = 0f; }
             int shape = (ledger != null ? ledger.ShapeVersion : 0) + CrashShape.Flips * 1000;   // DAMAGE-1224: a new dent shows at once
             if (shape != seenShape && !(CrashShape.On && CrashCost.Full(ref held))) { seenShape = shape; nextRead = 0f; }
             if (inReplay || now >= nextRead)
             {
                 nextRead = now + 0.2f;
                 Vector4 had = Now.panes;
-                Now = Read(carried, ledger, upTo);
+                Now = Read(inReplay && before != null ? before.faults : carried, ledger, upTo);
                 if (!LampsOn) Now.lampOut = Now.lampGlass = 0;
                 if (!BodyOn) { Now.zones = Vector4.zero; Now.roof = 0f; Now.panes = Vector4.zero; }
                 if (!SrsOn) Now.bags = 0;
                 if (bodyOnly) { Now.lampGlass |= Now.lampOut; Now.lampOut = 0; Now.bags = 0; Now.radStage = 0; }
                 bool changed = !pushedOnce || !Same(Now, pushed);
                 if (Bend(upTo)) changed = true;
-                if (DamageGlass.ByTouch && pushedOnce && !inReplay && Now.panes != had) CrashGlass.Gone(car.transform, car.GetComponent<CarBody>()?.Def, had, Now.panes);
+                if (DamageGlass.ByTouch && pushedOnce && !inReplay && !turned && Now.panes != had) CrashGlass.Gone(car.transform, car.GetComponent<CarBody>()?.Def, had, Now.panes);
                 if (changed || now >= nextPush) { Push(); nextPush = now + 2f; }
                 if (Now.bags > 0 && bagsPlaced == 0) PlaceBags();
                 else if (inReplay && Now.bags == 0 && bagsPlaced > 0) TakeBagsBack();
@@ -324,8 +344,13 @@ namespace PSXRacing
                 }
                 else if (BodyOn && Now.roof > 0f && crack == null) PlaceCrack();
             }
-            Steam();
+            Steam(inReplay, upTo);
         }
+
+        /// <summary>For what is tried again after a moment: a paused replay holds the game's clock (Time.time), and the bag or the
+        /// crack it was paused on would never come.</summary>
+        float TryClock => wasInReplay ? Time.unscaledTime : Time.time;
+        float TryAgain => wasInReplay ? 0.1f : 0.5f;
 
         // ---- DAMAGE-1224 (CrashShape, LAB "crashbody"): the body's own shape
         int seenShape, bentSig, held;
@@ -337,7 +362,7 @@ namespace PSXRacing
         {
             if (!CrashShape.On && bentSig == 0) return false;
             var s = LifeSimManager.State;
-            var owned = s != null && !string.IsNullOrEmpty(carId) ? s.FindCar(carId) : null;
+            var owned = wasInReplay ? before : s != null && !string.IsNullOrEmpty(carId) ? s.FindCar(carId) : null;
             var bx = body != null ? body.box : null;
             CrashShape.DentsOf(owned, ledger != null ? ledger.incidents : null, upTo, bx != null ? bx.size * 0.5f : new Vector3(0.9f, 0.65f, 2.2f), dents);
             if (!BodyOn) dents.Clear();
@@ -464,22 +489,50 @@ namespace PSXRacing
         // ================= steam =================
         ParticleSystem steam;
         bool steamFailed;
+        /// <summary>How warm the engine was while its radiator leaked, twice a second (coolant below 0: it stood still): a replay
+        /// has the engine's own clock switched off, so it steamed at no moment.</summary>
+        struct Warm { public float t, celsius, coolant; }
+        readonly List<Warm> heat = new List<Warm>();
+        float nextHeat;
 
-        void Steam()
+        bool Boils(bool inReplay, float upTo, out float celsius, out float coolant)
+        {
+            celsius = coolant = 0f;
+            if (!SteamOn || Now.radStage <= 0) return false;
+            if (inReplay)
+            {
+                if (heat.Count == 0) return false;
+                int lo = 0, hi = heat.Count - 1;      // (the last one noted by then; the first stands for the moment before it)
+                while (lo < hi) { int m = (lo + hi + 1) / 2; if (heat[m].t <= upTo) lo = m; else hi = m - 1; }
+                celsius = heat[lo].celsius; coolant = heat[lo].coolant;
+                return coolant >= 0f;
+            }
+            if (temp == null) return false;
+            bool runs = temp.enabled && !temp.Seized;
+            celsius = temp.celsius; coolant = temp.coolantPct;
+            if (!RaceReplay.Playing && Time.time >= nextHeat && heat.Count < 8000)
+            {
+                nextHeat = Time.time + 0.5f;
+                heat.Add(new Warm { t = Time.time, celsius = celsius, coolant = runs ? coolant : -1f });
+            }
+            return runs;
+        }
+
+        void Steam(bool inReplay, float upTo)
         {
             float rate = 0f;
-            if (SteamOn && Now.radStage > 0 && temp != null && temp.enabled && !temp.Seized)
+            if (Boils(inReplay, upTo, out float c, out float coolant))
             {
-                float c = temp.celsius;
                 bool holed = Now.radStage >= 2;
                 float from = holed ? HoleSteamC : WeepSteamC;
                 if (c >= from)
                 {
                     float heat = Mathf.Clamp01((c - from) / 20f);
                     rate = holed ? Mathf.Lerp(14f, 30f, heat) : Mathf.Lerp(3f, 8f, heat);
-                    if (temp.coolantPct < 5f) rate *= 0.3f;   // little left to boil
+                    if (coolant < 5f) rate *= 0.3f;   // little left to boil
                 }
             }
+            if (inReplay && Now.radStage == 0 && steam != null && steam.particleCount > 0) steam.Clear();      // (wound back to before the hit)
             if (rate <= 0f && steam == null) return;
             if (steam == null && !MakeSteam()) return;
             var em = steam.emission;
@@ -548,8 +601,8 @@ namespace PSXRacing
 
         void PlaceBags()
         {
-            if (Time.time < nextBagTry) return;
-            nextBagTry = Time.time + 0.5f;
+            if (TryClock < nextBagTry) return;
+            nextBagTry = TryClock + TryAgain;
             var ci = car.GetComponentInChildren<CockpitInterior>(true);
             // not before the first look from the seat: the cabin is built early (chase view) but fitted only then, and a bag
             // placed before that stands from the car's zero point - the passenger's 26 cm before the driver's eyes (12-25)
@@ -587,8 +640,8 @@ namespace PSXRacing
         /// the seat (a quad on the pane's own plane, PSX/Decal like the tyre smoke).</summary>
         void PlaceCrack()
         {
-            if (Time.time < nextCrackTry) return;
-            nextCrackTry = Time.time + 0.5f;
+            if (TryClock < nextCrackTry) return;
+            nextCrackTry = TryClock + TryAgain;
             if (!CrackPane(1, out var ci, out var smoke, out var vs, out var toWorld, out var n, out var centre)) return;
             var ct = car.transform;
             Vector3 up = Vector3.ProjectOnPlane(ct.up, n).normalized;
@@ -682,8 +735,8 @@ namespace PSXRacing
         /// </summary>
         void PlaceBreak(int level)
         {
-            if (Time.time < nextCrackTry) return;
-            nextCrackTry = Time.time + 0.5f;
+            if (TryClock < nextCrackTry) return;
+            nextCrackTry = TryClock + TryAgain;
             DropCrack();
             if (level <= 0) { crackLevel = 0; return; }
             if (!CrackPane(level, out var ci, out var smoke, out var vs, out var toWorld, out var n, out var centre)) return;

@@ -50,6 +50,8 @@ namespace PSXRacing
         /// <summary>The panels that hang, and those that are gone, as bits.</summary>
         public int Hanging => hanging;
         public int Gone => gone;
+        /// <summary>This body stands there without that panel (a replay: what flew off it waits in its place until it was thrown).</summary>
+        internal static bool Lost(MeshFilter body, int bit) { var cp = Find(body); return cp != null && (cp.gone & bit) != 0; }
         static bool striking;
 
         /// <summary>What a car's dents make of its panels.</summary>
@@ -213,7 +215,7 @@ namespace PSXRacing
             int hang = fate.hang, off = fate.off, fromB = fate.fromB;
             if (hang == hanging && off == gone && fate.knockF == knockF && fate.knockR == knockR && fate.lid == lid) return;
             knockF = fate.knockF; knockR = fate.knockR; lid = fate.lid;
-            bool seen = Application.isPlaying && Mathf.Abs(Time.time - CrashShape.LastBlow) < 1.5f;
+            bool seen = Application.isPlaying && !RaceReplay.Playing && Mathf.Abs(Time.time - CrashShape.LastBlow) < 1.5f;      // (in a replay the piece that flew then is shown again, CrashDebris.Clock)
             int was = gone;
             hanging = hang; gone = off;
             leaving &= off;
@@ -338,7 +340,7 @@ namespace PSXRacing
                 foreach (var p in parts)
                     if ((leaving & p.bit) != 0)
                     {
-                        CutLoose(CrashDebris.Throw(p.part, body, filter.transform));
+                        if (!RaceReplay.Playing) CutLoose(CrashDebris.Throw(p.part, body, filter.transform, filter, p.bit));
                         p.hinge.gameObject.SetActive(p.hold != Hold.Gone);
                     }
                 leaving = 0;
