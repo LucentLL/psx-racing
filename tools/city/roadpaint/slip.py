@@ -58,3 +58,12 @@ def make(O,c,cut,CT,q,rds,lns,P,side,stat,w):
         def finish(): fin(); r.slots.append(PF.Slot('L',-1,o0,o1,*([float(r.J[0][0]) if r.J else float(r.L)]*2),'L')); r.bands()
         r.finish=finish
     r.finish(); O[q['name']]=r; cut[q['name']]=[(z,float(a),float(e)) for z,a,e in zip(ids,r.s0,r.s0[1:])]; return r
+class Two(One):   # two through lanes from end to end
+    def piece(s,i): return [(0,2,0)]*s.n,[None]*s.n
+def twin(O,c,cut,CT,q,rds,lns,P,w):   # a roadway of two lanes that runs on two turn lanes of its host first and leaves it behind the stop bar (the right turn from Tryon Street to University City Boulevard, 12-30): the map's line crosses the whole street, the cars keep the two lanes. The host paints the lines as far as the bar; behind it only what q['paint'] names
+    i=q['piece']; Pi=np.array(CT.P[i],float)[:,:2]; host=O[q['host']]; a,b=q['on']; z=next(z for z in host.band if z[0].side=='R' and z[0].k==q['k'] and z[0].o0-1<=a and z[0].c0>=b-1); X=host.xy(z[2]); M=[X[k] for k in range(int(a),int(b)+1,4)]
+    pt=lambda s,y:(lambda t:St.at(Pi,[s])[0]+np.array([-t[1],t[0]])*y)(np.array(St.tan(Pi,s))); M+=[pt(*v) for v in q['mid']]; Q=dense(M); P2=P.copy(); P2[i]=Q
+    r=PF.Road(c,[(i,True)],P2,Two(int(RL.cum(Q)[-1])+2),lns,25.,q['name'],wl=25.,trace=Q[::4],w=w); r.edge=False; r.shR=.45; r.noy=True; r.eoff=((0,r.L+1),); r.is_slip=True
+    r.r0=r.r0-r.w   # the line followed is the one BETWEEN the two lanes, not the one at their right
+    sa=lambda s,y=0.:float(r.sy(pt(s,y))[0]); PF.Road.own.setdefault(q['name'],{})['noline']=[[0,r.L+1]]; PF.Road.own[q['name']]['extra']=[[[[sa(u,v),float(r.sy(pt(u,v))[1])] for u,v in p],'w',ds] for p,ds in q.get('paint',())]
+    r.finish(); O[q['name']]=r; cut[q['name']]=[(i,float(r.s0[0]),float(r.s0[1]))]; return r

@@ -28,7 +28,7 @@ def roads(verbose=True):
 OUT_L,OUT_R,BACK_L,TURN_R=(json.load(open('rd10/link8.json'))[k] for k in('OUT_L','OUT_R','BACK_L','TURN_R'))   # the link road's white lines, points read on the photo (readings are not in the repo)
 GORE_OUT,GORE_END=(6565.8,12700.6),(6580.,12643.); GORE_IN,TIP_IN=(6676.7,12478.4),(6691.4,12464.9); MED0,MED1=(6561.,12437.),(6579.,12371.)   # painted gore's tip and end (Harris exit; Harris entry) | the concrete median's ends
 CITY='C:/Users/mcgee/PSXWork/lanes145/uc41/Assets/PSXRacing/Resources/charlotte_city.bytes'   # lapnodes6.py: GROUND's uc_set6 with two more nodes moved
-SPLIT={14495:25581}; BLANK=[25582]; PLAIN={13204:(6,2,.6)}   # a piece that a new crossing cut in two: the second half
+TWIN=(2273,); SPLIT={14495:25581}; BLANK=[25582]; PLAIN={13204:(6,2,.6)}   # a piece that a new crossing cut in two: the second half
 EXIT={2285:'Harris back',148:'Harris out',9614:'Harris back',13224:'University west',13223:'Tryon south',1464:'University west'}; SHORT={3184:('Harris out',(10.,29.))}
 def side(P,d):   # a line of points moved d metres to the left
     P=np.array(P,float); t=np.gradient(P,axis=0); t/=np.hypot(*t.T)[:,None]; return P+np.c_[-t[:,1],t[:,0]]*d
@@ -63,8 +63,10 @@ def final(verbose=False):   # the lap as it is built: exits end at their nodes, 
     meet(m,1,B.B.M[j]+B.B.N[j]*bb[2][j],90.); m.rgt=[[tuple(map(float,m.sy(hp(*z)))) for z in SI['R']]+[(float(m.L)+.5,float(m.sy(B.xy(bb[2])[j])[1]))]]; m.yel=[[tuple(map(float,m.sy(hp(*z)))) for z in SI['L']]+[(float(m.L)+.5,float(m.sy(B.xy(bb[1])[j])[1]))]]; m.finish(); cut['Ramp in']=[(9670,0.,float(m.s0[1]))]
     for q in SL:
         if q.get('way'): mk(q)
+        if q.get('mid'): slip.twin(O,c,cut,CT,q,roads.rd,roads.LN,roads.P,O[q['host']].w)
     import new6; CT.L=[float(St.cum(np.array(p)[:,:2])[-1]) if len(p)>1 else 0. for p in CT.P]; final.new=new6.streets(CT)
     for t in final.new.values(): O[t.A.name]=t.A; O[t.B.name]=t.B; cut[t.A.name]=[(i,float(a),float(b_)) for (i,_),a,b_ in zip(t.A.ch,t.A.s0,t.A.s0[1:])]; cut[t.B.name]=[(i,float(a),float(b_)) for (i,_),a,b_ in zip(t.B.ch,t.B.s0,t.B.s0[1:])]
+    for nm_,(r_,i) in new6.ways(CT).items(): O[nm_]=r_; cut[nm_]=[(i,0.,float(r_.L))]
     final.note=note; return O,c,cut
 PAIR=[('Harris out','Harris back'),('University west','University east'),('Tryon north','Tryon south'),('Link out','Link back')]
 import numpy as np

@@ -13,7 +13,7 @@ def across(P,s,M):   # where the line square to the piece at its station s meets
             if 0<=j2<len(u) and np.isfinite(u[j2]) and abs(u[j]-u[j2])>.05 and abs((v[j]-v[j2])/(u[j]-u[j2]))<1.5: return float(v[j]-u[j]*(v[j]-v[j2])/(u[j]-u[j2]))
         return float(v[j])
     j=k[np.abs(v[k]).argmin()]; f=-u[j]/(u[j+1]-u[j]); return float(v[j]+f*(v[j+1]-v[j]))
-EXIT,SHORT=getattr(lap7,'EXIT',{}),getattr(lap7,'SHORT',{}); ONE={2273:(5.,25.)} if lap7.__name__=='lap7' else getattr(lap7,'ONE',{}); LOG+=lap7.final.note; TWO={r.two for r in O.values() if getattr(r,'two',None)}   # ramps that leave as a lane of the road | an exit lane shorter than its own taper: the ramp's zone draws it (row 6) | one lane that joins beside the shoulder
+EXIT,SHORT=getattr(lap7,'EXIT',{}),getattr(lap7,'SHORT',{}); ONE=getattr(lap7,'ONE',{}); LOG+=lap7.final.note; TWO={r.two for r in O.values() if getattr(r,'two',None)}   # ramps that leave as a lane of the road | an exit lane shorter than its own taper: the ramp's zone draws it (row 6) | one lane that joins beside the shoulder
 nt=lambda r,g:[z for z in r.slots if z.kind=='T' and z.o0<=g<=z.c1]
 ONLY={(14495,'R'),(10117,'R')}; ARR={}
 for nm,r in O.items():   # arrows: every turn lane 18 m before its end and 37 m before that; at a stop bar the through lanes beside them too, the outer one with a right turn where no right-turn lane stands beside it
@@ -29,6 +29,11 @@ for nm,r in O.items():   # arrows: every turn lane 18 m before its end and 37 m 
         for d in(18.,55.):
             if any(z.o1+4<j-d for z in tl): q+=[(z,j-d,getattr(r,'tmix',6) if z is T[-1] and not rt else 2) for z in T if z.o1<j-d and z.c0>j-d]
     q+=[(r.slots[0],g_,4) for g_ in getattr(r,'own_arrows',())]   # a slip roadway's own right-turn arrows, read on the photo
+    if getattr(r,'photo_arrows',None) is not None:   # every arrow of this street stands where the photo has it: (station, code), in the outermost lane that may go there
+        q=[]
+        for g_,cd in r.photo_arrows:
+            Z=[z for z in r.slots if z.o1-1<=g_<=z.c1+1]; L_=[z for z in Z if z.kind=='L']; R_=[z for z in Z if z.kind=='R']; T_=sorted([z for z in Z if z.kind=='T'],key=lambda z:z.k)
+            z=(L_ or T_)[0] if cd in(1,3) else (R_ or T_[::-1])[0] if cd in(4,6) else T_[0]; q.append((z,g_,cd))
     ARR[nm]=q
 def own(y,a,b):   # a line's place outside its own stretch: straight on (the profile's value there may belong to the next lane: 12 ft hooks at stop bars)
     y=np.array(y,float); n=len(y); a,b=int(max(0,a)),int(min(n,b)); k=np.arange(n); ok=np.flatnonzero(np.isfinite(y[a:b]))+a
@@ -110,7 +115,7 @@ def whites(nm,r,P,L,a,b,x,n=0,head=True):   # the white lines of the profile on 
     WB=[]
     for q0,q1,sp,ln in PF.Road.own.get(nm,{}).get('wbars',()) if not getattr(r,'two',None) else ():   # slanted white bars across a wide paved shoulder: from the outer edge forward to the lanes' edge line
         for q in np.arange(q0,q1-ln+.1,sp): j0_,j1_=int(round(q)),int(round(q+ln)); WB.append((float(q+ln/2),[(r.xy(r.ER+.25)[j0_],r.xy(r.lo2-.1)[j1_])],5))
-    for e,bars,sty in ([(*z,5) for z in r.chevrons()]+YB+WB if not getattr(r,'two',None) else ()):   # chevrons of a hatched strip: bars one foot wide, each a line of its own (style 5 white)
+    for e,bars,sty in (([(*z,5) for z in r.chevrons()] if not getattr(r,'two',None) else [])+YB+WB):   # chevrons of a hatched strip: bars one foot wide, each a line of its own (style 5 white)
         if not a<=e<b: continue
         for p,q in bars:
             o=[]
@@ -241,7 +246,9 @@ for T in TWO:
         frm=c.E[i]['prof']; to=TWP[tot]; fl=1|8|16|(4 if D[0][0].shR>.9 else 0)|(2 if D[1][0].shR>.9 else 0); l.r[i]=bytes([frm,255 if to==frm else to,fl,N[0],N[1],(cen or 1)|16,mk[0],mk[1]]); m=max(1,int(L//5)); s0=(L-(m-1)*5)/2; kn=np.r_[0,s0+5*np.arange(m),L]
         ER=[d[0].xy(d[0].ER) for d in D]; EM=[d[0].xy(sides(d[0],d[5],lo[q],hi[q])[-1]) for q,d in enumerate(D)]; A=np.array([[across(P,min(max(s,.05),L-.05),M[np.isfinite(M).all(1)]) for M in(ER[1],ER[0],EM[1],EM[0])] for s in kn])
         if getattr(T,'keep',False):   # the pavement's edges stay as the street file's maker surveyed them
-            G_=np.array(St.Lanes(BA).get(i,L)); G_=G_[np.isfinite(G_[:,1])&np.isfinite(G_[:,2])]; A[:,0]=np.interp(kn,G_[:,0],G_[:,1]); A[:,1]=-np.abs(np.interp(kn,G_[:,0],G_[:,2]))
+            G_=np.array(St.Lanes(BA).get(i,L)); G_=G_[np.isfinite(G_[:,1])&np.isfinite(G_[:,2])] if len(G_) else G_
+        if getattr(T,'keep',False) and len(G_)>1:
+            A[:,0]=np.interp(kn,G_[:,0],G_[:,1]); A[:,1]=-np.abs(np.interp(kn,G_[:,0],G_[:,2]))
         for q in range(4):
             ok=np.isfinite(A[:,q])
             if not ok.all(): WARN.append((i,'no place at %d of %d knots'%((~ok).sum(),len(ok)))); A[:,q]=np.interp(kn,kn[ok],A[ok,q]) if ok.any() else 0
@@ -254,10 +261,10 @@ for T in TWO:
             w_=whites(nn,R_,P,L,u,v,x,n,h==0); n=max([n]+[q_[1]+1 for q_ in w_ if q_[2]==36]); rw+=w_
         for q,(R_,nn,u,v,x,on) in enumerate(D): rw+=side_rows(P,L,R_,on,lo[q],hi[q],u,v,x,q)
         ROWS[i]=[(i,)+q for q in rw]; LOG.append((T.name,i,round(L,1),'%d+%d%s'%(N[0],N[1],' and a middle lane' if cen else ''),bin(mk[0])[2:],bin(mk[1])[2:],' | '.join(' '.join(map(str,d[5])) for d in D)))
-for i in getattr(lap7,'BLANK',()):   # pieces that lie in a crossing over their whole length: no paint lengthwise (a yellow line of no length keeps the rules' own away)
-    if i<len(l.r): ROWS[i]=[(i,)+q for q in ((0,0,37,0.,0.),(3,0,36,0.,0.),(3,0,36,.1,0.),(0,0,30,1.,0.),(1,0,30,1.,0.))]; LOG.append((c.E[i]['name'],i,'crossing, no paint'))
+for i in getattr(lap7,'BLANK',()):   # pieces that lie in a crossing over their whole length: no paint lengthwise (style 1 of kind 37 = no yellow line either)
+    if i<len(l.r): ROWS[i]=[(i,)+q for q in ((1,0,37,0.,0.),(0,0,30,1.,0.),(1,0,30,1.,0.))]; LOG.append((c.E[i]['name'],i,'crossing, no paint'))
 gone=[q for q in R if q[0] in ROWS and q[3] in OWN]; rows=[q for q in R if not(q[0] in ROWS and q[3] in OWN)]+[q for i in ROWS for q in ROWS[i]]
-rows=[q for q in rows if not(q[0] in set(EXIT)|set(SHORT)|set(ONE) and q[3]==6)]+[(i,0,0,6)+q[1] for i,q in SHORT.items()]+[(i,0,0,6)+q for i,q in ONE.items()]
+rows=[q for q in rows if not(q[0] in set(EXIT)|set(SHORT)|set(ONE)|set(getattr(lap7,'TWIN',())) and q[3]==6)]+[(i,0,0,6)+q[1] for i,q in SHORT.items()]+[(i,0,0,6)+q for i,q in ONE.items()]
 for i in ONE:
     e=l.r[i]; l.r[i]=bytes([e[0],5,0])   # one lane, its own standard width
 for i,(to,n,S) in getattr(lap7,'PLAIN',{}).items():   # side streets at the lap whose lanes were read wrong: so many plain lanes, their middle S metres left of the map's line
