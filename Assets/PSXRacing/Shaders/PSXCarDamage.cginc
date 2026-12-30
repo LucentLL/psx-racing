@@ -221,7 +221,7 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
     // smoked ones (12-29: the scratches ran on over them) are what the shell's material mask calls neither glass, metal, trim nor paint
     float whole = max(lens, psxDentLens > 0.0 ? 1.0 : 0.0);
     #ifdef PSX_CAR_HAS_MATMASK
-    if (_CarMatMaskOn > 0.5) { float4 k = tex2D(_CarMatMask, uv); whole = max(whole, saturate(1.0 - 2.5 * max(max(k.r, k.g), max(k.b, k.a)))); }
+    if (_CarMatMaskOn > 0.2) { float4 k = tex2D(_CarMatMask, uv); whole = max(whole, saturate(1.0 - 2.5 * max(max(k.r, k.g), max(k.b, k.a)))); }
     #endif
     albedo = lerp(albedo, was, max(glassM, whole)); matte *= 1.0 - max(glassM, 0.6 * whole);
     if (_PSXDentOn > 0.5) hitFace = 0.0;      // (the cracks below are the unbent body's)
