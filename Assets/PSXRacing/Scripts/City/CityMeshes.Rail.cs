@@ -152,6 +152,13 @@ namespace PSXRacing.City
                     pL = L; pR = R; pY = y; havePrev = true;
                 }
             }
+            // (GROUND 12-30, PSX_CITY_RAILCROSS) and the pavement of the surveyed junctions, wider than the map's street: at its rim the bed ran on 8 in under the road and the rails were gone for 10 ft
+            if (CityRail.CrossOn) foreach (var jb in JunctionSurfaces.All)
+            {
+                if (!jb.survey || !jb.Solved || jb.origin.x + jb.max.x < min.x - M || jb.origin.x + jb.min.x > max.x + M || jb.origin.y + jb.max.y < min.y - M || jb.origin.y + jb.min.y > max.y + M) continue;
+                bool up = false; foreach (int ei in jb.inside) up |= map.edges[ei].bridge || map.edges[ei].tunnel; foreach (var kv in jb.rowOf) { var e = map.edges[kv.Key]; up |= e.tunnel || e.ElevatedAt(jb.nodes.Contains(e.a) ? 0f : e.length); }
+                if (up) continue; var r = jb.res; for (int k = 0; k + 2 < r.tris.Count; k += 3) { int i0 = r.tris[k], i1 = r.tris[k + 1], i2 = r.tris[k + 2]; RailAddK(jb.origin + r.fillVerts[i0], jb.origin + r.fillVerts[i1], jb.origin + r.fillVerts[i2], (r.fillY[i0] + r.fillY[i1] + r.fillY[i2]) / 3f, min, max, M); }
+            }
         }
 
         /// <summary>The road quad p lies in (-1 none).</summary>
