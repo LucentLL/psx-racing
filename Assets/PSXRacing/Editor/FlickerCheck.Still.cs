@@ -156,6 +156,39 @@ namespace PSXRacing.EditorTools
             return best;
         }
 
+        // ---- WHICH WAY UP DO THE CAR POOLS LIE? (12-30) Drawn twice a frame: with the cars' LateUpdate, and as the camera begins. ----
+        readonly Dictionary<string, int> liesCount = new Dictionary<string, int>();
+        readonly Dictionary<string, char> liesWas = new Dictionary<string, char>();
+        char liesLate = '-', liesBegin = '-';
+        static readonly FieldInfo fBeams = typeof(CarLights).GetField("beams", AnyField);
+        /// <summary>'u' the light lies before the cars that have a pool, 'm' it lies there mirrored about the window's middle, '0' neither, '-' no pools.</summary>
+        char PoolsLie(string where)
+        {
+            var st = Shader.GetGlobalVector("_PSXCarPoolST"); char r = '-';
+            if (st.w > 0.5f && CarLights.PoolLamps > 0)
+            {
+                float mid = st.y + 0.5f / st.z, up = 0f, mir = 0f; var all = CarLights.ProbeAll; int asked = 0;
+                for (int i = 0; i < all.Count && asked < 6; i++)
+                {
+                    var l = all[i]; if (l == null || !l.isActiveAndEnabled) continue;
+                    var pr = l.ProbeNow(); if (!pr.lit || pr.tableW > 0.5f) continue;
+                    asked++;
+                    Vector3 lamps = (pr.head0 + pr.head1) * 0.5f, f = l.transform.forward; f.y = 0f; f.Normalize();
+                    var at = lamps + f * 10f;
+                    if (Mathf.Abs(at.z - mid) < 6f) continue;   // (its mirror would lie on itself)
+                    up += CarLights.PoolAt(at); mir += CarLights.PoolAt(new Vector3(at.x, at.y, 2f * mid - at.z));
+                }
+                r = up > 0.05f && up > mir * 2f ? 'u' : mir > 0.05f && mir > up * 2f ? 'm' : up > 0.05f ? '=' : '0';
+            }
+            string k = where + " " + r; liesCount[k] = liesCount.TryGetValue(k, out int n) ? n + 1 : 1;
+            if (liesWas.TryGetValue(where, out char w) && w != r && changes != null) Change("POOLS LIE " + where + ": " + w + " -> " + r);
+            liesWas[where] = r;
+            return r;
+        }
+        void PoolsAtCamera(ScriptableRenderContext ctx, Camera c) { if (watchLie && c == Camera.main) liesBegin = PoolsLie("as the camera begins"); }
+        bool watchLie;
+        string LieLine() { var b = new StringBuilder("pools lie (u right, m mirrored, 0 nowhere):"); foreach (var kv in liesCount) b.Append("  ").Append(kv.Key).Append(" x").Append(kv.Value); return b.ToString(); }
+
         /// <summary>The picture in blocks of 40 pixels: the greatest change of a block and of the whole since the last frame (levels).</summary>
         Vector3 Blocks()
         {
@@ -195,7 +228,7 @@ namespace PSXRacing.EditorTools
             var cam = Camera.main;
             if (cam == null) return;
             if (pix != null) { if (pixWas == null || pixWas.Length != pix.Length) pixWas = new byte[pix.Length]; System.Buffer.BlockCopy(pix, 0, pixWas, 0, pix.Length); }
-            if (Draw) Render(cam);
+            if (Draw) { watchLie = true; liesLate = PoolsLie("after LateUpdate"); Render(cam); watchLie = false; }
             Vector3 eye = cam.transform.position;
             var b = Draw ? Blocks() : Vector3.zero;
             string[] quiet = { "_PSXHeadVis" };
@@ -219,7 +252,7 @@ namespace PSXRacing.EditorTools
                   .Append(PictureClock.Standing ? 1 : 0).Append(',').Append(b.x.ToString("0.00", Inv)).Append(',').Append(b.y.ToString("0.000", Inv)).Append(',').Append(meanWas.ToString("0.00", Inv)).Append(',')
                   .Append(Peek(S, "n3Version", 0)).Append(',').Append(Peek(S, "n3MeshVersion", 0)).Append(',').Append(Peek(S, "n3MeshAt", 0f).ToString("0.000", Inv)).Append(',').Append(StreetLights.N3Lamps).Append(',').Append(Peek(S, "n4Waiting", 0)).Append(',')
                   .Append(Peek(S, "n4Backlog", false) ? 1 : 0).Append(',').Append(StreetLights.N4BatchOut ? 1 : 0).Append(',').Append(world != null ? world.LiveTiles : -1).Append(',').Append(StreetLights.Registered).Append(',')
-                  .Append(Shader.GetGlobalFloat("_PSXLampCount").ToString("0", Inv)).Append(',').Append(Shader.GetGlobalFloat("_PSXHeadCount").ToString("0", Inv)).Append(',').Append(CarLights.HoldHandOvers).Append(',').Append(CarLights.PoolLamps).Append(',')
+                  .Append(Shader.GetGlobalFloat("_PSXLampCount").ToString("0", Inv)).Append(',').Append(Shader.GetGlobalFloat("_PSXHeadCount").ToString("0", Inv)).Append(',').Append(CarLights.HoldHandOvers).Append(',').Append(CarLights.PoolLamps).Append(',').Append(liesLate).Append(',').Append(liesBegin).Append(',')
                   .Append(df.ToString("0.0000", Inv)).Append(',').Append(dp.ToString("0.0000", Inv)).Append(',').Append(eye.x.ToString("0.00", Inv)).Append(',').Append(eye.y.ToString("0.00", Inv)).Append(',').Append(eye.z.ToString("0.00", Inv)).Append('\n');
             Cars(part, cam, eye, rm, player);
             frameNo++;
@@ -280,7 +313,7 @@ namespace PSXRacing.EditorTools
         {
             try
             {
-                File.WriteAllText(Path.Combine(OutDir, name + "_frames.csv"), "part,frame,real,game,tape,standing,block,dmean,mean,n3ver,n3mesh,n3at,n3lamps,waiting,backlog,batch,livetiles,registered,lampcount,headcount,handovers,poollamps,dfield,dpool,ex,ey,ez\n" + frames);
+                File.WriteAllText(Path.Combine(OutDir, name + "_frames.csv"), "part,frame,real,game,tape,standing,block,dmean,mean,n3ver,n3mesh,n3at,n3lamps,waiting,backlog,batch,livetiles,registered,lampcount,headcount,handovers,poollamps,late,begin,dfield,dpool,ex,ey,ez\n" + frames);
                 File.WriteAllText(Path.Combine(OutDir, name + "_cars.csv"), "part,frame,real,kind,id,place,dist,face,tableW,slot,parts,reachmin,reachmean,reachage,road5,road9,road20,speed,x,z\n" + carsCsv);
                 File.WriteAllText(Path.Combine(OutDir, name + "_changes.txt"), changes.ToString());
             }
@@ -343,6 +376,7 @@ namespace PSXRacing.EditorTools
         IEnumerator StillCheck()
         {
             if (!Draw) { RenderPipelineManager.beginContextRendering += (c, l) => DryCameras(); Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None); foreach (LogType lt in System.Enum.GetValues(typeof(LogType))) Application.SetStackTraceLogType(lt, StackTraceLogType.None); }
+            if (Draw) RenderPipelineManager.beginCameraRendering += PoolsAtCamera;   // (after the lamps' own, which the race has just hooked)
             GatherNames();
             stage = "race coming up";
             float t0 = Time.realtimeSinceStartup;
@@ -384,6 +418,7 @@ namespace PSXRacing.EditorTools
                 Fresh();
                 yield return Logged("race", lead, false, rm, car, () => rm.State != RaceManager.RaceState.Finished);
                 FlickerCheck.Line("race logged: " + frameNo + " frames; hand-overs " + CarLights.HoldHandOvers);
+                FlickerCheck.Line(LieLine()); liesCount.Clear();
                 Flush("race");
             }
             // the flag, STAGED (CamcorderShots' way), and the live replay from the grid, as he opened it on the results page
@@ -412,6 +447,7 @@ namespace PSXRacing.EditorTools
                 if (pix != null) SaveJpg("pause" + p + "_last", 92);
                 int jumps = 0; foreach (var line in changes.ToString().Split('\n')) if (line.Contains("\tPICTURE ")) jumps++;
                 FlickerCheck.Line("PAUSED at tape " + rp.ReplayTime.ToString("0.00", Inv) + " s for " + (Time.unscaledTime - stillT0).ToString("0") + " s, " + frameNo + " frames, eye " + (Camera.main != null ? Camera.main.transform.position.ToString("F1") : "-") + ": PICTURE JUMPS " + jumps + "; the lamp field gathered " + (Peek(typeof(StreetLights), "n3MeshVersion", 0) - gathers0) + " versions");
+                FlickerCheck.Line(LieLine()); liesCount.Clear();
                 Flush("pause" + p);
                 rp.ToolPause(false);
                 yield return null; yield return null;
@@ -423,6 +459,7 @@ namespace PSXRacing.EditorTools
                 Fresh();
                 yield return Logged("replay", full, false, rm, car, () => rp.ReplayTime < rp.Duration - 0.2f);
                 FlickerCheck.Line("replay logged: " + frameNo + " frames to tape " + rp.ReplayTime.ToString("0.0", Inv) + " s; hand-overs " + CarLights.HoldHandOvers);
+                FlickerCheck.Line(LieLine()); liesCount.Clear();
                 Flush("replay");
             }
             QualitySettings.vSyncCount = quality; Application.targetFrameRate = -1;
