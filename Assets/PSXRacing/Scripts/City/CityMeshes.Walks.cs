@@ -1340,7 +1340,7 @@ namespace PSXRacing.City
             // wingCutU: the apron's intervals along the span [u0, u1], their
             // ends found to 6 cm (both spans either side of a joint find the
             // same ends, so the walk meets itself there)
-            int n = Mathf.CeilToInt((len + 2f * CurbCutWingM) / CurbWingStepM);
+            bool lapHere = SeamLapOn && CityParts.Here(new Vector2(eA.x + o.x, eA.z + o.z)); int n = Mathf.CeilToInt((len + 2f * CurbCutWingM) / CurbWingStepM);
             float pitch = (len + 2f * CurbCutWingM) / n, uPrev = -CurbCutWingM;
             bool prev = CutAt(uPrev), open = prev;
             if (open) { wingCutU.Add(float.NegativeInfinity); wingCutW.Add(WingAt(uPrev)); }
@@ -1351,18 +1351,18 @@ namespace PSXRacing.City
                 if (cut != prev)
                 {
                     float lo = uPrev, hi = u;
-                    for (int b = SeamLapOn ? 8 : 3; b > 0; b--) { float mid = 0.5f * (lo + hi); if (CutAt(mid) == prev) lo = mid; else hi = mid; }   // (GROUND 145: to 2 mm, or the two lengths meet with a hair's step)
+                    for (int b = lapHere ? 8 : 3; b > 0; b--) { float mid = 0.5f * (lo + hi); if (CutAt(mid) == prev) lo = mid; else hi = mid; }   // (GROUND 145: to 2 mm, or the two lengths meet with a hair's step)
                     wingCutU.Add(0.5f * (lo + hi)); if (cut) wingCutW.Add(WingAt(u));
                     open = cut;
                 }
                 // (GROUND 145) an opening beside a car park's mouth is one cut: read at its first half metre alone, one length of walk took the 5 m wing and the next the mouth's
                 // short one, and the walk stood 4 in higher on one side of the joint. The shortest wing of the whole cut counts, for every length that sees it.
-                if (SeamLapOn && cut && wingCutW.Count > 0) wingCutW[wingCutW.Count - 1] = Mathf.Min(wingCutW[wingCutW.Count - 1], WingAt(u));
+                if (lapHere && cut && wingCutW.Count > 0) wingCutW[wingCutW.Count - 1] = Mathf.Min(wingCutW[wingCutW.Count - 1], WingAt(u));
                 prev = cut; uPrev = u;
             }
             if (open) wingCutU.Add(float.PositiveInfinity);
             // (GROUND 145) a cut that goes on past what is read here is followed to its end for its wing, or the next length of walk knows a shorter one
-            if (SeamLapOn && wingCutU.Count > 0)
+            if (lapHere && wingCutU.Count > 0)
             {
                 const float More = 12f;
                 if (float.IsNegativeInfinity(wingCutU[0])) for (float u = -CurbCutWingM - CurbWingStepM; u > -CurbCutWingM - More && CutAt(u); u -= CurbWingStepM) wingCutW[0] = Mathf.Min(wingCutW[0], WingAt(u));
@@ -1716,7 +1716,7 @@ namespace PSXRacing.City
             }
             cs3NoCutNow = false;
             if (!anyCut) { cutT.Clear(); cutC.Clear(); cutA.Clear(); cutT.Add(0f); cutC.Add(1f); cutA.Add(1f); cutT.Add(1f); cutC.Add(1f); cutA.Add(1f); }
-            if (SeamLapOn) { JointShare(e.index, side, sA, wA, 0); JointShare(e.index, side, sB, wB, cutC.Count - 1); }
+            if (SeamLapOn) { if (CityParts.Here(new Vector2(eA.x + o.x, eA.z + o.z))) JointShare(e.index, side, sA, wA, 0); if (CityParts.Here(new Vector2(eB.x + o.x, eB.z + o.z))) JointShare(e.index, side, sB, wB, cutC.Count - 1); }
             if (strip)
             {
                 WsPavedEnds(map, trims, e, side, out float pvA, out float pvB); float per = Mathf.Abs(sB - sA) > 1e-3f ? len / (sB - sA) : 0f; bool turned = per < 0f; if (turned) (pvA, pvB) = (pvB, pvA);
@@ -1863,7 +1863,7 @@ namespace PSXRacing.City
             var slab = walkPaverNow ? PaverBucket : bk;
             float texM = walkPaverNow ? PaverTexM : WalkTexM;
             Vector2 UV(Vector3 p) => new Vector2((p.x + o.x) / texM, (p.z + o.z) / texM);
-            bool fanned = CurbRampOn && CrFan(map, trims, ring, cw, cr, P3, slab, texM, bk, o);
+            bool fanned = CurbRampOn && CityParts.Here(cw.P) && CrFan(map, trims, ring, cw, cr, P3, slab, texM, bk, o);
             if (!fanned) for (int j = cw.g0; ; j = (j + 1) % nR)
             {
                 var kp = ring[j].pos;
@@ -2302,7 +2302,7 @@ namespace PSXRacing.City
             lotCurbWhy = 6;
             if (GroundLotGapsOn && !lotEntPassRunning && LotAcrossNarrowGap(map, m, outw)) return false;
             lotCurbWhy = 7;
-            if (soft) { if (LotCurbNearOn && !lotEntPassRunning) return lotCurbNear = true; lotCurbSoft = true; return false; }
+            if (soft) { if (LotCurbNearOn && !lotEntPassRunning && CityParts.Here(m)) return lotCurbNear = true; lotCurbSoft = true; return false; }
             return true;
         }
 
@@ -2310,7 +2310,7 @@ namespace PSXRacing.City
         /// walk: nothing stands or passes there.</summary>
         static bool lotCurbSoft, lotCurbNear;   // (Near: laid only because of PSX_CITY_LOTCURBNEAR)
         /// <summary>(GROUND 145) PSX_CITY_LOTCURBNEAR=1: a surveyed lot keeps its curb along the strip of grass behind a walk, 3 ft wide and more (off: from 10 ft on). A shop on Little Rock Road lost the curb of its islands when the walk moved to its surveyed place.</summary>
-        static readonly bool LotCurbNearOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LOTCURBNEAR") == "1";
+        static readonly bool LotCurbNearOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LOTCURBNEAR") != "0";
         /// <summary>(tools) which test refused last: 1 a mouth's apron, 2 a building, 3 the ground's own paving, 4 the street,
         /// 5 another lot, 6 a narrow strip to another lot's asphalt, 7 the street's nearness alone; and every surveyed lot's pieces
         /// of the tiles built while the log is not null (lot, edge * 1000 + piece, middle, length, 0 laid or why not).</summary>

@@ -16,7 +16,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool MaskEdgeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MASKEDGE") == "1";
+        public static bool MaskEdgeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MASKEDGE") != "0";
         const float MeNarrowM = 0.02f, MeLeastM2 = 0.004f;
         public static int MeCells; public static float MeArea;
         static HashSet<Bucket> meRoad;
@@ -42,7 +42,7 @@ namespace PSXRacing.City
         /// <summary>What the rule of the middle leaves out of a cell (n corners): the parts of it outside every crossing's triangles, laid.</summary>
         static void MeRest(Bucket bk, int n, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
         {
-            if (!MaskEdgeOn || rsOwn || !MeIsRoad(bk)) return;
+            if (!MaskEdgeOn || rsOwn || !MeIsRoad(bk) || !CityParts.Here(new Vector2(a.x + rsOrigin.x, a.z + rsOrigin.z))) return;
             if (!(MeOut(a) || MeOut(b) || MeOut(c) || (n == 4 && MeOut(d)))) return;
             float x0 = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), x1 = Mathf.Max(a.x, Mathf.Max(b.x, c.x)), z0 = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), z1 = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
             if (n == 4) { x0 = Mathf.Min(x0, d.x); x1 = Mathf.Max(x1, d.x); z0 = Mathf.Min(z0, d.z); z1 = Mathf.Max(z1, d.z); }

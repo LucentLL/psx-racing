@@ -15,7 +15,7 @@ namespace PSXRacing.City
         //  Past the end of such a piece the extra lane comes back over PcRun, so that the road's edge does not step at the joint.
         //  Off unless PSX_CITY_AUXINCURB=1.
         // ==================================================================
-        static readonly bool AuxInCurbOn = System.Environment.GetEnvironmentVariable("PSX_CITY_AUXINCURB") == "1";
+        static readonly bool AuxInCurbOn = System.Environment.GetEnvironmentVariable("PSX_CITY_AUXINCURB") != "0";
         const float PcRun = 25f;
         static readonly HashSet<int> pcHeld = new HashSet<int>();                                   // edge * 2 + (0 left, 1 right): the plan holds this curb over the whole piece
         static readonly Dictionary<int, Vector2> pcRun = new Dictionary<int, Vector2>();   // the same key, the piece after: from where on the extra lane may come back (x: a runs out from s = 0, y: from s = y back; -1 none)
@@ -26,7 +26,7 @@ namespace PSXRacing.City
             pcHeld.Clear(); pcRun.Clear(); if (!AuxInCurbOn) return;
             foreach (int ei in SlRule)
             {
-                var pl = ei >= 0 && ei < map.edges.Length ? map.edges[ei].plan : null; if (pl == null || pl.tp == null) continue; bool p = true, m = true;
+                var pl = ei >= 0 && ei < map.edges.Length && CityParts.Street(ei) ? map.edges[ei].plan : null; if (pl == null || pl.tp == null) continue; bool p = true, m = true;
                 for (int i = 0; i < pl.tp.Length; i++) { p &= !float.IsNaN(pl.tp[i]); m &= !float.IsNaN(pl.tm[i]); }
                 if (p) pcHeld.Add(ei * 2); if (m) pcHeld.Add(ei * 2 + 1);
             }
@@ -42,7 +42,7 @@ namespace PSXRacing.City
                         var o = map.edges[k]; if (o == e || o.a == o.b || o.link != e.link || o.oneway != e.oneway || o.name != e.name) continue;
                         float c = Vector2.Dot(d, OutDir(o, n)); if (c > best) { best = c; go = o; }
                     }
-                    if (go == null) continue; bool flip = (go.a == n) == (e.a == n); int k2 = go.index * 2 + ((key & 1) ^ (flip ? 1 : 0)); if (pcHeld.Contains(k2)) continue;
+                    if (go == null || !CityParts.Here(map.nodes[n])) continue; bool flip = (go.a == n) == (e.a == n); int k2 = go.index * 2 + ((key & 1) ^ (flip ? 1 : 0)); if (pcHeld.Contains(k2)) continue;
                     if (!pcRun.TryGetValue(k2, out var v)) v = new Vector2(-1f, -1f); if (go.a == n) v.x = 0f; else v.y = go.length; pcRun[k2] = v;
                 }
             }

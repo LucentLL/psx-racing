@@ -56,7 +56,7 @@ namespace PSXRacing.City
         /// <summary>(GROUND 12-29, with PSX_CITY_OUTLINEPROFILE=1) A plaza that runs up to the walk (Winona and Carson at South Tryon): no strip of lawn between the two.</summary>
         static bool PlazaAt(CityMap map, Vector3 p)
         {
-            if (!OutlineProfileOn || !SurveyLotsOn) return false; var q = new Vector2(p.x, p.z);
+            if (!OutlineProfileOn || !SurveyLotsOn) return false; var q = new Vector2(p.x, p.z); if (!CityParts.Here(q)) return false;
             foreach (int li in tileLots)
             {
                 var L = map.lots[li]; if (L.survey != 3 || q.x < L.box.x || q.x > L.box.z || q.y < L.box.y || q.y > L.box.w || !InRing(L.ring, q)) continue; bool hole = false;

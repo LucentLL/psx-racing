@@ -523,7 +523,7 @@ namespace PSXRacing.City
             // back, so the pole that stood by the old taper stands at the new road edge
             float heldOut = LineModel.BranchDropHeldShift(e);
             if (CityMeshes.WalkStripOn && StripStand(chain, k, ei, s, side, clear, true, out var inStrip)) return inStrip;   // (12-26) in the planting strip, where they stand (CityPoles.Strip.cs)
-            for (int off = CityMeshes.WalkStripOn ? 1 : 0; off >= 0; off--)   // (12-26) first off every sidewalk and every corner's; then right behind the walk; where there is no such place, as before
+            for (int off = CityMeshes.WalkStripOn && CityParts.Street(ei) ? 1 : 0; off >= 0; off--)   // (12-26) first off every sidewalk and every corner's; then right behind the walk; where there is no such place, as before
             {
             if (off == 0 && CityMeshes.WalkStripOn && StripStand(chain, k, ei, s, side, clear, false, out var behind)) return behind;
             for (int pass = 0; pass < (heldOut > 0f ? 2 : 1); pass++)

@@ -19,7 +19,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool RoundaboutOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ROUNDABOUT") == "1";
+        public static bool RoundaboutOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ROUNDABOUT") != "0";
         const string RbFile = "charlotte_roundabouts.bytes"; const byte RbSlope = 0, RbApron = 1, RbGrass = 2;
         public static int RbLaid, RbTris, RbNoRoad, RbCurbM, RbNoDrives;
         struct RbRun { public bool closed; public Vector2[] p, w; public float[] s, h; }

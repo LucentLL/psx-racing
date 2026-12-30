@@ -1877,7 +1877,7 @@ namespace PSXRacing.City
         {
             s = default;
             var r = a.Right;
-            for (int lawn = CityMeshes.WalkStripOn ? 1 : 0; lawn >= 0; lawn--)   // (12-26) first in the planting strip
+            for (int lawn = CityMeshes.WalkStripOn && CityParts.Here(a.at) ? 1 : 0; lawn >= 0; lawn--)   // (12-26) first in the planting strip
             foreach (float o in StopOut)
                 foreach (float t in StopAlong)
                 {

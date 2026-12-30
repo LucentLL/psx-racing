@@ -251,10 +251,10 @@ namespace PSXRacing.City
         /// </summary>
         static void MsSplitGore(CityMap map, MsRun R, int d)
         {
-            if (SplitWedgeOn) { SwGore(map, R, d); return; }   // (PC145) from outer edge to outer edge, behind an island too: CityMeshes.SplitWedge.cs
+            if (SplitWedgeOn) SwGore(map, R, d);   // (PC145) from outer edge to outer edge, behind an island too: CityMeshes.SplitWedge.cs
             for (int i = 0; i < R.n; i++)
             {
-                if (R.st[i] != MsOpen || R.tw[i] < 0 || (i + d >= 0 && i + d < R.n && R.st[i + d] != MsNone)) continue; var e = map.edges[R.e[i]]; var w = map.edges[R.tw[i]]; if (e.index == w.index) continue;
+                if (R.st[i] != MsOpen || R.tw[i] < 0 || (i + d >= 0 && i + d < R.n && R.st[i + d] != MsNone)) continue; if (SplitWedgeOn && CityParts.Here(R.P[i])) continue; var e = map.edges[R.e[i]]; var w = map.edges[R.tw[i]]; if (e.index == w.index) continue;
                 float se = d > 0 ? e.length - R.s[i] : R.s[i]; int node = d > 0 ? e.b : e.a; if (se > MsGoreM || se < 0.5f) continue; bool wA = w.a == node; if (!wA && w.b != node) continue; float sw = wA ? R.ts[i] : w.length - R.ts[i]; if (sw > MsGoreM || sw < 0.5f) continue;
                 Vector3 Edge(CityMap.Edge q, float back, bool atA) { float s = Mathf.Clamp(atA ? back : q.length - back, 0f, q.length); var T = q.TangentAt(s); LineModel.Extents(q, s, out _, out float ep); var v = q.PointAt(s) + new Vector2(-T.y, T.x) * (ep - 1.2f); return new Vector3(v.x, q.YAt(s) + MtDy(map, surfTrims, q, s, 1f) - RoadsideRules.EdgeDropM, v.y); }
                 const int K = 8; Vector3 a0 = R.V(i, R.ra[i], 0f), b0 = R.V(i, R.rb[i], 0f); a0.y -= RoadsideRules.EdgeDropM; b0.y -= RoadsideRules.EdgeDropM; { var x = new Vector3(R.N[i].x, 0f, R.N[i].y); a0 -= x * 1.2f; b0 += x * 1.2f; } var ab = new Vector2(b0.x - a0.x, b0.z - a0.z);

@@ -18,10 +18,18 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static readonly bool FurnFeetOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FURNFEET") == "1";
+        public static readonly bool FurnFeetOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FURNFEET") != "0";
         /// <summary>Tools: stations asked, stood, moved along to fit, left out for no walk, left out for something in the way.</summary>
         public static int FfAsked, FfStood, FfMoved, FfNoWalk, FfTaken, FfOther, FfLamps, FfTrees, FfTreesOut;
 
+        /// <summary>(CITY PART 1) Does this tile hold a main street of a finished place?</summary>
+        static bool FfHere(CityMap map, Vector2 o)
+        {
+            if (!FurnFeetOn) return false; if (CityParts.Everywhere) return true; if (CityParts.Count == 0) return false;
+            dressSegs.Clear(); map.EdgeSegsInRect(o - Vector2.one * 8f, o + Vector2.one * (TileSize + 8f), dressSegs);
+            foreach (int pk in dressSegs) if (CityParts.Street(pk >> 12) && StreetDressOf(map, map.edges[pk >> 12]) == DressMain) return true;
+            return false;
+        }
         const float FfUnevenM = 0.012f, FfSteep = 0.12f, FfSeamM = 0.8f, FfCell = 4f, FfApartM = 1.5f;
         static readonly float[] FfNudges = { 0f, 0.5f, -0.5f, 1f, -1f, 1.5f, -1.5f, 2f, -2f, 2.5f, -2.5f, 3f, -3f };
         static readonly List<Vector3> ffTri = new List<Vector3>(4096); static readonly List<Slot> ffSlot = new List<Slot>(1024);
@@ -87,7 +95,7 @@ namespace PSXRacing.City
         /// <summary>The benches, bins and planters of this tile's main streets on its finished walks.</summary>
         static void FurnitureStands(CityMap map, Trims trims, TileMeshes tm)
         {
-            if (!FurnFeetOn || !StreetFurnitureOn || !StreetDressOn || skylineBuild || proxyBuild) return;
+            if (!FfHere(map, new Vector2(tm.origin.x, tm.origin.z)) || !StreetFurnitureOn || !StreetDressOn || skylineBuild || proxyBuild) return;
             var o = new Vector2(tm.origin.x, tm.origin.z); ffEdges.Clear(); ffTaken.Clear(); ffMid.Clear(); dressSegs.Clear();
             map.EdgeSegsInRect(o - Vector2.one * 8f, o + Vector2.one * (TileSize + 8f), dressSegs); foreach (int pk in dressSegs) if (!ffEdges.Contains(pk >> 12) && StreetDressOf(map, map.edges[pk >> 12]) == DressMain) ffEdges.Add(pk >> 12); ffEdges.Sort();
             ffTri.Clear(); ffSlot.Clear(); ffAt.Clear(); foreach (var t in tm.streetTrees) FfWant(t.foot.x, t.foot.z, 0f); foreach (var l in tm.lamps) if (IsAcornKind(l.kind)) FfWant(l.foot.x, l.foot.z, 0f); foreach (var q in tm.props) if (q.kind >= CityPropKit.StatueA && q.kind < CityPropKit.StatueA + 4) FfWant(q.pos.x, q.pos.z, 2f);

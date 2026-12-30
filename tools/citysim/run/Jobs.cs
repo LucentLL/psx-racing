@@ -49,13 +49,26 @@ namespace CitySim
                 if (i % pn != pk) continue; var t = tiles[i];
                 world.DropAll(); world.EnsureRing(new Vector3((t.x + 0.5f) * CityMeshes.TileSize, 0f, (t.z + 0.5f) * CityMeshes.TileSize), 0);
                 if (first < 0) { first = w.Elapsed.TotalSeconds; Console.WriteLine($"  first tile stood at {first:0.0} s"); }
-                var lines = style == "truth" ? Truth(go.transform.Find($"Tile_{t.x}_{t.z}")) : Bits(go); lines.Sort(StringComparer.Ordinal);
+                if (VertsDir != null) Verts(go, t.x, t.z); var lines = style == "truth" ? Truth(go.transform.Find($"Tile_{t.x}_{t.z}")) : Bits(go); lines.Sort(StringComparer.Ordinal);
                 sb.Append("#").Append(i).Append('\n').Append(style == "truth" ? $"T {t.x} {t.z} meshes {lines.Count}" : $"TILE {t.x},{t.z}\t{lines.Count} entries").Append("\r\n"); foreach (var l in lines) sb.Append(style == "truth" ? "  " : "").Append(l).Append("\r\n"); done++;
             }
             world.DropAll(); UnityEngine.Object.DestroyImmediate(go);
             File.WriteAllText(outFile, sb.ToString());
             Console.WriteLine($"  {done} of {tiles.Count} tiles in {w.Elapsed.TotalSeconds - Math.Max(0, first):0.0} s after the first");
             return 0;
+        }
+
+        static readonly string VertsDir = Environment.GetEnvironmentVariable("CITYSIM_VERTS");
+        /// <summary>One file a tile: per mesh its path, then its corners in city meters (x, height, z).</summary>
+        static void Verts(GameObject go, int tx, int tz)
+        {
+            Directory.CreateDirectory(VertsDir);
+            using (var w = new BinaryWriter(File.Create(Path.Combine(VertsDir, tx + "_" + tz + ".vts"))))
+                foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if (mf == null || mf.sharedMesh == null) continue; var v = mf.sharedMesh.vertices; var o = mf.transform.position;
+                    w.Write(TPath(mf.transform, go.transform)); w.Write(v.Length); foreach (var q in v) { w.Write(q.x + o.x); w.Write(q.y + o.y); w.Write(q.z + o.z); }
+                }
         }
 
         static List<string> Bits(GameObject go)

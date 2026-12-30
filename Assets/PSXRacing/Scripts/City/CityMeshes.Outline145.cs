@@ -21,10 +21,10 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool Outline145On = System.Environment.GetEnvironmentVariable("PSX_CITY_OUTLINE145") == "1";
+        public static bool Outline145On = System.Environment.GetEnvironmentVariable("PSX_CITY_OUTLINE145") != "0";
         /// <summary>PSX_CITY_OUTLINEPROFILE=1 (12-26, 23:3x; MEDIANS at University City): the pavement inside a surveyed outline keeps the height every street of it has along its own line. Off: only the rows' heights count, and where
         /// a row lies far out (180 ft on the south leg of North Tryon Street) the pavement sank up to 17 in below the street and the lawns beside it stood over the curb.</summary>
-        public static bool OutlineProfileOn = System.Environment.GetEnvironmentVariable("PSX_CITY_OUTLINEPROFILE") == "1";
+        public static bool OutlineProfileOn = System.Environment.GetEnvironmentVariable("PSX_CITY_OUTLINEPROFILE") != "0";
         public static readonly List<string> OlProfiled = new List<string>();
         const string OlFile = "charlotte_outlines.bytes"; const float OlMostM = 6f, OlOverM = 1f;
         sealed class OlRec { public JunctionSurfaces.Built b; public Vector2[] R, L; public List<Vector2> ring; public List<List<Vector2>> holes; public List<int> kind; public long[] open; public List<Vector2> line; public List<(Vector2 a, Vector2 b)> mouths = new List<(Vector2, Vector2)>(); }

@@ -13,7 +13,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool CurbParkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CURBPARK") == "1";
+        public static bool CurbParkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CURBPARK") != "0";
         public static int CpCars, CpNoRoad;
         sealed class CpStrip { public Vector2[] p; public int inner; public float x0, x1, z0, z1; }
         static List<CpStrip> cpStrips; static readonly List<(Vector2 at, float yaw, byte pick)> cpCars = new List<(Vector2, float, byte)>();

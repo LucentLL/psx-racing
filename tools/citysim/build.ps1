@@ -66,7 +66,7 @@ foreach ($f in [IO.Directory]::EnumerateFiles((Join-Path $Source "Assets"), "*.c
 # Unity's order (ordinal, '/' between folders), whatever order the disk lists them in: the static fields of a class spread over many files start in the order
 # the files are compiled. On C: CityMeshes.cs came before CityMeshes.HouseWalls.cs and every brick house lost its colour, in the simulator only (BLDGCLT 12-23).
 $byName = [Comparison[string]]{ param($x, $y) [string]::CompareOrdinal($x.Replace('\', '/'), $y.Replace('\', '/')) }; $rtSrc.Sort($byName); $edSrc.Sort($byName)
-$common = @('/nologo', '/nostdlib+', '/noconfig', '/langversion:9.0', '/nowarn:0169,0649,0414,0618,CS8632', '/target:library', '/optimize+', '/debug-')
+$common = @('/nologo', '/nostdlib+', '/noconfig', '/langversion:9.0', '/nowarn:0169,0649,0414,0618,CS8632', '/target:library', '/optimize+', '/debug-', '/unsafe+')
 $rt = Get-Csproj "Assembly-CSharp.csproj"; $rtDll = Join-Path $obj "Assembly-CSharp.dll"; $kr = Get-Key $rtSrc.ToArray() "g1"
 $gameNew = $false
 if (-not (Test-Fresh $rtDll $kr)) {

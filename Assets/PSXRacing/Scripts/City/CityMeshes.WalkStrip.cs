@@ -23,7 +23,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static readonly bool WalkStripOn = System.Environment.GetEnvironmentVariable("PSX_CITY_WALKSTRIP") == "1";
+        public static readonly bool WalkStripOn = System.Environment.GetEnvironmentVariable("PSX_CITY_WALKSTRIP") != "0";
         /// <summary>The least strip worth its grass; the walk's jog from one strip to another, metres out per metre along; the flare of a
         /// driveway at the curb; two paved crossings nearer than this have no lawn between them; the lawn's height over the face it lies on.</summary>
         const float WsMinM = 0.6f, WsEaseM = 0.25f, WsTaper = 0.25f, WsFlareM = 0.9f, WsGapM = 3.2f, WsLiftM = 0.010f, WsCurbTopM = 0.17f, WsProbeM = 1.2f, WsLandM = 9f;
@@ -62,7 +62,7 @@ namespace PSXRacing.City
         /// <summary>The planned strip and walk on this side at arc s (the walk builder's view, SurveyWalkScope); false: nothing said, the walk as before.</summary>
         static bool WsAt(CityMap map, CityMap.Edge e, int side, float s, out float strip, out float walk)
         {
-            strip = walk = 0f; if (!WalkStripOn || !WsLoaded(map) || SurveySide(map, e, side) < 0 || CurbOnly(map, e)) return false;
+            strip = walk = 0f; if (!WalkStripOn || !CityParts.Street(e.index) || !WsLoaded(map) || SurveySide(map, e, side) < 0 || CurbOnly(map, e)) return false;
             int n = swN[e.index]; if (n == 0) return false; int off = swOff[e.index] * 4, c = side > 0 ? 0 : 1; float x = Mathf.Clamp((s - swS0[e.index]) / SwStep, 0f, n - 1); int k = Mathf.Min((int)x, n - 1), k1 = Mathf.Min(k + 1, n - 1); float f = x - k;
             float w0 = wsD[off + k * 4 + 2 + c] * 0.1f, w1 = wsD[off + k1 * 4 + 2 + c] * 0.1f; if (w0 <= 0f && w1 <= 0f) return false;
             float s0 = wsD[off + k * 4 + c] * 0.1f, s1 = wsD[off + k1 * 4 + c] * 0.1f; if (w0 <= 0f) { w0 = w1; s0 = s1; } if (w1 <= 0f) { w1 = w0; s1 = s0; }
@@ -157,7 +157,7 @@ namespace PSXRacing.City
         /// with the two outer streets' widths. Beside such a street the survey's own strip and walk hold; the walk comes back to the curb at 1 in 4 at most. False: nothing of the kind here.</summary>
         static bool WsInside(CityMap map, Trims trims, int node, List<FanCorner> ring, CornerWalk c, Vector3 origin, float[] at, float st0, float wk0, float st1, float wk1, out float[] st, out float[] wk)
         {
-            st = wk = null; if (!WalkStripOn) return false; var set = WsNodesOf(trims, node); if (set == null) return false; List<int> inner = null;
+            st = wk = null; if (!WalkStripOn || !CityParts.Here(map.nodes[node])) return false; var set = WsNodesOf(trims, node); if (set == null) return false; List<int> inner = null;
             foreach (int m in set) foreach (int ei in map.nodeEdges[m]) { var e = map.edges[ei]; if (!set.Contains(e.a) || !set.Contains(e.b) || e.length < 20f || e.link || e.tunnel || e.a == e.b) continue; if (inner == null) inner = new List<int>(4); if (!inner.Contains(ei)) inner.Add(ei); }
             bool tell = WsTellEdge >= 0 && (set.Contains(map.edges[WsTellEdge].a) || set.Contains(map.edges[WsTellEdge].b)); if (tell) Debug.Log($"[WsTell] n{node} cluster {string.Join(",", set)} inner {(inner == null ? "none" : string.Join(",", inner))}; {at.Length} points");
             if (inner == null) return false; int n = at.Length; st = new float[n]; wk = new float[n]; bool any = false; st[0] = st0; wk[0] = wk0; st[n - 1] = st1; wk[n - 1] = wk1;
@@ -253,7 +253,7 @@ namespace PSXRacing.City
             {
                 wsLandFor = all; wsLandIn = new Dictionary<long, List<int>>(); wsLandAll.Clear(); const float step = 1.5f;
                 void Rec(Vector2 a, Vector2 d, float half) { int at = wsLandAll.Count; wsLandAll.Add(new WsLandRec { a = a, d = d, len = step, half = half }); long k = LotTileKey(Mathf.FloorToInt(a.x / 32f), Mathf.FloorToInt(a.y / 32f)); if (!wsLandIn.TryGetValue(k, out var l2)) wsLandIn[k] = l2 = new List<int>(16); l2.Add(at); }
-                if (WsLoaded(map)) foreach (var (a, b, half) in wsTraced)
+                if (WsLoaded(map)) foreach (var (a, b, half) in wsTraced) if (CityParts.Here(0.5f * (a + b)))
                 {
                     if (!PpZoneAt(0.5f * (a + b))) continue; var d = (b - a).normalized; for (int q = -2; q < 4; q++) { Rec(b + d * (q * step), d, half); Rec(a - d * (q * step), -d, half); }
                 }
@@ -288,7 +288,7 @@ namespace PSXRacing.City
 
         // ------------------------------------------------------------------ a corner paved from the curb to the walk's back
         /// <summary>Has the survey this street's corner paved, at its end on this node and this side (the walk builder's: +1 left)?</summary>
-        static bool WsPavedCorner(CityMap map, CityMap.Edge e, int node, int side) => WalkStripOn && WsLoaded(map) && (wsPave[e.index] & ((e.a == node ? 1 : 4) << (side > 0 ? 0 : 1))) != 0;
+        static bool WsPavedCorner(CityMap map, CityMap.Edge e, int node, int side) => WalkStripOn && CityParts.Here(map.nodes[node]) && WsLoaded(map) && (wsPave[e.index] & ((e.a == node ? 1 : 4) << (side > 0 ? 0 : 1))) != 0;
         /// <summary>Such a corner is paved along the street as far as the crosswalk there: metres along the street (a: from its A end up to there; b: from there on to its B end), NaN: none.</summary>
         static void WsPavedEnds(CityMap map, Trims trims, CityMap.Edge e, int side, out float a, out float b)
         {
@@ -356,7 +356,7 @@ namespace PSXRacing.City
         /// <summary>The sidewalk beside a street at arc s, from a to b metres out of its drawn edge (a: the planting strip); side as the walk builder has it, +1 left of travel.</summary>
         public static bool WalkBand(CityMap map, CityMap.Edge e, int side, float s, out float a, out float b)
         {
-            a = b = 0f; if (!WalkStripOn || e.link || e.tunnel) return false;
+            a = b = 0f; if (!WalkStripOn || e.link || e.tunnel || !CityParts.Street(e.index)) return false;
             var r = SurveyWalkScope(() =>
             {
                 if (!WalkSide(map, e, side)) return Vector2.zero; float w = SurveyWalkW(map, e, side, s, Cs3WalkW(map, e)); if (w < WalkMinM) return Vector2.zero;

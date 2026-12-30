@@ -15,7 +15,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        static readonly bool WordShapeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_WORDSHAPE") == "1";
+        static readonly bool WordShapeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_WORDSHAPE") != "0";
         const float OwWide = 0.41f, OwUp = 0.11f, OwLie = 0.30f, OwGap = 0.17f, OwArm = 0.125f, OwSlant = 0.06f;
 
         static void ShapeOnly(List<Vector2[]> into)

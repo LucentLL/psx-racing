@@ -18,7 +18,7 @@ namespace PSXRacing.City
         //  ones. Resources/charlotte_fwyplace.bytes (the same layout) holds the middle of the lanes (2) as the photos' edge lines and the
         //  survey give it, and the pavement's edges (0, 1). The lanes keep their number and width. Off unless PSX_CITY_FREEPLACE=1.
         // ==================================================================
-        static readonly bool RampWidthOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAMPWIDTH") == "1";
+        static readonly bool RampWidthOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAMPWIDTH") != "0";
         static readonly bool FreePlaceOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FREEPLACE") == "1";
         static readonly bool RwOn = RampWidthOn || FreePlaceOn;
         static Dictionary<int, List<Vector2[]>> rwOf;   // edge * 3 + side: stretches of (s, value)

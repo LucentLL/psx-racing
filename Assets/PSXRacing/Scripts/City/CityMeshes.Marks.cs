@@ -922,7 +922,7 @@ namespace PSXRacing.City
         static CityMap tasMap; static HashSet<long> tasEnds;
         static bool TurnsAtSignal(CityMap map, Trims t, CityMap.Edge e, int nd)
         {
-            if (!TurnsReadOn || SameNameArms(map, nd, e)) return false;
+            if (!TurnsReadOn || !CityParts.Street(e.index) || SameNameArms(map, nd, e)) return false;
             if (tasMap != map)
             {
                 tasMap = map; tasEnds = new HashSet<long>();
@@ -1172,9 +1172,9 @@ namespace PSXRacing.City
             into.Add(new[] { new Vector2(x0, y0), new Vector2(x1, y0), new Vector2(x1, y1), new Vector2(x0, y1) });
 
         /// <summary>A turn arrow (turn -1 left, +1 right), y 0..ArrowH, centred on x = 0.</summary>
-        static void Arrow(List<Vector2[]> into, int turn)
+        static void Arrow(List<Vector2[]> into, int turn, Vector2? at = null)
         {
-            if (ArrowShapeOn) { ShapeTurn(into, turn); return; }   // (LANES 145) CityMeshes.ArrowShape.cs
+            if (ArrowShapeOn && (at == null || CityParts.Here(at.Value))) { ShapeTurn(into, turn); return; }   // (LANES 145) CityMeshes.ArrowShape.cs
             const float H = ArrowH;
             float yA0 = H - 1.0f, yA1 = H - 0.70f, yM = 0.5f * (yA0 + yA1);
             var ps = new List<Vector2[]>(3);
@@ -1189,9 +1189,9 @@ namespace PSXRacing.City
         }
 
         /// <summary>The word ONLY, y 0..WordH, centred on x = 0.</summary>
-        static void Only(List<Vector2[]> into)
+        static void Only(List<Vector2[]> into, Vector2? at = null)
         {
-            if (WordShapeOn) { ShapeOnly(into); return; }   // (LANES 145, 12-30) CityMeshes.WordShape.cs
+            if (WordShapeOn && (at == null || CityParts.Here(at.Value))) { ShapeOnly(into); return; }   // (LANES 145, 12-30) CityMeshes.WordShape.cs
             const float H = WordH, w = 0.55f, t = 0.14f, gap = 0.15f;
             float x = -(4f * w + 3f * gap) * 0.5f;
             // O
@@ -1264,10 +1264,10 @@ namespace PSXRacing.City
             laneLat += shMid;
             glyphLocal.Clear();
             int wordFrom = glyphLocal.Count;
-            if (withWord) Only(glyphLocal);
+            if (withWord) Only(glyphLocal, e.PointAt(sMidG));
             int wordTo = glyphLocal.Count;
-            if (glyph != 0) LaneArrow(glyphLocal, glyph);   // DOT-3 (PSX_CITY_TURNLANES): the lane's own arrow from turn:lanes
-            else Arrow(glyphLocal, turn);
+            if (glyph != 0) LaneArrow(glyphLocal, glyph, e.PointAt(sMidG));   // DOT-3 (PSX_CITY_TURNLANES): the lane's own arrow from turn:lanes
+            else Arrow(glyphLocal, turn, e.PointAt(sMidG));
             var pieces = new List<Vector2[]>(glyphLocal.Count);
             var bps = new List<float>(32);
             for (int g = 0; g < glyphLocal.Count; g++)

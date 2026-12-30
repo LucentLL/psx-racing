@@ -43,7 +43,7 @@ namespace PSXRacing.City
             if (dbg) krNote.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, "want {0:0.00} {1:0.00} why {2};", want0, want1, why);
             if (!b0 && !b1) return 0;
             WsArm(map, trims, e0, k0, want0, out float st0, out float wk0); WsArm(map, trims, e1, k1, want1, out float st1, out float wk1); bool strip = st0 > 0f || st1 > 0f;   // (12-26) a planting strip runs round the corner: no slab to its point
-            if (kind == 1 && !strip && want0 >= WalkMinM && want1 >= WalkMinM && !KrApronOn(map, ring, cw, g0, cnt, origin) && (!CurbRampOn || KrPointDeep(ring, cw, g0, cnt, origin))) return 1;   // (a corner paved to its point, no drive in it: as it is)
+            if (kind == 1 && !strip && want0 >= WalkMinM && want1 >= WalkMinM && !KrApronOn(map, ring, cw, g0, cnt, origin) && (!CurbRampOn || !CityParts.Here(map.nodes[node]) || KrPointDeep(ring, cw, g0, cnt, origin))) return 1;   // (a corner paved to its point, no drive in it: as it is)
             for (int q = 0; q < cnt; q++) if (ChordRailed(map, trims, node, ring[(g0 + q) % nR], ring[(g0 + q + 1) % nR], origin)) return kind;
             // the side in steps of KrStepM: what stands at the edge, or a street without a kerb, ends the kerb there and not half a side away
             int og0 = g0, og1 = g1; var sub = new List<FanCorner>(cnt * 3 + 1); var cut = new List<bool>(cnt * 3 + 1);
@@ -97,7 +97,7 @@ namespace PSXRacing.City
             }
             // (GROUND 12-28) round a curve tighter than the walk is wide the first half's backs are carried on and the second half's brought back, and the one point between them was pushed both ways
             // until it lay at the curb: a notch 11 ft deep in the middle of the corner (Tryon x Trade, Tryon x Bland). Its back lies between its neighbours' backs.
-            if (CurbRampOn) for (int q = 1; q < cnt; q++) if (w[q] > 0f && w[q - 1] > 0f && w[q + 1] > 0f)
+            if (CurbRampOn && CityParts.Here(map.nodes[node])) for (int q = 1; q < cnt; q++) if (w[q] > 0f && w[q - 1] > 0f && w[q + 1] > 0f)
                     {
                         var m = 0.5f * (bb[q - 1] + bb[q + 1]) - pp[q]; float got = Vector2.Dot(bb[q] - pp[q], o2[q]), d = m.magnitude; if (got < 0.6f * w[q] && w[q] >= 0.6f * Mathf.Min(w[q - 1], w[q + 1]) && d <= 1.4f * w[q] && Vector2.Dot(m, o2[q]) > 0.6f * d) bb[q] = pp[q] + m;
                     }

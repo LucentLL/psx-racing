@@ -12,7 +12,7 @@ namespace PSXRacing.City
         //  tools/city/pave_spots.py from pave_spots.tsv) holds such places, each read on the State's overhead photo. Baking only.
         //  PSX_CITY_PAVESPOTS=1 (off: as before).
         // ======================================================================
-        public static readonly bool PaveSpotsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_PAVESPOTS") == "1";
+        public static readonly bool PaveSpotsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_PAVESPOTS") != "0";
         static List<Vector2[]> paveSpots; static bool paveSpotsTried;
 
         /// <summary>The paved spots join the tile's paved outlines (PrepareGround2).</summary>

@@ -14,7 +14,7 @@ namespace PSXRacing.City
         //  slab or brick), the wall stands behind it, no wall on the ground past the deck, the lamps where the photo shows them.
         //  The road's own edge does not move. PSX_CITY_BRIDGEWALK=1: on (a baked change: off unless "1").
         // =====================================================================
-        public static bool BridgeWalkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BRIDGEWALK") == "1";
+        public static bool BridgeWalkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BRIDGEWALK") != "0";
         /// <summary>Street piece, on its left (seen along the piece), from arc to arc, width behind the curb line, brick or concrete slab.</summary>
         static readonly (int edge, bool left, float s0, float s1, float w, bool brick, string name)[] BridgeWalkList =
         {
@@ -38,7 +38,7 @@ namespace PSXRacing.City
         static void BridgeWalks(CityMap map)
         {
             bridgeWalkEdges.Clear(); if (!BridgeWalkOn || map.listHash != 0xb2aa3453u) return;
-            foreach (var r in BridgeWalkList) if (r.edge < map.edges.Length && map.edges[r.edge].name == r.name) bridgeWalkEdges.Add(r.edge);
+            foreach (var r in BridgeWalkList) if (r.edge < map.edges.Length && map.edges[r.edge].name == r.name && CityParts.Street(r.edge)) bridgeWalkEdges.Add(r.edge);
         }
 
         /// <summary>The walk behind the curb line on this side of a bridge at this arc, metres (0: none).</summary>

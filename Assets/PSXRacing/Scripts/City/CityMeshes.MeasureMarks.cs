@@ -174,7 +174,7 @@ namespace PSXRacing.City
         {
             float sLo = sRef - ArrowH, sHi = sRef;
             glyphLocal.Clear();
-            Arrow(glyphLocal, turn);
+            Arrow(glyphLocal, turn, e.PointAt(sRef));
             var pieces = new List<Vector2[]>(glyphLocal.Count);
             var bps = new List<float>(16);
             foreach (var p in glyphLocal)

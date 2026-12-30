@@ -155,9 +155,9 @@ namespace PSXRacing.City
         static byte[] slHold;
         /// <summary>(LANES 145, off unless PSX_CITY_TURNSREAD=1) The turn lanes as read on the photograph: on a road whose number of lanes the map had right
         /// already as well, and a turn-only lane that stands at a signal turns there (TurnsAtSignal).</summary>
-        static readonly bool TurnsReadOn = System.Environment.GetEnvironmentVariable("PSX_CITY_TURNSREAD") == "1"; static int SlTurns; static readonly HashSet<int> SlTurnsSeen = new HashSet<int>();
+        static readonly bool TurnsReadOn = System.Environment.GetEnvironmentVariable("PSX_CITY_TURNSREAD") != "0"; static int SlTurns; static readonly HashSet<int> SlTurnsSeen = new HashSet<int>();
         /// <summary>The edge carries lanes read on a photograph (and the switch is on): its turn-only lanes are the photograph's, the map's own arrows give way to them.</summary>
-        static bool TurnsReadHere(CityMap.Edge e) => TurnsReadOn && SlTurnsSeen.Contains(e.index);
+        static bool TurnsReadHere(CityMap.Edge e) => TurnsReadOn && SlTurnsSeen.Contains(e.index) && CityParts.Street(e.index);
         static readonly System.Text.StringBuilder SlTurnsList = System.Environment.GetEnvironmentVariable("PSX_TURNSLIST") != null ? new System.Text.StringBuilder() : null;
         /// <summary>(LANES-6) The plan itself holds the lanes where a run is re-anchored at this end (0 a, 1 b): no second shift.</summary>
         public static bool SurveyHoldsRun(CityMap.Edge e, int end) => SurveyLanesOn && slHold != null && e.plan != null && e.index < slHold.Length && (slHold[e.index] & (end == 0 ? 1 : 2)) != 0;
@@ -289,7 +289,7 @@ namespace PSXRacing.City
                     {
                         if (painted && (e.lsFlags & 1) == 0) { e.lsFlags |= 1; SlPainted++; }
                         // (LANES 145) the number was the map's already, the turn lanes are not: they were left as the map has them (Eastway 7989: the right turn lane was missing)
-                        if (TurnsReadOn && e.lsTurnOnly != (ushort)(tF | (tB << 8)))
+                        if (TurnsReadOn && CityParts.Street(e.index) && e.lsTurnOnly != (ushort)(tF | (tB << 8)))
                         { e.lsTurnOnly = (ushort)(tF | (tB << 8)); e.lsFlags = (byte)((e.lsFlags & ~(2 | 4)) | 1 | ((tF & 1) != 0 ? 2 : 0) | ((tB & 1) != 0 ? 4 : 0)); SlTurns++; }
                         continue;
                     }

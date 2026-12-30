@@ -15,7 +15,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static readonly bool CurbRampOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CURBRAMP") == "1";
+        public static readonly bool CurbRampOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CURBRAMP") != "0";
         const float CrHalfM = 0.75f, CrFlareM = 0.9f, CrDeepM = 1.6f, CrLipM = 0.015f, CrPlateM = 0.6f, CrBesideM = 4.6f, CrThinM = 0.9f;
         public static int CrRamps, CrMids;
         /// <summary>(tools, PSX_CITY_CURBRAMP_TELL=1) every ramp's plate and every crosswalk's two ends of a tile go to the log, for the count.</summary>
@@ -69,7 +69,7 @@ namespace PSXRacing.City
         /// <summary>The sections a ramp needs on a piece of curb go into the cut lists (cutT, cutC, cutA), and cutR is filled beside them. False: no ramp here.</summary>
         static bool CrSplit(CityMap map, Trims trims, Vector3 o, Vector3 eA, Vector3 eB, Vector2 outA, Vector2 outB, float wA, float wB, float len)
         {
-            cutR.Clear(); if (!CurbRampOn || len < 1e-3f) return false; var a = new Vector2(eA.x + o.x, eA.z + o.z); var b = new Vector2(eB.x + o.x, eB.z + o.z); if (CrTell) CrMeet(map, trims, a, b, outA, outB, wA, wB, len); if (Mathf.Max(wA, wB) < WalkMinM) return false;
+            cutR.Clear(); if (!CurbRampOn || len < 1e-3f) return false; var a = new Vector2(eA.x + o.x, eA.z + o.z); var b = new Vector2(eB.x + o.x, eB.z + o.z); if (!CityParts.Here(0.5f * (a + b))) return false; if (CrTell) CrMeet(map, trims, a, b, outA, outB, wA, wB, len); if (Mathf.Max(wA, wB) < WalkMinM) return false;
             WsLandingsNear(map, trims, 0.5f * (a + b), 0.5f * len + 4f); if (wsLand.Count == 0 && !crMidOn) return false;
             void Put(float t)
             {
@@ -147,7 +147,7 @@ namespace PSXRacing.City
         /// <summary>A corner's side (pos in tile space, the way out at each point): its own ramp in the bend where both its streets have a sidewalk and no crosswalk lands on it.</summary>
         static void CrCorner(CityMap map, Trims trims, List<Vector3> pos, List<Vector2> outw, float w0, float w1, Vector3 o)
         {
-            crMidOn = false; if (!CurbRampOn || pos.Count < 2 || w0 < WalkMinM || w1 < WalkMinM) return; float all = 0f; for (int q = 1; q < pos.Count; q++) all += Flat(pos[q] - pos[q - 1]); if (all < 3f) return;
+            crMidOn = false; if (!CurbRampOn || pos.Count < 2 || w0 < WalkMinM || w1 < WalkMinM || !CityParts.Here(new Vector2(pos[0].x + o.x, pos[0].z + o.z))) return; float all = 0f; for (int q = 1; q < pos.Count; q++) all += Flat(pos[q] - pos[q - 1]); if (all < 3f) return;
             var m = 0.5f * (pos[0] + pos[pos.Count - 1]); WsLandingsNear(map, trims, new Vector2(m.x + o.x, m.z + o.z), all + 4f); float at = 0f; bool got = false; Vector2 c = default, t = default, n = default; bool have = false;
             for (int q = 1; q < pos.Count && !got; q++)
             {

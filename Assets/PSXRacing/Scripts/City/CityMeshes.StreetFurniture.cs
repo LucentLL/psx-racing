@@ -148,7 +148,7 @@ namespace PSXRacing.City
         static void EmitStreetFurniture(CityMap map, Trims trims, TileMeshes tm, int tx, int tz)
         {
             if (!StreetFurnitureOn || !StreetDressOn || skylineBuild || proxyBuild) return;
-            var o = tm.origin;
+            var o = tm.origin; bool feet = FfHere(map, new Vector2(o.x, o.z));
             furnEdges.Clear();
             dressSegs.Clear();
             map.EdgeSegsInRect(new Vector2(o.x - 8f, o.z - 8f), new Vector2(o.x + TileSize + 8f, o.z + TileSize + 8f), dressSegs);
@@ -157,7 +157,7 @@ namespace PSXRacing.City
             gfMap = map; gfTrims = trims; gfTm = tm;
             foreach (int ei in furnEdges)
             {
-                if (FurnFeetOn) break;   // (MEDIANS-145) stood on the finished walk instead (CityMeshes.FurnitureFeet.cs)
+                if (feet) break;   // (MEDIANS-145) stood on the finished walk instead (CityMeshes.FurnitureFeet.cs)
                 var e = map.edges[ei];
                 if (StreetDressOf(map, e) != DressMain) continue;
                 if (!StreetTreePlan(map, trims, e, out float lo, out float step, out int n) || n < 2) continue;

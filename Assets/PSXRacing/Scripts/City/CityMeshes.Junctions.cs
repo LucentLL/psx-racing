@@ -690,7 +690,7 @@ namespace PSXRacing.City
         {
             for (int k = 0; k < map.nodes.Length; k++)
             {
-                if (map.nodeEdges[k].Count != 1) continue; var e = map.edges[map.nodeEdges[k][0]]; if (e.link || e.a == e.b || e.length > 33f) continue; int o = e.a == k ? e.b : e.a; if (map.nodeEdges[o].Count < 3) continue; CityMap.Edge host = null; float best = ArmRank(e);
+                if (map.nodeEdges[k].Count != 1) continue; var e = map.edges[map.nodeEdges[k][0]]; if (e.link || e.a == e.b || e.length > 33f) continue; int o = e.a == k ? e.b : e.a; if (map.nodeEdges[o].Count < 3 || !CityParts.Here(map.nodes[o])) continue; CityMap.Edge host = null; float best = ArmRank(e);
                 foreach (int i in map.nodeEdges[o]) { var h = map.edges[i]; if (h == e || h.link) continue; float r = ArmRank(h); if (r > best) { best = r; host = h; } }
                 if (host != null) mergeAgeHost[e.index] = host;
             }
@@ -698,31 +698,31 @@ namespace PSXRacing.City
             var go = new Queue<(CityMap.Edge e, CityMap.Edge host, int deep)>();
             foreach (var e in map.edges)
             {
-                if (!e.link || !e.oneway || e.cls > 3 || e.a == e.b || mergeAgeHost.ContainsKey(e.index)) continue; CityMap.Edge host = null; float best = 0.77f; var way = OutDir(e, e.a);
+                if (!e.link || !e.oneway || e.cls > 3 || e.a == e.b || mergeAgeHost.ContainsKey(e.index) || !CityParts.Here(map.nodes[e.a])) continue; CityMap.Edge host = null; float best = 0.77f; var way = OutDir(e, e.a);
                 foreach (int i in map.nodeEdges[e.a]) { var h = map.edges[i]; if (h == e || h.link || h.cls > 3 || h.bridge || string.IsNullOrEmpty(h.name)) continue; float d = -Vector2.Dot(OutDir(h, e.a), way); if (d > best) { best = d; host = h; } }
                 if (host != null) go.Enqueue((e, host, 0));
             }
             while (go.Count > 0)
             {
-                var (e, host, deep) = go.Dequeue(); if (mergeAgeHost.ContainsKey(e.index)) continue; mergeAgeHost[e.index] = host; if (deep > 8) continue; var way = -OutDir(e, e.b);
+                var (e, host, deep) = go.Dequeue(); if (mergeAgeHost.ContainsKey(e.index)) continue; mergeAgeHost[e.index] = host; if (deep > 8 || !CityParts.Here(map.nodes[e.b])) continue; var way = -OutDir(e, e.b);
                 foreach (int i in map.nodeEdges[e.b]) { var h = map.edges[i]; if (h != e && h.link && h.oneway && h.a == e.b && h.cls <= 3 && Vector2.Dot(OutDir(h, e.b), way) > 0.77f) go.Enqueue((h, host, deep + 1)); }
             }
             // and one that starts at a crossing and joins a street without a turn wears the street's it joins, back to that crossing: a straight edge between two asphalts belongs at a stop line, not beside the lanes one drives in
             foreach (var e in map.edges)
             {
-                if (!e.link || !e.oneway || e.cls > 3 || e.a == e.b || mergeAgeHost.ContainsKey(e.index)) continue; CityMap.Edge host = null; float best = 0.77f; var way = OutDir(e, e.b);
+                if (!e.link || !e.oneway || e.cls > 3 || e.a == e.b || mergeAgeHost.ContainsKey(e.index) || !CityParts.Here(map.nodes[e.b])) continue; CityMap.Edge host = null; float best = 0.77f; var way = OutDir(e, e.b);
                 foreach (int i in map.nodeEdges[e.b]) { var h = map.edges[i]; if (h == e || h.link || h.cls > 3 || h.bridge || string.IsNullOrEmpty(h.name)) continue; float d = -Vector2.Dot(OutDir(h, e.b), way); if (d > best) { best = d; host = h; } }
                 if (host != null) go.Enqueue((e, host, 0));
             }
             while (go.Count > 0)
             {
-                var (e, host, deep) = go.Dequeue(); if (mergeAgeHost.ContainsKey(e.index)) continue; mergeAgeHost[e.index] = host; if (deep > 8) continue; var way = -OutDir(e, e.a);
+                var (e, host, deep) = go.Dequeue(); if (mergeAgeHost.ContainsKey(e.index)) continue; mergeAgeHost[e.index] = host; if (deep > 8 || !CityParts.Here(map.nodes[e.a])) continue; var way = -OutDir(e, e.a);
                 foreach (int i in map.nodeEdges[e.a]) { var h = map.edges[i]; if (h != e && h.link && h.oneway && h.b == e.a && h.cls <= 3 && Vector2.Dot(OutDir(h, e.a), way) > 0.77f) go.Enqueue((h, host, deep + 1)); }
             }
         }
         static bool ThruSeen(CityMap map, Trims t, int n, Surface now, out Surface s)
         {
-            s = default; if (t == null || t.atA == null || now != Surface.AsphaltNew && now != Surface.AsphaltOld) return false; float best = -1f; var L = map.nodeEdges[n]; ttIn = true;
+            s = default; if (t == null || t.atA == null || now != Surface.AsphaltNew && now != Surface.AsphaltOld || !CityParts.Here(map.nodes[n])) return false; float best = -1f; var L = map.nodeEdges[n]; ttIn = true;
             try
             {
                 Surface Near(CityMap.Edge e)
@@ -748,10 +748,10 @@ namespace PSXRacing.City
         public static readonly bool OneAsphaltOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEASPHALT") != "0";
         /// <summary>(GROUND 145, Little Rock Road under I-85: black asphalt, 60 ft of gray, black again, with a jagged edge in the lanes) A road that keeps one name and one asphalt on both sides of a node keeps it across
         /// the node, whatever its ramps wear; the higher road where two cross. PSX_CITY_THRUTONE=1, off otherwise.</summary>
-        public static readonly bool ThruToneOn = System.Environment.GetEnvironmentVariable("PSX_CITY_THRUTONE") == "1";
+        public static readonly bool ThruToneOn = System.Environment.GetEnvironmentVariable("PSX_CITY_THRUTONE") != "0";
         static float ThruTone(CityMap map, int n, out Surface s)
         {
-            s = default; float best = -1f; var L = map.nodeEdges[n];
+            s = default; float best = -1f; if (!CityParts.Here(map.nodes[n])) return best; var L = map.nodeEdges[n];
             for (int i = 0; i < L.Count; i++) for (int j = i + 1; j < L.Count; j++)
             {
                 var a = map.edges[L[i]]; var b = map.edges[L[j]]; if (a == b || a.a == a.b || b.a == b.b || a.link || b.link) continue; string ka = RoadKey(a.name); if (ka.Length == 0 || ka != RoadKey(b.name)) continue;

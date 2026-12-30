@@ -143,7 +143,7 @@ namespace PSXRacing.City
         //  way in north of Magnolia). Every open side of the ground's walks, pads and asphalt is looked at: where the surface drops away right beside it and
         //  comes back within 2 in at the same height, the sheet goes on under the other bank, out of sight below its top.
         // ------------------------------------------------------------------
-        public static readonly bool SeamLapOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SEAMLAP") == "1";
+        public static readonly bool SeamLapOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SEAMLAP") != "0";
         public static int SeamLaps; public static float SeamLapM;
         const float SlBin = 2f, SlDeepM = 0.04f, SlBankM = 0.20f, SlPanM = 0.20f; const int SlGrid = 144, SlPad = 8;
 
@@ -194,7 +194,7 @@ namespace PSXRacing.City
             int lapsHere = 0; float lapM = 0f;
             foreach (var kv in sealEdge)
             {
-                var S = kv.Value; if (S.bk < 0 || S.bk == lawnAt) continue; var bk = sealBk[S.bk]; int va = bk.t[S.tri + S.k], vc = bk.t[S.tri + (S.k + 1) % 3]; Vector3 A = bk.v[va], C = bk.v[vc], O = bk.v[bk.t[S.tri + (S.k + 2) % 3]];
+                var S = kv.Value; if (S.bk < 0 || S.bk == lawnAt) continue; var bk = sealBk[S.bk]; int va = bk.t[S.tri + S.k], vc = bk.t[S.tri + (S.k + 1) % 3]; Vector3 A = bk.v[va], C = bk.v[vc], O = bk.v[bk.t[S.tri + (S.k + 2) % 3]]; if (!CityParts.Here(new Vector2(A.x + org.x, A.z + org.z))) continue;
                 float dx = C.x - A.x, dz = C.z - A.z, L = Mathf.Sqrt(dx * dx + dz * dz); if (L < 0.03f) continue; var fn = Vector3.Cross(C - A, O - A); if (Mathf.Abs(fn.y) < 0.5f * fn.magnitude) continue;
                 float nx = dz / L, nz = -dx / L; if ((O.x - A.x) * nx + (O.z - A.z) * nz > 0f) { nx = -nx; nz = -nz; }   // away from its own triangle
                 int m = Mathf.Max(1, Mathf.CeilToInt(L / 0.12f)); float f0 = 2f, f1 = -1f, wide = 0f, low = 0f;

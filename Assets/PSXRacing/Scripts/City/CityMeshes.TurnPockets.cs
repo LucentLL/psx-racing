@@ -358,7 +358,7 @@ namespace PSXRacing.City
             if (float.IsNaN(la)) return false;
             float laneLat = la + 0.5f * w;
             glyphLocal.Clear();
-            Arrow(glyphLocal, -1);
+            Arrow(glyphLocal, -1, e.PointAt(sRef));
             var pieces = new List<Vector2[]>(glyphLocal.Count);
             var bps = new List<float>(16);
             foreach (var p in glyphLocal)

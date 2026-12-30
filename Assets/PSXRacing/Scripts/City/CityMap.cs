@@ -778,7 +778,7 @@ namespace PSXRacing.City
         static System.Collections.IEnumerator loading;
         static System.Collections.IEnumerator LoadSteps()
         {
-            var ta = CharlotteData.Load("charlotte_city");
+            CityParts.Load(); var ta = CharlotteData.Load("charlotte_city");
             if (ta == null) { Debug.LogError("charlotte_city.bytes missing from Resources — run tools/city/export_osm.mjs"); yield break; }
             var bld = CharlotteData.Load("charlotte_bld");
             CityMap map = null;

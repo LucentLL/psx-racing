@@ -14,7 +14,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool MouthSeatOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHSEAT") == "1";
+        public static bool MouthSeatOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHSEAT") != "0";
         const float MtMostM = 0.3048f, MtLeastM = 0.0254f, MtLeastStoredM = 0.0508f, MtLeanMax = 0.08f, MtRunPerM = 100f, MtRunMinM = 6.1f, MtRunMaxM = 20.1f, MtRunGrade = 0.025f, MtAtM = 2f, MtReachM = 4f, MtRailM = 8f, MtInsideM = 3f, MtThrough = -0.85f, MtAcrossM = 40f;
 
         /// <summary>One end of a street: where its ribbon ends (m from the node), what its two corners there are moved by (minus: the L vertex, plus: the R one), and how far the difference runs out.</summary>
@@ -44,7 +44,7 @@ namespace PSXRacing.City
             var z = new MtSeat { row = row, far = far, by = -1 }; why = "no street";
             if (e.a == e.b || e.link || e.bridge || e.tunnel || e.cls >= 5 || e.stY == null || e.stY.Length == 0 || e.length < 12f || row < 0.5f || row >= e.length) return z;
             why = "kept: the check found it worse moved"; if (MtKept.Contains(e.index)) return z;
-            int n = atA ? e.a : e.b; var built = JunctionSurfaces.AtNode(n); var cl = built == null ? trims.ClusterOfNode(n) : null; IEnumerable<int> nodes = built != null ? (IEnumerable<int>)built.nodes : cl != null ? cl.nodes : new[] { n };
+            int n = atA ? e.a : e.b; if (!CityParts.Here(map.nodes[n])) { why = "no finished place"; return z; } var built = JunctionSurfaces.AtNode(n); var cl = built == null ? trims.ClusterOfNode(n) : null; IEnumerable<int> nodes = built != null ? (IEnumerable<int>)built.nodes : cl != null ? cl.nodes : new[] { n };
             why = "no crossing"; if (trims.Internal(e.index) || (built != null && built.inside.Contains(e.index)) || trims.BranchAt(e, n) >= 0 || ClHere(map, n)) return z;
             var inSet = new HashSet<int>(nodes); var arms = new List<(CityMap.Edge e, bool a, Vector2 d)>(6);
             foreach (int m in inSet) foreach (int ei in map.nodeEdges[m])
