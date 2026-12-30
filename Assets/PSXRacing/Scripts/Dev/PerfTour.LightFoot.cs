@@ -78,6 +78,12 @@ namespace PSXRacing
             yield return At(); yield return FootCase("pad, 20 %, stood 0.25 s", false, 0.2f, 0.25f, 0.3f, true); yield return At(); yield return FootCase("pad, 20 %, stood 1.5 s, one foot to the other", false, 0.2f, 1.5f, 0f, true);
             yield return At(); yield return FootCase("keys, stood 0.6 s", true, 1f, 0.6f, 0.3f, true); yield return At(); yield return FootCase("keys, stood 1.5 s, one finger to the other", true, 1f, 1.5f, 0f, true);
             yield return At(); yield return FootBack("pad, light gas to stop", false, 1f, 0.2f); yield return At(); yield return FootBack("pad, full gas to stop", false, 1f, 1f); yield return At(); yield return FootBack("pad, half brake", false, 0.5f, 0.1f); yield return At(); yield return FootBack("keys", true, 1f, 1f);
+            // (as LaunchGrid does it, by the same two calls: held on the mark every frame of the countdown, let go at GO; the brake stays down through it)
+            yield return At(); footKeys = false; for (float t = Time.time; Time.time - t < 3f;) { car.GridHold(); Foot(0f, 1f); yield return null; }
+            FootSay($"ON A GRID: grid {car.Grid}, gear {car.currentGear}, {DN(car.forwardSpeed, "0.00")} m/s with the brake held; GO"); car.GridGo(); yield return FootCase("the grid's calls, pad, 20 %, brake held 1 s after GO", false, 0.2f, 1f, 0.1f, false);
+            yield return At(); for (float t = Time.time; Time.time - t < 2f;) { car.GridHold(); Foot(0f, 1f); yield return null; }
+            for (float t = Time.time; Time.time - t < 1f;) { car.GridHold(); Foot(0f, 0f); yield return null; }
+            car.GridGo(); yield return FootCase("the grid's calls, pad, 20 % at GO, no brake", false, 0.2f, 0f, 0f, false);
             FootEnd(); car.allowReverse = rev;
         }
 
