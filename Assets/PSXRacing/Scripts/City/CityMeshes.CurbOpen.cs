@@ -60,8 +60,10 @@ namespace PSXRacing.City
         {
             CurbOpenLoad(); if (copnShut.Count == 0 || map.lotEntrances == null || i >= map.lotEntrances.Length) return false;
             var en = map.lotEntrances[i]; var e = map.edges[en.edge]; float s = Mathf.Clamp(en.s, 0f, e.length); var c = e.PointAt(s); if (!CurbShutNear(c)) return false;
+            if (ShutWaysOn) { LotEntFrame(e, en.s, en.side, out var mouth, out var n, out _); if (CurbShutMouth(mouth, n)) return true; }   // the same question as for the way behind it (LotEntCorridor): no apron stays behind where the way is left out
             LineModel.Extents(e, s, out float eM, out float eP); return CurbShutAt(c + LineModel.SectionLeft(e, s) * (en.side * (en.side > 0 ? eP : eM)));
         }
+        static bool CurbShutMouth(Vector2 mouth, Vector2 n) => CurbShutAt(mouth) || CurbShutAt(mouth + n * 1.5f) || CurbShutAt(mouth + n * 3f);
         static bool CurbShutNear(Vector2 c) { foreach (var Q in copnShut) if ((Q[0] - c).sqrMagnitude < 2500f) return true; return false; }
 
         static void CurbOpenInstall(CityMap map)
@@ -149,6 +151,7 @@ namespace PSXRacing.City
             if (copnStreet.Count > 0) CurbOpenStreets(o);
         }
         static bool CurbStreetNear(Vector3 pA, Vector3 pB) { var m = new Vector2(0.5f * (pA.x + pB.x) + tileOrigin.x, 0.5f * (pA.z + pB.z) + tileOrigin.z); foreach (var Q in copnStreet) if ((Q[0] - m).sqrMagnitude < 3600f) return true; return false; }
+        static bool CurbStreetAt(Vector3 p) { var q = new Vector2(p.x + tileOrigin.x, p.z + tileOrigin.z); foreach (var Q in copnStreet) if (CoIn(Q, q)) return true; return false; }
         /// <summary>The gutter's plate runs to a street's mouth (kind 3) and on behind it, not across: the part of a stretch outside the mouths, to a hand's breadth.</summary>
         static void CurbStreetPan(Vector3 pA, Vector3 pB, Vector2 oA, Vector2 oB)
         {

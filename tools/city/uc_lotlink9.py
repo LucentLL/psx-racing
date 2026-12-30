@@ -16,7 +16,7 @@ LINK=[[[at(-1.3,.3)]+[at(*q) for q in CL]+[(6662.7,12187.4),(6659.5,12185.2),(66
   [(5763.5,11932.),(5769.5,11935.5),(5773.,11929.)],[(5762.,11905.5),(5768.5,11919.5),(5770.5,11910.5),(5766.5,11905.8)],[(5798.5,11946.),(5803.,11947.),(5802.8,11941.5),(5799.8,11941.8)]]]
 def strip(a,b,dp,n=0): 
     a,b=np.array(a),np.array(b); u=(b-a)/np.hypot(*(b-a)); w=np.array((u[1],-u[0]))*(1 if dp>0 else -1); return [a-.5*w,b-.5*w,b+abs(dp)*w,a+abs(dp)*w]
-OPEN=[]; K=CL+MID+CR
+OPEN=[]; K=[(.5,.75),(1,1.),(2.6,2.4),(3.84,4.25),(4.9,6.3)]+MID+[(19.2,6.2),(20.6,3.7),(22.4,2.25),(24.2,.9),(24.7,.6)]   # 2 ft inside the round corners, so the lot's own curb runs round them up to the street's walk (12-30 18:28)
 for (t0,d0),(t1,d1) in zip(K,K[1:]): OPEN.append(('drive (6672,12187), round corners as on the photo',[at(t0,-.5),at(t1,-.5),at(t1,d1),at(t0,d0)]))
 def side(txt,a,b,dp,inw):   # a to b along the street's edge, inw = a point on the lot's side
     a,b,i=map(np.array,(a,b,inw)); u=(b-a)/np.hypot(*(b-a)); w=np.array((-u[1],u[0])); w=w if (i-a)@w>0 else -w; L=np.hypot(*(b-a)); n=max(1,round(L/3.))

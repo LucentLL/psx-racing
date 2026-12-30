@@ -1203,7 +1203,7 @@ namespace PSXRacing.City
         {
             LotEntFrame(e, s, side, out var mouth, out var n, out var t);
             // (GROUND 12-30) the photo shows a closed curb here: no way is paved over the grass either (its entrance is left out already, CurbShutEntrance)
-            if (ShutWaysOn && (CurbShutAt(mouth) || CurbShutAt(mouth + n * 1.5f) || CurbShutAt(mouth + n * 3f))) { CurbShutWays++; Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture, "[City] SHUTWAYS: no way paved to lot {0} at ({1:0.0}, {2:0.0}), the curb is closed there", li, mouth.x, mouth.y)); return; }
+            if (ShutWaysOn && CurbShutMouth(mouth, n)) { CurbShutWays++; Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture, "[City] SHUTWAYS: no way paved to lot {0} at ({1:0.0}, {2:0.0}), the curb is closed there", li, mouth.x, mouth.y)); return; }
             var lot = map.lots[li];
             // from INSIDE the pavement as this pass reads it: the road's eases (a turn bay, a taper: after
             // ComputeTrims) move its drawn edge a lane either way, and the tile cuts the lot along the
