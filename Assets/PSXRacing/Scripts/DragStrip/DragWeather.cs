@@ -44,8 +44,10 @@ namespace PSXRacing
             return false;
         }
         /// <summary>"TODAY, EVENING", "TOMORROW, NOON", "SAT JAN 9, MORNING"; null when none is in sight.</summary>
-        public static string NextWords(int day, int slot)
+        public static string NextWords(int day, int slot, int hour = -1)
         {
+            // (the evening has two hours: rain at sunset may have dried by dusk)
+            if (day > 0 && hour >= 0) { var hs = TimeOfDay.HoursIn(slot); int at = System.Array.IndexOf(hs, hour); if (at >= 0) for (int i = at + 1; i < hs.Length; i++) if (At(day, hs[i]) == Shut.No) return "LATER THIS " + LifeRules.SlotNames[slot]; }
             if (!Next(day, slot, out int d, out int s)) return null;
             return (d == day ? "TODAY" : d == day + 1 ? "TOMORROW" : LifeRules.DateLabel(d).Replace(" " + LifeRules.YearText, "")) + ", " + LifeRules.SlotNames[s];
         }

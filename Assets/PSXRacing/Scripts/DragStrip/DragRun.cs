@@ -88,7 +88,7 @@ namespace PSXRacing
             var now = ToolShut ?? DragWeather.Live(near ? site.World(-20f, 0f, DragTree.Foot(site, -20f, 0f)) : (Vector3?)null); dryT = now == DragWeather.Shut.No ? dryT + 1f : 0f;
             if (now != shut && (now != DragWeather.Shut.No || dryT > 20f || !shutKnown))
             {
-                var was = shut; shut = now; if (now != DragWeather.Shut.No && was == DragWeather.Shut.No) { int h = TimeOfDay.Current; shutNext = DragWeather.NextWords(RaceHandoff.CalendarDay, DragWeather.SlotOf(h)); }
+                var was = shut; shut = now; if (now != DragWeather.Shut.No && was == DragWeather.Shut.No) { int h = TimeOfDay.Current; shutNext = DragWeather.NextWords(RaceHandoff.CalendarDay, DragWeather.SlotOf(h), h); }
                 Debug.Log($"[DragRun] the strip is {(now == DragWeather.Shut.No ? "open" : "CLOSED: " + DragWeather.Word(now) + ", next runs " + (shutNext ?? "not known"))}{(shutKnown ? "" : " as he comes")}");
                 if (shutKnown && now != DragWeather.Shut.No && was == DragWeather.Shut.No && phase == Phase.Called) { Log("the run is called off"); Say(DragWeather.Word(now) + ": THE RUN IS CALLED OFF\nROLL DOWN THE TRACK AND BACK ON THE RETURN ROAD", 7f); rival.Alone(); Free(); }   // (nobody is sent off on a wet track; a tree that runs is run)
                 else if (shutKnown && now == DragWeather.Shut.No) Say("THE TRACK IS DRY: RUNS GO ON", 5f);

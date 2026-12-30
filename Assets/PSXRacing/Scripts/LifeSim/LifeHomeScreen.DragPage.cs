@@ -24,7 +24,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Does the weather of this block shut the strip, and when are the next runs ("TOMORROW, NOON"; null = none in sight)?</summary>
         DragWeather.Shut StripShut(out string next)
         {
-            var shut = DragWeather.At(S.day, PreRaceHour()); next = shut != DragWeather.Shut.No ? DragWeather.NextWords(S.day, S.slotIndex) : null; return shut;
+            int hour = PreRaceHour(); var shut = DragWeather.At(S.day, hour); next = shut != DragWeather.Shut.No ? DragWeather.NextWords(S.day, S.slotIndex, hour) : null; return shut;
         }
 
         /// <summary>The slip of TRACK FILES when the strip is picked: no booking, no purse, two ways in.</summary>
