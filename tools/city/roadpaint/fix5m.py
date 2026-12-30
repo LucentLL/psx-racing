@@ -1,3 +1,4 @@
+import sys; sys.exit("DEAD since 12-30 03:55: this program fits lanes or curbs to the photo or survey piece by piece, every few metres. That made the waves (LINES_MAKE_SENSE.md). One smooth profile per street instead: profile.py")
 # fix5m.py IN CITY OUT ids.. : records with 10 m stations in pieces that are marked for 5 m stations -> 5 m stations (st5.py finds them)
 import sys; IN,CT,OUT=sys.argv[1:4]; ids=[int(x) for x in sys.argv[4:]]; sys.path.insert(0,'.'); sys.argv=['x']
 from street import *

@@ -1,3 +1,4 @@
+import sys; sys.exit("DEAD since 12-30 03:55: this program fits lanes or curbs to the photo or survey piece by piece, every few metres. That made the waves (LINES_MAKE_SENSE.md). One smooth profile per street instead: profile.py")
 # eastplan.py BASE NEW OUT TSV : Eastway Drive as read on the photo: one-way pieces from the set script (NEW), two-way pieces and exceptions by name below; everything else stays BASE
 import sys; BA,NE,OUT,TS=sys.argv[1:5]; sys.argv=['x']; exec(open('rdplan.py').read().split("\nif __name__=='__main__':")[0])
 from street import Lanes,rules

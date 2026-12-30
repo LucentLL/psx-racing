@@ -1,3 +1,4 @@
+import sys; sys.exit("DEAD since 12-30 03:55: this program fits lanes or curbs to the photo or survey piece by piece, every few metres. That made the waves (LINES_MAKE_SENSE.md). One smooth profile per street instead: profile.py")
 # curbs10.py KITROOT : the ten's rows (curbs6.txt on chains6.txt) into charlotte_curbtrace.bytes (all rows, like curbs6.py) and into LEFT and RIGHT of charlotte_laneplan_read.bytes: only pieces of the ten; the shift, the lane sets and the tail stay; knots every 5 m where rule 16 stands, else every 10 m
 import sys,os,struct; ROOT=sys.argv[1]; R=ROOT+'/Assets/PSXRacing/Resources/'; os.environ['CHAIN_ROOT']=ROOT; sys.argv=['x']; sys.path[:0]=['D:/Claude Code/scratch_1224/lanes','D:/Claude Code/wt/lanes1224/tools/city']; os.chdir(ROOT+'/traces')
 import numpy as np, chain6 as K, plan_extend as PE

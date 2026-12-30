@@ -1,3 +1,4 @@
+import sys; sys.exit("DEAD since 12-30 03:55: this program fits lanes or curbs to the photo or survey piece by piece, every few metres. That made the waves (LINES_MAKE_SENSE.md). One smooth profile per street instead: profile.py")
 # curbs6.py ROOT : the traced curbs (curbs6.txt on chains6.txt) as charlotte_curbtrace.bytes (fine) and in the 10 m knots of the lane plan (charlotte_laneplan_read.bytes, for GROUND's corners and the tools)
 import sys,os,struct; R=sys.argv[1]+'/Assets/PSXRacing/Resources/'; sys.argv=['x']
 import numpy as np, chain6 as K, plan_extend as PE
