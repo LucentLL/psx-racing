@@ -189,6 +189,8 @@ namespace PSXRacing.EditorTools
             EditionParking.RecoverIfNeeded();
             TitleScreen.Skip = true;
             ToolWatchdog.Arm("FlickerCheck", 40f, Path.Combine(ProjectDir, "PSXRacing_flicker.txt"));
+            // PSX_FLK_MIP=3: every texture three steps smaller, for a card that holds other programs too (no lamp reads one)
+            float mip = EnvF("PSX_FLK_MIP", 0f); if (mip > 0f) QualitySettings.globalTextureMipmapLimit = Mathf.RoundToInt(mip);
             string mode = Env("PSX_FLK_MODE", "bld");
             bool raced = mode == "race" || mode == "still";
             string venue = raced ? Env("PSX_FLK_VENUE", "UptownLoop") : "Charlotte";
