@@ -30,7 +30,7 @@ namespace PSXRacing.City
     /// FILL: holes bridged to the outer ring (rightmost hole first, a ray to +x, the reflex check), ear-clipped (points on an
     /// ear's edge are not inside, zero-area ears from the bridge dropped), interior points every SteinerM, Lawson flips.
     /// </summary>
-    public static class JunctionOutline
+    public static partial class JunctionOutline
     {
         public const float Step = 0.5f, NoseGapM = 2.4f, NoseR = 1.2f, ThroughDeg = 150f, SideBySideDeg = 35f, SagM = 0.01f, MaxTurnDeg = 6f,
             SliverDeg = 5f, MaxRiseM = 2.5f, MaxPlaneGrade = 0.15f, SteinerM = 2.5f, EdgeM = 1.25f, MinRowM = 1f, TogetherM = 6f;
@@ -96,7 +96,7 @@ namespace PSXRacing.City
             /// along it (a merge's host: the ramp ends on its host's cross-line).</summary>
             public bool cutB;
         }
-        public sealed class Result
+        public sealed partial class Result
         {
             public List<Arm> arms;                       // sorted anticlockwise
             public List<Corner> corners = new List<Corner>();
@@ -141,7 +141,7 @@ namespace PSXRacing.City
             /// blended by inverse squared distance to the rows. At a row: the arm's own heights and its own grade.</summary>
             public float HeightAt(Vector2 p) => sides == null ? HeightOwn(p) : HeightOwn(p) + SideLift(p);
             /// <summary>The rows' surface with the streets' own profiles on it, without the roads beside it.</summary>
-            public float HeightOwn(Vector2 p) => prof == null ? HeightRows(p) : HeightRows(p) + ProfLift(p);
+            public float HeightOwn(Vector2 p) { float h = prof == null ? HeightRows(p) : HeightRows(p) + ProfLift(p); return thru == null ? h : ThruBlend(p, h); }
 
             /// <summary>(CityMeshes.Outline145.cs, PSX_CITY_OUTLINEPROFILE) The streets of this junction inside its outline: points of each line and how much higher that street runs there than the surface through
             /// the rows. Null: the rows alone.</summary>

@@ -125,7 +125,7 @@ namespace PSXRacing.City
             }
             cpPatchedOf = null; if (RoundaboutOn) RbReady();   // (the rings' splitter islands stand in the island plan before a tile asks it)
             Debug.Log($"[Outline145] {OlTaken} junctions on their surveyed outline, {OlRefused} refused{(OlWhy.Count > 0 ? ": " + string.Join("; ", OlWhy) : "")}, {sw.Elapsed.TotalMilliseconds:0} ms");
-            if (OutlineProfileOn) Debug.Log("[Outline145] streets' own heights kept, largest difference from the rows' surface: " + string.Join("; ", OlProfiled));
+            if (OutlineProfileOn) Debug.Log("[Outline145] streets' own heights kept, largest difference from the rows' surface: " + string.Join("; ", OlProfiled) + (ThruPlaneOn ? $" [ThruPlane] {ThPlanes} junctions on their through road's plane ({ThCross} shared with a street that crosses), none through at " + string.Join(" ", ThNone) : ""));
             string f = System.Environment.GetEnvironmentVariable("PSX_OL_ROWS"); if (!string.IsNullOrEmpty(f)) System.IO.File.WriteAllText(f, "junction\tpiece\tend\ts\tleft_off_ft\tright_off_ft\twidth_ft\tshared\n" + string.Join("\n", OlRows) + "\n");
             // (tools) every street's pavement edges as built, every 4 m, for the comparison of the whole city with the survey without a tile: piece, metres, left (towards SectionLeft), right
             f = System.Environment.GetEnvironmentVariable("PSX_EXT_DUMP"); if (!string.IsNullOrEmpty(f)) using (var w = new System.IO.BinaryWriter(System.IO.File.Create(f))) foreach (var e in map.edges) { if (e.a == e.b || e.length < 4f) continue; int n = Mathf.CeilToInt(e.length / 4f); for (int i = 0; i <= n; i++) { float t = e.length * i / n; LineModel.Extents(e, t, out float eM, out float eP); w.Write(e.index); w.Write(t); w.Write(eP); w.Write(eM); } }
@@ -169,7 +169,7 @@ namespace PSXRacing.City
                 if (di.magnitude > 0.02f) { Cut(0.5f * Li); Cut(Li); } if (dj.magnitude > 0.02f) { float tot = arc[cnt]; Cut(tot - Lj); Cut(tot - 0.5f * Lj); }
                 float at0 = 0f, all = arc[cnt]; for (int q = 1; q + 1 < S.Count; q++) { at0 += (S[q] - S[q - 1]).magnitude; ring.Add(S[q] + di * (1f - SpSm(at0 / Li)) + dj * (1f - SpSm((all - at0) / Lj))); }
             }
-            r.rowR = nR; r.rowL = nL; string fit = JunctionOutline.FitRows(r); if (fit != null) { why = fit; return false; } r.prof = null; if (OutlineProfileOn) OlProfile(map, b);
+            r.rowR = nR; r.rowL = nL; string fit = JunctionOutline.FitRows(r); if (fit != null) { why = fit; return false; } r.prof = null; if (OutlineProfileOn) { OlProfile(map, b); if (ThruPlaneOn) OlThru(map, b); }
             var holes = new List<List<Vector2>>(r.holes); int nh = holes.Count; var hk = new List<int>(r.holeKind); bool ok, lean = JunctionOutline.Lean; float floor = JunctionOutline.LeanFloorM; JunctionOutline.Lean = true; JunctionOutline.LeanFloorM = 2.5f;
             try { ok = JunctionOutline.Refill(r, ring, holes); } finally { JunctionOutline.Lean = lean; JunctionOutline.LeanFloorM = floor; }
             if (!ok) { why = "the outline crosses itself or does not fill (" + (JunctionOutline.SelfCross(ring) ?? "fill") + ")"; return false; } if (r.holes.Count != nh) { why = "an island the fill does not hold"; return false; } for (int h = 0; h < nh; h++) r.holeKind[h] = hk[h];
