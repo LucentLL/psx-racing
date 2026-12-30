@@ -18,7 +18,7 @@ namespace PSXRacing
         bool converterMoves;
 
         /// <summary>Push at a stand as a share of the car's weight, foot off; what each part of the pedal adds; where the light foot ends; the walk it ends at, m/s.</summary>
-        public const float CreepPush = 0.065f, CreepGas = 0.5f, CreepLight = 0.2f, CreepWalk = 2.2f;
+        public const float CreepPush = 0.065f, CreepGas = 0.5f, CreepLight = 0.35f, CreepWalk = 2.2f;
 
         /// <summary>What the converter pushes at the wheels, N; far below nothing when there is none.</summary>
         float ConverterPush(float gas, float brake, float ratio)
