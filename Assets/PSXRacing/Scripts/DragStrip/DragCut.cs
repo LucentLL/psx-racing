@@ -568,7 +568,15 @@ namespace PSXRacing
             const float StallM = 3.15f;
             // (the city's twelve places hold nine models: a place twice in that list is the same car)
             static readonly int[] Model = { 0, 1, 2, 3, 4, 5, 6, 0, 4, 2, 7, 8 };
-            internal static bool InRow(float s, float t) { foreach (var r in Rows) if (s > r.a - 1f && s < r.b + 1f && Mathf.Abs(t - r.t) < 3.4f) return true; return t > -87f && t < -61f && (Mathf.Abs(s + 56.35f) < 1.6f || Mathf.Abs(s + 47.05f) < 1.6f); }
+            internal static bool InRow(float s, float t) { foreach (var r in Rows) if (s > r.a - 1f && s < r.b + 1f && Mathf.Abs(t - r.t) < 3.4f) return true; for (int i = 0; i < Waits; i++) { WaitsAt(i, out float s1, out float t1); if (Mathf.Abs(s - s1) < 1.6f && Mathf.Abs(t - t1) < 3.9f) return true; } return false; }
+            /// <summary>Who waits for a later class: three in the row on the left of the line, the others in the two outer rows of the block behind, where nobody drives. (12-30: four
+            /// stood in the third row from the left; that one is the other car's now, beside the player, DragRival.Beside.)</summary>
+            const int Waits = 9;
+            static void WaitsAt(int i, out float s, out float t)
+            {
+                if (i < 3) { s = -47.05f; t = -65f - 6.2f * i; return; }
+                t = -130f - 6.2f * ((i - 3) / 2); int row = (i - 3) & 1; float u = (-105f - t) / 84f; s = Mathf.Lerp(-61f + 3.2f * (row + 0.5f), -57f + 2.75f * (row + 0.5f), u);   // (tools/dragstrip/layout.py, row)
+            }
             /// <summary>Parked cars like those of the city's lots (CityPropKit draws them and gives each a box; nothing of it is baked). The ways through
             /// the pits, the masts and the place he is set down on stay free.</summary>
             void Park(List<CityPropKit.Placement> l)
@@ -611,15 +619,14 @@ namespace PSXRacing
                     }
                     over = row;
                 }
-                // the two painted rows nobody drives in (the line has -50.15 and -53.25, the other car of the player's run waits in -59.45; so the two open rows are the line's): cars of the classes that are called later, nose to the track (behind them, at t -94, the
-                // cars coming home cross into their rows)
+                // the painted rows nobody drives in: cars of the classes that are called later, nose to the track
                 int[] last = { -1, -1 };
-                for (int i = 0; i < 7; i++)
+                for (int i = 0; i < Waits; i++)
                 {
-                    int lane = i % 2; uint h = Mix((uint)(i * 6151 + 409)), pick = Mix(h) % 48u; int car = 0;
+                    uint h = Mix((uint)(i * 6151 + 409)), pick = Mix(h) % 48u; int car = 0;
                     for (uint k = 0; k < 24u; k++, pick = (pick + 5u) % 48u) { car = Model[pick % 12u]; if (car != last[0] && car != last[1] && car != 5) break; }   // (5: the off-roader stays in the pits)
                     last[1] = last[0]; last[0] = car;
-                    float s = lane == 0 ? -56.35f : -47.05f, t = -65f - 6.2f * (i / 2) - (h & 63) / 63f * 0.7f;
+                    WaitsAt(i, out float s, out float t); t -= (h & 63) / 63f * 0.7f;
                     var w = g.World(s + ((h >> 6 & 63) / 63f - 0.5f) * 0.3f, t, 0f); w.y = DragTree.Foot(g, s, t);
                     l.Add(((byte)(pick % 12u), (byte)(pick / 12u), w, Mathf.Atan2(right.x, right.y) * Mathf.Rad2Deg + ((h >> 12 & 63) / 63f - 0.5f) * 2f));
                 }

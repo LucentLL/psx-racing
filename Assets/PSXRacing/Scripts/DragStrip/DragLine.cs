@@ -291,7 +291,9 @@ namespace PSXRacing
         bool Track(int side, Duo but) { foreach (var d in duos) if (d != but && d.side == side && (d.step == Step.Race || d.step == Step.Home)) foreach (var c in d.car) { var q = c.Here; if (Mathf.Abs(q.y) < 19.5f && q.x > -30f && d.step == Step.Race || Mathf.Abs(q.y) < 19.5f && q.x > 300f) return true; } return false; }
         bool Tree(Duo but) { foreach (var d in duos) if (d != but && d.clock.Running && Time.fixedTimeAsDouble < d.clock.Green + 2.0) return true; return false; }
         bool HisTree => run.phase == DragRun.Phase.Tree || run.phase == DragRun.Phase.Run && Time.fixedTimeAsDouble < run.clock.Green + 2.0 || run.phase == DragRun.Phase.Called && run.lane >= 0 && run.clock.lane[run.lane & 1].Pre;
-        bool HisSide(int side) => run.lane >= 0 && run.lane >> 1 == side || run.lane < 0 && run.rival != null && run.rival.lane >> 1 == side && run.rival.job >= DragRival.Job.Race && run.rival.job != DragRival.Job.Home && run.rival.job != DragRival.Job.Wait;
+        bool HisSide(int side) => run.lane >= 0 && run.lane >> 1 == side || run.lane < 0 && run.rival != null && run.rival.lane >> 1 == side && (run.rival.job >= DragRival.Job.Race && run.rival.job != DragRival.Job.Home || run.rival.OnTrack);
+        /// <summary>The car that stood beside him drives off without him: the side it may take, or -1 while both are taken.</summary>
+        internal static int Side() { var l = Active; if (l == null || !l.isActiveAndEnabled || l.asleep) return 0; if (l.sinceCall < 6f) return -1; for (int k = 1; k >= 0; k--) { int side = k == 1 ? 1 - l.lastSide : l.lastSide; if (l.Box(side) || l.HisSide(side) || l.Track(side, null)) continue; l.lastSide = side; l.sinceCall = 0f; return side; } return -1; }
 
         /// <summary>He drives or stands on this side of the track without being called.</summary>
         bool OnTrack(int side, Vector3 p) { var q = site.Strip(p.x, p.z); return q.x > -12f && q.x < 830f && Mathf.Abs(q.y) < 19f && (q.y < 0f ? 0 : 1) == side; }
@@ -330,7 +332,7 @@ namespace PSXRacing
         {
             skip = false; var l = Active; if (l == null || !InLine) return null; int n = l.order.IndexOf(l.his); skip = true;
             if (n > 0) return n == 1 ? "ONE PAIR AHEAD OF YOU" : n + " PAIRS AHEAD OF YOU";
-            if (!l.run.rival.Waiting) return "YOU ARE NEXT: THE OTHER CAR IS ON ITS WAY BACK";
+            if (!l.run.rival.Ready) return "YOU ARE NEXT: THE OTHER CAR IS ON ITS WAY BACK";
             int side = l.Mine(); return side < 0 ? "YOU ARE NEXT" : side == 0 ? "YOUR TURN: LANE 1 OR 2, LEFT OF THE WALL" : "YOUR TURN: LANE 3 OR 4, RIGHT OF THE WALL";
         }
         /// <summary>The side the front of the line may drive into now, or -1.</summary>
@@ -389,7 +391,7 @@ namespace PSXRacing
             if (d.player)
             {
                 if (side >= 0) { sign.Post(side == 0 ? "<12" : "34>"); signT = 1f; his.t = InRows() ? 0f : Still ? his.t + tick : his.t; } else his.t = 0f;   // (12-29: only who stands beside the rows sleeps. A slow driver was 25 s on his way in: a pair got his side, and he was told the other one)
-                if (!InRows() && (his.t > 25f || !run.rival.Waiting && side >= 0) && order.Count > 1 && !order[1].player && order[1].step == Step.Line) { order[0] = order[1]; order[1] = his; his.t = 0f; }   // (he sleeps beside the rows, or his other car is not back yet: the next pair goes first. In the rows nobody gets past him)
+                if (!InRows() && (his.t > 25f || !run.rival.Ready && side >= 0) && order.Count > 1 && !order[1].player && order[1].step == Step.Line) { order[0] = order[1]; order[1] = his; his.t = 0f; }   // (he sleeps beside the rows, or his other car is not back yet: the next pair goes first. In the rows nobody gets past him)
                 return;
             }
             his.t = 0f; told = -1; if (side < 0) return; foreach (var c in d.car) if (c.Left > 1.2f || c.loose) return;

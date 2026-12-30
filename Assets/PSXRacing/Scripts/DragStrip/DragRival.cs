@@ -13,13 +13,14 @@ namespace PSXRacing
     /// best from, leaves by his reaction, keeps his lane, and drives home by the return road.
     /// </summary>
     [DefaultExecutionOrder(-50)]
-    public sealed class DragRival : MonoBehaviour
+    public sealed partial class DragRival : MonoBehaviour
     {
         public CarController car { get; private set; }
         public CarSpec spec { get; private set; }
         DragSite site; CarController player; CarBody shell; BoxCollider box; System.Random dice = new System.Random();
 
-        public enum Job { Wait, ToBox, Burn, ToBeam, PreStaged, ToStage, Staged, Race, Shutdown, Home }
+        /// <summary>Wait: at the back of the outermost row. Beside, Behind: with the player, in the line and on the way in (DragRival.Beside.cs).</summary>
+        public enum Job { Wait, Beside, Behind, ToBox, Burn, ToBeam, PreStaged, ToStage, Staged, Race, Shutdown, Home }
         public Job job { get; private set; }
         public int lane { get; private set; }
         /// <summary>0 = a beginner, 1 = the best at this strip.</summary>
@@ -92,19 +93,24 @@ namespace PSXRacing
         const float PairLeast = 0.78f, PairMost = 1.22f;
 
         // ---- his ways through the place (s, t) -------------------------------------------------------------------------
-        /// <summary>The front of the outermost row, by the tower: the two rows of the line, and who comes to it, never cross his place.</summary>
-        public static readonly Vector2 WaitAt = new Vector2(-59.45f, -62f); public const float WaitYaw = 90f;
+        /// <summary>The back of the outermost row. (12-30: it was the front of it, two rows off and ahead of whoever drives up, so nobody ever stood beside the player: the
+        /// owner's slide 11. From here he comes up beside him from behind. The rows of the line, and who comes to it, never cross his place.)</summary>
+        public static readonly Vector2 WaitAt = new Vector2(-59.45f, -95f); public const float WaitYaw = 90f;
         static Vector2 P(float s, float t) => new Vector2(s, t);
-        /// <summary>From the front of the line into a lane.</summary>
-        public static Vector2[] WayIn(int lane)
+        /// <summary>From his place into a lane.</summary>
+        public static Vector2[] WayIn(int lane) => WayIn(WaitAt, lane);
+        /// <summary>From where he is, in a row or on the way in, into a lane.</summary>
+        public static Vector2[] WayIn(Vector2 q, int lane)
         {
+            var w = Trunk(Row(q.x), out _);
             switch (lane)
             {
-                case 0: return new[] { WaitAt, P(-57.6f, -54.5f), P(-48.6f, -44f), P(-41.8f, -34f), P(-37f, -24f), P(-31f, -16.5f), P(-24f, -13.95f), P(0f, -13.95f) };
-                case 1: return new[] { WaitAt, P(-57.6f, -54.5f), P(-48.6f, -44f), P(-41.8f, -34f), P(-38f, -22f), P(-34f, -10f), P(-26f, -4.68f), P(0f, -4.68f) };
-                case 2: return new[] { WaitAt, P(-57.6f, -54.5f), P(-48.6f, -44f), P(-41.8f, -34f), P(-39f, -20f), P(-37f, -7f), P(-32f, 2.2f), P(-24f, 4.68f), P(0f, 4.68f) };
-                default: return new[] { WaitAt, P(-57.6f, -54.5f), P(-48.6f, -44f), P(-41.8f, -34f), P(-39.5f, -18f), P(-39f, -3f), P(-36f, 7f), P(-29f, 13f), P(-21f, 13.95f), P(0f, 13.95f) };
+                case 0: w.AddRange(new[] { P(-37f, -24f), P(-31f, -16.5f), P(-24f, -13.95f), P(0f, -13.95f) }); break;
+                case 1: w.AddRange(new[] { P(-38f, -22f), P(-34f, -10f), P(-26f, -4.68f), P(0f, -4.68f) }); break;
+                case 2: w.AddRange(new[] { P(-39f, -20f), P(-37f, -7f), P(-32f, 2.2f), P(-24f, 4.68f), P(0f, 4.68f) }); break;
+                default: w.AddRange(new[] { P(-39.5f, -18f), P(-39f, -3f), P(-36f, 7f), P(-29f, 13f), P(-21f, 13.95f), P(0f, 13.95f) }); break;
             }
+            return From(q, w);
         }
         /// <summary>Down the track, off at the second exit, home by the return road of his side to the front of the line.</summary>
         public static Vector2[] WayHome(int lane)
@@ -115,13 +121,13 @@ namespace PSXRacing
                 float t = DragSite.Lanes[lane];
                 way.AddRange(new[] { P(-2f, t), P(700f, t), P(785f, lane == 1 ? -5f : -12.5f), P(806f, lane == 1 ? -8f : -11.8f), P(816f, lane == 1 ? -12f : -13f), P(821.5f, -16.5f), P(823.6f, -21f), P(823.2f, -27f), P(820f, -33f), P(813f, -37.5f), P(700f, -38f), P(438f, -38f), P(300f, -38f),
                     P(284f, -40.5f), P(273f, -49f), P(268.5f, -61f), P(268f, -75f), P(268f, -108f), P(259f, -119.5f), P(50f, -120.5f), P(14f, -110f),
-                    P(-20f, -104f), P(-44f, -103.2f), P(-52f, -102.6f), P(-56.6f, -100.2f), P(-59f, -95.6f), P(-59.45f, -88f), WaitAt });   // (behind the fifth place of the line, t -90)
+                    P(-20f, -108f), P(-44f, -110f), P(-51.5f, -109.8f), P(-56.4f, -107.6f), P(-58.9f, -103.6f), P(-59.45f, -99.5f), WaitAt });   // (behind the ways of the line's own cars)
             }
             else
             {
                 float t = DragSite.Lanes[lane];
                 way.AddRange(new[] { P(-2f, t), P(700f, t), P(785f, lane == 2 ? 5f : 12.5f), P(806f, lane == 2 ? 8f : 11.8f), P(816f, lane == 2 ? 12f : 13f), P(821.5f, 16.5f), P(823.6f, 21f), P(823.2f, 27f), P(820f, 33f), P(813f, 37f), P(720f, 38f), P(680f, 41.3f), P(620f, 52f), P(582f, 57.5f), P(540f, 65f), P(500f, 72f), P(300f, 86f),
-                    P(-90f, 92f), P(-105f, 85f), P(-108.5f, 70f), P(-108.5f, -95f), P(-104f, -110f), P(-92f, -116f), P(-78f, -114f), P(-66.5f, -107f), P(-60.8f, -98f), P(-59.45f, -88f), WaitAt });
+                    P(-90f, 92f), P(-105f, 85f), P(-108.5f, 70f), P(-108.5f, -95f), P(-104f, -110f), P(-92f, -117f), P(-78f, -117.5f), P(-68f, -115f), P(-62f, -109.5f), P(-59.8f, -103f), WaitAt });
             }
             return way.ToArray();
         }
@@ -131,17 +137,19 @@ namespace PSXRacing
         /// <summary>He may roll from the first beam into the second (the other lane has pre-staged, or is empty).</summary>
         public bool MayStage;
         public bool Waiting => job == Job.Wait;
+        /// <summary>He is there for the player's run: at his place, beside him in the line, or on the way in behind him.</summary>
+        public bool Ready => job <= Job.Behind;
         public bool InBeams => job == Job.Staged && car.OnMark;
 
         float Roll(float a, float b) => a + (b - a) * (float)dice.NextDouble();
         void Take(Vector2[] w) { way = w; along = 0f; cum = new float[w.Length]; for (int i = 1; i < w.Length; i++) cum[i] = cum[i - 1] + (w[i] - w[i - 1]).magnitude; }
-        void Now(Job j) { job = j; jobT = 0f; stuckT = 0f; if (lamps != null) lamps.HeadsOff = j == Job.Wait; }   // (who waits, waits on his parking lights)
+        void Now(Job j) { job = j; jobT = 0f; stuckT = 0f; if (lamps != null) lamps.HeadsOff = j <= Job.Beside; }   // (who waits, waits on his parking lights)
         CarLights lamps;
 
         /// <summary>His turn: into this lane.</summary>
-        public void Call(int into)
+        public void Call(int into, Vector2? from = null)
         {
-            lane = into; Take(WayIn(into)); goAt = double.NaN; MayStage = false; frontDrive = car.frontDriveShare > 0.999f; allDrive = !frontDrive && car.frontDriveShare > 0.001f;
+            lane = into; Take(WayIn(from ?? Here, into)); goAt = double.NaN; MayStage = false; frontDrive = car.frontDriveShare > 0.999f; allDrive = !frontDrive && car.frontDriveShare > 0.001f;
             aimReaction = Mathf.Clamp(Mathf.Lerp(0.74f, 0.46f, skill) + Roll(-0.04f, 0.04f), 0.45f, 0.75f); WentAt = double.NaN; revError = Roll(-1f, 1f) * Mathf.Lerp(0.16f, 0.03f, skill);
             if (Roll(0f, 1f) < 0.04f) aimReaction = -Roll(0.02f, 0.12f);   // (now and then he jumps the start, and gets his red light)
             if (!float.IsNaN(ToolReaction)) aimReaction = ToolReaction;
@@ -156,7 +164,7 @@ namespace PSXRacing
         /// <summary>What his reaction came to: so long does this car take out of the beam, and the next start is aimed by it.</summary>
         public void Reacted(double reaction) { lag = Mathf.Clamp(Mathf.Lerp(lag, (float)(greenAt + reaction - WentAt), 0.7f), 0.1f, 0.7f); }
         /// <summary>Alone down the track (the player has left the lane): no race, home.</summary>
-        public void Alone() { if (job == Job.Wait || job >= Job.Race) return; if (car.OnMark) { car.GridRelease(); car.GridNoBurn = false; } Take(WayHome(lane)); top = 26f; Now(Job.Home); }
+        public void Alone() { if (Ready || job >= Job.Race) return; if (car.OnMark) { car.GridRelease(); car.GridNoBurn = false; } Take(WayHome(lane)); top = 26f; Now(Job.Home); }
 
         // ---- far off: he stands there and nothing of him is worked out ----------------------------------------------
         Behaviour[] works; float stillT;
@@ -177,7 +185,7 @@ namespace PSXRacing
             Rest(false);
             car.GridRelease(); car.GridNoBurn = false; car.TeleportTo(Ground(site, s, t) + Vector3.up * 0.12f, Quaternion.LookRotation(Quaternion.Euler(0f, yaw, 0f) * site.Down));
             car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true;
-            if (inLane < 0) Now(Job.Wait); else { Call(inLane); along = cum[cum.Length - 1] - Mathf.Max(0f, -s); }
+            rowsT = goneT = 0f; if (inLane < 0) Now(Job.Wait); else Call(inLane, P(s, t));
         }
         public static Vector3 Ground(DragSite site, float s, float t)
         {
@@ -205,10 +213,12 @@ namespace PSXRacing
             car.steerInput = 0f;
             switch (job)
             {
-                case Job.Wait: Pedals(0f, 0.6f, true); return;
+                case Job.Wait: Pedals(0f, 0.6f, true); Look(q, dt); return;
+                case Job.Beside: Look(q, dt); if (job == Job.Beside) Level(q, v); return;
+                case Job.Behind: Look(q, dt); if (job == Job.Behind) After(q, v); return;
                 case Job.ToBox:
                 {
-                    Follow(q, v, 7f, -13f - x); Clear(q, v);
+                    Follow(q, v, q.y < -66f ? 9f : 7f, -13f - x); Clear(q, v);
                     if (x > -13.4f && v < 0.4f || jobT > 60f) Now(allDrive ? Job.ToBeam : Job.Burn);
                     return;
                 }
