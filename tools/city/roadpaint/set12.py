@@ -1,7 +1,7 @@
 # set12.py OUTPLAN OUTTSV : set11.py with kind 28 (12-29): every bay of a piece has its start and its end, as many a side as the photo shows; nothing is given up but a sixth lane. HOLD=1: pieces of tmp/hold.json keep today's lanes,
 # and a new piece beside one that waits keeps them too where a lane that goes on in the photo would break off at their joint (tmp/hold_joint.json)
 import sys,os; AR=sys.argv[1:3]; sys.argv=['x']+(AR or ['tmp/x.bytes','tmp/x.tsv']); src=open('set11.py').read().split("\nif __name__=='__main__':"); MAIN=__name__=='__main__'
-exec(src[0]); HOLD=set(json.load(open('tmp/hold.json'))) if os.environ.get('HOLD') else set(); HOLD={int(z) for z in HOLD}
+exec(src[0]); hands-={int(z) for z in os.environ.get('LIFT','').split()}; HOLD=set(json.load(open('tmp/hold.json'))) if os.environ.get('HOLD') else set(); HOLD={int(z) for z in HOLD}
 VIRT={}   # what a joint shows for certain about this piece: {(piece, 0 start | 1 end): (left, through, right lanes there)}; a lane that is full where the next piece starts has opened before the joint, one that is still there at the joint closes behind it
 OPENE=set()   # (piece, end): a ramp brings a lane or takes it along there, every lane is full right up to the joint
 # lanes of the photo that are a ramp of their own in the street file (it joins or leaves some meters beside the photo's place): not in the street's set
