@@ -9,10 +9,9 @@ namespace PSXRacing.EditorTools
 {
     /// <summary>
     /// WHERE DO THE CAR POOLS LAND? (LAMPSTILL, 2026-12-30.) The owner's video of a paused replay shows a light that is there in some
-    /// frames and gone in others, with the shape of the car pools (CarLights.Pools.cs). Their texture is drawn round the eye through
-    /// a view matrix, and Unity turns that matrix over or not by what the renderer has bound at the moment. The game asks once a
-    /// process which way up it lands (StreetLights.N3CheckOrientation) and draws from two places every frame. This draws one lamp
-    /// north of the window's middle from each place and says where the light lies: "SOUTH" is mirrored, behind the camera.
+    /// frames and gone in others, with the shape of the car pools (CarLights.Pools.cs). The game draws them from two places every
+    /// frame. This draws one lamp north of the window's middle from each place, after each kind of drawing before it, and says where
+    /// the light lies: "SOUTH" is mirrored, behind the camera.
     /// -executeMethod PSXRacing.EditorTools.PoolProbe.Run, output PSX_POOL_OUT.
     /// </summary>
     public static class PoolProbe
@@ -56,15 +55,14 @@ namespace PSXRacing.EditorTools
             m.bounds = new Bounds(Vector3.zero, Vector3.one * 1e6f);
             cmd.Clear();
             cmd.SetRenderTarget(tex); cmd.ClearRenderTarget(false, true, Color.clear);
-            cmd.SetViewProjectionMatrices(Matrix4x4.identity, Proj(span));
             var cos = new Vector4(Mathf.Cos(34f * Mathf.Deg2Rad), Mathf.Cos(11f * Mathf.Deg2Rad), 75f, 0f);
             if (global) { cmd.SetGlobalFloat("_SplatBaseY", -16f); cmd.SetGlobalVector("_SplatCos", cos); }
             else { mat.SetFloat("_SplatBaseY", -16f); mat.SetVector("_SplatCos", cos); }
-            cmd.DrawMesh(m, Matrix4x4.Translate(new Vector3(-100f + span * 0.5f, -50f + span * 0.5f, 0f)), mat, 0, 1);
+            cmd.DrawMesh(m, Window(new Vector2(100f - span * 0.5f, 50f - span * 0.5f), span), mat, 0, 1);
             Graphics.ExecuteCommandBuffer(cmd);
         }
 
-        static Matrix4x4 Proj(float span) => (Matrix4x4)typeof(StreetLights).GetMethod("SplatProj", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, new object[] { span });
+        static Matrix4x4 Window(Vector2 origin, float span) => (Matrix4x4)typeof(StreetLights).GetMethod("SplatWindow", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, new object[] { origin, span });
 
         /// <summary>Where the light lies: in front of the lamp (north, as it must) or mirrored to the other side of the window's middle.</summary>
         static string Read()
