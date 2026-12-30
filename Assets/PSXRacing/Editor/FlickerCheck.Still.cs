@@ -342,7 +342,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator StillCheck()
         {
-            if (!Draw) { RenderPipelineManager.beginContextRendering += (c, l) => DryCameras(); Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None); Application.SetStackTraceLogType(LogType.Warning, StackTraceLogType.None); }
+            if (!Draw) { RenderPipelineManager.beginContextRendering += (c, l) => DryCameras(); Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None); foreach (LogType lt in System.Enum.GetValues(typeof(LogType))) Application.SetStackTraceLogType(lt, StackTraceLogType.None); }
             GatherNames();
             stage = "race coming up";
             float t0 = Time.realtimeSinceStartup;
@@ -375,7 +375,8 @@ namespace PSXRacing.EditorTools
             stage = "the race";
             // the cars drawn now and then all the same: the lamp field and the tiles follow the camera's own pictures
             Time.timeScale = Draw ? fast : 1f; float g0 = Time.time; int every = 0; int rate = Time.captureFramerate; if (!Draw) Time.captureFramerate = 60;
-            while (Time.time - g0 < race && rm.State != RaceManager.RaceState.Finished) { if (Draw && every++ % 10 == 0) lateWork = () => { if (Camera.main != null) Render(Camera.main); }; yield return null; }
+            float said = 0f;
+            while (Time.time - g0 < race && rm.State != RaceManager.RaceState.Finished) { if (Time.time - g0 > said + 30f) { said += 30f; FlickerCheck.Line("race second " + said.ToString("0") + ", place " + rm.GetPosition(car) + ", " + car.speedKmh.ToString("0") + " km/h"); } if (Draw && every++ % 10 == 0) lateWork = () => { if (Camera.main != null) Render(Camera.main); }; yield return null; }
             Time.timeScale = 1f; Time.captureFramerate = rate;
             FlickerCheck.Line("raced " + (Time.time - g0).ToString("0") + " s; player at " + car.transform.position.ToString("F0") + " " + car.speedKmh.ToString("0") + " km/h, place " + rm.GetPosition(car));
             if (lead > 0f)
