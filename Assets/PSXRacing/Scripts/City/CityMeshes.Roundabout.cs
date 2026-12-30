@@ -10,6 +10,7 @@ namespace PSXRacing.City
     //  THE RULE    the pavement of a ring is ONE junction on its surveyed outline (PSX_CITY_OUTLINE145: all its nodes in one group). What stands in it comes from the plan here:
     //              - the middle: a truck apron of light concrete behind a low sloped curb a wheel can climb (3 in high over 12 in), in the shape the photo shows (a circle, or a teardrop where
     //                no lane runs past on one side), and the grass circle behind a curb of its own on it;
+    //                a small circle in town may be paved from curb to curb instead (Ken Hoffman Drive at East McCullough Drive): bands of concrete and brick paving, no grass;
     //              - the splitter islands in the arms, in the island plan's own format and by its own builder (CityMeshes.IslandPlan.cs); an old island of that plan inside a ring's outline goes, counted and named.
     //  THE PLAN    <project>/CityPlan/charlotte_roundabouts.bytes ("RBTS" v4, tools/city/ring_plan.py). Baking only, never committed, never in a player.
     //              - the curb and gutter on the outer edge, only on the stretches the photo shows one (named by two points; the curb follows the junction's own outline between them);
@@ -20,7 +21,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool RoundaboutOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ROUNDABOUT") == "1";
-        const string RbFile = "charlotte_roundabouts.bytes"; const byte RbSlope = 0, RbApron = 1, RbGrass = 2;
+        const string RbFile = "charlotte_roundabouts.bytes"; const byte RbSlope = 0, RbApron = 1, RbGrass = 2, RbPaver = 3;
         public static int RbLaid, RbTris, RbNoRoad, RbCurbM, RbNoDrives;
         struct RbRun { public bool closed; public Vector2[] p, w; public float[] s, h; }
         sealed class RbPatch { public int ring, tx, tz; public Vector2[] p; public float[] h; public int[] tri; public byte[] mat; public List<RbRun> runs = new List<RbRun>(); public Vector2 lo, hi; }
@@ -125,7 +126,7 @@ namespace PSXRacing.City
                 var p = l[i]; var f = feet[i]; if (f == null) continue; RbLaid++; Vector3 V(int k) => f[k] + Vector3.up * p.h[k]; RbArrowPlaces(p, tx, tz, V);
                 for (int q = 0; q + 2 < p.tri.Length; q += 3)
                 {
-                    Vector3 a = V(p.tri[q]), b = V(p.tri[q + 1]), c = V(p.tri[q + 2]); if (MsArea(a, b, c) < 1e-5f) continue; int top = p.mat[q / 3] == RbGrass ? MedianTopGrass : MedianTopConcrete; MedianTopBucket(top).Tri(a - o, b - o, c - o, MedianTopUV(top, a.x, a.z), MedianTopUV(top, b.x, b.z), MedianTopUV(top, c.x, c.z)); RbTris++;
+                    Vector3 a = V(p.tri[q]), b = V(p.tri[q + 1]), c = V(p.tri[q + 2]); if (MsArea(a, b, c) < 1e-5f) continue; if (p.mat[q / 3] == RbPaver) { Vector2 U(Vector3 v) => new Vector2(v.x / PaverTexM, v.z / PaverTexM); PaverBucket.Tri(a - o, b - o, c - o, U(a), U(b), U(c)); RbTris++; if (groundLog != null) groundLog.Add((groundTag + " roundabout", a, b, c)); continue; } int top = p.mat[q / 3] == RbGrass ? MedianTopGrass : MedianTopConcrete; MedianTopBucket(top).Tri(a - o, b - o, c - o, MedianTopUV(top, a.x, a.z), MedianTopUV(top, b.x, b.z), MedianTopUV(top, c.x, c.z)); RbTris++;
                     if (groundLog != null) groundLog.Add((groundTag + " roundabout", a, b, c));
                 }
                 foreach (var u in p.runs)
