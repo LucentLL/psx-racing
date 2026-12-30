@@ -18,24 +18,27 @@ namespace PSXRacing.City
         /// <summary>(MEDIANS 12-30) Does a listed spot cover this point (city metres)?</summary>
         static bool PaveSpotAt(Vector3 v)
         {
-            if (paveSpots == null) return false; bool any = false;
+            PaveSpotsLoad(); if (paveSpots == null) return false; bool any = false;   // (the medians are built before the ground asks for the list)
             foreach (var p in paveSpots) { bool c = false; for (int i = 0, j = p.Length - 1; i < p.Length; j = i++) if (p[i].y > v.z != p[j].y > v.z && v.x < (p[j].x - p[i].x) * (v.z - p[i].y) / (p[j].y - p[i].y) + p[i].x) c = !c; any |= c; }
             return any;
+        }
+        /// <summary>Reads the list once.</summary>
+        static void PaveSpotsLoad()
+        {
+            if (!PaveSpotsOn || paveSpotsTried) return;
+            paveSpotsTried = true; var by = CityPlanBytes("charlotte_pavespots.bytes"); if (by == null) { Debug.LogWarning("[PaveSpots] CityPlan/charlotte_pavespots.bytes missing"); return; }
+            using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(by)))
+            {
+                if (new string(r.ReadChars(4)) != "PVSP" || r.ReadInt32() != 1) { Debug.LogWarning("[PaveSpots] charlotte_pavespots.bytes is not PVSP v1"); return; }
+                var l = new List<Vector2[]>(); for (int n = r.ReadInt32(); n > 0; n--) { var p = new Vector2[r.ReadInt32()]; for (int k = 0; k < p.Length; k++) p[k] = new Vector2(r.ReadSingle(), r.ReadSingle()) * CityMap.LayoutScale; l.Add(p); }
+                paveSpots = l; Debug.Log($"[PaveSpots] {l.Count} spots");
+            }
         }
         /// <summary>The paved spots join the tile's paved outlines (PrepareGround2).</summary>
         static void G2PaveSpots(Vector2 lo, Vector2 hi)
         {
             if (!PaveSpotsOn) return;
-            if (!paveSpotsTried)
-            {
-                paveSpotsTried = true; var by = CityPlanBytes("charlotte_pavespots.bytes"); if (by == null) { Debug.LogWarning("[PaveSpots] CityPlan/charlotte_pavespots.bytes missing"); return; }
-                using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(by)))
-                {
-                    if (new string(r.ReadChars(4)) != "PVSP" || r.ReadInt32() != 1) { Debug.LogWarning("[PaveSpots] charlotte_pavespots.bytes is not PVSP v1"); return; }
-                    var l = new List<Vector2[]>(); for (int n = r.ReadInt32(); n > 0; n--) { var p = new Vector2[r.ReadInt32()]; for (int k = 0; k < p.Length; k++) p[k] = new Vector2(r.ReadSingle(), r.ReadSingle()) * CityMap.LayoutScale; l.Add(p); }
-                    paveSpots = l; Debug.Log($"[PaveSpots] {l.Count} spots");
-                }
-            }
+            PaveSpotsLoad();
             if (paveSpots == null) return;
             foreach (var p in paveSpots)
             {
