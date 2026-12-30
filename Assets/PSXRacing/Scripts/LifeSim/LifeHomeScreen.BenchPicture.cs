@@ -21,7 +21,7 @@ namespace PSXRacing.LifeSim
         public static readonly Dictionary<string, (string words, string[] pieces)> Parts = new Dictionary<string, (string, string[])>
         {
             // the engine
-            ["plugs"] = ("PLUG LEADS AND COILS", new[] { "Eng_PlugLeads", "Eng_Ignition" }),
+            ["plugs"] = ("PLUG WIRES AND COILS", new[] { "Eng_PlugLeads", "Eng_Ignition" }),
             ["headgasket"] = ("CYLINDER HEAD, THE GASKET UNDER IT", new[] { "Eng_Head" }),
             ["throttle"] = ("THROTTLE BODY", new[] { "Eng_ThrottleBody" }),
             ["intake"] = ("INTAKE MANIFOLD", new[] { "Eng_Intake" }),
@@ -31,8 +31,8 @@ namespace PSXRacing.LifeSim
             ["sensors"] = ("SENSORS AND WIRING", new[] { "Eng_CamSensor", "Eng_O2Sensor", "Eng_Harness" }),
             ["battery"] = ("BATTERY AND ALTERNATOR", new[] { "Bay_Battery", "Eng_Alternator" }),
             // the transmission
-            ["transpan"] = ("GEARBOX", new[] { "Eng_Gearbox_Inline", "Eng_Gearbox_Transaxle" }),
-            ["clutch"] = ("GEARBOX, THE CLUTCH IN ITS BELL", new[] { "Eng_Gearbox_Inline", "Eng_Gearbox_Transaxle" }),
+            ["transpan"] = ("TRANSMISSION", new[] { "Eng_Gearbox_Inline", "Eng_Gearbox_Transaxle" }),
+            ["clutch"] = ("TRANSMISSION, CLUTCH INSIDE", new[] { "Eng_Gearbox_Inline", "Eng_Gearbox_Transaxle" }),
             ["mounts"] = ("ENGINE MOUNTS", new[] { "Eng_Mounts" }),
             // the cooling
             ["radcore"] = ("RADIATOR", new[] { "Bay_Radiator" }),

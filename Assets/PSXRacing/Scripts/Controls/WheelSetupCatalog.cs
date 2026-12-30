@@ -150,7 +150,7 @@ namespace PSXRacing
                          "The wheel steering is read from. Not seen? Press a button on it - a browser shows a controller only once it is used.",
                          () => RawPads.Rescan());
                     Capture("STEERING AXIS", WheelCapture.Target.Steer, SteerLive,
-                            "Press, then turn the wheel fully LEFT, fully RIGHT, and back to the centre.");
+                            "Press, then turn the wheel fully LEFT, fully RIGHT, and back to the center.");
                     Slide("ROTATION", WheelConfig.MinRotation / WheelConfig.RotationStep, WheelConfig.MaxRotation / WheelConfig.RotationStep,
                           () => WheelConfig.Data.rotationDeg / WheelConfig.RotationStep,
                           v => { WheelConfig.Data.rotationDeg = v * WheelConfig.RotationStep; WheelConfig.Save(); },
@@ -163,7 +163,7 @@ namespace PSXRacing
                           () => WheelConfig.Data.linearityPct / WheelConfig.LinearityStep,
                           v => { WheelConfig.Data.linearityPct = v * WheelConfig.LinearityStep; WheelConfig.Save(); },
                           v => (v * WheelConfig.LinearityStep) + "%",
-                          "FULL LOCK only. 100% is straight; more makes the centre finer and the ends quicker.");
+                          "FULL LOCK only. 100% is straight; more makes the center finer and the ends quicker.");
                     Step("SPEED LOCK", () => WheelConfig.Data.speedLock ? "ON" : "OFF",
                          "The pad's assist: less lock as the speed rises. OFF for a wheel - your hands do that.",
                          () => { WheelConfig.Data.speedLock = !WheelConfig.Data.speedLock; WheelConfig.Save(); });
@@ -171,7 +171,7 @@ namespace PSXRacing
                           () => WheelConfig.Data.steerDeadPct,
                           v => { WheelConfig.Data.steerDeadPct = v; WheelConfig.Save(); },
                           v => v + "%",
-                          "A dead band at the centre, for a base that never quite rests at zero. 0% for most bases.");
+                          "A dead band at the center, for a base that never quite rests at zero. 0% for most bases.");
                     break;
 
                 case 1: // PEDALS
@@ -219,7 +219,7 @@ namespace PSXRacing
 
                 case 3: // FORCE
                     Step("FORCE FEEDBACK", () => WheelConfig.Data.ffbOn ? "ON" : "OFF",
-                         "The wheel pushes back: the tyres' grip, the kerbs, the hits. Off leaves the base to itself.",
+                         "The wheel pushes back: the tires' grip, the curbs, the hits. Off leaves the base to itself.",
                          () => { WheelConfig.Data.ffbOn = !WheelConfig.Data.ffbOn; WheelConfig.Save(); if (!WheelConfig.Data.ffbOn) ForceFeedback.Stop(); });
                     Step("CONNECT WHEEL", () => ForceFeedback.StatusLabel,
                          ForceFeedback.Supported

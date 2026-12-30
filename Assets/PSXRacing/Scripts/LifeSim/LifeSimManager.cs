@@ -987,7 +987,7 @@ namespace PSXRacing.LifeSim
                     // The verb FIRST: RECENTLY cuts a long line short, and
                     // "the race booked at TRYON STREET SPRI..." never got
                     // as far as saying what happened to it.
-                    s.calendarLog.Add(LifeRules.LogDate(b.day) + ": cancelled, the race at " + name +
+                    s.calendarLog.Add(LifeRules.LogDate(b.day) + ": canceled, the race at " + name +
                                       " (not in this edition of the game)");
                     s.bookings.RemoveAt(i);
                     said.Add(name);
@@ -1015,8 +1015,8 @@ namespace PSXRacing.LifeSim
                 string what = Edition.Current == EditionKind.Main ? "CHARLOTTE " : "";
                 string note =
                     said.Count > 0 && seriesWas != null ? what + "RACES OFF, SERIES MOVED"
-                    : said.Count > 1 ? said.Count + " " + what + "RACES CANCELLED"
-                    : said.Count == 1 ? what + "RACE CANCELLED"
+                    : said.Count > 1 ? said.Count + " " + what + "RACES CANCELED"
+                    : said.Count == 1 ? what + "RACE CANCELED"
                     : "SERIES MOVED OFF " + (what.Length > 0 ? what.Trim() : "ITS ROAD");
                 if (note.Length > NoteMax) note = Short(note, NoteMax);
                 editionNote = note;
@@ -1971,7 +1971,7 @@ namespace PSXRacing.LifeSim
                     int now = TrackCatalog.RemapV21Index(b.trackIndex);
                     if (now >= 0) { b.trackIndex = now; continue; }
                     if (s.calendarLog == null) s.calendarLog = new System.Collections.Generic.List<string>();
-                    s.calendarLog.Add(LifeRules.LogDate(b.day) + ": cancelled, the race at " +
+                    s.calendarLog.Add(LifeRules.LogDate(b.day) + ": canceled, the race at " +
                                       TrackCatalog.V21NameAt(b.trackIndex) + " (the circuit has closed)");
                     s.bookings.RemoveAt(i);
                     cancelled++;
@@ -2003,8 +2003,8 @@ namespace PSXRacing.LifeSim
             if (cancelled > 0 || moved)
             {
                 string note = cancelled > 0 && moved ? "RACES OFF, SERIES MOVED"
-                            : cancelled > 1 ? cancelled + " RACES CANCELLED"
-                            : cancelled == 1 ? "RACE CANCELLED" : "SERIES MOVED";
+                            : cancelled > 1 ? cancelled + " RACES CANCELED"
+                            : cancelled == 1 ? "RACE CANCELED" : "SERIES MOVED";
                 editionNote = note.Length > NoteMax ? Short(note, NoteMax) : note;
             }
         }

@@ -751,8 +751,8 @@ namespace PSXRacing.EditorTools
                   "its Emerald Isle and deck-run bookings stay, on the same roads (new indices)",
                   string.Join(",", back.bookings.Select(b => TrackCatalog.At(b.trackIndex).id)));
             var said = back.calendarLog.Skip(logBefore).ToList();
-            Check(said.Any(l => l.Contains("cancelled") && l.Contains("DRAG STRIP")) &&
-                  said.Any(l => l.Contains("cancelled") && l.Contains("HARBOR POINT II")),
+            Check(said.Any(l => l.Contains("canceled") && l.Contains("DRAG STRIP")) &&
+                  said.Any(l => l.Contains("canceled") && l.Contains("HARBOR POINT II")),
                   "the strip and Harbor Point II races are cancelled, and the diary names them", string.Join(" | ", said));
             Check(TrackCatalog.Offered(back.trackIndex), "the pre-race venue leaves Sunset City GP for a race",
                   TrackCatalog.At(back.trackIndex).id);
@@ -1407,7 +1407,7 @@ namespace PSXRacing.EditorTools
             Check(ms.bookings.Count == 1 && ms.bookings[0].trackIndex == circuit,
                   "MAIN cancels the booked Tryon race and keeps the Gillespie Gap one", ms.bookings.Count);
             Check(ms.calendarLog.Count > logBefore &&
-                  ms.calendarLog.Skip(logBefore).Any(l => l.Contains("cancelled") && l.Contains("TRYON")),
+                  ms.calendarLog.Skip(logBefore).Any(l => l.Contains("canceled") && l.Contains("TRYON")),
                   "and says so in the log");
             Check(TrackCatalog.Offered(ms.trackIndex), "the pre-race default leaves Charlotte",
                   TrackCatalog.At(ms.trackIndex).id);

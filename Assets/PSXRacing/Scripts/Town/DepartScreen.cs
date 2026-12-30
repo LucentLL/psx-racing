@@ -185,7 +185,7 @@ namespace PSXRacing.Town
                     // A business with its own door (round RELATIONS) is in the town, not up your street.
                     PizzaRun.DropHouse >= PizzaRun.OwnDoorBase
                         ? PizzaRun.DropName + " is in town, on the main street. Its door is marked."
-                        : PizzaRun.DropName + " is in your neighbourhood, the far end of the main street.",
+                        : PizzaRun.DropName + " is in your neighborhood, the far end of the main street.",
                     false, null);
             }
             else if (carrying)

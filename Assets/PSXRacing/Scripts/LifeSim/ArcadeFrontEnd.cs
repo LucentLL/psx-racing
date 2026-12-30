@@ -1154,7 +1154,7 @@ namespace PSXRacing.LifeSim
             {
                 var words = new List<string>();
                 foreach (var w in raw.ToLowerInvariant().Split('_', '-', ' ', '.'))
-                    if (System.Array.IndexOf(ColourWords, w) >= 0) words.Add(w == "gray" ? "grey" : w);
+                    if (System.Array.IndexOf(ColourWords, w) >= 0) words.Add(w == "grey" ? "gray" : w);
                 if (words.Count > 0) return string.Join(" ", words).ToUpperInvariant();
             }
             return n <= 1 ? "FACTORY COLOR" : "COLOR " + (Mathf.Clamp(skin, 0, n - 1) + 1) + " OF " + n;
