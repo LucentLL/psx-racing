@@ -8,6 +8,7 @@ namespace PSXRacing.City
     /// files knew such pieces too and moved or cut them a second time: the hand measures of November (charlotte_measures.bytes: lanes and edges fitted into a pavement measured by hand) and the paint traced from photographs
     /// (charlotte_paintplan.bytes: lines and car lanes of a whole place). Both are taken out here for a profile's pieces, and every case is printed: the piece, what the other file said, by how much. Then the rules: every
     /// piece where the lane model still puts a line more than a foot beside the profile's is printed too (the white lines are the profile's all the same; the cars' lanes are the model's).
+    /// Kept: zones whose last number is 2 (MEDIANS, 12-30): one crosswalk or stop bar of a profile street's crossing, read from the photo for these very lines.
     /// Without a profile everything counts as before; no row of kind 37 in the plan: nothing here runs.
     /// </summary>
     public static partial class CityMeshes
@@ -48,12 +49,12 @@ namespace PSXRacing.City
                 return false;
             }
             for (int i = 0; i < n; i++) for (int k = i + 1; k < n; k++)
-                { var a = ppZones[i]; var b = ppZones[k]; if (a.x0 > b.x1 + PoTouchM || b.x0 > a.x1 + PoTouchM || a.z0 > b.z1 + PoTouchM || b.z0 > a.z1 + PoTouchM || Apart(a, b) || Apart(b, a)) continue; int p = Find(i), q = Find(k); if (p != q) g[Mathf.Max(p, q)] = Mathf.Min(p, q); }
+                { var a = ppZones[i]; var b = ppZones[k]; if (a.v0 > 1.5f || b.v0 > 1.5f || a.x0 > b.x1 + PoTouchM || b.x0 > a.x1 + PoTouchM || a.z0 > b.z1 + PoTouchM || b.z0 > a.z1 + PoTouchM || Apart(a, b) || Apart(b, a)) continue; int p = Find(i), q = Find(k); if (p != q) g[Mathf.Max(p, q)] = Mathf.Min(p, q); }
             var on = new SortedDictionary<int, SortedDictionary<int, float>>(); var ids = new List<int>(poPieces); ids.Sort();
             foreach (int ei in ids)
             {
                 if (ei < 0 || ei >= map.edges.Length) continue; var e = map.edges[ei]; if (e.pts == null || e.pts.Length < 2) continue;
-                for (float s = 0.5f; s < e.length; s += 1f) { var p = e.PointAt(s); for (int i = 0; i < n; i++) { var z = ppZones[i]; if (p.x < z.x0 || p.x > z.x1 || p.y < z.z0 || p.y > z.z1 || !In(z, p)) continue; int r = Find(i); if (!on.TryGetValue(r, out var by)) on[r] = by = new SortedDictionary<int, float>(); by.TryGetValue(ei, out float m); by[ei] = m + 1f; break; } }
+                for (float s = 0.5f; s < e.length; s += 1f) { var p = e.PointAt(s); for (int i = 0; i < n; i++) { var z = ppZones[i]; if (z.v0 > 1.5f || p.x < z.x0 || p.x > z.x1 || p.y < z.z0 || p.y > z.z1 || !In(z, p)) continue; int r = Find(i); if (!on.TryGetValue(r, out var by)) on[r] = by = new SortedDictionary<int, float>(); by.TryGetValue(ei, out float m); by[ei] = m + 1f; break; } }
             }
             var gone = new HashSet<int>(); foreach (var q in on) { float m = 0f; foreach (var v in q.Value) m += v.Value; if (m >= PoPlaceM) gone.Add(q.Key); }
             if (gone.Count == 0) return; var out_ = new List<PpShape>(); for (int i = 0; i < n; i++) if (gone.Contains(Find(i))) out_.Add(ppZones[i]);

@@ -305,18 +305,21 @@ namespace PSXRacing.City
         /// <summary>The walk's width on this side at arc s (PrepareWalks): the survey's, the curb alone where a known
         /// side has no walk there, else <paramref name="dflt"/>.</summary>
         static float SurveyWalkW(CityMap map, CityMap.Edge e, int side, float s, float dflt) => WsTotalW(map, e, side, s, SurveyWalkOnlyW(map, e, side, s, dflt));   // (12-26) and the planting strip before it (CityMeshes.WalkStrip.cs)
+        /// <summary>(MEDIANS 145) The median side of a divided street's half drawn from its profile: a curb, and behind it whatever the median is. No sidewalk runs there unless the survey has one
+        /// (North Tryon beside the light rail: concrete 6 to 16 ft wide where the photograph has shrubs).</summary>
+        static bool PwMedianSide(CityMap.Edge e, int side) => side > 0 && e.oneway && !e.link && pwPhase.ContainsKey(e.index);
         static float SurveyWalkOnlyW(CityMap map, CityMap.Edge e, int side, float s, float dflt)
         {
             if (CurbOnly(map, e)) return dflt;
-            if (SurveyNearJunction(map, e, side, s)) return Outline145On && OlWalkOn(map, e, side, s, out float wo) ? wo : dflt;
+            if (SurveyNearJunction(map, e, side, s)) return Outline145On && OlWalkOn(map, e, side, s, out float wo) ? wo : PwMedianSide(e, side) ? CurbOnlyW : dflt;
             float w = SurveyWalkAt(map, e, side, s);
-            if (w < 0f) return dflt;
+            if (w < 0f) return PwMedianSide(e, side) ? CurbOnlyW : dflt;
             if (w == 0f) { if ((SurveyDbg & 2) == 0 && SurveyRuralAt(map, e, s)) return 0f; return (SurveyDbg & 4) != 0 ? dflt : CurbOnlyW; }   // (round 4) rural: no curb either; else the curb runs on
             return (SurveyDbg & 8) != 0 ? dflt : Mathf.Clamp(w, WalkMinM, 4f);
         }
 
         static float SurveyWalkMin(CityMap map, CityMap.Edge e, int side, float s, float dflt) =>
-            !CurbOnly(map, e) && !SurveyNearJunction(map, e, side, s) && SurveyWalkAt(map, e, side, s) == 0f ? ((SurveyDbg & 2) == 0 && SurveyRuralAt(map, e, s) ? 1e9f : (SurveyDbg & 4) != 0 ? dflt : CurbOnlyMinM) : dflt;
+            PwMedianSide(e, side) && !CurbOnly(map, e) && SurveyWalkOnlyW(map, e, side, s, 99f) == CurbOnlyW ? CurbOnlyMinM : !CurbOnly(map, e) && !SurveyNearJunction(map, e, side, s) && SurveyWalkAt(map, e, side, s) == 0f ? ((SurveyDbg & 2) == 0 && SurveyRuralAt(map, e, s) ? 1e9f : (SurveyDbg & 4) != 0 ? dflt : CurbOnlyMinM) : dflt;
 
         /// <summary>A corner arm end with no surveyed walk at the node (the corner is a curb return there).</summary>
         static bool SurveyCurbOnlyEnd(CityMap map, CityMap.Edge e, int node, int side) =>
