@@ -347,7 +347,7 @@ namespace PSXRacing
             return -1;
         }
         /// <summary>His side: the one he was told stays his while he drives in, also when the other one gets free meanwhile.</summary>
-        int Mine() => told >= 0 && !Box(told) && !HisSide(told) ? told : Next();
+        int Mine() => run.rival != null && run.rival.Comes ? -1 : told >= 0 && !Box(told) && !HisSide(told) ? told : Next();
         int told = -1;
 
         // ---- every physics step --------------------------------------------------------------------------------------------------------
