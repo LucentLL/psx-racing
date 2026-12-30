@@ -8,6 +8,9 @@ namespace PSXRacing.City
     //  The game's turn arrow is a right-angled hook 12 ft long with a small head. The painted one is 8 ft long: a shaft a foot wide that bends into the
     //  middle of a broad head. The straight arrow is 9.5 ft, the straight arrow with a turning branch 12 ft, its heavy shaft 2 ft beside the lane's middle.
     //  The turn arrow and the branches are the shapes the traced places have (tools/city/roadpaint/paintplan.py, measured on the overhead photographs).
+    //  Measured on the photographs (12-29): straight on with a branch 3.2 and 4.0 m long, 2.1 m across (Eastway Drive); left and right 2.6 to 2.9 m long, 2.9 to
+    //  3.3 m across (Hickory Grove Road, Johnson and Wales Way); all three ways 4.0 m long, 2.9 to 3.7 m across (Shamrock Drive and two more). Here 3.6, 2.5 and
+    //  3.6 m long and 2.8 m across, so that they fit the 12 ft the rules keep free and a lane of 9 to 10 ft.
     //  Each arrow lies in the middle of the 12 ft (ArrowH) the placing rules keep free, so no arrow moves and no test changes.
     //  Few faces: the pavement is cut once at every length at which an arrow has a corner. The corners share these lengths: 6 rows for a turn arrow (the
     //  hook had 5), 7 for one with a branch and 2 for a straight one (as before).
@@ -29,8 +32,8 @@ namespace PSXRacing.City
         };
         static readonly float[][] AsThrough =
         {
-            new[] { 0f, -0.10f, 2.0f, -0.10f, 2.0f, 0.10f, 0f, 0.10f },
-            new[] { 2.0f, -0.36f, 2.9f, 0f, 2.0f, 0.36f },
+            new[] { 0f, -0.13f, 1.95f, -0.13f, 1.95f, 0.13f, 0f, 0.13f },
+            new[] { 1.95f, -0.42f, 2.9f, 0f, 1.95f, 0.42f },
         };
         // a shaft shared with a branch: 0 = the shaft's middle
         static readonly float[][] AsStem =
@@ -68,7 +71,7 @@ namespace PSXRacing.City
             if (!left && !right) { AsPut(into, AsThrough, 2.9f, 1); return; }
             if (!through && left != right) { ShapeTurn(into, left ? -1 : 1); return; }
             bool both = left && right; float len = through ? 3.6f : 2.5f;
-            // one branch: the shaft stands on the side away from it, the whole arrow about the lane's middle; two: the shaft in the middle, the branches a quarter shorter, 2.55 m across, inside a 9 ft lane
+            // one branch: the shaft stands on the side away from it, the whole arrow about the lane's middle; two: the shaft in the middle, the branches a sixth shorter, 2.8 m across (3.1 m on the road, where they touch the lane lines)
             int one = left ? -1 : 1; float beside = both ? 0f : -0.6f;
             AsPut(into, through ? AsStem : AsFork, len, one, beside);
             if (left) AsBranches(into, len, -1, beside, both); if (right) AsBranches(into, len, 1, beside, both);
@@ -77,7 +80,7 @@ namespace PSXRacing.City
         static void AsBranches(List<Vector2[]> into, float len, int side, float beside, bool both)
         {
             int k = into.Count; AsPut(into, AsBranch, len, side, beside);
-            if (both) for (; k < into.Count; k++) { var q = into[k]; for (int i = 0; i < q.Length; i++) q[i].x = side * (0.15f + (side * q[i].x - 0.15f) * 0.75f); }
+            if (both) for (; k < into.Count; k++) { var q = into[k]; for (int i = 0; i < q.Length; i++) q[i].x = side * (0.15f + (side * q[i].x - 0.15f) * 0.83f); }
         }
     }
 }
