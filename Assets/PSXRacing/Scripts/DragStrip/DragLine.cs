@@ -456,7 +456,7 @@ namespace PSXRacing
                     if (!d.clock.Running)
                     {
                         if (d.t < 0.9f || Track(d.side, d) || HisSide(d.side) || OnTrack(d.side, player) || Tree(d) || HisTree) break;
-                        d.clock.Drop(now); for (int i = 0; i < 2; i++) { d.car[i].reaction = Roll(0.05f, 0.5f) - (Roll(0f, 1f) < 0.03f ? 0.5f : 0f); d.go[i] = d.clock.Green + d.car[i].reaction - 0.29; }
+                        d.clock.Drop(now); for (int i = 0; i < 2; i++) { d.car[i].reaction = Roll(0f, 1f) < 0.03f ? -Roll(0.02f, 0.12f) : Roll(0.45f, 0.75f); d.go[i] = d.clock.Green + d.car[i].reaction - 0.29; }   // (nobody moves before green who does not jump the start)
                         run.tree.Post(d.side, "", "", "", "");
                     }
                     else if (now >= Math.Max(d.go[0], d.go[1])) d.Now(Step.Race);

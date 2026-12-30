@@ -124,6 +124,7 @@ namespace PSXRacing
         int lastTimeCentis = int.MinValue;
         float lastBest = -1f;
         string lastCenter;
+        HudDragTree dragTree;
         string lastCam;
         /// <summary>Whether the player has changed view yet this race. Until
         /// they do, the flash carries the control that changes it — after that
@@ -261,6 +262,7 @@ namespace PSXRacing
                   ?? "";
             var glass = centerText != null && centerText.canvas != null ? ((RectTransform)centerText.canvas.transform).rect.size : Vector2.zero;
             if (center != lastCenter || glass != centerGlass) { lastCenter = center; centerGlass = glass; Set(centerText, center); BesideMenu(centerText, glass); }
+            HudDragTree.Tick(transform, car, ref dragTree);   // (the lamps of his tree beside those words)
 
             // ONE DECISION PER FRAME FOR THE ONE CONTEXTUAL BUTTON A PHONE HAS.
             //
@@ -852,7 +854,7 @@ namespace PSXRacing
                 SetName(""); Set(timeText, ""); Set(lastLapText, "");
                 Set(posText, ""); Set(centerText, ""); Set(camText, "");
                 Set(fuelText, "");
-                HideMinimap();
+                HideMinimap(); HudDragTree.Off(dragTree);
                 if (fuelFill != null && fuelFill.parent != null)
                     fuelFill.parent.gameObject.SetActive(false);
                 fuelBarShown = -1;
