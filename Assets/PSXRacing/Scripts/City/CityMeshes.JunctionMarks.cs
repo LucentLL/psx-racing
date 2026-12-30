@@ -209,6 +209,7 @@ namespace PSXRacing.City
             if (!CityMeshes.DotMarksOn || j.approaches.Count < 2) return;
             // (LANES 12-24) seen on the overhead photo: no dotted line for the traffic going straight on in the box (North Tryon at Sugar Creek)
             if (LineModel.NoDotsSeenOn) foreach (int n0 in j.nodes) if (extSeenNone.Contains(n0) && map.listHash == 0xb2aa3453u) { Dot.extSkippedNarrow++; return; }
+            foreach (var a in j.approaches) if (CityMeshes.PwStreet(a.edge)) { Dot.extSkippedNarrow++; return; }   // (LANES 12-30) a street with a profile: the photo has dots for its left turns only (University City Boulevard at North Tryon had three lines straight through)
             DotArmsOut(map, trims, j);
             CityMeshes.DotFans(map, trims, j.nodes, dotFans);
             bool OnPave(Vector2 q, float yy) => DotOnPave(map, q, yy) || CityMeshes.DotInFans(dotFans, q);

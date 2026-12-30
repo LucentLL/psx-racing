@@ -31,7 +31,7 @@ namespace PSXRacing.City
         /// <summary>The two lines a lane lies between. False: this piece keeps the even lanes.</summary>
         bool LineLane(CityMap.Edge e, int dir, int lane, float s, out float bl, out float br)
         {
-            bl = br = 0f; int i = e.index; bool eased = (e.lmEase != null && e.lmEase.Length > 0) || LineModel.LrWidth(e, 0f, out _); if (!eased && !CityMeshes.PaintPlanOn) return false;
+            bl = br = 0f; int i = e.index; bool eased = (e.lmEase != null && e.lmEase.Length > 0) || LineModel.LrWidth(e, 0f, out _) || LineModel.PlHas(e); if (!eased && !CityMeshes.PaintPlanOn) return false;
             if (clState == null || clState.Length != map.edges.Length) { clState = new byte[map.edges.Length]; clTab = new float[map.edges.Length][]; }
             if (clState[i] == 0) { clTab[i] = eased ? LineTable(e) : null; var photo = CityMeshes.PaintPlanOn && CityMeshes.PpRoad(e) ? PhotoTable(e, clTab[i]) : null; if (photo != null) clTab[i] = photo; clState[i] = (byte)(photo != null ? 3 : clTab[i] == null ? 1 : 2); }
             if (clState[i] == 1) return false;
@@ -157,7 +157,7 @@ namespace PSXRacing.City
             for (int k = n - 1; k >= 0; k--) { byte d = lay.kind[k]; if (clF.Count == 0 ? d == LineModel.KEdgeM : d == LineModel.KWhiteDash) clF.Add(k); else if (clF.Count > 0 && (Yellow(k) || d == LineModel.KEdgeP)) { clF.Add(k); break; } }
             if (nB > 0) for (int k = 0; k < n; k++) { byte d = lay.kind[k]; if (clB.Count == 0 ? d == LineModel.KEdgeP : d == LineModel.KWhiteDash) clB.Add(k); else if (clB.Count > 0 && (Yellow(k) || d == LineModel.KEdgeM)) { clB.Add(k); break; } }
             if (clF.Count != nF + 1 || (nB > 0 && clB.Count != nB + 1)) return null;
-            int row = nF + 1 + (nB > 0 ? nB + 1 : 0), m = Mathf.Max(2, Mathf.CeilToInt(e.length / ClStep) + 1); var T = new float[m * row]; bool own = LineModel.LrWidth(e, 0f, out _), need = own;
+            int row = nF + 1 + (nB > 0 ? nB + 1 : 0), m = Mathf.Max(2, Mathf.CeilToInt(e.length / ClStep) + 1); var T = new float[m * row]; bool own = LineModel.LrWidth(e, 0f, out _) || LineModel.PlHas(e), need = own;
             for (int q = 0; q < m; q++)
             {
                 float s = e.length * q / (m - 1); LineModel.LinesAt(e, s, clVis, clHid); LineModel.ExtentsBefore(e, s, out float eM, out float eP);

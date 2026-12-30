@@ -203,7 +203,7 @@ namespace PSXRacing.City
                         for (int k = 0; k < slN[e] + 2; k++) { L.Add(r.ReadInt16()); R.Add(r.ReadInt16()); S.Add(r.ReadInt16()); }
                     }
                     // (LANES-6) after the edges: how far a turn lane's line runs solid, and bays that end inside a piece of road, both as photographed
-                    slTurnM.Clear(); slBays.Clear(); slOpenM.Clear(); slCentre.Clear(); slStrip.Clear(); SlNarrow.Clear(); SlNarrowOwn.Clear(); SlShut.Clear(); slShutEdges.Clear(); SlTight.Clear(); SlRule.Clear(); SlExpress.Clear(); SlExitLane.Clear(); SlBayMore.Clear(); SlOpenTaper.Clear(); SlStands.Clear(); SlOverHand.Clear(); SlKerbSteps.Clear(); ReadPaintClear(); LineModel.LaneRoomClear(); slBarsAt.Clear(); flAt.Clear();
+                    slTurnM.Clear(); slBays.Clear(); slOpenM.Clear(); slCentre.Clear(); slStrip.Clear(); SlNarrow.Clear(); SlNarrowOwn.Clear(); SlShut.Clear(); slShutEdges.Clear(); SlTight.Clear(); SlRule.Clear(); SlExpress.Clear(); SlExitLane.Clear(); SlBayMore.Clear(); SlOpenTaper.Clear(); SlStands.Clear(); SlOverHand.Clear(); SlKerbSteps.Clear(); ReadPaintClear(); LineModel.LaneRoomClear(); LineModel.ProfileLanesClear(); slBarsAt.Clear(); flAt.Clear();
                     if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "TRNS")
                         for (int k = r.ReadInt32(); k > 0; k--)
                         {
@@ -224,6 +224,8 @@ namespace PSXRacing.City
                             else if (kind == 31) LineModel.LaneRoomAdd(e, a0, a1);   // (MEDIANS 145) LineModel.LaneRoom.cs: how wide the plan draws a lane here
                             else if (kind == 32) LineModel.LaneGapAdd(e, a0, a1);   // (MEDIANS 145) ... and how far apart its two directions stand (a median on an undivided piece, the wedge of paint before one)
                             else if (kind == 29 || kind == 30 || kind == 36 || kind == 37) ReadPaintAdd(e, traffic, side, kind, a0, a1);   // (LANES 145) CityMeshes.ReadPaint.cs
+                            else if (kind == 38) LineModel.ProfileLaneAdd(e, traffic, side, a0, a1);   // (LANES 145) LineModel.ProfileLanes.cs: the sides of the lanes of a street with a profile
+                            else if (kind == 39) LineModel.ProfileStripAdd(e, traffic, side, a0, a1);   // (LANES 145) ... and a strip that belongs to no lane (guide island, hatched strip)
                             else if (kind == 33) slBarsAt.Add((e, a0, a1, traffic == 0 ? MedianBarStepM : traffic * 0.1f));   // (LANES 145) slanted yellow bars between the two yellow lines, as read on the photograph
                             else if (kind == 34) LineModel.LaneYellowAdd(e, side, a0, a1);   // (MEDIANS 145) the yellow line's own place, as read on the photograph
                             else if (kind == 35) flAt.Add((e, traffic, side, a0, a1));   // (MEDIANS 145) CityMeshes.FreeLines.cs: a white line that belongs to no lane of the piece

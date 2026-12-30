@@ -2,7 +2,8 @@
 import sys,os; A=sys.argv[1:]; sys.path.insert(0,'.'); os.environ.setdefault('KITP','D:/Claude Code/scratch_1224/batch1/root40'); os.environ.setdefault('PAINT_ZONES',os.environ['KITP']+'/traces')
 K='C:/Users/mcgee/PSXWork/medians145/cs/'; TL=os.environ.get('TILES','C:/Users/mcgee/PSXWork/tiles144f')
 import mos  # before the tile reader changes the search path
-import numpy as np, lap7, roadline as RL, profile as PF
+import importlib; lap7=importlib.import_module(os.environ.get('LAP','lap7'))
+import numpy as np, roadline as RL, profile as PF
 from PIL import Image,ImageDraw,ImageFont; from scipy.ndimage import map_coordinates
 F=ImageFont.truetype('C:/Windows/Fonts/arialbd.ttf',18); PX=float(os.environ.get('PX','8'))
 def tiles():
