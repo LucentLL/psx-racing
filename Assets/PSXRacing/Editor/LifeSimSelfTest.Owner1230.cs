@@ -446,9 +446,10 @@ namespace PSXRacing.EditorTools
                         {
                             all++;
                             string hit = p.Touches(said, around);
-                            if (hit == null) { gone++; lost = lost ?? said; } else if (hit == "") full++; else worst = worst ?? said + " ON " + hit;
+                            if (hit == null) { gone++; lost = lost ?? said + " (live " + s.blChallenge.Live + ") -> " + p.Words().Replace('\n', '|'); } else if (hit == "") full++; else worst = worst ?? said + " ON " + hit;
                         }
                     }
+                Check(gone == 0, what + ": it is on every page", gone);
                 Check(worst == null, what + ": it touches nothing (" + all + " pages: " + full + " with it, " + gone + " without the room)", worst);
                 Line("      " + what + ": left out, for example: " + (lost ?? "none"));
             }
@@ -472,7 +473,7 @@ namespace PSXRacing.EditorTools
                     Check(p.Has("ENGINE") && !p.Has("TURBO + BLOWER") && p.Says("3 WAYS OPEN"), what + ": one tile for the engine, it says three ways are open", p.Buttons());
                     Check(p.Press("ENGINE") && p.Get<string>("tab") == "enginepaths" && ways.All(p.Has), what + ": pressed: the three ways", p.Buttons());
                     Check(p.Overlap(ways) == null, what + ": none on another", p.Overlap(ways));
-                    Check(p.Says("SHOP, BLOWER BY YOU") && p.Says("YOU FIT THE BLOWER"), what + ": the blower's way says who fits the blower", p.Words().Replace('\n', '|'));
+                    Check(p.Says("SHOP AND YOU") && p.Says("YOU FIT THE BLOWER"), what + ": the blower's way says who fits the blower", p.Words().Replace('\n', '|'));
                     foreach (var r in EnginePaths.For(s, car, spec))
                         Check(p.Says(r.hp + " HP") && p.Says(MenuKit.Money(r.diy)) && p.Says(MenuKit.Money(r.shop + r.blowerPrice)) && p.Says(r.closes) && p.Says(MenuKit.Money(r.back)),
                               what + ": " + r.name + ": its power, both prices, what it closes, what the way back costs", r.hp + " hp, " + r.diy + ", " + r.shop + ", " + r.days + " days, back " + r.back);

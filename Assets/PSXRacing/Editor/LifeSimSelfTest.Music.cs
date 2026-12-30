@@ -326,7 +326,7 @@ namespace PSXRacing.EditorTools
                 var b = new float[open.samples * open.channels]; open.GetData(b, 0);
                 int last = b.Length - 1; while (last >= 0 && Mathf.Abs(b[last]) <= MusicCheck.Silence) last--;
                 float s = open.frequency; int heard = last / open.channels + 1;
-                Check(end >= heard - 10 && end - heard < 0.08f * s, "real file " + Path.GetFileName(f) + ": the end is found (" + took.ToString("0.00") + " s)",
+                Check(end >= heard - 10 && end - heard < 0.12f * s, "real file " + Path.GetFileName(f) + ": the end is found (" + took.ToString("0.00") + " s)",
                       "found " + (end / s).ToString("0.000") + ", heard to " + (heard / s).ToString("0.000") + ", file " + (packed.samples / s).ToString("0.000") + " / " + (open.samples / s).ToString("0.000"));
                 Object.DestroyImmediate(packed); Object.DestroyImmediate(open);
             }

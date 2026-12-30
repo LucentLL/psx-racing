@@ -12,6 +12,7 @@ namespace PSXRacing
     /// WHERE THE SOUND OF A FILE ENDS (12-30: a song with 1.75 s of silence behind it had a hole every time it repeated).
     /// A WAV is read from its end backwards on a worker thread. An MP3 is kept compressed, and such a clip does not hand out its
     /// samples: its last seconds are cut off as a small MP3 of their own and only those are decoded. An OGG is not looked at.
+    /// (An MP3's place is counted from its START, by its frames: the length Unity gives one can be seconds too long, and that was a hole too.)
     /// </summary>
     public static class MusicTail
     {
@@ -20,30 +21,29 @@ namespace PSXRacing
         /// <summary>Samples of an MP3 kept after the last one that can be heard: a decoder may be a frame off.</summary>
         const int Keep = 1152;
 
-        static readonly Dictionary<string, int> known = new Dictionary<string, int>();   // file, length, date -> silent samples at the end
+        static readonly Dictionary<string, int> known = new Dictionary<string, int>();   // file, length, date -> where its sound ends, samples; -1 = not known
 
         /// <summary>The first sample of <paramref name="clip"/>, read from <paramref name="path"/>, after which nothing is heard; 0 = not known.</summary>
         public static IEnumerator SoundEnd(string path, AudioClip clip, Action<int> got)
         {
             var info = new FileInfo(path);
             string key = path + "|" + info.Length + "|" + info.LastWriteTimeUtc.Ticks;
-            if (!known.TryGetValue(key, out int silent))
+            if (!known.TryGetValue(key, out int end))
             {
-                silent = -1;
+                end = -1;
                 if (path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
                 {
                     var job = Task.Run(() => Wav(path));
                     while (!job.IsCompleted) yield return null;
-                    silent = job.IsFaulted ? -1 : job.Result;
+                    end = job.IsFaulted ? -1 : job.Result;
                 }
-                else if (path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)) yield return Mp3(path, x => silent = x < 0 ? -1 : Mathf.Max(0, x - Keep));
-                known[key] = silent;
+                else if (path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)) yield return Mp3(path, x => end = x);
+                known[key] = end;
             }
-            int end = clip.samples - silent;
-            got(silent < 0 ? 0 : Mathf.Clamp(end, 0, clip.samples));
+            got(Mathf.Clamp(end, 0, clip.samples));
         }
 
-        /// <summary>Silent samples at the end of a WAV; -1 = it could not be read.</summary>
+        /// <summary>Where the sound of a WAV ends; -1 = it could not be read.</summary>
         static int Wav(string path)
         {
             const int Block = 1 << 15;
@@ -55,9 +55,9 @@ namespace PSXRacing
                 {
                     int at = Math.Max(0, end - Block), n = w.Read(at, b, end - at);
                     int last = Last(b, n, 2);
-                    if (last >= 0) return w.samples - 1 - (at + last);
+                    if (last >= 0) return at + last + 1;
                 }
-                return w.samples;
+                return 0;
             }
         }
 
@@ -71,23 +71,27 @@ namespace PSXRacing
         static IEnumerator Mp3(string path, Action<int> got)
         {
             string part = Path.Combine(Application.temporaryCachePath, "music_end_" + Guid.NewGuid().ToString("N") + ".mp3");
-            var job = Task.Run(() => CutMp3(path, part));
+            int before = 0, held = 0;
+            var job = Task.Run(() => CutMp3(path, part, out before, out held));
             while (!job.IsCompleted) yield return null;
-            int want = job.IsFaulted ? 0 : job.Result, silent = -1;
-            if (want > 0)
+            int end = -1; string why = job.IsFaulted ? job.Exception.GetBaseException().Message : job.Result ? null : "not an MP3 that can be cut";
+            if (why == null)
             {
                 AudioClip c = null;
-                yield return MusicLibrary.FromFile(part, (x, err) => c = x, false);
-                // (the length must be the one that was cut: a decoder that guesses it would move the end)
-                if (c != null && Mathf.Abs(c.samples - want) <= 3 * 1152)
+                yield return MusicLibrary.FromFile(part, (x, err) => { c = x; why = err; }, false);
+                if (c != null)
                 {
                     var b = new float[c.samples * c.channels];
-                    if (c.GetData(b, 0)) silent = c.samples - 1 - Last(b, c.samples, c.channels);
+                    int last = c.GetData(b, 0) ? Last(b, c.samples, c.channels) : -2;
+                    // (sound up to the last sample of a clip that came out too short: the end was not seen)
+                    if (last == -2 || c.samples < held - 3 * 1152 && last > c.samples - 3 * 1152) why = "its end does not decode (" + c.samples + " of " + held + " samples)";
+                    else end = last < 0 ? 0 : before + last + 1 + Keep;
+                    if (Application.isPlaying) UnityEngine.Object.Destroy(c); else UnityEngine.Object.DestroyImmediate(c);
                 }
-                if (c != null) UnityEngine.Object.Destroy(c);
             }
             try { File.Delete(part); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            got(silent);
+            if (why != null) Debug.Log("[Music] where the sound of " + Path.GetFileName(path) + " ends is not known: " + why);
+            got(end);
         }
 
         static readonly int[] Rates1 = { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 };
@@ -105,10 +109,11 @@ namespace PSXRacing
             return samples / 8 * (ver == 3 ? Rates1 : Rates2)[br] * 1000 / rate + (d[i + 2] >> 1 & 1);
         }
 
-        /// <summary>The last seconds of an MP3 as a file of their own, with a first frame that says how many there are. How many
-        /// samples it holds; 0 = this is not an MP3 that can be cut.</summary>
-        static int CutMp3(string path, string to)
+        /// <summary>The last seconds of an MP3 as a file of their own, with a first frame that says how many there are.
+        /// <paramref name="before"/>: the samples of sound before them, <paramref name="held"/>: those in it.</summary>
+        static bool CutMp3(string path, string to, out int before, out int held)
         {
+            before = held = 0;
             byte[] d = File.ReadAllBytes(path);
             int i = 0;
             if (d.Length > 10 && d[0] == 'I' && d[1] == 'D' && d[2] == '3') i = 10 + ((d[6] & 127) << 21 | (d[7] & 127) << 14 | (d[8] & 127) << 7 | d[9] & 127);
@@ -123,7 +128,7 @@ namespace PSXRacing
                 at.Add(i);
                 i += n;
             }
-            if (at.Count < 50) return 0;
+            if (at.Count < 50) return false;
             int keep = Math.Min(at.Count - 2, Seconds * rate / per), from = at[at.Count - keep], end = i;
             int first = at[1] - at[0], info = Find(d, head, first, "Xing"), len = end - from;
             if (info < 0) info = Find(d, head, first, "Info");
@@ -140,7 +145,8 @@ namespace PSXRacing
                 }
                 f.Write(d, from, len);
             }
-            return keep * per;
+            held = keep * per; before = (at.Count - keep - (info >= 0 ? 1 : 0)) * per;
+            return true;
         }
 
         static int Find(byte[] d, int at, int len, string s)
