@@ -6,7 +6,12 @@ O,_,cut=lap7.final(); c=St.City(CT); l=St.Lanes(BA); R,rest=St.rules(l); OWN={0,
 OW={1:5,2:6,3:7,4:8,5:21}; ROWS={}; LOG=[]; WARN=[]
 def across(P,s,M):   # where the line square to the piece at its station s meets the curve M -> metres to the left
     p=St.at(P,[s])[0]; t=np.array(St.tan(P,s)); n=np.array([-t[1],t[0]]); d=M-p; u=d@t; v=d@n; near=np.abs(v)<40; k=np.flatnonzero(((u[:-1]<=0)&(u[1:]>0)|(u[:-1]>=0)&(u[1:]<0))&near[:-1])
-    if not len(k): j=np.abs(np.where(near,u,1e9)).argmin(); return float(v[j]) if abs(u[j])<3 else np.nan
+    if not len(k): 
+        w=np.where(near&np.isfinite(u),np.abs(u),1e9); j=int(w.argmin())
+        if not w[j]<3: return np.nan
+        for j2 in(j-1,j+1):   # the curve ends just before the square: straight on (its last place as it is stood a foot beside where the line and the piece are not parallel)
+            if 0<=j2<len(u) and np.isfinite(u[j2]) and abs(u[j]-u[j2])>.05 and abs((v[j]-v[j2])/(u[j]-u[j2]))<1.5: return float(v[j]-u[j]*(v[j]-v[j2])/(u[j]-u[j2]))
+        return float(v[j])
     j=k[np.abs(v[k]).argmin()]; f=-u[j]/(u[j+1]-u[j]); return float(v[j]+f*(v[j+1]-v[j]))
 EXIT,SHORT=getattr(lap7,'EXIT',{}),getattr(lap7,'SHORT',{}); ONE={2273:(5.,25.)} if lap7.__name__=='lap7' else getattr(lap7,'ONE',{}); LOG+=lap7.final.note; TWO={r.two for r in O.values() if getattr(r,'two',None)}   # ramps that leave as a lane of the road | an exit lane shorter than its own taper: the ramp's zone draws it (row 6) | one lane that joins beside the shoulder
 nt=lambda r,g:[z for z in r.slots if z.kind=='T' and z.o0<=g<=z.c1]
@@ -22,7 +27,8 @@ for nm,r in O.items():   # arrows: every turn lane 18 m before its end and 37 m 
         if not tl: continue
         T=sorted(nt(r,j-3),key=lambda z:z.k); rt=any(z.kind=='R' and -2<j-z.c1<70 for z in r.slots)
         for d in(18.,55.):
-            if any(z.o1+4<j-d for z in tl): q+=[(z,j-d,6 if z is T[-1] and not rt else 2) for z in T if z.o1<j-d and z.c0>j-d]
+            if any(z.o1+4<j-d for z in tl): q+=[(z,j-d,getattr(r,'tmix',6) if z is T[-1] and not rt else 2) for z in T if z.o1<j-d and z.c0>j-d]
+    q+=[(r.slots[0],g_,4) for g_ in getattr(r,'own_arrows',())]   # a slip roadway's own right-turn arrows, read on the photo
     ARR[nm]=q
 def own(y,a,b):   # a line's place outside its own stretch: straight on (the profile's value there may belong to the next lane: 12 ft hooks at stop bars)
     y=np.array(y,float); n=len(y); a,b=int(max(0,a)),int(min(n,b)); k=np.arange(n); ok=np.flatnonzero(np.isfinite(y[a:b]))+a
@@ -41,6 +47,19 @@ for nm in LN:   # a line that jumps sideways from one metre to the next is two l
                 q_.append((y,e,z,ds,M2))
             e=z+1
     LN[nm]=q_
+WED=set()
+for nm,r in O.items():   # where a slip roadway leaves or joins its host, square to its first metre is not square to the host: the wedge between them belongs to the host's next | last piece
+    if not getattr(r,'at_host',None): continue
+    h,way,nd=r.at_host; H=O[h]; i=r.ch[0][0]; P=np.array(c.P[i],float)[:,:2]; L=float(St.cum(P)[-1]); s=.06 if way=='out' else L-.06; p=St.at(P,[s])[0]; t=np.array(St.tan(P,s))
+    for y,a,b,ds,M in list(LN[nm]):
+        if (way=='out' and a>1) or (way=='in' and b<r.L-1.5): continue
+        u=(M-p)@t; k=np.flatnonzero((u[:-1]<0)&(u[1:]>=0)); k=k[(k<25) if way=='out' else (k>r.L-25)]
+        if not len(k): continue
+        g0=float(k[0]+(-u[k[0]])/(u[k[0]+1]-u[k[0]])); gap=g0 if way=='out' else r.L-g0
+        if not .25<gap<12: continue
+        n=len(H.g); M2=np.full((n,2),np.nan); a_,b_=(nd-1.,nd+gap+.3) if way=='out' else (nd-gap-.3,nd+1.)
+        for j in range(int(a_)-1,min(n,int(b_)+3)): q=j-nd if way=='out' else r.L-(nd-j); q0=min(max(q,0.),r.L); e=M[int(min(q0,len(M)-2))]; e2=M[int(min(q0,len(M)-2))+1]; M2[j]=e+(e2-e)*(q-int(min(q0,len(M)-2)))
+        LN[h].append((np.where(np.isfinite(M2[:,0]),0.,np.nan),nd+.01 if way=='out' else a_,b_ if way=='out' else nd-.01,ds,M2)); WED.add(id(M2)); print('WEDGE',nm,'%.1f m'%gap)
 def thin(K,tol=.008,X=None):   # places that lie on the straight between their neighbors go; the game lays the line as points on the ground (PwWorld), so the straight between two of them has to hold there too (12 mm)
     if len(K)<3: return K
     d=np.abs(K[:,1]-np.interp(K[:,0],K[[0,-1],0],K[[0,-1],1]))/tol
@@ -50,6 +69,27 @@ def thin(K,tol=.008,X=None):   # places that lie on the straight between their n
     return np.r_[thin(K[:j+1],tol,None if X is None else X[:j+1]),thin(K[j:],tol,None if X is None else X[j:])[1:]]
 def on_ground(P,K):   # (metre of the piece, metres to the left) -> world, as the game does it
     p=St.at(P,K[:,0]); t=np.array([St.tan(P,s) for s in K[:,0]]); return p+np.c_[-t[:,1],t[:,0]]*K[:,1:2]
+def along(P,L,X):   # a curve beside a line that bends sharply (a slip roadway leaves its node from the middle of the host road): the points of the curve in their order, each with the place of the piece it stands square to -> [(s, metres to the left)], places only going up. Asked the other way round (a point of the curve for every place of the piece) the curve ran back and forth where the piece bends
+    sg=np.arange(.05,L-.04,.1); p=St.at(P,sg); t=np.array([St.tan(P,s) for s in sg]); C=[]
+    for q in X:
+        u=((q-p)*t).sum(1); k=np.flatnonzero((u[:-1]>=0)&(u[1:]<0)|(u[:-1]<=0)&(u[1:]>0)); o=[]
+        for j in k:
+            f=u[j]/(u[j]-u[j+1]); s=sg[j]+.1*f; a_=St.at(P,[s])[0]; t_=np.array(St.tan(P,s)); v=float((q-a_)@np.array([-t_[1],t_[0]])); e=float(np.hypot(*(a_+np.array([-t_[1],t_[0]])*v-q)))
+            if e<.03 and abs(v)<30: o.append((float(s),v))
+        C.append(o)
+    best=[];   # the most places in rising order, the ones that go on evenly before others
+    for i_,o in enumerate(C):
+        for s,v in o:
+            z=(1.,None)
+            for w,b_,j_,s_,_ in best[-60:]:
+                if j_<i_ and s_<s-.02:
+                    c_=w+1.-.02*(i_-j_-1)-.01*abs(s-s_)
+                    if c_>z[0]: z=(c_,(j_,s_))
+            best.append((z[0],z[1],i_,s,v))
+    if not best: return []
+    m=max(best,key=lambda q:q[0]); ix={(q[2],q[3]):q for q in best}; O_=[]
+    while m is not None: O_.append((m[3],m[4])); m=ix[m[1]] if m[1] else None
+    return O_[::-1]
 def whites(nm,r,P,L,a,b,x,n=0,head=True):   # the white lines of the profile on this piece: rows of kind 36 (style, number, place, metres to the left) and one of kind 37 (the street's own metre at the piece's start, for the rhythm of the broken lines)
     global NLN; O_=[(1 if r.noy else 0,0,37,round(float(a),2),0.)] if head else []; n0=n   # 1 = the profile says there is no yellow line here (the slip from Harris had the rules' own line beside the profile's)
     for y,la,lb,ds,M in LN[nm]:
@@ -58,7 +98,9 @@ def whites(nm,r,P,L,a,b,x,n=0,head=True):   # the white lines of the profile on 
         s0,s1=sorted((min(L,max(0.,x(u))),min(L,max(0.,x(v))))); j0,j1=int(max(0,u-14)),int(v+15); K=[]; st_=3.
         D_=M[max(0,int(u)):int(v)+1]; D_=D_[np.isfinite(D_).all(1)]; D_=D_[::3]; D_=np.diff(D_,axis=0) if len(D_)>2 else np.zeros((0,2))
         if len(D_)>1 and np.abs(np.degrees(np.arctan2(D_[:-1,0]*D_[1:,1]-D_[:-1,1]*D_[1:,0],(D_[:-1]*D_[1:]).sum(1)))).max()>2.: st_=.75   # a bend: no chord may turn by more than 5 degrees
-        for s in np.linspace(s0,s1,max(2,int((s1-s0)/st_)+1)):
+        if getattr(r,'is_slip',False) or id(M) in WED:
+            Z_=M[int(round(u)):int(round(v))+1]; Z_=Z_[np.isfinite(Z_).all(1)]; K=along(P,L,Z_); K=K if len(K)>1 or not id(M) in WED else []
+        for s in np.linspace(s0,s1,max(2,int((s1-s0)/st_)+1)) if not K else ():
             z=across(P,min(max(s,.05),L-.05),M[j0:j1])
             if np.isfinite(z): K.append((s,z))
         if len(K)<2: WARN.append((i_[0],'line without a place',round(u),round(v))); continue
