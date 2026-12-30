@@ -145,13 +145,19 @@ namespace PSXRacing
                     int p = head + info + 8;
                     void Put(int v) { x[p] = (byte)(v >> 24); x[p + 1] = (byte)(v >> 16); x[p + 2] = (byte)(v >> 8); x[p + 3] = (byte)v; p += 4; }
                     int has = d[head + info + 7];
-                    if ((has & 1) != 0) Put(keep);
-                    if ((has & 2) != 0) Put(len + first);
+                    if ((has & 1) != 0) Put(keep + 1);
+                    if ((has & 2) != 0) Put(len + first + at[at.Count - keep + 1] - from);
                     f.Write(x, 0, x.Length);
                 }
+                // One silent frame before the sound (a frame's head and nothing in it): a frame may lean on the bytes of the one before,
+                // and the game refuses a file whose first frame does. That is what an MP3 of changing bit rate came to.
+                var still = new byte[at[at.Count - keep + 1] - from];
+                Buffer.BlockCopy(d, from, still, 0, 4);
+                still[1] |= 1;
+                f.Write(still, 0, still.Length);
                 f.Write(d, from, len);
             }
-            held = keep * per; before = (at.Count - keep - (info >= 0 ? 1 : 0)) * per;
+            held = (keep + 1) * per; before = (at.Count - keep - (info >= 0 ? 1 : 0) - 1) * per;
             return true;
         }
 
