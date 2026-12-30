@@ -61,6 +61,26 @@ namespace PSXRacing.EditorTools
                 Page("3_stages_blower_na2", "partline", (s, c) => { Upgrades.SetStage(c, Upgrades.Kind.Power, 1); c.supercharged = true;
                     return new (string, object)[] { ("partGroup", PartShop.Group.Engine), ("partLine", "engine_na"), ("partStage", 2) }; });
                 Page("3_stages_turbo", "partline", (s, c) => new (string, object)[] { ("partGroup", PartShop.Group.Engine), ("partLine", "turbo_kit") });
+                // for PC149, 12-30 03:30: the inspection's lost words, the blower in every figure, the entry that stands
+                Page("4_bench_ground", "inspect", (s, c) => new (string, object)[] { ("inspectCarId", c.id), ("benchCarId", c.id), ("inspectComp", Inspection.Comp.Engine), ("inspectFound", new System.Collections.Generic.List<string> { "WORN PLUGS", "CRACKED BUSHING", "LEAKING STRUT" }) }, R34);
+                Page("4_bench_stands", "inspect", (s, c) => { Toolbox.SetRaise(s, c, Toolbox.Raise.Stands); return new (string, object)[] { ("inspectCarId", c.id), ("benchCarId", c.id), ("inspectComp", Inspection.Comp.Body) }; });
+                Page("4_bench_seller", "inspect", (s, c) =>
+                {
+                    var spec = CarCatalog.Get("mazda_rx_7_type_rs__fd___98") ?? CarCatalog.Get(R34);
+                    var theirs = CarMarket.MakeOwnedCar(s, spec, 60, 90000f, spec.price); s.cars.Remove(theirs);
+                    s.viewings.Add(new Viewing { car = theirs, source = "paper", standsAsked = true, standsRefused = true });
+                    return new (string, object)[] { ("inspectCarId", theirs.id), ("benchCarId", theirs.id), ("inspectComp", Inspection.Comp.Suspension) };
+                });
+                Page("5_specs_blower", "specs", (s, c) => { c.supercharged = true; return null; });
+                Page("5_event_stands", "prerace", (s, c) =>
+                {
+                    var ev = Events.ById("rookie");
+                    Events.SignUp(s, ev, out _);
+                    var e = Events.ActiveEntry(s, ev); e.blowerCounts = false;
+                    c.supercharged = true;
+                    s.day = Events.RaceDay(ev, e.edition, 0); s.slotIndex = Events.RaceSlot(ev, 0);
+                    return null;
+                });
                 Debug.Log("[Life148] OWNER 12-30 PICTURES DONE, " + cut + " cut texts -> " + dir);
             }
             finally { DeskSet.Boots = bootsWas; LifeHomeScreen.PcOnline = onlineWas; MenuKit.ScreenSizeOverride = Vector2.zero; LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }

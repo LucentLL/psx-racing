@@ -39,6 +39,8 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestInviteLetter), TestInviteLetter);
                 Guard(nameof(TestEnginePathNumbers), TestEnginePathNumbers);
                 Guard(nameof(TestEnginePathPage), TestEnginePathPage);
+                Guard(nameof(TestBlowerCounts), TestBlowerCounts);
+                Guard(nameof(TestBenchWords), TestBenchWords);
             }
             finally { BenchHoldSaves(false); LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
         }
@@ -162,6 +164,61 @@ namespace PSXRacing.EditorTools
             finally { Workbench.On = onWas; }
         }
 
+        /// <summary>What the old inspection page said and the bench did not (coordinator, 12-30): what the car is, his skill beside the
+        /// tools, what cannot be seen from here, the seller's no, a word when the car goes up or down, and what has been found.</summary>
+        static void TestBenchWords()
+        {
+            Line("THE BENCH'S WORDS: the car, the skill, what is out of sight, the seller's no, up and down, what was found");
+            if (!CarCatalog.Ready) { Check(false, "the catalog loads"); return; }
+            bool onWas = Workbench.On;
+            Workbench.On = true;
+            try
+            {
+                string world = BenchWorld(40f);
+                foreach (var (what, size) in HandSizes)
+                {
+                    var s = BenchLoad(world, out var car);
+                    var spec = CarCatalog.Get(car.specId);
+                    s.mechSkill = 37f;
+                    s.tools.Remove(Toolbox.Scope);
+                    using (var p = new PageHand("inspect", size, ("garageCarId", car.id), ("inspectCarId", car.id), ("benchCarId", car.id), ("inspectComp", Inspection.Comp.Engine)))
+                    {
+                        string line = p.Words().Split('\n').FirstOrDefault(t => t.StartsWith(spec.drv + "  ·  ")) ?? "";
+                        Check(line.Contains(DebugCarOps.SideLabel(s, car)) && line.Contains(spec.eType.ToUpperInvariant()), what + ": under the name: the drive, the side the wheel is on, the engine", line);
+                        Check(p.Says("MECHANIC SKILL 37"), what + ": his skill stands with the tools");
+                        Check(p.Says("not without a borescope"), what + ": the engine without a borescope: what stays hidden", p.Words().Replace('\n', '|'));
+                        if (Toolbox.RaiseOf(s, car) == Toolbox.Raise.Ground) p.Press("PUT IT ON THE LIFT");
+                        Check(p.Press("SET IT DOWN") && p.Says("wheels back on the floor"), what + ": set down: it says so", p.Buttons());
+                        p.Set("inspectComp", Inspection.Comp.Suspension); p.Call("Rebuild");
+                        Check(p.Says("Not from here: the underside"), what + ": on its wheels the underside is out of sight", p.Words().Replace('\n', '|'));
+                        Check(p.Press("PUT IT ON THE LIFT") && p.Says("the car is up, on the lift"), what + ": and up again", p.Buttons());
+                        Check(p.Says("Everything here is in plain sight"), what + ": now all of it can be seen");
+                        var found = p.Get<List<string>>("inspectFound");
+                        found.AddRange(new[] { "CRACKED BUSHING", "TORN BALL JOINT BOOT", "LEAKING STRUT" });
+                        p.Call("Rebuild");
+                        Check(p.Says("FOUND SO FAR") && found.All(f => p.Says("! " + f) || p.Says("Found so far: ")), what + ": what has turned up is on the page", p.Words().Replace('\n', '|'));
+                        for (int i = 0; i < 9; i++) found.Add("SOMETHING ELSE " + i);
+                        p.Call("Rebuild");
+                        Check(p.Says("Found so far: ") || found.All(f => p.Says("! " + f)), what + ": twelve of them: each on its line, or one line with how many more", p.Words().Replace('\n', '|'));
+                        found.Clear();
+                    }
+
+                    // a private seller who will not have it raised
+                    s = BenchLoad(world, out car);
+                    var spec2 = CarCatalog.All.First(c => !c.IsBuiltToTune && c.price > 3000);
+                    var theirs = CarMarket.MakeOwnedCar(s, spec2, 60, 90000f, spec2.price);
+                    s.cars.Remove(theirs);
+                    s.viewings.Add(new Viewing { car = theirs, source = "paper", standsAsked = true, standsRefused = true });
+                    using (var p = new PageHand("inspect", size, ("inspectCarId", theirs.id), ("benchCarId", theirs.id), ("inspectComp", Inspection.Comp.Body)))
+                    {
+                        Check(p.Says("LEVERAGE IN THE HAGGLE") && !p.Has("ASK FOR STANDS") && !p.Has("PUT IT ON THE LIFT"), what + ": the seller's no, and what it is worth", p.Words().Replace('\n', '|'));
+                        Check(p.Has("FINISH INSPECTION"), what + ": FINISH is there", p.Buttons());
+                    }
+                }
+            }
+            finally { Workbench.On = onWas; }
+        }
+
         // =================== 2. the invitation ===================
 
         /// <summary>What the letter says and opens, where KOL shows the list, and that the page leads to the race. (Pressed from the
@@ -269,6 +326,77 @@ namespace PSXRacing.EditorTools
             Line("       most power: turbo on " + turboTop + " cars, blower on " + blowerTop);
         }
 
+        /// <summary>
+        /// One car, one figure: the engine under a blower was what MY CARS, the car's page and the events' limit read. An entry
+        /// made before the blower counted stands to its end, and the event's page says so.
+        /// </summary>
+        static void TestBlowerCounts()
+        {
+            Line("THE BLOWER COUNTS: every page's figure is the engine page's, and the events' limit reads it");
+            if (!CarCatalog.Ready) { Check(false, "the catalog loads"); return; }
+            string off = null, kits = null; int cars = 0; float lo = 9f, hi = 0f;
+            foreach (var spec in CarCatalog.All)
+            {
+                if (spec.hp <= 0) continue;
+                for (int stage = 0; stage <= Upgrades.MaxStage; stage++)
+                {
+                    var c = new OwnedCar { id = "blown", specId = spec.id, upPower = stage, supercharged = true };
+                    int read = CarSpec.ToHp(Upgrades.EffectiveHp(c, spec)), nm = Upgrades.EffectiveTorqueNm(c, spec);
+                    int bare = CarSpec.ToHp(Upgrades.EffectiveHp(new OwnedCar { id = "bare", specId = spec.id, upPower = stage }, spec));
+                    if (!spec.CanFitTurboKit) { if (read != bare) off = off ?? spec.id + " takes no blower and reads " + read; continue; }
+                    EnginePaths.Now(c, spec, out int h, out int t);
+                    if (read != h || nm != t || TrackRecords.HpOf(c, spec) != h || Events.HpOf(c, spec) != h || read <= bare) off = off ?? spec.id + " stage " + stage + ": " + read + " / " + h + " hp, " + nm + " / " + t + " Nm";
+                    if (stage == 0) { cars++; lo = Mathf.Min(lo, read / (float)bare); hi = Mathf.Max(hi, read / (float)bare); }
+                    c.turbo = true;
+                    if (CarSpec.ToHp(Upgrades.EffectiveHp(c, spec)) != CarSpec.ToHp(spec.HpAtStage(stage, true))) kits = kits ?? spec.id;
+                }
+            }
+            Check(off == null && cars > 140, "the car page, the records, the events and the engine page read one figure, at every stage", off ?? cars + " cars, a blower gives x" + lo.ToString("0.00") + " to x" + hi.ToString("0.00"));
+            Check(kits == null, "under a turbo kit a blower counts for nothing", kits);
+
+            // over the limit by its blower alone
+            var ev = Events.All.First(e => e.maxHp > 0 && e.drv == null && e.origin == null && e.maxYear == 0 && e.minYear == 0 && e.repNeed == 0 && !e.street);
+            var mine = CarCatalog.All.First(c => c.CanFitTurboKit && CarSpec.ToHp(c.hp) <= ev.maxHp && CarSpec.ToHp(c.hp) * 1.1f > ev.maxHp);
+            foreach (var (what, size) in HandSizes)
+            {
+                LifeSimManager.StartNewGame("BLOWN", 25, LifeRules.DefaultJobIndex);
+                var s = LifeSimManager.State;
+                s.cars.Clear(); s.garageSlots = 4; s.money = 90000;
+                var car = CarMarket.MakeOwnedCar(s, mine, 90, 40000f, mine.price);
+                s.activeCar = car.id;
+                int stock = Events.HpOf(car, mine);
+                Check(Events.CarRefusal(ev, car) == null, what + ": " + mine.id + ", " + stock + " hp, may enter the " + ev.name);
+                bool ok = Events.SignUp(s, ev, out string said);
+                var e = Events.ActiveEntry(s, ev);
+                Check(ok && e != null && e.blowerCounts, what + ": a new entry goes by the new figure", said);
+                car.supercharged = true;
+                int blown = Events.HpOf(car, mine);
+                Check(blown > ev.maxHp && Events.CarRefusal(ev, car, e) == "OVER " + ev.maxHp + " HP" && !Events.StandsBlown(ev, car, e), what + ": the blower takes it over the limit", stock + " > " + blown);
+                int day = Events.RaceDay(ev, e.edition, 0), today = s.day, slot = s.slotIndex;
+                s.day = day; s.slotIndex = Events.RaceSlot(ev, 0);
+                using (var p = new PageHand("prerace", size))
+                {
+                    var shut = p.Find("now_go_event");
+                    Check(!p.Says("STANDS TO ITS END") && p.Says("OVER " + ev.maxHp + " HP") && shut != null && !shut.interactable, what + ": on the day GO TO EVENT is shut and says why", p.Buttons());
+                }
+                s.day = today; s.slotIndex = slot;
+                // the same entry, as a save from before has it
+                e.blowerCounts = false;
+                var back = JsonUtility.FromJson<LifeState>(JsonUtility.ToJson(s).Replace("\"blowerCounts\":false,", "").Replace(",\"blowerCounts\":false", ""));
+                Check(back.evEntries.Count == 1 && !back.evEntries[0].blowerCounts, what + ": a save from before has no word of it: the old figure");
+                Check(Events.CarRefusal(ev, car, e) == null && Events.StandsBlown(ev, car, e) && Events.CarRefusal(ev, car) != null, what + ": that entry stands, a new one would not");
+                Check(Events.HasEligibleCar(s, ev, e) && !Events.HasEligibleCar(s, ev), what + ": so no letter says he has no car for it");
+                s.day = day; s.slotIndex = Events.RaceSlot(ev, 0);
+                using (var p = new PageHand("prerace", size))
+                {
+                    Check(p.Says(blown + " HP WITH ITS BLOWER, OVER " + ev.maxHp) && p.Says("STANDS TO ITS END"), what + ": on the day the event's page says why it may start", p.Words().Replace('\n', '|'));
+                    var go = p.Find("now_go_event");
+                    Check(go != null && go.interactable, what + ": and GO TO EVENT is open", p.Buttons());
+                }
+                Check(car.fuel > 0f && !Events.StandsBlown(ev, new OwnedCar { specId = car.specId, supercharged = true, upPower = 4 }, e), what + ": it covers the blower only, not a stage that was over before");
+            }
+        }
+
         static void TestEnginePathPage()
         {
             Line("THE ENGINE'S PAGE: three ways side by side, the stages of the chosen one, and back");
@@ -316,7 +444,8 @@ namespace PSXRacing.EditorTools
                 using (var p = new PageHand("enginepaths", size, ("garageCarId", sky.id)))
                 {
                     Check(p.Has("way_turbo") && !p.Has("way_natural") && !p.Has("way_blower"), what + ": a factory turbo: its own way can be pressed", p.Buttons());
-                    Check(p.Says("There is no build without it") && p.Says("A blower does not go on top"), what + ": the other two stand there with the reason", p.Words().Replace('\n', '|'));
+                    Check(p.Says("NOT OFFERED YET") && p.Says("no figures yet for this engine without its turbo") && p.Says("came from the factory with its turbo") && p.Says("THE ONLY WAY OFFERED SO FAR"),
+                          what + ": the other two stand there, not offered yet, with the reason", p.Words().Replace('\n', '|'));
                     Check(p.Press("way_turbo") && p.Get<string>("partLine") == "engine_boost" && p.Has("stage4") && !p.Has("stage0"), what + ": pressed: its stages", p.Buttons());
                     p.Call("GoBack");
                     Check(p.Get<string>("tab") == "enginepaths", what + ": BACK: the engine's page", p.Get<string>("tab"));

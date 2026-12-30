@@ -63,26 +63,36 @@ namespace PSXRacing.LifeSim
 
             float H = BodyH, W = ColW;
             bool small = MenuKit.DesignHeight < 700f;
-            const float titleH = 30f, footH = 40f;
-            float carBandH = small ? 128f : 200f;
+            const float footH = 40f;
+            float titleH = small ? 22f : 30f, carBandH = small ? 124f : 200f;
             benchRowH = small ? 20f : 23f;
-            float y = -6f;
+            float y = small ? -4f : -6f;
 
             // ---- title row: the car, its layout, where it stands, the block's time ----
             var spec = CarCatalog.Get(car.specId);
             string layout = spec != null && !string.IsNullOrEmpty(spec.drv) ? spec.drv.ToUpperInvariant() : "FR";
             var acc = Toolbox.AccessFor(S, car);
-            string toolsLine = "JACK" + (acc.lift ? ", LIFT" : "") + (acc.impact ? ", WRENCH" : "") +
-                               (acc.scope ? ", SCOPE" : "") + (acc.lamp ? ", LAMP" : "");
+            string toolsLine = "TOOLS: JACK" + (acc.lift ? ", LIFT" : "") + (acc.impact ? ", WRENCH" : "") +
+                               (acc.scope ? ", SCOPE" : "") + (acc.lamp ? ", LAMP" : "") + "  ·  MECHANIC SKILL " + Mathf.FloorToInt(S.mechSkill);
             string left = Inspection.OpenToday(S, car) ? Workbench.Minutes(Mathf.Max(0, car.benchLeft)) + " LEFT IN THIS BLOCK"
                                                       : "STARTING COSTS A BLOCK (4 H)";
             // The page's name goes on the strip, so the car's name has the line: whole, in as large a letter as it takes.
             bool named = StripName("INSPECT");
-            string right = "TOOLS: " + toolsLine + "   " + left;
-            float rightW = Mathf.Min(W * 0.62f, Mathf.Ceil(EvTextW(right, 20, false)) + 6f);
-            EvLine(right, 20, ColR - rightW, y, rightW, titleH, EvSilver, TextAnchor.MiddleRight, false, null, 1f);
-            EvLine((named ? "" : "INSPECT - ") + car.displayName + "  ·  " + layout, 24, ColL, y, W - rightW - 20f, titleH, MenuKit.Accent, TextAnchor.MiddleLeft, true, null, 1f);
-            y -= titleH + 4f;
+            float rightW = Mathf.Min(W * 0.5f, Mathf.Ceil(EvTextW(left, 20, false)) + 6f);
+            EvLine(left, 20, ColR - rightW, y, rightW, titleH, EvSilver, TextAnchor.MiddleRight, false, null, 1f);
+            EvLine((named ? "" : "INSPECT - ") + car.displayName, 24, ColL, y, W - rightW - 20f, titleH, MenuKit.Accent, TextAnchor.MiddleLeft, true, null, 1f);
+            y -= titleH;
+            // Under it what the car is, for reading the picture (where the engine sits, which side the wheel is on), and what he has to look with.
+            string engine = "";
+            if (spec != null)
+            {
+                string boost = Dyno.EngineWord(spec, car.turbo, car.supercharged);
+                engine = "  ·  " + (string.IsNullOrEmpty(spec.eType) ? "" : spec.eType.ToUpperInvariant() + " ") + boost.Substring(0, Mathf.Max(0, boost.IndexOf(',')));
+            }
+            float toolsW = Mathf.Min(W * 0.62f, Mathf.Ceil(EvTextW(toolsLine, 20, false)) + 6f);
+            EvLine(toolsLine, 20, ColR - toolsW, y, toolsW, 22f, MenuKit.Dim, TextAnchor.MiddleRight, false, null, 1f);
+            EvLine(layout + "  ·  " + DebugCarOps.SideLabel(S, car).ToUpperInvariant() + engine, 20, ColL, y, W - toolsW - 20f, 22f, Color.white, TextAnchor.MiddleLeft, false, null, 1f);
+            y -= small ? 24f : 28f;
 
             // ---- the car, with the eight systems beside it ----
             float sysW = Mathf.Clamp(W * 0.23f, 196f, 260f), gap = 5f;
@@ -116,11 +126,11 @@ namespace PSXRacing.LifeSim
                     }, 15, bg);
                 BenchName(sysBtn, cap, sysW, sysH, seen > 0 ? seen + "/" + of : null);
             }
-            y -= carBandH + 10f;
+            y -= carBandH + 8f;
 
             // ---- the band under the car: the parts (left), the odds or the roll (right) ----
             float footTop = -(H - footH - 6f);
-            float bandTop = y, bandH = bandTop - footTop - 8f;
+            float bandTop = y, bandH = bandTop - footTop - (small ? 4f : 8f);
             float partsW = Mathf.Round(W * 0.52f), detX = ColL + partsW + 14f, detW = ColR - detX;
             var subs = Inspection.SubsOf(inspectComp);
             int rows = Mathf.CeilToInt(subs.Length / 2f);
@@ -291,6 +301,7 @@ namespace PSXRacing.LifeSim
                 bool back = can && owned && car.noWheels && S.wheelRack.Contains(own);
                 float upY = btnY + btnH + 6f, textEnd = !wheels ? bottom : (toRack || back ? upY : btnY) + 4f;
                 void Row(string s, Color? col = null, bool bold = false) { if (y - benchRowH >= textEnd) BLine(Fit(s), x, w, ref y, col, bold); }
+                void Line(string s, Color col) { if (y - benchRowH < textEnd) return; EvLine(s, 20, x, y, w, benchRowH, col, TextAnchor.MiddleLeft, false, null, 1f); y -= benchRowH; }
 
                 Row(Inspection.Name(inspectComp), MenuKit.Accent, true);
                 if (wheels && owned)
@@ -299,9 +310,10 @@ namespace PSXRacing.LifeSim
                     else Row((inspectWheelsOff ? "Off it: " : "On it: ") + WheelSets.Label(own));
                 }
                 if (wheels && !can) Row(WheelsWhyNot(car, acc), MenuKit.Accent);
-                Row("Your skill: " + Mathf.FloorToInt(k) + " - " + Workbench.SkillWord(k));
                 int n = BenchLooked(car, inspectComp, out int all);
-                Row("Looked at today: " + n + " of " + all, MenuKit.Dim);
+                Line("Your skill: " + Mathf.FloorToInt(k) + " - " + Workbench.SkillWord(k) + "  ·  Looked at today: " + n + " of " + all, Color.white);
+                // What cannot be seen from here, and what it would take. (A car with its wheels off has said it above.)
+                if (!wheels) foreach (var s in BenchHidden(acc)) Line(s, MenuKit.Accent);
                 var known = new List<string>();
                 foreach (var s in Inspection.SubsOf(inspectComp))
                     foreach (var f in Workbench.KnownUnder(car, s)) known.Add(f.label);
@@ -313,7 +325,18 @@ namespace PSXRacing.LifeSim
                     y -= Mathf.Min(fh, 48f) + 2f;
                 }
                 if (known.Count > 0) Row(ClipList("Known here: ", known, maxChars), MenuKit.Bad);
-                if (inspectFound.Count > 0) Row(ClipList("Found today: ", inspectFound, maxChars), MenuKit.Bad);
+                // Everything this inspection has turned up: a line each where they all fit, else side by side, else one line that says how many more.
+                int all2 = inspectFound.Count, room = Mathf.FloorToInt((y - textEnd) / benchRowH) - 1, cols = all2 <= room ? 1 : 2, lines = (all2 + cols - 1) / cols;
+                float half = (w - 14f) * 0.5f;
+                if (cols == 2) foreach (var f in inspectFound) if (EvTextW("! " + f, 20, false) * 0.72f > half) lines = 99;
+                if (all2 > 1 && lines <= room)
+                {
+                    BLine("FOUND SO FAR", x, w, ref y, MenuKit.Bad, true);
+                    for (int i = 0; i < all2; i++)
+                        EvLine("! " + inspectFound[i], 20, x + i % cols * (half + 14f), y - i / cols * benchRowH, cols == 1 ? w : half, benchRowH, MenuKit.Bad, TextAnchor.MiddleLeft, false, null, 1f);
+                    y -= lines * benchRowH;
+                }
+                else if (all2 > 0) Row(ClipList("Found so far: ", inspectFound, maxChars), MenuKit.Bad);
                 Row("Pick a part to see the odds.", MenuKit.Dim);
                 if (wheels) BenchWheels(car, spec, owned, can, toRack, back, acc, x, w, btnY, upY, btnH);
                 return;
@@ -655,6 +678,21 @@ namespace PSXRacing.LifeSim
                 () => { wheelTargetId = car.id; wheelsFromInspect = true; tab = "wheels"; Rebuild(); });
         }
 
+        /// <summary>What of this system cannot be seen as the car stands and with his tools, a line each (the old page's
+        /// Inspection.AccessLine, cut to what is missing).</summary>
+        List<string> BenchHidden(Toolbox.Access acc)
+        {
+            bool under = false, wheel = false, rails = false, scope = false;
+            foreach (var s in Inspection.SubsOf(inspectComp)) { under |= s.underside; wheel |= s.wheelOff; rails |= s.liftOnly; scope |= s.scope; }
+            var l = new List<string>();
+            if (under && acc.raise == Toolbox.Raise.Ground) l.Add("Not from here: the underside. Raise the car and it opens up.");
+            else if (rails && acc.raise != Toolbox.Raise.Lift) l.Add(acc.lift ? "Not from here: the frame rails. They need it up on the lift." : "Not from here: the frame rails. They need a lift.");
+            if (wheel && !Inspection.WheelsComeOff(acc)) l.Add(acc.impact || acc.lift ? "Behind the wheels: they come off once it is raised." : "Behind the wheels: they stay on without an impact wrench.");
+            if (scope && !acc.scope) l.Add("Inside the engine: not without a borescope.");
+            if (l.Count == 0) l.Add(under && acc.raise == Toolbox.Raise.Stands ? "On stands you see the underside, but not well." : "Everything here is in plain sight.");
+            return l;
+        }
+
         /// <summary>Why the wheels stay on it (or the set stays on the rack), in words he can act on.</summary>
         string WheelsWhyNot(OwnedCar car, Toolbox.Access acc) =>
             CarWhere.Away(S, car) ? "At the shop until it is back."
@@ -691,8 +729,17 @@ namespace PSXRacing.LifeSim
             foreach (var vv in S.viewings)
                 if (vv.car != null && vv.car.id == car.id) { visit = vv; break; }
             bool paper = visit != null && visit.source != "lot";
-            string state = paper && !up && visit.standsRefused ? "SELLER SAYS IT STAYS ON ITS WHEELS" : "THE CAR IS " + Toolbox.RaiseName(now);
-            if (!(paper && !up && visit.standsRefused))
+            string state = "THE CAR IS " + Toolbox.RaiseName(now);
+            bool refused = paper && !up && visit.standsRefused;
+            if (refused)
+            {
+                // No button to raise it: what the no is worth stands in its place.
+                const string No = "THE SELLER SAYS IT STAYS ON ITS WHEELS.";
+                float nw = ColW - bw - 12f;
+                EvLine(EvFit(nw, 20, true, No + " NO STANDS, NO UNDERSIDE: THAT IS LEVERAGE IN THE HAGGLE", "IT STAYS ON ITS WHEELS: THAT IS LEVERAGE IN THE HAGGLE"),
+                    20, ColL, y, nw, h, MenuKit.Bad, TextAnchor.MiddleLeft, true, null, 1f);
+            }
+            else
             {
                 bool mustAsk = paper && !up && !visit.standsAsked;
                 string cap = up && car.noWheels ? "PUT WHEELS ON FIRST" : up ? "SET IT DOWN"
@@ -711,13 +758,14 @@ namespace PSXRacing.LifeSim
                         : best == Toolbox.Raise.Lift ? "PUT IT ON THE LIFT" : "PUT IT ON STANDS";
                     LifeSimManager.Save();
                     Rebuild();
+                    Toast(to == Toolbox.Raise.Ground ? "wheels back on the floor" : "the car is up, " + Toolbox.RaiseName(to).ToLowerInvariant());
                 }, up ? (Color?)null : new Color(0.16f, 0.30f, 0.34f, 1f));
             }
             // Your own car: the parts shop is a door from the bench too, and BACK comes back to it.
             float pw = visit == null && S.FindCar(car.id) != null ? Mathf.Min(200f, ColW * 0.2f) : 0f;
             if (GapAtTrack) pw = 0f;   // life148: no parts shop at a track
             if (pw > 0f) BenchButton("PARTS + TUNING", ColR - bw - 10f - pw, y, pw, h, () => OpenParts(car, "inspect"), new Color(0.42f, 0.34f, 0.10f, 1f));
-            EvLine(state, 20, ColL + bw + 12f, y, ColW - 2f * bw - 24f - (pw > 0f ? pw + 10f : 0f), h, up ? MenuKit.Good : MenuKit.Dim,
+            if (!refused) EvLine(state, 20, ColL + bw + 12f, y, ColW - 2f * bw - 24f - (pw > 0f ? pw + 10f : 0f), h, up ? MenuKit.Good : MenuKit.Dim,
                 TextAnchor.MiddleCenter, true, null, 1f);
             BenchButton("FINISH INSPECTION", ColR - bw, y, bw, h, () => BenchFinish(), new Color(0.16f, 0.30f, 0.34f, 1f));
         }
