@@ -368,7 +368,7 @@ namespace PSXRacing.EditorTools
             int i = Mathf.Clamp(Mathf.FloorToInt(at), 0, sr.Count - 2);
             float t = Mathf.Clamp01(at - i);
             float own = Mathf.Lerp(sr.c[i].y, sr.c[i + 1].y, t) + RoadLift + 0.012f - 0.015f * Mathf.Min(Mathf.Abs(lat), sr.r.w * 0.5f);
-            if (sr.r.cont == 3) return own;
+            if (sr.r.cont == 3) return WideMouthY(sr, p, at * SideStepM, lat, own);
             float half = RoadWidth * 0.5f;
             if (sr.r.cont != 0)
             {
@@ -533,8 +533,10 @@ namespace PSXRacing.EditorTools
             TrackLaneLadder(RoadWidth, false, out _, out float shoulderM, out _);
             int tris = 0, bars = 0; float deepest = 0f; string deepAt = "";
             SideRoadsOverRoadside();
+            // the drives of a mountain's wide stretch are pale dirt on the photo
+            var wideDirt = wide != null && wide.wild != 0 ? MakeMat("WideDirt", WideLooseDir + "WideDirt.png", affine: 0f) : null;
             for (int r = 0; r < sideRoads.Count; r++)
-                SideRoadBuild(r, root.transform, shoulderM, asphalt, gravel, edge, paint, uox, uoz, tile, ref tris, ref bars, ref deepest, ref deepAt);
+                SideRoadBuild(r, root.transform, shoulderM, asphalt, wideDirt != null && sideRoads[r].r.cont == 3 ? wideDirt : gravel, edge, paint, uox, uoz, tile, ref tris, ref bars, ref deepest, ref deepAt);
             Log(SideRoadsBuried()); Log(SideRoadsGrade());
             int signs = BuildSideSigns(pts, root.transform, RoadWidth * 0.5f);
             // the minimap's thin lines (HudMinimap.DrawRace): each road's own middle, a point every 16 m or so

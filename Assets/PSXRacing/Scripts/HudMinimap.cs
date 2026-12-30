@@ -906,6 +906,7 @@ namespace PSXRacing
                     Diamond(vh, at, (far ? 3.8f : 4.8f) * px, ColGate);
                 }
             }
+            if (freeRoam) StripMark(vh, px, edge);
             if (Destination(out var dw))
             {
                 var at = LiveLocal(dw);

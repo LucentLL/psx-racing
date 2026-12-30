@@ -55,11 +55,8 @@ namespace PSXRacing
             IsOpen = true; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; MenuKit.EnsureEventSystem();
             canvas = MenuKit.Canvas(transform, "DragSlipCanvas", 140);
             MenuKit.Panel(canvas.transform, "Backdrop", new Color(0.05f, 0.05f, 0.05f, 0.72f));
-            float wide = Mathf.Min(760f, MenuKit.HalfWidth * 2f - 60f), tall = 536f;
-            // (the paper and the buttons under it share the screen's height: on a phone the paper is a little smaller)
-            float high = MenuKit.DesignHeight, k0 = Mathf.Min(1f, (high - 56f - 40f) / tall), gap = Mathf.Max(12f, (high - tall * k0 - 56f - 14f) * 0.5f);
-            var sheet = MenuKit.Rect(canvas.transform, "Slip", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, high * 0.5f - gap - tall * k0 * 0.5f), new Vector2(wide, tall), Paper);
-            sheet.localScale = new Vector3(k0, k0, 1f);
+            float wide = Mathf.Min(760f, MenuKit.HalfWidth * 2f - 60f);
+            var sheet = MenuKit.Rect(canvas.transform, "Slip", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(wide, 500f), Paper);
             var top = new Vector2(0.5f, 1f); float y = -30f, col = wide * 0.36f, c0 = -wide * 0.5f + wide * 0.28f + col * 0.5f, c1 = c0 + col;
             MenuKit.Label(sheet, DragRun.Place, 28, top, new Vector2(0f, y), TextAnchor.MiddleCenter, Ink, wide - 40f, 36f, true); y -= 34f;
             MenuKit.Label(sheet, "QUARTER MILE", 20, top, new Vector2(0f, y), TextAnchor.MiddleCenter, Pale, wide - 40f, 26f); y -= 40f;
@@ -77,7 +74,10 @@ namespace PSXRacing
                 y -= big ? 34f : 30f;
             }
             y -= 4f; string verdict = s.Verdict; int cut = verdict.IndexOf('\n'); if (cut >= 0) verdict = verdict.Substring(cut + 1);
-            MenuKit.Para(sheet, verdict, 24, top, new Vector2(0f, y), out _, TextAnchor.UpperCenter, s.won ? new Color(0.06f, 0.36f, 0.14f) : Ink, wide - 40f, true);
+            MenuKit.Para(sheet, verdict, 24, top, new Vector2(0f, y), out float vh, TextAnchor.UpperCenter, s.won ? new Color(0.06f, 0.36f, 0.14f) : Ink, wide - 40f, true);
+            // (the paper ends where the print ends; it and the buttons under it share the screen's height: on a phone the paper is a little smaller)
+            float tall = -y + vh + 24f, high = MenuKit.DesignHeight, k0 = Mathf.Min(1f, (high - 56f - 40f) / tall), gap = Mathf.Max(12f, (high - tall * k0 - 56f - 14f) * 0.5f);
+            sheet.sizeDelta = new Vector2(wide, tall); sheet.anchoredPosition = new Vector2(0f, high * 0.5f - gap - tall * k0 * 0.5f); sheet.localScale = new Vector3(k0, k0, 1f);
             foreach (var o in sheet.GetComponentsInChildren<UnityEngine.UI.Outline>(true)) o.enabled = false;   // (print on paper has no dark edge)
             float bw = Mathf.Min(230f, (MenuKit.HalfWidth * 2f - 60f) / 4f - 10f), bx = bw + 10f; var bottom = new Vector2(0.5f, 0.5f); float by = high * 0.5f - gap - tall * k0 - 14f - 28f;
             MenuKit.Button(canvas.transform, "RUN AGAIN", bottom, new Vector2(-1.5f * bx, by), new Vector2(bw, 56f), () => Leave(again), 21, new Color(0.20f, 0.30f, 0.24f, 1f));

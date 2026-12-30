@@ -1040,7 +1040,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "dragstrip", group = LabGroup.World, name = "DRAG STRIP IN CONCORD", when = LabWhen.NextLoad, pcOnly = true, option = true,
-                def = () => false,
+                def = () => true,
                 look = "Charlotte, northeast: a quarter-mile strip off the boulevard, with its pits, stands, line and tree, and its entry in the track lists and on the city map. Changes with the next load of the city.",
                 env = new[] { "PSX_DRAGSTRIP" }, members = new[] { "DragStrip.On" },
             });
@@ -1658,13 +1658,21 @@ namespace PSXRacing
                 env = new[] { "PSX_LAMPMAP_MIP0" }, members = new[] { "CarLights.LampMapMip0" },
                 def = () => false,   // as the game starts it (431abb5c): without it LAB called an untouched row changed
             });
+            // the dash behind an open door (148): read every frame a door is open, so live
+            Register(new LabRow
+            {
+                id = "cabindash", group = LabGroup.Cars, name = "DASH BEHIND AN OPEN DOOR", when = LabWhen.Now,
+                look = "A door open, on MY CARS, in the garage or on foot: the dash, the console, the gauges and the wheel stand in front of the seats.",
+                env = new[] { "PSX_CABINDASH" }, members = new[] { "CarParts.Dash" },
+                def = () => true,    // ON since PC148
+            });
             // CARS-1219 (owner 12-19, slide 2): read at every table push, so live
             Register(new LabRow
             {
                 id = "taillampaim", group = LabGroup.Cars, name = "TAIL LAMPS LIGHT BEHIND", when = LabWhen.Now,
-                look = "Hood view, lights on, braking: the raised pop-up lamps and the hood no longer glow red from the car's own tail lamps.",
+                look = "Night, a door open or the hood view, braking: seats, sills, hood and the ground beside the car no longer glow red from the car's own tail lamps.",
                 env = new[] { "PSX_TAILLAMP_AIM" }, members = new[] { "StreetLights.AimedTailLamps" },
-                def = () => false,   // as the game starts it (OFF until it is seen to cure slide 2)
+                def = () => true,    // ON since PC148
             });
             // taillamps-1225: read at every table push, so live
             Register(new LabRow

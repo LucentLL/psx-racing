@@ -43,8 +43,8 @@ namespace PSXRacing.EditorTools
                 Check(Relations.ShopKind(Relations.NightShiftId) == PlaceKind.Mechanic && Relations.ShopKind(Relations.SprayId) == PlaceKind.Paint &&
                       Relations.ShopKind("dealer") == PlaceKind.Hidden,
                       "a counter can read whose work each does (mechanic-like, paint-like)");
-                Check(!Places.IsKnown(s, ns) && !Places.IsKnown(s, u9) && Places.Listed(s).FindAll(p => !p.offMap).Count == (Dyno.Up && ShopTalk.On ? 10 : 9),
-                      "neither is known on day one: the map still has its nine markers (the insurer, round SHOPS), ten with the dyno", Places.Listed(s).Count);
+                Check(!Places.IsKnown(s, ns) && !Places.IsKnown(s, u9) && Places.Listed(s).FindAll(p => !p.offMap).Count == (Dyno.Up && ShopTalk.On ? 10 : 9) + (DragVisit.InMenu ? 1 : 0),
+                      "neither is known on day one: the map still has its nine markers (the insurer, round SHOPS), one more each with the dyno and the drag strip", Places.Listed(s).Count);
                 var biz = Relations.Businesses(s);
                 var bizIds = new List<string>();
                 foreach (var b in biz) bizIds.Add(b.id);
@@ -255,6 +255,7 @@ namespace PSXRacing.EditorTools
                 LifeSimManager.MigrateToTrackRecords(o);   // (v35: this test's career has not begun its month of track times)
                 LifeSimManager.MigrateToPhone(o);          // (v36: the step above stamps its own version)
                 LifeSimManager.MigrateToFootage(o);        // (v37: the career's own mark)
+                LifeSimManager.MigrateToTrunk(o);          // (v38: what lies in the trunk)
                 var worked = JsonUtility.FromJson<LifeState>(JsonUtility.ToJson(o));
                 string before = JsonUtility.ToJson(worked);
                 worked.saveVersion = 31;

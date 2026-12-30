@@ -116,6 +116,9 @@ namespace PSXRacing
         static readonly List<CarEngineBay> live = new List<CarEngineBay>();
         public static int LiveCount { get { live.RemoveAll(b => b == null); return live.Count; } }
 
+        /// <summary>The catalogue car a body belongs to, or null.</summary>
+        internal static CarSpec SpecOf(MeshFilter body) => body != null && specs.TryGetValue(body, out var s) ? s : null;
+
         public static CarEngineBay Of(MeshFilter body) => body != null ? body.GetComponent<CarEngineBay>() : null;
 
         /// <summary>Load this car's engine and kit now (a place where its lid can
@@ -123,6 +126,7 @@ namespace PSXRacing
         public static CarEngineBay Preload(MeshFilter body, CarModelDef def, CarSpec spec = null)
         {
             if (body == null || !CarParts.Allowed(def, body)) return null;
+            CarParts.WarmCabin(body, def);      // (its cabin too: ready before a door moves)
             var pdef = CarParts.PartsDef(def);
             if (pdef == null || !pdef.hasEngineMount) return null;
             if ((CarParts.Available(def) & CarParts.Hood) == 0) return null;

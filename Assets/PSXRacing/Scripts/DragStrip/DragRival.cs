@@ -75,10 +75,10 @@ namespace PSXRacing
         /// <summary>A car worth racing the player's: from the ones the game lines up around his, the nearest in power for its weight.</summary>
         public static CarSpec Pick(CarController player, int seed)
         {
-            var mine = player.activeSpec; if (mine == null || string.IsNullOrEmpty(mine.id)) mine = CarCatalog.Get(RaceHandoff.CarSpecId);
+            var mine = DragField.Mine(player);
             float hpkg = mine == null || mine.hp <= 0 || mine.kg <= 0 ? 0.2f : player.activeSpec == mine ? mine.HpAtStage(player.activeTune.power, player.turboKit) / Mathf.Max(1f, player.massKg) : mine.hp / (float)mine.kg;
             CarSpec best = null; float least = float.MaxValue;
-            foreach (var s in RacerPool.BuiltInField(mine, 6, seed))
+            foreach (var s in DragField.Draw(player, 6, seed))
             {
                 if (s == null || s.hp <= 0 || s.kg <= 0) continue;
                 float off = Mathf.Abs(Mathf.Log(s.hp / (float)s.kg / hpkg)); if (off < least) { least = off; best = s; }
@@ -149,9 +149,23 @@ namespace PSXRacing
         /// <summary>Alone down the track (the player has left the lane): no race, home.</summary>
         public void Alone() { if (job == Job.Wait || job >= Job.Race) return; if (car.OnMark) { car.GridRelease(); car.GridNoBurn = false; } Take(WayHome(lane)); top = 26f; Now(Job.Home); }
 
+        // ---- far off: he stands there and nothing of him is worked out ----------------------------------------------
+        Behaviour[] works; float stillT;
+        public bool Resting { get; private set; }
+        /// <summary>He has settled on his springs.</summary>
+        public bool Still { get { if (Resting) return true; stillT = Waiting && car.Body != null && car.Body.linearVelocity.sqrMagnitude < 0.01f ? stillT + Time.deltaTime : 0f; return stillT > 2f; } }
+        public void Rest(bool on)
+        {
+            if (Resting == on) return; Resting = on; stillT = 0f; var clock = DragPace.Begin();
+            if (works == null) works = new Behaviour[] { car, GetComponent<EngineAudio>(), GetComponent<TireAudio>(), GetComponent<SkidMarks>(), GetComponent<TireSmoke>(), GetComponent<CarBodyLean>(), this };
+            foreach (var w in works) if (w != null) w.enabled = !on; foreach (var a in GetComponentsInChildren<AudioSource>(true)) a.mute = on; if (car.Body != null) car.Body.isKinematic = on;
+            DragPace.End(on ? "the car of the other lane at rest" : "the car of the other lane at work", clock);
+        }
+
         /// <summary>Set down somewhere on his way, out of sight.</summary>
         public void Put(float s, float t, float yaw, int inLane)
         {
+            Rest(false);
             car.GridRelease(); car.GridNoBurn = false; car.TeleportTo(Ground(site, s, t) + Vector3.up * 0.12f, Quaternion.LookRotation(Quaternion.Euler(0f, yaw, 0f) * site.Down));
             car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true;
             if (inLane < 0) Now(Job.Wait); else { Call(inLane); along = cum[cum.Length - 1] - Mathf.Max(0f, -s); }

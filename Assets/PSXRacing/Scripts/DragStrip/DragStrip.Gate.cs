@@ -34,7 +34,7 @@ namespace PSXRacing
                 face.v.Add(c - r * x - up * (0.5f * SignHigh)); face.v.Add(c - r * x + up * (0.5f * SignHigh)); face.v.Add(c + r * x + up * (0.5f * SignHigh)); face.v.Add(c + r * x - up * (0.5f * SignHigh));
                 face.uv.Add(new Vector2(0f, 0f)); face.uv.Add(new Vector2(0f, 1f)); face.uv.Add(new Vector2(1f, 1f)); face.uv.Add(new Vector2(1f, 0f)); for (int q = 0; q < 4; q++) face.n.Add(f); face.t.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
             }
-            var mat = new Material(mats[(int)DragSite.Mat.Lens]) { name = "DragStrip sign", hideFlags = HideFlags.DontSave, mainTexture = tex }; mat.SetColor("_Color", Color.white); mat.SetFloat("_Emission", 1f);   // (lit by the hour, like every lens here)
+            var mat = new Material(mats[(int)DragSite.Mat.Lens]) { name = "DragStrip sign", hideFlags = DragStrip.WithCity, mainTexture = tex }; mat.SetColor("_Color", Color.white); mat.SetFloat("_Emission", 1f);   // (lit by the hour, like every lens here)
             Part("faces", face, mat);
             for (int i = -1; i <= 1; i += 2)
             {
@@ -68,7 +68,7 @@ namespace PSXRacing
                 int c = v.Count; for (int k = 0; k < N; k++) { float w = k * 2f * Mathf.PI / N; v.Add(b + (x * Mathf.Cos(w) + y * Mathf.Sin(w)) * r); n.Add(d); uv.Add(Vector2.zero); }
                 for (int k = 1; k + 1 < N; k++) t.AddRange(new[] { c, c + k, c + k + 1 });
             }
-            public Mesh Mesh(string name, bool white = false) { var m = new Mesh { name = name, hideFlags = HideFlags.DontSave }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); if (white) { var w = new Color32[v.Count]; for (int i = 0; i < w.Length; i++) w[i] = new Color32(255, 255, 255, 255); m.colors32 = w; } m.SetTriangles(t, 0); m.RecalculateBounds(); m.UploadMeshData(true); return m; }
+            public Mesh Mesh(string name, bool white = false) { var m = new Mesh { name = name, hideFlags = DragStrip.WithCity }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); if (white) { var w = new Color32[v.Count]; for (int i = 0; i < w.Length; i++) w[i] = new Color32(255, 255, 255, 255); m.colors32 = w; } m.SetTriangles(t, 0); m.RecalculateBounds(); m.UploadMeshData(true); return m; }
         }
     }
 }

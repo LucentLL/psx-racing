@@ -83,8 +83,8 @@ namespace PSXRacing
                 case 3: Put(Prop.Cart, 0.35f, 1.20f, 0f, face + R(-12f, 12f), true); Stack(0.45f, -0.20f, 4); Put(Prop.Drum, -0.75f, 1.70f, 0f, R(0f, 360f), true); break;
                 default: Stack(0.40f, 1.45f, 3); Put(Prop.Can, -0.25f, 1.50f, 0f, face + R(-40f, 40f)); Put(Prop.Compressor, 0.10f, 0.05f, 0f, face + 180f + R(-20f, 20f), true); break;
             }
-            var m = new Mesh { name = "Drag pit " + which, hideFlags = HideFlags.DontSave }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(idx, 0); m.RecalculateBounds(); m.UploadMeshData(true);
-            Thing("Drag pit " + which, at, m, kitMat, true);
+            var m = new Mesh { name = "Drag pit " + which, hideFlags = DragStrip.WithCity }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(idx, 0); m.RecalculateBounds(); m.UploadMeshData(true);
+            Thing("Drag pit " + which, at, m, kitMat, true); Loose("pit things", at, v, n, uv, idx, kitMat, true);
             var solids = new GameObject("Drag pit solid") { layer = CityWorld.SolidLayer }; solids.transform.SetParent(root.transform, false); solids.transform.position = at;
             foreach (var b in boxes) { var c = new GameObject("thing") { layer = CityWorld.SolidLayer }; c.transform.SetParent(solids.transform, false); c.transform.localPosition = b.at; c.transform.localRotation = Quaternion.Euler(0f, b.yaw, 0f); c.AddComponent<BoxCollider>().size = b.size; }
             Take(solids, at, new Bounds(Vector3.zero, Vector3.one));

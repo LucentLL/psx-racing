@@ -13,7 +13,7 @@ namespace PSXRacing
     /// line, race). This class stands the place up in the streamed city: the site's own meshes (<see cref="DragSite"/>, made
     /// offline) over the ground <see cref="DragCut"/> cleared for them.
     ///
-    /// WHEN. LAB "dragstrip" (PSX_DRAGSTRIP), default OFF; a flip takes effect with the next load of the city, never in a standing
+    /// WHEN. LAB "dragstrip" (PSX_DRAGSTRIP), default ON since PC148 (=0: off); a flip takes effect with the next load of the city, never in a standing
     /// one. While no city stands (behind the loading screen) the hook on the tiles is armed, the few buildings of the map that stand
     /// on the site are taken out of the far city's lists, and the meshes are made and their colliders cooked, a few ms a frame. When
     /// the city is there everything is at hand: a piece is drawn while one of the city tiles under it stands.
@@ -26,7 +26,7 @@ namespace PSXRacing
     {
         /// <summary>LAB "dragstrip": the choice as of the last load.</summary>
         [UnityEngine.Scripting.Preserve]
-        public static bool On = Environment.GetEnvironmentVariable("PSX_DRAGSTRIP") == "1";
+        public static bool On = Environment.GetEnvironmentVariable("PSX_DRAGSTRIP") != "0";
         public const string RowId = "dragstrip";
 
         /// <summary>The strip stands in this city.</summary>
@@ -92,6 +92,7 @@ namespace PSXRacing
             if (!Wanted) { if (armed) { Disarm(); Why = "the row is off"; } return; }
             var map = CityMap.Loaded; var lots = CityWorld.SharedBuildings;
             if (armed && !DragCut.Failed && ReferenceEquals(map, clearedMap) && ReferenceEquals(lots, clearedLots)) return;
+            var clock = Stopwatch.StartNew();
             if (site == null)
             {
                 var t = Resources.Load<TextAsset>(DragSite.ResourcePath);
@@ -102,6 +103,7 @@ namespace PSXRacing
             DragCut.Arm(site); armed = true; Why = "";
             clearedMap = map; clearedLots = lots;
             if (map != null && lots != null) TakeOut(map, lots);
+            readMs += clock.Elapsed.TotalMilliseconds;
         }
 
         static void Disarm() { StreetLights.FieldWhiteOverride = null; PutBack(); DragCut.Arm(null); armed = false; clearedMap = null; clearedLots = null; }
@@ -128,17 +130,21 @@ namespace PSXRacing
             hid.Clear(); took.Clear();
         }
 
+        /// <summary>For what is made anew with every city: not saved, and gone with the next scene once nothing shows it (DontSave alone keeps it for good, a load at a time).</summary>
+        internal const HideFlags WithCity = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild;
+
         // ---- the meshes: made once, kept for every load after ----------------------------------------------------------
-        static Mesh[] meshes; static int madeN; static double madeMs;
+        static Mesh[] meshes; static int madeN; static double madeMs, readMs;
         static bool Collides(DragSite.Kind k) => k == DragSite.Kind.Paving || k == DragSite.Kind.Solid;
 
         static void Make(double ms)
         {
             var P = site.Pieces; if (meshes == null) meshes = new Mesh[P.Length];
-            if (madeN >= P.Length) return;
+            int all = P.Length + (InOne ? Kinds.Length : 0); if (madeN >= all) return;
             var clock = Stopwatch.StartNew();
-            while (madeN < P.Length && clock.Elapsed.TotalMilliseconds < ms)
+            while (madeN < all && clock.Elapsed.TotalMilliseconds < ms)
             {
+                if (madeN >= P.Length) { MakeWhole(madeN++ - P.Length); continue; }
                 var p = P[madeN];
                 var m = new Mesh { name = "DragStrip " + p.kind + " " + madeN, hideFlags = HideFlags.DontSave };
                 if (p.v.Length > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
@@ -172,13 +178,13 @@ namespace PSXRacing
             Dress(); worn = SeasonDress.Worn;
             var P = site.Pieces; stood = new GameObject[P.Length]; under = new int[P.Length]; shown = 0;
             for (int i = 0; i < P.Length; i++) { stood[i] = StandPiece(P[i], meshes[i], i); under[i] = TilesUnder(P[i].at, meshes[i].bounds); }
-            StandShade();
-            StandBoxes(); StandLamps(); StandGate(); StandDrive(); StandPits();
+            StandWhole(); StandShade();
+            StandBoxes(); StandLamps(); StandGate(); StandDrive(); StandAhead(); StandPits(); StandLoose();
             SunShadows.Register(root);   // (it takes what is switched on)
             foreach (var go in stood) go.SetActive(false); if (gate != null) gate.SetActive(false);
             Show(w);
             DragRun.Begin(site, root.transform, mats[(int)DragSite.Mat.Lens], mats[(int)DragSite.Mat.Black]);
-            Debug.Log($"[DragStrip] stands: {P.Length} pieces, {site.Lamps.Length} lamps in {clock.Elapsed.TotalMilliseconds:0.0} ms ({madeMs:0} ms of meshes made ahead, {P.Length - made} of them only now, {late:0.0} ms); "
+            Debug.Log($"[DragStrip] stands: {P.Length} pieces, {site.Lamps.Length} lamps in {clock.Elapsed.TotalMilliseconds:0.0} ms (before that {readMs:0} ms for its file and the lots that stand aside, {madeMs:0} ms of meshes made ahead, {Mathf.Max(0, P.Length - made)} of them only now, {late:0.0} ms), {wholes.Count} wholes; "
                       + $"tiles cut so far {DragCut.Cuts}, the longest {DragCut.WorstMs:0.0} ms on its worker");
         }
 
@@ -236,12 +242,14 @@ namespace PSXRacing
             Windows(); var eye = Camera.main; if (eye != null) { Hue(eye.transform.position); Sheets(eye.transform.position); }
             float ts = CityMeshes.TileSize; int now = 0; var T = site.Tiles;
             for (int i = 0; i < T.Length; i++) if (w.TileLive(new Vector2((T[i].x + 0.5f) * ts, (T[i].y + 0.5f) * ts))) now |= 1 << i;
-            if (worn != SeasonDress.Worn) { worn = SeasonDress.Worn; Dress(); for (int i = 0; i < site.Pieces.Length; i++) { var r = stood[i].GetComponent<MeshRenderer>(); if (r != null) r.sharedMaterials = MaterialsOf(site.Pieces[i]); } }
-            if (now == shown) return;
+            if (worn != SeasonDress.Worn) { worn = SeasonDress.Worn; Dress(); for (int i = 0; i < site.Pieces.Length; i++) { var r = stood[i].GetComponent<MeshRenderer>(); if (r != null) r.sharedMaterials = MaterialsOf(site.Pieces[i]); } DressWholes(); }
+            foreach (var (go, on) in ahead) { bool up = w.TileLive(on); if (go != null && go.activeSelf != up) go.SetActive(up); }   // (they stand off the site: by their own tile)
+            if (now == shown) { PickWholes(now, false); return; }
             for (int i = 0; i < T.Length; i++)
                 if ((now & ~shown & (1 << i)) != 0 && !DragCut.IsCut(T[i].x, T[i].y)) { Close($"tile {T[i].x},{T[i].y} stands uncleared"); return; }
-            shown = now;
+            var clock = DragPace.Begin(); shown = now;
             for (int i = 0; i < stood.Length; i++) { bool up = (under[i] & now) != 0; if (stood[i].activeSelf != up) stood[i].SetActive(up); }
+            DragPace.End("the pieces over a tile", clock); if (SceneGate.Waiting) PickWholes(now, true);
             if (gate != null) { bool up = (gateUnder & now) != 0; if (gate.activeSelf != up) gate.SetActive(up); }
         }
 

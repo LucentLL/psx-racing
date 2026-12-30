@@ -54,7 +54,7 @@ namespace PSXRacing.EditorTools
                 var strip = System.Array.Find(Places.All, p => p.kind == PlaceKind.Strip); string onIt = "";
                 if (strip != null) foreach (var p in Places.All) if (p != strip && !p.offMap && Mathf.Abs(p.at.x - strip.at.x) < 0.06f && p.at.y > 0.60f) onIt += " " + p.id;
                 Check(strip != null && strip.at.x > 0.05f && strip.at.x < 0.95f && onIt == "", "the drag strip's mark touches no other, wherever a wide map holds it", onIt);
-                int offMap = System.Array.FindAll(Places.All, p => p.offMap).Length, mags = RaceFootage.Up ? 2 : 0, dyno = Dyno.Up && ShopTalk.On ? 1 : 0;   // LAB "footage", "dyno"
+                int offMap = System.Array.FindAll(Places.All, p => p.offMap).Length, mags = RaceFootage.Up ? 2 : 0, dyno = Dyno.Up && ShopTalk.On ? 1 : 0, drag = DragVisit.InMenu ? 1 : 0;   // LAB "footage", "dyno", "dragstrip"
                 Check(offMap == 2, "two addresses have no marker: the magazines (RaceFootage)", offMap);
                 Check(Places.All.Length == 11 + Clubs.All.Length + Events.All.Length + 1 + Relations.HiddenIds.Length + 2,
                       "the paper, the dealer, the yard, the mechanic, the paint shop, the events board, the tow truck, the taxi, the insurer, the drag strip, the dyno, every club, every event, one test place, the two hidden shops (round RELATIONS) and the two magazines",
@@ -74,8 +74,8 @@ namespace PSXRacing.EditorTools
                 Check(streetKnown == 0, "no street event is known on day one", streetKnown);
                 Check(clubsKnown == 0, "no car club is known on day one", clubsKnown);
                 Check(!Places.IsKnown(s, Places.TestPlaceId), "the hidden test place is not known");
-                Check(Places.Known(s).Count == 9 + dyno + sanctioned + mags, "the public places only are known", Places.Known(s).Count);
-                Check(Places.Listed(s).FindAll(p => !p.offMap).Count == 9 + dyno && Places.Listed(s).Count == 9 + dyno + mags, "the map has nine markers (v32: the insurer), ten with the dyno: the sanctioned events are posted on the board, not one marker each", Places.Listed(s).Count);
+                Check(Places.Known(s).Count == 9 + dyno + drag + sanctioned + mags, "the public places only are known", Places.Known(s).Count);
+                Check(Places.Listed(s).FindAll(p => !p.offMap).Count == 9 + dyno + drag && Places.Listed(s).Count == 9 + dyno + drag + mags, "the map has nine markers (v32: the insurer), one more each with the dyno and the drag strip: the sanctioned events are posted on the board, not one marker each", Places.Listed(s).Count);
                 int withPhone = 0;
                 foreach (var lp in Places.Listed(s)) if (lp.HasPhone) withPhone++;
                 Check(withPhone == 8 + dyno && !Places.ById(Places.BoardId).HasPhone && !Places.ById("event:rookie").HasPhone,
