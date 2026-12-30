@@ -331,6 +331,65 @@ namespace PSXRacing.EditorTools
             Check(JsonUtility.ToJson(s) == once, "a second pass changes nothing");
         }
 
+        /// <summary>A part lies fully inside its frame: every file's part inside the room the page keeps for it, and every page keeps it.</summary>
+        static void TestPartPictures()
+        {
+            Line("THE PARTS' PICTURES: all of the part, in every window");
+            float lo = (1f - LifeHomeScreen.PartRoom) * 0.5f, hi = 1f - lo;
+            var off = new List<string>(); int n = 0;
+            foreach (string f in System.IO.Directory.GetFiles(Application.dataPath + "/PSXRacing/Resources/PartPics", "*.jpg"))
+            {
+                var t = new Texture2D(2, 2);
+                t.LoadImage(System.IO.File.ReadAllBytes(f));
+                var px = t.GetPixels32();
+                int w = t.width, h = t.height, x0 = w, x1 = 0, y0 = h, y1 = 0; bool edge = false;
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        byte b = px[y * w + x].g;
+                        if ((x == 0 || y == 0 || x == w - 1 || y == h - 1) && b > 6) edge = true;
+                        if (b > 14) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+                    }
+                if (edge || x0 < lo * w || x1 > hi * w || y0 < lo * h || y1 > hi * h) off.Add(System.IO.Path.GetFileName(f));
+                var used = Resources.Load<Texture2D>("PartPics/" + System.IO.Path.GetFileNameWithoutExtension(f));
+                if (used == null || used.wrapMode != TextureWrapMode.Clamp) off.Add(System.IO.Path.GetFileName(f) + " not clamped");
+                Object.DestroyImmediate(t);
+                n++;
+            }
+            Check(n >= 39 && off.Count == 0, "every file: the part in the middle, black to its edges", off.Count == 0 ? n + " pictures" : string.Join(", ", off));
+
+            string world = BenchWorld(100f);
+            foreach (var (what, size) in HandSizes)
+            {
+                var s = BenchLoad(world, out _);
+                s.cars.Clear(); s.pendingParts.Clear(); s.money = 200000; s.mechSkill = 100f;
+                var car = CarMarket.MakeOwnedCar(s, FpAe86, 95, 40000f, FpAe86.price);
+                s.activeCar = car.id;
+                string cut = null; int seen = 0;
+                void See(PageHand p, string page)
+                {
+                    foreach (var r in p.screen.GetComponentsInChildren<UnityEngine.UI.RawImage>())
+                    {
+                        if (r.name != "PartPic" || r.texture == null) continue;
+                        seen++;
+                        var uv = r.uvRect; var box = r.rectTransform.rect;
+                        float bent = uv.width * r.texture.width / box.width / (uv.height * r.texture.height / box.height);
+                        if (uv.xMin > lo + 1e-3f || uv.xMax < hi - 1e-3f || uv.yMin > lo + 1e-3f || uv.yMax < hi - 1e-3f || Mathf.Abs(bent - 1f) > 0.01f) cut = cut ?? page + " " + uv;
+                    }
+                }
+                foreach (var l in PartShop.AllLines)
+                {
+                    if (!PartShop.Offered(FpAe86, l)) continue;
+                    for (int st = l.IsLadder ? 1 : 0; st <= (l.IsLadder ? PartShop.MaxStage(l) : 0); st++)
+                        using (var p = new PageHand("partline", size, ("garageCarId", car.id), ("partGroup", l.group), ("partLine", l.key), ("partStage", st))) See(p, l.key + " " + st);
+                }
+                foreach (PartShop.Group g in System.Enum.GetValues(typeof(PartShop.Group)))
+                    if (g != PartShop.Group.Engine && PartShop.LinesOf(FpAe86, g).Count > 1)
+                        using (var p = new PageHand("partgroup", size, ("garageCarId", car.id), ("partGroup", g))) See(p, g.ToString());
+                Check(cut == null && seen > 25, what + ": all of the part in its frame on every parts page, nothing stretched", cut ?? seen + " pages");
+            }
+        }
+
         static void TestFreePartsPage()
         {
             string world = BenchWorld(100f);

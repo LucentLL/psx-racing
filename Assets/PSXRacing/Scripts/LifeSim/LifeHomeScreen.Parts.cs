@@ -81,8 +81,13 @@ namespace PSXRacing.LifeSim
 
         // ---------------- pieces ----------------
 
-        /// <summary>A picture by its left edge and top; "cover" crops it to the box, else it keeps its shape inside the box.</summary>
-        static RawImage PsPicture(Transform parent, string name, Texture tex, float left, float top, float w, float h, Color tint, bool cover)
+        /// <summary>How much of a part's picture (Resources/PartPics) is the part, at the most, across and up; the rest is black
+        /// all round. LifeSimSelfTest.TestPartPictures measures every file.</summary>
+        public const float PartRoom = 0.88f;
+
+        /// <summary>A picture by its left edge and top, in its own shape inside the box; "part": a part's picture, all of the part
+        /// in the box whatever the box's shape, and the black round it runs on to the box's edges.</summary>
+        static RawImage PsPicture(Transform parent, string name, Texture tex, float left, float top, float w, float h, Color tint, bool part)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -91,12 +96,12 @@ namespace PSXRacing.LifeSim
             var rt = img.rectTransform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0f, 1f);
-            PsShow(img, tex, left, top, w, h, tint, cover);
+            PsShow(img, tex, left, top, w, h, tint, part);
             return img;
         }
 
-        /// <summary>Put a picture in its box (again): the crop follows the picture's own shape.</summary>
-        static void PsShow(RawImage img, Texture tex, float left, float top, float w, float h, Color tint, bool cover)
+        /// <summary>Put a picture in its box (again).</summary>
+        static void PsShow(RawImage img, Texture tex, float left, float top, float w, float h, Color tint, bool part)
         {
             img.texture = tex;
             img.color = tex != null ? tint : Color.clear;
@@ -104,10 +109,13 @@ namespace PSXRacing.LifeSim
             if (tex != null && w > 1f && h > 1f)
             {
                 float box = w / h, pic = tex.width / (float)Mathf.Max(1, tex.height);
-                if (cover)
+                if (part)
                 {
-                    if (pic > box) { float u = box / pic; uv = new Rect((1f - u) * 0.5f, 0f, u, 1f); }
-                    else { float v = pic / box; uv = new Rect(0f, (1f - v) * 0.5f, 1f, v); }
+                    // (owner's coordinator, 12-30: a part must lie fully inside its frame. Past its edge a picture repeats the
+                    //  edge, which is black: they are imported clamped)
+                    float u = PartRoom, v = PartRoom;
+                    if (pic > box) v = u * pic / box; else u = v * box / pic;
+                    uv = new Rect((1f - u) * 0.5f, (1f - v) * 0.5f, u, v);
                 }
                 else if (pic > box) { float ph = w / pic; top -= (h - ph) * 0.5f; h = ph; }
                 else { float pw = h * pic; left += (w - pw) * 0.5f; w = pw; }

@@ -159,7 +159,7 @@ namespace PSXRacing.LifeSim
 
             string what = how == 1 ? call ? "TELL THEM TO DO IT" : "BOOK THE SHOP" : "START ON IT MYSELF";
             string under = q.no != null ? PsUpper(q.no) : how == 1 ? HomeMenu.On ? "They keep the car; you pick it up there." : "They keep the car until then."
-                         : q.days <= 0 ? "On the car today." : "The car stays home. You learn from the job.";
+                         : q.days <= 0 ? "Done the same day." : "The car stays home. You learn from the job.";
             int fHow = how;
             PsBig(what + "   " + PsMoney(q.total), under, x, bTop, w, Bh, q.no != null ? null : how == 1 ? BookIt(car, () => WorkPlace(car, spec, fHow)) : (UnityEngine.Events.UnityAction)(() => WorkPlace(car, spec, fHow)), true);
         }
@@ -184,7 +184,7 @@ namespace PSXRacing.LifeSim
             EvLine(PartShop.LineTitle(spec, it.line), 22, X(56f), -3f, tw, 28f, Color.white, TextAnchor.MiddleLeft, true, p, PsSq);
             bool skill = !shop && !it.canDiy;
             string under = skill ? "NEEDS SKILL " + it.skill + ", YOURS " + Mathf.FloorToInt(S.mechSkill)
-                         : wrong && !shop ? "" : it.line.choice ? PartShop.StageName(spec, it.line, it.to) : it.IsMod ? shop ? "" : it.own.Count == 0 ? "ON THE CAR TODAY" : "YOUR WORK: " + PsDays(Mathf.CeilToInt(it.own[0])) : EvFit(tw, 20, false, it.Stages + ": " + PartShop.StageName(spec, it.line, it.to), it.Stages);
+                         : wrong && !shop ? "" : it.line.choice ? PartShop.StageName(spec, it.line, it.to) : it.IsMod ? shop ? "" : it.own.Count == 0 ? "DONE THE SAME DAY" : "YOUR WORK: " + PsDays(Mathf.CeilToInt(it.own[0])) : EvFit(tw, 20, false, it.Stages + ": " + PartShop.StageName(spec, it.line, it.to), it.Stages);
             if (under == "") under = "ONE PART";
             EvLine(under, 20, X(56f), -29f, tw, 23f, skill ? MenuKit.Bad : MenuKit.Dim, TextAnchor.MiddleLeft, false, p, 0.84f);
             EvLine(it.parts > 0 ? MenuKit.Money(it.parts) : "FREE", 22, X(w - 2f * mw - 2f), 0f, mw, h, it.parts > 0 ? Color.white : MenuKit.Good, TextAnchor.MiddleRight, true, p, PsSq);

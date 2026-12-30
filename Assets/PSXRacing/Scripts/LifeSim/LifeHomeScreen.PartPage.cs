@@ -427,11 +427,11 @@ namespace PSXRacing.LifeSim
                 {
                     how = 0, icon = "hands", title = "DO IT YOURSELF", price = PsMoney(own.total),
                     line1 = it.skill <= 0 ? "ANYBODY CAN DO IT" : "SKILL " + it.skill + ", YOURS " + Mathf.FloorToInt(S.mechSkill) + ": 100% SURE",
-                    line2 = own.days <= 0 ? "ON THE CAR TODAY" : steps + PsDays(own.days) + "  ·  THE CAR STAYS HOME",
+                    line2 = own.days <= 0 ? "DONE THE SAME DAY" : steps + PsDays(own.days) + "  ·  THE CAR STAYS HOME",
                     no = PsUpper(own.no),
                     button = (own.total <= 0 ? "DO IT MYSELF   " : "BUY + INSTALL IT MYSELF   ") + PsMoney(own.total), brief = "DO IT MYSELF   " + PsMoney(own.total),
-                    under = own.days <= 0 ? "On the car today. You learn from the job." : "Ready in " + PsDays(own.days).ToLowerInvariant() + ". You learn from the job.",
-                    soon = own.days <= 0 ? "On the car today." : "Ready in " + PsDays(own.days).ToLowerInvariant() + ".",
+                    under = own.days <= 0 ? "Done the same day. You learn from the job." : "Ready in " + PsDays(own.days).ToLowerInvariant() + ". You learn from the job.",
+                    soon = own.days <= 0 ? "Done the same day." : "Ready in " + PsDays(own.days).ToLowerInvariant() + ".",
                     go = () => PsOrdered(WorkOrder.Place(S, car, given, one, false), own.days <= 0 ? name.ToLowerInvariant() + " installed" : name + " ordered"),
                 });
             ways.Add(new PartWay

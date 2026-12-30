@@ -132,6 +132,7 @@ namespace PSXRacing.EditorTools
                 Page("9_strip", "partline", (s, c) => Part(PartShop.Group.Weight, "strip", 0), ae);
                 Page("9_wheels", "partline", (s, c) => Part(PartShop.Group.Weight, "track_wheels", 0), ae);
                 Page("9_brakes_2", "partline", (s, c) => { c.upBrakes = 1; return Part(PartShop.Group.Brakes, "brakes", 2); }, ae);
+                Page("9_steering_rack", "partline", (s, c) => Part(PartShop.Group.Suspension, "steering_rack", 0), ae);
                 Page("9_ways_na4", "enginepaths", (s, c) => { c.upPower = 4; return null; }, ae);
                 Page("9_kit_na4", "partline", (s, c) => { c.upPower = 4; return Part(PartShop.Group.Engine, "turbo_kit", 1); }, ae);
                 Page("9_kit_na4_stage3", "partline", (s, c) => { c.upPower = 4; return Part(PartShop.Group.Engine, "turbo_kit", 3); }, ae);
