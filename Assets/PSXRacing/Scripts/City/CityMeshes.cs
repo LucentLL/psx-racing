@@ -9404,7 +9404,7 @@ namespace PSXRacing.City
             // reach. A wall only where even the bank cannot fit: it would
             // have to start inside the band, over the road's own level.
             float band = RoadsideRules.CityCutStartM(e.cls, e.link);
-            float sMid = (A.s + B.s) * 0.5f;
+            float sMid = (A.s + B.s) * 0.5f; if (WalkBankOn) band += WalkBankShift(map, e, -e.SideAt(sMid, p + outward), sMid, band);
             float reach = CityElevation.SectionReachM(e.PaveEdgeM(sMid, e.SideAt(sMid, p + outward)));
             var rq = p + outward * reach;
             float atReach = CityElevation.BaseY(rq.x, rq.y);

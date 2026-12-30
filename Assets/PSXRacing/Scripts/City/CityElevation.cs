@@ -6265,6 +6265,7 @@ namespace PSXRacing.City
                 // lattice band, then the back slope up to the land, steepened
                 // to the 1V:2H bank only where it cannot meet it by the reach.
                 float band = RoadsideRules.CityCutStartM(e.cls, e.link);
+                if (CityMeshes.WalkBankOn && past > 0f) band += CityMeshes.WalkBankShift(map, e, -e.SideOf(si, p2), at, band);   // (GROUND 12-30) behind a planted strip and its walk (the walk builder calls the left side +1, SideOf the right)
                 float cut = pin + Mathf.Max(0f, past - band) * RoadsideRules.BackSlope;
                 if (cut < baseY)
                 {

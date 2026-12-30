@@ -71,7 +71,7 @@ def main(F,O,PF,LIM=1.8,SF=None):
     if SF:
         Z=np.load(SF); TW=[]
         for n in rd:
-            if n+'|g' not in Z: continue
+            if n+'|g' not in Z or n in os.environ.get('SKIP','').split(','): continue   # SKIP="Harris back,Harris out": roads to leave alone (halves the game levels itself answer the wrong way)
             gs,Y=Z[n+'|g'],Z[n+'|y']; g,_,A,s=route(n); cs=[]; ms=[]
             for y in Y:
                 ok=np.isfinite(y)
