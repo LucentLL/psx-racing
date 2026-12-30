@@ -331,6 +331,27 @@ namespace PSXRacing.EditorTools
             Check(JsonUtility.ToJson(s) == once, "a second pass changes nothing");
         }
 
+        /// <summary>The wheels' text counts with the car's own weight (owner, 12-30, 18:03: track wheels, the same look, lighter metal).</summary>
+        static void TestTrackWheelWords()
+        {
+            Line("TRACK WHEELS: each car's own number, no maker and no spoke count");
+            if (!CarCatalog.Ready) { Check(false, "the catalog loads"); return; }
+            var line = WoLine("track_wheels");
+            var bad = new List<string>(); int n = 0, least = 99, most = 0; string longest = "";
+            foreach (var c in CarCatalog.All)
+            {
+                if (!PartShop.Offered(c, line)) continue;
+                string t = PartShop.About(c, line, 1);
+                var m = System.Text.RegularExpressions.Regex.Match(t, @"each corner is (\d+) (lb|kg) lighter");
+                float whole = Upgrades.WeightIn(c.kg) - Upgrades.WeightIn(CarTune.WeightAtStage(c.kg, c.minKg, CarTune.WeightCode(2)));
+                int one = m.Success ? int.Parse(m.Groups[1].Value) : 0;
+                if (!m.Success || Mathf.Abs(one * 4 - whole) > 3f || t.IndexOf("spoke", System.StringComparison.OrdinalIgnoreCase) >= 0) bad.Add(c.id + ": " + whole + " a set, " + t);
+                least = Mathf.Min(least, one); most = Mathf.Max(most, one); n++;
+                if (t.Length > longest.Length) longest = t;
+            }
+            Check(n > 50 && bad.Count == 0, "every car's page names a quarter of what the set takes off that car", bad.Count == 0 ? n + " cars, " + least + " to " + most + " a corner; " + longest : string.Join(" | ", bad.Take(4)));
+        }
+
         /// <summary>A part lies fully inside its frame: every file's part inside the room the page keeps for it, and every page keeps it.</summary>
         static void TestPartPictures()
         {
@@ -417,7 +438,8 @@ namespace PSXRacing.EditorTools
                     int cash = s.money;
                     Check(p.Press("BUY") && s.money == cash && Upgrades.ModJob(s, car, Upgrades.Mod.StripInterior) != null && p.Says("ON ITS WAY"), what + ": begun, nothing paid, ready in days", Upgrades.ModJob(s, car, Upgrades.Mod.StripInterior)?.readyDay - s.day);
                     p.Call("GoBack");
-                    Check(p.Press("part_track_wheels") && p.Says("look like the car's own"), what + ": the wheels say that they look like the old ones", Text(p));
+                    Check(p.Says("TRACK WHEELS") && p.Says("SAME LOOK, CAST IN MAGNESIUM") && !p.Says("SPOKE"), what + ": the wheels are track wheels, no spokes counted", Text(p));
+                    Check(p.Press("part_track_wheels") && p.Says("any other aftermarket wheel") && p.Says("each corner is 7 lb lighter"), what + ": the same look, 7 lb lighter at each corner of this car", Text(p));
                 }
                 s.pendingParts.Clear();
 

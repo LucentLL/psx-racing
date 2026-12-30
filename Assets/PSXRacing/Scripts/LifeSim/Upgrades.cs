@@ -936,7 +936,7 @@ namespace PSXRacing.LifeSim
                     name = "STRIP THE INTERIOR"; effect = "carpets, trim and sound deadening out";
                     baseCost = 0; baseSkill = 0; cheapMult = false; return;
                 case Mod.TrackWheels:
-                    name = "SIX-SPOKE FORGED WHEELS"; effect = "lighter at every corner";
+                    name = "TRACK WHEELS"; effect = "same look, cast in magnesium";
                     baseCost = 900; baseSkill = 5; cheapMult = false; return;
                 case Mod.LightParts:
                     name = "LIGHT PARTS"; effect = "small battery, thin glass, light brackets";

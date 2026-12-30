@@ -45,7 +45,7 @@ namespace PSXRacing
         /// and what keeps stage 1 feeling worth buying on a slow car.</summary>
         static readonly float[] PowerFrac = { 0f, 0.45f, 0.70f, 0.88f, 1.00f };
         /// <summary>What each of the four weight jobs takes of the stock->minimum span, percent (life151): the interior out,
-        /// forged wheels, light parts, carbon panels. In that order they add up to the old ladder's stages 2, 3 and 4.</summary>
+        /// track wheels, light parts, carbon panels. In that order they add up to the old ladder's stages 2, 3 and 4.</summary>
         static readonly int[] WeightShare = { 42, 8, 25, 25 };
         static readonly float[] BrakeFrac = { 0f, 0.40f, 0.65f, 0.85f, 1.00f };
         static readonly float[] SuspFrac = { 0f, 0.45f, 0.70f, 0.88f, 1.00f };

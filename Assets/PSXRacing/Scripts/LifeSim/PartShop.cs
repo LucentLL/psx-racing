@@ -68,7 +68,7 @@ namespace PSXRacing.LifeSim
             new Line { key = "brakes", name = "BRAKES", group = Group.Brakes, kind = Upgrades.Kind.Brakes },
             new Line { key = "tires", name = "TIRES", group = Group.Tires, kind = Upgrades.Kind.Tires },
             new Line { key = "strip", name = "STRIP THE INTERIOR", group = Group.Weight, mod = Upgrades.Mod.StripInterior, pic = "weight_1" },
-            new Line { key = "track_wheels", name = "SIX-SPOKE FORGED WHEELS", group = Group.Weight, mod = Upgrades.Mod.TrackWheels, pic = "weight_2" },
+            new Line { key = "track_wheels", name = "TRACK WHEELS", group = Group.Weight, mod = Upgrades.Mod.TrackWheels, pic = "weight_2" },
             new Line { key = "light_parts", name = "LIGHT PARTS", group = Group.Weight, mod = Upgrades.Mod.LightParts, pic = "weight_3" },
             new Line { key = "carbon_panels", name = "CARBON PANELS", group = Group.Weight, mod = Upgrades.Mod.CarbonPanels, pic = "weight_4" },
             new Line { key = "seat", name = "PASSENGER SEAT", group = Group.Seat, kind = Upgrades.Kind.Seat, choice = true },
@@ -434,6 +434,14 @@ namespace PSXRacing.LifeSim
 
         // ---------------- words ----------------
 
+        /// <summary>What one track wheel weighs less than the car's own, a quarter of what the set takes off this car: "7 lb ".</summary>
+        static string CornerSaves(CarSpec spec)
+        {
+            int kg = spec == null ? 0 : spec.kg - CarTune.WeightAtStage(spec.kg, spec.minKg, CarTune.WeightCode(1 << Upgrades.WeightJob(Upgrades.Mod.TrackWheels)));
+            int n = Mathf.RoundToInt(Upgrades.WeightIn(kg) / 4f);
+            return n <= 0 ? "" : n + " " + Upgrades.WeightUnit + " ";
+        }
+
         /// <summary>What the stage does and what it asks in return. True of the game's own car: a drawback
         /// named here is one the physics has.</summary>
         public static string About(CarSpec spec, Line l, int stage)
@@ -481,7 +489,7 @@ namespace PSXRacing.LifeSim
                 case "tires3": return "A tread that is barely there, on a race carcass. The car holds a line that would slide on street rubber. The springs and bars have more weight to control.";
                 case "tires4": return "Track compound: the most grip this car can put on the road. Wet or cold ground takes its share from this tire like any other.";
                 case "strip": return "Carpets, trim, rear bench and sound deadening come out. It costs nothing but time: three days of screws, clips and scraping. The car gets loud inside. Everything it does, it does more easily.";
-                case "track_wheels": return "The track version of a well-known wheel: six spokes, forged in one piece. Less weight for the springs to follow at every corner. For now they look like the car's own wheels.";
+                case "track_wheels": return "They look like any other aftermarket wheel. The difference is the metal: cast in magnesium, each corner is " + CornerSaves(spec) + "lighter, so the springs and brakes have less to move.";
                 case "light_parts": return "A small battery, thin glass, light brackets and bolts. The weight comes off high in the car and at its ends. It adds no power, but a small engine feels it most.";
                 case "carbon_panels": return "Hood, trunk lid and fenders in carbon. It is the most expensive pound you will ever remove, and every panel has to be made to fit.";
                 case "seat1": return "For the pizza, not the driver. A little side support and a grippier cloth keep a box in place through a normal corner. A hard one still slides it.";

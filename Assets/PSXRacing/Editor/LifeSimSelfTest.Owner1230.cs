@@ -56,6 +56,7 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestCompression), TestCompression);
                 Guard(nameof(TestFreePartsOldSave), TestFreePartsOldSave);
                 Guard(nameof(TestFreePartsPage), () => { bool menuWas = HomeMenu.On; HomeMenu.On = true; try { TestFreePartsPage(); } finally { HomeMenu.On = menuWas; } });
+                Guard(nameof(TestTrackWheelWords), TestTrackWheelWords);
                 Guard(nameof(TestPartPictures), () => { bool menuWas = HomeMenu.On; HomeMenu.On = true; try { TestPartPictures(); } finally { HomeMenu.On = menuWas; } });
             }
             finally { BenchHoldSaves(false); LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
