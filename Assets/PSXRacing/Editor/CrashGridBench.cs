@@ -89,7 +89,7 @@ namespace PSXRacing.EditorTools
             var flow = FindFirstObjectByType<RaceFlow>();
             Say($"loading screen there: {flow != null}; compiled loops: {CrashFast.Compiled}");
             string Line() => heard.FirstOrDefault(s => s.Contains("the grid:"));
-            while (Line() == null && sw.Elapsed.TotalSeconds < 60) { yield return null; double d = Time.unscaledDeltaTime; if (d > longest) { longest = d; at = sw.Elapsed.TotalSeconds; } }
+            while (Line() == null && sw.Elapsed.TotalSeconds < 240) { yield return null; double d = Time.unscaledDeltaTime; if (d > longest) { longest = d; at = sw.Elapsed.TotalSeconds; } }
             Say($"the screen could lift {sw.Elapsed.TotalSeconds:0.0} s after the scene was up (longest frame before it {longest * 1000:0} ms at {at:0.0} s)");
             foreach (var h in heard) Say("  log: " + h);
             var cars = FindObjectsByType<CarBody>(FindObjectsSortMode.None);

@@ -8,7 +8,9 @@ namespace PSXRacing
     /// reads its hits by the same tables (DamageModel.Classify / Band / Resolve), keeps them while the car stands on the
     /// road, and shows them: the bent body, the scrapes, the glass, the dark lamps - the drive's own look, by the
     /// drive's own code (DamageLook.Read / WriteBlock). Nothing is saved and nothing costs money. Added to a car at its
-    /// first real hit; the pool putting the car away heals it.
+    /// first real hit; the pool putting the car away heals it. A replay of the drive shows each hit from the moment it came,
+    /// also on a car that was put away and healed since (owner, 2026-12-30: "In replays, cars start race with damage that they
+    /// ended the race with."), and leaves the book as it is.
     /// </summary>
     public sealed class CrashTraffic : MonoBehaviour, ICrashBook
     {
@@ -30,6 +32,12 @@ namespace PSXRacing
         float seed, nextShow;
         int held;
 
+        // ---- for a replay: the hits of a car the pool has put away since, and what the replay shows of this one (-1: none runs)
+        struct Life { public float until; public List<Incident> hits; }
+        List<Life> lives;
+        int shown = -1;
+        static readonly List<CrashTraffic> all = new List<CrashTraffic>();
+
         public List<Incident> Incidents => incidents;
         public MeshFilter Body => body;
 
@@ -37,7 +45,7 @@ namespace PSXRacing
         /// brush returns at the first test.</summary>
         public static void Feel(MonoBehaviour car, Collision c, bool enter)
         {
-            if (!CrashShape.On || c == null || c.contactCount == 0) return;
+            if (!CrashShape.On || c == null || c.contactCount == 0 || RaceReplay.Playing) return;      // (a replay poses it: no hit)
             CrashCost.In("traffic contact");
             try { Take(car, c, enter); }
             finally { CrashCost.Out(); }
@@ -75,6 +83,7 @@ namespace PSXRacing
             centre = new Vector3(0f, def.colliderCenter.y + fit.dy, 0f);   // (CarShell slides the body's middle onto the car's)
             rng = new System.Random(gameObject.GetHashCode() ^ incidents.Count);
             seed = (gameObject.GetHashCode() & 1023) * 0.0137f;
+            if (!all.Contains(this)) all.Add(this);
             return true;
         }
 
@@ -175,6 +184,7 @@ namespace PSXRacing
         /// <summary>Show it: only after a change, the first at once and then at most twenty times a second (a press that goes on).</summary>
         void Update()
         {
+            if (shown >= 0) return;      // (a replay shows it, Clock)
             if (!dirty) { enabled = false; return; }
             if (Time.time < nextShow || CrashCost.Full(ref held)) return;
             nextShow = Time.time + 0.05f;
@@ -186,10 +196,13 @@ namespace PSXRacing
 
         Vector4 panes;
 
-        public void Show(bool now)
+        public void Show(bool now) => Show(now, incidents, float.PositiveInfinity, now);
+
+        /// <param name="quiet">No glass flies: it did when it broke.</param>
+        void Show(bool now, List<Incident> incidents, float upTo, bool quiet)
         {
             if (body == null) return;
-            var look = DamageLook.Read(null, incidents, float.PositiveInfinity);
+            var look = DamageLook.Read(null, incidents, upTo);
             PaintGloss.Collect(body.transform, rends);
             Vector3 cW = transform.TransformPoint(centre);
             Vector4 cabin = DamageGlass.Cabin(def, fit.sz, shell.half);
@@ -199,20 +212,53 @@ namespace PSXRacing
                 DamageLook.WriteBlock(r, look, look.Any, r.transform.localToWorldMatrix, r.transform.rotation, cW, shell.half,
                                       transform.forward, transform.right, transform.up, seed, cabin, def);
             }
-            if (!now && DamageGlass.ByTouch && look.panes != panes) CrashGlass.Gone(transform, def, panes, look.panes);
+            if (!quiet && DamageGlass.ByTouch && look.panes != panes) CrashGlass.Gone(transform, def, panes, look.panes);
             panes = look.panes;
             if (lights != null) lights.SetLampOut(look.lampOut);
-            CrashShape.DentsOf(null, incidents, float.PositiveInfinity, shell.half, dents);
+            CrashShape.DentsOf(null, incidents, upTo, shell.half, dents);
             CrashBody.Apply(body, CrashShape.ToBox(transform, centre, body.transform.localToWorldMatrix), dents, false, now, def);
         }
 
         /// <summary>The pool put the car away: the next driver's car is whole.</summary>
         public void Heal()
         {
-            if (incidents.Count == 0) return;
+            if (RaceReplay.Playing || incidents.Count == 0) return;      // (a replay puts cars away and brings them out as they were recorded: none of them is another car)
+            if (RaceReplay.Instance != null)
+            {
+                if (lives == null) lives = new List<Life>();
+                lives.Add(new Life { until = Time.time, hits = new List<Incident>(incidents) });
+                if (lives.Count > 8) lives.RemoveAt(0);
+            }
             incidents.Clear(); pulses.Clear(); dents.Clear();
             Show(true);
             dirty = false;
+        }
+
+        void OnDestroy() => all.Remove(this);
+
+        /// <summary>From CrashReplay: the replay's moment, or that it was left.</summary>
+        internal static void Clock(bool on, float t)
+        {
+            for (int i = all.Count - 1; i >= 0; i--)
+            {
+                var c = all[i];
+                if (c == null) { all.RemoveAt(i); continue; }
+                if (on) c.At(t);
+                else if (c.shown >= 0) { c.shown = -1; c.Show(false, c.incidents, float.PositiveInfinity, true); }
+            }
+        }
+
+        void At(float t)
+        {
+            if (!gameObject.activeInHierarchy) return;      // (not on the road at this moment)
+            var hits = incidents; int life = 0;
+            for (; lives != null && life < lives.Count; life++) if (t < lives[life].until) { hits = lives[life].hits; break; }
+            int n = 0;
+            foreach (var i in hits) if (i.t0 <= t) n++;
+            int key = n == 0 ? 0 : (life + 1) * 64 + n;
+            if (key == shown) return;
+            shown = key;
+            Show(false, hits, t, true);
         }
     }
 

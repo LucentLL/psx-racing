@@ -51,7 +51,9 @@ namespace PSXRacing
             {
                 if (!Edition.HasCareer || !LifeSimManager.HasSave) return 1f;
                 var s = LifeSimManager.State;
-                return s == null ? 1f : Of(s.FindCar(RaceHandoff.CarId) ?? s.ActiveCar);
+                // (a replay: the paint and the dirt it raced with, not what the finish booked)
+                var raced = go.TryGetComponent<DamageLook>(out var look) ? look.InReplayFrom : null;
+                return s == null ? 1f : Of(raced ?? s.FindCar(RaceHandoff.CarId) ?? s.ActiveCar);
             }
             float h = Mathf.Repeat(Mathf.Sin(go.GetHashCode() * 12.9898f) * 43758.5453f, 1f);
             return cc != null ? Mathf.Lerp(0.8f, 1f, h) : Mathf.Lerp(0.35f, 1f, h);

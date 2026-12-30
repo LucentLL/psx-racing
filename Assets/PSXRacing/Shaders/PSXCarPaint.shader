@@ -333,10 +333,12 @@ Shader "PSX/CarPaint"
             // water film on every car (_PSXCarWet, global, CarLights).
             float _PSXCarWet;
             // One tail lens's pool on its own body: windowed falloff to its
-            // reach, on the faces turned toward it.
-            float OwnLamp(float4 P, float3 wpos, float3 N)
+            // reach, on the faces turned toward it. The lens is a strip across the car, `along` its half length and its direction
+            // (12-29: one point in its middle had to reach 0.95 m to light its ends, and a light car's whole tail was red).
+            float OwnLamp(float4 P, float3 along, float3 wpos, float3 N)
             {
                 float3 L = P.xyz - wpos;
+                L -= along * clamp(dot(L, along) / max(dot(along, along), 1e-5), -1.0, 1.0);
                 float d = max(length(L), 0.02);
                 float a = 1.0 - saturate(d / max(P.w, 0.1));
                 return a * a * saturate(dot(N, L / d));
@@ -658,6 +660,7 @@ Shader "PSX/CarPaint"
             #include "PSXWetLook.cginc"     // (wet-look-1217) _PSXWetLook.y: the coat at every hour and in shade
             #include "PSXCarDrops.cginc"
             #include "PSXCarBeads.cginc"    // (carbeads 12-07) the paint's beads: sky-facing panels, sparks, every distance
+            #define PSX_CAR_HAS_MATMASK 1   // (PSXCarDamage.cginc: _CarMatMask is declared above)
             #include "PSXCarDamage.cginc"   // R1a part 2a: the hit on the body (DamageLook)
             // DAMAGE ROUND 2: the panes and the lenses that read as broken, the wheels' rash (PSXCarGlass.cginc)
             #ifdef PSX_CAR_HD
@@ -1064,7 +1067,11 @@ Shader "PSX/CarPaint"
                 // edge (owner, 2026-10-19; CarLights.OwnSpillBack): the table's
                 // tail lamp never lights its own car, so each lens does here.
                 if (_PSXOwnLampCol.w > 0.5)
-                    rawLight += (OwnLamp(_PSXOwnLampA, i.wpos, N) + OwnLamp(_PSXOwnLampB, i.wpos, N)) * _PSXOwnLampCol.rgb;
+                {
+                    float3 across = _PSXOwnLampB.xyz - _PSXOwnLampA.xyz;
+                    across *= (_PSXOwnLampCol.w - 1.0) / max(length(across), 0.05);
+                    rawLight += (OwnLamp(_PSXOwnLampA, across, i.wpos, N) + OwnLamp(_PSXOwnLampB, across, i.wpos, N)) * _PSXOwnLampCol.rgb;
+                }
                 // THE COLOUR PASS: every light the paint receives through the
                 // hour's exposure, BEFORE the knee - the knee is this paint's
                 // own response to light, and it is fed the light the rest of
@@ -1592,8 +1599,9 @@ Shader "PSX/CarPaint"
                 // DAMAGE-1224: what a folded bonnet opens on (its underside, the bay: CrashSource marks them 2 to 3, by the light that
                 // falls in there) is a dark gray, whatever the lacquer shows
                 float dentShut = _PSXDentOn > 0.5 ? saturate(i.scrape.y * 4.0 - 6.0) * step(i.scrape.y, 2.99) : 0.0;
-                // (from 2.86 on: the trunk's own walls, a gray of their own. Times the paint's picture they were black on a dark car, 12-29)
-                float3 shutC = i.scrape.y > 2.855 ? light * lerp(0.035, 0.085, saturate((i.scrape.y - 2.86) * 8.3)) : lit * lerp(0.012, 0.10, saturate(i.scrape.y - 2.0));
+                // (from 2.86 on: the trunk's own walls, a gray of their own. Times the paint's picture they were black on a dark car, 12-29.
+                // Dark carpet: at twice this the floor looked like a second lip on a white car, coordinator, 12-29)
+                float3 shutC = i.scrape.y > 2.855 ? light * lerp(0.006, 0.043, saturate((i.scrape.y - 2.86) * 8.3)) : lit * lerp(0.012, 0.10, saturate(i.scrape.y - 2.0));
                 col = lerp(col, shutC, dentShut);
                 emit *= 1.0 - dentShut;
 

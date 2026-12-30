@@ -131,11 +131,25 @@ namespace PSXRacing
                 many[u]++; if (sheet.Lit((s.uv[T[3 * i]] + s.uv[T[3 * i + 1]] + s.uv[T[3 * i + 2]]) / 3f)) bright[u]++;
             }
             t.lamp = new bool[t.unit.Length]; for (int u = 0; u < t.lamp.Length; u++) t.lamp[u] = 8 * bright[u] >= many[u] && bright[u] > 0;
+            // (the light's mask knows the bulbs that burn, not the glass of a turn signal, a fog lamp, a headlamp that is off: a corner lamp stood whole in
+            // a nose crushed at 45 mph, 12-29. A hard piece at a car's corner that looks outward is one of these, or a black opening, where a crack is not seen)
+            var looks = new Vector3[t.unit.Length];
+            for (int i = 0; i < nt; i++)
+            {
+                int u = kind[i] == CrashHard.Piece ? t.unitOf[W[T[3 * i]]] : -1; if (u < 0) continue;
+                Vector3 p = s.wpos[W[T[3 * i]]]; looks[u] += Vector3.Cross(s.wpos[W[T[3 * i + 1]]] - p, s.wpos[W[T[3 * i + 2]]] - p);
+            }
+            for (int u = 0; u < t.lamp.Length; u++)
+            {
+                if (t.lamp[u] || t.unit[u].Length == 0) continue;
+                Vector3 o = t.mid[u], l = looks[u].normalized; float side = Mathf.Abs(o.x), end = o.z < s.bounds.center.z ? -1f : 1f, off = end < 0f ? o.z - s.bounds.min.z : s.bounds.max.z - o.z;
+                t.lamp[u] = side > 0.38f && off < 0.75f && t.size[u] > 0.05f && t.size[u] < 0.55f && o.y > s.bounds.min.y + 0.12f && Mathf.Abs(l.y) < 0.8f && (l.z * end > 0.25f || l.x * Mathf.Sign(o.x) > 0.7f);
+            }
             t.glassOf = new int[W.Length]; for (int i = 0; i < W.Length; i++) t.glassOf[i] = -2;
             for (int i = 0; i < nt; i++)
                 for (int e = 0; e < 3; e++)
                 {
-                    int v = T[3 * i + e], u = kind[i] == CrashHard.Piece ? t.unitOf[W[v]] : -1; if (u >= 0 && 8 * bright[u] < many[u]) u = -1;      // (a plate is no lamp)
+                    int v = T[3 * i + e], u = kind[i] == CrashHard.Piece ? t.unitOf[W[v]] : -1; if (u >= 0 && !t.lamp[u]) u = -1;      // (a plate is no lamp)
                     t.glassOf[v] = t.glassOf[v] == -2 || t.glassOf[v] == u ? u : -1;
                 }
             t.Collar(s);
@@ -488,7 +502,8 @@ namespace PSXRacing
         public float[] strain = Array.Empty<float>();
         /// <summary>The last run: fine passes, lines looked at, and how far over its limit the longest one still is (1 = none).</summary>
         public int passes, lines; public float left;
-        public static int Coarse = 60, Fine = 60, Last = 12;
+        public static int Coarse = 60, Fine = 60, More = 140, Last = 12;
+        public static float MoreFrom = 1.25f;
         /// <summary>A pull a little further than asked settles in half the passes.</summary>
         public static float Over = 1.6f;
 
@@ -549,8 +564,11 @@ namespace PSXRacing
             // (the metal comes to the lamp more than the lamp to the metal; and at the end only the metal still moves)
             foreach (var l in t.rim) foreach (int i in l) give[t.nodeOf[i]] = 0.2f;
             Array.Copy(U, U0, N);
-            Relax(t.a, t.b, t.way, t.most, U, give, act, lines, Fine, R, t);
+            // (where a strip is still a quarter too long after that, mostly between a corner lamp and the wheel's opening, the pull goes on, 12-29:
+            // strips of 2 to 4 in stretched over 1.5 times on seven shells, gone or shorter)
+            if (Relax(t.a, t.b, t.way, t.most, U, give, act, lines, Fine, R, t) > MoreFrom) Relax(t.a, t.b, t.way, t.most, U, give, act, lines, More, R, t);
             Calm(t);
+            if (Slim < 9f) for (int u = 0; u < t.whole; u++) if (unitOn[u]) InWith(R, t, u);
             foreach (var l in t.rim) foreach (int i in l) give[t.nodeOf[i]] = 0f;
             left = Relax(t.a, t.b, t.way, t.most, U, give, act, lines, Last, null, t);
             Turns(t);
@@ -624,17 +642,47 @@ namespace PSXRacing
         }
         bool[] hot; Vector3[] way0; int[] ways;
 
-        void Settle(CrashTaut t, Vector3[] x, bool[] moved, int rounds)
+        /// <summary>The folds of a hood have been laid straight (CrashWork.Straight): they stay, and what is beside them on that sheet settles once more.</summary>
+        public void Beside(CrashSource s, Vector3[] x, bool[] moved, System.Collections.Generic.List<int> held)
+        {
+            var U1 = s.taut.unitOf; if (hold.Length < U1.Length) hold = new int[U1.Length];
+            Array.Copy(U1, hold, U1.Length); foreach (int i in held) hold[i] = 0;
+            Settle(s.taut, x, moved, Rounds, s.part);
+        }
+        int[] hold = Array.Empty<int>();
+        void Settle(CrashTaut t, Vector3[] x, bool[] moved, int rounds, byte[] hood = null)
         {
             if (pact.Length < t.pa.Length) pact = new int[t.pa.Length]; if (qact.Length < t.qa.Length) qact = new int[t.qa.Length];
             int m = 0, n = 0; var U1 = t.unitOf;
             // (a lamp's bowl is driven back on its own: the neck that holds it in the model is no sheet, CrashSource.Neck)
             bool Bowl(int i) => U1[i] >= 0 && U1[i] < t.bowl.Length && t.bowl[U1[i]];
-            for (int e = 0; e < t.pa.Length; e++) if ((moved[t.pa[e]] || moved[t.pb[e]]) && Bowl(t.pa[e]) == Bowl(t.pb[e])) pact[m++] = e;
-            for (int e = 0; e < t.qa.Length; e++) if ((moved[t.qa[e]] || moved[t.qb[e]] || moved[t.qc[e]]) && !Bowl(t.qa[e]) && !Bowl(t.qb[e]) && !Bowl(t.qc[e])) qact[n++] = e;
-            CrashFast.Settle(pact, m, qact, n, t.pa, t.pb, t.pmost, t.qa, t.qb, t.qc, t.qmost, t.qt, U1, x, moved, rounds);
+            if (hood != null)
+            {
+                for (int e = 0; e < t.pa.Length; e++) if ((hood[t.pa[e]] & hood[t.pb[e]] & 1) != 0 && (moved[t.pa[e]] || moved[t.pb[e]])) pact[m++] = e;
+                for (int e = 0; e < t.qa.Length; e++) if ((hood[t.qa[e]] & hood[t.qb[e]] & hood[t.qc[e]] & 1) != 0 && moved[t.qa[e]]) qact[n++] = e;
+            }
+            else for (int e = 0; e < t.pa.Length; e++) if ((moved[t.pa[e]] || moved[t.pb[e]]) && Bowl(t.pa[e]) == Bowl(t.pb[e])) pact[m++] = e;
+            if (hood == null) for (int e = 0; e < t.qa.Length; e++) if ((moved[t.qa[e]] || moved[t.qb[e]] || moved[t.qc[e]]) && !Bowl(t.qa[e]) && !Bowl(t.qb[e]) && !Bowl(t.qc[e])) qact[n++] = e;
+            var most = t.pmost;
+            if (slid != null)
+            {
+                // (what was put onto a fold stands for another place of the steel: its lines are as long as they are from there)
+                if (pmost1.Length != most.Length) pmost1 = new float[most.Length];
+                Array.Copy(most, pmost1, most.Length); most = pmost1;
+                for (int j = 0; j < m; j++)
+                {
+                    int e = pact[j], a = t.pa[e], b = t.pb[e]; Vector3 d = slid[b] - slid[a]; if (d == Vector3.zero) continue;
+                    Vector3 r = steel[b] - steel[a]; most[e] = t.pmost[e] * (r + d).magnitude / Mathf.Max(r.magnitude, 1e-4f) + 0.0005f;
+                }
+                int left = 0;
+                for (int j = 0; j < n; j++) { int e = qact[j]; if (slid[t.qa[e]] == Vector3.zero && slid[t.qb[e]] == Vector3.zero && slid[t.qc[e]] == Vector3.zero) qact[left++] = e; }
+                n = left;
+            }
+            CrashFast.Settle(pact, m, qact, n, t.pa, t.pb, most, t.qa, t.qb, t.qc, t.qmost, t.qt, hood != null ? hold : U1, x, moved, rounds);
         }
-        int[] pact = Array.Empty<int>(), qact = Array.Empty<int>();
+        int[] pact = Array.Empty<int>(), qact = Array.Empty<int>(); float[] pmost1 = Array.Empty<float>();
+        /// <summary>How far each place was moved along its sheet onto a fold (<see cref="CrashWork.slid"/>), and where it was; null: none was.</summary>
+        public Vector3[] slid, steel;
 
         /// <summary>How the sheet turned at each node: what its lines to its neighbours did, as one turn.</summary>
         void Turns(CrashTaut t)
@@ -668,8 +716,40 @@ namespace PSXRacing
             Spin(a0, a1, a2, s0, ref turn[u], steps);
             // (an exhaust hangs on rubbers along its whole length: it is shoved, it hardly tips)
             if (u >= t.whole) { var q = turn[u]; float v = Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z); if (v > TipMost) { float k = TipMost / v; turn[u] = new Quaternion(q.x * k, q.y * k, q.z * k, Mathf.Sqrt(1f - TipMost * TipMost) * (q.w < 0f ? -1f : 1f)); } }
+            // (a lamp that goes round the corner lies flat against a wall, and stiff as it is its outer end stood out beyond the wing like a beak,
+            // 12-29: then it goes in between the grille and the wing instead)
+            if (Slim < 9f && u < t.whole)
+            {
+                float was = 0f, now = 0f, side = Mathf.Sign(c0.x);
+                for (int k = 0; k < l.Length; k++) { was = Mathf.Max(was, R[l[k]].x * side); now = Mathf.Max(now, (c + turn[u] * (R[l[k]] - c0)).x * side); }
+                if (now > was + Slim) c.x -= side * (now - was - Slim);
+            }
             for (int k = 0; k < l.Length; k++) U[t.nodeOf[l[k]]] = c + turn[u] * (R[l[k]] - c0) - R[l[k]];
         }
+        /// <summary>How far a hard piece may come to stand outside where it was made (a blow on the nose); 9: no limit.</summary>
+        public float Slim = 9f;
+
+        /// <summary>...and the metal's pull brings it out again: then the whole corner round it goes in with it, less and less over a foot (the lamp alone
+        /// was sheared against the fog lamp under it), 12-29.</summary>
+        void InWith(Vector3[] R, CrashTaut t, int u)
+        {
+            var l = t.rim[u]; if (l.Length == 0) return;
+            Vector3 lo = Vector3.one * 9f, hi = -lo; float now = 0f;
+            for (int k = 0; k < l.Length; k++) { lo = Vector3.Min(lo, R[l[k]]); hi = Vector3.Max(hi, R[l[k]]); }
+            float side = Mathf.Sign(lo.x + hi.x), was = Mathf.Max(hi.x * side, lo.x * side);
+            for (int k = 0; k < l.Length; k++) now = Mathf.Max(now, (R[l[k]] + U[t.nodeOf[l[k]]]).x * side);
+            float over = now - was - Slim; if (over < 0.002f) return;
+            float Way(Vector3 p) { float d = Vector3.Distance(p, Vector3.Max(lo, Vector3.Min(hi, p))); return d < CornerM ? over * (1f - Mathf.SmoothStep(0f, 1f, d / CornerM)) : 0f; }
+            for (int k = 0; k < t.nodes; k++) if (t.at[k].x * side > 0f && U[k] != Vector3.zero) U[k].x -= side * Way(t.at[k]);
+            for (int v = 0; v < t.unit.Length; v++)
+            {
+                var r = t.rim[v]; if (r.Length == 0) continue;
+                Vector3 mid = Vector3.zero; for (int k = 0; k < r.Length; k++) mid += R[r[k]]; mid /= r.Length;
+                if (mid.x * side <= 0f || !unitOn[v]) continue;
+                float w = Way(mid); for (int k = 0; k < r.Length; k++) if (U[t.nodeOf[r[k]]] != Vector3.zero) U[t.nodeOf[r[k]]].x += side * (Way(t.at[t.nodeOf[r[k]]]) - w);      // (a hard piece all of one way)
+            }
+        }
+        const float CornerM = 0.30f;
 
         /// <summary>The turn nearest to a spread of points (its three columns), a few steps from the one before.</summary>
         static void Spin(Vector3 a0, Vector3 a1, Vector3 a2, float s0, ref Quaternion q, int steps)

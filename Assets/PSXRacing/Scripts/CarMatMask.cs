@@ -53,7 +53,10 @@ namespace PSXRacing
         {
             if (def == null) return;
             var t = For(def.key);
-            if (def.skinMaterials != null) foreach (var m in def.skinMaterials) Set(m, t);
+            // (damage-1229) A shell whose mask was not trusted (coupe_88) still has the finer paint mask: it goes on as "lamps only" (0.4: every
+            // rule asks for more than 0.5, except the scuffs', which ran over the amber and the clear parts of its tail lamps)
+            var lamps = t == null ? PaintOnly(def.key) : null;
+            if (def.skinMaterials != null) foreach (var m in def.skinMaterials) Set(m, t != null ? t : lamps, t != null ? 1f : LampsOnly);
             // A wheel material on a sheet of its own (textures/wheel.png: jdm_pickup, and since cars-1206 the
             // R34 and AE86 stock wheels) has UVs in THAT sheet: the body's mask means nothing there, so none.
             bool ownSheet = def.wheelMaterial != null && def.wheelMaterial.mainTexture != null && def.wheelMaterial.mainTexture.name == "wheel";
@@ -63,7 +66,9 @@ namespace PSXRacing
         /// <summary>TOOLS: forget the loaded masks (after a bake).</summary>
         public static void Forget() => byShell.Clear();
 
-        public static void Set(Material m, Texture2D t)
+        const float LampsOnly = 0.4f;
+
+        public static void Set(Material m, Texture2D t, float on = 1f)
         {
             if (m == null || !m.HasProperty(MaskId)) return;
 #if UNITY_EDITOR
@@ -72,13 +77,13 @@ namespace PSXRacing
             {
                 bool wasDirty = UnityEditor.EditorUtility.IsDirty(m);
                 m.SetTexture(MaskId, t);
-                m.SetFloat(OnId, t != null ? 1f : 0f);
+                m.SetFloat(OnId, t != null ? on : 0f);
                 if (!wasDirty) UnityEditor.EditorUtility.ClearDirty(m);
                 return;
             }
 #endif
             m.SetTexture(MaskId, t);
-            m.SetFloat(OnId, t != null ? 1f : 0f);
+            m.SetFloat(OnId, t != null ? on : 0f);
         }
     }
 }

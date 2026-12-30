@@ -1565,8 +1565,8 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "frontpush", group = LabGroup.Cars, name = "FRONT HIT: WHEEL PUSHED BACK", when = LabWhen.Now, option = true, def = () => false,
-                look = "Into a wall or a tree at 40 mph and more: the nose goes in further and the front wheel behind it stands back in its arch, turned out. The car drives as before. OFF: 35, 45 and 55 mph leave the same nose.",
+                id = "frontpush", group = LabGroup.Cars, name = "FRONT HIT: BUMPER TEARS, WHEEL BACK", when = LabWhen.Now, option = true, def = () => false,
+                look = "Into a wall or a tree: from 30 mph one end of the '99 coupe's bumper comes off and hangs, from 40 any car's nose goes in further and the front wheel behind it stands back in its arch, turned out. The car drives as before. OFF: 35, 45 and 55 mph leave the same nose.",
                 env = new[] { "PSX_FRONTPUSH" }, members = new[] { "CrashShape.Front" },
             });
             // engines147-1228 (owner, 12-28: "incorporate ... the new engines"; the stand-ins "look like Legos"): Codex's finished engines
