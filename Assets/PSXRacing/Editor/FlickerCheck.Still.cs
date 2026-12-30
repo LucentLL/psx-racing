@@ -271,6 +271,7 @@ namespace PSXRacing.EditorTools
                   .Append(Shader.GetGlobalFloat("_PSXLampCount").ToString("0", Inv)).Append(',').Append(Shader.GetGlobalFloat("_PSXHeadCount").ToString("0", Inv)).Append(',').Append(CarLights.HoldHandOvers).Append(',').Append(CarLights.PoolLamps).Append(',').Append(liesLate).Append(',').Append(liesBegin).Append(',')
                   .Append(df.ToString("0.0000", Inv)).Append(',').Append(dp.ToString("0.0000", Inv)).Append(',').Append(eye.x.ToString("0.00", Inv)).Append(',').Append(eye.y.ToString("0.00", Inv)).Append(',').Append(eye.z.ToString("0.00", Inv)).Append('\n');
             Cars(part, cam, eye, rm, player);
+            if (Ground) GroundLog(part, eye, rm, player);
             frameNo++;
         }
 
@@ -333,11 +334,12 @@ namespace PSXRacing.EditorTools
                 File.WriteAllText(Path.Combine(OutDir, name + "_cars.csv"), "part,frame,real,kind,id,place,dist,face,tableW,slot,parts,reachmin,reachmean,reachage,road5,road9,road20,speed,x,z\n" + carsCsv);
                 File.WriteAllText(Path.Combine(OutDir, name + "_changes.txt"), changes.ToString());
                 if (poolCsv.Length > 0) File.WriteAllText(Path.Combine(OutDir, name + "_pools.csv"), "frame,push,car,at5,at10,at20,mirror10,carfwdy,carupy,beamfwdy,beamdotcar,lampy,groundy,beamy,cary,clock,surface,surfacey,layer\n" + poolCsv);
+                GroundFlush(name);
             }
             catch (System.Exception e) { FlickerCheck.Line("could not write: " + e.Message); }
         }
 
-        void Fresh() { poolCsv = new StringBuilder(); changes = new StringBuilder(); frames = new StringBuilder(); carsCsv = new StringBuilder(); frameNo = 0; stillT0 = Time.unscaledTime; globV.Clear(); globA.Clear(); globT.Clear(); lampWas.Clear(); splatAtWas = -1f; meshVerWas = -1; blocksWas = null; pixWas = null; pix = null; fieldWas = poolWas = null; jumpShots = 0; litWas.Clear(); }
+        void Fresh() { poolCsv = new StringBuilder(); groundCsv = new StringBuilder(); changes = new StringBuilder(); frames = new StringBuilder(); carsCsv = new StringBuilder(); frameNo = 0; stillT0 = Time.unscaledTime; globV.Clear(); globA.Clear(); globT.Clear(); lampWas.Clear(); splatAtWas = -1f; meshVerWas = -1; blocksWas = null; pixWas = null; pix = null; fieldWas = poolWas = null; jumpShots = 0; litWas.Clear(); }
 
         IEnumerator Logged(string part, float secs, bool still, RaceManager rm, CarController car, System.Func<bool> go)
         {
