@@ -218,7 +218,7 @@ namespace PSXRacing.LifeSim
             }
             r.back = own ? -1 : whole;
             r.closes = own ? "THE ONLY WAY OFFERED SO FAR"
-                     : turned && p != Path.Turbo ? p == Path.Blower ? "THE TURBO COMES OFF. TAKES EVERY NA STAGE" : car.supercharged ? "THE TURBO IS OFF. YOUR BLOWER STAYS ON" : "THE TURBO COMES OFF. A BLOWER CAN STILL GO ON"
+                     : turned && p != Path.Turbo ? (car.turboOff ? "THE TURBO IS OFF. " : "THE TURBO COMES OFF. ") + (p == Path.Blower ? "TAKES EVERY NA STAGE" : car.supercharged ? "YOUR BLOWER STAYS ON" : "A BLOWER CAN STILL GO ON")
                      : p == Path.Natural ? car.supercharged ? "CLOSES TURBO. YOUR BLOWER STAYS ON" : "CLOSES TURBO. A BLOWER CAN STILL GO ON"
                      : p == Path.Turbo ? "CLOSES THE OTHER TWO" : "CLOSES TURBO. TAKES EVERY NA STAGE";
             return r;

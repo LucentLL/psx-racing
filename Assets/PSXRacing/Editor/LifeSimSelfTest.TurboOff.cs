@@ -138,6 +138,8 @@ namespace PSXRacing.EditorTools
                     // the NA way
                     Check(p.Press("way_natural") && p.Get<string>("partLine") == "engine_na" && p.Says("TURBO OFF + NA MANIFOLDS") && p.Says("The turbo and its pipes come off") && p.Has("BUY"), what + ": the NA stages, the first one says that the turbo goes", p.Buttons());
                     int now = CarSpec.ToHp(spec.hp), then = CarSpec.ToHp(spec.WithoutTurbo.HpAtStage(1, false));
+                    var firstNums = PartShop.Changes(s, car, spec, PartShop.Find("engine_na"), 1);
+                    Check(firstNums.All(n => n.same || n.good == !n.gain.StartsWith("-")) && firstNums.Any(n => n.label == "POWER" && !n.good), what + ": a loss is not drawn as a gain", string.Join(", ", firstNums.Select(n => n.label + " " + n.gain + (n.good ? " good" : ""))));
                     Check(p.Says(now.ToString()) && p.Says(then + " HP"), what + ": power from today's engine to that one", now + " > " + then);
                     Check(p.Press("BUY") && s.pendingParts.Any(j => j.carId == car.id && j.turboOff) && !car.turboOff, what + ": ordered, the turbo still on");
                     p.Call("GoBack");
@@ -149,6 +151,7 @@ namespace PSXRacing.EditorTools
                 using (var p = new PageHand("enginepaths", size, ("garageCarId", car.id)))
                 {
                     Check(car.turboOff && p.Says("YOURS: STAGE 1 OF 4") && p.Says("CLOSED: AN NA BUILD IS ON"), what + ": done: his way is the NA one", p.Words().Replace('\n', '|'));
+                    Check(p.Says("THE TURBO IS OFF. A BLOWER CAN STILL GO ON") && p.Says("THE TURBO IS OFF. TAKES EVERY NA STAGE") && !p.Says("THE TURBO COMES OFF"), what + ": and no card says that it still comes off", p.Words().Replace('\n', '|'));
                     Check(p.Press("way_blower") && p.Has("stage0") && p.Press("BUY") && car.supercharged, what + ": a blower on it", p.Buttons());
                     p.Call("GoBack");
                     Check(p.Says("YOURS: BLOWER + STAGE 1"), what + ": and the page says so", p.Words().Replace('\n', '|'));

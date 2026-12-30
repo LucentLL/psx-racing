@@ -23,17 +23,17 @@ namespace PSXRacing.LifeSim
 
             // the figures, as built; what the catalog says under them when the build moved them
             float th = Mathf.Clamp(room * 0.24f, 78f, 104f), tw = (ColW - 2f * G) / 3f;
-            void Tile(int i, string label, string value, string stock)
+            void Tile(int i, string label, string value, string stock, bool better = true)
             {
                 float x = ColL + (i % 3) * (tw + G), ty = y - (i / 3) * (th + G);
                 CdPanel("Spec_" + label, x, ty, tw, th);
                 EvLine(label, 20, x + 14f, ty - 6f, tw - 28f, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.9f);
-                EvLine(value, 32, x + 14f, ty - 30f, stock != null ? tw * 0.62f : tw - 28f, th - 38f, stock != null ? MenuKit.Good : Color.white);
+                EvLine(value, 32, x + 14f, ty - 30f, stock != null ? tw * 0.62f : tw - 28f, th - 38f, stock == null ? Color.white : better ? MenuKit.Good : MenuKit.Accent);
                 if (stock != null) EvLine("WAS " + stock, 20, x + tw * 0.62f + 14f, ty - 30f, tw * 0.38f - 28f, th - 38f, MenuKit.Dim, TextAnchor.MiddleRight, false, null, 0.9f);
             }
-            Tile(0, "TOP SPEED", topBuilt + " " + SpeedUnits.Label, topBuilt != topStock ? topStock.ToString() : null);
-            Tile(1, "POWER", CarSpec.ToHp(effHp) + " HP", effHp != fac.hp ? CarSpec.ToHp(fac.hp).ToString() : null);
-            Tile(2, "TORQUE", Upgrades.TorqueText(effNm).ToUpperInvariant(), effNm != fac.peakTorqueNm ? Upgrades.TorqueIn(fac.peakTorqueNm).ToString() : null);
+            Tile(0, "TOP SPEED", topBuilt + " " + SpeedUnits.Label, topBuilt != topStock ? topStock.ToString() : null, topBuilt > topStock);
+            Tile(1, "POWER", CarSpec.ToHp(effHp) + " HP", effHp != fac.hp ? CarSpec.ToHp(fac.hp).ToString() : null, effHp > fac.hp);
+            Tile(2, "TORQUE", Upgrades.TorqueText(effNm).ToUpperInvariant(), effNm != fac.peakTorqueNm ? Upgrades.TorqueIn(fac.peakTorqueNm).ToString() : null, effNm > fac.peakTorqueNm);
             Tile(3, "WEIGHT", Upgrades.WeightText(effKg).ToUpperInvariant(), effKg != spec.kg ? Upgrades.WeightIn(spec.kg).ToString("N0") : null);
             Tile(4, "POWER TO WEIGHT", effKg > 0 ? Upgrades.PowerToWeightIn(CarSpec.ToHp(effHp), effKg) + " " + Upgrades.PowerToWeightUnit.ToUpperInvariant() : "-", null);
             Tile(5, "YEAR", spec.modelYear.ToString(), null);
