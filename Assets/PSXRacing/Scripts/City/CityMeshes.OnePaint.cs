@@ -24,11 +24,27 @@ namespace PSXRacing.City
             }
             Debug.Log($"[City] strokes of chevrons and hatching: {n} of {opStrokes.Count}");
         }
+        static readonly List<(Vector2 c, Vector2 u, float half)> opTraced = new List<(Vector2, Vector2, float)>();   // the bars traced from the photograph
+        /// <summary>Where a line of a piece meets a traced stop bar it ends there, along the bar's own slant: no line of a lane goes on past the bar into the crossing.</summary>
+        static void OpEndAtBar(CityMap.Edge e, System.Func<float, float> at, ref float s0, ref float s1)
+        {
+            foreach (var z in opTraced)
+            {
+                if (z.half < 1.25f) continue; CityElevation.ProjectOn(e, z.c, out float sc); float s = Mathf.Clamp(sc, 0f, e.length); if ((e.PointAt(s) - z.c).sqrMagnitude > 900f) continue; bool ok = false; Vector2 p = Vector2.zero, t = Vector2.up;
+                for (int i = 0; i < 5; i++)
+                {
+                    float c = Mathf.Clamp(s, 0f, e.length); t = e.TangentAt(c); p = e.PointAt(c) + t * (s - c) + new Vector2(-t.y, t.x) * at(c); float tu = t.x * z.u.y - t.y * z.u.x; if (Mathf.Abs(tu) < 0.7f) break; float ds = -((p.x - z.c.x) * z.u.y - (p.y - z.c.y) * z.u.x) / tu; s += ds; ok = Mathf.Abs(ds) < 0.02f;
+                }
+                if (!ok || Mathf.Abs(Vector2.Dot(p - z.c, z.u)) > z.half + 0.6f) continue;
+                bool toB = e.oneway; if (!toB) { float c = Mathf.Clamp(sc, 0f, e.length); var tc = e.TangentAt(c); toB = Vector2.Dot(z.c - e.PointAt(c), new Vector2(-tc.y, tc.x)) < 0f; }
+                if (toB) { if (Mathf.Abs(s1 - s) < PwBarReachM) s1 = Mathf.Min(e.length, s); } else if (Mathf.Abs(s0 - s) < PwBarReachM) s0 = Mathf.Max(0f, s);
+            }
+        }
         static readonly HashSet<int> opSecond = new HashSet<int>();   // piece * 2 + (1 at its end b): a stop bar with the same road's own bar right behind it
 
         static void OpBars(CityMap map, Trims t)
         {
-            opSecond.Clear(); if (!OnePaintOn || pwPhase.Count == 0) return; var why = new System.Text.StringBuilder();
+            opSecond.Clear(); opTraced.Clear(); if (!OnePaintOn || pwPhase.Count == 0) return; var why = new System.Text.StringBuilder();
             foreach (var j in CitySignals.All(map, t))
             {
                 if (j.approaches == null) continue;
@@ -46,7 +62,7 @@ namespace PSXRacing.City
             // (the bar traced from the photograph: a narrow zone of the paint plan straight across the lanes)
             if (PaintPlanOn && PpLoad())
             {
-                var T = new List<(Vector2 c, Vector2 u, float half)>();
+                var T = opTraced;
                 foreach (var z in ppZones) { if (z.p.Length != 4) continue; Vector2 a = z.p[1] - z.p[0], b = z.p[2] - z.p[1]; float la = a.magnitude, lb = b.magnitude; if (Mathf.Min(la, lb) > 1.8f || Mathf.Max(la, lb) < 2.5f) continue; T.Add((0.25f * (z.p[0] + z.p[1] + z.p[2] + z.p[3]), la > lb ? a / la : b / lb, 0.5f * Mathf.Max(la, lb))); }
                 if (T.Count > 0) foreach (var j in CitySignals.All(map, t))
                 {
@@ -54,7 +70,7 @@ namespace PSXRacing.City
                     foreach (var a in j.approaches)
                     {
                         if (!j.signal && a.ctl != 2 || !pwPhase.ContainsKey(a.edge)) continue; var m = a.at + a.Right * (0.5f * (a.inL + a.inR)); float wide = a.inR - a.inL;
-                        foreach (var z in T) { var d = z.c - m; if (Mathf.Abs(Vector2.Dot(d, a.u)) > 9f || Mathf.Abs(Vector2.Dot(z.u, a.u)) > 0.4f || Mathf.Abs(Vector2.Dot(d, a.Right)) > z.half + 0.5f * wide - Mathf.Min(1.5f, 0.4f * wide)) continue; if (opSecond.Add(a.edge * 2 + (map.edges[a.edge].b == a.node ? 1 : 0))) why.Append($" {a.edge} beside the traced bar at ({z.c.x:0},{z.c.y:0});"); break; }
+                        foreach (var z in T) { var d = z.c - m; if (Mathf.Abs(Vector2.Dot(d, a.u)) > 14f || Mathf.Abs(Vector2.Dot(z.u, a.u)) > 0.65f || Mathf.Abs(Vector2.Dot(d, a.Right)) > z.half + 0.5f * wide - Mathf.Min(1.5f, 0.4f * wide)) continue; if (opSecond.Add(a.edge * 2 + (map.edges[a.edge].b == a.node ? 1 : 0))) why.Append($" {a.edge} beside the traced bar at ({z.c.x:0},{z.c.y:0});"); break; }
                     }
                 }
             }

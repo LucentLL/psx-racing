@@ -83,6 +83,7 @@ namespace PSXRacing.City
                 {
                     var l = q.Value; if (l.Count < 2) continue; l.Sort((a, b) => a.x.CompareTo(b.x)); int style = q.Key / 256; bool bar9 = style > 4; if (bar9 && OpHasStrokes()) continue; bool yel = style == 3 || style == 4 || style == 6; if (bar9) style = 0; else if (yel) style -= 3; float s0 = Mathf.Max(0f, l[0].x), s1 = Mathf.Min(e.length, l[l.Count - 1].x);
                     float bar = 0f; if (!bar9 && bars.TryGetValue(ei * 2 + 1, out bar) && Mathf.Abs(s1 - bar) < PwBarReachM) s1 = Mathf.Min(e.length, bar); if (!bar9 && !e.oneway && bars.TryGetValue(ei * 2, out bar) && Mathf.Abs(s0 - bar) < PwBarReachM && s0 > 0.5f) s0 = Mathf.Max(0f, bar);
+                    if (!bar9 && opTraced.Count > 0) { OpEndAtBar(e, At, ref s0, ref s1); if (s1 - s0 < 0.3f) continue; }
                     float At(float s) { if (s <= l[0].x) return l[0].y; for (int k = 1; k < l.Count; k++) if (s <= l[k].x) return Mathf.Lerp(l[k - 1].y, l[k].y, Mathf.InverseLerp(l[k - 1].x, l[k].x, s)); return l[l.Count - 1].y; }
                     var world = PwWorld(e, l); var turn = PwTurns(world, l);
                     var pcs = new List<Vector2[]>(16); var bp = new List<float>(64);
