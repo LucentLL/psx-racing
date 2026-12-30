@@ -13,7 +13,7 @@ for nm,r in O.items():
             j=((P[:,None]-r.B.M[None,int(max(0,a-3)):int(b+4)])**2).sum(2).argmin(1)+int(max(0,a-3)); y=((P-r.B.M[j])*r.B.N[j]).sum(1); run=[]
             for g,v in zip(j,y):
                 if any(x-1<=g<=q+1 for x,q in r.J) or g<=a+1 or g>=b-1: continue
-                C=[(ya[g]+yb[g])/2 for z,ya,yb in r.band if np.isfinite(ya[g]) and ya[g]-yb[g]>r.w*.97]; tot+=1
+                C=[(ya[g]+yb[g])/2 if ya[g]-yb[g]<r.w*1.04 else float(np.clip(v,yb[g]+r.w/2-.1,ya[g]-r.w/2+.1)) for z,ya,yb in r.band if np.isfinite(ya[g]) and ya[g]-yb[g]>r.w*.8]; tot+=1   # a lane wider than usual (a ramp's): anywhere in it with a usual half lane to both its lines
                 if C:
                     e=min(C,key=lambda q:abs(q-v))-v
                     if abs(e)>LIM: bad+=1; run.append((g,e))
