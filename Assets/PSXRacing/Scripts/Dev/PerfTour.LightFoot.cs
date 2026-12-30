@@ -44,12 +44,12 @@ namespace PSXRacing
             if (roll) { yield return FootFor(keys ? 1f : 0.6f, 0f, 1.3f); float w = Time.time; while (T(w) < 6f && car.forwardSpeed > 0.1f) { Foot(0f, 1f); yield return null; } }
             at = car.transform.position; yield return FootFor(0f, 1f, hold); int gear = car.currentGear; if (off > 0f) yield return FootFor(0f, 0f, off);
             float back = Vector3.Dot(car.transform.position - at, car.transform.forward), v0 = car.forwardSpeed, t0 = Time.time, first = float.NaN, went = float.NaN, least = v0; string trace = "";
-            for (int k = 0; T(t0) < 5f && float.IsNaN(went);)
+            for (int k = 0; T(t0) < 6f && float.IsNaN(went);)
             {
                 Foot(gas, 0f); yield return null; float v = car.forwardSpeed; least = Mathf.Min(least, v); if (float.IsNaN(first) && car.currentGear >= 1) first = T(t0); if (v > 0.5f) went = T(t0);
                 if (T(t0) >= k * 0.5f) { trace += $"{DN(v, "0.00")}/{car.currentGear} "; k++; }
             }
-            Foot(0f, 0f); FootSay($"FOOT {name}: gear {gear} after the brake, moved {DN(back, "0.00")} m on it, {DN(v0, "0.00")} m/s; then {DN(gas * 100f, "0")} % gas: {(float.IsNaN(went) ? "HANGS, not away in 5 s" : "away after " + DN(went, "0.00") + " s")}, a forward gear after {DN(first, "0.00")} s, least speed {DN(least, "0.00")}; v/gear each half second {trace}");
+            Foot(0f, 0f); FootSay($"FOOT {name}: gear {gear} after the brake, moved {DN(back, "0.00")} m on it, the ground rises {DN(100f * car.transform.forward.y, "0.0")} %, {DN(v0, "0.00")} m/s; then {DN(gas * 100f, "0")} % gas: {(float.IsNaN(went) ? "NOT AWAY in 6 s" : "away after " + DN(went, "0.00") + " s")}, a forward gear after {DN(first, "0.00")} s, least speed {DN(least, "0.00")}; v/gear each half second {trace}");
             float s0 = Time.time; footKeys = false; while (T(s0) < 5f && Mathf.Abs(car.forwardSpeed) > 0.1f) { Foot(0f, 0.25f); yield return null; }
             yield return FootFor(0f, 0f, 0.4f);
         }
@@ -75,15 +75,20 @@ namespace PSXRacing
             FootSay($"IN THE CITY: {(car.activeSpec != null ? car.activeSpec.id : "?")}, automatic, engine at {DN(car.faultAccelMult * 100f, "0")} %");
             IEnumerator At() { Foot(0f, 0f); yield return DragStand(world, 150f, -158f, 150f, 0.4f); car.currentGear = 1; }
             foreach (float g in new[] { 0.05f, 0.1f, 0.2f, 0.3f, 0.4f, 1f }) { yield return At(); yield return FootCase($"pad, {DN(g * 100f, "0")} %, stood 0.6 s", false, g, 0.6f, 0.3f, true); }
-            yield return At(); yield return FootCase("pad, 20 %, stood 0.25 s", false, 0.2f, 0.25f, 0.3f, true); yield return At(); yield return FootCase("pad, 20 %, stood 1.5 s, one foot to the other", false, 0.2f, 1.5f, 0f, true);
+            yield return At(); yield return FootCase("pad, 10 %, stood 0.25 s (never in reverse)", false, 0.1f, 0.25f, 0.3f, true); yield return At(); yield return FootCase("pad, 20 %, stood 0.25 s", false, 0.2f, 0.25f, 0.3f, true); yield return At(); yield return FootCase("pad, 20 %, stood 1.5 s, one foot to the other", false, 0.2f, 1.5f, 0f, true);
             yield return At(); yield return FootCase("keys, stood 0.6 s", true, 1f, 0.6f, 0.3f, true); yield return At(); yield return FootCase("keys, stood 1.5 s, one finger to the other", true, 1f, 1.5f, 0f, true);
             yield return At(); yield return FootBack("pad, light gas to stop", false, 1f, 0.2f); yield return At(); yield return FootBack("pad, full gas to stop", false, 1f, 1f); yield return At(); yield return FootBack("pad, half brake", false, 0.5f, 0.1f); yield return At(); yield return FootBack("keys", true, 1f, 1f);
             // (as LaunchGrid does it, by the same two calls: held on the mark every frame of the countdown, let go at GO; the brake stays down through it)
             yield return At(); footKeys = false; for (float t = Time.time; Time.time - t < 3f;) { car.GridHold(); Foot(0f, 1f); yield return null; }
             FootSay($"ON A GRID: grid {car.Grid}, gear {car.currentGear}, {DN(car.forwardSpeed, "0.00")} m/s with the brake held; GO"); car.GridGo(); yield return FootCase("the grid's calls, pad, 20 %, brake held 1 s after GO", false, 0.2f, 1f, 0.1f, false);
-            yield return At(); for (float t = Time.time; Time.time - t < 2f;) { car.GridHold(); Foot(0f, 1f); yield return null; }
-            for (float t = Time.time; Time.time - t < 1f;) { car.GridHold(); Foot(0f, 0f); yield return null; }
-            car.GridGo(); yield return FootCase("the grid's calls, pad, 20 % at GO, no brake", false, 0.2f, 0f, 0f, false);
+            foreach (float g in new[] { 0.1f, 0.2f, 0.4f, 0.55f, 0.7f, 1f })
+            {
+                yield return At(); for (float t = Time.time; Time.time - t < 2f;) { car.GridHold(); Foot(0f, 0f); yield return null; }
+                car.GridGo(); yield return FootCase($"the grid's calls, pad, from idle, {DN(g * 100f, "0")} % at GO, no brake", false, g, 0f, 0f, false);
+            }
+            // what a pedal held half way does to the revs while the brake holds the car
+            string revs = ""; foreach (float g in new[] { 0.3f, 0.5f, 0.6f, 0.7f, 0.85f, 1f }) { yield return At(); for (float t = Time.time; Time.time - t < 3f;) { car.GridHold(); car.GridNoBurn = true; Foot(g, 1f); yield return null; } revs += $"{DN(g * 100f, "0")} % {DN(car.currentRPM, "0")}; "; }
+            car.GridNoBurn = false; FootSay("REVS after 3 s of gas with the brake held: " + revs + $"marked {DN(car.LaunchLo, "0")} to {DN(car.LaunchHi, "0")}");
             FootEnd(); car.allowReverse = rev;
         }
 
