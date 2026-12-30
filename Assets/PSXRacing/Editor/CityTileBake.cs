@@ -42,7 +42,7 @@ namespace PSXRacing.EditorTools
     [InitializeOnLoad]
     public static class CityTileBake
     {
-        static CityTileBake() { CityTileCache.EditorFingerprint = Fingerprint; }
+        static CityTileBake() { { string s = Environment.GetEnvironmentVariable("CITYSIM_STAMP"); if (string.IsNullOrEmpty(s)) CityTileCache.EditorFingerprint = Fingerprint; else CityTileCache.EditorFingerprint = () => s; } }
 
         static string ProjectDir => Path.GetDirectoryName(Application.dataPath);
 
