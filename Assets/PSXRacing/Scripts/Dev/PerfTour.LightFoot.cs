@@ -93,11 +93,14 @@ namespace PSXRacing
         }
 
         /// <summary>From the staging on: the brake is held through GO and a second longer, then a light foot; then a stop and a start on the race's own road.</summary>
-        void FootHold(RaceManager rm) { if (footPad == null) FootBegin(); footKeys = false; Foot(0f, 1f); }
+        void FootHold(RaceManager rm) { if (footPad == null) FootBegin(); footKeys = false; Foot(0f, FootGo > 0f ? 0f : 1f); }
+        /// <summary>PSX_FOOT_GO=0.2: at a race's start no brake, and at GO this much gas from idle.</summary>
+        static float FootGo => float.TryParse(System.Environment.GetEnvironmentVariable("PSX_FOOT_GO") ?? "", System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float g) ? g : 0f;
 
         IEnumerator FootStart(string id)
         {
             FootSay($"RACE START {id}: {(car.activeSpec != null ? car.activeSpec.id : "?")}, the brake held through GO, grid {car.Grid}, gear {car.currentGear}, manual box {car.manualMode}, reverse allowed {car.allowReverse}");
+            if (FootGo > 0f) { yield return FootCase($"race, pad, from idle, {DN(FootGo * 100f, "0")} % at GO, no brake", false, FootGo, 0f, 0f, false); FootEnd(); yield break; }
             yield return FootCase("race, pad, 20 %, brake held 1 s after GO", false, 0.2f, 1f, 0.1f, false); yield return FootCase("race, pad, 10 %, a stop on the road", false, 0.1f, 0.6f, 0.3f, true); yield return FootCase("race, keys, a stop on the road", true, 1f, 0.6f, 0.3f, true); FootEnd();
         }
 #else
