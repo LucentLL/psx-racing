@@ -61,6 +61,8 @@ namespace PSXRacing.LifeSim
             if (string.IsNullOrEmpty(benchFloor) && car.floorCheckedDay != S.day)
                 benchFloor = Inspection.FloorCheck(S, car);
 
+            if (BuildPicturePage(car)) return;   // pc149: the picture alone (LifeHomeScreen.BenchPicture.cs)
+
             float H = BodyH, W = ColW;
             bool small = MenuKit.DesignHeight < 700f;
             const float footH = 40f;
@@ -101,7 +103,7 @@ namespace PSXRacing.LifeSim
             sysW = (W - carW) * 0.5f - 12f;   // (out to the page's two edges, where the rows below begin and end)
             var panel = MenuKit.Rect(body, "Chassis", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, y), new Vector2(carW, carBandH), new Color(0f, 0f, 0f, 0.55f));
-            DrawChassis(panel, carW, carBandH, inspectComp, car);
+            DrawBenchPicture(panel, carW, carBandH, car);   // pc149: LifeHomeScreen.BenchPicture.cs
             for (int i = 0; i < Inspection.Order.Length; i++)
             {
                 var c = Inspection.Order[i];

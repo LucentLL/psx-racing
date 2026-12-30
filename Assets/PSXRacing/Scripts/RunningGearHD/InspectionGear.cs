@@ -11,6 +11,13 @@ namespace PSXRacing
         /// <summary>LAB row "undercar", live: OFF is the painted floor and the bare hubs as they were.</summary>
         public static bool On = System.Environment.GetEnvironmentVariable("PSX_UNDERCAR") == "1";
 
+        /// <summary>INSPECT (pc149): the inspection page shows these parts whatever the LAB row says; set by the viewer while its page
+        /// is up, for its own car only.</summary>
+        public bool ForPage;
+        bool Wanted => On || ForPage;
+        /// <summary>Is there a set of these parts for this shell, here and now?</summary>
+        public static bool HasParts(CarModelDef def) => Application.isPlaying && Supported(def) && CarHD.Want;
+
         static bool Supported(CarModelDef model) => model && model.key == "fastback_96";
         const string Directory = "RunningGearHD/";
         MeshFilter body, cut;
@@ -190,6 +197,9 @@ namespace PSXRacing
         readonly System.Collections.Generic.List<Material> looks = new System.Collections.Generic.List<Material>(4);
         static readonly System.Collections.Generic.List<Renderer> parts = new System.Collections.Generic.List<Renderer>(128);
 
+        /// <summary>The shell with the open floor that is drawn now (null: the painted floor is up).</summary>
+        public Mesh OpenShell => Inspecting && cut ? cut.sharedMesh : null;
+
         void LateUpdate() => Refresh();
 
         static bool HDEnabled
@@ -208,10 +218,10 @@ namespace PSXRacing
 
         public void Refresh()
         {
-            if (!On || !isActiveAndEnabled || !original)
+            if (!Wanted || !isActiveAndEnabled || !original)
             {
                 Close();
-                if (!On && (kit || making != null)) { Discard(); recent = null; }   // (off: nothing of it is kept)
+                if (!Wanted && (kit || making != null)) { Discard(); recent = null; }   // (off: nothing of it is kept)
                 return;
             }
             if (live) tipped = transform.up.y < (tipped ? .5f : .25f);

@@ -1583,6 +1583,19 @@ namespace PSXRacing
                 look = "The '94 240SX (your 180SX shape) on the lift, on stands, with its wheels off or on its roof: springs, arms, brakes, shafts, exhaust and a real floor, and they move. Driving is the same. OFF: the painted floor.",
                 env = new[] { "PSX_UNDERCAR" }, members = new[] { "InspectionGear.On" },
             });
+            // pc149 (owner 12-30: the engine models and the running gear "displayed when inspecting the car")
+            Register(new LabRow
+            {
+                id = "inspectpicture", group = LabGroup.Cars, name = "INSPECT: THE REAL PARTS", when = LabWhen.Now, option = true, pcOnly = true, def = () => PlatformProfile.PC,
+                look = "INSPECT a car: the open hood over its own engine, the brakes behind a wheel that is off, the car from below, the picked part in amber. Drag or right stick turns, wheel or triggers zoom. OFF, or no model yet: the drawing.",
+                env = new[] { "PSX_INSPECT_PICTURE" }, members = new[] { "LifeSim.BenchPicture.On" },
+            });
+            Register(new LabRow
+            {
+                id = "standinengine", group = LabGroup.Cars, name = "INSPECT: STAND-IN ENGINES TOO", when = LabWhen.Now, option = true, pcOnly = true, def = () => false,
+                look = "INSPECT the engine of a car whose own engine is not modelled yet: a general engine with the same number of cylinders in the same row, and words that say so. OFF: that car keeps the drawing.",
+                env = new[] { "PSX_STANDINENGINE" }, members = new[] { "EngineReal.ShowLayout" },
+            });
             // 12-25: the race ends on the speed the car really lost, not on the speed it closed at
             Register(new LabRow
             {
