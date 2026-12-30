@@ -13,7 +13,7 @@ def across(P,s,M):   # where the line square to the piece at its station s meets
             if 0<=j2<len(u) and np.isfinite(u[j2]) and abs(u[j]-u[j2])>.05 and abs((v[j]-v[j2])/(u[j]-u[j2]))<1.5: return float(v[j]-u[j]*(v[j]-v[j2])/(u[j]-u[j2]))
         return float(v[j])
     j=k[np.abs(v[k]).argmin()]; f=-u[j]/(u[j+1]-u[j]); return float(v[j]+f*(v[j+1]-v[j]))
-EXIT,SHORT=getattr(lap7,'EXIT',{}),getattr(lap7,'SHORT',{}); ONE=getattr(lap7,'ONE',{}); LOG+=lap7.final.note; TWO={r.two for r in O.values() if getattr(r,'two',None)}   # ramps that leave as a lane of the road | an exit lane shorter than its own taper: the ramp's zone draws it (row 6) | one lane that joins beside the shoulder
+EXIT,SHORT=getattr(lap7,'EXIT',{}),getattr(lap7,'SHORT',{}); ONE=getattr(lap7,'ONE',{}); LOG+=lap7.final.note; TWO=list(dict.fromkeys(r.two for r in O.values() if getattr(r,'two',None)))   # ramps that leave as a lane of the road | an exit lane shorter than its own taper: the ramp's zone draws it (row 6) | one lane that joins beside the shoulder
 nt=lambda r,g:[z for z in r.slots if z.kind=='T' and z.o0<=g<=z.c1]
 ONLY={(14495,'R'),(10117,'R')}; ARR={}
 for nm,r in O.items():   # arrows: every turn lane 18 m before its end and 37 m before that; at a stop bar the through lanes beside them too, the outer one with a right turn where no right-turn lane stands beside it

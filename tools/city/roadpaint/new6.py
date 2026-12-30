@@ -15,7 +15,7 @@ class Duo(TW.Two):   # both directions on one base line, each with its own left 
             for kk in('yel','rgt'):
                 if q.get(kk+k_): setattr(R,kk,[sorted((m_(s_),yo(s_,v)) for s_,v in q[kk+k_])])
             if q.get('cut'+k_): PF.Road.own.setdefault(R.name,{})['cut']=[sorted((m_(u),m_(v))) for u,v in q['cut'+k_]]
-            if q.get('arrows'+k_): R.photo_arrows=[(m_(u),cd) for u,cd in q['arrows'+k_]]
+            if ('arrows'+k_) in q: R.photo_arrows=[(m_(u),cd) for u,cd in q['arrows'+k_]]
             if q.get('noline'+k_): PF.Road.own.setdefault(R.name,{})['noline']=[sorted((m_(u),m_(v))) for u,v in q['noline'+k_]]
             if q.get('extra'+k_): PF.Road.own.setdefault(R.name,{})['extra']=[[sorted([m_(s_),yo(s_,v)] for s_,v in pt),cl,ds] for pt,cl,ds in q['extra'+k_]]
         A.r0=ya+off; B.r0=-(yb+off)[::-1]; [R.finish() for R in(A,B)]
@@ -55,6 +55,9 @@ def medians(T):   # the raised medians of these streets: between the two left ed
     Q=table_(); O=[]
     for t in T.values():
         i=t.ch[0][0]
+        for kind,E_ in Q[str(i)].get('isl',()):   # an island whose curbs were read on the photo, because painted strokes lie beside it: [metre, left curb, right curb]
+            X_=np.array(t.c.P[i],float)[:,:2]; K_=RL.cum(X_); s_,l_,r_=np.array(E_,float).T; g=np.arange(s_[0],s_[-1]+.01,.5); f_=lambda v:RL.at(X_,K_,np.clip(v,0,K_[-1])); M_=f_(g); D_=f_(g+.7)-f_(g-.7); D_/=np.hypot(*D_.T)[:,None]; N_=np.c_[-D_[:,1],D_[:,0]]; l,r=(M_+N_*np.interp(g,s_,v)[:,None] for v in(l_,r_))
+            pg=Polygon(np.r_[r,l[::-1]]).buffer(-.35).buffer(.35); O.append((t.name,kind,float(np.median(np.hypot(*(l-r).T))),np.array(pg.exterior.coords)))
         for a,b,kind in Q[str(i)].get('med',()):
             A,B=t.A,t.B; g=np.arange(a,b+.1,1.); X=A.xy(A.EL); Y=B.xy(B.EL)[::-1]; k=np.clip(g.astype(int),1,len(A.g)-2); l,r=Y[k],X[k]; ok=np.isfinite(l).all(1)&np.isfinite(r).all(1); l,r=l[ok],r[ok]; w=np.hypot(*(l-r).T)
             pg=Polygon(np.r_[r,l[::-1]]).buffer(0).buffer(-.3); m=max(.15,float(np.median(w))/2-.35); pg=pg.buffer(-.9*m).buffer(.9*m); pg=max(pg.geoms,key=lambda q:q.area) if hasattr(pg,'geoms') else pg
