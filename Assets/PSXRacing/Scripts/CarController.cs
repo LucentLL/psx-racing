@@ -2888,7 +2888,7 @@ namespace PSXRacing
                 // A LIGHT FOOT (2026-12-30). At a stop the held brake takes reverse after 0.4 s, and this box came out of it only at a
                 // third of the gas: under that the gas is the BRAKE in reverse, and a car at a red light stood there with the pedal
                 // down. At rest and with the brake let go, any gas means forward. While it still rolls back, gas brakes as before.
-                else if (throttleInput > 0.05f && brakeInput < 0.05f && forwardSpeed > -0.12f) { currentGear = 1; reverseHold = 0f; }
+                else if (!manualMode && throttleInput > 0.05f && brakeInput < 0.05f && forwardSpeed > -0.12f) { currentGear = 1; reverseHold = 0f; }
             }
             // STOPPED means stopped, not "stopped along the nose": forwardSpeed
             // of a car sliding SIDEWAYS is near zero, and a held brake then
