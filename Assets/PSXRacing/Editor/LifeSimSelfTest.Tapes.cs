@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using PSXRacing.LifeSim;
 
 namespace PSXRacing.EditorTools
 {
@@ -134,6 +135,147 @@ namespace PSXRacing.EditorTools
                           n == 0 ? "never moves" : $"recorded {turn:0}, model {yaw:0}; within 10 deg of its way in {100f * now / n:0.0}% of {n} moving samples (PC144: {100f * before / n:0.0}%), middle {offs[n / 2]:0.0} deg");
                 }
             }
+        }
+
+        /// <summary>Only the tapes, for a shared sandbox: no scene. Writes PSXRacing_selftest_tapes.txt.</summary>
+        public static void RunTapes()
+        {
+            log = new System.Text.StringBuilder();
+            failures = 0;
+            Guard(nameof(TestTapes), TestTapes);
+            Guard(nameof(TestTapeHits), TestTapeHits);
+            Guard(nameof(TestTapeFacing), TestTapeFacing);
+            Line(failures == 0 ? "TAPES SELF-TEST OK" : "TAPES SELF-TEST FAILED (" + failures + ")");
+            File.WriteAllText(Path.Combine(Application.dataPath, "../PSXRacing_selftest_tapes.txt"), log.ToString());
+        }
+
+        /// <summary>
+        /// THE DAMAGE ON A TAPE (12-30, <see cref="TapeHits"/>): a field of eight, the player's car with rows and dents of its own, hits
+        /// on every car. All of it comes back as it was written, to the last digit; a tape without it is the file it always was; one whose
+        /// damage is cut off or garbled still plays; the footage block written anew leaves it alone.
+        /// </summary>
+        static void TestTapeHits()
+        {
+            Line("the damage on a tape:");
+            var rnd = new System.Random(1230);
+            float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
+            Vector3 V(float s) => new Vector3(R(-s, s), R(-s, s), R(-s, s));
+            List<Dent> D(int n)
+            {
+                var l = new List<Dent>();
+                for (int i = 0; i < n; i++) l.Add(new Dent { p = V(2.2f), d = V(1f).normalized, depth = R(0.01f, 0.4f), a = R(0.1f, 2f), b = R(0.1f, 0.5f), reach = R(0f, 1f), seed = R(0f, 16f), kind = i % 3, tint = 0x1000000 | rnd.Next(0xffffff) });
+                return l;
+            }
+            const int cars = 8, hz = 15, n = 180 * hz;
+            var times = new List<float>(); var frames = new List<List<RaceReplay.Frame>>();
+            var h = new Tapes.Header { id = "hits", venueId = "ChimneyRock", venueName = "Chimney Rock", day = 3, playerIndex = 2, ownerId = "career", ownerName = "HIM" };
+            for (int c = 0; c < cars; c++) { frames.Add(new List<RaceReplay.Frame>(n)); h.cars.Add(new Tapes.Car { specId = "car" + c, name = "CAR " + c, player = c == 2 }); }
+            for (int k = 0; k < n; k++)
+            {
+                times.Add(k / (float)hz);
+                for (int c = 0; c < cars; c++) frames[c].Add(new RaceReplay.Frame { pos = new Vector3(k * 1.7f + R(0f, 0.1f), 5f + R(0f, 0.05f), c * 4f + R(0f, 0.1f)), rot = Quaternion.Euler(R(-1f, 1f), 90f + R(-3f, 3f), 0f), lean = Quaternion.identity, rpm = R(3000f, 6500f), speedKmh = 91f + R(-1f, 1f) });
+            }
+            byte[] Bytes() { using (var ms = new MemoryStream()) { Tapes.Write(ms, h, times, frames); return ms.ToArray(); } }
+            byte[] Part(TapeHits t) { using (var ms = new MemoryStream()) { using (var w = new BinaryWriter(ms, System.Text.Encoding.UTF8, true)) TapeHits.Write(w, t); return ms.ToArray(); } }
+            TapeHits Back(byte[] b) { using (var r = new BinaryReader(new MemoryStream(b))) return TapeHits.Read(r, cars); }
+
+            byte[] plain = Bytes();
+            // ---- a race of three minutes: he takes eight hits, the seven others two each
+            var hits = new TapeHits();
+            for (int c = 0; c < cars; c++)
+            {
+                var one = new TapeHits.Car { index = c, bodyOnly = c != 2 };
+                if (c == 2)
+                {
+                    one.seed = 7.7f;
+                    one.before = new OwnedCar { paint = 61.5f, dirt = 0.42f };
+                    var f = new CarFault { id = DamageModel.PanelId, stage = 2f, severity = 1.5f, mag = 3.3f, hitMps = 5.1f, hitId = 71, zone1 = DamageModel.ZFront, hitSide = -1, patched = true, hidden = false };
+                    f.glassWas.Add(new GlassWas { stage = 1, side = 1, hitId = 55, dv = 2.5f });
+                    one.before.faults.Add(f);
+                    one.before.faults.Add(new CarFault { id = VisualOnly.LampId, stage = 1f, hitId = 72, zone1 = DamageModel.ZRear, hitSide = 1, corner1 = 4, bar = 2 });
+                    one.before.history.Add(new CarEvent { hitId = 71, zone1 = DamageModel.ZFront, corner1 = 1, dents = D(3) });
+                    for (int i = 0; i < 6; i++) one.heat.Add(new DamageLook.Warm { t = 100f + i, celsius = 85f + 3f * i, coolant = i == 5 ? -1f : 90f - i });
+                    var way = new CrashDebris.Flight { bit = 4 };
+                    for (int i = 0; i < 60; i++) way.way.Add(new CrashDebris.Pose { t = 50f + i * 0.04f, p = new Vector3(900f + i * 0.3f, 6f + 0.02f * i * (60 - i) / 10f, 4f), q = Quaternion.Euler(i * 9f, i * 3f, 0f) });
+                    one.flights.Add(way);
+                }
+                for (int i = 0; i < (c == 2 ? 8 : 2); i++)
+                {
+                    var inc = new Incident { t0 = 10f + 20f * i + c, hitId = rnd.Next(1, int.MaxValue), kind = i == 7 ? DamageModel.KWheel : DamageModel.KHit, zone = 1 + i % 5, side = i % 3 - 1, corner = i % 5 - 1, dv = R(2f, 14f), look = i % 2 == 0, dents = i == 7 ? null : D(1 + i % 2) };
+                    inc.outcome.paintLoss = 1f;
+                    foreach (string id in new[] { DamageModel.PanelId, DamageModel.LampId, DamageModel.BarId, WheelScuff.Ids[1] })
+                        if (rnd.Next(2) == 0) inc.outcome.rows.Add(new Row { id = id, stage = 1 + rnd.Next(3), zone = inc.zone, side = inc.side, corner = inc.corner, bar = rnd.Next(4), mag = R(0f, 8f) });
+                    one.hits.Add(inc);
+                }
+                hits.cars.Add(one);
+            }
+            h.hits = hits;
+            byte[] full = Bytes(), part = Part(hits);
+            Check(full.Length > plain.Length && full.Length - plain.Length < 5000, "eight cars, 22 hits, a panel that flew: what it adds to the file", $"{full.Length - plain.Length} bytes to {plain.Length} ({part.Length} before packing)");
+
+            List<float> t2; List<List<RaceReplay.Frame>> f2; string why;
+            Tapes.Header a, b0;
+            using (var ms = new MemoryStream(full)) a = Tapes.Read(ms, out t2, out f2, out why);
+            Check(a != null && a.hits != null && a.hits.cars.Count == cars && a.hits.Hits == 22, "it comes back with the tape", why);
+            if (a == null || a.hits == null) return;
+            var again = Part(a.hits);
+            var twice = Part(Back(again));
+            Check(again.Length == part.Length && System.Linq.Enumerable.SequenceEqual(again, twice), "written again it is the same, and so on", again.Length + " bytes");
+            string Say(TapeHits t)
+            {
+                var s = new System.Text.StringBuilder();
+                foreach (var c in t.cars)
+                {
+                    s.Append(c.index).Append(c.bodyOnly).Append(c.seed.ToString("R")).Append(c.before != null ? JsonUtility.ToJson(c.before) : "-");
+                    foreach (var i in c.hits)
+                    {
+                        s.Append($"{i.t0:R} {i.hitId} {i.dv:R} {i.kind} {i.zone} {i.side} {i.corner} {i.look} {i.outcome.Any}|");
+                        foreach (var r in i.outcome.rows) s.Append($"{r.id} {r.stage} {r.zone} {r.side} {r.corner} {r.bar} {r.mag:R}|");
+                        if (i.dents != null) foreach (var d in i.dents) s.Append(JsonUtility.ToJson(d)).Append(CrashBody.Signature(new List<Dent> { d }));
+                    }
+                    foreach (var w in c.heat) s.Append($"{w.t:R} {Mathf.RoundToInt(w.celsius)} {Mathf.RoundToInt(w.coolant)}|");
+                }
+                return s.ToString();
+            }
+            Check(Say(a.hits) == Say(hits), "every row, every dent, every time to the last digit", Say(hits).Length + " letters compared");
+            var fly = a.hits.cars[2].flights; float off = 0f;
+            if (fly.Count == 1)
+                foreach (var p in hits.cars[2].flights[0].way)
+                {
+                    var l = fly[0].way; int k = 0; while (k + 2 < l.Count && l[k + 1].t <= p.t) k++;
+                    off = Mathf.Max(off, (Vector3.Lerp(l[k].p, l[k + 1].p, Mathf.InverseLerp(l[k].t, l[k + 1].t, p.t)) - p.p).magnitude);
+                }
+            Check(fly.Count == 1 && off < 0.05f, "the panel's way within a hand", $"{(fly.Count == 1 ? fly[0].way.Count : 0)} points for 60, off by {off:0.000} m");
+            using (var ms = new MemoryStream(plain)) b0 = Tapes.Read(ms, out var t3, out var f3, out _);
+            Check(b0 != null && b0.hits == null, "a tape without it reads and has none");
+            bool same = t2.Count == n;
+            for (int c = 0; c < cars && same; c++) for (int k = 0; k < n && same; k += 7) same = (f2[c][k].pos - frames[c][k].pos).magnitude < 1e-3f;
+            Check(same, "and the samples in front of it are untouched");
+
+            // ---- cut off, garbled
+            int threw = 0, read = 0;
+            for (int cut = 0; cut < part.Length; cut += 3) { var x = new byte[cut]; System.Array.Copy(part, x, cut); try { if (Back(x) != null) read++; } catch (System.Exception) { threw++; } }
+            Check(threw == 0 && read == 0, "cut off anywhere it is not there, and nothing throws", threw + " threw, " + read + " read");
+            for (int i = 0; i < 400; i++) { var x = (byte[])part.Clone(); for (int k = 0; k < 6; k++) x[9 + rnd.Next(x.Length - 9)] = (byte)rnd.Next(256); try { Back(x); } catch (System.Exception) { threw++; } }
+            Check(threw == 0, "garbled it throws nothing either");
+            var later = (byte[])part.Clone(); later[4] = 9;
+            Check(Back(later) == null, "one a later build writes another way is passed over");
+
+            // ---- sold or sent in: the footage block is written anew
+            string dir = Path.Combine(Path.GetTempPath(), "psx_tapehits_selftest");
+            try
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                Directory.CreateDirectory(dir);
+                string p = Path.Combine(dir, "hits.tape");
+                File.WriteAllBytes(p, full);
+                Tapes.Header s0; using (var fs = File.OpenRead(p)) s0 = Tapes.ReadHeader(fs, out _);
+                s0.path = p; s0.way = Tapes.Way.Disc; s0.usedDay = 9; s0.usedBy = "THE SHOP";
+                bool did = Tapes.Stamp(s0);
+                var s1 = Tapes.Load(p, out _, out _, out string w1);
+                Check(did && s1 != null && s1.way == Tapes.Way.Disc && s1.usedBy == "THE SHOP" && s1.hits != null && Say(s1.hits) == Say(hits), "after the footage block was written anew it is still there", w1);
+            }
+            finally { try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch (System.Exception) { } }
         }
 
         static void TestTapes()

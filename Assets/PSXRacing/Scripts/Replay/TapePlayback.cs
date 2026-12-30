@@ -133,6 +133,9 @@ namespace PSXRacing
             // streams in round the cars before anything is put in motion.
             yield return null;
             yield return null;
+            Trim();
+            // the damage of that race, before the screen lifts: the metal of an old dent is bent behind it
+            if (rm != null) header.hits?.PutOn(MapField(header, rm), lead);
             float t0 = Time.realtimeSinceStartup;
             // (12-13) under RaceFlow's loading screen the wait is its own (it has the timeout)
             while (RaceManager.HoldCountdown != null && RaceManager.HoldCountdown() &&
@@ -158,6 +161,20 @@ namespace PSXRacing
             return map;
         }
 
+        /// <summary>Seconds of the tape's start that are not played.</summary>
+        float lead;
+
+        /// <summary>(race-flow 2, 12-13) a tape from before the fix opens on its countdown, not on the wait before it
+        /// (this playing copy only: the file, its clips and its price are as they were; a montage is cut already).</summary>
+        void Trim()
+        {
+            if (!RaceFlow.TrimReplay || header.montage) return;
+            float end = times[times.Count - 1];
+            int cut = RaceReplay.TrimLead(times, frames);
+            lead = end - times[times.Count - 1];
+            if (cut > 0) Debug.Log($"[TapePlayback] the tape's wait before the countdown is not played: {cut} samples ({cut / (float)Mathf.Max(1, header.hz):0.0} s)");
+        }
+
         void Begin()
         {
             var rp = RaceReplay.Instance;
@@ -165,13 +182,6 @@ namespace PSXRacing
             var cars = MapField(header, rm);
             var names = new List<string>();
             foreach (var c in header.cars) names.Add(c.name);
-            // (race-flow 2, 12-13) a tape from before the fix opens on its countdown, not on the wait before it
-            // (this playing copy only: the file, its clips and its price are as they were; a montage is cut already)
-            if (RaceFlow.TrimReplay && !header.montage)
-            {
-                int cut = RaceReplay.TrimLead(times, frames);
-                if (cut > 0) Debug.Log($"[TapePlayback] the tape's wait before the countdown is not played: {cut} samples ({cut / (float)Mathf.Max(1, header.hz):0.0} s)");
-            }
             if (!rp.LoadTape(cars, times, frames, names, header.cuts)) { Debug.LogWarning("[TapePlayback] the tape would not load"); Eject(); return; }
             rp.VcrControls = true;
             RaceReplay.ExitHook = OnExit;

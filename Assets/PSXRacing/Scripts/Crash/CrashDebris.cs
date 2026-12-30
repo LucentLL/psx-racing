@@ -23,7 +23,9 @@ namespace PSXRacing
         Mesh own;
 
         // ---- for a replay
-        struct Pose { public float t; public Vector3 p; public Quaternion q; }
+        public struct Pose { public float t; public Vector3 p; public Quaternion q; }
+        /// <summary>One panel's way as a tape carries it (TapeHits).</summary>
+        public sealed class Flight { public int bit; public float until = float.PositiveInfinity; public readonly List<Pose> way = new List<Pose>(); public MeshFilter car; }
         readonly List<Pose> way = new List<Pose>();
         Renderer drawn;
         MeshFilter car;
@@ -37,6 +39,8 @@ namespace PSXRacing
 
         /// <summary>The panel's own middle and size, in its own frame.</summary>
         public Vector3 middle, size;
+        /// <summary>The body it came off.</summary>
+        public MeshFilter Of => car;
 
         /// <summary>This panel leaves its car: a copy of it as it is now (bent), with the car's speed.</summary>
         public static CrashDebris Throw(Transform panel, Rigidbody car, Transform body, MeshFilter off = null, int bit = 0)
@@ -45,9 +49,25 @@ namespace PSXRacing
             var mr = panel != null ? panel.GetComponent<MeshRenderer>() : null;
             if (mf == null || mr == null || mf.sharedMesh == null || !Application.isPlaying) return null;
             all.RemoveAll(d => d == null);
+            expected.RemoveAll(f => f.car == null);
             while (all.Count >= Kept) { var old = all[0]; all.RemoveAt(0); Destroy(old.gameObject); }
             for (int i = 0, n = Count; n >= Most && i < all.Count; i++)
                 if (!all[i].Away) { all[i].until = Time.time; all[i].drawn.enabled = false; all[i].enabled = false; n--; }
+            var d = Copy(panel, mf, mr, off, bit);
+            var go = d.gameObject; var b = CrashBody.Rest(mf.sharedMesh).bounds;
+            Vector3 at = go.transform.TransformPoint(b.center), from = body != null ? body.position : at;
+            Vector3 away = at - from; away.y = 0f;
+            Vector3 v = car != null ? car.GetPointVelocity(at) : Vector3.zero;
+            d.vel = v * 0.85f + away.normalized * 2.2f + Vector3.up * (1.6f + 0.05f * Mathf.Min(30f, v.magnitude));
+            float seed = Mathf.Repeat(at.x * 7.31f + at.z * 3.17f, 1f);
+            d.spin = new Vector3(120f + 160f * seed, 90f - 180f * seed, 60f * seed) * (0.6f + 0.02f * Mathf.Min(30f, v.magnitude));
+            d.Note();
+            all.Add(d);
+            return d;
+        }
+
+        static CrashDebris Copy(Transform panel, MeshFilter mf, MeshRenderer mr, MeshFilter off, int bit)
+        {
             var m = mf.sharedMesh;
             var go = new GameObject("CrashDebris " + panel.name) { layer = panel.gameObject.layer };
             go.transform.SetPositionAndRotation(panel.position, panel.rotation);
@@ -69,19 +89,36 @@ namespace PSXRacing
             Vector3 e = Vector3.Scale(b.extents, go.transform.localScale);
             d.thin = e.y <= e.x && e.y <= e.z ? Vector3.up : e.x <= e.z ? Vector3.right : Vector3.forward;
             d.half = Mathf.Min(e.x, Mathf.Min(e.y, e.z)) * 0.7f;
-            Vector3 at = go.transform.TransformPoint(b.center), from = body != null ? body.position : at;
-            Vector3 away = at - from; away.y = 0f;
-            Vector3 v = car != null ? car.GetPointVelocity(at) : Vector3.zero;
-            d.vel = v * 0.85f + away.normalized * 2.2f + Vector3.up * (1.6f + 0.05f * Mathf.Min(30f, v.magnitude));
-            float seed = Mathf.Repeat(at.x * 7.31f + at.z * 3.17f, 1f);
-            d.spin = new Vector3(120f + 160f * seed, 90f - 180f * seed, 60f * seed) * (0.6f + 0.02f * Mathf.Min(30f, v.magnitude));
             d.drawn = r; d.car = off; d.bit = bit;
             if (off != null)
             {
                 var f = off.transform;
                 d.seat = new Pose { p = f.InverseTransformPoint(panel.position), q = Quaternion.Inverse(f.rotation) * panel.rotation };
             }
-            d.Note();
+            return d;
+        }
+
+        // ---- on a tape
+        static readonly List<Flight> expected = new List<Flight>();
+        /// <summary>The ways of this car's panels, for the tape of the race.</summary>
+        internal static void Flown(MeshFilter car, List<Flight> into)
+        {
+            foreach (var d in all)
+                if (d != null && car != null && d.car == car && d.way.Count > 0) { var f = new Flight { bit = d.bit, until = d.until }; f.way.AddRange(d.way); into.Add(f); }
+        }
+        /// <summary>A tape is played on which this car loses that panel, that way: the panel itself is taken once the car stands there without it.</summary>
+        internal static void Expect(MeshFilter car, Flight f) { expected.RemoveAll(x => x.car == null || x.car == car && x.bit == f.bit); f.car = car; expected.Add(f); }
+        internal static bool Expected(MeshFilter car, int bit) => expected.Exists(f => f.car == car && f.bit == bit);
+        internal static CrashDebris Take(Transform panel, MeshFilter car, int bit)
+        {
+            int i = expected.FindIndex(f => f.car == car && f.bit == bit);
+            var mf = panel != null ? panel.GetComponent<MeshFilter>() : null;
+            var mr = panel != null ? panel.GetComponent<MeshRenderer>() : null;
+            if (i < 0 || mf == null || mr == null || mf.sharedMesh == null) return null;
+            var d = Copy(panel, mf, mr, car, bit);
+            d.way.AddRange(expected[i].way); d.until = expected[i].until;
+            expected.RemoveAt(i);
+            d.drawn.enabled = false; d.enabled = false;      // (Clock shows it, this very frame or the next)
             all.Add(d);
             return d;
         }
