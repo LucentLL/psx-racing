@@ -16,14 +16,14 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        const string ProfileLine = "profile line"; const float PwHalfW = 0.05f, PwStepM = 6f, PwDashM = 3.048f, PwDashEveryM = 12.192f, PwDotM = 0.9144f, PwDotEveryM = 3.6576f, PwBarReachM = 14f, PwBarHalfW = 0.15f;
+        const string ProfileLine = "profile line"; const float PwHalfW = 0.05f, PwStepM = 6f, PwTurnDeg = 1.5f, PwDashM = 3.048f, PwDashEveryM = 12.192f, PwDotM = 0.9144f, PwDotEveryM = 3.6576f, PwBarReachM = 14f, PwBarHalfW = 0.15f;
         static readonly Dictionary<int, SortedDictionary<int, List<Vector2>>> pwRows = new Dictionary<int, SortedDictionary<int, List<Vector2>>>();   // piece: style * 256 + number: (place, left of the piece's line)
         static readonly Dictionary<int, float> pwPhase = new Dictionary<int, float>(); static readonly HashSet<int> pwYellow = new HashSet<int>();   // pwYellow: pieces whose yellow lines come from the profile too
         public static int PwPieces, PwLines; public static float PwMetres;
         static void PwClear() { pwRows.Clear(); pwPhase.Clear(); pwYellow.Clear(); poPieces.Clear(); poMeasured.Clear(); }
         static void PwAdd(int edge, byte style, byte id, byte kind, float a0, float a1)
         {
-            if (kind == 37) { pwPhase[edge] = a0; poPieces.Add(edge); return; } if (style == 3 || style == 4) pwYellow.Add(edge);
+            if (kind == 37) { pwPhase[edge] = a0; poPieces.Add(edge); if (style == 1) pwYellow.Add(edge); return; } if (style == 3 || style == 4) pwYellow.Add(edge);
             if (!pwRows.TryGetValue(edge, out var by)) pwRows[edge] = by = new SortedDictionary<int, List<Vector2>>(); int key = style * 256 + id; if (!by.TryGetValue(key, out var l)) by[key] = l = new List<Vector2>(8); l.Add(new Vector2(a0, a1));
         }
         /// <summary>This street's lines come from its profile, read on the photograph: the rules add none of their own guesses to it (dots through the box: CityMeshes.JunctionMarks.cs).</summary>
@@ -39,6 +39,19 @@ namespace PSXRacing.City
         {
             var w = new List<Vector2>(l.Count + 2); foreach (var q in l) { float s = Mathf.Clamp(q.x, 0f, e.length); Vector2 d = e.PointAt(Mathf.Min(s + 0.7f, e.length)) - e.PointAt(Mathf.Max(0f, s - 0.7f)); if (d.sqrMagnitude < 1e-8f) continue; d.Normalize(); w.Add(e.PointAt(s) + new Vector2(-d.y, d.x) * q.y); }
             if (w.Count < 2) return null; Vector2 a = w[0] - w[1], b = w[w.Count - 1] - w[w.Count - 2]; if (a.sqrMagnitude < 1e-6f || b.sqrMagnitude < 1e-6f) return null; w.Insert(0, w[0] + a.normalized * 15f); w.Add(w[w.Count - 1] + b.normalized * 15f); return w.ToArray();
+        }
+
+        /// <summary>The places along the piece where a profile's line turns by more than PwTurnDeg since the last such place: there the painted line gets a corner of its own. Laid in even steps of 6 m the slip from
+        /// Harris into University City Boulevard (radius 14 m) was painted in chords of 18 ft with corners of 20 to 30 degrees (GROUND, 12-30).</summary>
+        static List<float> PwTurns(Vector2[] w, List<Vector2> l)
+        {
+            var o = new List<float>(8); if (w == null || w.Length != l.Count + 2) return o; float sum = 0f, last = -99f;
+            for (int i = 1; i + 1 < l.Count; i++)
+            {
+                Vector2 a = w[i + 1] - w[i], b = w[i + 2] - w[i + 1]; if (a.sqrMagnitude < 1e-6f || b.sqrMagnitude < 1e-6f) continue; sum += Mathf.Abs(Mathf.Atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y)) * Mathf.Rad2Deg;
+                if (sum > PwTurnDeg && l[i].x > last + 0.4f) { o.Add(l[i].x); last = l[i].x; sum = 0f; }
+            }
+            return o;
         }
 
         /// <summary>A row of the road's mesh from w0 (lateral l0) to w1 (lateral l1): the stretch a..b of a painted line is moved to where the line itself passes this row. Between two cross-sections the mesh turns
@@ -71,7 +84,7 @@ namespace PSXRacing.City
                     var l = q.Value; if (l.Count < 2) continue; l.Sort((a, b) => a.x.CompareTo(b.x)); int style = q.Key / 256; bool bar9 = style > 4, yel = style == 3 || style == 4 || style == 6; if (bar9) style = 0; else if (yel) style -= 3; float s0 = Mathf.Max(0f, l[0].x), s1 = Mathf.Min(e.length, l[l.Count - 1].x);
                     float bar = 0f; if (!bar9 && bars.TryGetValue(ei * 2 + 1, out bar) && Mathf.Abs(s1 - bar) < PwBarReachM) s1 = Mathf.Min(e.length, bar); if (!bar9 && !e.oneway && bars.TryGetValue(ei * 2, out bar) && Mathf.Abs(s0 - bar) < PwBarReachM && s0 > 0.5f) s0 = Mathf.Max(0f, bar);
                     float At(float s) { if (s <= l[0].x) return l[0].y; for (int k = 1; k < l.Count; k++) if (s <= l[k].x) return Mathf.Lerp(l[k - 1].y, l[k].y, Mathf.InverseLerp(l[k - 1].x, l[k].x, s)); return l[l.Count - 1].y; }
-                    var world = PwWorld(e, l);
+                    var world = PwWorld(e, l); var turn = PwTurns(world, l);
                     var pcs = new List<Vector2[]>(16); var bp = new List<float>(64);
                     void Lay(float a, float b)
                     {
@@ -79,11 +92,19 @@ namespace PSXRacing.City
                         float la = At(a), lb = At(b), hw = (bar9 ? PwBarHalfW : style == 2 ? DWHalf : PwHalfW) * Mathf.Clamp(Mathf.Sqrt((b - a) * (b - a) + (lb - la) * (lb - la)) / (b - a), 1f, 2f);
                         pcs.Add(new[] { new Vector2(la - hw, a), new Vector2(la + hw, a), new Vector2(lb + hw, b), new Vector2(lb - hw, b) }); bp.Add(a); bp.Add(b); PwMetres += b - a;
                     }
-                    if (style == 0) { int m = Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / PwStepM)); for (int i = 0; i < m; i++) Lay(Mathf.Lerp(s0, s1, (float)i / m), Mathf.Lerp(s0, s1, (float)(i + 1) / m)); }
+                    void Bend(float a, float b, float step)   // from a to b in stretches of at most step, with a break wherever the line turns
+                    {
+                        float from = a; for (int k = 0; k <= turn.Count; k++)
+                        {
+                            float to = k < turn.Count ? turn[k] : b; if (k < turn.Count && (to < from + 0.4f || to > b - 0.4f)) continue;
+                            int m = Mathf.Max(1, Mathf.CeilToInt((to - from) / step)); for (int i = 0; i < m; i++) Lay(Mathf.Lerp(from, to, (float)i / m), Mathf.Lerp(from, to, (float)(i + 1) / m)); from = to;
+                        }
+                    }
+                    if (style == 0) Bend(s0, s1, PwStepM);
                     else
                     {
                         float on = style == 1 ? PwDashM : PwDotM, every = style == 1 ? PwDashEveryM : PwDotEveryM, ph = pwPhase[ei];
-                        for (float s = Mathf.Floor((s0 + ph) / every) * every - ph; s < s1; s += every) Lay(Mathf.Max(s0, s), Mathf.Min(s1, s + on));
+                        for (float s = Mathf.Floor((s0 + ph) / every) * every - ph; s < s1; s += every) Bend(Mathf.Max(s0, s), Mathf.Min(s1, s + on), PwStepM);
                     }
                     if (gaps.Count > 0) FyNoStubs(pcs, bp, style == 0 ? 3f : style == 1 ? 0.9f : 0.3f);   // (MEDIANS 145) no dot between two bars
                     if (pcs.Count == 0) continue; bp.Sort(); var uq = new List<float>(bp.Count); foreach (float v in bp) if (uq.Count == 0 || v - uq[uq.Count - 1] > 1e-3f) uq.Add(v); if (uq.Count < 2) continue; var tg = e.TangentAt(0.5f * (s0 + s1));
