@@ -159,7 +159,7 @@ namespace PSXRacing.EditorTools
                 cam.nearClipPlane = 0.05f;
                 var only = Env("PSX_CB_CASES", "").Split(',').Where(x => x.Length > 0).ToArray();
                 var views = Env("PSX_CB_VIEWS", "FR,FL,RL,RR").Split(',');
-                bool stretch = Env("PSX_CB_STRETCH", "0") == "1"; stretchFails = stretchCars = stretchNone = coversHeld = coversLost = 0; worstLamp = worstMetal = 1f; worstStrip = 0f; worstLampAt = worstMetalAt = worstStripAt = "-";
+                bool stretch = Env("PSX_CB_STRETCH", "0") == "1"; stretchFails = stretchCars = stretchNone = coversHeld = coversLost = paneHits = paneFails = 0; worstPane = 0f; worstPaneAt = "-"; worstLamp = worstMetal = 1f; worstStrip = 0f; worstLampAt = worstMetalAt = worstStripAt = "-";
                 foreach (var named in StretchCars(Env("PSX_CB_CARS", "gtr_97,sedan_98")))
                 {
                     bool up = named.EndsWith(":up");      // (its lights are on: the pop-up lamps are raised)

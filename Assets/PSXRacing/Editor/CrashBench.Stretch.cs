@@ -72,6 +72,7 @@ namespace PSXRacing.EditorTools
         static void StretchSum()
         {
             L($"{(coversLost > 0 ? "FAIL" : "ok  ")} CLEAR LAMP COVERS after a hit in front and a hood that springs open: {coversHeld} cars keep the bent ones, {coversLost} do not");
+            L($"{(paneFails > 0 ? "FAIL" : "ok  ")} THE CLEAR GLASS OVER THE LAMPS after five hits: {paneHits} cars and hits looked at, on {paneFails} an edge of it grew by more than {PaneMostM * 100f:0} cm; worst {worstPane * 100f:0.0} cm, {worstPaneAt}");
             L($"{(stretchFails > 0 || stretchCars == stretchNone ? "FAIL" : "ok  ")} STRETCH, {stretchCars - stretchNone} of {stretchCars} shells measured ({stretchNone} NOT), taut {CrashWork.TautOn}: {stretchFails} fail; the longest lamp triangle {worstLamp:0.00} times ({worstLampAt}), the longest strip of metal over {CrashStretch.MetalMost} {worstStrip / 0.0254f:0.0} in ({worstStripAt}), the longest metal triangle {worstMetal:0.00} ({worstMetalAt})");
         }
 
@@ -133,6 +134,17 @@ namespace PSXRacing.EditorTools
         }
 
         static int coversHeld, coversLost;
+        /// <summary>A pane is there or it is gone: half of one that went with a lamp in shards, or a corner that went up with the gate,
+        /// hangs in the air as a pale shard (12-30).</summary>
+        static int paneHits, paneFails; static float worstPane; static string worstPaneAt = "-"; const float PaneMostM = 0.06f;
+        static void Pane(string key, string hit, Mesh worn)
+        {
+            var rest = worn != null ? CrashBody.Rest(worn) : null; if (rest == null || rest == worn) return;
+            var a = rest.vertices; var b = worn.vertices; var t = rest.triangles; float most = 0f; paneHits++;
+            for (int i = 0; i < t.Length; i++) { int p = t[i], q = t[i % 3 == 2 ? i - 2 : i + 1]; most = Mathf.Max(most, (b[p] - b[q]).magnitude - (a[p] - a[q]).magnitude); }
+            if (most > worstPane) { worstPane = most; worstPaneAt = key + " " + hit; }
+            if (most > PaneMostM) { paneFails++; L($"FAIL {key} {hit}: an edge of the clear glass over a lamp grew by {most * 100f:0} cm"); }
+        }
         /// <summary>12-28 (ENGINES): beside the left lamp of a car struck in front a clear cover hung in the air. A hood that springs open dresses the
         /// body anew, and the covers went back to where the model has them.</summary>
         static void Covers(string key, CarBody body, CarModelDef def, LifeState st, OwnedCar owned, DamageModel.Shell sh, System.Action dress)
@@ -144,6 +156,12 @@ namespace PSXRacing.EditorTools
             var t = body.bodyFilter.transform.Find(CarCovers.ChildName); var worn = t != null ? t.GetComponent<MeshFilter>().sharedMesh : null;
             bool held = worn != null && CrashBody.Rest(worn) != worn;
             if (held) coversHeld++; else { coversLost++; L($"FAIL {key}: struck in front, dressed again, its clear lamp covers are back at the straight car's place"); }
+            foreach (string id in new[] { "kf45", "kc45", "kc35", "k45", "k35" })
+            {
+                at = log.Length; Wipe(owned); StrikeCase(st, owned, sh, Cases(sh).First(c => c.id == id)); log.Length = at; dress();
+                CarCovers.Dress(body.bodyFilter, def);
+                t = body.bodyFilter.transform.Find(CarCovers.ChildName); Pane(key, id, t != null ? t.GetComponent<MeshFilter>().sharedMesh : null);
+            }
             Wipe(owned); dress();
         }
 

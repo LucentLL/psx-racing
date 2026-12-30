@@ -249,6 +249,8 @@ namespace PSXRacing
         public Mesh coverRest;
         public Vector3[] coverPos, coverNrm;
         public int[] coverNear;
+        /// <summary>...and which pane of clear glass each belongs to (<see cref="Panes"/>).</summary>
+        public int[] coverTris, paneOf; public int panes;
 
         /// <summary>
         /// THE CARS WHOSE BENT BODY HAS BEEN SEEN AND JUDGED (coordinator, 12-25: "a mixed state is fine, a bad looking car is not").
@@ -304,7 +306,7 @@ namespace PSXRacing
             int subs = m.subMeshCount;
             var sub = new int[subs][];
             for (int i = 0; i < subs; i++) sub[i] = m.GetTriangles(i);
-            if (covers != null && covers.isReadable) { s.coverRest = covers; s.coverPos = covers.vertices; s.coverNrm = covers.normals; }
+            if (covers != null && covers.isReadable) { s.coverRest = covers; s.coverPos = covers.vertices; s.coverNrm = covers.normals; s.coverTris = covers.triangles; }
             s.readMs = sw.Elapsed.TotalMilliseconds;
             made[m] = s;
             if (now) s.Build(sub);
@@ -1757,19 +1759,37 @@ namespace PSXRacing
             {
                 coverNear = new int[coverPos.Length];
                 // (never on the hood: its front edge lies closest to a lamp's upper rim, and as the hood rose it drew the clear glass
-                // up to twice its height, 12-25)
+                // up to twice its height, 12-25; nor on the trunk's lid or gate: one corner of a tail lamp's glass went up with the
+                // gate and drew a pale shard 25 cm long after it, 12-30)
+                Panes();
                 for (int i = 0; i < coverPos.Length; i++)
                 {
                     int best = -1; float d = float.MaxValue;
                     for (int k = 0; k < wpos.Length; k++)
                     {
-                        if ((part[k] & 1) != 0 || parentOf[k] >= 0) continue;
+                        if ((part[k] & 1) != 0 || trunk[k] == 1 || parentOf[k] >= 0) continue;
                         float q = (wpos[k] - coverPos[i]).sqrMagnitude;
                         if (q < d) { d = q; best = k; }
                     }
                     coverNear[i] = best >= 0 ? best : Near(coverPos[i]);
                 }
             }
+        }
+
+        /// <summary>A pane of clear glass over a lamp is one piece: it is there or it is gone. By places its middle went with the lamp in
+        /// shards and its ends stayed, and hung on it by triangles up to half a metre long (12-30).</summary>
+        void Panes()
+        {
+            int n = coverPos.Length; var first = new Dictionary<Vector3Int, int>(); var up = new int[n]; paneOf = new int[n]; panes = 0;
+            int Top(int i) { while (up[i] != i) i = up[i] = up[up[i]]; return i; }
+            for (int i = 0; i < n; i++)
+            {
+                var k = Vector3Int.RoundToInt(coverPos[i] * 5000f);
+                if (!first.TryGetValue(k, out up[i])) first[k] = up[i] = i;
+            }
+            for (int i = 0; coverTris != null && i + 2 < coverTris.Length; i += 3) { up[Top(coverTris[i + 1])] = Top(coverTris[i]); up[Top(coverTris[i + 2])] = Top(coverTris[i]); }
+            var name = new Dictionary<int, int>();
+            for (int i = 0; i < n; i++) { int t = Top(i); if (!name.TryGetValue(t, out paneOf[i])) name[t] = paneOf[i] = panes++; }
         }
 
         void Edges()
@@ -4037,18 +4057,23 @@ namespace PSXRacing
             }
             SharePoints(s, nTodo, gone, torn, tipped, split, sides);
             if (s.coverPos != null)
+            {
+                // (the clear glass over a lamp in shards is gone: no triangle of its pane is left)
+                var gonePane = new bool[s.panes]; var goneTo = new Vector3[s.panes];
                 for (int i = 0; i < cover.Length; i++)
                 {
-                    int w = s.coverNear[i];
+                    int w = s.coverNear[i], pane = s.paneOf[i];
                     cover[i] = s.coverPos[i] + (wnew[w] - s.wpos[w]);
-                    // (the clear glass over a lamp in shards is gone: no triangle of it is left)
+                    coverN[i] = s.coverNrm != null && i < s.coverNrm.Length ? s.coverNrm[i] : Vector3.up;
+                    if (gonePane[pane]) continue;
                     for (int c = 0; c < torn.Length; c++)
-                        if (torn[c] > 0.3f && s.coverPos[i].x * s.anchor[c].x > 0f && Mathf.Abs(s.coverPos[i].z - s.anchor[c].z) < 0.40f) { cover[i] = s.anchor[c] + back.MultiplyVector(stiffMove[c]); break; }
+                        if (torn[c] > 0.3f && s.coverPos[i].x * s.anchor[c].x > 0f && Mathf.Abs(s.coverPos[i].z - s.anchor[c].z) < 0.40f) { gonePane[pane] = true; goneTo[pane] = s.anchor[c] + back.MultiplyVector(stiffMove[c]); break; }
                     // (...nor of the one over a lamp of the body's own skin)
                     for (int u = 0; split != null && u < split.Length; u++)
-                        if (split[u] > 0.3f && s.taut.lamp[u] && s.coverPos[i].x * s.taut.mid[u].x > 0f && (s.coverPos[i] - s.taut.mid[u]).magnitude < 0.6f * s.taut.size[u] + 0.06f) { cover[i] = wnew[s.taut.unit[u][0]]; break; }
-                    coverN[i] = s.coverNrm != null && i < s.coverNrm.Length ? s.coverNrm[i] : Vector3.up;
+                        if (split[u] > 0.3f && s.taut.lamp[u] && s.coverPos[i].x * s.taut.mid[u].x > 0f && (s.coverPos[i] - s.taut.mid[u]).magnitude < 0.6f * s.taut.size[u] + 0.06f) { gonePane[pane] = true; goneTo[pane] = wnew[s.taut.unit[u][0]]; break; }
                 }
+                for (int i = 0; i < cover.Length; i++) if (gonePane[s.paneOf[i]]) cover[i] = goneTo[s.paneOf[i]];
+            }
             Part();
             // ---- what rides on it
             bool fresh = rideNear.Length != ridePoint.Length;
