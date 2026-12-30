@@ -23,6 +23,8 @@ namespace PSXRacing
         public float scale;
         /// <summary>A Roots blower is on it.</summary>
         public bool blown;
+        /// <summary>The most the blower may multiply the torque by (CarSpec.BlowCap), 0 = all it can.</summary>
+        public float blowCap;
         public float idle, redline, limiter;
         /// <summary>The power stage a turbo spools by, and the share of the curve the engine makes with no boost (1 = no turbo).</summary>
         public int stage;
@@ -46,9 +48,15 @@ namespace PSXRacing
             spec.Decode();
             var e = new EngineCurve
             {
-                scale = 1f, blown = blower, idle = spec.idleRPM, redline = spec.redline, limiter = spec.RevLimitRPM, stage = CarTune.Clamp(tune.power),
+                scale = 1f, blown = blower, blowCap = blower ? spec.BlowCap(tune) : 0f, idle = spec.idleRPM, redline = spec.redline, limiter = spec.RevLimitRPM, stage = CarTune.Clamp(tune.power),
                 offBoost = spec.OnTurboPath(turboKit) ? CarTune.TurboOffBoost(spec.hp, spec.HpAtStage(tune.power, turboKit), spec.IsTurbo) : 1f,
             };
+            if (turboKit && tune.under >= CarTune.HighComp)
+            {
+                // (the NA build is still under the kit: off boost it makes what it made, and a kit that may give little is a small one)
+                e.offBoost = CarTune.TurboOffBoost(spec.HpAtStage(tune.under, false), spec.HpOf(tune, true), false);
+                if (spec.AtCap(tune, true)) e.stage = 1;
+            }
             if (spec.curveRPM != null && spec.curveRPM.Length >= 2)
             {
                 e.rpm = spec.curveRPM;
@@ -58,7 +66,7 @@ namespace PSXRacing
                 // CarSpec instances are shared out of the catalog, so scaling in
                 // place would tune every other car of the same model, including
                 // the opponents, and would compound each time a race loaded.
-                e.scale = spec.hp > 0 ? spec.HpAtStage(tune.power, turboKit) / (float)spec.hp : 1f;
+                e.scale = spec.hp > 0 ? spec.HpOf(tune, turboKit) / (float)spec.hp : 1f;
                 if (Mathf.Abs(e.scale - 1f) < 1e-4f) e.nm = spec.curveNm;
                 else
                 {
@@ -87,7 +95,7 @@ namespace PSXRacing
         }
 
         /// <summary>Full throttle with the boost up: what gearing, top speed and drag are solved from.</summary>
-        public float Steady(float r) => Raw(rpm, nm, r) * (blown ? CarTune.BlowerBoost(r, idle, redline) : 1f);
+        public float Steady(float r) => Raw(rpm, nm, r) * (!blown ? 1f : blowCap > 0f ? Mathf.Min(blowCap, CarTune.BlowerBoost(r, idle, redline)) : CarTune.BlowerBoost(r, idle, redline));
 
         // ---- the turbo ---------------------------------------------------------------------------------------------
 

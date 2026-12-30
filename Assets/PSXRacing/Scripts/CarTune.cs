@@ -27,10 +27,16 @@ namespace PSXRacing
             /// has it alongside the rest, though nothing in CarTune reads it:
             /// its only consumer is the pizza on it.</summary>
             public int seat;
+            /// <summary>The NA stage a turbo kit sits on when the engine under it is one of high compression (3 or 4;
+            /// life151, owner slide 9: "different types of builds with different desired compression ratios"). 0 = none.</summary>
+            public int under;
+            /// <summary>The compression limits the boost (<see cref="HighComp"/>). False, as every car but the player's has
+            /// it, is the engine as it always was; low-compression pistons make it false on his.</summary>
+            public bool limit;
 
             public bool IsStock =>
                 power == 0 && weight == 0 && brakes == 0 && suspension == 0 && tires == 0 &&
-                seat == 0;
+                seat == 0 && under == 0;
         }
 
         /// <summary>Cumulative share of the stock->built HP span unlocked at each
@@ -38,9 +44,9 @@ namespace PSXRacing
         /// biggest single jump, which is how real forced-induction tuning goes
         /// and what keeps stage 1 feeling worth buying on a slow car.</summary>
         static readonly float[] PowerFrac = { 0f, 0.45f, 0.70f, 0.88f, 1.00f };
-        /// <summary>Weight comes off roughly linearly — there is no "the first
-        /// mod does most of it" when you are simply removing parts.</summary>
-        static readonly float[] WeightFrac = { 0f, 0.25f, 0.50f, 0.75f, 1.00f };
+        /// <summary>What each of the four weight jobs takes of the stock->minimum span, percent (life151): the interior out,
+        /// forged wheels, light parts, carbon panels. In that order they add up to the old ladder's stages 2, 3 and 4.</summary>
+        static readonly int[] WeightShare = { 42, 8, 25, 25 };
         static readonly float[] BrakeFrac = { 0f, 0.40f, 0.65f, 0.85f, 1.00f };
         static readonly float[] SuspFrac = { 0f, 0.45f, 0.70f, 0.88f, 1.00f };
         static readonly float[] GripFrac = { 0f, 0.40f, 0.66f, 0.86f, 1.00f };
@@ -61,8 +67,44 @@ namespace PSXRacing
         public static int PowerAtStage(int stockHp, int builtHp, int stage) =>
             Mathf.RoundToInt(stockHp + (builtHp - stockHp) * PowerFrac[Clamp(stage)]);
 
-        public static int WeightAtStage(int stockKg, int minKg, int stage) =>
-            Mathf.RoundToInt(stockKg - (stockKg - minKg) * WeightFrac[Clamp(stage)]);
+        // ---- the weight (life151: four jobs, each on or off) -------------------
+        //
+        // The owner, 12-30, slide 6: "There's no logical reason to have stages to weight reduction." The save keeps its one
+        // number: 0 to 4 is what it always was, the first jobs in order (so an old save and a car with all four read the same
+        // everywhere), and any other choice of them is 16 and a bit a job.
+
+        public const int WeightJobs = 4;
+        /// <summary>The jobs that are done, a bit each: interior, wheels, light parts, carbon.</summary>
+        public static int WeightMask(int code) => code >= 16 ? code & 15 : (1 << Clamp(code)) - 1;
+        public static int WeightCode(int mask)
+        {
+            mask &= 15;
+            for (int n = 0; n <= WeightJobs; n++) if (mask == (1 << n) - 1) return n;
+            return 16 + mask;
+        }
+        /// <summary>How many of the four are done.</summary>
+        public static int WeightCount(int code)
+        {
+            int n = 0;
+            for (int m = WeightMask(code); m != 0; m >>= 1) n += m & 1;
+            return n;
+        }
+
+        /// <param name="code">The weight number of the save (see above): a stage of the old ladder, or a choice of the jobs.</param>
+        public static int WeightAtStage(int stockKg, int minKg, int code)
+        {
+            int share = 0, mask = WeightMask(code);
+            for (int i = 0; i < WeightJobs; i++) if ((mask & 1 << i) != 0) share += WeightShare[i];
+            return Mathf.RoundToInt(stockKg - (stockKg - minKg) * (share / 100f));
+        }
+
+        /// <summary>What the passenger seat of each kind weighs less than the car's own, kg.</summary>
+        static readonly int[] SeatKg = { 0, 2, 7, 9, 12 };
+        public static int SeatSaves(int seat) => SeatKg[Clamp(seat)];
+
+        /// <summary>The car on the scales with these parts on it. A car built to race keeps its sheet's weight.</summary>
+        public static int MassAt(int stockKg, int minKg, bool built, Stages t) =>
+            built ? stockKg : WeightAtStage(stockKg, minKg, t.weight) - SeatSaves(t.seat);
 
         public static float BrakeStageMult(int stage) =>
             1f + (BuiltBrakeMult - 1f) * BrakeFrac[Clamp(stage)];
@@ -159,6 +201,18 @@ namespace PSXRacing
 
         /// <summary>Boost bleeding off with the throttle shut, per second.</summary>
         public const float BoostBleedRate = 2.5f;
+
+        // ---- boost and compression (life151) ------------------------------------
+        //
+        // The owner, 12-30, slide 9: "You could put a turbo on a "built" engine designed for max NA power, but they are
+        // different types of builds with different desired compression ratios." An NA engine gets its compression with the
+        // heads (stage 3) and the forged inside (stage 4). Such an engine takes little boost, so a kit or a blower on it stops
+        // at a fifth more than it makes alone (stage 4: 15 %); low-compression pistons open the full boost.
+
+        /// <summary>The NA stage from which the engine has too much compression for full boost.</summary>
+        public const int HighComp = 3;
+        /// <summary>The most a boost may add to an engine of this NA stage.</summary>
+        public static float CompGain(int naStage) => naStage >= 4 ? 1.15f : 1.20f;
 
         // ---- the Roots blower's torque curve ----------------------------------
         // Here rather than in CarController because the GEARBOX needs it now:

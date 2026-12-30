@@ -1148,6 +1148,9 @@ namespace PSXRacing.LifeSim
         public const float DirtPerKmWet = 0.015f;
         public const int WashCost = 8;
         public const float RaceWearScale = 1.0f;
+        /// <summary>Brake pads go half as fast as tires, and can be "worn" once they are as far gone as a tire that can fail
+        /// (<see cref="WearFaultBelow"/>): 19 km of driving at the earliest, on an old car as on a new one.</summary>
+        public const float BrakeWearPart = 0.5f;
 
         /// <summary>
         /// What a truck charges to come to you. Fuel is bought at the pumps on
@@ -1439,6 +1442,9 @@ namespace PSXRacing.LifeSim
                 float wearMult = (1f + car.odoMiles / 100000f) * RaceWearScale;
                 car.tires = Mathf.Max(0f, car.tires - TireWearPerM * meters * wearMult
                                               - 0.01f * (RaceHandoff.DriftSeconds + RaceHandoff.BurnoutSeconds));
+                // (while the brakes are the fault, the pads that will come are new ones)
+                car.brakeWear = car.faults.Exists(f => f != null && FaultCatalog.IsBrakeWear(f.id)) ? 0f
+                              : Mathf.Min(100f, car.brakeWear + BrakeWearPart * TireWearPerM * meters * RaceWearScale);
                 car.engine = Mathf.Max(0f, car.engine - EngineWearPerM * meters * wearMult);
                 car.carHP = Mathf.Max(0f, car.carHP - 0.005f * RaceHandoff.DriftSeconds);
                 car.paint = Mathf.Max(0f, car.paint - PaintWearPerM * meters * wearMult
@@ -2282,8 +2288,7 @@ namespace PSXRacing.LifeSim
                         // BoughtOf). The v16 migration refunds any such job.
                         if (Upgrades.RaceCarRefuses(CarCatalog.Get(car), kind) == null)
                         {
-                            Upgrades.SetStage(car, kind,
-                                Mathf.Max(Upgrades.GetStage(car, kind), p.upgradeStage));
+                            Upgrades.Finish(s, car, CarCatalog.Get(car), kind, p.upgradeStage);
                             if (p.turboOff && kind == Upgrades.Kind.Power) car.turboOff = true;   // (the factory's turbo came off for it)
                         }
                         s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + p.label + " installed");

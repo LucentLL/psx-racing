@@ -64,6 +64,7 @@ namespace PSXRacing
                 int h = (RaceHandoff.CarSpecId ?? "").GetHashCode();
                 h = h * 31 + RaceHandoff.UpPower;
                 h = h * 31 + RaceHandoff.UpWeight;
+                if (RaceHandoff.UpUnder > 0 || RaceHandoff.CompLimit && RaceHandoff.Supercharged) h = h * 31 + RaceHandoff.UpUnder * 2 + (RaceHandoff.CompLimit ? 1 : 0);
                 return h * 31 + (RaceHandoff.Supercharged ? 1 : 0) + (RaceHandoff.TurboKit ? 2 : 0) + (RaceHandoff.TurboOff ? 4 : 0);
             }
         }

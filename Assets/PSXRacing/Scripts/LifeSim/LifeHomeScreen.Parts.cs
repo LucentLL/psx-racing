@@ -245,7 +245,7 @@ namespace PSXRacing.LifeSim
             var items = WorkOrder.Items(S, car, spec);
             bool call = partsCall != "";
             PsDoor(items.Count == 0 && call ? "BACK TO THE CALL" : "WORK ORDER", "order", items.Count == 0 ? call ? "THEY ARE ON THE LINE" : "NOTHING ON IT YET"
-                    : (call ? "TELL THEM: " : "") + PsJobs(items.Count) + ", " + MenuKit.Money(WorkOrder.Of(S, car, spec, items, call).total),
+                    : (call ? "TELL THEM: " : "") + PsJobs(items.Count) + ", " + PsOrderPrice(car, spec, items, call),
                 items.Count > 0 || call ? MenuKit.Good : MenuKit.Dim, dx, y - (dh + Gap) * 2f, doorW, dh, () => { if (items.Count == 0 && call) PartsCallBack(false); else OpenWorkOrder(); });
         }
 
@@ -365,13 +365,15 @@ namespace PSXRacing.LifeSim
                 int st = PartShop.StageOf(car, spec, l);
                 var pend = PartShop.PendingOf(S, car, spec, l);
                 if (pend != null) job = pend;
-                int pick = WorkOrder.Picked(car, l), have = pend != null ? Mathf.Max(st, l.IsLadder ? pend.upgradeStage : 1) : st;
-                if (pick > have) ordered++;
+                int pick = WorkOrder.Picked(car, l), have = pend != null && !l.choice ? Mathf.Max(st, l.IsLadder ? pend.upgradeStage : 1) : st;
+                if (l.choice ? pick > 0 && pick != st && pend == null : pick > have) ordered++;
                 if (st > 0) { fitted++; words = words ?? (l.IsLadder ? PartShop.StageName(spec, l, st) : l.name); }
                 if (l.IsLadder)
                 {
                     ladder = true;
-                    for (int i = 1; i <= Upgrades.MaxStage; i++) pips.Add(i <= st ? 1 : i <= have ? 2 : i <= pick ? 3 : 0);
+                    for (int i = 1; i <= Upgrades.MaxStage; i++)
+                        pips.Add(l.choice ? i == st ? 1 : pend != null && i == pend.upgradeStage ? 2 : pend == null && i == pick ? 3 : 0
+                                          : i <= st ? 1 : i <= have ? 2 : i <= pick ? 3 : 0);
                 }
                 else
                 {
@@ -382,7 +384,7 @@ namespace PSXRacing.LifeSim
             }
             if (job != null) { ink = MenuKit.Good; return "READY " + CarWhere.WhenLabel(S, job.readyDay, job.readySlot).ToUpperInvariant(); }
             if (ordered > 0) { ink = Color.white; return "ON THE ORDER"; }
-            if (fitted > 0) { ink = MenuKit.Accent; return fitted == 1 ? words : fitted + " PARTS INSTALLED"; }
+            if (fitted > 0) { ink = MenuKit.Accent; return fitted == 1 ? words : g == PartShop.Group.Weight ? fitted + " OF 4 JOBS DONE" : fitted + " PARTS INSTALLED"; }
             return g == PartShop.Group.Drivetrain && Upgrades.FactoryFitted(car, Upgrades.Mod.LimitedSlip) ? "FACTORY LSD" : "STOCK";
         }
 
@@ -453,9 +455,11 @@ namespace PSXRacing.LifeSim
             if (l.IsLadder && car != null)
             {
                 int have = WorkOrder.Have(S, car, CarCatalog.Get(car), l), picked = WorkOrder.Picked(car, l);
-                focusAfterRebuild = "stage" + (stage > 0 ? stage : Mathf.Min(picked > have ? picked : have + 1, PartShop.MaxStage(l)));
+                if (l.choice) focusAfterRebuild = "stage" + (stage > 0 ? stage : PsChoice(l, have, picked, PartShop.PendingOf(S, car, CarCatalog.Get(car), l)));
+                else focusAfterRebuild = "stage" + (stage > 0 ? stage : Mathf.Min(picked > have ? picked : have + 1, PartShop.MaxStage(l)));
             }
             else if (l.mod == Upgrades.Mod.Supercharger) focusAfterRebuild = "stage0";
+            else if (l.mod == Upgrades.Mod.LowPistons) focusAfterRebuild = "stage5";
             tab = "partline";
             Rebuild();
         }
@@ -532,7 +536,7 @@ namespace PSXRacing.LifeSim
             state = o.effect.ToUpperInvariant();
             if (o.owned) { ink = MenuKit.Good; chip = "INSTALLED"; chipBg = MenuKit.Accent; return; }
             if (!o.available) { state = o.blockedReason; chip = "CLOSED"; return; }
-            chip = MenuKit.Money(o.price);
+            chip = PsMoney(o.price);
         }
 
         // ---------------- repairs ----------------

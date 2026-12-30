@@ -15,7 +15,8 @@ namespace PSXRacing.LifeSim
     /// the car is up and half apart already. Work that needs no parts can begin while the parts are on their way. An order for a car
     /// they already have counts what they are still doing as one more job; what is booked keeps its price, its day and its content.
     ///
-    /// The shop fits everything. Alone he fits what his skill reaches; a one-off part goes on the same day, as ever.
+    /// The shop fits everything. Alone he fits what his skill reaches; a bolt-on part goes on the same day, as ever, and the parts
+    /// that are work (Upgrades.Jobs: the interior out, the wheels, the panels, the pistons) take their days.
     /// </summary>
     public static class WorkOrder
     {
@@ -31,15 +32,16 @@ namespace PSXRacing.LifeSim
             public int from, to;
             public int parts, labor, skill;
             public bool canDiy;
-            /// <summary>Days in the workshop, one entry a job.</summary>
-            public readonly List<float> work = new List<float>();
+            /// <summary>Days in the workshop, one entry a job; the same by his own hands (none = it is on the car today).</summary>
+            public readonly List<float> work = new List<float>(), own = new List<float>();
+            public List<float> Work(bool shop) => shop ? work : own;
             public bool needsParts = true;
             /// <summary>The sheet of the engine it is for (a factory turbo's NA stages: the one without the turbo).</summary>
             public CarSpec sheet;
             public bool IsMod => line.mod.HasValue;
             public int Cost(bool shop) => shop ? parts + labor : parts;
             /// <summary>"STAGE 3", "STAGES 1 TO 3", or nothing for a one-off part.</summary>
-            public string Stages => IsMod ? "" : to - from > 1 ? "STAGES " + (from + 1) + " TO " + to : "STAGE " + to;
+            public string Stages => IsMod || line.choice ? "" : to - from > 1 ? "STAGES " + (from + 1) + " TO " + to : "STAGE " + to;
         }
 
         public struct Quote
@@ -103,7 +105,7 @@ namespace PSXRacing.LifeSim
         {
             int st = PartShop.StageOf(car, spec, l);
             var job = PartShop.PendingOf(s, car, spec, l);
-            return job != null ? Mathf.Max(st, l.IsLadder ? job.upgradeStage : 1) : st;
+            return job != null && !l.choice ? Mathf.Max(st, l.IsLadder ? job.upgradeStage : 1) : st;
         }
 
         /// <summary>One line from what the car has to this stage; null when there is nothing to do or the car cannot have it now.</summary>
@@ -111,24 +113,30 @@ namespace PSXRacing.LifeSim
         {
             if (s == null || car == null || spec == null || l == null || !PartShop.Offered(spec, l)) return null;
             int have = Have(s, car, spec, l);
-            to = Mathf.Min(to, PartShop.MaxStage(l));
-            if (to <= have || PartShop.PathRefusal(s, car, spec, l) != null) return null;
-            var it = new Item { line = l, from = have, to = to, sheet = PartShop.SheetFor(spec, l) };
+            to = Mathf.Min(to, l.kit ? Upgrades.KitTop(s, car) : PartShop.MaxStage(l));
+            if ((l.choice ? to < 1 || to == have : to <= have) || PartShop.PathRefusal(s, car, spec, l) != null) return null;
+            var it = new Item { line = l, from = l.choice ? to - 1 : have, to = to, sheet = PartShop.SheetFor(spec, l) };
             if (l.mod.HasValue)
             {
                 var o = Upgrades.OfferFor(s, car, it.sheet, l.mod.Value);
                 if (!o.available) return null;
-                it.parts = o.price; it.labor = Mathf.RoundToInt(o.price * ShopLabor); it.skill = o.skillReq;
+                it.parts = o.price; it.labor = o.labor; it.skill = o.skillReq;
                 it.work.Add(ModDays(l.mod.Value));
+                if (Upgrades.IsJob(l.mod.Value)) it.own.Add(l.mod == Upgrades.Mod.StripInterior ? 3f : ModDays(l.mod.Value));
+                it.needsParts = l.mod != Upgrades.Mod.StripInterior;
             }
             else
-                for (int from = have; from < to; from++)
+            {
+                for (int from = it.from; from < to; from++)
                 {
                     var p = Upgrades.PlanFrom(s, car, it.sheet, l.kind, from, l.kit);
                     if (!p.valid) return null;
+                    if (p.work <= 0f) continue;   // (a turbo stage this NA build makes already: nothing to buy)
                     it.parts += p.diyPrice; it.labor += p.shopPrice - p.diyPrice; it.skill = Mathf.Max(it.skill, p.skillReq);
-                    it.work.Add(p.work);
+                    it.work.Add(p.work); it.own.Add(p.work);
                 }
+                if (it.work.Count == 0) return null;
+            }
             it.canDiy = s.mechSkill >= it.skill;
             return it;
         }
@@ -151,7 +159,8 @@ namespace PSXRacing.LifeSim
 
         /// <summary>A shop's days for a one-off part.</summary>
         public static float ModDays(Upgrades.Mod m) =>
-            m == Upgrades.Mod.Supercharger ? 2f : m == Upgrades.Mod.GearSet ? 1.5f
+            m == Upgrades.Mod.Supercharger || m == Upgrades.Mod.LightParts ? 2f : m == Upgrades.Mod.GearSet ? 1.5f
+            : m == Upgrades.Mod.LowPistons ? 3f : m == Upgrades.Mod.CarbonPanels ? 4f : m == Upgrades.Mod.TrackWheels ? 0.5f
             : m == Upgrades.Mod.WeldedDiff || m == Upgrades.Mod.SwayBars || m == Upgrades.Mod.AeroKit ? 0.5f : 1f;
 
         /// <summary>Jobs done on one car at one time: the longest, and a part of every other.</summary>
@@ -191,7 +200,7 @@ namespace PSXRacing.LifeSim
         {
             var waiting = new List<float>();
             var ready = new List<float>();
-            foreach (var i in items) if (shop || !i.IsMod) (i.needsParts ? waiting : ready).AddRange(i.work);   // (his own hands put a one-off part on today)
+            foreach (var i in items) (i.needsParts ? waiting : ready).AddRange(i.Work(shop));   // (his own hands put a bolt-on part on today)
             return Days(s, car, shop ? CarWhere.VenueMechanic : CarWhere.VenueDiy, waiting, ready);
         }
 
@@ -204,9 +213,11 @@ namespace PSXRacing.LifeSim
             {
                 q.parts += i.parts;
                 if (shop) q.labor += i.labor;
-                if (shop || !i.IsMod) foreach (float w in i.work) q.apart += Whole((i.needsParts ? 1f : 0f) + w);
+                foreach (float w in i.Work(shop)) q.apart += Whole((i.needsParts ? 1f : 0f) + w);
                 if (q.no != null) continue;
                 if (!i.IsMod && i.line.kind == Upgrades.Kind.Tires && car.noWheels) { q.no = "no wheels on the car"; q.at = i; }
+                else if (i.line.kit && i.to > 1 && Upgrades.NaUnder(car) >= CarTune.HighComp && car.pistons == 0 && Upgrades.ModJob(s, car, Upgrades.Mod.LowPistons) == null
+                         && !items.Exists(x => x.line.mod == Upgrades.Mod.LowPistons)) { q.no = "order the pistons with it"; q.at = i; }
                 else if (!shop && !i.canDiy) { q.no = "needs skill " + i.skill + ", yours " + Mathf.FloorToInt(s.mechSkill); q.at = i; }
             }
             q.total = q.parts + q.labor;
@@ -232,16 +243,16 @@ namespace PSXRacing.LifeSim
             {
                 bool off = i.sheet.TurboOff && (i.IsMod ? i.line.mod == Upgrades.Mod.Supercharger : i.line.kind == Upgrades.Kind.Power);
                 if (!shop) for (int n = 0; n < i.work.Count; n++) s.mechSkill = Mathf.Min(100f, s.mechSkill + FaultCatalog.DiySkillGain(s.mechSkill, i.skill));
-                string label = i.IsMod ? i.line.name : i.line.kind == Upgrades.Kind.Power ? PartShop.StageName(spec, i.line, i.to)
+                string label = i.IsMod ? i.line.name : i.line.choice || i.line.kind == Upgrades.Kind.Power ? PartShop.StageName(spec, i.line, i.to)
                                                      : Upgrades.KindLabels[(int)i.line.kind] + " STAGE " + i.to;
                 said.Add(label);
-                if (i.IsMod && !shop)
+                if (i.IsMod && !shop && i.own.Count == 0)
                 {
                     Upgrades.SetMod(car, i.line.mod.Value, true);
                     if (off) car.turboOff = true;
                     continue;
                 }
-                if (i.line.kit) car.turbo = true;   // (the way is chosen when the kit is paid for: Upgrades.Order)
+                if (i.line.kit) Upgrades.StartKit(s, car, i.sheet);   // (the way is chosen when the kit is paid for: Upgrades.Order)
                 s.pendingParts.Add(new PendingPart
                 {
                     carId = car.id, faultId = "", label = label, stat = "engine", add = 0, readyDay = s.day + q.days,

@@ -162,6 +162,18 @@ namespace PSXRacing
         /// becomes a car", so a part fitted at the wheel is the same part it
         /// would have been had it come through the garage.
         /// </summary>
+        /// <summary>The parts on the player's car as the garage hands them over.</summary>
+        public static CarTune.Stages StagesFromHandoff() => new CarTune.Stages
+        {
+            power = RaceHandoff.UpPower,
+            weight = RaceHandoff.UpWeight,
+            brakes = RaceHandoff.UpBrakes,
+            suspension = RaceHandoff.UpSuspension,
+            tires = RaceHandoff.UpTires,
+            seat = RaceHandoff.UpSeat,
+            under = RaceHandoff.TurboKit ? RaceHandoff.UpUnder : 0, limit = RaceHandoff.CompLimit,
+        };
+
         void SpecPlayerCar(CarSpec spec)
         {
             // MODS BEFORE THE SPEC, not after. ApplySpec ends by capturing a
@@ -184,14 +196,7 @@ namespace PSXRacing
             // drag from the catalog entry AND the parts bolted to this
             // particular car; the fault handicaps multiply on top of that
             // result.
-            playerCar.ApplySpec(spec, new CarTune.Stages
-            {
-                power = RaceHandoff.UpPower,
-                weight = RaceHandoff.UpWeight,
-                brakes = RaceHandoff.UpBrakes,
-                suspension = RaceHandoff.UpSuspension,
-                tires = RaceHandoff.UpTires,
-            });
+            playerCar.ApplySpec(spec, StagesFromHandoff());
             // The debug bench's DRIVE SIDE pick, after the spec (it is only
             // honoured on a row sold both ways, so it reads activeSpec). The
             // cockpit re-fits off DriveSide.IsRHD on its next frame, which is

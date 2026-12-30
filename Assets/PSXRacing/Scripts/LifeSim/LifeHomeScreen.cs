@@ -8281,6 +8281,8 @@ namespace PSXRacing.LifeSim
                 RaceHandoff.Supercharged = tuned.supercharged;
                 RaceHandoff.TurboKit = tuned.turbo;
                 RaceHandoff.TurboOff = tuned.turboOff;
+                RaceHandoff.UpUnder = tuned.turbo ? tuned.naUnder : 0;
+                RaceHandoff.CompLimit = tuned.pistons == 0;
                 // The advanced tune, gated HERE rather than in the race scene.
                 // This is already the one place that knows which parts this car
                 // carries, so it is the one place the unlock rule belongs;

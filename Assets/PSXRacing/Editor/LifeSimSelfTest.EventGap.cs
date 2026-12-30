@@ -73,7 +73,7 @@ namespace PSXRacing.EditorTools
                     PlayerPrefs.SetString(LifeSimManager.SaveKey, raw);
                     var old = JsonUtility.FromJson<LifeState>(raw);
                     var s = LifeSimManager.Reload();
-                    Check(old.saveVersion == 37 && s.saveVersion == 38 && LifeSimManager.Trouble == LifeSimManager.SaveTrouble.None && !LifeSimManager.ReadOnly, row + "read and brought up to date", "v" + old.saveVersion + " -> v" + s.saveVersion);
+                    Check(old.saveVersion == 37 && s.saveVersion == 39 && LifeSimManager.Trouble == LifeSimManager.SaveTrouble.None && !LifeSimManager.ReadOnly, row + "read and brought up to date", "v" + old.saveVersion + " -> v" + s.saveVersion);
                     var kept = LifeSimManager.BackupKeys();
                     Check(kept.Count == 1 && LifeSimManager.ReadCopy(kept[0]) == raw, row + "the save as it was is kept whole", kept.Count + " copies");
                     Check(s.evPacked != null && s.evPacked.Count == 0 && s.evTrack == "" && s.cars.TrueForAll(c => c.faults.TrueForAll(f => !f.patched)), row + "at home, nothing in the trunk but what is always in it, nothing patched");
@@ -84,7 +84,7 @@ namespace PSXRacing.EditorTools
                     LifeSimManager.Save();
                     string two = PlayerPrefs.GetString(LifeSimManager.SaveKey);
                     Check(one == two, row + "written, read and written again it is the same, letter for letter", one == two ? one.Length + " letters" : FirstDifference(one, two));
-                    Check(LifeSimManager.BackupKeys().Count == 1 && s.saveVersion == 38, row + "and no second copy is made");
+                    Check(LifeSimManager.BackupKeys().Count == 1 && s.saveVersion == 39, row + "and no second copy is made");
                 }
                 finally { LifeSimManager.UseScratchSave("selftest.gapsave"); LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
             }

@@ -179,7 +179,7 @@ namespace PSXRacing
             if (def != null && def.wheelRadius > 0.05f) radius = CarModelLibrary.Fit(def, spec).driveRadius;
             b.wheelRadius = radius;
 
-            b.massKg = CarTune.WeightAtStage(spec.kg, spec.minKg, tune.weight);
+            b.massKg = CarTune.MassAt(spec.kg, spec.minKg, spec.IsBuiltToTune, tune);
             b.staticWheelLoad = b.massKg * 9.81f * 0.25f;
 
             // TO SPEC: the same sheet chassis the race builds (ScaleChassisToMass).
@@ -228,10 +228,10 @@ namespace PSXRacing
                 b.rawCorneringStiffness, CarController.CorneringStiffnessCap);
 
             // The build's top speed and the gearbox ApplySpec anchors to it.
-            b.topSpeedMps = spec.BuildTopSpeedMps(tune.power, supercharged, turboKit);
+            b.topSpeedMps = spec.TopSpeedOf(tune, supercharged, turboKit);
             b.redlineRPM = spec.redline;
             b.gearRatios = spec.BuildGearRatios(b.wheelRadius, b.finalDrive, b.topSpeedMps,
-                                                spec.PeakPowerRPM(supercharged));
+                                                spec.PeakPowerRPM(supercharged, supercharged ? spec.BlowCap(tune) : 0f));
             b.frontDriveShare = spec.FrontDriveShare;
             b.fourWheelDrive = spec.drv == "4WD";
             b.welded = welded;
@@ -241,7 +241,7 @@ namespace PSXRacing
             SheetFences(ref b, spec);
 
             float scale = spec.hp > 0
-                ? spec.HpAtStage(tune.power, turboKit) / (float)spec.hp : 1f;
+                ? spec.HpOf(tune, turboKit) / (float)spec.hp : 1f;
             b.firstGearForceN = FirstGearForce(
                 TorqueOnCurve(spec, 0.6f * spec.redline) * scale, b.gearRatios,
                 b.finalDrive, b.drivetrainEfficiency, b.wheelRadius);

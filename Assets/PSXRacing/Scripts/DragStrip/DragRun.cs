@@ -54,7 +54,7 @@ namespace PSXRacing
         float Dial()
         {
             if (!float.IsNaN(best)) return best; var s = car.activeSpec; if (s == null || s.hp <= 0) return 15f;
-            float hp = s.HpAtStage(car.activeTune.power, car.turboKit), lb = Mathf.Max(car.massKg, 500f) * 2.2046f; return 5.825f * Mathf.Pow(lb / Mathf.Max(hp, 30f), 1f / 3f);
+            float hp = s.HpOf(car.activeTune, car.turboKit), lb = Mathf.Max(car.massKg, 500f) * 2.2046f; return 5.825f * Mathf.Pow(lb / Mathf.Max(hp, 30f), 1f / 3f);
         }
 
         /// <summary>Stopped off the track with a time slip to be had.</summary>

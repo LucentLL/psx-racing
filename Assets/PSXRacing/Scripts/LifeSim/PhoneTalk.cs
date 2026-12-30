@@ -1059,7 +1059,7 @@ namespace PSXRacing.LifeSim
                 return n > 1 ? "note.favor" : null;
             }
             N(new TalkNode { id = "shop.ordered", sheet = true, line = t => "shop.ordered", note = t => Left(t) ?? BodyNote(t) ?? FavorNote(t) ?? "note.bill", answers = new[] { rushPizza, PaintSoon, rushStreet, rushCash, price, track, sendOn, PartsHere, thanks } });
-            N(new TalkNode { id = "shop.working", sheet = true, line = t => ShopTalk.BillOf(t.Case) > 0 ? "shop.working" : "shop.working.paid", note = t => Left(t) ?? BodyNote(t) ?? FavorNote(t), answers = new[] { rushPizza, PaintSoon, rushStreet, rushCash, price, track, sendOn, thanks, other } });
+            N(new TalkNode { id = "shop.working", sheet = true, line = t => ShopTalk.BillOf(t.Case) > 0 ? "shop.working" : "shop.working.paid", note = t => Left(t) ?? BodyNote(t) ?? FavorNote(t), answers = new[] { rushPizza, PaintSoon, rushStreet, rushCash, price, track, sendOn, PartsHere, thanks, other } });
             N(new TalkNode
             {
                 id = "shop.ready", sheet = true, line = t => ShopTalk.BillOf(t.Case) > 0 ? "shop.ready" : "shop.ready.free",

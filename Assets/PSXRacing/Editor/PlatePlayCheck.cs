@@ -244,10 +244,11 @@ namespace PSXRacing.EditorTools
             yield return IntoTheCar();
             var town = FindFirstObjectByType<TownWorld>();
             Transform free = null;
+            for (int pass = 0; pass < 2 && free == null; pass++)   // (a full night: any free place, then)
             foreach (var t in town.meetSpots)
             {
                 if (t == null || Physics.CheckBox(t.position + Vector3.up * 0.9f, new Vector3(0.8f, 0.3f, 1.8f), t.rotation, ~0, QueryTriggerInteraction.Ignore)) continue;
-                if (Physics.CheckBox(t.position - t.forward * 4.2f + Vector3.up * 0.9f, new Vector3(1.4f, 0.3f, 1.8f), t.rotation, ~0, QueryTriggerInteraction.Ignore)) continue;   // (nobody right behind)
+                if (pass == 0 && Physics.CheckBox(t.position - t.forward * 4.2f + Vector3.up * 0.9f, new Vector3(1.4f, 0.3f, 1.8f), t.rotation, ~0, QueryTriggerInteraction.Ignore)) continue;   // (nobody right behind)
                 // (beside somebody, so the picture shows where he is)
                 if (free == null || Physics.OverlapSphere(t.position + Vector3.up * 0.9f, 4f, ~0, QueryTriggerInteraction.Ignore).Length > Physics.OverlapSphere(free.position + Vector3.up * 0.9f, 4f, ~0, QueryTriggerInteraction.Ignore).Length) free = t;
             }
@@ -290,12 +291,15 @@ namespace PSXRacing.EditorTools
             // ---- the garage ----
             yield return Until(() => ForecourtMode.OnFoot && HomeArrival.Settled, 240f);
             yield return Frames(30);
+            if (PlatePlayCheck.Wants("garage"))
+            {
+                yield return Look("in the garage, on foot", "1_garage");
+                var parked = FindObjectsByType<ParkedPlate>();
+                Check(parked.Length == S.cars.Count - 1 && parked.All(p => p.Shown == PlateLamps.PlateOf(Car(p))), "every parked car of his has its own number", string.Join(", ", parked.Select(p => Car(p).displayName + " " + p.Shown)));
+            }
             if (PlatePlayCheck.Wants("delivery")) yield return Delivery();
             if (PlatePlayCheck.Wants("meet")) yield return Meet();
             if (PlatePlayCheck.Wants("strip")) yield return Strip();
-            if (PlatePlayCheck.Wants("garage")) yield return Look("in the garage, on foot", "1_garage");
-            if (PlatePlayCheck.Wants("garage")) Check(FindObjectsByType<ParkedPlate>().All(p => p.Shown == PlateLamps.PlateOf(Car(p))), "every parked car of his has its own number",
-                  string.Join(", ", FindObjectsByType<ParkedPlate>().Select(p => Car(p).displayName + " " + p.Shown)));
 
             // ---- the street, twice ----
             for (int i = 0; i < 2 && PlatePlayCheck.Wants("town"); i++)

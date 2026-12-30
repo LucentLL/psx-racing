@@ -72,7 +72,7 @@ namespace PSXRacing
         /// <summary>
         /// THE GUTTED INTERIOR (the owner, 12-25), dB on top in the seat, by what the weight reduction took out
         /// (LifeSim/Upgrades: car.upWeight): 1 the carpets and the sound deadening, 2 light wheels (nothing in here),
-        /// 3 thin glass and shells for seats, 4 carbon panels. Each on top of the ones before.
+        /// 3 thin glass, 4 carbon panels. Each on top of the others (life151: any choice of them, CarTune.WeightMask).
         /// </summary>
         static readonly float[] Gut =
         {
@@ -96,12 +96,15 @@ namespace PSXRacing
         /// <summary>...and how much brighter: the cut-off times this.</summary>
         static readonly float[] GutCut = { 2.2f, 1.25f, 1.25f };
 
-        /// <summary>The level of a sound from a place, dB, in a car of this weight stage.</summary>
+        /// <summary>Is this weight job done (0 the interior, 1 wheels, 2 glass, 3 panels)?</summary>
+        static bool Out(int weight, int job) => (CarTune.WeightMask(weight) & 1 << job) != 0;
+
+        /// <summary>The level of a sound from a place, dB, in a car with this weight number (OwnedCar.upWeight).</summary>
         public static float Level(Src s, Place p, int weight)
         {
             float db = Db[(int)s * (int)Place.COUNT + (int)p];
             if (p == Place.Cockpit && weight > 0)
-                db += Gut[(int)s * 3] + (weight >= 3 ? Gut[(int)s * 3 + 1] : 0f) + (weight >= 4 ? Gut[(int)s * 3 + 2] : 0f);
+                db += (Out(weight, 0) ? Gut[(int)s * 3] : 0f) + (Out(weight, 2) ? Gut[(int)s * 3 + 1] : 0f) + (Out(weight, 3) ? Gut[(int)s * 3 + 2] : 0f);
             return db;
         }
 
@@ -110,9 +113,9 @@ namespace PSXRacing
         {
             float hz = p == Place.Cockpit ? CabinCut[(int)s] : 0f;
             if (hz <= 0f) return Open;
-            if (weight >= 1) hz *= GutCut[0];
-            if (weight >= 3) hz *= GutCut[1];
-            if (weight >= 4) hz *= GutCut[2];
+            if (Out(weight, 0)) hz *= GutCut[0];
+            if (Out(weight, 2)) hz *= GutCut[1];
+            if (Out(weight, 3)) hz *= GutCut[2];
             return Mathf.Min(hz, Open);
         }
         public const float Open = 20000f;
@@ -123,7 +126,7 @@ namespace PSXRacing
         /// <summary>A level (LUFS, table included) held under the engine's (a gutted cabin lets it come closer). A dead or
         /// barely turning engine does not silence the road: it counts as <see cref="Quietest"/> at least.</summary>
         public static float Under(float level, float engine, float throttle, int weight) =>
-            Mathf.Min(level, Mathf.Max(engine, Quietest) - Mathf.Lerp(UnderCoast, weight > 0 ? UnderBare : UnderThrottle, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.35f, throttle))));
+            Mathf.Min(level, Mathf.Max(engine, Quietest) - Mathf.Lerp(UnderCoast, Out(weight, 0) ? UnderBare : UnderThrottle, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.35f, throttle))));
 
         /// <summary>How loud a family's recordings are, LUFS: outside and in the seat (measured from the files, the mean of
         /// the takes with the foot down). With the volumes the engine plays them at this tells how loud it is now.</summary>
@@ -154,8 +157,10 @@ namespace PSXRacing
         public static float EngineNow = -30f;
 
         public static Place Now { get { Tick(); return place; } }
-        /// <summary>The weight stage the seat hears (0 outside the seat, and for a car without one).</summary>
+        /// <summary>The weight number the seat hears (0 outside the seat, and for a car without one).</summary>
         public static int Weight { get { Tick(); return weight; } }
+        /// <summary>How bare the cabin is: 0 carpets in, 1 stripped, 4 stripped and carbon panels.</summary>
+        public static int Bare { get { Tick(); return !Out(weight, 0) ? 0 : Out(weight, 3) ? 4 : 1; } }
         /// <summary>A sound's gain from where the listener is (a camera change is eased over).</summary>
         public static float Gain(Src s) { Tick(); return gain[(int)s]; }
 
@@ -183,7 +188,7 @@ namespace PSXRacing
             at = f;
             place = PlaceOf(mine);
             // (what this car was built with, from CarController.ApplySpec: a borrowed, a test or a quick race's car has its own)
-            weight = place == Place.Cockpit ? Mathf.Clamp(mine.activeTune.weight, 0, 4) : 0;
+            weight = place == Place.Cockpit ? Mathf.Max(0, mine.activeTune.weight) : 0;
             float k = first ? 1f : 1f - Mathf.Exp(-Time.unscaledDeltaTime / 0.07f);
             for (int i = 0; i < gain.Length; i++)
             {

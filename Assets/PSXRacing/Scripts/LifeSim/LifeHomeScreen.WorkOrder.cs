@@ -42,6 +42,13 @@ namespace PSXRacing.LifeSim
 
         static string PsJobs(int n) => n == 1 ? "1 JOB" : n + " JOBS";
 
+        /// <summary>What the order costs, for a button: at home the parts alone, and it says so; at the shop all of it.</summary>
+        string PsOrderPrice(OwnedCar car, CarSpec spec, List<WorkOrder.Item> items, bool shop)
+        {
+            int v = WorkOrder.Of(S, car, spec, items, shop).total;
+            return v <= 0 ? "FREE" : (shop ? "" : "PARTS ") + MenuKit.Money(v);
+        }
+
         /// <summary>The button at the right of a page's title: the order as it stands; on the phone, the way back to the talk.
         /// Returns its width, 0 = none.</summary>
         float PsOrderKey(OwnedCar car, float top, float h, float room)
@@ -50,7 +57,7 @@ namespace PSXRacing.LifeSim
             var items = WorkOrder.Items(S, car, spec);
             bool call = partsCall != "";
             if (items.Count == 0 && !call) return 0f;
-            string money = MenuKit.Money(WorkOrder.Of(S, car, spec, items, call).total), jobs = PsJobs(items.Count);
+            string money = PsOrderPrice(car, spec, items, call), jobs = PsJobs(items.Count);
             string text = items.Count == 0 ? "BACK TO THE CALL"
                         : call ? EvFit(room - 50f, 22, true, "TELL THEM: " + jobs + ", " + money, "TELL THEM: " + jobs)
                                : EvFit(room - 50f, 22, true, "WORK ORDER: " + jobs + ", " + money, "WORK ORDER: " + items.Count, "ORDER: " + items.Count);
@@ -125,7 +132,7 @@ namespace PSXRacing.LifeSim
                 Transform p = b.transform;
                 PsIcon(p, icon, 10f - cw * 0.5f, -9f, 22f, on ? MenuKit.Accent : PsGrey);
                 EvLine(title, 20, 38f - cw * 0.5f, -6f, cw - 44f, 28f, on ? Color.white : MenuKit.Dim, TextAnchor.MiddleLeft, true, p, 0.84f);
-                EvLine(MenuKit.Money(quote.total), 26, 12f - cw * 0.5f, -38f, tight ? cw - 24f : cw * 0.55f, 30f, can ? MenuKit.Good : PsGrey, TextAnchor.MiddleLeft, true, p, 0.88f);
+                EvLine(PsMoney(quote.total), 26, 12f - cw * 0.5f, -38f, tight ? cw - 24f : cw * 0.55f, 30f, can ? MenuKit.Good : PsGrey, TextAnchor.MiddleLeft, true, p, 0.88f);
                 EvLine(PsDays(quote.days), 20, tight ? 12f - cw * 0.5f : cw * 0.05f, tight ? -68f : -38f, tight ? cw - 24f : cw * 0.45f - 12f, tight ? 24f : 30f, on ? Color.white : MenuKit.Dim, tight ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight, true, p, 0.84f);
             }
             ry -= 3f;
@@ -148,13 +155,13 @@ namespace PSXRacing.LifeSim
             Sum("ALL OF IT", MenuKit.Money(q.total), 28, q.total <= S.money ? MenuKit.Good : MenuKit.Bad);
             Sum("YOU HAVE", MenuKit.Money(S.money), 20, MenuKit.Dim, false);
             Sum("READY", q.days <= 0 ? "TODAY" : CarWhere.WhenLabel(S, S.day + q.days, 0).ToUpperInvariant(), 24, MenuKit.Accent);
-            Sum("ONE JOB AFTER THE OTHER", q.apart > q.days ? PsDays(q.apart) : "THE SAME", 20, q.apart > q.days ? Color.white : MenuKit.Dim, false);
+            if (q.apart > q.days) Sum("ALL TOGETHER SAVES", PsDays(q.apart - q.days), 20, Color.white, false);
 
             string what = how == 1 ? call ? "TELL THEM TO DO IT" : "BOOK THE SHOP" : "START ON IT MYSELF";
             string under = q.no != null ? PsUpper(q.no) : how == 1 ? HomeMenu.On ? "They keep the car; you pick it up there." : "They keep the car until then."
                          : q.days <= 0 ? "On the car today." : "The car stays home. You learn from the job.";
             int fHow = how;
-            PsBig(what + "   " + MenuKit.Money(q.total), under, x, bTop, w, Bh, q.no != null ? null : how == 1 ? BookIt(car, () => WorkPlace(car, spec, fHow)) : (UnityEngine.Events.UnityAction)(() => WorkPlace(car, spec, fHow)), true);
+            PsBig(what + "   " + PsMoney(q.total), under, x, bTop, w, Bh, q.no != null ? null : how == 1 ? BookIt(car, () => WorkPlace(car, spec, fHow)) : (UnityEngine.Events.UnityAction)(() => WorkPlace(car, spec, fHow)), true);
         }
 
         /// <summary>What is being done on the car already, in a line; "" = nothing.</summary>
@@ -177,7 +184,7 @@ namespace PSXRacing.LifeSim
             EvLine(PartShop.LineTitle(spec, it.line), 22, X(56f), -3f, tw, 28f, Color.white, TextAnchor.MiddleLeft, true, p, PsSq);
             bool skill = !shop && !it.canDiy;
             string under = skill ? "NEEDS SKILL " + it.skill + ", YOURS " + Mathf.FloorToInt(S.mechSkill)
-                         : wrong && !shop ? "" : it.IsMod ? shop ? "" : "ON THE CAR TODAY" : EvFit(tw, 20, false, it.Stages + ": " + PartShop.StageName(spec, it.line, it.to), it.Stages);
+                         : wrong && !shop ? "" : it.line.choice ? PartShop.StageName(spec, it.line, it.to) : it.IsMod ? shop ? "" : it.own.Count == 0 ? "ON THE CAR TODAY" : "YOUR WORK: " + PsDays(Mathf.CeilToInt(it.own[0])) : EvFit(tw, 20, false, it.Stages + ": " + PartShop.StageName(spec, it.line, it.to), it.Stages);
             if (under == "") under = "ONE PART";
             EvLine(under, 20, X(56f), -29f, tw, 23f, skill ? MenuKit.Bad : MenuKit.Dim, TextAnchor.MiddleLeft, false, p, 0.84f);
             EvLine(it.parts > 0 ? MenuKit.Money(it.parts) : "FREE", 22, X(w - 2f * mw - 2f), 0f, mw, h, it.parts > 0 ? Color.white : MenuKit.Good, TextAnchor.MiddleRight, true, p, PsSq);

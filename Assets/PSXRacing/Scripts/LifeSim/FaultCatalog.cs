@@ -83,6 +83,11 @@ namespace PSXRacing.LifeSim
             foreach (var o in data.originMult) originCostMult[o.origin] = o.mult;
             UsedRowsOwnIds();
             HitRows();
+            // (life151: the bake has worn brakes for American and European cars only, so what a better rotor spares meant
+            //  nothing on a Japanese one. Its own row of the used cars, as a wear fault; only once they have done the road for it:
+            //  OwnedCar.brakeWear, RollWearFault)
+            if (data.pools.Count > 0 && !data.pools.Exists(p => p.origin == "jpn" && p.id == "sport_brake_wear"))
+                data.pools.Add(new PoolEntry { origin = "jpn", id = "sport_brake_wear", name = "Brake Pads Worn", stat = "tires", cost = 140, days = 1, type = "delivery", add = 25, minTier = "new", sources = "wear" });
         }
 
         /// <summary>
@@ -289,6 +294,12 @@ namespace PSXRacing.LifeSim
 
         static int TierRank(string tier) => tier == "high" ? 2 : (tier == "mid" ? 1 : 0);
 
+        /// <summary>Is it the brakes that are worn, or warped?</summary>
+        public static bool IsBrakeWear(string id) => id == "rotor_warp" || id == "sport_brake_wear";
+
+        /// <summary>How much less often the brakes of this stage warp or wear out: slots, then bigger and two-piece rotors.</summary>
+        public static float BrakeWearSpared(int stage) => stage >= 4 ? 0.60f : stage == 3 ? 0.50f : stage == 2 ? 0.40f : 0f;
+
         /// <summary>
         /// Port of diagnoseFault. Returns null when the gate rejects the roll —
         /// that is a normal outcome, not an error: one fault per stat at normal
@@ -326,6 +337,7 @@ namespace PSXRacing.LifeSim
                 if (carRank < TierRank(p.minTier)) continue;     // mileage gate
                 if (existingIds.Contains(p.id)) continue;        // per-stat dedupe
                 if (noImpactOnly && ImpactOnly(p)) continue;     // R0a: wear cracks no bumper
+                if (p.origin == "jpn" && IsBrakeWear(p.id) && car.brakeWear < 100f - LifeRules.WearFaultBelow) continue;   // life151: new when the row came
                 eligible.Add(p);
             }
             if (eligible.Count == 0) return null;
@@ -349,6 +361,9 @@ namespace PSXRacing.LifeSim
             }
 
             var pick = eligible[UnityEngine.Random.Range(0, eligible.Count)];
+            // life151 (owner, slide 7: "Slotted rotors can reduce brake heat/wear"): better brakes warp and wear out that much less often.
+            float spared = IsBrakeWear(pick.id) ? BrakeWearSpared(car.upBrakes) : 0f;
+            if (spared > 0f && UnityEngine.Random.value < spared) return null;
             float mult = originCostMult.TryGetValue(origin, out float m) ? m : 1f;
             return new CarFault
             {

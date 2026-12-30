@@ -23,11 +23,11 @@ namespace PSXRacing.EditorTools
             var spec = CarCatalog.Get(car);
             s.money = 200000;
             s.pendingParts.Clear();
-            PartShop.Line brakes = WoLine("brakes"), weight = WoLine("weight"), lsd = WoLine("lsd"), weld = WoLine("welded_diff"), na = WoLine("engine_na"), kit = WoLine("turbo_kit"), blower = WoLine("supercharger"), tires = WoLine("tires");
+            PartShop.Line brakes = WoLine("brakes"), carbon = WoLine("carbon_panels"), lsd = WoLine("lsd"), weld = WoLine("welded_diff"), na = WoLine("engine_na"), kit = WoLine("turbo_kit"), blower = WoLine("supercharger"), tires = WoLine("tires");
 
             // ---- picks ----
             Check(WorkOrder.Items(s, car, spec).Count == 0, "nothing picked: nothing on it");
-            WorkOrder.Pick(car, brakes, 3); WorkOrder.Pick(car, weight, 2); WorkOrder.Pick(car, lsd, 1); WorkOrder.Pick(car, na, 4);
+            WorkOrder.Pick(car, brakes, 3); WorkOrder.Pick(car, carbon, 1); WorkOrder.Pick(car, lsd, 1); WorkOrder.Pick(car, na, 4);
             var items = WorkOrder.Items(s, car, spec);
             Check(items.Count == 4 && WorkOrder.Picked(car, brakes) == 3 && WorkOrder.Picked(car, na) == 4, "four categories on one order, stage 3 and stage 4 among them", string.Join(", ", car.workPicks));
             Check(WorkOrder.Pick(car, weld, 1) == lsd.name && WorkOrder.Picked(car, lsd) == 0, "a weld takes the limited-slip off it, and says so");
@@ -39,9 +39,11 @@ namespace PSXRacing.EditorTools
             // ---- the money ----
             items = WorkOrder.Items(s, car, spec);
             int parts = 0, shop = 0;
-            foreach (var (l, n) in new[] { (brakes, 3), (weight, 2), (na, 4) })
+            foreach (var (l, n) in new[] { (brakes, 3), (na, 4) })
                 for (int f = 0; f < n; f++) { var p = Upgrades.PlanFrom(s, car, spec, l.kind, f, false); parts += p.diyPrice; shop += p.shopPrice; }
             int lp = Upgrades.OfferFor(s, car, spec, Upgrades.Mod.LimitedSlip).price;
+            var cp = Upgrades.OfferFor(s, car, spec, Upgrades.Mod.CarbonPanels);
+            parts += cp.price; shop += cp.price + cp.labor;
             var own = WorkOrder.Of(s, car, spec, items, false);
             var q = WorkOrder.Of(s, car, spec, items, true);
             Check(own.total == parts + lp && own.labor == 0 && q.parts == own.parts && q.total == shop + lp + Mathf.RoundToInt(lp * WorkOrder.ShopLabor), "the price is the sum of the stages, parts and labor apart", own.total + ", " + q.parts + " + " + q.labor + " = " + q.total);
@@ -80,7 +82,7 @@ namespace PSXRacing.EditorTools
             // ---- done ----
             s.day = tj.readyDay;
             WoTick(s);
-            Check(s.pendingParts.Count == 0 && Upgrades.GetStage(car, Upgrades.Kind.Brakes) == 3 && Upgrades.GetStage(car, Upgrades.Kind.Weight) == 2 && Upgrades.GetStage(car, Upgrades.Kind.Power) == 4 && Upgrades.GetStage(car, Upgrades.Kind.Tires) == 2 && car.lsd,
+            Check(s.pendingParts.Count == 0 && Upgrades.GetStage(car, Upgrades.Kind.Brakes) == 3 && Upgrades.GetStage(car, Upgrades.Kind.Weight) == 1 && Upgrades.Bought(car, Upgrades.Mod.CarbonPanels) && Upgrades.GetStage(car, Upgrades.Kind.Power) == 4 && Upgrades.GetStage(car, Upgrades.Kind.Tires) == 2 && car.lsd,
                   "the day comes: every stage and the limited-slip are on the car", "brakes " + Upgrades.GetStage(car, Upgrades.Kind.Brakes) + ", weight " + Upgrades.GetStage(car, Upgrades.Kind.Weight) + ", power " + Upgrades.GetStage(car, Upgrades.Kind.Power) + ", lsd " + car.lsd);
 
             // ---- a blower at the shop, and what it shuts ----
@@ -116,7 +118,7 @@ namespace PSXRacing.EditorTools
                 foreach (bool at in new[] { false, true })
                 {
                     var w = WorkOrder.Of(s, o, c, its, at);
-                    int most = its.Where(i => at || !i.IsMod).Select(i => WorkOrder.Of(s, o, c, new List<WorkOrder.Item> { i }, at).days).DefaultIfEmpty(0).Max();
+                    int most = its.Where(i => at || i.own.Count > 0).Select(i => WorkOrder.Of(s, o, c, new List<WorkOrder.Item> { i }, at).days).DefaultIfEmpty(0).Max();
                     if (w.days > w.apart) longer = longer ?? c.id + " " + w.days + " > " + w.apart;
                     if (w.days < most) shorter = shorter ?? c.id + " " + w.days + " < " + most;
                     if (w.total != its.Sum(i => i.Cost(at))) sum = sum ?? c.id;
@@ -141,7 +143,7 @@ namespace PSXRacing.EditorTools
             var job = Upgrades.PendingFor(s, car, Upgrades.Kind.Brakes);
             Check(job != null && job.readyDay == s.day + 4 && job.upgradeStage == 2 && s.money == 5000 && WorkOrder.Items(s, car, spec).Count == 0, "it loads: the job, its day, the money; nothing on the order");
             s.money = 50000;
-            WorkOrder.Pick(car, WoLine("weight"), 1);
+            WorkOrder.Pick(car, WoLine("strip"), 1);
             Check(WorkOrder.Place(s, car, spec, WorkOrder.Items(s, car, spec), true) == null && job.readyDay == s.day + 4 && job.upgradeStage == 2, "more work beside it: the old job stays as it was");
             s.day = Mathf.Max(job.readyDay, s.pendingParts.Max(p => p.readyDay));
             WoTick(s);
@@ -172,14 +174,14 @@ namespace PSXRacing.EditorTools
                     Check(over == null, what + ": none on another", over);
                     Check(p.Press("toorder") && WorkOrder.Picked(car, WoLine("brakes")) == 3 && p.Says("TAKE IT OFF THE ORDER") && p.Has("workorder"), what + ": ADD TO THE ORDER: it is on it, and the button at the title says so", p.Buttons());
                     p.Call("GoBack");
-                    Check(p.Get<string>("tab") == "tune" && p.Says("ON THE ORDER"), what + ": BACK: the tile says it", p.Get<string>("tab"));
+                    Check(p.Get<string>("tab") == "tune" && p.Says("ON THE ORDER") && p.Says("1 JOB, PARTS " + MenuKit.Money(three)), what + ": BACK: the tile says it", p.Get<string>("tab"));
                     Check(p.Press("ENGINE") && p.Press("way_natural") && p.Press("stage4") && p.Press("toorder"), what + ": the engine's NA build to stage 4 beside it", p.Buttons());
-                    foreach (var (key, n) in new[] { ("weight", 1), ("tires", 2), ("suspension", 3), ("seat", 1), ("sway_bars", 1), ("steering_rack", 1), ("lsd", 1), ("final_drive", 1), ("gear_set", 1) }) WorkOrder.Pick(car, WoLine(key), n);
+                    foreach (var (key, n) in new[] { ("strip", 1), ("tires", 2), ("suspension", 3), ("seat", 1), ("sway_bars", 1), ("steering_rack", 1), ("lsd", 1), ("final_drive", 1), ("gear_set", 1) }) WorkOrder.Pick(car, WoLine(key), n);
                     int all = WorkOrder.Items(s, car, spec).Count;
                     Check(p.Press("workorder") && p.Get<string>("tab") == "workorder", what + ": the button leads to the order", p.Get<string>("tab"));
                     Check(all >= 9 && p.Says(all + " JOBS") || p.Has("off_engine_na"), what + ": every line of it", all);
                     var q = WorkOrder.Of(s, car, spec, WorkOrder.Items(s, car, spec), false);
-                    Check(p.Has("way_diy") && p.Has("way_shop") && p.Says(MenuKit.Money(q.total)) && p.Says("ONE JOB AFTER THE OTHER") && p.Says(q.apart + " DAYS"), what + ": both ways, the total, the day, and how long it would take one by one", q.total + ", " + q.days + " days, " + q.apart + ", " + q.no);
+                    Check(p.Has("way_diy") && p.Has("way_shop") && p.Says(MenuKit.Money(q.total)) && p.Says("ALL TOGETHER SAVES") && p.Says(q.apart - q.days + " DAYS"), what + ": both ways, the total, the day, and how long it would take one by one", q.total + ", " + q.days + " days, " + q.apart + ", " + q.no);
                     var names = p.Names("off_").Concat(p.Names("line_")).Concat(new[] { "way_diy", "way_shop", "BUY" }).ToArray();
                     Check(names.Length > 8 && p.Overlap(names) == null, what + ": none on another", p.Overlap(names) ?? names.Length + " buttons");
                     Check(p.Has("off_engine_na") && p.Press("off_engine_na") && WorkOrder.Picked(car, WoLine("engine_na")) == 0 && p.Get<string>("tab") == "workorder", what + ": X takes a line off, the page stays");
@@ -245,6 +247,8 @@ namespace PSXRacing.EditorTools
                 Check(t.node == "shop.here" && Offered(t, "parts") && Say(t, "parts") && t.door == "parts" && t.car == ptCar, "the car stands there: parts for that one", Offers(t));
                 WorkOrder.Pick(ptCar, WoLine("brakes"), 2);
                 Check(WorkOrder.Place(ptS, ptCar, CarCatalog.Get(ptCar), WorkOrder.Items(ptS, ptCar, CarCatalog.Get(ptCar)), true, ptShop) == null, "booked there");
+                t = PhoneTalk.Call(ptS, ptShop);
+                Check(t.node == "shop.working" && Offered(t, "parts") && Say(t, "parts") && t.door == "parts" && t.car == ptCar, "calling again while it is on the lift: more parts can go on it", t.node + ": " + Offers(t));
                 foreach (var (id, node) in new[] { ("yes|" + ptCar.id, "parts.booked"), ("no|" + ptCar.id, "parts.none") })
                 {
                     var c = PhoneTalk.Open(ptS, new PhoneCall { place = ptShop.id, matter = PhoneTalk.AboutParts, id = id });

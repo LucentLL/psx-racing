@@ -232,7 +232,7 @@ namespace PSXRacing
             Put(low, gLow, pRoll * 1.08f); Put(high, gHigh, pRoll * 0.96f); Put(dirt, gDirt, pDirt);
 
             Knocks(table ? SoundTable.Gain(SoundTable.Src.Knock) : seat ? 1f : 0.75f, mul, dt);
-            Bare(table && seat ? SoundTable.Weight : 0, mul, dt);
+            Bare(table && seat ? SoundTable.Bare : 0, mul, dt);
 
             // a wheel spinning off the road: held for a moment, not a single skip
             spinning = spin > 2.5f && car.throttleInput > 0.3f ? spinning + dt : 0f;

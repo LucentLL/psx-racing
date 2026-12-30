@@ -309,7 +309,7 @@ namespace PSXRacing.EditorTools
             SetTab("carmenu");
             yield return Frames(5);
             yield return Click("Btn_PARTS + TUNING");
-            Check(Has("PADS + FLUID") && Has("SPORT TIRES"), "the tiles name what is fitted");
+            Check(Has("SPORT PADS") && Has("SPORT TIRES"), "the tiles name what is fitted");
 
             // ================= D. one-off parts, refusals, revert =================
             Section("D. sway bars with the pad; no money; no skill; engine back to stock");

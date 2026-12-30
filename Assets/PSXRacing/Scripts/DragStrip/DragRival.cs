@@ -80,7 +80,7 @@ namespace PSXRacing
         public static CarSpec Pick(CarController player, int seed)
         {
             var mine = DragField.Mine(player);
-            float hpkg = mine == null || mine.hp <= 0 || mine.kg <= 0 ? 0.2f : player.activeSpec == mine ? mine.HpAtStage(player.activeTune.power, player.turboKit) / Mathf.Max(1f, player.massKg) : mine.hp / (float)mine.kg;
+            float hpkg = mine == null || mine.hp <= 0 || mine.kg <= 0 ? 0.2f : player.activeSpec == mine ? mine.HpOf(player.activeTune, player.turboKit) / Mathf.Max(1f, player.massKg) : mine.hp / (float)mine.kg;
             hpkg *= Mathf.Clamp(player.faultAccelMult, 0.4f, 1f); CarSpec best = null; float least = float.MaxValue;
             foreach (var s in DragField.Draw(player, 14, seed))
             {

@@ -60,7 +60,7 @@ namespace PSXRacing.LifeSim
             // POWER, the NA path. The turbo path has its own names (below).
             new[] { "STOCK", "INTAKE + EXHAUST", "CAMS + ECU", "HEADS + PORTING", "BUILT ENGINE" },
             new[] { "STOCK", "STRIP INTERIOR", "LIGHT WHEELS", "GLASS + SEATS", "CARBON PANELS" },
-            new[] { "STOCK", "PADS + FLUID", "SLOTTED ROTORS", "BIG BRAKE KIT", "RACE CALIPERS" },
+            new[] { "STOCK", "SPORT PADS + BRAIDED LINES", "BIGGER SLOTTED ROTORS", "BIG BRAKE KIT", "RACE CALIPERS" },
             new[] { "STOCK", "LOWERING SPRINGS", "SPORT DAMPERS", "COILOVERS", "RACE COILOVERS" },
             new[] { "STOCK", "SPORT TIRES", "PERFORMANCE", "SEMI-SLICKS", "TRACK COMPOUND" },
             // The passenger seat, with the load in mind. The names are the real
@@ -87,7 +87,7 @@ namespace PSXRacing.LifeSim
             switch (kind)
             {
                 case Kind.Power: return Clamp(car.upPower);
-                case Kind.Weight: return Clamp(car.upWeight);
+                case Kind.Weight: return CarTune.WeightCount(car.upWeight);   // (how many of the four jobs are done)
                 case Kind.Brakes: return Clamp(car.upBrakes);
                 case Kind.Suspension: return Clamp(car.upSuspension);
                 case Kind.Tires: return Clamp(car.upTires);
@@ -110,6 +110,31 @@ namespace PSXRacing.LifeSim
             }
         }
 
+        /// <summary>A booked stage is on the car. A build only ever steps up (two jobs on one category can be booked, a save can be
+        /// edited or migrated under one), but for the seat: the new one goes in and the old one sells for half (life151, owner,
+        /// slide 5: "You can buy any seat"). A weight stage of an older save is the jobs up to it.</summary>
+        public static void Finish(LifeState s, OwnedCar car, CarSpec spec, Kind kind, int stage)
+        {
+            if (car == null) return;
+            stage = Clamp(stage);
+            if (kind == Kind.Weight) { car.upWeight = CarTune.WeightCode(CarTune.WeightMask(car.upWeight) | CarTune.WeightMask(stage)); return; }
+            if (kind == Kind.Seat)
+            {
+                int old = GetStage(car, kind);
+                if (old > 0 && old != stage && s != null && spec != null)
+                {
+                    int got = PlanStep(s, car, spec, kind, old - 1, false).diyPrice / 2;
+                    s.money += got;
+                    s.calendarLog.Add(LifeRules.LogDate(s.day) + ": the old " + StageNames[(int)kind][old].ToLowerInvariant() + " sold (" + MenuKit.Money(got) + ")");
+                }
+                SetStage(car, kind, stage);
+                return;
+            }
+            SetStage(car, kind, Mathf.Max(GetStage(car, kind), stage));
+            if (kind == Kind.Power) Settle(car, spec);
+            if (kind == Kind.Brakes) car.brakeWear = 0f;   // (new pads come with every one of them)
+        }
+
         public static bool IsStock(OwnedCar car) =>
             car != null && car.upPower == 0 && car.upWeight == 0 && car.upBrakes == 0 &&
             car.upSuspension == 0 && car.upTires == 0 && car.upSeat == 0;
@@ -117,7 +142,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Total stages bought across all six categories, 0-24. The
         /// one-number "how built is this car" the garage list shows.</summary>
         public static int TotalStages(OwnedCar car) =>
-            car == null ? 0 : Clamp(car.upPower) + Clamp(car.upWeight) + Clamp(car.upBrakes) +
+            car == null ? 0 : Clamp(car.upPower) + CarTune.WeightCount(car.upWeight) + Clamp(car.upBrakes) +
                               Clamp(car.upSuspension) + Clamp(car.upTires) + Clamp(car.upSeat);
 
         // ---- pricing ------------------------------------------------------
@@ -188,6 +213,9 @@ namespace PSXRacing.LifeSim
             return Mathf.Clamp(Mathf.FloorToInt((price - 15000f) / 8000f), 0, 25);
         }
 
+        /// <summary>Days in the workshop for each seat: four bolts, or a bracket made for it.</summary>
+        static readonly float[] SeatWork = { 0f, 0.5f, 1f, 2f, 3f };
+
         /// <summary>One quoted stage step: what it changes, what it costs both
         /// ways, how long it takes and what it needs of you.</summary>
         public struct Plan
@@ -226,7 +254,70 @@ namespace PSXRacing.LifeSim
             if (s == null || car == null || spec == null || RaceCarRefuses(spec, kind) != null || kind == Kind.Power && TurboOffRefuses(s, car, spec) != null)
                 return new Plan { kind = kind, valid = false };
             if (car.turboOff) spec = CarCatalog.As(spec, true);
+            if (kind == Kind.Power && car.turbo && GetStage(car, kind) + 1 > KitTop(s, car)) return new Plan { kind = kind, valid = false };
             return PlanStep(s, car, spec, kind, GetStage(car, kind), car.turbo);
+        }
+
+        // ---- boost on an NA build (life151; CarTune, "boost and compression") ---------
+        //
+        // A kit goes on any NA engine now. On stages 1 and 2 (intake, cams) the NA parts come off, half of their price comes back
+        // and the engine is on the turbo ladder as ever. On 3 and 4 the build stays in (OwnedCar.naUnder): it takes the kit, stops
+        // at what its compression allows, and LOW-COMPRESSION PISTONS open the stages behind it.
+
+        public const string CompHigh = "TOO MUCH COMPRESSION FOR MORE BOOST";
+
+        /// <summary>The NA build under the car's kit; before there is one: the build a kit would sit on. 0 = none that matters.</summary>
+        public static int NaUnder(OwnedCar car)
+        {
+            if (car == null) return 0;
+            if (car.turbo) return car.naUnder;
+            int na = GetStage(car, Kind.Power);
+            return na >= CarTune.HighComp ? na : 0;
+        }
+
+        /// <summary>Low-compression pistons are in it, on their way, or on the order he is making.</summary>
+        public static bool LowComp(LifeState s, OwnedCar car) =>
+            car != null && (car.pistons > 0 || ModJob(s, car, Mod.LowPistons) != null || WorkOrder.Picked(car, PartShop.Find("pistons")) > 0);
+
+        /// <summary>The highest stage of the turbo ladder this engine takes now.</summary>
+        public static int KitTop(LifeState s, OwnedCar car) => NaUnder(car) >= CarTune.HighComp && !LowComp(s, car) ? 1 : MaxStage;
+
+        /// <summary>The engine is committed to the turbo path with a kit that is paid for: what is under it stays or comes off.
+        /// Returns what the parts that came off sold for.</summary>
+        public static int StartKit(LifeState s, OwnedCar car, CarSpec spec)
+        {
+            if (car == null || car.turbo) return 0;
+            if (spec == null || !spec.CanFitTurboKit) { car.turbo = true; return 0; }   // (a used turbo on a factory turbo: its ladder is the turbo one already)
+            int na = GetStage(car, Kind.Power), got = 0;
+            if (na >= CarTune.HighComp) car.naUnder = na;
+            else
+                for (int from = 0; from < na; from++) got += PlanStep(s, car, spec, Kind.Power, from, false).diyPrice / 2;
+            SetStage(car, Kind.Power, 0);
+            car.turbo = true;
+            if (got > 0 && s != null)
+            {
+                s.money += got;
+                s.calendarLog.Add(LifeRules.LogDate(s.day) + ": the NA parts came off for the turbo and sold (" + MenuKit.Money(got) + ")");
+            }
+            return got;
+        }
+
+        /// <summary>What <see cref="StartKit"/> would pay for the NA parts that come off, 0 = they stay or there are none.</summary>
+        public static int KitTradeIn(LifeState s, OwnedCar car, CarSpec spec)
+        {
+            int na = car == null || car.turbo ? 0 : GetStage(car, Kind.Power), got = 0;
+            if (na < CarTune.HighComp) for (int from = 0; from < na; from++) got += PlanStep(s, car, spec, Kind.Power, from, false).diyPrice / 2;
+            return got;
+        }
+
+        /// <summary>The turbo stages an NA build under a kit makes already count as fitted, once the pistons let the boost up:
+        /// what is left to buy is what adds power.</summary>
+        internal static void Settle(OwnedCar car, CarSpec spec)
+        {
+            if (car == null || spec == null || !car.turbo || car.naUnder < CarTune.HighComp || car.pistons == 0) return;
+            int st = GetStage(car, Kind.Power);
+            while (st >= 1 && st < MaxStage && spec.HpAtStage(st + 1, true) <= spec.CapHp(car.naUnder)) st++;
+            SetStage(car, Kind.Power, st);
         }
 
         // ---- the two power paths ------------------------------------------------
@@ -284,7 +375,6 @@ namespace PSXRacing.LifeSim
             if (!spec.CanFitTurboKit) return "ALREADY SUPERCHARGED";
             if (car.turbo) return "TURBO INSTALLED";
             if (car.supercharged) return "BLOWER INSTALLED — NA BUILD";
-            if (GetStage(car, Kind.Power) > 0) return "NA BUILD INSTALLED";
             if (s != null && (PendingFor(s, car, Kind.Power) ?? ModJob(s, car, Mod.Supercharger)) != null) return "already booked";
             return null;
         }
@@ -303,8 +393,8 @@ namespace PSXRacing.LifeSim
         {
             if (s == null || car == null || spec == null) return "no car";
             if (!spec.ThreeWays) return "one path only";
-            if ((PendingFor(s, car, Kind.Power) ?? ModJob(s, car, Mod.Supercharger)) != null) return "power work booked";
-            if (GetStage(car, Kind.Power) <= 0 && !car.turbo && !car.supercharged && !car.turboOff) return "already stock";
+            if ((PendingFor(s, car, Kind.Power) ?? ModJob(s, car, Mod.Supercharger) ?? ModJob(s, car, Mod.LowPistons)) != null) return "power work booked";
+            if (GetStage(car, Kind.Power) <= 0 && !car.turbo && !car.supercharged && !car.turboOff && car.pistons == 0) return "already stock";
             return null;
         }
 
@@ -324,6 +414,8 @@ namespace PSXRacing.LifeSim
                 refund += OfferFor(s, car, spec, Mod.Supercharger).price / 2;
                 car.supercharged = true;
             }
+            if (car.turbo) for (int from = 0; from < car.naUnder; from++) refund += PlanStep(s, car, spec, Kind.Power, from, false).diyPrice / 2;
+            if (car.pistons == 1) refund += OfferFor(s, car, spec, Mod.LowPistons).price / 2;   // (2: they cost him nothing)
             return refund;
         }
 
@@ -342,6 +434,7 @@ namespace PSXRacing.LifeSim
             SetStage(car, Kind.Power, 0);
             car.supercharged = false;
             car.turbo = false;
+            car.naUnder = car.pistons = 0;
             bool on = car.turboOff;
             car.turboOff = false;
             s.money += refund;
@@ -388,6 +481,18 @@ namespace PSXRacing.LifeSim
                     p.delta = Mathf.Max(0, p.toVal - p.fromVal);
                     p.unit = "hp";
                     basePrice = p.delta * PerHp;
+                    int under = turboKit ? NaUnder(car) : 0;
+                    if (under > 0)
+                    {
+                        // (a kit on an NA build of high compression: the kit costs what a kit costs, a later stage what it adds to
+                        // what the engine makes by then, with the low-compression pistons it needs)
+                        var a = new CarTune.Stages { power = from, under = under };
+                        var b = new CarTune.Stages { power = to, under = under };
+                        p.fromVal = spec.HpOf(a, true); p.toVal = spec.HpOf(b, true);
+                        p.fromTqNm = spec.TorqueOf(a, true); p.toTqNm = spec.TorqueOf(b, true);
+                        p.delta = Mathf.Max(0, p.toVal - p.fromVal);
+                        if (to > 1) basePrice = p.delta * PerHp;
+                    }
                     // The top speed goes up with it, by the percentage the
                     // physics is then solved to reach (CarTune.TopSpeedMult) —
                     // so the row that sells the stage says what it is worth on
@@ -474,8 +579,9 @@ namespace PSXRacing.LifeSim
 
             p.diyPrice = Mathf.RoundToInt(basePrice * mult * stagePremium);
             p.shopPrice = Mathf.RoundToInt(p.diyPrice * ShopMult);
-            p.work = to;
-            p.days = to + 1;                       // stage 1 = 2 days ... stage 4 = 5
+            p.work = kind == Kind.Seat ? SeatWork[to] : to;
+            if (kind == Kind.Power && turboKit && to > 1 && p.delta == 0) p.work = 0f;   // (nothing to fit: the engine makes more already)
+            p.days = 1 + Mathf.CeilToInt(p.work);  // stage 1 = 2 days ... stage 4 = 5
             p.skillReq = Mathf.Min(95, SkillReq[(int)kind][to] + CarSkillBoost(spec));
             p.canDiy = s.mechSkill >= p.skillReq;
             p.valid = true;
@@ -528,10 +634,43 @@ namespace PSXRacing.LifeSim
         {
             if (p == null || p.upgradeKind == null || !p.upgradeKind.StartsWith("mod:", System.StringComparison.Ordinal)) return null;
             foreach (var m in AllMods) if (p.upgradeKind == ModKey(m)) return m;
+            foreach (var m in Jobs) if (p.upgradeKind == ModKey(m)) return m;
             return null;
         }
-        public static PendingPart ModJob(LifeState s, OwnedCar car, Mod mod) =>
-            s == null || car == null ? null : s.pendingParts.Find(p => p != null && p.carId == car.id && ModOf(p) == mod);
+        public static PendingPart ModJob(LifeState s, OwnedCar car, Mod mod)
+        {
+            if (s == null || car == null) return null;
+            var job = s.pendingParts.Find(p => p != null && p.carId == car.id && ModOf(p) == mod);
+            if (job != null || WeightJob(mod) < 0) return job;
+            var old = PendingFor(s, car, Kind.Weight);   // (booked in an older save as a stage: the jobs up to it)
+            return old != null && old.upgradeStage > WeightJob(mod) ? old : null;
+        }
+
+        /// <summary>The key of a part that is bought used, for its job: a weight part is one of the four jobs, not a stage.</summary>
+        public static string JobKey(string kindKey, int stage) =>
+            kindKey == UpgradeKindKey(Kind.Weight) && stage >= 1 && stage <= CarTune.WeightJobs ? ModKey(Mod.StripInterior + stage - 1) : kindKey;
+
+        /// <summary>The quote for a used part (the yard, the shelf): the next stage of its category; a weight part is its own job,
+        /// the wheels off a street car or the carbon off a race car, whatever else was done.</summary>
+        public static Plan UsedPlan(LifeState s, OwnedCar car, CarSpec spec, Kind kind, int maxStage)
+        {
+            if (kind != Kind.Weight) return NextStagePlan(s, car, spec, kind);
+            var p = new Plan { kind = kind, valid = false };
+            if (s == null || car == null || spec == null || RaceCarRefuses(spec, kind) != null) return p;
+            var mod = maxStage <= 2 ? Mod.TrackWheels : Mod.CarbonPanels;
+            int job = WeightJob(mod);
+            if (Bought(car, mod)) return p;
+            var o = OfferFor(s, car, spec, mod);
+            p.fromStage = job; p.toStage = job + 1; p.stageName = o.name; p.unit = "kg";
+            int mask = CarTune.WeightMask(car.upWeight);
+            p.fromVal = CarTune.WeightAtStage(spec.kg, spec.minKg, car.upWeight);
+            p.toVal = CarTune.WeightAtStage(spec.kg, spec.minKg, CarTune.WeightCode(mask | 1 << job));
+            p.delta = p.fromVal - p.toVal;
+            p.diyPrice = o.price; p.shopPrice = o.price + o.labor;
+            p.work = WorkOrder.ModDays(mod); p.days = 1 + Mathf.CeilToInt(p.work);
+            p.skillReq = o.skillReq; p.canDiy = o.canDiy; p.valid = true;
+            return p;
+        }
 
         /// <summary>Save-format key for a category. A string rather than the enum
         /// int because a reordered enum would silently re-point every queued job
@@ -594,7 +733,7 @@ namespace PSXRacing.LifeSim
             // fitted: the car is committed to it from here, and the stage
             // arrives with the job. (A turbo path at stage 0 is the stock
             // engine exactly - see CarTune.TurboOffBoost.)
-            if (turboKit) car.turbo = true;
+            if (turboKit) StartKit(s, car, spec);
 
             // (on a car that is being worked on already it is one more job: WorkOrder)
             int days = WorkOrder.Days(s, car, useShop ? CarWhere.VenueMechanic : CarWhere.VenueDiy, new System.Collections.Generic.List<float> { plan.work }, null);
@@ -647,7 +786,13 @@ namespace PSXRacing.LifeSim
             WeldedDiff = 0, Supercharger = 1,
             SwayBars = 2, SteeringRack = 3, AeroKit = 4,
             FinalDrive = 5, LimitedSlip = 6, GearSet = 7,
+            // life151 (owner, slides 6 and 9): the four weight jobs, each on or off, in the order of CarTune's bits, and the pistons
+            // that let an NA engine take the full boost. Each takes its days, also under his own hands (Jobs, below).
+            StripInterior = 8, TrackWheels = 9, LightParts = 10, CarbonPanels = 11, LowPistons = 12,
         }
+
+        /// <summary>Which of the four weight jobs it is (0 to 3), -1 = none of them.</summary>
+        public static int WeightJob(Mod m) => m >= Mod.StripInterior && m <= Mod.CarbonPanels ? m - Mod.StripInterior : -1;
 
         /// <summary>Whether the car HAS the part: bought, or (the LSD) fitted
         /// at the factory - see <see cref="FactoryFitted"/>.</summary>
@@ -683,6 +828,9 @@ namespace PSXRacing.LifeSim
                 case Mod.FinalDrive: return car.finalDriveSet;
                 case Mod.LimitedSlip: return car.lsd;
                 case Mod.GearSet: return car.gearSet;
+                case Mod.StripInterior: case Mod.TrackWheels: case Mod.LightParts: case Mod.CarbonPanels:
+                    return (CarTune.WeightMask(car.upWeight) & 1 << WeightJob(mod)) != 0;
+                case Mod.LowPistons: return car.pistons > 0;
                 // Explicit, so appending a ninth mod is a visible error rather
                 // than a second row silently selling the gear set's bool.
                 default:
@@ -707,11 +855,25 @@ namespace PSXRacing.LifeSim
                 case Mod.FinalDrive: car.finalDriveSet = on; break;
                 case Mod.LimitedSlip: car.lsd = on; break;
                 case Mod.GearSet: car.gearSet = on; break;
+                case Mod.StripInterior: case Mod.TrackWheels: case Mod.LightParts: case Mod.CarbonPanels:
+                {
+                    int bit = 1 << WeightJob(mod), mask = CarTune.WeightMask(car.upWeight);
+                    car.upWeight = CarTune.WeightCode(on ? mask | bit : mask & ~bit);
+                    break;
+                }
+                case Mod.LowPistons:
+                    car.pistons = !on ? 0 : car.pistons > 0 ? car.pistons : 1;
+                    if (on) Settle(car, CarCatalog.Get(car));
+                    break;
                 default: Debug.LogError("Upgrades.SetMod: unhandled mod " + mod); break;
             }
         }
 
-        /// <summary>Every mod, for the parts page to iterate.</summary>
+        /// <summary>The parts that are work, not only a purchase: days also under his own hands (life151).</summary>
+        public static readonly Mod[] Jobs = { Mod.StripInterior, Mod.TrackWheels, Mod.LightParts, Mod.CarbonPanels, Mod.LowPistons };
+        public static bool IsJob(Mod m) => m >= Mod.StripInterior;
+
+        /// <summary>The bolt-ons that go on the same day, for the bench and the checks to iterate.</summary>
         public static readonly Mod[] AllMods =
         {
             Mod.WeldedDiff, Mod.Supercharger, Mod.SwayBars, Mod.SteeringRack,
@@ -723,6 +885,8 @@ namespace PSXRacing.LifeSim
             public Mod mod;
             public string name, effect, blockedReason;
             public int price, skillReq;
+            /// <summary>What the shop takes for its hands, on top of the price.</summary>
+            public int labor;
             public bool owned, canDiy, available;
         }
 
@@ -768,6 +932,21 @@ namespace PSXRacing.LifeSim
                 case Mod.GearSet:
                     name = "CLOSE-RATIO GEAR SET"; effect = "unlocks every individual ratio";
                     baseCost = 2600; baseSkill = 80; cheapMult = false; return;
+                case Mod.StripInterior:
+                    name = "STRIP THE INTERIOR"; effect = "carpets, trim and sound deadening out";
+                    baseCost = 0; baseSkill = 0; cheapMult = false; return;
+                case Mod.TrackWheels:
+                    name = "SIX-SPOKE FORGED WHEELS"; effect = "lighter at every corner";
+                    baseCost = 900; baseSkill = 5; cheapMult = false; return;
+                case Mod.LightParts:
+                    name = "LIGHT PARTS"; effect = "small battery, thin glass, light brackets";
+                    baseCost = 0; baseSkill = 40; cheapMult = false; return;   // (by what it takes off this car: OfferFor)
+                case Mod.CarbonPanels:
+                    name = "CARBON PANELS"; effect = "hood, trunk lid and fenders in carbon";
+                    baseCost = 0; baseSkill = 75; cheapMult = false; return;
+                case Mod.LowPistons:
+                    name = "LOW-COMPRESSION PISTONS"; effect = "the engine takes the full boost";
+                    baseCost = 1300; baseSkill = 85; cheapMult = false; return;
                 default:
                     Debug.LogError("Upgrades.ModSpec: unhandled mod " + mod);
                     name = "?"; effect = ""; baseCost = 0; baseSkill = 99;
@@ -816,6 +995,7 @@ namespace PSXRacing.LifeSim
             // "can't receive different parts" - the weld and the blower too.
             if (spec != null && spec.IsBuiltToTune) return AlreadyBuilt(spec);
             if (mod == Mod.AeroKit && !AeroKitAllowed(spec)) return "RACE CARS ONLY";
+            if (mod == Mod.LowPistons && spec != null && !spec.CanFitTurboKit) return "MADE FOR BOOST ALREADY";
             if (mod == Mod.Supercharger && spec != null && spec.IsForcedInduction)
                 return spec.IsTurbo ? "ALREADY TURBOCHARGED" : "ALREADY SUPERCHARGED";
             return null;
@@ -834,6 +1014,17 @@ namespace PSXRacing.LifeSim
             o.price = Mathf.RoundToInt(baseCost * (cheapMult ? EffCostMult(spec, baseCost)
                                                              : CarCostMult(spec)));
             o.skillReq = Mathf.Min(95, baseSkill + CarSkillBoost(spec));
+            o.labor = Mathf.RoundToInt(o.price * WorkOrder.ShopLabor);
+            // The weight jobs cost by what a quarter of the car's spare weight always cost (PerKg): stripping is work and no
+            // parts, light parts and panels are the old ladder's third and fourth stage.
+            float step = spec == null ? 0f : 0.25f * Mathf.Max(0, spec.kg - spec.minKg) * PerKg * CarCostMult(spec);
+            if (mod == Mod.StripInterior) { o.skillReq = 0; o.labor = Mathf.RoundToInt(0.6f * step); }
+            else if (mod == Mod.TrackWheels) o.labor = 60;   // (four tires over and balanced)
+            else if (mod == Mod.LightParts || mod == Mod.CarbonPanels)
+            {
+                o.price = Mathf.RoundToInt((mod == Mod.LightParts ? 3f : 4f) * step);
+                o.labor = Mathf.RoundToInt(o.price * WorkOrder.ShopLabor);
+            }
             o.canDiy = s != null && s.mechSkill >= o.skillReq;
             // BOUGHT, not HasMod: a factory LSD is fitted and working, but it
             // opens no slider on a road car (CarSetupGate), so the shop sells
@@ -850,6 +1041,16 @@ namespace PSXRacing.LifeSim
             string turbo = mod == Mod.Supercharger ? TurboOffRefuses(s, car, spec) : null;
             if (turbo != null) { o.blockedReason = turbo; return o; }
             if (ModJob(s, car, mod) != null) { o.blockedReason = "BOOKED"; return o; }
+            if (mod == Mod.TrackWheels && car != null && car.noWheels) { o.blockedReason = "NO WHEELS ON THE CAR"; return o; }
+            if (mod == Mod.LowPistons && car != null)
+            {
+                bool Picked(string key) => WorkOrder.Picked(car, PartShop.Find(key)) > 0;
+                var na = PartShop.Find("engine_na");
+                bool high = NaUnder(car) >= CarTune.HighComp || !car.turbo && (WorkOrder.Picked(car, na) >= CarTune.HighComp || (PendingFor(s, car, Kind.Power)?.upgradeStage ?? 0) >= CarTune.HighComp);
+                bool boost = car.turbo || car.supercharged || ModJob(s, car, Mod.Supercharger) != null || Picked("supercharger") || Picked("turbo_kit");
+                if (!high) { o.blockedReason = "THIS ENGINE TAKES FULL BOOST AS IT IS"; return o; }
+                if (!boost) { o.blockedReason = "ONLY WITH A TURBO OR A BLOWER"; return o; }
+            }
             // A weld and a plate pack are the same hole in the car. Whichever
             // went in first blocks the other, and says which.
             if (mod == Mod.LimitedSlip && car != null && (car.welded || ModJob(s, car, Mod.WeldedDiff) != null))
@@ -872,6 +1073,7 @@ namespace PSXRacing.LifeSim
             if (car.turboOff) spec = CarCatalog.As(spec, true);
             var o = OfferFor(s, car, spec, mod);
             if (!o.available) return o.blockedReason ?? "unavailable";
+            if (IsJob(mod)) return "a job of days: put it on a work order";
             if (!o.canDiy) return "needs skill " + o.skillReq;
             // Garage work, on a car that has to be IN the garage.
             string elsewhere = CarWhere.RefuseWork(s, car, CarWhere.VenueDiy);
@@ -893,7 +1095,9 @@ namespace PSXRacing.LifeSim
         public static CarTune.Stages StagesOf(OwnedCar car) => new CarTune.Stages
         {
             power = GetStage(car, Kind.Power),
-            weight = GetStage(car, Kind.Weight),
+            weight = car != null ? car.upWeight : 0,   // (the number as the save has it: CarTune.WeightMask)
+            under = car != null && car.turbo ? car.naUnder : 0,
+            limit = car != null && car.pistons == 0,
             brakes = GetStage(car, Kind.Brakes),
             suspension = GetStage(car, Kind.Suspension),
             tires = GetStage(car, Kind.Tires),
@@ -924,8 +1128,8 @@ namespace PSXRacing.LifeSim
         public static int EffectiveTorqueNm(OwnedCar car, CarSpec spec) =>
             spec == null ? 0
             : spec.IsBuiltToTune ? spec.peakTorqueNm
-            : Blown(car, spec) ? Mathf.RoundToInt(Own(car, spec).TorqueAtStage(GetStage(car, Kind.Power), false) * EnginePaths.BlowerGain(Own(car, spec)).y)
-            : Own(car, spec).TorqueAtStage(GetStage(car, Kind.Power), car != null && car.turbo);
+            : Blown(car, spec) ? Mathf.RoundToInt(Own(car, spec).TorqueAtStage(GetStage(car, Kind.Power), false) * EnginePaths.BlowerGain(Own(car, spec), Own(car, spec).BlowCap(StagesOf(car))).y)
+            : Own(car, spec).TorqueOf(StagesOf(car), car != null && car.turbo);
 
         /// <summary>Crank HP as built — what the SPECS screen should show
         /// instead of the factory figure once anything is bolted on. A race
@@ -935,13 +1139,12 @@ namespace PSXRacing.LifeSim
         public static int EffectiveHp(OwnedCar car, CarSpec spec, bool blower = true) =>
             spec == null ? 0
             : spec.IsBuiltToTune ? spec.hp
-            : blower && Blown(car, spec) ? Mathf.RoundToInt(Own(car, spec).HpAtStage(GetStage(car, Kind.Power), false) * EnginePaths.BlowerGain(Own(car, spec)).x)
-            : Own(car, spec).HpAtStage(GetStage(car, Kind.Power), car != null && car.turbo);
+            : blower && Blown(car, spec) ? Mathf.RoundToInt(Own(car, spec).HpAtStage(GetStage(car, Kind.Power), false) * EnginePaths.BlowerGain(Own(car, spec), Own(car, spec).BlowCap(StagesOf(car))).x)
+            : Own(car, spec).HpOf(StagesOf(car), car != null && car.turbo);
 
         public static int EffectiveKg(OwnedCar car, CarSpec spec) =>
             spec == null ? 0
-            : spec.IsBuiltToTune ? spec.kg
-            : CarTune.WeightAtStage(spec.kg, spec.minKg, GetStage(car, Kind.Weight));
+            : CarTune.MassAt(spec.kg, spec.minKg, spec.IsBuiltToTune, StagesOf(car));
 
         /// <summary>This car's top speed AS BUILT, m/s: the stock GT4 figure
         /// times its power build's percentage. The physics is solved to reach
@@ -949,13 +1152,12 @@ namespace PSXRacing.LifeSim
         /// </summary>
         public static float EffectiveTopSpeedMps(OwnedCar car, CarSpec spec) =>
             spec == null ? 0f
-            : Own(car, spec).BuildTopSpeedMps(GetStage(car, Kind.Power), car != null && car.supercharged,
-                                    car != null && car.turbo);
+            : Own(car, spec).TopSpeedOf(StagesOf(car), car != null && car.supercharged, car != null && car.turbo);
 
         /// <summary>The build's top speed over stock, whole percent.</summary>
         public static int EffectiveTopSpeedPct(OwnedCar car, CarSpec spec) =>
             spec == null || spec.IsBuiltToTune ? 0
-            : car != null && car.turboOff && spec.Factory.topSpeedMps > 1f ? Mathf.RoundToInt((EffectiveTopSpeedMps(car, spec) / spec.Factory.topSpeedMps - 1f) * 100f)
+            : car != null && (car.turboOff || car.turbo && car.naUnder > 0) && spec.Factory.topSpeedMps > 1f ? Mathf.RoundToInt((EffectiveTopSpeedMps(car, spec) / spec.Factory.topSpeedMps - 1f) * 100f)
             : CarTune.TopSpeedGainPct(GetStage(car, Kind.Power),
                                       car != null && car.supercharged && !car.turbo,
                                       spec.PathShare(car != null && car.turbo));
@@ -1022,6 +1224,7 @@ namespace PSXRacing.LifeSim
             // The power path goes with the power stages: a built car takes no
             // turbo kit (CarSpec.CanFitTurboKit).
             car.turbo = false;
+            car.naUnder = car.pistons = 0;
             foreach (var mod in AllMods)
             {
                 // Bought, not HasMod: a factory LSD is not a part to refund.

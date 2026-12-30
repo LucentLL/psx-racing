@@ -352,6 +352,9 @@
         public static bool TurboKit;
         /// <summary>The factory's turbo is off (OwnedCar.turboOff).</summary>
         public static bool TurboOff;
+        /// <summary>The NA build under a turbo kit, and whether the compression limits the boost (CarTune.Stages).</summary>
+        public static int UpUnder;
+        public static bool CompLimit;
         /// <summary>The sheet of the car that is driven, with the engine it has.</summary>
         public static CarSpec CarSheet => CarCatalog.As(CarCatalog.Get(CarSpecId), TurboOff);
         /// <summary>
@@ -641,7 +644,7 @@
             // car: these statics survive a scene load by design, so the tune the
             // player set on one car would silently be applied to another.
             Setup = null;
-            Welded = Supercharged = TurboKit = TurboOff = false;
+            Welded = Supercharged = TurboKit = TurboOff = CompLimit = false; UpUnder = 0;
             AccelMult = GripMult = BrakeMult = ShiftMult = FuelMult = CoolMult = DamperMult = 1f;
             AccelShape = null;
             SteerPull = 0f; SteerPullDeg = 0f; HideGauges = false; RpmFlutter = false;
