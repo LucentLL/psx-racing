@@ -181,9 +181,9 @@ namespace PSXRacing.EditorTools
                     var bt = (fBeams?.GetValue(l) as Component[])?[0]; var bf = bt != null ? bt.transform.forward : Vector3.zero; var cu = l.transform.up; var cf = l.transform.forward;
                     if (poolCsv.Length < 6000000)
                         poolCsv.Append(frameNo).Append(',').Append(where[0] == 'a' && where[1] == 'f' ? "late" : "begin").Append(',').Append(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(l)).Append(',')
-                               .Append(string.Format(Inv, "{0:0.0000},{1:0.0000},{2:0.0000},{3:0.0000},{4:0.0000},{5:0.0000},{6:0.0000},{7:0.0000},{8:0.000},{9:0.000},{10:0.000},{11:0.000},{12:0.0000}\n",
+                               .Append(string.Format(Inv, "{0:0.0000},{1:0.0000},{2:0.0000},{3:0.0000},{4:0.0000},{5:0.0000},{6:0.0000},{7:0.0000},{8:0.000},{9:0.000},{10:0.000},{11:0.000},{12:0.0000},{13}\n",
                                    CarLights.PoolAt(lamps + f * 5f), here, CarLights.PoolAt(lamps + f * 20f), there, cf.y, cu.y, bf.y, Vector3.Dot(bf, cf), lamps.y, fPoolGround?.GetValue(l), bt != null ? bt.transform.position.y : 0f,
-                                   l.transform.position.y, PictureClock.time));
+                                   l.transform.position.y, PictureClock.time, Under(bt)));
                 }
                 r = up > 0.05f && up > mir * 2f ? 'u' : mir > 0.05f && mir > up * 2f ? 'm' : up > 0.05f ? '=' : '0';
             }
@@ -194,6 +194,13 @@ namespace PSXRacing.EditorTools
         }
         void PoolsAtCamera(ScriptableRenderContext ctx, Camera c) { if (watchLie && c == Camera.main) liesBegin = PoolsLie("as the camera begins"); }
         bool watchLie;
+        /// <summary>What the game's ray for the ground under a car's lamps meets now (the same start, length and layers).</summary>
+        static string Under(Component lamp)
+        {
+            if (lamp == null) return ",,";
+            if (!Physics.Raycast(lamp.transform.position + Vector3.up * 0.2f, Vector3.down, out var h, 6f, ~(1 << 2), QueryTriggerInteraction.Ignore)) return "nothing,,";
+            return h.collider.name.Replace(',', ' ') + "," + h.point.y.ToString("0.000", Inv) + "," + h.collider.gameObject.layer;
+        }
         StringBuilder poolCsv = new StringBuilder();
         static readonly FieldInfo fPoolGround = typeof(CarLights).GetField("poolGroundY", AnyField);
         string LieLine() { var b = new StringBuilder("pools lie (u right, m mirrored, 0 nowhere):"); foreach (var kv in liesCount) b.Append("  ").Append(kv.Key).Append(" x").Append(kv.Value); return b.ToString(); }
@@ -325,7 +332,7 @@ namespace PSXRacing.EditorTools
                 File.WriteAllText(Path.Combine(OutDir, name + "_frames.csv"), "part,frame,real,game,tape,standing,block,dmean,mean,n3ver,n3mesh,n3at,n3lamps,waiting,backlog,batch,livetiles,registered,lampcount,headcount,handovers,poollamps,late,begin,dfield,dpool,ex,ey,ez\n" + frames);
                 File.WriteAllText(Path.Combine(OutDir, name + "_cars.csv"), "part,frame,real,kind,id,place,dist,face,tableW,slot,parts,reachmin,reachmean,reachage,road5,road9,road20,speed,x,z\n" + carsCsv);
                 File.WriteAllText(Path.Combine(OutDir, name + "_changes.txt"), changes.ToString());
-                if (poolCsv.Length > 0) File.WriteAllText(Path.Combine(OutDir, name + "_pools.csv"), "frame,push,car,at5,at10,at20,mirror10,carfwdy,carupy,beamfwdy,beamdotcar,lampy,groundy,beamy,cary,clock\n" + poolCsv);
+                if (poolCsv.Length > 0) File.WriteAllText(Path.Combine(OutDir, name + "_pools.csv"), "frame,push,car,at5,at10,at20,mirror10,carfwdy,carupy,beamfwdy,beamdotcar,lampy,groundy,beamy,cary,clock,surface,surfacey,layer\n" + poolCsv);
             }
             catch (System.Exception e) { FlickerCheck.Line("could not write: " + e.Message); }
         }
