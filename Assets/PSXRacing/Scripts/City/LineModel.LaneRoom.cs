@@ -10,6 +10,9 @@ namespace PSXRacing.City
     /// THE TWO DIRECTIONS STAND APART (rows of kind 32: a place along the piece, metres between the two yellow lines there). An undivided piece had its double yellow line in one place: at every median's start the lanes
     /// of both directions ran together to one point and out again, and a narrow median on an undivided piece lay on the lanes (Eastway Drive: 15 median starts, three medians). The yellow lines and the lanes
     /// outside them move apart by half of it each.
+    /// THE YELLOW LINE STANDS WHERE THE PHOTOGRAPH HAS IT (rows of kind 34: a place along the piece, and there the line's place in metres left of the piece's own line; side 0 the double line or the one of a divided
+    /// piece, 1 the left, 2 the right line of an undivided one; 99: where the lanes put it). The lines went along at the lanes' edges: wherever a turn lane opened or a median ended the yellow swung 5 to 9 ft aside and back
+    /// (Eastway Drive: eight places), the real one runs straight on and the room beside it is empty pavement.
     /// No such rows in the plan: nothing here runs.
     /// </summary>
     public static partial class LineModel
@@ -17,7 +20,10 @@ namespace PSXRacing.City
         static readonly Dictionary<int, List<Vector2>> lrRows = new Dictionary<int, List<Vector2>>();   // edge: (place, metres a lane)
         static readonly Dictionary<int, List<Vector2>> lrGaps = new Dictionary<int, List<Vector2>>();   // edge: (place, metres between the directions)
         public static int LrCount, LrGapCount;
-        internal static void LaneRoomClear() { lrRows.Clear(); lrGaps.Clear(); LrCount = LrGapCount = 0; }
+        static readonly Dictionary<int, List<Vector2>> lrYellow = new Dictionary<int, List<Vector2>>();   // edge * 3 + side: (place, metres left of the piece's line)
+        internal static void LaneYellowAdd(int e, int side, float s, float lat) { int key = e * 3 + Mathf.Clamp(side, 0, 2); if (!lrYellow.TryGetValue(key, out var l)) lrYellow[key] = l = new List<Vector2>(16); l.Add(new Vector2(s, lat)); }
+        internal static void LaneRoomClear() { lrRows.Clear(); lrGaps.Clear(); lrYellow.Clear(); LrCount = LrGapCount = LrYellowCount = 0; }
+        public static int LrYellowCount;
         internal static void LaneGapAdd(int e, float s, float gap) { if (!lrGaps.TryGetValue(e, out var l)) lrGaps[e] = l = new List<Vector2>(8); l.Add(new Vector2(s, Mathf.Clamp(gap, 0f, 12f))); }
         /// <summary>The value of a row list at s, straight between the rows.</summary>
         static float LrRow(List<Vector2> r, float s) { int n = r.Count; if (n == 1 || s <= r[0].x) return r[0].y; for (int k = 1; k < n; k++) if (s <= r[k].x) return Mathf.Lerp(r[k - 1].y, r[k].y, Mathf.InverseLerp(r[k - 1].x, r[k].x, s)); return r[n - 1].y; }
@@ -38,6 +44,12 @@ namespace PSXRacing.City
             {
                 gaps.Sort((a, b) => a.x.CompareTo(b.x)); int nF = e.lsNF, nB = e.lsNB; if (!e.hasLset) RoadProfiles.DefaultSplit(RoadProfiles.All[Mathf.Clamp(e.profile, 0, RoadProfiles.Count - 1)], out nF, out nB, out _);
                 z.yc = 0.5f * (nF - nB) * RoadProfiles.LaneM; z.gap = new float[m + 1]; for (int i = 0; i <= m; i++) { z.gap[i] = LrRow(gaps, e.length * i / m); z.p[i] -= 0.5f * z.gap[i]; z.m[i] -= 0.5f * z.gap[i]; } LrGapCount++;
+            }
+            for (int side = 0; side < 3; side++)
+            {
+                if (!lrYellow.TryGetValue(e.index * 3 + side, out var ys) || ys.Count == 0) continue; ys.Sort((a, b) => a.x.CompareTo(b.x)); var known = ys.FindAll(v => v.y < 90f); if (known.Count == 0) continue;
+                if (z.yl == null) { z.yl = new float[3][]; z.yw = new float[3][]; } var at = z.yl[side] = new float[m + 1]; var w = z.yw[side] = new float[m + 1]; var on = ys.ConvertAll(v => new Vector2(v.x, v.y < 90f ? 1f : 0f));
+                for (int i = 0; i <= m; i++) { float s = e.length * i / m; at[i] = LrRow(known, s); w[i] = LrRow(on, s); } LrYellowCount++;
             }
             into[e.index] = z; LrCount++; return true;
         }
@@ -85,7 +97,20 @@ namespace PSXRacing.City
             float c = StLerp(e, q.at, s), g = StLerp(e, q.g, s), r = c + (lat - c) * g; if (q.gap == null) return r;
             float half = 0.5f * StLerp(e, q.gap, s), d = r - (c + q.yc * g); return half < 0.01f || Mathf.Abs(d) < 0.01f ? r : d > 0f ? r + half : r - half;
         }
-        static void LrLines(CityMap.Edge e, TlSqz q, float s, List<LineAt> l) { if (l != null) for (int i = 0; i < l.Count; i++) { var x = l[i]; x.lat = LrLat(e, q, s, x.lat); l[i] = x; } }
+        static void LrLines(CityMap.Edge e, TlSqz q, float s, List<LineAt> l)
+        {
+            if (l == null) return; if (q.yl == null) { for (int i = 0; i < l.Count; i++) { var x = l[i]; x.lat = LrLat(e, q, s, x.lat); l[i] = x; } return; }
+            var kind = LayoutOf(e).kind; float c = StLerp(e, q.at, s), g = StLerp(e, q.g, s), mid = c + q.yc * g, below = float.MinValue, above = float.MaxValue;
+            for (int i = 0; i < l.Count; i++)
+            {
+                var x = l[i]; float apart = c + (x.lat - c) * g - mid; x.lat = LrLat(e, q, s, x.lat); bool yel = LrYellowLine(e, kind, x.k); if (!yel) { if (e.oneway || apart < 0f) below = Mathf.Max(below, x.lat); else above = Mathf.Min(above, x.lat); }
+                if (yel) { int side = e.oneway || q.yl[apart > 0f ? 1 : 2] == null || StLerp(e, q.yw[apart > 0f ? 1 : 2], s) <= 0f ? 0 : apart > 0f ? 1 : 2; if (q.yl[side] != null) x.lat = Mathf.Lerp(x.lat, StLerp(e, q.yl[side], s) + (side == 0 && !e.oneway ? apart : 0f), StLerp(e, q.yw[side], s)); }
+                l[i] = x;
+            }
+            for (int i = 0; i < l.Count; i++) if (LrYellowLine(e, kind, l[i].k)) { var x = l[i]; if (x.lat < below + 0.25f) x.lat = below + 0.25f; if (x.lat > above - 0.25f) x.lat = above - 0.25f; l[i] = x; }   // never past the next white line
+        }
+        static bool LrYellowTurns(TlSqz q, float s, System.Func<float[], float, bool> turns) { if (q.yl != null) for (int k = 0; k < 3; k++) if (q.yl[k] != null && (turns(q.yl[k], s) || turns(q.yw[k], s))) return true; return false; }
+        static bool LrYellowLine(CityMap.Edge e, byte[] kind, int k) => k >= 0 && k < kind.Length && (e.oneway ? kind[k] == KEdgeP : kind[k] == KYellow || kind[k] == KYellowDash);
         /// <summary>The pavement gives what the lanes give, but never past the surveyed edge.</summary>
         static void LrExt(CityMap.Edge e, TlSqz q, float s, ref float eMinus, ref float ePlus)
         {
