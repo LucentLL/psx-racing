@@ -1,10 +1,11 @@
 # plsee.py LINES.tsv OUT.jpg N SEED [piece,piece] : N places drawn at random from the sure rows: photo strip 26 m long, left half bare, the read lines only as ticks at both ends (cyan = lines, yellow = yellow)
-import sys,csv,random; TB,OUT,N,SD=sys.argv[1:5]; ONLY=sys.argv[5].split(',') if len(sys.argv)>5 else None; sys.argv=['x']; import streetnum as S,mos,numpy as np
+import sys,os,csv,random; TB,OUT,N,SD=sys.argv[1:5]; ONLY=sys.argv[5].split(',') if len(sys.argv)>5 else None; sys.argv=['x']; import streetnum as S,mos,numpy as np
 from street import at,tan
 from PIL import Image,ImageDraw; from scipy.ndimage import map_coordinates
 c=S.city(); T=[r for r in csv.DictReader(open(TB,encoding='utf-8'),delimiter='\t')]; G={}
 for r in T: G.setdefault((int(r['edge']),float(r['s_from_a_m'])),[]).append(r)
-K=[k for k,v in G.items() if any(r['sure']=='1' for r in v) and (not ONLY or str(k[0]) in ONLY)]; random.Random(int(SD)).shuffle(K); K=K[:int(N)]; k=16.; O=[]
+WH=os.environ.get('WHERE'); K=[k for k,v in G.items() if any(r['sure']=='1' for r in v) and (not ONLY or str(k[0]) in ONLY)]; random.Random(int(SD)).shuffle(K); K=K[:int(N)]
+if WH: K=[(int(w.split(':')[0]),min((abs(k[1]-float(w.split(':')[1])),k[1]) for k in G if k[0]==int(w.split(':')[0]))[1]) for w in WH.split()]; k=16.; O=[]
 for i,s0 in K:
     L=c.L[i]; a,b=max(0,s0-13),min(L,s0+13); st=np.arange(a,b,1/k); q=np.array(at(c.P[i],st)); g=np.arange(a,b+1,2.); t=np.array([tan(c.P[i],min(z,L)) for z in g]); t=np.c_[np.interp(st,g,t[:,0]),np.interp(st,g,t[:,1])]; t/=np.hypot(*t.T)[:,None]; n=np.c_[-t[:,1],t[:,0]]
     v=np.arange(11,-11,-1/k); X=q[None,:,0]+v[:,None]*n[None,:,0]; Z=q[None,:,1]+v[:,None]*n[None,:,1]; m=((X.min()+X.max())/2,(Z.min()+Z.max())/2); M=max(np.ptp(X),np.ptp(Z))+4; H=int(M*k); ph=np.array(mos.pmos(m[0],m[1],M,H)[0]).astype(float)
