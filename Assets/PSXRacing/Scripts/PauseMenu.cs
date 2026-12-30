@@ -295,7 +295,7 @@ namespace PSXRacing
         /// A race that is quit was asked about at its start line.</summary>
         static void AskHome(System.Action go)
         {
-            if (!RaceHandoff.FromLifeSim || !RaceHandoff.FreeRoam || RaceHandoff.Delivery || !Edition.HasCareer) { go(); return; }
+            if (!RaceHandoff.FromLifeSim || !RaceHandoff.FreeRoam || RaceHandoff.Delivery || !Edition.HasCareer || DragVisit.Free) { go(); return; }
             if (!LifeSim.SkipPrompt.Ask(LifeSim.LifeSimManager.State, 1, LifeSim.SkipPrompt.Driving("THE WAY HOME", "GO HOME ANYWAY", "STAY OUT"), go)) go();
         }
 
@@ -599,6 +599,7 @@ namespace PSXRacing
             // Free roam has no finish line, so leaving IS the finish: the city
             // session banks its metres, fuel and damage on the way out, where a
             // race would bank nothing because abandoning one voids the result.
+            RaceHandoff.DragFree = DragVisit.Free;   // (rained out at the strip before a run)
             City.CityMode.Instance?.StampExitResult();
             Town.CityVisit.Stamped();   // without the miles in the seller's car
             // R0a: the located hardest hit and what was rolled at it.

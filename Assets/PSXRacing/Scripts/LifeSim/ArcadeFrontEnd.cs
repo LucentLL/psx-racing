@@ -557,7 +557,7 @@ namespace PSXRacing.LifeSim
 
             if (t.strip && StripShut() is var shut && shut != DragWeather.Shut.No)   // (no sanctioned runs in the rain: he chose this weather, he can choose another)
             {
-                var no = Named(MenuKit.Button(body, "CLOSED: " + DragWeather.Word(shut) + ".  CHANGE CONDITIONS  >>", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(rx, w), ry), new Vector2(w, 56f), () => { optBack = "card"; Go("options"); }, 22), "start_closed");
+                var no = Named(MenuKit.Button(body, "CLOSED: " + DragWeather.Word(shut) + "\nCHANGE THE CONDITIONS  >>", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(rx, w), ry), new Vector2(w, 56f), () => { optBack = "card"; Go("options"); }, 19), "start_closed");
                 MenuKit.FitOneLine(no.GetComponentInChildren<Text>(), w - 20f);
             }
             else if (t.strip)   // two ways in: with a pair or two before him, or straight at the tree

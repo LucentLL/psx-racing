@@ -56,6 +56,13 @@ namespace PSXRacing
                 Result(3, "the rain starts when he is called", lane >= 0 && !clock && after < 0 && !tree && r.x > 60f, $"lane {lane} before, {after} after; the tree {(tree ? "RUNS" : "is dark")}; the other car is at s {DN(r.x)}, {run.rival.job}");
                 yield return DragStand(world, 150f, -158f, 150f, 0.2f);
             }
+            if (Do(5))
+            {
+                // sent here by a menu that did not know (the weather turned on his way): he begins in the pits
+                Begin(); Seasons.Forced = wet; yield return DragStand(world, 24f, -150f, 0f, 0.2f); yield return Wait(4f); RaceHandoff.DragSeat = DragVisit.AtTree; yield return null; for (float w0 = Time.time; !run.Cutting && Time.time - w0 < 5f;) yield return null; bool cut = run.Cutting; while (run.Cutting) yield return null; yield return Wait(2f); var q = dragSite.Strip(car.Body.position.x, car.Body.position.z);
+                string words = DragRun.Prompt ?? ""; bool free = DragVisit.Free; Shot("visit");
+                Result(5, "a place at the tree asked for in the rain", cut && run.lane < 0 && q.y < -60f && q.x > 100f && free && words.Contains("NEXT RUNS") && words.Contains("GO HOME, IT COSTS YOU NOTHING"), $"{(cut ? "set down" : "NOT SET DOWN")}, he stands at s {DN(q.x)} t {DN(q.y)}, lane {run.lane}, going home is free: {free}"); RaceHandoff.DragSeat = 0;
+            }
             if (Do(4))
             {
                 Begin(); Seasons.Forced = dry; for (float w0 = Time.time; (!run.rival.Waiting || run.shut != DragWeather.Shut.No) && Time.time - w0 < 260f;) yield return null; run.ToolRun(1); yield return null; while (run.Cutting) yield return null; var last = run.Last; float w1 = Time.time; bool rained = false;
@@ -67,12 +74,6 @@ namespace PSXRacing
                     if (rained && !ReferenceEquals(run.Last, last)) break; if (q.x > 420f) { gas = 0f; brk = 0.3f; } yield return null;
                 }
                 bool slip = !ReferenceEquals(run.Last, last); yield return Wait(8f); Shot("run_done"); Result(4, "the rain starts when his tree runs", rained && slip && run.shut == DragWeather.Shut.Rain, slip ? "the run counts: " + run.Last.OneLine : "NO SLIP"); yield return DragStand(world, 150f, -158f, 150f, 0.2f);
-            }
-            if (Do(5))
-            {
-                // sent here by a menu that did not know (the weather turned on his way): he begins in the pits
-                Begin(); Seasons.Forced = wet; yield return DragStand(world, 24f, -150f, 0f, 0.2f); yield return Wait(4f); RaceHandoff.DragSeat = DragVisit.AtTree; yield return null; for (float w0 = Time.time; !run.Cutting && Time.time - w0 < 5f;) yield return null; bool cut = run.Cutting; while (run.Cutting) yield return null; yield return Wait(2f); var q = dragSite.Strip(car.Body.position.x, car.Body.position.z);
-                Result(5, "a place at the tree asked for in the rain", cut && run.lane < 0 && q.y < -60f && q.x > 100f, $"{(cut ? "set down" : "NOT SET DOWN")}, he stands at s {DN(q.x)} t {DN(q.y)}, lane {run.lane}");
             }
             Seasons.Forced = dry; yield return Wait(26f); Seasons.Forced = null; DragSay($"RAIN: {good} of {done} -> {(good == done ? "PASS" : "FAIL")}"); run.Tool = null; CrashStopGap.StartClean(car);
         }

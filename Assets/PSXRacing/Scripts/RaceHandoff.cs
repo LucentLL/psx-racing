@@ -154,6 +154,8 @@
         /// 0 = no visit. DragRoute: it begins as any other and the round map leads there.</summary>
         public static int DragSeat;
         public static bool DragRoute;
+        /// <summary>The visit that just ended was rained out before his first run: it takes no block of the day (DragVisit.Free).</summary>
+        public static bool DragFree;
         /// <summary>The best quarter mile of the visit, seconds and in words.</summary>
         public static float DragBestEt;
         public static string DragBest = "";
@@ -547,7 +549,7 @@
 
         public static void ClearResult()
         {
-            ResultReady = false;
+            ResultReady = DragFree = false;
             FinishPos = 0;
             FieldSize = 0;
             RaceTimeSeconds = 0f;
@@ -597,7 +599,7 @@
         {
             FromLifeSim = false;
             RoamAtVenue = -1;
-            DragSeat = 0; DragRoute = false; DragBestEt = 0f; DragBest = "";
+            DragSeat = 0; DragRoute = false; DragFree = false; DragBestEt = 0f; DragBest = "";
             CarId = null;
             CarSpecId = null;
             CarPaintSkin = null;

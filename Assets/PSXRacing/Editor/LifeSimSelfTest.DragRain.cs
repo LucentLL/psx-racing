@@ -24,6 +24,17 @@ namespace PSXRacing.EditorTools
             Check(shut > all / 50 && shut < all / 4, "a year shuts it now and then, not all the time", shut + " of " + all + " blocks");
             Check(wrong == 0 && none == 0, "every shut block names a later one that is dry", wrong + " wrong, " + none + " without, the longest words \"" + long1 + "\"");
             Check(DragWeather.NextWords(0, 1) == null, "without a calendar there is no next block to name");
+
+            // the way home from a visit: a block of the day, but none when the rain ended it before his first run
+            for (int free = 0; free < 2; free++)
+            {
+                var st = EvCareer(CarCatalog.All[0]); st.day = first + 3; st.slotIndex = 1; int money = st.money, at = Duty.Ord(st.day, st.slotIndex);
+                RaceHandoff.ClearAll(); RaceHandoff.FromLifeSim = RaceHandoff.FreeRoam = RaceHandoff.ResultReady = true; RaceHandoff.CarId = st.activeCar; RaceHandoff.FreeRoamPlace = "CHARLOTTE"; RaceHandoff.DragSeat = DragVisit.InLine; RaceHandoff.DragFree = free == 1;
+                string told = LifeRules.ApplyRaceResult(st) ?? "";
+                Check(Duty.Ord(st.day, st.slotIndex) - at == (free == 1 ? 0 : 1) && st.money == money && told.Contains(free == 1 ? "closed by the weather" : "test and tune") && !RaceHandoff.DragFree,
+                      free == 1 ? "a visit to the strip that the rain ended before a run costs no block and no money" : "a visit to the strip is a block of the day, as before", Duty.Ord(st.day, st.slotIndex) - at + " blocks, " + told);
+                RaceHandoff.ClearAll();
+            }
         }
     }
 }

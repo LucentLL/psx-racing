@@ -331,13 +331,15 @@ namespace PSXRacing
         }
 
         /// <summary>He is the first of the line and a side is free for him.</summary>
-        internal static bool HisTurn { get { var l = Active; return l != null && InLine && l.order.IndexOf(l.his) == 0 && l.run.rival != null && l.run.rival.Ready && l.Mine() >= 0; } }
+        internal static bool HisTurn { get { var l = Active; return l != null && InLine && l.order.IndexOf(l.his) == 0 && l.run.rival != null && (l.run.rival.Ready || l.run.Enough) && l.Mine() >= 0; } }
+        /// <summary>He is the first of the line.</summary>
+        internal static bool First { get { var l = Active; return l != null && l.isActiveAndEnabled && !l.asleep && !l.Shut && l.order.IndexOf(l.his) == 0; } }
         /// <summary>The line in the middle of the HUD while he waits; skip = he may press for the start.</summary>
         public static string Words(out bool skip)
         {
             skip = false; var l = Active; if (l == null || !InLine || l.Shut) return null; int n = l.order.IndexOf(l.his); skip = true;
             if (n > 0) return n == 1 ? "ONE PAIR AHEAD OF YOU" : n + " PAIRS AHEAD OF YOU";
-            if (!l.run.rival.Ready) return "YOU ARE NEXT: THE OTHER CAR IS ON ITS WAY BACK";
+            if (!l.run.rival.Ready && !l.run.Enough) return "YOU ARE NEXT: THE OTHER CAR IS ON ITS WAY BACK";
             int side = l.Mine(); return side < 0 ? "YOU ARE NEXT" : side == 0 ? "YOUR TURN: LANE 1 OR 2, LEFT OF THE WALL" : "YOUR TURN: LANE 3 OR 4, RIGHT OF THE WALL";
         }
         /// <summary>The side the front of the line may drive into now, or -1.</summary>
@@ -346,8 +348,9 @@ namespace PSXRacing
             for (int k = 1; k >= 0; k--) { int side = k == 1 ? 1 - lastSide : lastSide; if (!Box(side) && !HisSide(side) && (k == 1 || sinceCall > 14f)) return side; }
             return -1;
         }
-        /// <summary>His side: the one he was told stays his while he drives in, also when the other one gets free meanwhile.</summary>
-        int Mine() => run.rival != null && run.rival.Comes ? -1 : told >= 0 && !Box(told) && !HisSide(told) ? told : Next();
+        /// <summary>His side: the one he was told stays his while he drives in, also when the other one gets free meanwhile. While the other car is on its way to him he
+        /// has none, but not for longer than DragRun.LimitS.</summary>
+        int Mine() => run.rival != null && !run.Enough && run.rival.Comes ? -1 : told >= 0 && !Box(told) && !HisSide(told) ? told : Next();
         int told = -1;
 
         // ---- every physics step --------------------------------------------------------------------------------------------------------
@@ -369,7 +372,7 @@ namespace PSXRacing
         {
             if (!greeted && q.x > -560f && q.x < 900f && Mathf.Abs(q.y) < 170f) { greeted = true; if (!Shut) run.Say(DragRun.Place + "\nGET IN LINE BY THE TOWER, OR TAKE A FREE LANE", 6f); }
             var f = me.transform.forward; bool stands = q.x > -64f && q.x < -44f && q.y > -108f && q.y < -54f && Vector3.Dot(f, site.Right) > 0.6f; bool inside = order.Contains(his);
-            inT = stands ? inT + dt : 0f; outT = stands ? 0f : outT + (Still ? dt : 0.4f * dt); if (!inside) told = -1;
+            inT = stands ? inT + dt : 0f; outT = stands ? 0f : outT + (Still ? dt : 0.4f * dt); if (!inside) { told = -1; if (run.lane < 0) run.kept = 0f; }
             if (!inside && inT > 0.4f && run.phase == DragRun.Phase.Open) order.Add(his);
             // (his place is where he stands: a pair with a longer way to the front than his comes after him, however the two were called)
             if (InRows()) for (int i = order.IndexOf(his); i > 0; i--) { var d = order[i - 1]; float mine = Front - q.y + 3f; if (d.player || d.car[0].Left <= mine && d.car[1].Left <= mine) break; order[i - 1] = his; order[i] = d; }

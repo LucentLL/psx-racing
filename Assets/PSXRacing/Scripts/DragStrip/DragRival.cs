@@ -133,7 +133,7 @@ namespace PSXRacing
         }
 
         // ---- driving --------------------------------------------------------------------------------------------------
-        Vector2[] way; float[] cum; float along, top, jobT, stuckT; double goAt = double.NaN, greenAt; float lag = 0.28f, aimReaction, revError; bool frontDrive, allDrive;
+        Vector2[] way; float[] cum; float along, top, jobT, stuckT; double goAt = double.NaN, greenAt; float lag = 0.28f, aimReaction, revError; bool frontDrive, allDrive, burned;
         /// <summary>He may roll from the first beam into the second (the other lane has pre-staged, or is empty).</summary>
         public bool MayStage;
         public bool Waiting => job == Job.Wait;
@@ -149,7 +149,7 @@ namespace PSXRacing
         /// <summary>His turn: into this lane.</summary>
         public void Call(int into, Vector2? from = null)
         {
-            lane = into; Take(WayIn(from ?? Here, into)); goAt = double.NaN; MayStage = false; frontDrive = car.frontDriveShare > 0.999f; allDrive = !frontDrive && car.frontDriveShare > 0.001f;
+            lane = into; Take(WayIn(from ?? Here, into)); goAt = double.NaN; MayStage = held = burned = false; frontDrive = car.frontDriveShare > 0.999f; allDrive = !frontDrive && car.frontDriveShare > 0.001f;
             aimReaction = Mathf.Clamp(Mathf.Lerp(0.74f, 0.46f, skill) + Roll(-0.04f, 0.04f), 0.45f, 0.75f); WentAt = double.NaN; revError = Roll(-1f, 1f) * Mathf.Lerp(0.16f, 0.03f, skill);
             if (Roll(0f, 1f) < 0.04f) aimReaction = -Roll(0.02f, 0.12f);   // (now and then he jumps the start, and gets his red light)
             if (!float.IsNaN(ToolReaction)) aimReaction = ToolReaction;
@@ -187,7 +187,7 @@ namespace PSXRacing
             Rest(false);
             car.GridRelease(); car.GridNoBurn = false; car.TeleportTo(Ground(site, s, t) + Vector3.up * 0.12f, Quaternion.LookRotation(Quaternion.Euler(0f, yaw, 0f) * site.Down));
             car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true;
-            rowsT = goneT = 0f; if (inLane < 0) Now(Job.Wait); else Call(inLane, P(s, t));
+            rowsT = goneT = 0f; held = false; if (inLane < 0) Now(Job.Wait); else Call(inLane, P(s, t));
         }
         public static Vector3 Ground(DragSite site, float s, float t)
         {
@@ -212,7 +212,7 @@ namespace PSXRacing
         {
             if (car == null || site == null || car.Body == null || car.Body.isKinematic) return;
             float dt = Time.fixedDeltaTime; jobT += dt; var p = car.Body.position; var q = site.Strip(p.x, p.z); float v = car.forwardSpeed, x = (float)FrontAxle(site, car);
-            car.steerInput = 0f;
+            car.steerInput = 0f; if (ToolStuck) { Pedals(0f, 0.6f, false); if (job <= Job.Behind) Look(q, dt); return; }
             switch (job)
             {
                 case Job.Wait: Pedals(0f, 0.6f, true); Look(q, dt); return;
@@ -220,22 +220,23 @@ namespace PSXRacing
                 case Job.Behind: Look(q, dt); if (job == Job.Behind) After(q, v); return;
                 case Job.ToBox:
                 {
-                    Follow(q, v, q.y < -66f ? 9f : 7f, -13f - x); Clear(q, v);
-                    if (x > -13.4f && v < 0.4f || jobT > 60f) Now(allDrive ? Job.ToBeam : Job.Burn);
+                    // (12-30: the player stood on the line for 18 s until this one was there too. He had made no burnout; then this one makes none either)
+                    bool rolls = allDrive || Late; Follow(q, v, q.y < -66f || Late ? 9f : 7f, (rolls ? -0.29f : -13f) - x); Clear(q, v);
+                    if (rolls ? x > -13f : x > -13.4f && v < 0.4f || jobT > 60f) Now(rolls ? Job.ToBeam : Job.Burn);
                     return;
                 }
                 case Job.Burn:
-                    car.GridHold(); Pedals(1f, frontDrive ? 0f : 0.6f, frontDrive);
+                    burned = true; car.GridHold(); Pedals(1f, frontDrive ? 0f : 0.6f, frontDrive);
                     if (car.GridBurnSeconds > Mathf.Lerp(1.4f, 2.4f, skill) || jobT > 5f) { car.GridRelease(); Pedals(0f, 0.5f, false); Now(Job.ToBeam); }
                     return;
                 case Job.ToBeam:
-                    if (jobT < 0.6f) { Pedals(0f, 0.6f, false); return; }
-                    Follow(q, v, 3f, -0.29f - x); Clear(q, v);
+                    if (burned && jobT < 0.6f) { Pedals(0f, 0.6f, false); return; }
+                    Follow(q, v, Late ? 7f : 3f, -0.29f - x); Clear(q, v);
                     if (x > -0.32f && v < 0.12f) Now(Job.PreStaged);
                     return;
                 case Job.PreStaged:
                     Pedals(0f, 0.6f, false);
-                    if (MayStage && jobT > 0.8f) Now(Job.ToStage);
+                    if (MayStage && jobT > (Late ? 0.3f : 0.8f)) Now(Job.ToStage);
                     return;
                 case Job.ToStage:
                     Follow(q, v, 0.8f, -0.06f - x);
@@ -262,7 +263,7 @@ namespace PSXRacing
                 case Job.Shutdown:
                 case Job.Home:
                 {
-                    float left = cum[cum.Length - 1] - along;
+                    if (Held(q)) return; float left = cum[cum.Length - 1] - along;
                     float cruise = job == Job.Home ? top : q.x < 620f ? 38f : 12f;
                     Follow(q, v, cruise, left); Clear(q, v); Stuck(v, dt);
                     if (job == Job.Shutdown && Mathf.Abs(q.y) > 30f) { top = 12f; Now(Job.Home); }
