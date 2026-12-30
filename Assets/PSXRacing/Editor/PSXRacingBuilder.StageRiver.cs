@@ -46,6 +46,8 @@ namespace PSXRacing.EditorTools
             public float[] crossings; public WorldSpeed[] speeds; public WorldPark parkRoad;
             // round 2: open ground, the marina's piers, the granite (x, z, y, downhill x, z, steepness per cell)
             public WorldOpen[] open; public WorldPier[] piers; public float[] cliffs;
+            // cars standing in the bays of a laid lot: x, z, heading in degrees, three numbers a car
+            public float[] cars;
         }
 
         static WorldData world;
@@ -69,7 +71,16 @@ namespace PSXRacing.EditorTools
             // the Park Road stage shows the same village, river and bridge at its start (PSX_LURE_CHIMNEY=0: as it was)
             if (StagePrefix == "chimney" && !WorldSwitch("PSX_LURE_CHIMNEY")) return;
             string path = ProjectRootPath(StageArtDir + "/" + StagePrefix + "_world.json");
-            if (!File.Exists(path)) return;
+            worldLaid = false;
+            if (!File.Exists(path))
+            {
+                // (mtnroads 12-29) the town along a laid main street, its roofs read off the overhead photo (tools/roads/mtnroad/town): only with
+                // the wide stretch it stands beside (PSX_MTNROAD, off), PSX_MTNTOWN=0 without it. Its file is no world of this stage's own
+                // (its "stage" is another name): houses, lots and lawns, none of Lake Lure's walks, lamps or mouths
+                path = ProjectRootPath(StageArtDir + "/" + StagePrefix + "_town.json");
+                if (wide == null || Environment.GetEnvironmentVariable("PSX_MTNTOWN") == "0" || !File.Exists(path)) return;
+                worldLaid = true;
+            }
             world = JsonUtility.FromJson<WorldData>(File.ReadAllText(path));
             worldPath = path;
             // (ALIGN-1217) a side road laid whole from <pre>_side.json has its mouth there: only the drives too small for
@@ -220,8 +231,14 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The ground a thing stands on: the built lattice inside the
         /// near grid, the DEM beyond.</summary>
-        static float WorldGroundY(float x, float z) =>
-            RouteDistanceCoarse(x, z) < NearCoverage ? StageLatticeY(x, z) : StageDemY(x, z);
+        static float WorldGroundY(float x, float z)
+        {
+            if (worldLaid) { float y = DrapeHit(x, z); if (!float.IsNegativeInfinity(y)) return y; }
+            return RouteDistanceCoarse(x, z) < NearCoverage ? StageLatticeY(x, z) : StageDemY(x, z);
+        }
+        /// <summary>(mtnroads 12-29) The world file is a town beside a laid street: its houses stand on the ground that is really drawn there (the
+        /// laid walks and verges lie up to a metre off the stage's lattice).</summary>
+        static bool worldLaid;
 
         // ------------------------------------------------------------ keep-out
         internal static bool StageKeepOut(float x, float z)
@@ -361,6 +378,7 @@ namespace PSXRacing.EditorTools
                 foreach (var b in world.buildings) WorldFill(mask, new List<Vector3[]> { WorldPts(b.xz) }, 2, 2);
             if (WorldSwitch("PSX_LURE_TOWN") && world.lots != null)
                 foreach (var l in world.lots) WorldFill(mask, new List<Vector3[]> { WorldPts(l.xz) }, 4, 0);
+            if (worldLaid) WideTownKeep(mask);
             if (WorldSwitch("PSX_LURE_MOUTHS") && world.roads != null)
                 foreach (var r in world.roads) WorldBand(mask, WorldPts(r.xz), r.w * 0.5f + 1.5f, 4);
             if (world.parkRoad != null && world.parkRoad.xz != null) WorldBand(mask, WorldPts(world.parkRoad.xz), 6f, 4);

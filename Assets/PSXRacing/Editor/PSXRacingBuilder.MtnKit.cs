@@ -954,6 +954,27 @@ namespace PSXRacing.EditorTools
         /// the road along the footprint's own axes, stretched by at most 18 %. False (the generator builds it) when the footprint is too
         /// big, the ground falls more than 4.2 m across it, or it would stand in the road.
         /// </summary>
+        /// <summary>(mtnroads 12-29) Roofs read off a photo: a kit house only where it stands within 0.9 m of the traced outline on every side (an L, or a
+        /// size the kit has not, is built by the generator on the outline itself), and never the design and colour of a house within 60 m.</summary>
+        static bool MkPhotoFit(Vector3 mid, float F, float D, float fill, ref int h, ref string name, ref bool farm, ref float W0, ref float D0, float lim)
+        {
+            if (fill < 0.85f) return false;
+            (string n, float w, float d)[] kit = { ("mtn_cabin_kit_logs", 6f, 8f), ("mtn_cabin_kit_board", 8f, 10f), ("mtn_cabin_kit_aframe", 8f, 10f), ("mtn_cabin_kit_ranch", 10f, 12f), (MkFarm, 12.3f, 14.3f) };
+            var fits = new List<int>();
+            for (int k = 0; k < kit.Length; k++)
+                if (mkModels.ContainsKey(kit[k].n) && Mathf.Abs(F - kit[k].w * Mathf.Clamp(F / kit[k].w, 1f / lim, lim)) <= 1.8f && Mathf.Abs(D - kit[k].d * Mathf.Clamp(D / kit[k].d, 1f / lim, lim)) <= 1.8f) fits.Add(k);
+            if (fits.Count == 0) return false;
+            for (int t = 0; t < 24; t++)
+            {
+                int q = unchecked(h + t * 7919) & 0x7fffffff, k = fits[(q / 19) % fits.Count]; string sign = kit[k].n + (q / 17) % 7;
+                bool like = false; foreach (var (p, s) in mkPhotoHouses) if (s == sign && (p - mid).sqrMagnitude < 3600f) like = true;
+                if (like && t < 23) continue;
+                h = q; name = kit[k].n; W0 = kit[k].w; D0 = kit[k].d; farm = name == MkFarm; mkPhotoHouses.Add((mid, sign)); return true;
+            }
+            return false;
+        }
+        static readonly List<(Vector3, string)> mkPhotoHouses = new List<(Vector3, string)>();
+
         static bool MkCabin(TownBuf kb, TownBuf buf, List<Vector3> cv, List<int> ct, WorldBuilding b, Vector3 cen, Vector3 ax, Vector3 az,
                             float x0, float x1, float z0, float z1, Vector3 toRoad, int h, string zone, float halfW)
         {
@@ -977,7 +998,9 @@ namespace PSXRacing.EditorTools
             else { name = r == 0 && A < 140f ? "mtn_cabin_kit_board" : "mtn_cabin_kit_ranch"; W0 = name == "mtn_cabin_kit_board" ? 8f : 10f; D0 = name == "mtn_cabin_kit_board" ? 10f : 12f; }
             // a big footprint: every other one the frame farmhouse, porch round its front and one side (its box with the porch: 12.3 by 14.3 m)
             bool farm = A >= 128f && (h / 29) % 2 == 0 && mkModels.ContainsKey(MkFarm); if (farm) { name = MkFarm; W0 = 12.3f; D0 = 14.3f; }
-            float lim = 1.18f, sx = Mathf.Clamp(F / W0, 1f / lim, lim), sz = Mathf.Clamp(D / D0, 1f / lim, lim);
+            float lim = 1.18f;
+            if (worldLaid && !MkPhotoFit(mid, F, D, fill, ref h, ref name, ref farm, ref W0, ref D0, lim)) return false;
+            float sx = Mathf.Clamp(F / W0, 1f / lim, lim), sz = Mathf.Clamp(D / D0, 1f / lim, lim);
             Vector3 rt = Vector3.Cross(Vector3.up, fwd);
             float hx = W0 * 0.5f * sx, hz = D0 * 0.5f * sz;
             MkGround(mid, rt, fwd, hx, hz, out float lo, out float hi);
@@ -1200,7 +1223,7 @@ namespace PSXRacing.EditorTools
             mkGenFronts++;
         }
 
-        static void MkCounters() { mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = mkOneFrom = mkOneTo = mkHid = 0; mkHideMs = 0; mkCut = mkNoSteps = mkRaised = mkNoDoor = mkBehindRail = 0; mkTris = 0; mkUse.Clear(); mkShops.Clear(); mkBoardAt.Clear(); mkGenTrade = -1; }
+        static void MkCounters() { mkPhotoHouses.Clear(); mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = mkOneFrom = mkOneTo = mkHid = 0; mkHideMs = 0; mkCut = mkNoSteps = mkRaised = mkNoDoor = mkBehindRail = 0; mkTris = 0; mkUse.Clear(); mkShops.Clear(); mkBoardAt.Clear(); mkGenTrade = -1; }
         static string MkSummary()
         {
             var l = new List<string>(); foreach (var kv in mkUse) if (!kv.Key.StartsWith("own")) l.Add(kv.Key.Replace("mtn_", "").Replace("_kit", "") + " " + kv.Value);

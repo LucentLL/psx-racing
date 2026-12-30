@@ -316,6 +316,27 @@ namespace PSXRacing.EditorTools
             return best;
         }
 
+        /// <summary>From BuildWorldKeepOut, a town beside the laid street: no lawn over its pavement, curbs, walks and side streets.</summary>
+        static void WideTownKeep(byte[] mask)
+        {
+            foreach (var p in wide.parts)
+            {
+                if (p.m != "asphalt" && p.m != "gutter" && p.m != "curb" && p.m != "walk" && p.m != "ramp" && p.m != "concrete" && p.m != "gravel") continue;
+                Vector3 V(int i) => new Vector3(p.v[3 * i], 0f, p.v[3 * i + 2]);
+                for (int t = 0; t + 2 < p.t.Length; t += 3)
+                {
+                    Vector3 a = V(p.t[t]), b = V(p.t[t + 1]), c = V(p.t[t + 2]); int n = Mathf.Max(1, Mathf.CeilToInt(Mathf.Sqrt(Mathf.Max((b - a).sqrMagnitude, Mathf.Max((c - b).sqrMagnitude, (a - c).sqrMagnitude))) / 1.2f));
+                    for (int i = 0; i <= n; i++) for (int j = 0; j <= n - i; j++)
+                    {
+                        Vector3 q = a + (b - a) * (i / (float)n) + (c - a) * (j / (float)n);
+                        int cx = Mathf.FloorToInt((q.x - worldKeepX0) / WorldKeepCell), cz = Mathf.FloorToInt((q.z - worldKeepZ0) / WorldKeepCell);
+                        if (cx >= 0 && cz >= 0 && cx < worldKeepCols && cz < worldKeepRows) mask[cz * worldKeepCols + cx] |= 4;
+                    }
+                }
+            }
+            if (wide.roads != null) foreach (var r in wide.roads) WorldBand(mask, WorldPts(r.xz), r.w * 0.5f + 0.6f, 4);
+        }
+
         /// <summary>From StageKeepOut: nothing stands on it.</summary>
         static bool WideKeepOut(float x, float z) => (WideAt(x, z, out float sd, out _, out _) && sd < 1.6f) || WideClear(x, z);
 

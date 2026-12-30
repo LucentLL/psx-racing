@@ -207,6 +207,12 @@ namespace PSXRacing.EditorTools
         /// shoulder (not a wall, not ours), else the lattice.</summary>
         static float DrapeY(float x, float z)
         {
+            float best = DrapeHit(x, z);
+            return float.IsNegativeInfinity(best) ? WorldGroundY(x, z) : best;
+        }
+
+        static float DrapeHit(float x, float z)
+        {
             int mask = ~((1 << SolidLayer) | (1 << FoliageLayer));
             int n = Physics.RaycastNonAlloc(new Vector3(x, 2000f, z), Vector3.down, drapeHits, 4000f, mask, QueryTriggerInteraction.Ignore);
             float best = float.NegativeInfinity;
@@ -216,7 +222,7 @@ namespace PSXRacing.EditorTools
                 if (worldRoot != null && t.IsChildOf(worldRoot)) continue;
                 best = Mathf.Max(best, drapeHits[i].point.y);
             }
-            return float.IsNegativeInfinity(best) ? WorldGroundY(x, z) : best;
+            return best;
         }
 
         static int StationAt(float m) => Mathf.Clamp(Mathf.RoundToInt(m / Spacing), 0, stageWp.Count - 1);
@@ -271,9 +277,35 @@ namespace PSXRacing.EditorTools
                 else
                 {
                     BuildWorldBuildings(pts, parent);
+                    BuildWorldCars(parent);
                     if (own) { BuildWorldWalksAndBridges(pts, parent); BuildWorldFurniture(pts, parent); }
                 }
             }
+        }
+
+        /// <summary>A few cars in the bays of a town's lots, where the photo has some: the models and the way of PlaceParkedCars, standing on the laid lot.</summary>
+        static void BuildWorldCars(Transform parent)
+        {
+            if (world.cars == null || world.cars.Length < 3) return;
+            TrafficUaaBaker.Ensure();
+            string[] keys = TrafficModels.ParkedKeys(new[] { "sedan_98", "crown_victoria", "volvo_estate", "jdm_pickup", "euro_hatch", "ford_transit", "bmw_e30", "audi_saloon" });
+            var root = new GameObject("WorldCars").transform; root.SetParent(parent, false); int n = 0, no = 0;
+            for (int i = 0; i + 2 < world.cars.Length; i += 3)
+            {
+                float x = world.cars[i], z = world.cars[i + 1]; Quaternion yaw = Quaternion.Euler(0f, world.cars[i + 2], 0f); Vector3 f = yaw * Vector3.forward, r = yaw * Vector3.right;
+                Vector3 On(float a, float b) { Vector3 q = new Vector3(x, 0f, z) + f * a + r * b; q.y = DrapeHit(q.x, q.z); return q; }
+                Vector3 a1 = On(1.3f, 0f), a0 = On(-1.3f, 0f), b1 = On(0f, 0.7f), b0 = On(0f, -0.7f);
+                float lo = Mathf.Min(Mathf.Min(a0.y, a1.y), Mathf.Min(b0.y, b1.y)), hi = Mathf.Max(Mathf.Max(a0.y, a1.y), Mathf.Max(b0.y, b1.y));
+                var def = TrafficModels.Load(keys[(n * 5 + 2) % keys.Length]);
+                if (def == null || lo < -1e6f || hi - lo > 0.6f) { no++; continue; }
+                var go = new GameObject("Parked_" + def.key); go.transform.SetParent(root, false);
+                go.transform.position = new Vector3(x, (a0.y + a1.y + b0.y + b1.y) * 0.25f, z);
+                go.transform.rotation = Quaternion.LookRotation((a1 - a0).normalized, Vector3.Cross(a1 - a0, b1 - b0).normalized);
+                DressProp(go.transform, def, (n * 7 + 1) % Mathf.Max(1, def.SkinCount));
+                foreach (var t in go.GetComponentsInChildren<Transform>()) t.gameObject.isStatic = true;
+                n++;
+            }
+            Log($"Town lots: {n} cars parked, {no} left out (no level ground under them).");
         }
 
         // -------------------------------------------------------- buildings
@@ -351,6 +383,12 @@ namespace PSXRacing.EditorTools
                 }
                 // a building the video shows at its street's level stands there, not on posts over its lot (round 3)
                 if (look != null && look.street) { stilts = false; floorY = streetY + 0.2f; baseY = Mathf.Min(baseY, floorY - 0.8f); }
+                // (mtnroads) a town beside a laid street: the door at the ground before it (the walk, the forecourt), whatever the lot does behind
+                if (worldLaid && !canopy && (b.fx * b.fx + b.fz * b.fz) > 0.25f)
+                {
+                    float gF = MkFrontGround(ring, new Vector3(b.fx, 0, b.fz).normalized);
+                    if (gF > gMin - 0.5f) { floorY = Mathf.Max(gF + 0.12f, gMax - floors * storey + 1.2f); baseY = Mathf.Min(baseY, gMin - 0.6f); stilts &= shop && !kitOn; }
+                }
                 float eave = floorY + floors * storey;
                 // the look
                 string wall, roofMat; float pitchDeg;
