@@ -60,7 +60,7 @@ namespace PSXRacing.City
         /// <summary>True: no ease here, the outer lanes on its moving side run straight on. coin: the lines that go on stay, only the one of the lane that opens or ends moves.</summary>
         static bool LrJoint(CityMap.Edge w, int node, int side, float dw, CityMap.Edge nar, ref bool coin)
         {
-            if (lrRows.Count == 0 || nar == null || nar == w || !LrSet(w, node, out float lo, out float hi) || !LrSet(nar, node, out float nlo, out float nhi)) return false;
+            if (lrRows.Count == 0 || w.oneway || nar == null || nar == w || !LrSet(w, node, out float lo, out float hi) || !LrSet(nar, node, out float nlo, out float nhi)) return false;
             if ((w.a == node) == (nar.a == node)) { float x = nlo; nlo = -nhi; nhi = -x; }      // the two run toward each other: its frame turned round
             float move = side > 0 ? hi - nhi : nlo - lo, still = side > 0 ? nlo - lo : hi - nhi; bool held = Mathf.Abs(move) < 1.2f && dw > 1.5f, stay = !held && !coin && Mathf.Abs(still) < 1.2f;
             if (held) LrHeld++; else if (stay) { LrCoins++; coin = true; }
