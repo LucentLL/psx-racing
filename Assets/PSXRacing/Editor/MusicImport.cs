@@ -39,7 +39,7 @@ namespace PSXRacing.EditorTools
         static bool busy;
 
         static bool Mine(string p) => p.StartsWith(Root + "/", StringComparison.OrdinalIgnoreCase) && p != Measured &&
-                                      (p.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".txt", StringComparison.OrdinalIgnoreCase));
+                                      (p.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".txt", StringComparison.OrdinalIgnoreCase));
 
         static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
         {
@@ -100,9 +100,16 @@ namespace PSXRacing.EditorTools
                 var had = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);       // id > id|lufs|stamp
                 if (File.Exists(Measured))
                     foreach (var l in File.ReadAllLines(Measured)) { var p = l.Trim().Split('|'); if (p.Length >= 2) had[p[0]] = p; }
-                var list = MusicLibrary.InFolder(Root);
+                var unused = new List<MusicLibrary.Unused>();
+                var list = MusicLibrary.InFolder(Root, unused);
                 var report = new StringBuilder("The tracks in " + Root + ", " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\r\n\r\n");
                 var measured = new StringBuilder();
+                foreach (var u in unused)
+                {
+                    string say = Path.GetFileName(u.file) + " is not used: " + u.why;
+                    report.Append(say).Append("\r\n\r\n");
+                    if (u.spare) Debug.LogWarning("[Music] " + say); else { Debug.LogError("[Music] " + say); ok = false; }
+                }
                 foreach (var e in list)
                 {
                     string id = e.track.id;
@@ -110,17 +117,21 @@ namespace PSXRacing.EditorTools
                     string txt = Root + "/" + id + ".txt";
                     if (!File.Exists(txt))
                     {
-                        File.WriteAllText(txt, MusicTrack.Template(id));
+                        File.WriteAllText(txt, MusicTrack.Template(id, e.OneLevel));
                         AssetDatabase.ImportAsset(txt);
                         Debug.Log("[Music] " + txt + " was written: fill in the title, the artist and the BPM.");
                     }
                     string stamp = Stamp(e);
                     // the game's own stand-in (OGG) carries its number in the list
-                    bool wav = true;
-                    foreach (var f in e.files.Values) wav &= f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
+                    bool wav = true, mp3 = false;
+                    foreach (var f in e.files.Values)
+                    {
+                        wav &= f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
+                        mp3 |= f.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase);
+                    }
                     if (!wav)
                     {
-                        string say = id + ": OGG files are not measured; send WAV for the check.";
+                        string say = id + ": only WAV files are measured; send WAV for the check." + (mp3 && !e.OneLevel ? " " + MusicCheck.Mp3Gap : "");
                         if (had.TryGetValue(id, out var k)) measured.Append(id).Append('|').Append(k[1]).Append('\n');
                         if (!e.track.placeholder) Debug.LogWarning("[Music] " + say);
                         report.Append(say).Append("\r\n\r\n");

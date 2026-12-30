@@ -412,11 +412,10 @@ namespace PSXRacing
                      "The game's music. OFF: the engine is the music.",
                      () => MusicPrefs.On = !MusicPrefs.On);
                 Step(SettingsTab.Audio, "DRUM & BASS", () => MusicPrefs.DnbInRaces ? "IN RACES" : "OFF",
-                     "IN RACES: the drums come in over the calm music at the countdown. OFF: calm music everywhere.",
+                     MusicPlayer.DrumsHelp(),
                      () => MusicPrefs.DnbInRaces = !MusicPrefs.DnbInRaces);
                 Step(SettingsTab.Audio, "TRACK", MusicPlayer.TrackLabel,
-                     MusicPlayer.CanSkip ? "What plays now. Press for the next track. On the road: N, or right on the pad's cross."
-                                         : "What plays now: the only track there is.",
+                     MusicPlayer.TrackHelp(),
                      MusicPlayer.Skip);
             }
 
