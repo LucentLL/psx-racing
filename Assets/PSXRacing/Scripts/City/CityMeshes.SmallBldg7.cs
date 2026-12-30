@@ -27,6 +27,7 @@ namespace PSXRacing.City
             if (!drawn || y > LatticeY(map, p.x, p.y) + 0.06f) return false;   // (outside the tile; a walk, an island)
             int li = LotPavementAt(map, p);
             if (li < 0) { if (G2ClassAt(p) != 2) return false; }
+            else if (OutlineProfileOn && map.lots[li].survey == 3) return false;   // (no stall and no car on a plaza)
             else if (!ownStalls && map.lots[li].runFoot != null && InStallBand(map.lots[li], p)) return false;
             if (!map.FootprintClear(p, 0.9f) || LotEntOnWay(map, p, 0.6f) || OnDriveway(p, 0.8f)) return false;
             if (CityRail.NearLine(p, 4.5f)) return false;   // no stall and no car on a siding (the rails lie on the pavement drawn there: the paint lifted them 10 to 45 mm)

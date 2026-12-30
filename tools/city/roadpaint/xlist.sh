@@ -1,0 +1,6 @@
+# cars_g.sh tag bin paint : lanes and ways of the traffic on the gate map
+T=$1; B=$2; mkdir -p /c/Users/mcgee/PSXWork/lanes145/sim/$T; O="C:\\Users\\mcgee\\PSXWork\\lanes145\\sim\\$T"; L='D:\Claude Code\scratch_1224\lanes'
+until [ -f $B/citysim.exe ] && [ -f $B/citysim.runtimeconfig.json ] && [ -f $B/missing.txt ]; do sleep 5; done; sleep 3
+BD='C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\pc144\bakedata;D:\Claude Code\wt\lanes1224'
+powershell -NoProfile -ExecutionPolicy Bypass -File sim5.ps1 -Tag $T -Bin $B -Roots "D:\Claude Code\scratch_1224\batch1\\${RT:-root10};$BD" -Method CityRefSpots.RunCrossingList -Extra "PSX_CITY_PAINTPLAN=$3;$4PSX_CITY_ISLANDPLAN=1;PSX_CITY_MEDIANSOLID=1;PSX_CITY_MEND=1;PSX_CITY_LOOSEEND=1;PSX_CITY_NOTCH=1;PSX_CITY_MASKEDGE=1;PSX_CITY_SPLITWEDGE=1;PSX_CITY_MOUTHSEAT=1;PSX_CITY_SIGNAMED=1;PSX_CITY_MOUTHLANE=1;PSX_CITY_ONEMOUTH=0;PSX_CITY_OUTLINE145=1;PSX_IW_DIR=$O;PSX_IW_TAG=$T;PSX_LR_PAINTED=1;PSX_LR_ROWS=$L\\none_in.tsv;PSX_LR_OUT=$O\\rows.tsv;PSX_LR_TRAFFIC=$L\\${CF:-cars9.txt}|$O\\cars.tsv;PSX_LR_WAYS=$L\\${CF:-cars9.txt}|$O\\ways.txt" | tail -2
+ls -la $(cygpath -u "$O"); grep "^E " $(cygpath -u "$O")/u.log | cut -c1-200 | sort -u | head

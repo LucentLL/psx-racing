@@ -88,7 +88,7 @@ namespace PSXRacing.City
             }
             foreach (int n in nodes) foreach (int oi in map.nodeEdges[n])
             {
-                var o = map.edges[oi]; if (oi == own || o.a == o.b || !CitySignals.ScOn(o, q)) continue; CityElevation.ProjectOn(o, q, out float s); if (!trims.Internal(oi) && (s < trims.atA[oi] || s > o.length - trims.atB[oi])) continue; y = o.YAt(s); return true;
+                var o = map.edges[oi]; if (oi == own || o.a == o.b || !CitySignals.ScOn(o, q)) continue; CityElevation.ProjectOn(o, q, out float s); if (!trims.Internal(oi) && (s < trims.atA[oi] || s > o.length - trims.atB[oi])) continue; y = o.YAt(s) + MtDyAt(map, trims, o, s, Vector2.Dot(q - o.PointAt(s), LineModel.SectionLeft(o, s))); return true;
             }
             if (own < 0 && PfOpenY(map, trims, q, out y)) return true;   // (MEDIANS-144) the asphalt in front of the median's nose: CityMeshes.PoleFoot.cs
             return false;

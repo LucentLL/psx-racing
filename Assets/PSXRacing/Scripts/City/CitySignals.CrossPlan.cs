@@ -68,6 +68,14 @@ namespace PSXRacing.City
             foreach (int oi in map.nodeEdges[o]) { var f = map.edges[oi]; if (oi != e.index && f.a != f.b && cpPlan.TryGetValue(oi << 1 | (f.a == o ? 0 : 1), out var q) && q.state == 2) return true; }
             return false;
         }
+        /// <summary>(MEDIANS, 12-29) A signal whose side street the map does not have counts as one in the middle of a block and took its crosswalk where the walks allow, not where the photo has it (Eastway Drive, n11506: none at all).
+        /// On a road with its lanes from the photo (rows of kind 31) the photo's crosswalk counts there too.</summary>
+        static bool CpMidSeen(CityMap map, List<int> ns)
+        {
+            CpLoad(map); if (cpPlan == null) return false;
+            foreach (int n in ns) foreach (int ei in map.nodeEdges[n]) { var e = map.edges[ei]; if (e.a != e.b && LineModel.LrHas(e) && cpPlan.TryGetValue(ei << 1 | (e.a == n ? 0 : 1), out var q) && q.state == 2) return true; }
+            return false;
+        }
         static Vector2 CpAt(CpArm a, float d) => a.e.PointAt(Mathf.Clamp(a.atA ? d : a.e.length - d, 0f, a.e.length));
 
         /// <summary>A street that leaves a signal and comes back to it a block later (a shopping centre's drive, Shopping Center Drive at University City Boulevard): both its ends are arms.</summary>
@@ -370,7 +378,7 @@ namespace PSXRacing.City
                 {
                     var c = e.PointAt(Mathf.Clamp(s, 0f, e.length)); var t = e.TangentAt(Mathf.Clamp(s, 0f, e.length)); if (bent) { t = bendT; c = bendC + bendT * (s - sOut); } var q = c + new Vector2(-t.y, t.x) * lat; bool on = CityMeshes.MpFanY(map, trims, cw.node, q, out float y); if (!on && !ribbon) { y = CityMeshes.OutlineHeight(map, trims, e.index, q.x, q.y); on = !float.IsNaN(y); }
                     if (!on && CwAtPhotoOn && lat > -eM - 0.05f && lat < eP + 0.05f && (atA ? s : e.length - s) < m - 0.05f) on = CityMeshes.CpPavedAt(map, trims, j.nodes, e.index, q, out y); bool own = !on && CwAtPhotoOn && lat > -eM - 0.05f && lat < eP + 0.05f && (atA ? s : e.length - s) >= m - 0.05f;   // (LANES-144) past the mouth the arm's own road is the pavement, before it whatever the junction is paved with
-                    v = new Vector3(q.x, (on ? y : e.YAt(Mathf.Clamp(s, 0f, e.length))) + 0.03f, q.y); return on || own;
+                    v = new Vector3(q.x, (on ? y : e.YAt(Mathf.Clamp(s, 0f, e.length)) + CityMeshes.MtDyAt(map, trims, e, Mathf.Clamp(s, 0f, e.length), lat)) + 0.03f, q.y); return on || own;
                 }
                 bool Bar(float x0, bool must)
                 {

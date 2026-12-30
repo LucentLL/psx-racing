@@ -20,7 +20,7 @@ namespace PSXRacing.City
         public static bool OneSheetOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONESHEET") != "0", MsFaceOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MSFACE") != "0", CiFairOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CIFAIR") != "0";
         static float MsDrop => OneSheetOn ? 0f : MsDropM;
         const float MsLapDownM = 0.015f, CiFitM = 0.22f;
-        struct MsOut { public Bucket bk; public List<SpV> p; public bool lap; }
+        struct MsOut { public Bucket bk; public List<SpV> p; public bool lap; public SwEnd soft; }   // (soft: CityMeshes.SplitWedge.cs)
         static readonly List<MsOut> msOut = new List<MsOut>(512);
         public static int MsWelds, MsLaps, CiLines, CiArcs, CiFree, CiRaw, CiRounds; public static float MsWeldMax;
 
@@ -61,7 +61,7 @@ namespace PSXRacing.City
                 }
                 cur = next;
             }
-            foreach (var pc in cur) if (pc.Count >= 3 && SpArea3(pc) > 2e-5f) msOut.Add(new MsOut { bk = bk, p = pc });
+            foreach (var pc in cur) if (pc.Count >= 3 && SpArea3(pc) > 2e-5f) msOut.Add(new MsOut { bk = bk, p = pc, soft = swNow });
         }
         /// <summary>The tile's kept asphalt laid: on the pavement's height along its edge, every piece on its neighbours' points.</summary>
         static void MsWeldLay(Vector3 o)
@@ -72,7 +72,7 @@ namespace PSXRacing.City
                 var m = msOut[i]; if (m.lap) continue;
                 for (int k = 0; k < m.p.Count; k++)
                 {
-                    var v = m.p[k]; if (MsRoadAt(new Vector2(v.p.x, v.p.z), v.p.y, 0.004f, out float y)) { MsWelds++; MsWeldMax = Mathf.Max(MsWeldMax, Mathf.Abs(y - v.p.y)); v.p.y = y; m.p[k] = v; }
+                    var v = m.p[k]; if (MsRoadAt(new Vector2(v.p.x, v.p.z), v.p.y, 0.004f, out float y)) { MsWelds++; MsWeldMax = Mathf.Max(MsWeldMax, Mathf.Abs(y - v.p.y)); v.p.y = y; m.p[k] = v; } else if (m.soft != null) { v.p.y = SwSoft(m.soft, v.p); m.p[k] = v; }
                     long key = LKey(Mathf.FloorToInt(v.p.x / Cell), Mathf.FloorToInt(v.p.z / Cell)); if (!grid.TryGetValue(key, out var l)) grid[key] = l = new List<Vector3>(4); bool have = false; foreach (var w in l) if ((w - v.p).sqrMagnitude < 1e-8f) { have = true; break; } if (!have) l.Add(v.p);
                 }
             }
@@ -91,6 +91,7 @@ namespace PSXRacing.City
                         if (L > 3f) { float px = (cx + 0.5f) * Cell - a.x, pz = (cz + 0.5f) * Cell - a.z; if (Mathf.Abs(d.x * pz - d.y * px) > Cell) continue; }
                         if (!grid.TryGetValue(LKey(cx, cz), out var l)) continue; foreach (var w in l) { float px = w.x - a.x, pz = w.z - a.z, t = px * d.x + pz * d.y; if (t < 0.003f || t > L - 0.003f || Mathf.Abs(d.x * pz - d.y * px) > 0.0015f || Mathf.Abs(w.y - Mathf.Lerp(a.y, b.y, t / L)) > 0.3f) continue; on.Add((t, w)); }
                     }
+                    if (L > 1.5f && MtRunsBy(a, b)) MtOnRoad(a, b, L, on);   // (GROUND 145) beside a street that runs out in a curve
                     if (on.Count == 0) continue; on.Sort((x, y) => x.t.CompareTo(y.t)); float last = 0f; foreach (var (t, w) in on) { if (t - last < 0.002f) continue; ring.Add(w); last = t; more = true; }
                 }
                 if (!more) { for (int q = 1; q + 1 < ring.Count; q++) Tri(m.bk, ring[0], ring[q], ring[q + 1]); continue; }

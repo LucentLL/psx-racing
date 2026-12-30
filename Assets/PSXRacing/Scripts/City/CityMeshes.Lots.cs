@@ -148,7 +148,7 @@ namespace PSXRacing.City
                 var side = left * en.side;
                 // the road edge (+ wings) to 2.5 m out, where the verge has met the lot
                 // (lot entrances, second pass: the cut is the throat's width, out to the back of the walk as the walk code has it)
-                float wing = LotEntOn ? 0f : 1.5f, reach = LotEntOn ? Mathf.Max(2.5f, Cs3WalkW(map, e) + 0.1f) : 2.5f;
+                float wing = LotEntOn ? 0f : 1.5f, reach = LotEntOn ? Mathf.Max(2.5f, (WalkStripOn ? Mathf.Max(Cs3WalkW(map, e), PlannedWalkW(map, e, en.side, s)) : Cs3WalkW(map, e)) + 0.1f) : 2.5f;
                 a = p + side * edgeOff - t * (en.half + wing);
                 b = p + side * edgeOff + t * (en.half + wing);
                 c = p + side * (edgeOff + reach) + t * en.half;
@@ -373,7 +373,7 @@ namespace PSXRacing.City
                 rl.Add(new Vector2(e.s[si], e.s[si + 1]));
             }
             var L = new List<Vector2>(BandChunk + 1); var R = new List<Vector2>(BandChunk + 1);
-            if (SurveyLotsOn) SurveyRoadStrips(map);   // (DRIVES-1221) the roadside a surveyed lot keeps off
+            if (SurveyLotsOn) { SurveyRoadStrips(map); CurbOpenStrips(); }   // (DRIVES-1221) the roadside a surveyed lot keeps off
             foreach (var kv in bandRanges)
             {
                 var e = map.edges[kv.Key];
@@ -579,7 +579,7 @@ namespace PSXRacing.City
                         }
                     var bk = buckets[(int)SlotOf(JunctionProfile, IsFresh(ring[0]) && !SurveyLotsOn ? Surface.AsphaltNew : Surface.AsphaltOld)];   // (DRIVES-1221, round 3: with the switch on EVERY lot takes the weathered tone, one tone where the map's lot meets the survey's) surveyed paving: the weathered tone, no black patch beside a grey lot
                     // (DRIVES-1221) a surveyed driveway is the ground's pavement concrete, as the game's own driveways are
-                    bool drv = lot.survey >= 2;
+                    bool drv = lot.survey >= 2 || LotCorridorConcrete(map, lot);
                     if (drv) bk = buckets[(int)Slot.Pavement];
                     foreach (var piece in lotAcc)
                     {

@@ -113,7 +113,7 @@ namespace PSXRacing.City
                     for (int sd = 0; sd < 2; sd++)
                     {
                         bool on = false; Vector2 q = c; float dy = 0f;
-                        if (box) { q = sd == 0 ? c + left * eP : c - left * eM; float oq = Off(q); if (oq < cOff) { cOff = oq; cDy = H.YAt(s) - r.HeightRows(q); cQ = q + b.origin; } if (oq <= ClTouchM * ClTouchM) { dy = H.YAt(s) - r.HeightRows(q); on = Mathf.Abs(dy) <= ClMostM; } }
+                        if (box) { q = sd == 0 ? c + left * eP : c - left * eM; float oq = Off(q); if (oq < cOff) { cOff = oq; cDy = H.YAt(s) - r.HeightOwn(q); cQ = q + b.origin; } if (oq <= ClTouchM * ClTouchM) { dy = H.YAt(s) - r.HeightOwn(q); on = Mathf.Abs(dy) <= ClMostM; } }
                         if (on) { (runs[sd] ??= new List<Vector2>()).Add(q); (dys[sd] ??= new List<float>()).Add(dy); big[sd] = Mathf.Max(big[sd], Mathf.Abs(dy)); continue; }
                         if (runs[sd] != null && runs[sd].Count > 1 && big[sd] > ClLeastM) { (r.sides ??= new List<(Vector2[], float[])>()).Add((runs[sd].ToArray(), dys[sd].ToArray())); most = Mathf.Max(most, big[sd]); }
                         runs[sd] = null; dys[sd] = null; big[sd] = 0f;

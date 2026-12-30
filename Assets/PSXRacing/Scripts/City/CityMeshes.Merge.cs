@@ -648,6 +648,7 @@ namespace PSXRacing.City
             // R0: a bay's entry taper, AASHTO Green Book (2011) 9.7.2: 8:1 at 30 mph to 15:1 at 50 mph (interpolated,
             // held outside) times the bay's width
             if (z.bay) z.lt = z.ltRule = Mathf.Lerp(8f, 15f, Mathf.InverseLerp(30f, 50f, z.vHost)) * z.k * RoadProfiles.LaneM;
+            if (SurveyLanesOn && SlExitLane.TryGetValue(z.branch, out var seen)) { z.lReq = seen.full; z.lt = z.ltRule = seen.taper; }   // (LANES 145) as photographed
             LineModel.Extents(EO, sO, out float bM, out float bP);
             z.brLaneW = Mathf.Max(0.5f * brLanes * RoadProfiles.LaneM, bM + bP - EO.shl - EO.shr);
             // the ramp's own height against the host's at N (report)
@@ -694,8 +695,9 @@ namespace PSXRacing.City
                 var nP = new Vector2(-dP.y, dP.x) * z.sideOther;
                 // a deck carries the lane on (its slab follows the ribbon), but
                 // not a twin-deck union (one structure, its median between)
-                if (P.tunnel || InUnion(map, P)) { z.clamp = P.tunnel ? "tunnel" : "twin deck"; break; }
-                if (Mathf.Abs(BaseExt(P, near[i], nP) - ext0) > 0.3f) { z.clamp = "lane change"; break; }
+                bool read = SurveyLanesOn && SlTight.Contains(P.index) && SlTight.Contains(O.index);   // (LANES 145) both pieces read from the photograph: the lane runs on as seen, over a twin deck too
+                if (P.tunnel || (InUnion(map, P) && !read)) { z.clamp = P.tunnel ? "tunnel" : "twin deck"; break; }
+                if (Mathf.Abs(BaseExt(P, near[i], nP) - ext0) > 0.3f && !read) { z.clamp = "lane change"; break; }
                 avail += P.length;
                 if (avail >= z.need) break;
                 int far = P.a == near[i] ? P.b : P.a;

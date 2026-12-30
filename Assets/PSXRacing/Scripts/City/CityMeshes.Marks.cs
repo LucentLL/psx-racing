@@ -135,6 +135,7 @@ namespace PSXRacing.City
             TurnMarks(map, t);
             if (JunctionFix.ThruOn) ThroughTurnMarks(map, t);   // round J2 fix: LEFT / RIGHT ONLY where a lane does not run on (CityMeshes.Through.cs)
             CentrePocketMarks(map, t);   // (LANES-8) CityMeshes.SurveyLanes.cs
+            ExpressMarks(map, t);   // (LANES 145)
             StripTaperMarks(map); StripMarks(map, t);   // (LANES-144) CityMeshes.MidStrip.cs
             PaintedMedians(map, t);   // (LANES-5) CityMeshes.SurveyLanes.cs
             PocketMarks(map, t);
@@ -142,6 +143,7 @@ namespace PSXRacing.City
             NoseReadMiddle = 0; NoseReadList.Clear(); NoseMarks(map, t);
             if (NoseReadMiddle > 0) Debug.Log($"[city] middle lanes read from photographs that keep clear of an island nose's hatching: {NoseReadMiddle}:{NoseReadList}");
             TwltlArrows(map, t);
+            ReadPaintMarks(map, t);   // (LANES 145) lines and arrows off a photograph: CityMeshes.ReadPaint.cs
             ForkGoreMarks(map, t);   // (JUNCTION-1219 round 2) the painted gore at a split of two roads that are not ramps
             float t2 = (float)sw.Elapsed.TotalMilliseconds;
             YieldMarks(map, t);
@@ -155,6 +157,7 @@ namespace PSXRacing.City
                         else { StripMarksDropped += sl.Count; Marks.Remove(i); }
                     }
             FanArrowMarks(map, t);   // (LANES-144) CityMeshes.FanArrows.cs
+            ReadArrowsAhead(map, t);
             if (AppStripOn) AsCentreMarks(map, true);   // (MEDIANS-143) CityMeshes.ApproachStrip.cs
             MarkStats.buildMs = (float)sw.Elapsed.TotalMilliseconds;
             MarkStats.partsMs = $"zones {t0:0} / mouths {t1 - t0:0} / turn-only {t2 - t1:0} / yields {MarkStats.buildMs - t2:0} ms";
@@ -167,6 +170,9 @@ namespace PSXRacing.City
 
         static void Note(string what) { if (MarkStats.notes.Count < 40) MarkStats.notes.Add(what); }
 
+        /// <summary>(LANES 145) PSX_MARKLIST=id,id: the marks of these edges' turn lanes in the log (a look into the rule, no paint of its own).</summary>
+        static readonly HashSet<int> MarkList = MarkListOf(System.Environment.GetEnvironmentVariable("PSX_MARKLIST"));
+        static HashSet<int> MarkListOf(string t) { if (string.IsNullOrEmpty(t)) return null; var h = new HashSet<int>(); foreach (var w in t.Split(',')) if (int.TryParse(w, out int i)) h.Add(i); return h; }
         static void AddMark(PaintMark m)
         {
             if (m.s1 - m.s0 < 0.05f && m.style != MkGlyph) return;
@@ -216,7 +222,7 @@ namespace PSXRacing.City
                     if (mirror && q.auxArm < 0) dHi = -q.auxXF + q.auxLt;   // (round A) through the mirrored taper
                     float a = q.fromA ? dLo - q.d0 : e.length - (dHi - q.d0);
                     float b = q.fromA ? dHi - q.d0 : e.length - (dLo - q.d0);
-                    a = Mathf.Max(0f, a); b = Mathf.Min(e.length, b);
+                    a = Mathf.Max(0f, a); b = Mathf.Min(e.length, b); PcTrim(ei, q.side > 0, ref a, ref b);
                     if (b - a < 0.3f) continue;
                     bool pocket = (leftTurn && q.side > 0 && PocketClass(map, e)) || (z.bay && BayMarksOn);
                     // (c7roads round 4, A3) a bay: an arrow every BayArrowEveryM back from its end, at least one
@@ -791,7 +797,9 @@ namespace PSXRacing.City
                                         float to = end ? e.length : s - 0.5f;
                                         if (to - from > 3f) AddMark(new PaintMark { style = MkDW, edge = e.index, s0 = from + 0.5f, s1 = to - 0.5f, k = ws[i], what = "turn lane opens" });   // (LANES-13: half a metre clear of the yellow line it comes out of)
                                         if (to - from > 3f) { AddMark(new PaintMark { style = MkOff, edge = e.index, s0 = from, s1 = from + 0.5f, k = ws[i], what = "turn lane opens" }); AddMark(new PaintMark { style = MkOff, edge = e.index, s0 = to - 0.5f, s1 = to, k = ws[i], what = "turn lane opens" }); }
-                                        if (from + to < e.length) lo = Mathf.Max(lo, to); else hi = Mathf.Min(hi, from);
+                                        // (LANES 145) a road with several bays on one side: the line counts from where the last one before the junction opens, not from the middle of the block
+                                        if (slShutEdges.Contains(e.index)) { if (fw) { if (to < e.length - 1f) lo = to; else hi = from; } else if (from > 1f) hi = Mathf.Min(hi, from); else lo = to; }
+                                        else if (from + to < e.length) lo = Mathf.Max(lo, to); else hi = Mathf.Min(hi, from);
                                         from = -1f;
                                     }
                                     if (end) break;
@@ -805,6 +813,13 @@ namespace PSXRacing.City
                 }
                 Solid(wf, fwd, nF);
                 Solid(wb, bwd, nB);
+                if (MarkList != null && MarkList.Contains(e.index))
+                {
+                    var sb = new System.Text.StringBuilder($"[Marks] {e.index} turn-only {fwd}/{bwd} of {nF}/{nB}, white lines {string.Join(" ", wf)}, line kinds {string.Join(" ", lay.kind)} at {string.Join(" ", lay.m)}:");
+                    if (Marks.TryGetValue(e.index, out var ml)) foreach (var m in ml) sb.Append($" [{m.style} k{m.k} {m.s0:0.0}-{m.s1:0.0} {m.what}]");
+                    foreach (int k in wf) if (e.lmEase != null) { sb.Append($" | line {k} opens at"); for (float s = 0.5f; s < e.length; s += 2f) if (LineModel.TurnLineOpening(e, s, k)) sb.Append($" {s:0}"); }
+                    Debug.Log(sb.ToString());
+                }
                 // (LANES-6) a bay for a drive the map has not got: its line solid and its arrows where the photograph has them
                 var bays = SurveyBays(e);
                 if (bays != null)
@@ -900,6 +915,20 @@ namespace PSXRacing.City
         // road, and over every piece the lane passes on its way there. With the surveyed lanes on (PSX_CITY_SURVEYLANES=1; off:
         // as before): solid over the last 60 m (right turns 48 m), measured back along the road from the junction where the lane ends.
         const float TurnSolidLeftM = 60f, TurnSolidRightM = 48f, TurnSolidRestM = 9f;
+        // (LANES 145, off unless PSX_CITY_TURNSREAD=1) The walk below went on through a signalized junction whenever the road behind it has a turn lane on
+        // the same side too (Eastway at Central, 7989 -> 6188): the lane that turns at the first signal was then "a lane that goes on" and its line stayed
+        // broken up to the stop bar. A turn-only lane that stands at a signal turns there.
+        static CityMap tasMap; static HashSet<long> tasEnds;
+        static bool TurnsAtSignal(CityMap map, Trims t, CityMap.Edge e, int nd)
+        {
+            if (!TurnsReadOn || SameNameArms(map, nd, e)) return false;
+            if (tasMap != map)
+            {
+                tasMap = map; tasEnds = new HashSet<long>();
+                foreach (var j in CitySignals.All(map, t)) if (j.signal && j.approaches != null) foreach (var a in j.approaches) tasEnds.Add(((long)a.edge << 32) | (uint)a.node);
+            }
+            return tasEnds.Contains(((long)e.index << 32) | (uint)nd);
+        }
         static bool TurnSolidRun(CityMap map, Trims t, CityMap.Edge e, bool forward, int lane, int n, float closing, out float s0, out float s1)
         {
             s0 = 0f; s1 = e.length;
@@ -908,6 +937,7 @@ namespace PSXRacing.City
             for (int guard = 0; guard < 12 && on < 250f; guard++)
             {
                 // the same road straight on, with a turn lane on the same side of it: the lane goes on, the turn comes later
+                if (TurnsAtSignal(map, t, cur, nd)) break;
                 CityMap.Edge next = null; bool nf = false; float best = 0.7f;
                 var d = fw ? cur.TangentAt(cur.length) : -cur.TangentAt(0f);
                 foreach (int oi in map.nodeEdges[nd])
@@ -1143,6 +1173,7 @@ namespace PSXRacing.City
         /// <summary>A turn arrow (turn -1 left, +1 right), y 0..ArrowH, centred on x = 0.</summary>
         static void Arrow(List<Vector2[]> into, int turn)
         {
+            if (ArrowShapeOn) { ShapeTurn(into, turn); return; }   // (LANES 145) CityMeshes.ArrowShape.cs
             const float H = ArrowH;
             float yA0 = H - 1.0f, yA1 = H - 0.70f, yM = 0.5f * (yA0 + yA1);
             var ps = new List<Vector2[]>(3);
@@ -1184,7 +1215,7 @@ namespace PSXRacing.City
 
         /// <summary>(ROADSALL, tools) every group refused, and by which test; null = not kept.</summary>
         public static List<(int edge, bool fwd, float s, string why, float a, float b)> groupWhy;
-        static void GroupWhy(CityMap.Edge e, bool forward, float sRef, string why, float a, float b) { if (groupWhy != null && !groupDryRun) groupWhy.Add((e.index, forward, sRef, why, a, b)); }
+        static void GroupWhy(CityMap.Edge e, bool forward, float sRef, string why, float a, float b) { if (groupDryRun) return; if (groupWhy != null) groupWhy.Add((e.index, forward, sRef, why, a, b)); if (MarkList != null && MarkList.Contains(e.index)) Debug.Log($"[Marks] arrow of {e.index} {(forward ? "a>b" : "b>a")} not laid at {sRef:0.0}: {why} ({a:0.00} {b:0.00})"); }
         /// <summary>An arrow + ONLY group in a lane (lateral laneLat), ENDING
         /// downstream at sRef: ONLY over the last WordH (x sy), the arrow
         /// GroupGap (x sy) before it - read in that order by the driver. Laid
@@ -1192,6 +1223,7 @@ namespace PSXRacing.City
         /// or shift change) inside the drawn ribbon.</summary>
         static bool Group(CityMap map, Trims t, CityMap.Edge e, float sRef, bool forward, float laneLat, int turn, float sy, string what, bool withWord = true, int glyph = 0)
         {
+            if (rpArrows.Count > 0 && what != "TWLTL arrow" && what != "centre pocket" && ArrowsRead(e, forward)) return false;   // (LANES 145) this approach has the photograph's
             float len = (withWord ? WordH + GroupGap + ArrowH : ArrowH) * sy;
             float sLo = forward ? sRef - len : sRef, sHi = forward ? sRef : sRef + len;
             float d0 = t.TrimAt(e, e.a) + 1f, d1 = e.length - t.TrimAt(e, e.b) - 1f;
@@ -1205,6 +1237,7 @@ namespace PSXRacing.City
             for (float s = sLo; s <= sHi + 1e-3f; s += 1f)
             {
                 float sc = Mathf.Min(s, sHi);
+                if (what == ReadArrow) { if (ReadLaneThere(e, sc, LineModel.SqueezeLat(e, sc, laneLat + shMid + (SurveyLanesOn ? LineModel.PlanShift(e, sc) - plMid : 0f)), out float wide)) continue; MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, "lane too narrow", wide, sc); return false; }   // (LANES 145) the photograph has it in this lane: only this lane is asked
                 LineModel.Extents(e, sc, out float eM, out float eP);
                 float plSh = SurveyLanesOn ? LineModel.PlanShift(e, sc) : 0f;
                 // (a left-turn pocket beside the lanes is not a change of theirs)
@@ -1220,6 +1253,7 @@ namespace PSXRacing.City
                 // centre-only ease counts as a narrowing: 47 planned roads lost arrows that way
                 if (e.plan != null) { LineModel.ExtentsNoAux(e, sc, out eM, out eP); float shs = LineModel.ShiftAt(e, sc); eM += shs; eP += pkW - shs; }
                 LineModel.SqueezeAt(e, sc, out float sqM, out float sqP); eM += sqM; eP += sqP;   // (LANES-144) lanes drawn closer together before a split are full lanes: Oakdale Road lost its first arrow to the narrow median
+                if (LineModel.LrWidth(e, sc, out _)) { eM = Mathf.Min(eM, e.lmMinus); eP = Mathf.Min(eP, e.lmPlus + pkW); }   // (LANES 145) lanes with a width of their own: the shoulder beside them is no change of the lanes (Eastway Drive lost 52 of 108 arrows)
                 if ((e.lmPlus != 0f || e.lmMinus != 0f) && (Mathf.Abs(eM - e.lmMinus) > (e.plan != null ? 0.12f : 1e-3f) || Mathf.Abs(eP - pkW - e.lmPlus) > (e.plan != null ? 0.12f : 1e-3f)))   // (LANES-7) a planned lane 12 cm short of full is full: the last metre of an opening cost its arrows
                 { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, "width", eM - e.lmMinus, eP - pkW - e.lmPlus); return false; }
                 if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f || !auxBeside && (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, LineModel.Relayed(e, sc) ? "relayed" : Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f ? "shift" : "aux lane", LineModel.ShiftAt(e, sc) - shMid, plSh - plMid); return false; }
@@ -1261,6 +1295,7 @@ namespace PSXRacing.City
             if (!forward) tg = -tg;
             AddMark(new PaintMark { style = MkGlyph, edge = e.index, s0 = sLo, s1 = sHi, pieces = pieces, bps = u.ToArray(), side = turn, what = what,
                                     hdg = Mathf.Repeat(Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg, 360f) });
+            if (MarkList != null && MarkList.Contains(e.index)) Debug.Log($"[Marks] arrow of {e.index} {(forward ? "a>b" : "b>a")} laid at {sLo:0.0}-{sHi:0.0}, {laneLat:0.00} beside the line, turn {turn}, glyph {glyph}, {what}");
             MarkStats.groups++;
             if (turn < 0) MarkStats.arrowsL++; else MarkStats.arrowsR++;
             if (what == "turn-only" || what == "through turn-only" || what == "lane-use (turn:lanes)") { long ak = ((long)e.index << 1) | (forward ? 1L : 0L); MarkStats.arrowsPerApp.TryGetValue(ak, out int ac); MarkStats.arrowsPerApp[ak] = ac + 1; }
@@ -1500,7 +1535,7 @@ namespace PSXRacing.City
                 if (e.a == e.b || !e.link || !e.oneway || CityTier.Of(e) > 2) continue;   // tiers 1 and 2 (L8: A13 for T2)
                 int n = e.b;
                 if (map.nodeEdges[n].Count < 3) continue;
-                if (ZoneAt(e.index, n) != null) continue;
+                if (ZoneAt(e.index, n) != null || IpTurnBay(map, e)) continue;
                 bool tagged = yieldTag.Contains(((long)e.index << 1) | 1L) || (map.nodeControl != null && n < map.nodeControl.Length && (map.nodeControl[n] & 1) != 0);
                 if (near[n]) continue;
                 // it enters a street (not a freeway, not only other links)
@@ -1723,6 +1758,7 @@ namespace PSXRacing.City
             {
                 byte ov = SpanOverride(sl.k);
                 if (ov == MkOff || ov == MkCH) continue;
+                if (ov == MkLS && SpanExpress(sl.k)) { Add(sl.latA - ExpressHalf - PH, sl.latA - ExpressHalf + PH, sl.latB - ExpressHalf - PH, sl.latB - ExpressHalf + PH, 2, wHi, wLo, sl.k, false); Add(sl.latA + ExpressHalf - PH, sl.latA + ExpressHalf + PH, sl.latB + ExpressHalf - PH, sl.latB + ExpressHalf + PH, 2, wHi, wLo, sl.k, true); continue; }   // (LANES 145)
                 if (ov == MkLS) { Add(sl.latA - PH, sl.latA + PH, sl.latB - PH, sl.latB + PH, 2, wHi, wLo, sl.k, false); continue; }
                 if (ov == MkYS)
                 {

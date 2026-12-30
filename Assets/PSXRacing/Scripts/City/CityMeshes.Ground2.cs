@@ -232,6 +232,7 @@ namespace PSXRacing.City
                         // inside a wide road's walk, or stood out as a pale slab beside a narrow one
                         var ab = e.pts[seg + 1] - e.pts[seg]; float lab = ab.magnitude; if (lab < 1e-3f) continue;
                         var lf = new Vector2(-ab.y, ab.x) / lab;
+                        if (Outline145On && !up) { OlBand(e, seg, lf); continue; }
                         float p0 = e.plan.P(e.s[seg]), m0 = e.plan.M(e.s[seg]), p1 = e.plan.P(e.s[seg + 1]), m1 = e.plan.M(e.s[seg + 1]);
                         w = 0.5f * Mathf.Max(p0 + m0, p1 + m1) + (KerbReturnOn && !up ? -0.3f : WalkW) + (up ? G2FrontageUptownM : G2FrontageM);
                         G2Add(e.pts[seg] + lf * (0.5f * (p0 - m0)), e.pts[seg + 1] + lf * (0.5f * (p1 - m1)), w, G2Mitre(e, seg, w), G2Mitre(e, seg + 1, w), 2);
@@ -240,6 +241,7 @@ namespace PSXRacing.City
                     G2Add(e.pts[seg], e.pts[seg + 1], w, G2Mitre(e, seg, w), G2Mitre(e, seg + 1, w), 2);
                 }
             }
+            G2PaveSpots(lo, hi);   // (GROUND 12-28) corners the photo shows paved to the wall (CityMeshes.PavedSpots.cs)
             G2Stats.tiles++; G2Stats.rects += g2Rects.Count;
             G2Stats.ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
         }
@@ -597,6 +599,7 @@ namespace PSXRacing.City
                 int cls = G2ClassAt(new Vector2(m.x + o.x, m.z + o.z));
                 if (cls == 0 && GroundGapFixOn && LotEntWideAt(lotEntMapFor, m.x + o.x, m.z + o.z)) cls = 1;   // (round L2) the way's apron, not grass
                 if (cls != 2 && GroundLotGapsOn && lotMapFor != null && !SurveyGroundAt(lotMapFor, new Vector2(m.x + o.x, m.z + o.z)) && LotGapPaveAt(lotMapFor, m.x + o.x, m.z + o.z)) cls = 2;   // (round L2) a strip between lots: their asphalt
+                if (cls == 2 && OutlineProfileOn && lotMapFor != null && G2Sliver(lotMapFor, new Vector2(m.x + o.x, m.z + o.z))) cls = 1;
                 (cls == 1 ? g2Paved : cls == 2 ? g2Yard : g2Grass).Add(piece);
             }
             pieces.Clear();
@@ -616,6 +619,19 @@ namespace PSXRacing.City
                 foreach (var piece in g2Paved) { EmitGroundPiece(GroundBucket(true), piece, true, o); FreePoly(piece); }
             }
             g2Grass.Clear(); g2Paved.Clear();
+        }
+        /// <summary>(GROUND 12-29, with PSX_CITY_OUTLINEPROFILE=1; Good Samaritan Way at -2880,4215) What a yard has left between the concrete of a walk and that of a plaza, less than
+        /// ten feet wide: concrete as its neighbor. As asphalt it was a row of dark scraps in the sidewalk.</summary>
+        const float SliverHalfM = 1.5f;
+        static bool G2Sliver(CityMap map, Vector2 p)
+        {
+            int At(Vector2 q) { int l = StripLotAt(map, q); return l == 1 ? 2 : l == 2 ? 1 : G2ClassAt(q); }
+            for (int k = 0; k < 4; k++)
+            {
+                float a = k * 0.25f * Mathf.PI; var d = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * SliverHalfM; int u = At(p + d), v = u == 2 ? 2 : At(p - d);
+                if (u != 2 && v != 2 && (u == 1 || v == 1)) return true;
+            }
+            return false;
         }
         static readonly List<List<Vector3>> g2Grass = new List<List<Vector3>>(16), g2Paved = new List<List<Vector3>>(16), g2Yard = new List<List<Vector3>>(16);
 

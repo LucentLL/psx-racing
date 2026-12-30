@@ -69,6 +69,14 @@ namespace PSXRacing.City
                           RxrGate = 17, RxrSignalMast = 18, RxrCrossbuckPost = 19, RxrCantilever = 20, RxrCabinet = 21, RxrGateDown = 22;
         /// <summary>Placement flags: drawn only (a race run-off: no collider); the boxes were written (no model then).</summary>
         public const byte NoCollide = 1, Boxed = 2;
+        /// <summary>(MEDIANS-145) The prop leans with the ground under its feet (PSX_CITY_FURNFEET): the ground's slope along the model's own x and z stands in the tint's red and green bytes, a quarter of
+        /// a percent a step round 128 (a bench, a bin and a planter have no tint; alpha 0 draws white, so a build without this rule draws them upright as ever).</summary>
+        public const byte Tilted = 4;
+        public static Color32 TiltOf(float slopeX, float slopeZ) => new Color32(TiltByte(slopeX), TiltByte(slopeZ), 0, 0);
+        static byte TiltByte(float k) => (byte)Mathf.Clamp(128 + Mathf.RoundToInt(k * 400f), 1, 255);
+        /// <summary>How a prop is turned: its yaw, and with the ground where it is marked so.</summary>
+        public static Quaternion RotOf(in Placement q) => (q.flags & Tilted) == 0 ? Quaternion.Euler(0f, q.yaw, 0f)
+            : Quaternion.Euler(0f, q.yaw, 0f) * Quaternion.FromToRotation(Vector3.up, new Vector3((128 - q.tint.r) / 400f, 1f, (128 - q.tint.g) / 400f));
 
         public struct Placement
         {
@@ -150,7 +158,9 @@ namespace PSXRacing.City
         }
 
         /// <summary>The kit has a model for this kind: the generator writes no boxes for it. Thread-safe after Prime.</summary>
-        public static bool Has(byte kind) => (On && primed && kits != null && kind < kits.Length && kits[kind] != null) || (BldgAssume && kind >= BldgFirst);
+        public static bool Has(byte kind) => (On && primed && kits != null && kind < kits.Length && kits[kind] != null) || (BldgAssume && kind >= BldgFirst) || (ToolsKit && kind < SignalHead3 && kind != CanopyMetal);
+        /// <summary>Tools (tools/citysim, which loads no model): the bake writes its sockets as the editor does, with every street prop's model there.</summary>
+        static readonly bool ToolsKit = System.Environment.GetEnvironmentVariable("PSX_TOOLS_KIT") == "1";
 
         /// <summary>VERGE-1217: an ornamental lamp post the kit draws (Attach): the street's own post must not stand there too.</summary>
         public static bool DrawsLamp(in Placement q) => (q.kind == LampTwin || q.kind == LampAcorn) && (q.flags & Boxed) == 0 && kits != null && kits[q.kind] != null;
@@ -211,7 +221,7 @@ namespace PSXRacing.City
                 var kit = kits[q.kind];
                 var m = Matrix(origin, q, kit);
                 if (q.kind >= BldgFirst) { if (bd == null) bd = g.AddComponent<BldgTileDraw>(); bd.Add(q.kind, m, origin + q.pos); }   // (BLDG KIT) the shared driver
-                else { if (d == null) d = g.AddComponent<PropTileDraw>(); d.Add(q.kind, m, q.tint, origin + q.pos); }
+                else { if (d == null) d = g.AddComponent<PropTileDraw>(); d.Add(q.kind, m, (q.flags & Tilted) != 0 ? default : q.tint, origin + q.pos); }
                 if ((q.flags & NoCollide) != 0 || kit.col.Count == 0) continue;
                 if (colRoot == null) { colRoot = new GameObject("PropColliders"); colRoot.layer = solidLayer; colRoot.transform.SetParent(root.transform, false); }
                 foreach (var (c, size) in kit.col)
@@ -219,7 +229,7 @@ namespace PSXRacing.City
                     var cg = new GameObject("c"); cg.layer = solidLayer;
                     cg.transform.SetParent(colRoot.transform, false);
                     cg.transform.position = m.MultiplyPoint3x4(c);
-                    cg.transform.rotation = Quaternion.Euler(0f, q.yaw, 0f);
+                    cg.transform.rotation = RotOf(q);
                     var bc = cg.AddComponent<BoxCollider>();
                     bc.size = Vector3.Scale(size, new Vector3(m.GetColumn(0).magnitude, m.GetColumn(1).magnitude, m.GetColumn(2).magnitude));
                 }
@@ -230,7 +240,7 @@ namespace PSXRacing.City
         {
             if (q.kind >= BldgFirst) return BldgMatrix(origin, q, kit.width);
             float sx = q.length > 0f ? q.length / kit.width : 1f;
-            return Matrix4x4.TRS(origin + q.pos, Quaternion.Euler(0f, q.yaw, 0f), new Vector3(sx, 1f, 1f));
+            return Matrix4x4.TRS(origin + q.pos, RotOf(q), new Vector3(sx, 1f, 1f));
         }
 
         /// <summary>(uptown-1224) an editor picture's street props - lamp posts, benches, bins, awnings: edit mode runs no LateUpdate,

@@ -136,5 +136,90 @@ namespace PSXRacing.City
             if (ring.Count == 3) Emit(ring[0], ring[1], ring[2]);
             void Emit(int a, int b, int c) { if (first) { bk.t[t] = a; bk.t[t + 1] = b; bk.t[t + 2] = c; first = false; } else { bk.t.Add(a); bk.t.Add(b); bk.t.Add(c); } }
         }
+
+        // ------------------------------------------------------------------
+        //  A CRACK UNDER 2 IN WIDE BETWEEN TWO SHEETS (GROUND 145, PSX_CITY_SEAMLAP=1; off: nothing). A walk's area that ends along the street's edge
+        //  misses it by up to an inch where the two were cut by different passes, and 16 in of nothing shows between them (South Boulevard, beside the
+        //  way in north of Magnolia). Every open side of the ground's walks, pads and asphalt is looked at: where the surface drops away right beside it and
+        //  comes back within 2 in at the same height, the sheet goes on under the other bank, out of sight below its top.
+        // ------------------------------------------------------------------
+        public static readonly bool SeamLapOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SEAMLAP") == "1";
+        public static int SeamLaps; public static float SeamLapM;
+        const float SlBin = 2f, SlDeepM = 0.04f, SlBankM = 0.20f, SlPanM = 0.20f; const int SlGrid = 144, SlPad = 8;
+
+        static void SeamLap(Vector3 org)
+        {
+            // every face that looks up, by place
+            var F = new List<(Vector3 a, Vector3 b, Vector3 c)>(65536); var bin = new List<int>[SlGrid * SlGrid];
+            int Bin(float x) => Mathf.Clamp(Mathf.FloorToInt(x / SlBin) + SlPad, 0, SlGrid - 1);
+            void Face(Vector3 a, Vector3 b, Vector3 c)
+            {
+                var n = Vector3.Cross(b - a, c - a); if (Mathf.Abs(n.y) < 0.5f * n.magnitude || Mathf.Abs(n.y) < 1e-7f) return; int id = F.Count; F.Add((a, b, c));
+                int x0 = Bin(Mathf.Min(a.x, Mathf.Min(b.x, c.x))), x1 = Bin(Mathf.Max(a.x, Mathf.Max(b.x, c.x))), z0 = Bin(Mathf.Min(a.z, Mathf.Min(b.z, c.z))), z1 = Bin(Mathf.Max(a.z, Mathf.Max(b.z, c.z)));
+                for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) { var l = bin[z * SlGrid + x]; if (l == null) bin[z * SlGrid + x] = l = new List<int>(16); l.Add(id); }
+            }
+            void Faces(Bucket bk) { if (bk == null) return; for (int k = 0; k + 2 < bk.t.Count; k += 3) Face(bk.v[bk.t[k]], bk.v[bk.t[k + 1]], bk.v[bk.t[k + 2]]); }
+            for (int s = 0; s < buckets.Length; s++) if (MouthGroundSlot(s) || RoadSlot(s, out _, out _)) Faces(buckets[s]);
+            int curbs0 = F.Count; Faces(kerbBucket); Faces(structBucket); int curbs = F.Count;
+            float Top(float x, float z, float yRef)
+            {
+                float top = float.MinValue; var l = bin[Bin(z) * SlGrid + Bin(x)]; if (l == null) return top;
+                foreach (int id in l)
+                {
+                    var (a, b, c) = F[id]; float d = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x), w1 = ((x - a.x) * (c.z - a.z) - (z - a.z) * (c.x - a.x)) / d, w2 = ((b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x)) / d;
+                    if (w1 < -1e-4f || w2 < -1e-4f || w1 + w2 > 1.0002f) continue; float h = a.y + w1 * (b.y - a.y) + w2 * (c.y - a.y); if (h <= top || (id >= curbs0 && id < curbs && Mathf.Abs(h - yRef) < SlPanM)) continue; top = h;   // (gutters and dressed curbs are only drawn: they lie over a crack and do not fill it)
+                }
+                return top;
+            }
+            // the open sides (as SealRound finds them), of everything but the lawn
+            sealBk.Clear(); sealId.Clear(); sealP.Clear(); sealNext.Clear(); sealEdge.Clear();
+            if (sealHead == null) sealHead = new int[SealGrid * SealGrid]; for (int i = 0; i < sealHead.Length; i++) sealHead[i] = -1;
+            int lawnAt = -1;
+            for (int s = 0; s < buckets.Length; s++) if (buckets[s] != null && buckets[s].t.Count > 0 && (MouthGroundSlot(s) || RoadSlot(s, out _, out _))) { if (s == (int)Slot.Ground) lawnAt = sealBk.Count; sealBk.Add(buckets[s]); }
+            for (int b = 0; b < sealBk.Count; b++)
+            {
+                var bk = sealBk[b];
+                for (int t = 0; t + 2 < bk.t.Count; t += 3)
+                {
+                    int i0 = SealVert(bk.v[bk.t[t]]), i1 = SealVert(bk.v[bk.t[t + 1]]), i2 = SealVert(bk.v[bk.t[t + 2]]); if (i0 == i1 || i1 == i2 || i0 == i2) continue;
+                    // (only what looks up: a side wall, or a sliver that stands on its edge, does not close the gap in front of it)
+                    { var up = Vector3.Cross(bk.v[bk.t[t + 1]] - bk.v[bk.t[t]], bk.v[bk.t[t + 2]] - bk.v[bk.t[t]]); if (Mathf.Abs(up.y) < 0.5f * up.magnitude) continue; }
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int a = k == 0 ? i0 : k == 1 ? i1 : i2, c = k == 0 ? i1 : k == 1 ? i2 : i0; long key = SealKey(a, c);
+                        if (sealEdge.ContainsKey(key)) sealEdge[key] = new SealSide { bk = -1 }; else sealEdge[key] = new SealSide { bk = b, tri = t, k = k, a = a, c = c };
+                    }
+                }
+            }
+            int lapsHere = 0; float lapM = 0f;
+            foreach (var kv in sealEdge)
+            {
+                var S = kv.Value; if (S.bk < 0 || S.bk == lawnAt) continue; var bk = sealBk[S.bk]; int va = bk.t[S.tri + S.k], vc = bk.t[S.tri + (S.k + 1) % 3]; Vector3 A = bk.v[va], C = bk.v[vc], O = bk.v[bk.t[S.tri + (S.k + 2) % 3]];
+                float dx = C.x - A.x, dz = C.z - A.z, L = Mathf.Sqrt(dx * dx + dz * dz); if (L < 0.03f) continue; var fn = Vector3.Cross(C - A, O - A); if (Mathf.Abs(fn.y) < 0.5f * fn.magnitude) continue;
+                float nx = dz / L, nz = -dx / L; if ((O.x - A.x) * nx + (O.z - A.z) * nz > 0f) { nx = -nx; nz = -nz; }   // away from its own triangle
+                int m = Mathf.Max(1, Mathf.CeilToInt(L / 0.12f)); float f0 = 2f, f1 = -1f, wide = 0f, low = 0f;
+                for (int i = 0; i < m; i++)
+                {
+                    float f = (i + 0.5f) / m, x = A.x + dx * f, z = A.z + dz * f, y = A.y + (C.y - A.y) * f; if (Top(x + nx * 0.004f, z + nz * 0.004f, y) > y - SlDeepM) continue;
+                    for (int w = 1; w <= 6; w++)
+                    {
+                        float o = 0.004f + 0.008f * w, h = Top(x + nx * o, z + nz * o, y); if (h < y - SlDeepM) continue; if (h > y + SlBankM) break;
+                        f0 = Mathf.Min(f0, (float)i / m); f1 = Mathf.Max(f1, (i + 1f) / m); wide = Mathf.Max(wide, o); low = Mathf.Max(low, y - h); break;
+                    }
+                }
+                if (f1 < 0f) continue; f0 = Mathf.Max(0f, f0 - 0.12f / L); f1 = Mathf.Min(1f, f1 + 0.12f / L); wide += 0.03f;
+                int r0 = bk.v.Count; var dn = new Vector3(nx * wide, -Mathf.Max(0f, low) - 0.008f, nz * wide);
+                for (int k = 0; k < 4; k++)
+                {
+                    float f = k == 0 || k == 3 ? f0 : f1; bk.v.Add(Vector3.Lerp(A, C, f) + (k >= 2 ? dn : Vector3.zero)); bk.uv.Add(Vector2.Lerp(bk.uv[va], bk.uv[vc], f)); if (bk.col != null) bk.col.Add(Color32.Lerp(bk.col[va], bk.col[vc], f)); if (bk.fac != null) bk.fac.Add(Vector4.Lerp(bk.fac[va], bk.fac[vc], f));
+                }
+                bool upw = Vector3.Cross(bk.v[r0 + 1] - bk.v[r0], bk.v[r0 + 2] - bk.v[r0]).y > 0f;
+                foreach (int k in upw ? new[] { 0, 1, 2, 0, 2, 3 } : new[] { 0, 2, 1, 0, 3, 2 }) bk.t.Add(r0 + k);
+                Face(bk.v[r0], bk.v[r0 + 1], bk.v[r0 + 2]); Face(bk.v[r0], bk.v[r0 + 2], bk.v[r0 + 3]);   // (the other bank's side finds it closed)
+                SeamLaps++; SeamLapM += (f1 - f0) * L; lapsHere++; lapM += (f1 - f0) * L; if (lapsHere <= 40) Debug.Log($"[SeamLap] ({A.x + dx * 0.5f * (f0 + f1) + org.x:0.00},{A.z + dz * 0.5f * (f0 + f1) + org.z:0.00}): {(f1 - f0) * L / 0.3048f:0.0} ft");
+            }
+            if (lapsHere > 0) Debug.Log($"[SeamLap] tile {Mathf.FloorToInt((org.x + 1f) / TileSize)}_{Mathf.FloorToInt((org.z + 1f) / TileSize)}: {lapsHere} laps, {lapM / 0.3048f:0} ft; walk joints evened {JointEven}, apart {JointApart}");
+            sealId.Clear(); sealP.Clear(); sealNext.Clear(); sealEdge.Clear(); sealBk.Clear();
+        }
     }
 }

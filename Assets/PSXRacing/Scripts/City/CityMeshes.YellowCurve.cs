@@ -167,6 +167,16 @@ namespace PSXRacing.City
             if (best == null) return false; now = bc; r.q = best; return true;
         }
 
+        /// <summary>(MEDIANS, 12-29) Two left-turn lanes face each other over a crossing: the yellow line ends before it and begins again behind it, a lane's width aside. No yellow in between.</summary>
+        static void SpYellowStep(int n, CityMap.Edge T, CityMap.Edge L, CityMap.Edge H)
+        {
+            foreach (var e in new[] { T, L, H })
+            {
+                var kd = LineModel.LayoutOf(e).kind; float d = Mathf.Min(e == T ? 9f : 11f, e.length);
+                for (int k = 0; k < kd.Length; k++) if (e.oneway ? kd[k] == LineModel.KEdgeP && SpYellowEdge(e, k) : kd[k] == LineModel.KYellow || kd[k] == LineModel.KYellowDash) AddMark(new PaintMark { style = MkOff, edge = e.index, s0 = e.a == n ? 0f : e.length - d, s1 = e.a == n ? d : e.length, k = k, what = "turn lane faces turn lane" });
+            }
+        }
+
         /// <summary>Both yellow lines at a road that parts. way: the curve that is drawn today for the branch's line (from back metres before the node), null: its own line is seen from the node on. True: both are laid (or the one that needed
         /// it), and the caller draws nothing; false: it goes on as before.</summary>
         // the places where the seat census (12-24, 249 places, old against new) finds one kind of fault more than before with the curve: they stay as they are

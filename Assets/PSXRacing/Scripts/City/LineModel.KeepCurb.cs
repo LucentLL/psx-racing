@@ -42,7 +42,7 @@ namespace PSXRacing.City
         /// <summary>Where a place across the road lies once the lanes have been drawn closer together, as the lines' (KcLines, TlLines).</summary>
         internal static float SqueezeLat(CityMap.Edge e, float s, float lat)
         {
-            if (kcSq == null && tlSq == null) return lat; SqueezeAt(e, s, out float a, out float b); if (Mathf.Abs(a) + Mathf.Abs(b) < 1e-3f) return lat; Extents(e, s, out float eM, out float eP); float w = eM + eP; return -eM + (lat + eM + a) * w / Mathf.Max(1f, w + a + b);
+            if (kcSq == null && tlSq == null) return lat; if (tlSq != null && tlSq.TryGetValue(e.index, out var lr) && lr.g != null) return LrLat(e, lr, s, lat); SqueezeAt(e, s, out float a, out float b); if (Mathf.Abs(a) + Mathf.Abs(b) < 1e-3f) return lat; Extents(e, s, out float eM, out float eP); float w = eM + eP; return -eM + (lat + eM + a) * w / Mathf.Max(1f, w + a + b);
         }
         static void KcSamples(CityMap.Edge e, float sMin, float sMax, List<float> into)
         {
@@ -114,7 +114,7 @@ namespace PSXRacing.City
             var at = new Dictionary<int, KcHalf[]>(); Vector2 Out(CityMap.Edge e, int n) => e.a == n ? e.TangentAt(0f) : -e.TangentAt(e.length);
             foreach (int n in go)
             {
-                if (n < 0 || n >= map.nodes.Length) continue; var es = map.nodeEdges[n]; if (es == null || es.Count != 3) continue; CityMap.Edge T = null; var h = new CityMap.Edge[2]; int nh = 0; bool ok = true;
+                if (n < 0 || n >= map.nodes.Length) continue; var es = map.nodeEdges[n]; if (es == null || es.Count != 3 || AllRuled(es)) continue; CityMap.Edge T = null; var h = new CityMap.Edge[2]; int nh = 0; bool ok = true;
                 foreach (int i in es) { var e = map.edges[i]; if (e.a == e.b || e.link || e.roundabout) ok = false; else if (!e.oneway) { if (T != null) ok = false; T = e; } else if (nh < 2) h[nh++] = e; else ok = false; }
                 if (!ok || T == null || nh != 2 || (h[0].a == n) == (h[1].a == n)) continue; var c = -Out(T, n); if (Vector2.Dot(c, Out(h[0], n)) < 0.5f || Vector2.Dot(c, Out(h[1], n)) < 0.5f) continue;
                 var two = new KcHalf[2];

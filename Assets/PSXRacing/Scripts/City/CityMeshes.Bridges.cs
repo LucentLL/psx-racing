@@ -189,7 +189,7 @@ namespace PSXRacing.City
         /// run's first and last spans close their ends.</summary>
         static void EmitGirders(CityMap map, CityMap.Edge e, int i)
         {
-            var A = sections[i - 1]; var B = sections[i];
+            var A = BwWide(e, sections[i - 1]); var B = BwWide(e, sections[i]);
             var gp = PlanOf(map, e);
             float D = gp.depth, dk = CityElevation.DeckThick;
             float wA = PlanWidth(A.L, A.R), wB = PlanWidth(B.L, B.R);

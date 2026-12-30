@@ -37,7 +37,7 @@ import { fileURLToPath } from 'node:url';
 import { makeFetcher, readIfds, decodeTile } from '../city/lib/cog.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const USER_AGENT = 'psx-racing-mountain-bake/1.0 (game map data; USGS 3DEP elevation)';
+export const USER_AGENT = 'map-data-fetch/1.0';
 const BASE13 = 'https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current';
 const BASE1M = 'https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects';
 export const PROJECT_1M = 'NC_Phase5_2018_A18';

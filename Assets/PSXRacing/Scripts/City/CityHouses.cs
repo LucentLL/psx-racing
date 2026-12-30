@@ -904,6 +904,7 @@ namespace PSXRacing.City
         /// <summary>What the driveway would run through, or null.</summary>
         static string Conflict(CityMap map, CityMeshes.Trims trims, House h, Driveway d)
         {
+            if (CityMeshes.RoundaboutOn && CityMeshes.RbNoDrive(d.foot)) return "a roundabout";   // (GROUND 145, PSX_CITY_ROUNDABOUT) no driveway ends on a ring
             // other buildings and their lots (two neighbours' driveways may
             // meet: concrete beside concrete, cut into the ground once)
             CollectBox(d.min - Vector2.one * 2f, d.max + Vector2.one * 2f, nearQ);
@@ -1129,6 +1130,7 @@ namespace PSXRacing.City
                     }
             // (DRIVES-1221) the surveyed driveways' and lots' mouths: from the street's edge across the verge and walk
             CityMeshes.SurveyMouthsNear(map, trimsB, min, max, into);
+            CityMeshes.CurbShutDrives(into);   // (LANES 145) none where the photo shows a closed curb
         }
 
         /// <summary>The houses whose middle is in tile (tx, tz), blockers

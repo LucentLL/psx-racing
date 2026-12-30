@@ -486,7 +486,7 @@ namespace PSXRacing.City
             {
                 var at = map.nodeEdges[n]; if (at == null || at.Count != 3 || !t.mitre[n] || CpPatched(map, n) || IslandLineAt(map, n)) continue; CityMap.Edge T = null, O = null, I = null;
                 foreach (int ei in at) { var x = map.edges[ei]; if (x.a == x.b || x.link || x.roundabout) break; if (!x.oneway) T = x; else if (x.a == n) O = x; else I = x; }
-                if (T == null || O == null || I == null) continue; var L = t.BranchAt(O, n) >= 0 ? O : t.BranchAt(I, n) >= 0 ? I : null; if (L == null) continue; var H = L == O ? I : O; bool eA = L == O, tA = T.a == n; if (YcHalfOpen(map, n, T, L, H)) { SpSplitMarks++; continue; }
+                if (T == null || O == null || I == null) continue; var L = t.BranchAt(O, n) >= 0 ? O : t.BranchAt(I, n) >= 0 ? I : null; if (L == null) continue; var H = L == O ? I : O; bool eA = L == O, tA = T.a == n; if (LineModel.LrYellowSteps(map, n, T, L, H)) { SpYellowStep(n, T, L, H); continue; } if (YcHalfOpen(map, n, T, L, H)) { SpSplitMarks++; continue; }
                 int k = LineOfKind(LineModel.LayoutOf(L), LineModel.KEdgeP); if (k < 0 || !SpYellowEdge(L, k)) continue;
                 bool In(CityMap.Edge x, Vector2 q, out float s, out float lat) { CityElevation.ProjectOn(x, q, out s); var u = x.TangentAt(s); var d = q - x.PointAt(s); lat = d.x * -u.y + d.y * u.x; if (s < 0.02f || s > x.length - 0.02f) return false; LineModel.Extents(x, s, out float eM, out float eP); return lat < eP + 0.02f && lat > -eM - 0.02f; }
                 // where the branch's own line comes out from under the through road
@@ -778,7 +778,7 @@ namespace PSXRacing.City
                 var right = RightAt(map, trims, e, s, out float widen); var t = e.TangentAt(s); if (!a.fromA) t = -t;
                 var want = left ? new Vector2(-t.y, t.x) : new Vector2(t.y, -t.x); int side = Vector2.Dot(want, right) > 0f ? 1 : -1;
                 LineModel.Extents(e, s, out float eM, out float eP); float hw = 0.5f * (eM + eP) * widen, c = 0.5f * (eP - eM);
-                var q = e.PointAt(s) + right * (c + side * hw); var w = new Vector3(q.x - o.x, e.YAt(s), q.y - o.z); if ((w - P[k]).sqrMagnitude > 0.06f * 0.06f) return VergeShoulderM;
+                var q = e.PointAt(s) + right * (c + side * hw); var w = new Vector3(q.x - o.x, e.YAt(s) + MtDy(map, trims, e, s, side > 0 ? 1f : 0f), q.y - o.z); if ((w - P[k]).sqrMagnitude > 0.06f * 0.06f) return VergeShoulderM;
                 P[k] = w; N[k] = right * side; float sv = Mathf.Clamp(a.fromA ? s + 1f : s - 1f, 0f, e.length); return SurveyNoShoulder(map, e, side, sv) ? 0f : ShoulderOf(e, side);
             }
             float shA = End(ia, true, 0), shB = End(ib, false, m - 1), all = L[m - 1];

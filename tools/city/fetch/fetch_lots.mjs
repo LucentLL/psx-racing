@@ -10,7 +10,7 @@
 import { writeFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-const UA = 'psx-racing-city-bake/1.0 (game map bake; contact: mcgeevarnell@gmail.com)';
+const UA = 'map-data-fetch/1.0';
 const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 const B = '35.190,-80.880,35.262,-80.790';
 const DATE = '2026-09-12T02:44:33Z';

@@ -6,7 +6,7 @@
 //   node ../fetch/fetch_parts.mjs count    # how big it is first
 //   node ../fetch/fetch_parts.mjs          # the fetch
 import { writeFileSync, existsSync, statSync } from 'node:fs';
-const UA = 'psx-racing-city-bake/1.0 (game map bake; contact: mcgeevarnell@gmail.com)';
+const UA = 'map-data-fetch/1.0';
 const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 const B = '35.190,-80.880,35.262,-80.790';
 // the snapshot of ways_all.json (buildings_core.json's is 02:39:51Z, five

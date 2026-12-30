@@ -32,7 +32,7 @@ import { albers102008 } from '../lib/canopygrid.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.PSX_GIS_DIR ? join(process.env.PSX_GIS_DIR, 'canopy') : join(HERE, '..', 'cache', 'canopy');
-const UA = 'psx-racing-city-bake/1.0 (game map data; https://github.com/LucentLL/psx-racing)';
+const UA = 'map-data-fetch/1.0';
 const SERVICE = 'https://imagery.geoplatform.gov/iipp/rest/services/Vegetation/USFS_EDW_NLCD_TCC_CONUS/ImageServer';
 /// The DEM box, padded (as fetch_water.mjs): [west, south, east, north].
 const BOX = [-81.12, 34.975, -80.555, 35.495];

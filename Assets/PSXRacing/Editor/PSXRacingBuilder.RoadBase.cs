@@ -24,6 +24,7 @@ namespace PSXRacing.EditorTools
     {
         internal static Color PaintWhiteLinear => ((Color)White).linear;
         internal static Color PaintYellowLinear => ((Color)Yellow).linear;
+        internal static Color PaintWhiteConcreteLinear => ((Color)new Color32(222, 216, 202, 255)).linear;
 
         /// <summary>A road texture's profile and surface from its basename
         /// (city_road_&lt;profile&gt;_&lt;surface&gt;). False for anything else
@@ -117,6 +118,7 @@ namespace PSXRacing.EditorTools
         internal static Texture2D RoadPaintMask(string pngPath, CityMeshes.Surface surf, out int unknown, out int painted)
         {
             unknown = 0; painted = 0;
+            if (!RoadTexOf(Path.GetFileNameWithoutExtension(pngPath), out int prof, out _, out _)) prof = -1;
             var src = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             try
             {
@@ -138,9 +140,9 @@ namespace PSXRacing.EditorTools
                             // ~1% of the band's texels round a code off this float
                             // arithmetic (measured offline over all 80 PNGs: 660 exact
                             // misses, 0 left within 2)
-                            if (Same(c, gr)) b = 128;
-                            else if (Near(c, Scaled(gr, 0.70f), 2)) b = 89;
-                            else if (Near(c, Scaled(gr, 1.40f), 2)) b = 179;
+                            if (Same(c, gr)) b = ConcreteLane(prof, surf, x, w);
+                            else if (Near(c, Scaled(gr, 0.70f), 2)) b = ConcreteLook && IsConcrete(surf) ? RumbleGrooveConc : (byte)89;
+                            else if (Near(c, Scaled(gr, 1.40f), 2)) b = ConcreteLook && IsConcrete(surf) ? (byte)128 : (byte)179;
                             else unknown++;
                         }
                         o[y * w + x] = new Color32(r, g, b, 255);
@@ -151,6 +153,27 @@ namespace PSXRacing.EditorTools
                 return mask;
             }
             finally { Object.DestroyImmediate(src); }
+        }
+
+        /// <summary>(GROUND 12-29, BUILD TIME, off unless "1") A CONCRETE FREEWAY AS IN THE COUNTY'S PHOTOS, in the HD paint mask alone (its B
+        /// channel already multiplies the base, so the graphics card has nothing more to do); the Classic textures stay untouched.
+        ///  - The rumble strip was cream and dark bars like a crosswalk; on the photo one hardly sees it. Milled concrete keeps its
+        ///    color: the land plain, the groove a little darker. Asphalt keeps its light and dark (there the milling shows the stones).
+        ///  - One dark band down the middle of every lane, about 3 ft wide, 2 to 7 percent darker (278 lanes measured on the photos).
+        ///  - The white lines are brighter on it (PaintWhiteConcreteLinear), or they vanish.
+        /// </summary>
+        internal static readonly bool ConcreteLook = System.Environment.GetEnvironmentVariable("PSX_CONCRETE_LOOK") == "1";
+        const byte RumbleGrooveConc = 110;   // factor 0.86
+
+        /// <summary>The mask's B for plain pavement at column x: 128, darker in the middle of a concrete freeway's lanes.</summary>
+        static byte ConcreteLane(int profile, CityMeshes.Surface surf, int x, int w)
+        {
+            if (!ConcreteLook || profile < 0 || !IsConcrete(surf)) return 128;
+            var pr = RoadProfiles.All[profile]; if (pr.kind != RoadProfiles.Kind.Motorway) return 128;
+            float at = ((x + 0.5f) / w * pr.Width - pr.shl) / RoadProfiles.LaneM, end = (pr.Width - pr.shr - pr.shl) / RoadProfiles.LaneM;
+            if (at <= 0f || at >= end) return 128;
+            float d = (at - Mathf.Floor(at) - 0.5f) * RoadProfiles.LaneM / 0.55f;
+            return (byte)Mathf.RoundToInt(128f * (1f - 0.09f * Mathf.Exp(-d * d)));
         }
 
         static bool Same(Color32 a, Color32 b) => a.r == b.r && a.g == b.g && a.b == b.b;

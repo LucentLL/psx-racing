@@ -22,14 +22,14 @@ namespace PSXRacing.City
         {
             public List<MsPiece> pieces = new List<MsPiece>(512); public Dictionary<long, List<int>> grid = new Dictionary<long, List<int>>(), stripGrid = new Dictionary<long, List<int>>(); public HashSet<int> haveE = new HashSet<int>(), haveN = new HashSet<int>();
             public List<MsRun> runs = new List<MsRun>(); public Dictionary<int, List<Vector2>> mine = new Dictionary<int, List<Vector2>>(), left = new Dictionary<int, List<Vector2>>(); public List<(Vector2 a, Vector2 b)> tracks = new List<(Vector2, Vector2)>(), rails = new List<(Vector2, Vector2)>();
-            public List<Vector3[]> strips = new List<Vector3[]>(64); public List<CiIsland> ci = new List<CiIsland>(); public bool solved; public System.Action<string> trace;
+            public List<Vector3[]> strips = new List<Vector3[]>(64); public List<CiIsland> ci = new List<CiIsland>(); public List<IpPiece> ip = new List<IpPiece>(); public bool solved; public System.Action<string> trace;
         }
         static PfState pfSpare; static readonly Dictionary<long, bool> pfDone = new Dictionary<long, bool>(); static object pfFor; static readonly HashSet<int> pfSegs = new HashSet<int>();
         /// <summary>The tile's own reading of its medians aside, the spare one in its place (and back).</summary>
         static void PfSwap()
         {
             var q = pfSpare ??= new PfState(); (msPieces, q.pieces) = (q.pieces, msPieces); (msGrid, q.grid) = (q.grid, msGrid); (msStripGrid, q.stripGrid) = (q.stripGrid, msStripGrid); (msHaveE, q.haveE) = (q.haveE, msHaveE); (msHaveN, q.haveN) = (q.haveN, msHaveN);
-            (msRuns, q.runs) = (q.runs, msRuns); (msMine, q.mine) = (q.mine, msMine); (msLeft, q.left) = (q.left, msLeft); (msTracks, q.tracks) = (q.tracks, msTracks); (msRails, q.rails) = (q.rails, msRails); (msStrips, q.strips) = (q.strips, msStrips); (ciNow, q.ci) = (q.ci, ciNow); (msSolved, q.solved) = (q.solved, msSolved); (MsTrace, q.trace) = (q.trace, MsTrace);
+            (msRuns, q.runs) = (q.runs, msRuns); (msMine, q.mine) = (q.mine, msMine); (msLeft, q.left) = (q.left, msLeft); (msTracks, q.tracks) = (q.tracks, msTracks); (msRails, q.rails) = (q.rails, msRails); (msStrips, q.strips) = (q.strips, msStrips); (ciNow, q.ci) = (q.ci, ciNow); (ipNow, q.ip) = (q.ip, ipNow); (msSolved, q.solved) = (q.solved, msSolved); (MsTrace, q.trace) = (q.trace, MsTrace);
         }
 
         /// <summary>Would a pole of radius r at f stand on asphalt between the two halves of a divided road, or less than 2 ft inside the island's curb?</summary>
@@ -65,7 +65,7 @@ namespace PSXRacing.City
         /// <summary>The strips read: 0 none here, 1 an island inside its curb line (or a wide median's level lawn, without a curb), 2 asphalt.</summary>
         static byte PfAt(Vector2 p, out float y)
         {
-            byte best = 0; y = float.NaN; if (pfSpare == null) return 0;
+            byte best = 0; y = float.NaN; if (pfSpare == null) return 0; if (pfSpare.ip.Count > 0) { byte on = IpAt(p, pfSpare.ip); if (on == 1) return 1; if (on == 2) { pfWhat = 'K'; return 2; } }
             foreach (var R in pfSpare.runs)
             {
                 if (R.caps != null) foreach (var q in R.caps)
@@ -76,12 +76,19 @@ namespace PSXRacing.City
                 if (R.gores != null) foreach (var g in R.gores) if (InTri2(p, g[0], g[1], g[2]) || InTri2(p, g[0], g[2], g[3])) { y = PfY(p, g[0], g[1], g[2], g[3]); pfWhat = 'G'; return 2; }
                 for (int i = 0; i + 1 < R.n; i++)
                 {
+                    if (NotchOn && PfGap(R, i) && InTri2(p, R.V(i, 0f, 0f), R.V(i, R.D[i], 0f), R.V(i + 1, R.D[i + 1], 0f)) | InTri2(p, R.V(i, 0f, 0f), R.V(i + 1, R.D[i + 1], 0f), R.V(i + 1, 0f, 0f))) { y = float.NaN; pfWhat = 'O'; return 2; }
                     if (R.st[i] == MsNone || R.st[i + 1] == MsNone || (R.st[i] == MsShut && R.st[i + 1] == MsShut)) continue; Vector3 a = R.V(i, R.ra[i], 0f), b = R.V(i, R.rb[i], 0f), c = R.V(i + 1, R.rb[i + 1], 0f), d = R.V(i + 1, R.ra[i + 1], 0f); if (!InTri2(p, a, b, c) && !InTri2(p, a, c, d)) continue;
                     bool isle = R.st[i] == MsIsland && R.st[i + 1] == MsIsland && ((R.k[i] > 0.9f && R.k[i + 1] > 0.9f) || (R.k[i] <= 0f && R.k[i + 1] <= 0f)); if (isle) { a = R.V(i, R.eA[i], 0f); b = R.V(i, R.eB[i], 0f); c = R.V(i + 1, R.eB[i + 1], 0f); d = R.V(i + 1, R.eA[i + 1], 0f); isle = InTri2(p, a, b, c) || InTri2(p, a, c, d); }
                     if (!isle && !R.sub && !(R.track != null && R.track[i] != 0)) { y = PfY(p, R.V(i, R.ra[i], -MsDrop), R.V(i, R.rb[i], -MsDrop), R.V(i + 1, R.rb[i + 1], -MsDrop), R.V(i + 1, R.ra[i + 1], -MsDrop)); pfWhat = R.st[i] == MsIsland && R.st[i + 1] == MsIsland ? 'K' : R.st[i] == MsShut || R.st[i + 1] == MsShut ? 'S' : 'O'; return 2; } if (isle) best = 1;
                 }
             }
             return best;
+        }
+        /// <summary>(MEDIANS-145) A metre or two that counts as open land between two stretches of an opening is the middle of the crossing all the same: a pole with a mast arm stood there in the way of the left turns
+        /// (West Arrowood Road at the I-77 ramps, in PC143 and PC144).</summary>
+        static bool PfGap(MsRun R, int i)
+        {
+            if (R.st[i] != MsNone && R.st[i + 1] != MsNone || R.tw[i] < 0 || R.tw[i + 1] < 0) return false; int a = i, b = i + 1; while (a >= 0 && R.st[a] == MsNone && i - a < 5) a--; while (b < R.n && R.st[b] == MsNone && b - i < 6) b++; return a >= 0 && b < R.n && b - a <= 5 && R.st[a] == MsOpen && R.st[b] == MsOpen;
         }
         /// <summary>The height of a four-cornered piece at a point (its two triangles).</summary>
         static float PfY(Vector2 p, Vector3 a, Vector3 b, Vector3 c, Vector3 d)

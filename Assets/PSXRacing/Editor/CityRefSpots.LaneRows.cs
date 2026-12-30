@@ -32,17 +32,17 @@ namespace PSXRacing.EditorTools
                 CityMeshes.SurfaceTrims(map, t);
                 if (!string.IsNullOrEmpty(rows) && !string.IsNullOrEmpty(outf))
                 {
-                    var sb = new StringBuilder("edge\ts\tin\tminus\tplus\tauxL\tauxR\tlines\tpocket\n"); var at = new List<LineModel.LineAt>(16); int n = 0;
+                    var sb = new StringBuilder("edge\ts\tin\tminus\tplus\tauxL\tauxR\tlines\tpocket\tnx\tnz\n"); var at = new List<LineModel.LineAt>(16); int n = 0;
                     foreach (var l in File.ReadLines(rows))
                     {
                         var q = l.Split('\t'); if (q.Length < 2 || !int.TryParse(q[0], out int ei) || ei < 0 || ei >= map.edges.Length || !float.TryParse(q[1], NumberStyles.Float, inv, out float s)) continue;
-                        var e = map.edges[ei]; var lay = LineModel.LayoutOf(e); LineModel.LinesAt(e, s, at); LineModel.Extents(e, s, out float mM, out float mP);
+                        var e = map.edges[ei]; var lay = LineModel.LayoutOf(e); LineModel.LinesAt(e, s, at); LineModel.Extents(e, s, out float mM, out float mP); var nL = CityMeshes.SectionForTools(map, t, e, s < 0.15f ? 0f : s > e.length - 0.15f ? e.length : s);
                         bool inside = s < t.atA[ei] || s > e.length - t.atB[ei];
-                        sb.Append(string.Format(inv, "{0}\t{1:0.0}\t{2}\t{3:0.00}\t{4:0.00}\t{5:0.00}\t{6:0.00}\t{7}\t{8}\n", ei, s, inside ? 1 : 0, mM, mP, LineModel.AuxWidth(e, s, 1), LineModel.AuxWidth(e, s, -1),
+                        sb.Append(string.Format(inv, "{0}\t{1:0.0}\t{2}\t{3:0.00}\t{4:0.00}\t{5:0.00}\t{6:0.00}\t{7}\t{8}\t{9:0.00000}\t{10:0.00000}\n", ei, s, inside ? 1 : 0, mM, mP, LineModel.AuxWidth(e, s, 1), LineModel.AuxWidth(e, s, -1),
                                                 (e.lsFlags & 1) == 0 ? "-" : string.Join(" ", at.Select(a => string.Format(inv, "{0:0.00}:{1}", a.lat, Kind(e, s, a.k, lay.kind[a.k])))),
-                                                s < CityMeshes.CentrePocketM(e, true) ? "a" : s > e.length - CityMeshes.CentrePocketM(e, false) ? "b" : "-")); n++;
+                                                s < CityMeshes.CentrePocketM(e, true) ? "a" : s > e.length - CityMeshes.CentrePocketM(e, false) ? "b" : "-", nL.x, nL.y)); n++;
                     }
-                    File.WriteAllText(outf, sb.ToString()); log.AppendLine($"[LR] {n} stations read"); log.AppendLine($"[LR] roads that start with fewer lanes: {LineModel.NarrowLaid} laid, {LineModel.NarrowJoint} at a joint (not laid), {LineModel.NarrowNoRoom} with no row or no room");
+                    File.WriteAllText(outf, sb.ToString()); log.AppendLine($"[LR] {n} stations read"); log.AppendLine($"[LR] roads that start with fewer lanes: {LineModel.NarrowLaid} laid, {LineModel.NarrowJoint} at a joint (not laid), {LineModel.NarrowNoRoom} with no row or no room, {LineModel.NarrowOwn} own start at a joint of the same width");
                 }
                 // every taper on the pieces asked for (PSX_LR_EASES: edge,edge ...): what narrows or moves their lanes
                 if (easesOf.Length > 0) log.AppendLine("[LR] merge zones:\n" + CityMeshes.ZoneTrace);
@@ -71,6 +71,16 @@ namespace PSXRacing.EditorTools
                 string parts = Environment.GetEnvironmentVariable("PSX_LR_PARTS"); if (!string.IsNullOrEmpty(parts)) File.WriteAllText(parts, CityMeshes.SfList(map, t));   // (LANES 12-25) every place where a road parts
                 string cars = Environment.GetEnvironmentVariable("PSX_LR_TRAFFIC");   // (LANES 12-25) list;out: the traffic's lanes beside the painted ones, for the pieces of the list
                 if (!string.IsNullOrEmpty(cars)) { var q9 = cars.Split('|'); var es = new HashSet<int>(); foreach (var l9 in File.ReadLines(q9[0])) if (int.TryParse(l9.Split('\t', ' ')[0], out int e9)) es.Add(e9); var tr9 = CityTraffic.ForAudit(map, t); File.WriteAllLines(q9[1], tr9.LanesForAudit(es)); UnityEngine.Object.DestroyImmediate(tr9.gameObject); }
+                string ways = Environment.GetEnvironmentVariable("PSX_LR_WAYS");   // (LANES 145) list|out: for the pieces of the list every lane the traffic drives, its ways through the junctions at their ends and where it stops, as lines of places
+                if (!string.IsNullOrEmpty(ways))
+                {
+                    var q9 = ways.Split('|'); var es = new HashSet<int>(); foreach (var l9 in File.ReadLines(q9[0])) if (int.TryParse(l9.Split('\t', ' ')[0], out int e9)) es.Add(e9); var tr9 = CityTraffic.ForAudit(map, t); var wl = new List<string>(); var ns = new HashSet<int>();
+                    string Pts(List<Vector2> p) { var b9 = new System.Text.StringBuilder(); foreach (var v in p) b9.Append(' ').Append(v.x.ToString("0.00", CultureInfo.InvariantCulture)).Append(',').Append(v.y.ToString("0.00", CultureInfo.InvariantCulture)); return b9.ToString(); }
+                    foreach (int ei in es) { ns.Add(map.edges[ei].a); ns.Add(map.edges[ei].b); tr9.LanesForAudit(map.edges[ei], 1f, (d, i, p) => wl.Add($"L {ei} {d} {i}" + Pts(p))); }
+                    foreach (int n in ns) tr9.WaysForAudit(n, (e1, d1, e2, d2, l1, l2, p) => { if (es.Contains(e1) || es.Contains(e2)) wl.Add($"W {n} {e1} {e2} {l1} {l2}" + Pts(p)); });
+                    foreach (var s9 in tr9.StopsForAudit()) { var f9 = s9.Split(' '); int k9 = int.Parse(f9[1]); if (!es.Contains(k9 >> 1)) continue; var e9 = map.edges[k9 >> 1]; float at = float.Parse(f9[2], CultureInfo.InvariantCulture); wl.Add($"S {k9 >> 1} {((k9 & 1) == 1 ? 1 : -1)} {f9[3]}" + Pts(new List<Vector2> { e9.PointAt(at), e9.PointAt(at) + e9.TangentAt(at) })); }
+                    File.WriteAllLines(q9[1], wl); UnityEngine.Object.DestroyImmediate(tr9.gameObject);
+                }
             }
             catch (Exception ex) { log.AppendLine("FAILED " + ex); code = 1; }
             finally { UnityEngine.Object.DestroyImmediate(go); }

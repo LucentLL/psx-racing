@@ -53,7 +53,7 @@ namespace PSXRacing.City
             foreach (var l in spRimLines) { spRimLat.Add(l.lat - half); spRimLat.Add(l.lat + half); }
             spRimLat.Sort();
             float y = e.YAt(s), last = lo;
-            void Put(float lat) { var w = P + right * lat; into.Add(new Vector3(w.x - origin.x, y, w.y - origin.z)); }
+            void Put(float lat) { var w = P + right * lat; into.Add(new Vector3(w.x - origin.x, y + MtDy(map, trims, e, s, (lat - lo) / (hi - lo)), w.y - origin.z)); }   // (GROUND 145: + CityMeshes.MouthSeat.cs)
             Put(lo);
             foreach (float lat in spRimLat) { if (lat < last + m2 || lat > hi - m2) continue; Put(lat); last = lat; }
             Put(hi);

@@ -1658,7 +1658,7 @@ namespace PSXRacing.City
             var right = RightAt(map, trims, e, s, out float widen);
             LineModel.Extents(e, s, out float em, out float ep);
             float off = 0.5f * (ep - em) + 0.5f * (em + ep) * widen;
-            ed = new Vector3(p.x + right.x * off, e.YAt(s), p.y + right.y * off);
+            ed = new Vector3(p.x + right.x * off, e.YAt(s) + MtDy(map, trims, e, s, 1f), p.y + right.y * off);
             outw = right;
         }
 

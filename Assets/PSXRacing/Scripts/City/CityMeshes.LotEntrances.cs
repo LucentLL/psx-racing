@@ -610,6 +610,16 @@ namespace PSXRacing.City
         /// eases back to the verge's own slope over <see cref="LotEntRampEaseM"/>.</summary>
         const float LotEntRampSideM = 0.5f, LotEntRampEaseM = 0f;
         static Vector4[] lotEntRampA, lotEntRampB;   // per entrance: mouth x, z, t x, z; n x, z, half, 0
+        /// <summary>(GROUND 12-29, with PSX_CITY_OUTLINEPROFILE=1; Brevard at 3rd) In paved Uptown a throat that ends in its lot within this far of the pavement's edge is the
+        /// driveway's concrete all the way: the few feet of asphalt behind the walk mixed with the ground's concrete there into a ragged hole; the photos show a concrete drive up to the lot.</summary>
+        const float ShortThroatM = 7.5f;
+        static bool lotEntConc;   // LotEntThroatBucket's last answer was no because that throat is concrete up to its lot
+        static Vector2[] lotEntShort;   // a point of the throat right before the lot; NaN: the lot begins farther in
+        /// <summary>What is paved is known per tile (its outlines are gathered when it is built): asked there, not once for the city.</summary>
+        static bool GroundPavedAt(CityMap map, float x, float z) => Ground2On ? G2PavedAt(map, x, z) : PavedCell(map, Mathf.FloorToInt(x / LatticeCell), Mathf.FloorToInt(z / LatticeCell));
+        static bool LotEntConcrete(CityMap map, int i) => lotEntShort != null && i < lotEntShort.Length && !float.IsNaN(lotEntShort[i].x) && GroundPavedAt(map, lotEntShort[i].x, lotEntShort[i].y);
+        /// <summary>The same for the piece of lot the map export laid from the street to a lot that stands back (LotEntCorridor): a few feet of it looked out behind the walk.</summary>
+        static bool LotCorridorConcrete(CityMap map, CityMap.Lot L) => OutlineProfileOn && L.aisleOnly && L.survey == 0 && !L.filler && L.ring != null && L.ring.Length <= 12 && SvRingArea(L.ring) < 8f * ShortThroatM && GroundPavedAt(map, 0.5f * (L.box.x + L.box.z), 0.5f * (L.box.y + L.box.w));
         static Dictionary<long, List<int>> lotEntRampByTile;
         static CityMap lotEntRampMapFor;
 
@@ -625,7 +635,7 @@ namespace PSXRacing.City
         /// bay, a taper - are in the pavement's extents only after ComputeTrims.)</summary>
         static void BuildLotEntRamps(CityMap map, int na)
         {
-            var A = new Vector4[na]; var B = new Vector4[na];
+            var A = new Vector4[na]; var B = new Vector4[na]; var sh = OutlineProfileOn ? new Vector2[na] : null; if (sh != null) for (int i = 0; i < na; i++) sh[i].x = float.NaN;
             var by = new Dictionary<long, List<int>>();
             for (int i = 0; i < na; i++)
             {
@@ -636,7 +646,12 @@ namespace PSXRacing.City
                 for (float d = 0.5f; d <= 62f; d += 0.5f)
                 {
                     int li = LotPavementAt(map, mouth + n * d);
-                    if (li >= 0) { fresh = IsFresh(map.lots[li].ring[0]); break; }
+                    if (li >= 0)
+                    {
+                        fresh = IsFresh(map.lots[li].ring[0]);
+                        if (sh != null && d <= ShortThroatM) sh[i] = mouth + n * Mathf.Max(0.5f, d - 0.7f);
+                        break;
+                    }
                 }
                 A[i] = new Vector4(mouth.x, mouth.y, t.x, t.y); B[i] = new Vector4(n.x, n.y, en.half, fresh ? 1f : 0f);
                 float r = en.half + 20f;
@@ -648,7 +663,7 @@ namespace PSXRacing.City
                         l.Add(i);
                     }
             }
-            lotEntRampByTile = null; lotEntRampA = A; lotEntRampB = B; lotEntRampMapFor = map; lotEntRampByTile = by;
+            lotEntRampByTile = null; lotEntRampA = A; lotEntRampB = B; lotEntShort = sh; lotEntRampMapFor = map; lotEntRampByTile = by;
         }
 
         /// <summary>
@@ -723,6 +738,7 @@ namespace PSXRacing.City
             if (!LotEntOn || !LotsOn || map.lotEntrances == null || map.lotEntrances.Length == 0) return false;
             EnsureLotEntRamps(map);
             if (!lotEntRampByTile.TryGetValue(LotTileKey(Mathf.FloorToInt(cen.x / TileSize), Mathf.FloorToInt(cen.z / TileSize)), out var l)) return false;
+            lotEntConc = false; if (OutlineProfileOn && StripLotAt(map, new Vector2(cen.x, cen.z)) == 2) return false;   // (a way in over a plaza is the plaza's concrete)
             foreach (int i in l)
             {
                 var a = lotEntRampA[i]; var b = lotEntRampB[i];
@@ -732,6 +748,7 @@ namespace PSXRacing.City
                 // (+ 0.8 m: the strip quad that leads from the throat's grade back to the street's own backing is asphalt too -
                 //  a short flare; left in the ground's paving it lay as a tan spike on the lot's asphalt beside the throat)
                 if (Mathf.Abs(dx * a.z + dz * a.w) > b.z + 0.8f) continue;
+                if (LotEntConcrete(map, i)) { lotEntConc = true; continue; }
                 bk = buckets[(int)SlotOf(JunctionProfile, b.w > 0.5f && !SurveyLotsOn ? Surface.AsphaltNew : Surface.AsphaltOld)];
                 return true;
             }
@@ -1400,7 +1417,7 @@ namespace PSXRacing.City
 
         /// <summary>A lot or an entrance this pass added, with the pass switched off (LotEntSet).</summary>
         static bool LotEntHiddenLot(CityMap map, int li) => !LotEntOn && lotEntMapFor == map && LotEntLotsFrom >= 0 && li >= LotEntLotsFrom;
-        static bool LotEntHiddenEntrance(CityMap map, int i) => !LotEntOn && lotEntMapFor == map && LotEntEntrancesFrom >= 0 && i >= LotEntEntrancesFrom;
+        static bool LotEntHiddenEntrance(CityMap map, int i) => (!LotEntOn && lotEntMapFor == map && LotEntEntrancesFrom >= 0 && i >= LotEntEntrancesFrom) || CurbShutEntrance(map, i);
 
         /// <summary>
         /// THE PASS (once per map, the end of CityMap.Parse; the lots'

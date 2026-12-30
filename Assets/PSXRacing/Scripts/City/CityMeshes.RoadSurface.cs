@@ -170,6 +170,7 @@ namespace PSXRacing.City
                 foreach (int ei in b.inside) fr[ei] = mf;
             }
             rsFresh = fr;
+            if (MouthSeatOn) MtStored(map, t, built);   // (GROUND 145) CityMeshes.MouthSeat.cs
             surfFrom = rule; surfTrims = t; SurveyDrivesAgain();   // (GROUND-143) the driveways are judged by the drawn junctions
             LanePhaseEnsure(map, rule);   // (LANES-13) the broken lines' rhythm, before the first tile is laid
             return t;

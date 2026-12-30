@@ -481,7 +481,7 @@ namespace PSXRacing.City
         /// stands on (city-tree-bake): they are decided once, by whichever tile
         /// asks first, so on the order-free ground (CityMeshes.SharedGroundAt) -
         /// not the builder's cache, which the tile built last fills.</summary>
-        static float SharedGround(CityMap map, float x, float z) => CityMeshes.SharedGroundAt(map, trimsNow, buildingsNow, x, z);
+        static float SharedGround(CityMap map, float x, float z) => CityMeshes.OnLawn(x, z, CityMeshes.SharedGroundAt(map, trimsNow, buildingsNow, x, z));
 
         /// <summary>A business cabinet's half depth (its two faces 0.44 m apart).</summary>
         const float CabinetHalfD = 0.22f;

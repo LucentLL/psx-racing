@@ -18,7 +18,7 @@ import { routeByAnchors, CLASS_COST } from './route.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const cacheDir = join(here, 'cache');
 mkdirSync(cacheDir, { recursive: true });
-const USER_AGENT = 'psx-racing-loop-probe/1.0 (game map research; contact: mcgeevarnell@gmail.com)';
+const USER_AGENT = 'map-data-fetch/1.0';
 
 export const PROBES = {
   blowingrock: { bbox: { s: 36.09, w: -81.76, n: 36.19, e: -81.60 } },

@@ -419,11 +419,9 @@ namespace PSXRacing.City
                 // its centre - and, as Place lays it, never off the pavement (a car squeezed over
                 // by a closing lane sweeps where it will be, not where it is: East 6th Street)
                 float lat = k == 0 ? (c.lc ? c.lat : LaneLat(e, L.dir, c.lane, s)) : LaneLat(e, L.dir, L.laneIn, s);
-                LineModel.Extents(e, s, out float pM, out float pP);
-                float lo = -pM + c.halfW + 0.05f, hi = pP - c.halfW - 0.05f;
-                if (hi > lo) lat = Mathf.Clamp(lat, lo, hi);
+                lat = Held(e, s, lat, c.halfW);
                 p = PlanPoint(e, s, lat, out var tan);
-                f = tan * L.dir;
+                f = CityMeshes.PaintPlanOn && !(k == 0 && c.lc) ? LaneTan(e, L.dir, k == 0 ? c.lane : L.laneIn, s) : tan * L.dir;
                 return true;
             }
             p = c.pos; f = c.fwd;

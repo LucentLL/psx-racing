@@ -154,7 +154,7 @@ async function overpass(name, q) {
           method: 'POST', body: 'data=' + encodeURIComponent(q),
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
-            'User-Agent': 'psx-racing-bogue-bake/1.0 (game map bake; contact: mcgeevarnell@gmail.com)',
+            'User-Agent': 'map-data-fetch/1.0',
             'Accept': 'application/json',
           },
         });

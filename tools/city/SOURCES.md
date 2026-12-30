@@ -139,8 +139,5 @@ for NCDOT signal design plans (`Signal_Pla`).
   centres; no name, operator or network tag). OpenStreetMap, ODbL, covered by
   the OSM credit. The crossings' signs atlas `Resources/city_rail_signs.png` is
   drawn by `tools/city/rail_signs_atlas.py` (generic MUTCD hardware, no source).
-- The fetch scripts in `tools/city/fetch/` that made the road cache send a
-  User-Agent with the owner's e-mail address, and they are in the public
-  repository. Replacing it with the repository URL is owner question Q12; they
-  are unchanged until he answers (the new `fetch_layers.mjs` names the
-  repository only).
+- The fetch scripts name themselves `map-data-fetch/1.0` and nothing else
+  (2026-12-27): no person, no address, no project.

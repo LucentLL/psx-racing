@@ -92,7 +92,7 @@ namespace PSXRacing.City
                         var t = e.TangentAt(s); var left = new Vector2(-t.y, t.x);
                         var p = e.PointAt(s) + left * f.Lerp(f.leftRaw, s);
                         if (!RsOpposite(map, ei, p, left, 16f, out float gap, out float yOpp) || 0.5f * gap < RsKerbW + 0.1f) break;
-                        float y = e.YAt(s);
+                        float y = e.YAt(s) + MtDy(map, surfTrims, e, s, 1f);
                         float yMid = 0.5f * (y + yOpp);
                         var b2 = p + left * RsKerbW; var m2 = p + left * (0.5f * gap + 0.03f);
                         edge.Add(new Vector3(p.x - o.x, y, p.y - o.z));

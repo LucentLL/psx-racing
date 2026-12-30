@@ -62,7 +62,30 @@ namespace PSXRacing.City
         /// <summary>(LANES-16) where the surveyed kerb itself steps across a junction: 4 x edge + 2 x end (0 a, 1 b) + side of a -> b (0 left, 1 right)
         /// -> the survey's kerb there, metres outward from the map line. Read by the line gate only (CityAudit.StraightOn).</summary>
         public static readonly Dictionary<int, float> SlKerbSteps = new Dictionary<int, float>(4096);
+        /// <summary>(LANES 145) pieces whose two edges and lanes were all read from the photograph: their lanes share that width even on a one-way half or a bridge, the exit lane too (LineModel.TightLanes.cs).</summary>
+        public static readonly HashSet<int> SlTight = new HashSet<int>();
+        /// <summary>(LANES 145) the ramp piece at a road: how long its exit (or entrance) lane runs at full width and how long it opens, as photographed, instead of the design length (CityMeshes.Merge.cs).</summary>
+        public static readonly Dictionary<int, (float full, float taper)> SlExitLane = new Dictionary<int, (float, float)>();
+        /// <summary>(LANES 145) a turn bay beside lanes that stand off the map's rule in the photograph: metres the bay is laid closer to them, so it stays their lane to its turn (LineModel.BayShift).</summary>
+        public static readonly Dictionary<int, float> SlBayMore = new Dictionary<int, float>();
+        public static float SurveyBayMore(int branch) => SurveyLanesOn && SlBayMore.TryGetValue(branch, out float m) ? m : 0f;
+        /// <summary>(LANES 145) how long a lane that opens after this end of the road (2 x edge + end) takes to open in the photograph, metres: its real taper counts before the rule's (LineModel.OpenTaperM).</summary>
+        /// <summary>(LANES 145, the coordinator 12-26) THE SURVEY RULES: on these roads both curbs stand where the county surveyed them and the lanes where the plan puts them; the line model's own sideways moves (splits, lane
+        /// count changes, straight-through pairs) are left out, because the plan already goes on over every joint. TRNS kind 16.</summary>
+        public static readonly HashSet<int> SlRule = new HashSet<int>();
+        public static readonly Dictionary<int, float> SlOpenTaper = new Dictionary<int, float>();
+        public static bool SurveyTaperM(int edge, bool atA, out float m) { m = 0f; return SurveyLanesOn && SlOpenTaper.TryGetValue(edge * 2 + (atA ? 0 : 1), out m); }
+        /// <summary>(LANES 145) a one-way piece that has more lanes than the next: the side whose lanes go on in the photograph, in the direction of travel (+1 left, -1 right), LineModel.SurveyLaneSide.</summary>
+        public static readonly Dictionary<int, int> SlStands = new Dictionary<int, int>();
+        /// <summary>(LANES 145) a piece of the junctions measured by hand whose measure ends on it: the plan carries it on (East W T Harris Boulevard after University City Boulevard).</summary>
+        public static readonly HashSet<int> SlOverHand = new HashSet<int>();
         public static readonly List<(int edge, bool atA, int side, int lanes, float m)> SlNarrow = new List<(int, bool, int, int, float)>(256);
+        /// <summary>(LANES 145) road ends (2 x edge + end) that are narrow as photographed although the road goes straight on into a piece with more lanes: the lanes the next piece has more begin at the side street (North Tryon at 13th). The plan says so with a 1 in the record.</summary>
+        public static readonly HashSet<int> SlNarrowOwn = new HashSet<int>();
+        /// <summary>(LANES 145, 12-29) A LANE WITH A START AND AN END ALONG THE PIECE. Kind 28 of the plan's trailer, one row a closed stretch: that many lanes of a side (0 left, 1 right of a -> b; 4 and 5: the same, and it is the outer lane that is not there, not the one beside the middle) are not there from a0 to a1,
+        /// metres from end a; outside its rows a lane is open at full width. 0 lanes: every lane of the road is there right up to the end the row lies at (a ramp brings the lane or takes it along). As many rows as the photograph has bays: a long block has several turn lanes on one side, and kinds 11 to 15 know one an end. LineModel.ShutStretches.</summary>
+        public static readonly List<(int edge, int side, int lanes, float a0, float a1)> SlShut = new List<(int, int, int, float, float)>(256);
+        static readonly HashSet<int> slShutEdges = new HashSet<int>();
         /// <summary>(LANES-6) Metres from this end of the road where a photograph shows all the lanes the plan gives it (kind 2 of the plan's trailer).</summary>
         public static bool SurveyOpenM(int edge, bool atA, out float m) { m = 0f; if (!SurveyLanesOn || !slOpenM.TryGetValue(edge * 2 + (atA ? 0 : 1), out m)) return false; m = Mathf.Abs(m); return true; }
         /// <summary>(LANES-8) That length is an upper bound: the photograph begins there, with every lane already open.</summary>
@@ -78,6 +101,20 @@ namespace PSXRacing.City
             if (!SurveyLanesOn || slCentre.Count == 0 || e.oneway || !e.hasLset || e.lsCentre != 2 || !slCentre.TryGetValue(e.index * 2 + (atA ? 0 : 1), out float m)) return 0f;
             return Mathf.Min(m, slCentre.ContainsKey(e.index * 2 + (atA ? 1 : 0)) ? 0.5f * e.length : e.length);
         }
+        /// <summary>(LANES 145) an express lane at the left of a one-way road, behind two solid white lines from s0 to s1 (metres from the piece's start), as photographed: East Independence Expressway. TRNS kind 17.</summary>
+        public static readonly List<(int edge, float s0, float s1)> SlExpress = new List<(int, float, float)>(32);
+        const string ExpressLine = "express lane"; const float ExpressHalf = 0.45f; public static int ExpressDrawn;
+        static void ExpressMarks(CityMap map, Trims t)
+        {
+            ExpressDrawn = 0; if (!SurveyLanesOn) return;
+            foreach (var x in SlExpress)
+            {
+                var e = map.edges[x.edge]; if (!e.oneway) continue; var lay = LineModel.LayoutOf(e); int k0 = -1;
+                for (int k = 0; k < lay.m.Length; k++) if (lay.kind[k] == LineModel.KWhiteDash && (k0 < 0 || lay.m[k] < lay.m[k0])) k0 = k;   // the line next to the left edge
+                if (k0 < 0) continue; AddMark(new PaintMark { style = MkLS, edge = e.index, s0 = Mathf.Max(0f, x.s0), s1 = Mathf.Min(e.length, x.s1 >= e.length - 1f ? e.length : x.s1), k = k0, what = ExpressLine }); ExpressDrawn++;
+            }
+        }
+        static bool SpanExpress(int k) { foreach (var m in spanMarks) if (m.k == k && m.style == MkLS && m.what == ExpressLine) return true; return false; }
         public static int CentrePocketsDrawn;
         /// <summary>Its paint: the oncoming side's broken yellow solid, on the through lanes' side one solid white line in the pair's place, a left
         /// arrow at the bar and one where the pocket begins.</summary>
@@ -104,6 +141,7 @@ namespace PSXRacing.City
                 float lat = PlusOf(e) - (RoadProfiles.All[e.profile].shl + (e.lsNB + 0.5f) * RoadProfiles.LaneM), dirS = atA ? 1f : -1f;
                 float cwBack = CitySignals.CrosswalkStopBack(map, t, e, nd), sEnd = atA ? t.TrimAt(e, e.a) : e.length - t.TrimAt(e, e.b), head = sEnd + dirS * (cwBack > 0f ? cwBack + 1.75f : 3f);
                 float room = len - Mathf.Abs(head - (atA ? 0f : e.length));
+                if (MiddleArrowsRead(e, !atA)) continue;   // (the photograph's stand there)
                 if (turnsHere && room > ArrowH) Group(map, t, e, head, !atA, lat, -1, 1f, "centre pocket", false);
                 if (room >= 24f) Group(map, t, e, head + dirS * (room - ArrowH - 3f), !atA, lat, -1, 1f, "centre pocket", false);
             }
@@ -115,6 +153,12 @@ namespace PSXRacing.City
         /// <summary>(LANES-6) The turn bays that end inside e (a drive the map has not got), as photographed; null: none.</summary>
         static List<(bool forward, bool left, float s0, float s1)> SurveyBays(CityMap.Edge e) => SurveyLanesOn && slBays.TryGetValue(e.index, out var l) ? l : null;
         static byte[] slHold;
+        /// <summary>(LANES 145, off unless PSX_CITY_TURNSREAD=1) The turn lanes as read on the photograph: on a road whose number of lanes the map had right
+        /// already as well, and a turn-only lane that stands at a signal turns there (TurnsAtSignal).</summary>
+        static readonly bool TurnsReadOn = System.Environment.GetEnvironmentVariable("PSX_CITY_TURNSREAD") == "1"; static int SlTurns; static readonly HashSet<int> SlTurnsSeen = new HashSet<int>();
+        /// <summary>The edge carries lanes read on a photograph (and the switch is on): its turn-only lanes are the photograph's, the map's own arrows give way to them.</summary>
+        static bool TurnsReadHere(CityMap.Edge e) => TurnsReadOn && SlTurnsSeen.Contains(e.index);
+        static readonly System.Text.StringBuilder SlTurnsList = System.Environment.GetEnvironmentVariable("PSX_TURNSLIST") != null ? new System.Text.StringBuilder() : null;
         /// <summary>(LANES-6) The plan itself holds the lanes where a run is re-anchored at this end (0 a, 1 b): no second shift.</summary>
         public static bool SurveyHoldsRun(CityMap.Edge e, int end) => SurveyLanesOn && slHold != null && e.plan != null && e.index < slHold.Length && (slHold[e.index] & (end == 0 ? 1 : 2)) != 0;
         /// <summary>(LANES-6) Every shift the line model starts at a joint, for the lane plan's builder (PSX_SL_JOINS=file): edge, end, metres.</summary>
@@ -159,7 +203,7 @@ namespace PSXRacing.City
                         for (int k = 0; k < slN[e] + 2; k++) { L.Add(r.ReadInt16()); R.Add(r.ReadInt16()); S.Add(r.ReadInt16()); }
                     }
                     // (LANES-6) after the edges: how far a turn lane's line runs solid, and bays that end inside a piece of road, both as photographed
-                    slTurnM.Clear(); slBays.Clear(); slOpenM.Clear(); slCentre.Clear(); slStrip.Clear(); SlNarrow.Clear(); SlKerbSteps.Clear();
+                    slTurnM.Clear(); slBays.Clear(); slOpenM.Clear(); slCentre.Clear(); slStrip.Clear(); SlNarrow.Clear(); SlNarrowOwn.Clear(); SlShut.Clear(); slShutEdges.Clear(); SlTight.Clear(); SlRule.Clear(); SlExpress.Clear(); SlExitLane.Clear(); SlBayMore.Clear(); SlOpenTaper.Clear(); SlStands.Clear(); SlOverHand.Clear(); SlKerbSteps.Clear(); ReadPaintClear(); LineModel.LaneRoomClear(); slBarsAt.Clear(); flAt.Clear();
                     if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "TRNS")
                         for (int k = r.ReadInt32(); k > 0; k--)
                         {
@@ -167,7 +211,22 @@ namespace PSXRacing.City
                             if (kind == 0) slTurnM[TurnKey(e, traffic == 0, side == 0)] = a1;
                             else if (kind == 2) slOpenM[e * 2 + traffic] = a0 > 0.5f ? -Mathf.Max(0.01f, a1) : a1;   // (s0 1: at most that far)
                             else if (kind == 4) slCentre[e * 2 + traffic] = a1;
-                            else if (kind > 10 && kind < 16) SlNarrow.Add((e, traffic == 0, side, kind - 10, a1));
+                            else if (kind == 5) SlTight.Add(e);
+                            else if (kind == 16) SlRule.Add(e);
+                            else if (kind == 17) SlExpress.Add((e, a0, a1));
+                            else if (kind == 6) SlExitLane[e] = (a0, Mathf.Max(5f, a1));
+                            else if (kind == 7) SlStands[e] = side == 0 ? 1 : -1;
+                            else if (kind == 8) SlOverHand.Add(e);
+                            else if (kind == 9) SlBayMore[e] = a1;
+                            else if (kind == 10) SlOpenTaper[e * 2 + traffic] = Mathf.Max(6f, a1);
+                            else if (kind > 10 && kind < 16) { SlNarrow.Add((e, traffic == 0, side, kind - 10, a1)); if (a0 > 0.5f) SlNarrowOwn.Add(e * 2 + traffic); }
+                            else if (kind == 28) { if ((side < 2 || side == 4 || side == 5) && (traffic == 0 || a1 > a0)) { SlShut.Add((e, side, traffic, a0, a1)); slShutEdges.Add(e); } }
+                            else if (kind == 31) LineModel.LaneRoomAdd(e, a0, a1);   // (MEDIANS 145) LineModel.LaneRoom.cs: how wide the plan draws a lane here
+                            else if (kind == 32) LineModel.LaneGapAdd(e, a0, a1);   // (MEDIANS 145) ... and how far apart its two directions stand (a median on an undivided piece, the wedge of paint before one)
+                            else if (kind == 29 || kind == 30) ReadPaintAdd(e, traffic, side, kind, a0, a1);   // (LANES 145) CityMeshes.ReadPaint.cs
+                            else if (kind == 33) slBarsAt.Add((e, a0, a1, traffic == 0 ? MedianBarStepM : traffic * 0.1f));   // (LANES 145) slanted yellow bars between the two yellow lines, as read on the photograph
+                            else if (kind == 34) LineModel.LaneYellowAdd(e, side, a0, a1);   // (MEDIANS 145) the yellow line's own place, as read on the photograph
+                            else if (kind == 35) flAt.Add((e, traffic, side, a0, a1));   // (MEDIANS 145) CityMeshes.FreeLines.cs: a white line that belongs to no lane of the piece
                             else if (kind >= 20 && kind <= 27) StripAdd(e, kind, a0, a1);   // (LANES-144) CityMeshes.MidStrip.cs
                             else { if (!slBays.TryGetValue(e, out var bl)) slBays[e] = bl = new List<(bool, bool, float, float)>(2); bl.Add((traffic == 0, side == 0, a0, a1)); }
                         }
@@ -192,7 +251,7 @@ namespace PSXRacing.City
             // through the median's concrete (n4441). PSX_CITY_SP_HANDLANES=0: both on them.
             var hand = RoadSurfaceOn && SurveyPatchOn && System.Environment.GetEnvironmentVariable("PSX_CITY_SP_HANDLANES") != "0" ? JunctionMeasures.Current : null; int kept = 0;
             if (hand != null) foreach (int e in hand.edges.Keys)
-                if (e >= 0 && e < slEdges) { slTo[e] = 255; slHasSet[e] = false; slN[e] = -1; slKeep[e] = 0; slReal[e] = 0; slHold[e] = 0; slOffs[e] = float.NaN; kept++; for (int q = 0; q < 4; q++) slTurnM.Remove((e << 2) | q); slBays.Remove(e); slStrip.Remove(e); for (int q = 0; q < 2; q++) { slOpenM.Remove(2 * e + q); slCentre.Remove(2 * e + q); } }
+                if (e >= 0 && e < slEdges && !SlOverHand.Contains(e)) { slTo[e] = 255; slHasSet[e] = false; slN[e] = -1; slKeep[e] = 0; slReal[e] = 0; slHold[e] = 0; slOffs[e] = float.NaN; kept++; for (int q = 0; q < 4; q++) slTurnM.Remove((e << 2) | q); slBays.Remove(e); slStrip.Remove(e); if (slShutEdges.Remove(e)) SlShut.RemoveAll(z => z.edge == e); for (int q = 0; q < 2; q++) { slOpenM.Remove(2 * e + q); slCentre.Remove(2 * e + q); } }
             if (kept > 0) Debug.Log($"[SurveyLanes] {kept} road pieces measured by hand keep their measure");
             Debug.Log($"[SurveyLanes] lane plan loaded: {slEdges} edges, {slL.Length} knots (PSX_CITY_SURVEYLANES on)");
             return true;
@@ -201,7 +260,7 @@ namespace PSXRacing.City
         /// <summary>(1) CityMap's loader calls this after the lane fits and before LineModel.Init: the plan's lane drops.</summary>
         public static void SurveyLanesParse(CityMap map, float[] taprOff)
         {
-            SlDropped = SlGained = SlSkipped = SlTwoSided = SlSeen = SlHatched = SlPainted = 0;
+            SlDropped = SlGained = SlSkipped = SlTwoSided = SlSeen = SlHatched = SlPainted = SlTurns = 0; SlTurnsSeen.Clear(); SlTurnsList?.Clear();
             if (!SurveyLanesOn || map == null || map.edges == null || !LanePlanLoaded(map)) return;
             HashSet<int> changed = null;
             foreach (var e in map.edges)
@@ -218,9 +277,21 @@ namespace PSXRacing.City
                     // (LANES-5) the lanes as photographed: the plan's own line set
                     int q = 5 * e.index, cen = slSet[q + 2] & 15, tF = slSet[q + 3], tB = slSet[q + 4]; bool hatch = cen == 3, painted = (slSet[q + 2] & 16) != 0;   // (LANES-12) 16: the photograph shows the yellow lines
                     if (slSet[q] + slSet[q + 1] + (cen >= 2 ? 1 : 0) != pr.lanes) { SlSkipped++; continue; }
-                    SlSeen++; if (hatch) SlHatched++;
+                    SlSeen++; if (hatch) SlHatched++; SlTurnsSeen.Add(e.index);
+                    if (SlTurnsList != null)
+                    {
+                        string Tag(byte[] l) => l == null ? "-" : string.Join(",", System.Array.ConvertAll(l, q => q.ToString())); if (TurnLanesOn) EnsureTurnLanes(); (byte[] f, byte[] b) w = (null, null); if (turnLanes != null) turnLanes.TryGetValue(e.wayId, out w);
+                        bool same = to == e.profile && e.hasLset && e.lsNF == slSet[q] && e.lsNB == slSet[q + 1] && e.lsCentre == (hatch ? 2 : cen) && !hatch;
+                        SlTurnsList.Append($"{e.index}\t{e.name}\t{e.length:0}\t{(same ? "same number" : "other number")}\t{e.lsNF}|{e.lsNB}\t{e.lsTurnOnly & 255}|{e.lsTurnOnly >> 8}\t{slSet[q]}|{slSet[q + 1]}\t{tF}|{tB}\t{Tag(w.f)}\t{Tag(w.b)}\n");
+                    }
                     if (to == e.profile && e.hasLset && e.lsNF == slSet[q] && e.lsNB == slSet[q + 1] && e.lsCentre == (hatch ? 2 : cen) && !hatch)
-                    { if (painted && (e.lsFlags & 1) == 0) { e.lsFlags |= 1; SlPainted++; } continue; }
+                    {
+                        if (painted && (e.lsFlags & 1) == 0) { e.lsFlags |= 1; SlPainted++; }
+                        // (LANES 145) the number was the map's already, the turn lanes are not: they were left as the map has them (Eastway 7989: the right turn lane was missing)
+                        if (TurnsReadOn && e.lsTurnOnly != (ushort)(tF | (tB << 8)))
+                        { e.lsTurnOnly = (ushort)(tF | (tB << 8)); e.lsFlags = (byte)((e.lsFlags & ~(2 | 4)) | 1 | ((tF & 1) != 0 ? 2 : 0) | ((tB & 1) != 0 ? 4 : 0)); SlTurns++; }
+                        continue;
+                    }
                     e.hasLset = true; e.lsNF = slSet[q]; e.lsNB = slSet[q + 1]; e.lsCentre = (byte)(hatch ? 2 : cen); e.lsHatch = hatch;
                     e.lsTurnOnly = (ushort)(tF | (tB << 8));
                     e.lsFlags = (byte)((e.lsFlags & ~(2 | 4)) | 1 | ((tF & 1) != 0 ? 2 : 0) | ((tB & 1) != 0 ? 4 : 0));
@@ -280,6 +351,8 @@ namespace PSXRacing.City
                     SlTwoSided = extra.Count / 2;
                 }
             }
+            if (SlTurnsList != null) System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("PSX_TURNSLIST"), SlTurnsList.ToString());
+            if (TurnsReadOn) Debug.Log($"[SurveyLanes] TURNSREAD: the turn lanes as read on {SlTurns} roads whose number of lanes the map had already");
             Debug.Log($"[SurveyLanes] lanes: {SlDropped} edges take the plan's lane count ({SlGained} of them gain lanes the survey holds, the rest drop lanes it does not; {SlSkipped} left: their profile moved since the plan; {SlTwoSided} joints open or end a lane on each side); {SlSeen} edges carry the lanes of a photograph, {SlHatched} of them a painted median, {SlPainted} get the yellow line it shows");
         }
 
@@ -290,6 +363,8 @@ namespace PSXRacing.City
         // yellow line a side, single yellow bars across it every 9 to 14 m, each bar's end at the lane on the right of a
         // driver further on than its other end (Steele Creek Road, Ridge Road, Mallard Creek Road, Rocky River Road). The bars
         // stop short of a junction: there the median is the left-turn lane.
+        /// <summary>Kind 33 of the lane plan: slanted bars between the two yellow lines, the first at s0 (metres from the piece's end a, on the line left of a to b), one every step up to s1. No row: nothing here runs.</summary>
+        static readonly List<(int edge, float s0, float s1, float step)> slBarsAt = new List<(int, float, float, float)>(8);
         const float MedianBarStepM = 12f, MedianBarW = 0.35f, MedianBarOpenM = 25f;
         static void PaintedMedians(CityMap map, Trims t)
         {
@@ -305,7 +380,9 @@ namespace PSXRacing.City
                 if (strip != null) { foreach (var p in strip) if (p.kind == 23) Bars(e, Mathf.Max(p.s0, Mathf.Max(t.TrimAt(e, e.a) + 1f, pkA)), Mathf.Min(p.s1, e.length - Mathf.Max(t.TrimAt(e, e.b) + 1f, pkB))); continue; }
                 Bars(e, s0, s1);
             }
-            void Bars(CityMap.Edge e, float s0, float s1)
+            foreach (var r in slBarsAt) { var e = map.edges[r.edge]; if (e.a != e.b && !e.oneway) Bars(e, Mathf.Max(0f, t.TrimAt(e, e.a) + 1f), Mathf.Min(r.s1, e.length - t.TrimAt(e, e.b) - 1f), r.s0, r.step, 0.6f); }
+            FreeLines(map, t);
+            void Bars(CityMap.Edge e, float s0, float s1, float first = 0f, float step = MedianBarStepM, float least = 1.2f)
             {
                 if (s1 - s0 < 8f) return;
                 // the two lines of the median, where they are drawn at s (NaN: the median is not there yet)
@@ -317,10 +394,10 @@ namespace PSXRacing.City
                         if (lay.kind[l.k] == LineModel.KYellow) { if (nY++ == 0) lo = l.lat; else hi = l.lat; }
                     if (nY != 2) return false;
                     if (lo > hi) { float q = lo; lo = hi; hi = q; }
-                    return hi - lo >= 1.2f && hi - lo <= 5.5f;
+                    return hi - lo >= least && hi - lo <= 5.5f;
                 }
                 var pieces = new List<Vector2[]>(16); var bps = new List<float>(64); float h = MedianBarW * 1.41421356f;
-                for (float y = Mathf.Ceil(s0 / MedianBarStepM) * MedianBarStepM; y < s1; y += MedianBarStepM)
+                for (float y = first + Mathf.Ceil((Mathf.Max(first, s0) - first) / step) * step; y < s1; y += step)
                 {
                     if (!At(y, out _, out float hi0)) continue;
                     if (!At(y, out float lo0, out _)) continue;
@@ -346,13 +423,13 @@ namespace PSXRacing.City
         /// <summary>The plan's value at arc s: knot 0 at s = 0, knots 1..n at s0 + (k - 1) * 10, knot n + 1 at the length.</summary>
         static float SlAt(short[] v, int ei, float s, float len)
         {
-            int n = slN[ei], o = slOff[ei];
-            float s0 = slS0[ei];
-            float Pos(int k) => k == 0 ? 0f : k == n + 1 ? len : s0 + (k - 1) * SlStep;
+            int n = slN[ei], o = slOff[ei]; if (n < 0) return float.NaN;   // (GROUND 145: only its curbs are traced, CtHas)
+            float s0 = slS0[ei], step = SlRule.Contains(ei) ? 5f : SlStep;   // (LANES 145: where the survey rules a knot stands every 5 m; the map line may swing 10 m aside within 25 at a split)
+            float Pos(int k) => k == 0 ? 0f : k == n + 1 ? len : s0 + (k - 1) * step;
             // (a knot may be the game's own edge - at a bridge, a split's taper, a road the plan does not cover: NaN up to the next known knot)
             if (s <= 0f) return v[o] == SlUnknown ? float.NaN : v[o] * 0.01f;
             // the knot at or after s, found directly (knots 1..n are 10 m apart)
-            int k = s < s0 ? 1 : Mathf.Min(n + 1, Mathf.FloorToInt((s - s0) / SlStep) + 2);
+            int k = s < s0 ? 1 : Mathf.Min(n + 1, Mathf.FloorToInt((s - s0) / step) + 2);
             if (k <= n && Pos(k) < s) k++;
             if (k < n + 2)
             {
@@ -457,19 +534,19 @@ namespace PSXRacing.City
             {
                 if (slice.ElapsedMilliseconds > 150) { yield return null; slice.Restart(); }
                 int ei = e.index;
-                if (slN[ei] < 0 || e.a == e.b || e.length < 1f || (e.lmPlus == 0f && e.lmMinus == 0f)) continue;
+                bool rw = RwHas(ei); if (slN[ei] < 0 && !CtHas(ei) && !OlRowHas(map, ei) && !rw || e.a == e.b || e.length < 1f || (e.lmPlus == 0f && e.lmMinus == 0f)) continue;
                 int n = Mathf.CeilToInt(e.length / SlDs) + 1;
                 var pl = new EdgePlan { len = e.length, p = new float[n], m = new float[n], sh = new float[n], tp = new float[n], tm = new float[n] };
                 float lanesP = e.lmPlus - e.shl, lanesM = e.lmMinus - e.shr;   // the lanes' outer edges, unshifted
                 for (int i = 0; i < n; i++)
                 {
                     float s = Mathf.Min(i * SlDs, e.length);
-                    float sh = SlAt(slSh, ei, s, e.length) - e.lmOff;   // the plan holds the lanes' centre off the OSM line
+                    float mid = e.lmOff; if (rw && slN[ei] < 0) RwAt(ei, s, 2, ref mid); float sh = slN[ei] < 0 ? mid - e.lmOff : SlAt(slSh, ei, s, e.length) - e.lmOff;   // the plan holds the lanes' centre off the OSM line
                     if (Mathf.Abs(sh) < 0.02f) sh = 0f;
-                    float tP = SlAt(slL, ei, s, e.length), tM = SlAt(slR, ei, s, e.length);
+                    float tP = SlAt(slL, ei, s, e.length), tM = SlAt(slR, ei, s, e.length); if (rw) { RwAt(ei, s, 0, ref tP); RwAt(ei, s, 1, ref tM); } bool ctP = CtCurbAt(ei, s, true, ref tP), ctM = CtCurbAt(ei, s, false, ref tM); OlCurbAt(map, ei, s, true, ref tP, out float wP); OlCurbAt(map, ei, s, false, ref tM, out float wM);
                     pl.sh[i] = sh; pl.tp[i] = tP; pl.tm[i] = tM;
-                    pl.p[i] = float.IsNaN(tP) ? e.lmPlus + sh : Mathf.Clamp(tP, lanesP + sh + SlMinShoulder, e.lmPlus + sh + SlMaxWiden);
-                    pl.m[i] = float.IsNaN(tM) ? e.lmMinus - sh : Mathf.Clamp(tM, lanesM - sh + SlMinShoulder, e.lmMinus - sh + SlMaxWiden);
+                    pl.p[i] = float.IsNaN(tP) ? e.lmPlus + sh : Mathf.Clamp(tP, ctP ? 0.5f : Mathf.Lerp(lanesP + sh + SlMinShoulder, 0.5f, wP), e.lmPlus + sh + (ctP || wP > 0.99f || rw || SlRule.Contains(ei) ? 25f : SlMaxWiden));
+                    pl.m[i] = float.IsNaN(tM) ? e.lmMinus - sh : Mathf.Clamp(tM, ctM ? 0.5f : Mathf.Lerp(lanesM - sh + SlMinShoulder, 0.5f, wM), e.lmMinus - sh + (ctM || wM > 0.99f || rw || SlRule.Contains(ei) ? 25f : SlMaxWiden));
                     pl.max = Mathf.Max(pl.max, Mathf.Max(pl.p[i], pl.m[i]));
                 }
                 {
@@ -480,6 +557,7 @@ namespace PSXRacing.City
                 SlEnd(pl.p, e.length); SlEnd(pl.m, e.length); SlEnd(pl.sh, e.length); SlEnd(pl.tp, e.length); SlEnd(pl.tm, e.length);
                 e.plan = pl; SlPlanned++;
             }
+            PcBuild(map);
             Debug.Log($"[SurveyLanes] planned pavement: {SlPlanned} edges (their trims, corners, kerbs and clearances read the plan)");
         }
 
@@ -540,6 +618,7 @@ namespace PSXRacing.City
             {
                 var pl = e.plan; if (pl == null) continue;
                 int n = pl.p.Length; long tag = SurveyLaneTag(e.index);
+                bool rule = SlRule.Contains(e.index); if (rule && e.lmEase != null) { e.lmEase = System.Array.FindAll(e.lmEase, z => !z.shift); if (e.lmEase.Length == 0) e.lmEase = null; }
                 bool ruled = e.lmEase != null;   // the line model has tapers of its own here
                 // how much of the plan applies at each sample: none where the line model's own shift is at its fullest, all of it where
                 // that shift is none, in between by its share (LANES-7: it used to give way within the first 10 to 50 cm of that shift,
@@ -583,7 +662,7 @@ namespace PSXRacing.City
                     SlShifted++;
                 }
                 // the pavement edge per side, pavement only, never inside the lanes (the extents read once per sample)
-                bool cutKerb = ruled && !SurveyRealEdges(e);
+                bool rwE = RwHas(e.index), cutKerb = ruled && !rule && !rwE && !SurveyRealEdges(e);
                 int kpe = SurveyKeepEdge(e); bool keepP = (kpe & 1) != 0, keepM = (kpe & 2) != 0;
                 float[] wp = new float[n], wm = new float[n]; bool anyP = false, anyM = false, gapP = false, gapM = false, lastP = false, lastM = false;
                 for (int i = 0; i < n; i++)
@@ -592,19 +671,19 @@ namespace PSXRacing.City
                     LineModel.Extents(e, s, out cM, out cP);
                     if (ruled) LineModel.ExtentsBefore(e, s, out lM, out lP);   // the lanes' frame: lanes + shoulders, their tapers in
                     else { lM = cM; lP = cP; }
-                    float tP = i == n - 1 ? SlAt(slL, e.index, s, e.length) : pl.tp[i], tM = i == n - 1 ? SlAt(slR, e.index, s, e.length) : pl.tm[i];
+                    float tP = i == n - 1 ? SlAt(slL, e.index, s, e.length) : pl.tp[i], tM = i == n - 1 ? SlAt(slR, e.index, s, e.length) : pl.tm[i]; if (rwE && i == n - 1) { RwAt(e.index, s, 0, ref tP); RwAt(e.index, s, 1, ref tM); } float qP = tP, qM = tM; bool ctP = CtCurbAt(e.index, s, true, ref qP), ctM = CtCurbAt(e.index, s, false, ref qM); if (i == n - 1) { tP = qP; tM = qM; } float oP = tP, oM = tM; bool olP = OlCurbAt(map, e.index, s, true, ref oP, out float wP), olM = OlCurbAt(map, e.index, s, false, ref oM, out float wM); if (i == n - 1) { tP = oP; tM = oM; }
                     gapP |= float.IsNaN(tP); gapM |= float.IsNaN(tM); if (i == n - 1) { lastP = !float.IsNaN(tP); lastM = !float.IsNaN(tM); }
                     if (!float.IsNaN(tP))
                     {
-                        float floor = lP - e.shl + SlMinShoulder, want = Mathf.Min(tP, cP + SlMaxWiden);
-                        if (cutKerb) want = Mathf.Min(want, lP - e.shl + Mathf.Max(keepP ? 3.6f : 1.4f, e.shl) + SlJointRoom(e, true, keepP, s));   // (a lane still opening on its taper, no edge line: the kerb opens with it)
+                        float floor = ctP ? 0.5f : Mathf.Lerp(lP - e.shl + SlMinShoulder, 0.5f, wP), want = Mathf.Min(tP, cP + (ctP || rule || rwE ? 25f : SlMaxWiden));
+                        if (cutKerb && !olP && !ctP) want = Mathf.Min(want, lP - e.shl + Mathf.Max(keepP ? 3.6f : 1.4f, e.shl) + SlJointRoom(e, true, keepP, s));   // (a lane still opening on its taper, no edge line: the kerb opens with it)
                         if (want < floor) { want = floor; SlFloored++; }
                         wp[i] = want - cP; anyP |= Mathf.Abs(wp[i]) > 0.005f;
                     }
                     if (!float.IsNaN(tM))
                     {
-                        float floor = lM - e.shr + SlMinShoulder, want = Mathf.Min(tM, cM + SlMaxWiden);
-                        if (cutKerb) want = Mathf.Min(want, lM - e.shr + Mathf.Max(keepM ? 3.6f : 1.4f, e.shr) + SlJointRoom(e, false, keepM, s));
+                        float floor = ctM ? 0.5f : Mathf.Lerp(lM - e.shr + SlMinShoulder, 0.5f, wM), want = Mathf.Min(tM, cM + (ctM || rule || rwE ? 25f : SlMaxWiden));
+                        if (cutKerb && !olM && !ctM) want = Mathf.Min(want, lM - e.shr + Mathf.Max(keepM ? 3.6f : 1.4f, e.shr) + SlJointRoom(e, false, keepM, s));
                         if (want < floor) { want = floor; SlFloored++; }
                         wm[i] = want - cM; anyM |= Mathf.Abs(wm[i]) > 0.005f;
                     }
