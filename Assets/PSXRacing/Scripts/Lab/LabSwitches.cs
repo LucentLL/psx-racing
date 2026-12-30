@@ -12,7 +12,7 @@ namespace PSXRacing
     public enum LabWhen { Now, NextLoad, BuiltIn }
 
     /// <summary>The LAB page's tabs, in strip order.</summary>
-    public enum LabGroup { Rain, Lights, World, Cars, Traffic, Tapes }
+    public enum LabGroup { Keep, Rain, Lights, World, Cars, Traffic, Tapes }
 
     /// <summary>
     /// One DECISION the owner has to make (not one environment variable): a plain name, one line saying what to
@@ -2409,6 +2409,7 @@ namespace PSXRacing
         public static List<LabRow> Rows(LabGroup? g = null)
         {
             if (!booted) Boot();
+            if (g == LabGroup.Keep) return LabKeep.Rows();   // (the other tabs' rows, picked out)
             var list = new List<LabRow>();
             foreach (var r in all)
                 if (r.present && (!r.pcOnly || PlatformProfile.PC) && (g == null || r.group == g.Value)) list.Add(r);

@@ -81,6 +81,26 @@ namespace PSXRacing.EditorTools
                     Check(LabSwitches.Rows((LabGroup)g).Count > 0, "the " + g + " tab has rows");
                 Check(LabCatalog.TabNames.Length == System.Enum.GetValues(typeof(LabGroup)).Length, "one LAB tab per group");
 
+                // ---- KEEP OR CUT: the first tab, no switch of its own -------------
+                var keep = LabSwitches.Rows(LabGroup.Keep);
+                Check((int)LabGroup.Keep == 0 && LabCatalog.TabNames[0] == "KEEP OR CUT" && keep.Count >= (PlatformProfile.PC ? 18 : 12) && keep.Distinct().Count() == keep.Count && keep.All(rows.Contains),
+                      "KEEP OR CUT is the first tab, and all of it are rows of the other tabs", keep.Count + " rows");
+                var unknown = LabKeep.Ids.Where(id => LabSwitches.Find(id) == null).Except(new[] { "inspectpicture", "standinengine" }).ToList();   // (these two come with the INSPECT round)
+                Check(unknown.Count == 0 && LabKeep.Ids.Distinct().Count() == LabKeep.Ids.Count(), "every row it names exists", string.Join(", ", unknown));
+                var shown = LabCatalog.Items(0);
+                foreach (var it in shown.Where(i => !i.foot))
+                {
+                    float w = 0f; foreach (var tail in new[] { "OFF · NEXT LOAD", "OFF · CHANGED", "OFF · DEFAULT", "VISUAL ONLY" }) w = Mathf.Max(w, MenuWidth(tail));
+                    Check(it.name == it.name.ToUpperInvariant() && RowW - PadX * 2f - MenuWidth(it.name) - w >= GapX && it.blurb.Length > 20 && it.changed == null, "KEEP OR CUT > " + it.name + ": room for its value, and a line", it.value() + " / " + it.blurb);
+                }
+                var strip = LabSwitches.Find("eventgap");
+                var its = shown.First(i => i.name == "EVENT TIMELINE");
+                bool wasOn = strip.Chosen;
+                its.apply();
+                Check(strip.Chosen == !wasOn && its.value().StartsWith(wasOn ? "OFF" : "ON"), "pressed there, the one switch is flipped", its.value());
+                its.apply();
+                Check(strip.Chosen == wasOn, "and back");
+
                 // ---- a row whose switch does not exist (an unmerged branch) never shows
                 LabSwitches.Register(new LabRow { id = "selftest_missing", group = LabGroup.Lights, name = "MISSING", when = LabWhen.Now,
                                                   look = "x", env = new[] { "PSX_SELFTEST_MISSING" }, members = new[] { "StreetLights.NoSuchSwitchAtAll" } });

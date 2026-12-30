@@ -250,6 +250,20 @@ namespace PSXRacing
             return all;
         }
 
+        /// <summary>How much damage does, as GAMEPLAY has it and the LAB's KEEP OR CUT shows it again: an arcade race's
+        /// (ArcadeDamage, a preference) or the career's (VisualOnly, in its save). Null: neither is there.</summary>
+        public static SettingItem DamageItem() =>
+            ArcadeDamage.On && ArcadeMode.Active
+                ? new SettingItem
+                {
+                    tab = SettingsTab.Gameplay, name = "DAMAGE", value = () => ArcadeDamage.Label,
+                    blurb = "FULL: crashes break the car, and a wreck is a DNF. VISUAL ONLY: it looks damaged but drives as before. Next race.",
+                    apply = () => ArcadeDamage.Cycle(),
+                }
+            : VisualOnly.Offered
+                ? new SettingItem { tab = SettingsTab.Gameplay, name = "DAMAGE", value = () => VisualOnly.Label, blurb = VisualOnly.Blurb, apply = VisualOnly.Toggle }
+                : null;
+
         public static List<SettingItem> Items(SettingsHost host, System.Action openCredits = null)
         {
             var list = new List<SettingItem>();
@@ -292,12 +306,8 @@ namespace PSXRacing
                  () => ClusterBulbs.Cycle(1));
             // Crash damage: the arcade's (ArcadeDamage, a preference) and the
             // career's (VisualOnly, in its save).
-            if (ArcadeDamage.On && ArcadeMode.Active)
-                Step(SettingsTab.Gameplay, "DAMAGE", () => ArcadeDamage.Label,
-                     "FULL: crashes break the car, and a wreck is a DNF. VISUAL ONLY: it looks damaged but drives as before. Next race.",
-                     () => ArcadeDamage.Cycle());
-            else if (VisualOnly.Offered)
-                Step(SettingsTab.Gameplay, "DAMAGE", () => VisualOnly.Label, VisualOnly.Blurb, VisualOnly.Toggle);
+            var damage = DamageItem();
+            if (damage != null) list.Add(damage);
             // On foot only - and the CITY edition has no feet: nobody gets out
             // of a car there, so the row would be a switch for nothing.
             if (Edition.HasCareer)
