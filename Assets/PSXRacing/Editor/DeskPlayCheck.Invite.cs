@@ -66,9 +66,19 @@ namespace PSXRacing.EditorTools
                 Ok(Get<string>("tab") == "computer" && stage != null, "1. COMPUTER: he sits at it, it has booted", Get<string>("tab"));
                 yield return Still();
                 // 2. lean back, the mail
-                if (finger) yield return Until(() => Find("Btn_desk_mail") != null, 2f);
-                if (Find("Btn_desk_mail") == null) { yield return Press(GamepadButton.East); yield return Still(); }
-                yield return Do("Btn_desk_mail", false);
+                if (finger)
+                {
+                    // (a finger has no B: the letters beside the monitor, or the mail's own small button where they are out of the picture)
+                    yield return Until(() => Find("Btn_desk_mail") != null || Find("Btn_device_mail") != null, 3f);
+                    string mail = Find("Btn_desk_mail") != null ? "Btn_desk_mail" : "Btn_device_mail";
+                    Ok(Find(mail) != null, "   the mail can be tapped from the screen", mail);
+                    yield return Do(mail, false);
+                }
+                else
+                {
+                    if (stage != null && !stage.Leaned) { yield return Press(GamepadButton.East); yield return Still(); }
+                    yield return Do("Btn_desk_mail", false);
+                }
                 yield return Frames(4);
                 var letter = Get<MailItem>("mailOpen");
                 Ok(Get<string>("tab") == "mail" && letter != null && letter.subject == Blacklist.InviteHead, "2. MAIL: the invitation lies on top", letter != null ? letter.subject : Get<string>("tab"));
