@@ -152,7 +152,8 @@ namespace PSXRacing.EditorTools
             Check(car.Body.linearVelocity.magnitude < 0.05f, "and it stands as a delivery's stop asks for", N(car.Body.linearVelocity.magnitude) + " m/s");
 
             // 2. out, away on foot, and in again
-            Check(ForecourtMode.RequestGetOut(), "the door opens"); for (float t = Time.time; !ForecourtMode.OnFoot && Time.time - t < 8f;) { Foot(0f, 0f); yield return null; }
+            // (beside a pump the door is the pump's own offer, not the get-out button's)
+            Out(); for (float t = Time.time; !ForecourtMode.OnFoot && Time.time - t < 8f;) { Foot(0f, 0f); yield return null; }
             Check(ForecourtMode.OnFoot, "he is out"); yield return FootFor(0f, 0f, 6f); Check(From(rest) < 0.1f, "on foot for 6 s: the car stays", N(From(rest)) + " m");
             // (the pad's triggers do not reach it either)
             yield return FootFor(1f, 0f, 2f); Check(From(rest) < 0.1f, "the trigger pulled on foot: it stays", N(From(rest)) + " m");
@@ -161,7 +162,7 @@ namespace PSXRacing.EditorTools
 
             // 3. out while it still rolls at a walk
             yield return Walk(start, way, 1.5f); float v = car.forwardSpeed; rest = car.transform.position;
-            fm.StartCoroutine((IEnumerator)typeof(ForecourtMode).GetMethod("GetOut", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(fm, null));
+            Out();
             yield return FootFor(0f, 0f, 3f); var stopped = car.transform.position; float ran = From(rest); yield return FootFor(0f, 0f, 5f);
             Check(v > 0.8f && ran < 2.5f && From(stopped) < 0.1f, "out while it rolls: it stops and stays", N(v) + " m/s, stopped after " + N(ran) + " m, then " + N(From(stopped)) + " m in 5 s");
             yield return In(); yield return FootFor(0f, 0f, 3f); Check(From(stopped) < 0.1f, "in again: it stays", N(From(stopped)) + " m");
@@ -187,6 +188,8 @@ namespace PSXRacing.EditorTools
             Check(From(rest) < 0.1f, "put down after a drive, both feet off: it stands", N(From(rest)) + " m");
             InputSystem.RemoveDevice(pad);
         }
+
+        void Out() => fm.StartCoroutine((IEnumerator)typeof(ForecourtMode).GetMethod("GetOut", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(fm, null));
 
         IEnumerator In()
         {
