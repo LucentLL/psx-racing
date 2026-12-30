@@ -4763,7 +4763,7 @@ namespace PSXRacing
         /// </summary>
         public void TeleportTo(Vector3 position, Quaternion rotation)
         {
-            TeleportCount++; DropEase();
+            TeleportCount++; DropEase(); converterMoves = false;   // (a car that is put down stands, automatic or not, until he touches the gas)
             ForgetGround(rotation);
 #if UNITY_EDITOR
             Teleported?.Invoke(this, transform.position, position);
