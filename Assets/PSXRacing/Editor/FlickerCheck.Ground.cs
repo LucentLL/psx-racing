@@ -24,7 +24,8 @@ namespace PSXRacing.EditorTools
         sealed class Held { public float at, old = float.NaN, h = float.NaN, to; }
         readonly Dictionary<int, Held> heldGround = new Dictionary<int, Held>();
         StringBuilder groundCsv = new StringBuilder();
-        static float Const(string name) { var f = typeof(CarLights).GetField(name, AnyField | BindingFlags.FlattenHierarchy); return f == null ? float.NaN : System.Convert.ToSingle(f.IsLiteral ? f.GetRawConstantValue() : f.GetValue(null)); }
+        // (its own flags: a static of the class's other file may not be set yet when these are read, and every car counted as without a pool)
+        static float Const(string name) { var f = typeof(CarLights).GetField(name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic); return f == null ? float.NaN : System.Convert.ToSingle(f.IsLiteral ? f.GetRawConstantValue() : f.GetValue(null)); }
         static readonly float beamRange = Const("BeamRange"), poolRes = Const("PoolRes"), poolTexel = Const("PoolTexelM");
 
         static float Step(float a, float b, float x) { x = Mathf.Clamp01((x - a) / (b - a)); return x * x * (3f - 2f * x); }
@@ -47,6 +48,7 @@ namespace PSXRacing.EditorTools
         void GroundLog(string part, Vector3 eye, RaceManager rm, CarController player)
         {
             float now = PictureClock.time, far = poolRes * poolTexel * 0.5f;
+            if (!(far > 0f) || !(beamRange > 0f)) { if (frameNo == 0) FlickerCheck.Line("FAIL the pools' constants were not read: no light by any rule in this log"); far = 0f; }
             var all = CarLights.ProbeAll;
             for (int i = 0; i < all.Count; i++)
             {

@@ -352,7 +352,7 @@ namespace PSXRacing.EditorTools
                 lateWork = () => { LogFrame(part, still, rm, car); done = true; };
                 yield return null;
                 while (!done) yield return null;
-                if (still && Time.realtimeSinceStartup - out0 > 8f) { Flush(part); out0 = Time.realtimeSinceStartup; }   // (a run that is ended leaves its log)
+                if (Time.realtimeSinceStartup - out0 > (still ? 8f : 60f)) { Flush(part); out0 = Time.realtimeSinceStartup; }   // (a run that is ended leaves its log)
             }
             Time.captureFramerate = rate;
         }
