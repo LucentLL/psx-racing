@@ -28,7 +28,7 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static partial class CrashBench
     {
-        const int W = 1916, H = 1027;
+        static readonly int W = int.Parse(Env("PSX_CB_W", "1916")), H = int.Parse(Env("PSX_CB_H", "1027"));
         static StringBuilder log;
         static void L(string s) { log.AppendLine(s); Debug.Log("[CrashBench] " + s); }
         static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
