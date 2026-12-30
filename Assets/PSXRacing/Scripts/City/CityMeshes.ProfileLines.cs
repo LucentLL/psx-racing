@@ -25,6 +25,8 @@ namespace PSXRacing.City
             if (!pwRows.TryGetValue(edge, out var by)) pwRows[edge] = by = new SortedDictionary<int, List<Vector2>>(); int key = style * 256 + id; if (!by.TryGetValue(key, out var l)) by[key] = l = new List<Vector2>(8); l.Add(new Vector2(a0, a1));
         }
         /// <summary>This piece's white line k is not painted by the rules: its lines come from the street's profile.</summary>
+        /// <summary>Has this piece of road a profile (a row of kind 37)?</summary>
+        internal static bool PwHas(int edge) => LineModel.LaneYellowRows(edge, 0) != null && pwPhase.ContainsKey(edge);
         internal static bool PwOff(CityMap.Edge e, int k) => pwPhase.Count > 0 && k >= 0 && pwPhase.ContainsKey(e.index) && !YcIsYellow(e, k);
 
         static void ProfileLines(CityMap map, Trims t)
@@ -57,6 +59,7 @@ namespace PSXRacing.City
                         float on = style == 1 ? PwDashM : PwDotM, every = style == 1 ? PwDashEveryM : PwDotEveryM, ph = pwPhase[ei];
                         for (float s = Mathf.Floor((s0 + ph) / every) * every - ph; s < s1; s += every) Lay(Mathf.Max(s0, s), Mathf.Min(s1, s + on));
                     }
+                    if (gaps.Count > 0) FyNoStubs(pcs, bp, style == 0 ? FyStubM : style == 1 ? 0.9f : 0.3f);   // (MEDIANS 145) no dot between two bars
                     if (pcs.Count == 0) continue; bp.Sort(); var uq = new List<float>(bp.Count); foreach (float v in bp) if (uq.Count == 0 || v - uq[uq.Count - 1] > 1e-3f) uq.Add(v); if (uq.Count < 2) continue; var tg = e.TangentAt(0.5f * (s0 + s1));
                     add.Add(new PaintMark { style = MkGlyph, edge = ei, s0 = uq[0], s1 = uq[uq.Count - 1], pieces = pcs, bps = uq.ToArray(), side = 0, what = ProfileLine, hdg = Mathf.Repeat(Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg, 360f) }); PwLines++;
                 }

@@ -1175,7 +1175,7 @@ namespace PSXRacing.City
                 foreach (var la in spCarry)
                 {
                     byte kd = lay.kind[la.k];
-                    bool edgeLn = kd == LineModel.KEdgeP || kd == LineModel.KEdgeM; if (PwOff(e, la.k)) continue;   // (LANES 145) laid from the profile
+                    bool edgeLn = kd == LineModel.KEdgeP || kd == LineModel.KEdgeM; if (PwOff(e, la.k) || FyWhole(e) && YcIsYellow(e, la.k)) continue;   // (LANES 145) laid from the profile; (MEDIANS 145) the yellow line too
                     bool fork = fork9 == la.k; if (edgeLn && !fork && (inner9 == la.k || inner9 == -2)) continue;
                     if (SpOneLinesOn) { float to = fork ? 0f : edgeLn ? oldEdge : old; cut9 = 0f; if (split9 && a.id == sT && to < 0.5f) to = Mathf.Max(to, cut9 = SpSwingCut(map, js, sT, la.k, sH1, sH2)); if (to >= row - gap7) continue; sOld = fromA ? to : e.length - to; }
                     else if (edgeLn)
@@ -1260,7 +1260,7 @@ namespace PSXRacing.City
                 foreach (var mk in ms)
                 {
                     bool own8 = SpOwnLat(mk);
-                    if (mk.style != MkLS && mk.style != MkDW && mk.style != MkYS && !own8) continue; if (!own8 && PwOff(e, mk.k)) continue;
+                    if (mk.style != MkLS && mk.style != MkDW && mk.style != MkYS && !own8) continue; if (!own8 && (PwOff(e, mk.k) || FyWhole(e) && mk.k >= 0 && YcIsYellow(e, mk.k))) continue;
                     // (PATCH-7) the dotted line over "the mouth of" a road that is in truth the one that runs through (the other one stops)
                     if (mk.style == MkDW && hostM >= 0 && e.index != hostM && e.index != hostN && mk.what != null && (mk.what.EndsWith("mouth of e" + hostM) || mk.what.EndsWith("mouth of e" + hostN))) continue;
                     // (PATCH-7) a mark's span often runs to the node; the old ribbon showed it only to its own trim (n1238, n774: lane
