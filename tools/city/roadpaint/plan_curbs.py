@@ -1,3 +1,4 @@
+import sys; sys.exit("DEAD since 12-30 03:55: this program fits lanes or curbs to the photo or survey piece by piece, every few metres. That made the waves (LINES_MAKE_SENSE.md). One smooth profile per street instead: profile.py")
 # plan_curbs.py charlotte_paintplan.bytes charlotte_islandplan.bytes charlotte_outlines.bytes OUT.bytes
 # Adds the curbs of the painted places to the paint plan (its fourth list of curves): the outlines of the islands (IPLN v3) and of the junctions (JOUT v3, without
 # the street mouths and without any piece that a traced car lane crosses) within 30 m of a zone. The rivals' line and their junction turns keep off them (CityMeshes.RaceLines.cs). Game-made places, no survey rows.

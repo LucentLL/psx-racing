@@ -1,3 +1,4 @@
+import sys; sys.exit("DEAD since 12-30 03:55: this program fits lanes or curbs to the photo or survey piece by piece, every few metres. That made the waves (LINES_MAKE_SENSE.md). One smooth profile per street instead: profile.py")
 # ln20.py IN CITY OUT : lane sets and openings of the next ten places as photographed; the widths (left, right) stay MEDIANS'
 import sys; IN,CT,OUT=sys.argv[1:4]; sys.path.insert(0,'.'); sys.argv=['x']
 from street import *

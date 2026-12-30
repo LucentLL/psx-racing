@@ -1,3 +1,4 @@
+import sys; sys.exit("DEAD since 12-30 03:55: this program fits lanes or curbs to the photo or survey piece by piece, every few metres. That made the waves (LINES_MAKE_SENSE.md). One smooth profile per street instead: profile.py")
 # half50.py IN CITY CURBTRACE OUT : the north half of South Tryon between Kingston and West Boulevard (12863), drawn as its own one-way street 10-20 ft beside the other half: its right edge = the traced north curb, its left edge 7.1 m from it, on the yellow line (the road is one paved width)
 import sys,struct; IN,CT,CB,OUT=sys.argv[1:5]; sys.path.insert(0,'.'); sys.argv=['x']
 from street import *

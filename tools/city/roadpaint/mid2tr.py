@@ -1,3 +1,4 @@
+import sys; sys.exit("DEAD since 12-30 03:55: this program fits lanes or curbs to the photo or survey piece by piece, every few metres. That made the waves (LINES_MAKE_SENSE.md). One smooth profile per street instead: profile.py")
 # mid2tr.py TSV NAME CITY PLAN PIECE,PIECE.. [PIECE,..] : the machine reading of a stretch between crossings (MEDIANS, from_medians/midblock) as a trace like the places' own: one trace file NAME.txt (frames NAMEa, NAMEb ..), its areas (zones.json) and car lanes (tracks.txt),
 # written into PAINT_ZONES. Every group of pieces = one roadway in the order in which it runs (a half of a divided road is a group of its own). Where a traced place lies, its trace counts: areas and lines end at its area.
 import sys,os,json,math; TSV,NM,CT,PL,*GR=sys.argv[1:]; os.environ.setdefault('PAINT_ZONES','C:/Users/mcgee/PSXWork/lanes145/paint/b1'); sys.argv=['x']; sys.path.insert(0,'.')
