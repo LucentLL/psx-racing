@@ -10,11 +10,28 @@
 // the per-pixel table, the low beam of PSXHeadlights.cginc evaluated on the
 // ground under the car (N up), x the share the table does not give it:
 //   R = the beam's light (x the halogen, linear, in PSXLamps.cginc), G = R x (ground - base).
+//
+// WHICH WAY UP (lampstill-1230). The two were drawn through a view matrix set in the command buffer, and the game read back once a
+// process whether it landed mirrored. That reading could be wrong in a city (StreetLights.SplatWindow has the case), and then all
+// of the street's and the cars' light on the road lay on the other side of the eye. Now the mesh's own matrix takes the world
+// straight to the window's -1..1, and the one thing that differs, where a texture's first row lies, is known when this is compiled.
 Shader "Hidden/PSX/LampSplat"
 {
     // (srpbatch 12-23) One number named here and read outside any material block: without one Unity takes the shader for
     // batcher-compatible, and what the script sets on the material may never arrive (measured: 3 of 4 materials wrong).
     Properties { [HideInInspector] _SplatR ("Radii (StreetLights.Night3.cs)", Vector) = (0,0,0,0) }
+    CGINCLUDE
+    #include "UnityCG.cginc"
+    // world xz -> the window's texel: world +z is the texture's +v, on every device and whatever was drawn before
+    float4 SplatClip(float2 xz)
+    {
+        float2 c = mul(unity_ObjectToWorld, float4(xz, 0.0, 1.0)).xy;
+        #if UNITY_UV_STARTS_AT_TOP
+        c.y = -c.y;
+        #endif
+        return float4(c, 0.5, 1.0);
+    }
+    ENDCG
     SubShader
     {
         Cull Off ZWrite Off ZTest Always
@@ -86,7 +103,7 @@ Shader "Hidden/PSX/LampSplat"
             v2f vert(appdata v)
             {
                 v2f o;
-                o.pos = mul(UNITY_MATRIX_VP, mul(unity_ObjectToWorld, float4(v.vertex.xy, 0.0, 1.0)));
+                o.pos = SplatClip(v.vertex.xy);
                 o.w = v.vertex.xy; o.lamp = v.lamp; o.amt = v.amt;
                 return o;
             }
@@ -210,7 +227,7 @@ Shader "Hidden/PSX/LampSplat"
             v2f vert(appdata v)
             {
                 v2f o;
-                o.pos = mul(UNITY_MATRIX_VP, mul(unity_ObjectToWorld, float4(v.vertex.xy, 0.0, 1.0)));
+                o.pos = SplatClip(v.vertex.xy);
                 o.w = v.vertex.xy; o.lamp = v.lamp; o.fwd = v.fwd; o.rgt = v.rgt; o.amt = v.amt;
                 return o;
             }
