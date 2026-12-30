@@ -95,7 +95,7 @@ namespace PSXRacing
                 else if (shutKnown && now == DragWeather.Shut.No) Say("THE TRACK IS DRY: RUNS GO ON", 5f);
             }
             shutKnown = true;
-            for (int i = 0; i < 2; i++) { bool idle = !(lane >= 0 && Pair == i && (phase == Phase.Tree || phase == Phase.Run)) && !DragLine.Running(i); if (shut != DragWeather.Shut.No) { if (idle) tree.Closed(i, DragWeather.Bulbs(shut)); } else if (boards) tree.Closed(i, ""); }
+            for (int i = 0; i < 2; i++) { bool idle = !(lane >= 0 && Pair == i && (phase == Phase.Tree || phase == Phase.Run)) && !DragLine.Running(i); if (shut != DragWeather.Shut.No) { if (idle) { tree.Dim(i); tree.Closed(i, DragWeather.Bulbs(shut)); } } else if (boards) tree.Closed(i, ""); }
             if (shut != DragWeather.Shut.No) DragLine.Bulbs(DragWeather.Bulbs(shut)); else if (boards) DragLine.Bulbs(""); boards = shut != DragWeather.Shut.No;
             // (said to whoever turns in at the sign, once a visit)
             if (!near) shutSaid = false; else if (boards && !shutSaid && q.x > -560f && q.x < 900f && Mathf.Abs(q.y) < 170f) { shutSaid = true; Say(Place + " IS CLOSED: " + DragWeather.Word(shut) + (shutNext != null ? "\nNEXT RUNS: " + shutNext : ""), 9f); }
