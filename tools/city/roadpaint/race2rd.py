@@ -9,11 +9,22 @@ for l in open('rd10_race_third.txt',encoding='utf-8'):
     p=[tuple(int(z) for z in t.split()) for t in q[3].split('##')]; TH[int(q[0])].append((float(q[1]),float(q[2]),p,q[4],q[5] if len(q)>5 else ''))
 def own6(ids):   # my own reading of folder 6
     g=S.glob.glob; S.glob.glob=lambda p:[f for f in g(p) if 'race7' not in f]+['rd10_race6.txt']; r=S.mine(c,ids); S.glob.glob=g; return r
+import re
+RC=re.compile(r'\bboth:|middle lane|center lane|centre lane',re.I); RY=re.compile(r'yellow hatched|hatched yellow|hatched area (between yellow lines )?in the middle|hatched space|between (the |two |its )?(faded |solid |worn )?yellow lines|middle strip|narrow painted median|second yellow line',re.I)
+def mid(FF):   # what the readers say about the middle: C a lane for both, Y a strip between two yellow lines
+    M=collections.defaultdict(list)
+    for F in FF:
+        for l in open(F,encoding='utf-8-sig'):
+            q=[z.strip() for z in l.split('|')]
+            if len(q)>=7 and q[0].isdigit():
+                t='C' if RC.search(q[6]) else 'Y' if RY.search(q[6]) else ''
+                if t: M[int(q[0])].append((float(q[1]),float(q[2]),t))
+    return M
 rows=[]; K=collections.Counter(); PK={}; clash=[]; lost=[]; seen=set()
 def putrow(i,a,b,f,k,g,n): rows.append((i,a,b,f,k,g,n))
 for n in (1,2,3,4,5,6):
     FA,FB=D+'1%d/answers.txt'%n,D+'2%d/answers.txt'%n; ids=[int(l.split('\t')[0]) for l in open(D+'1%d/pieces.tsv'%n).read().split('\n')[1:] if l.strip()]
-    A=S.second(c,ids,[FA])[0]; B=S.second(c,ids,[FB])[0] if n<6 else own6(ids); one=n in(3,4,5); k0=collections.Counter()
+    A=S.second(c,ids,[FA])[0]; B=S.second(c,ids,[FB])[0] if n<6 else own6(ids); one=n in(3,4,5); MD=mid([FA,FB] if n<6 else [FA]); k0=collections.Counter()
     for i in ids:
         if i in seen: sys.exit('piece twice %d'%i)
         seen.add(i); L=c.L[i]; w=L/len(A[i]); ow=c.E[i]['oneway']; st=[]
@@ -35,8 +46,11 @@ for n in (1,2,3,4,5,6):
                 elif 'X' in (a[0],b[0]) and tx is None: v=('X','J')
                 else: v=(tx if tx is not None else x if x not in(None,'X') else y,'open')
                 K[v[1]]+=w; k0[v[1]]+=w; cell.append(v)
+            if not ow:
+                g={t for x,y,t in MD.get(i,()) if x-.6<=m+.5<=y+.6}; cell.append(('C' if 'C' in g else 'Y' if 'Y' in g else '','mid'))
             st.append(tuple(cell))
         for a,b,z in S.runs(st):
+            cm=z[-1][0] if not ow else ''; z=z[:-1] if not ow else z
             for k,(x,why) in enumerate(z): 
                 if why=='open' and b-a>=3: lost.append((n,i,c.E[i]['name'],('with','against')[k],a,b,'' if x is None else '%d %d %d'%x))
             x=[u[0] for u in z]
@@ -44,7 +58,7 @@ for n in (1,2,3,4,5,6):
             elif x[0]=='X' or (len(x)>1 and x[1]=='X'): f='J'
             else:
                 f=' '.join(['>l']*x[0][0]+['>']*x[0][1]+['>r']*x[0][2]) if x[0] else ''
-                if len(x)>1 and x[1]: f=' '.join(['<r']*x[1][2]+['<']*x[1][1]+['<l']*x[1][0])+' '+f
+                if len(x)>1 and x[1]: f=' '.join(['<r']*x[1][2]+['<']*x[1][1]+['<l']*x[1][0])+(' '+cm if cm else '')+' '+f
             why=[u[1] for u in z]; g='S' if all(q in('two readers','third look','J','other roadway') for q in why) else 'U' if 'covered' in why else 'L' if 'open' in why else 'S1'
             rows.append('%d|%s|%s|%s|%s|%s'%(i,a,b,f.strip(),g,' / '.join(dict.fromkeys(why))))
     s=sum(k0.values()); print('folder',n,'%.2f km of directions'%(s/1000),' | '.join('%s %.1f %%'%(k,100*v/s) for k,v in k0.most_common()))
