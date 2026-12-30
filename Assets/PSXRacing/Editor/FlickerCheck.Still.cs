@@ -285,6 +285,31 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        static void CardLine(string when) => FlickerCheck.Line("card memory at " + when + ": " + (UnityEngine.Profiling.Profiler.GetAllocatedMemoryForGraphicsDriver() >> 20) + " MB of this editor's");
+
+        /// <summary>The course preload cut down to the first and the last metres of the route either side of the grid (PSX_FLK_COURSEKM),
+        /// for a card that holds other programs too: the test drives no further, and the streaming ring comes as in the game.</summary>
+        static bool TrimCourse(TrackPath path, float keepM)
+        {
+            var w = City.CityWorld.Active; if (w == null || path == null) return false;
+            const BindingFlags F = BindingFlags.NonPublic | BindingFlags.Instance;
+            var queue = (List<long>)typeof(City.CityWorld).GetField("courseQueue", F).GetValue(w);
+            var pinned = (HashSet<long>)typeof(City.CityWorld).GetField("pinned", F).GetValue(w);
+            if (queue.Count == 0) return false;
+            CardLine("the course's first tiles");
+            var keep = new HashSet<long>(); float size = City.CityMeshes.TileSize, len = path.Count * path.spacing;
+            for (int i = 0; i < path.Count; i++)
+            {
+                float m = i * path.spacing; if (m > keepM && m < len - 600f) continue;
+                var p = path.GetPoint(i); int tx = Mathf.FloorToInt(p.x / size), tz = Mathf.FloorToInt(p.z / size);
+                for (int dz = -City.CityWorld.CourseAround; dz <= City.CityWorld.CourseAround; dz++)
+                    for (int dx = -City.CityWorld.CourseAround; dx <= City.CityWorld.CourseAround; dx++) keep.Add(((long)(tx + dx) << 24) | ((long)(tz + dz) & 0xffffff));
+            }
+            int before = queue.Count; queue.RemoveAll(k => !keep.Contains(k)); pinned.RemoveWhere(k => !keep.Contains(k));
+            FlickerCheck.Line("the course preload cut for this run: " + before + " tiles still to come -> " + queue.Count + " (the first " + keepM.ToString("0") + " m and the last 600)");
+            return true;
+        }
+
         IEnumerator StillCheck()
         {
             GatherNames();
@@ -303,7 +328,9 @@ namespace PSXRacing.EditorTools
             }
             stage = "countdown";
             t0 = Time.realtimeSinceStartup;
-            while (rm.State == RaceManager.RaceState.Countdown && Time.realtimeSinceStartup - t0 < 700f) yield return null;
+            float km = EnvF("PSX_FLK_COURSEKM", 0f); bool trimmed = km <= 0f;
+            while (rm.State == RaceManager.RaceState.Countdown && Time.realtimeSinceStartup - t0 < 700f) { if (!trimmed) trimmed = TrimCourse(rm.path, km * 1000f); yield return null; }
+            CardLine("green");
             FlickerCheck.Line("race " + UnityEngine.SceneManagement.SceneManager.GetActiveScene().name + ": green after " + (Time.realtimeSinceStartup - t0).ToString("0") + " s; " + rm.allCars.Count + " cars; hour " + TimeOfDay.All[RaceHandoff.TimeOfDayIndex].name + " weather " + Seasons.CurrentWeather +
                               "; NoPop " + StreetLights.NoPop + " Night3 " + StreetLights.Night3 + " Night4 " + StreetLights.Night4 + " LightWalls " + StreetLights.LightWalls + "; beam cars " + CarLights.HeadCarsPC + "; globals watched " + globNames.Count);
             {
@@ -311,6 +338,7 @@ namespace PSXRacing.EditorTools
                 foreach (var r in LabSwitches.Rows()) if (r.when != LabWhen.BuiltIn && LabSwitches.Live(r) != r.Default) { nOff++; off.Append(' ').Append(r.id).Append(LabSwitches.Live(r) ? ":1" : ":0"); }
                 FlickerCheck.Line(nOff + " LAB rows not at their default:" + off);
             }
+            SunShadows.ResOverride = Mathf.RoundToInt(EnvF("PSX_FLK_SHADOW", 2048f));   // (the moon's map; the lamps do not read it)
             float race = EnvF("PSX_FLK_RACE", 60f), fast = Mathf.Clamp(EnvF("PSX_FLK_FAST", 2f), 1f, 4f), lead = EnvF("PSX_FLK_LEAD", 0f);
             var quality = QualitySettings.vSyncCount; QualitySettings.vSyncCount = 0; Application.targetFrameRate = Mathf.RoundToInt(EnvF("PSX_FLK_FPS", 60f));
             stage = "the race";
@@ -329,7 +357,7 @@ namespace PSXRacing.EditorTools
             // the flag, STAGED (CamcorderShots' way), and the live replay from the grid, as he opened it on the results page
             typeof(RaceReplay).GetField("recording", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(rp, false);
             if (!rp.Available) { FlickerCheck.Line("FAIL nothing to replay"); yield break; }
-            stage = "the replay";
+            CardLine("the replay"); stage = "the replay";
             rp.Begin();
             yield return null;
             FlickerCheck.Line("replay " + rp.Duration.ToString("0.0", Inv) + " s, view " + rp.Mode + ", playing " + RaceReplay.Playing);
