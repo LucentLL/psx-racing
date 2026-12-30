@@ -228,7 +228,7 @@ namespace PSXRacing.EditorTools
             float until = Time.realtimeSinceStartup + 400f;
             while (rm.State != RaceManager.RaceState.Racing && Time.realtimeSinceStartup < until) yield return null;
             foreach (var a in FindObjectsByType<AIDriver>(FindObjectsSortMode.None)) a.enabled = false;
-            others.AddRange(rm.allCars.Where(c => c != null && c != car && c != rival));
+            others.AddRange(rm.allCars.Where(c => c != null && c != car && c != rival).OrderBy(c => c.GetComponent<CarBody>().Def.key == "coupe_88" ? 0 : 1));      // (first the one that is struck: a shell that bends)
             foreach (var c in rm.allCars) foreach (var sr in c.GetComponentsInChildren<StuckRecovery>(true)) sr.enabled = false;
             Check(rm.State == RaceManager.RaceState.Racing && rp.RecordStartFixedTime >= 0f, "it is under way and recorded", rm.State);
             if (Pics) { Lens(); Straight(rm.path); }
@@ -270,6 +270,7 @@ namespace PSXRacing.EditorTools
             yield return Settled();
             var whole = See("before the hits");
             Note("before the hits: " + whole.own);
+            if (OnTape) yield return Fixed(0.4f);      // (a tape has fifteen moments in a second, and draws a line from one to the next)
 
             // ---- hit 1: the nose into a wall
             float lidOff = CarParts.LidOff; if (Flies) CarParts.LidOff = 0.02f;
@@ -304,7 +305,7 @@ namespace PSXRacing.EditorTools
             yield return Settled();
             var met = See("after the traffic was hit");
             Check(met.near != one.near && met.far != one.far, "the two traffic cars are dented", met.near);
-            if (OnTape) Check(met.rest != one.rest, "one more rival is struck in the flank", OfCar(others[0]));
+            if (OnTape) Check(met.rest != one.rest && OfCar(others[0]).Contains("bent"), "one more rival is struck in the flank", OfCar(others[0]));
             yield return Fixed(0.5f);
             recycled.SetActive(false); yield return null; recycled.SetActive(true);
             yield return Fixed(0.5f);

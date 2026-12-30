@@ -142,9 +142,15 @@ namespace PSXRacing.EditorTools
         {
             log = new System.Text.StringBuilder();
             failures = 0;
-            Guard(nameof(TestTapes), TestTapes);
-            Guard(nameof(TestTapeHits), TestTapeHits);
-            Guard(nameof(TestTapeFacing), TestTapeFacing);
+            bool homeMenuWas = HomeMenu.On;
+            HomeMenu.On = false;      // (as Run: the shelf of tapes; with the folder on the computer a montage leaves its sources alone)
+            try
+            {
+                Guard(nameof(TestTapes), TestTapes);
+                Guard(nameof(TestTapeHits), TestTapeHits);
+                Guard(nameof(TestTapeFacing), TestTapeFacing);
+            }
+            finally { HomeMenu.On = homeMenuWas; }
             Line(failures == 0 ? "TAPES SELF-TEST OK" : "TAPES SELF-TEST FAILED (" + failures + ")");
             File.WriteAllText(Path.Combine(Application.dataPath, "../PSXRacing_selftest_tapes.txt"), log.ToString());
         }
@@ -258,6 +264,10 @@ namespace PSXRacing.EditorTools
             Check(threw == 0 && read == 0, "cut off anywhere it is not there, and nothing throws", threw + " threw, " + read + " read");
             for (int i = 0; i < 400; i++) { var x = (byte[])part.Clone(); for (int k = 0; k < 6; k++) x[9 + rnd.Next(x.Length - 9)] = (byte)rnd.Next(256); try { Back(x); } catch (System.Exception) { threw++; } }
             Check(threw == 0, "garbled it throws nothing either");
+            // (a tape whose wait before the countdown is not played: its hits come that much sooner)
+            var early = Back(part).cars[2]; float was = early.hits[0].t0, warm = early.heat[0].t, flew = early.flights[0].way[0].t;
+            typeof(TapeHits).GetMethod("Shift", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, new object[] { early, 2.5f });
+            Check(Mathf.Abs(was - early.hits[0].t0 - 2.5f) < 1e-3f && Mathf.Abs(warm - early.heat[0].t - 2.5f) < 1e-3f && Mathf.Abs(flew - early.flights[0].way[0].t - 2.5f) < 1e-3f, "with 2.5 s cut from its start everything comes 2.5 s sooner");
             var later = (byte[])part.Clone(); later[4] = 9;
             Check(Back(later) == null, "one a later build writes another way is passed over");
 
