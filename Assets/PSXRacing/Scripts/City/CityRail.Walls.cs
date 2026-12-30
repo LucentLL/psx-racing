@@ -49,10 +49,18 @@ namespace PSXRacing.City
             for (float o = 0.1f; ; o = Mathf.Min(o + 0.5f, far))
             {
                 var q = w.p[i] + w.nrm[i] * (sg * (FormHalf + o)); Roads(rMap, q, out int ei, out float past, out _, out float deck, out _, out float s);
+                if (Wall2On) { if (float.IsNaN(deck) && past < Mathf.Max(Wall2RoomM, WallKeep(q, ei, s)) || OutlineAt != null && OutlineAt(rMap, q)) return true; if (o >= far) return false; continue; }
                 if (past < WallByRoadM && float.IsNaN(deck) && past < WallKeep(q, ei, s)) return true;
                 if (o >= far || (past > WallByRoadM && F - o / EarthRun <= g)) return false;
             }
         }
+        /// <summary>(GROUND 12-30, PSX_CITY_RAILWALL2, off unless 1) Grass stood upright before the light rail's walls (University City Boulevard and W.T. Harris at North Tryon, 281 m2 against 9). A lane plan that lies to
+        /// one side of its street's line gave the bank's road test its larger half on BOTH sides (CityMap.Edge.PaveHalf): a road over the tracks where none is, and the bank was halved four times, to an upright face, while the wall rule read the
+        /// drawn pavement and saw room. With the switch the bank's test takes each side's own width (CityMeshes.RailBuildK), and a wall stands wherever the slope's foot would come within 2.5 m of a road or onto a surveyed crossing.</summary>
+        public static readonly bool Wall2On = System.Environment.GetEnvironmentVariable("PSX_CITY_RAILWALL2") == "1";
+        const float Wall2RoomM = 2.5f;
+        /// <summary>Is this point on a surveyed crossing's pavement (the outline file: the same answer in every tile)?</summary>
+        public static System.Func<CityMap, Vector2, bool> OutlineAt;
         /// <summary>How near a bank's foot may come to this road's pavement here: a metre, or the walk's width and its kerb.</summary>
         static float WallKeep(Vector2 q, int ei, float s)
         {

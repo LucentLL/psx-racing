@@ -18,7 +18,7 @@ namespace PSXRacing.City
         public static bool PanChainOn = System.Environment.GetEnvironmentVariable("PSX_CITY_PANCHAIN") != "0";
         static bool PanChainNow => PanChainOn && SurveyPatchOn && CornerPanOn && PanSeatOn;
         const float PanOutM = 3f, PanJoinM = 1.7f;
-        struct PanSeg { public Vector3 a, b; public bool corner, own, ca, cb; }
+        struct PanSeg { public Vector3 a, b; public bool corner, own, ca, cb, ta, tb; }
         static readonly List<PanSeg> panSegs = new List<PanSeg>(256); static readonly List<Vector2> panEnds = new List<Vector2>(32), panNo = new List<Vector2>(64); static readonly List<(int v0, int v1, Vector3 at)> panGrates = new List<(int, int, Vector3)>(16);
         static Vector2 panMin, panMax; static bool panCa, panCb;
         public static int PanChains, PanTapers, PanJoins, PanBreaks, PanEnds2; public static float PanChainM, PanLiftMax;
@@ -27,8 +27,8 @@ namespace PSXRacing.City
         /// <summary>One piece of kerb foot with a pan before it (tile-local, on the drawn edge). ca / cb: the pan goes on past that end (another tile's, a junction's).</summary>
         static void PanAdd(Vector3 a, Vector3 b, Vector2 oa, Vector2 ob, bool corner, bool ca, bool cb)
         {
-            var o = oa + ob; var ab = new Vector2(b.x - a.x, b.z - a.z); if (ab.sqrMagnitude < 1e-6f) return; if (Cross2(ab, -o) < 0f) { var t = a; a = b; b = t; bool c = ca; ca = cb; cb = c; }   // (the road on the left hand)
-            panSegs.Add(new PanSeg { a = a, b = b, corner = corner, own = rsOwn, ca = ca, cb = cb });
+            var o = oa + ob; var ab = new Vector2(b.x - a.x, b.z - a.z); if (ab.sqrMagnitude < 1e-6f) return; if (Cross2(ab, -o) < 0f) { var t = a; a = b; b = t; bool c = ca; ca = cb; cb = c; c = panTa; panTa = panTb; panTb = c; }   // (the road on the left hand)
+            panSegs.Add(new PanSeg { a = a, b = b, corner = corner, own = rsOwn, ca = ca, cb = cb, ta = !corner && panTa, tb = !corner && panTb });
         }
         /// <summary>Does the street's pan go on past this end of its span in another tile?</summary>
         static bool PanOn(CityMap.Edge e, int i, bool back) => back ? i >= 2 && !OpMine(e, sections[i - 2].s, sections[i - 1].s, panMin, panMax) : i + 1 < sections.Count && !OpMine(e, sections[i].s, sections[i + 1].s, panMin, panMax);
@@ -74,7 +74,7 @@ namespace PSXRacing.City
                     // (12-23: to the centimetre. By whole metres the street's pan stopped up to a metre short of a junction's; in one tile that was bridged, across a tile's border it was a dark notch in the gutter, n11559)
                     float Edge(float tin, float tout) { for (int z = 0; z < 7; z++) { float tm = 0.5f * (tin + tout); if (OutT(tm)) tout = tm; else tin = tm; } return tin; }
                     float ta = from > 0 ? Edge((from + 0.5f) / k, (from - 0.5f) / k) : 0f, tb = q < k ? Edge((q - 0.5f) / k, (q + 0.5f) / k) : 1f;
-                    segs.Add(new PanSeg { a = Vector3.Lerp(g.a, g.b, ta), b = Vector3.Lerp(g.a, g.b, tb), ca = (from > 0 || g.ca) && !(from > 0 && No(Vector3.Lerp(g.a, g.b, ta))), cb = (q < k || g.cb) && !(q < k && No(Vector3.Lerp(g.a, g.b, tb))) }); from = -1;
+                    segs.Add(new PanSeg { a = Vector3.Lerp(g.a, g.b, ta), b = Vector3.Lerp(g.a, g.b, tb), ca = (from > 0 || g.ca) && !(from > 0 && No(Vector3.Lerp(g.a, g.b, ta))), cb = (q < k || g.cb) && !(q < k && No(Vector3.Lerp(g.a, g.b, tb))), ta = from == 0 && g.ta, tb = q == k && g.tb }); from = -1;
                 }
             }
             if (PanTell != null) foreach (var g in segs) PanTell($"seg {(g.corner ? "corner" : "street")}{(g.own ? " own" : "")} {g.a.x + tileOrigin.x:0.0},{g.a.z + tileOrigin.z:0.0} -> {g.b.x + tileOrigin.x:0.0},{g.b.z + tileOrigin.z:0.0} goes on {(g.ca ? 1 : 0)}{(g.cb ? 1 : 0)}");
@@ -96,14 +96,15 @@ namespace PSXRacing.City
             var seen = new bool[N];
             for (int pass = 0; pass < 2; pass++) for (int i = 0; i < N; i++)
                 {
-                    if (seen[i] || (pass == 0 && prev[i] >= 0)) continue; var pts = new List<Vector3>(); bool loop = false; int j = i, last = i;
+                    if (seen[i] || (pass == 0 && prev[i] >= 0)) continue; var pts = new List<Vector3>(); bool loop = false; int j = i, last = i; var inChain = CurbStartOn ? new HashSet<int>() : null;
                     while (true)
                     {
-                        seen[j] = true; var g = segs[j]; if (pts.Count == 0) pts.Add(g.a); else { var q = pts[pts.Count - 1]; var back = new Vector2(g.a.x - q.x, g.a.z - q.z); var d = pts.Count > 1 ? new Vector2(q.x - pts[pts.Count - 2].x, q.z - pts[pts.Count - 2].z) : back; if (back.magnitude > 0.02f) { if (Vector2.Dot(back, d) < 0f && pts.Count > 1) pts[pts.Count - 1] = g.a; else pts.Add(g.a); } }
+                        seen[j] = true; inChain?.Add(j); var g = segs[j]; if (pts.Count == 0) pts.Add(g.a); else { var q = pts[pts.Count - 1]; var back = new Vector2(g.a.x - q.x, g.a.z - q.z); var d = pts.Count > 1 ? new Vector2(q.x - pts[pts.Count - 2].x, q.z - pts[pts.Count - 2].z) : back; if (back.magnitude > 0.02f) { if (Vector2.Dot(back, d) < 0f && pts.Count > 1) pts[pts.Count - 1] = g.a; else pts.Add(g.a); } }
                         pts.Add(g.b); last = j; j = next[j]; if (j < 0) break; if (seen[j]) { loop = j == i; break; }
                     }
                     bool End(Vector3 p) { foreach (var q in panEnds) if ((q - new Vector2(p.x, p.z)).sqrMagnitude < 0.01f) return true; return false; }
                     bool c0 = loop || segs[i].ca || (segs[i].corner && End(pts[0])), c1 = loop || segs[last].cb || (segs[last].corner && End(pts[pts.Count - 1]));
+                    if (CurbStartOn && !loop && pts.Count > 1) { if (c0 && !segs[i].ta) c0 = CsGoesOn(pts[0], pts[1], segs, inChain); if (c1 && !segs[last].tb) c1 = CsGoesOn(pts[pts.Count - 1], pts[pts.Count - 2], segs, inChain); }
                     PanLay(pts, c0, c1, loop, segs[i].corner && !segs[i].own && c0 && !loop, segs[last].corner && !segs[last].own && c1 && !loop);
                 }
             // (tools) what a driver would see of a pan that is not whole: a chain that stops with another beginning within three metres ahead (Pc), a piece under three metres (Ps), a break in its seat (Pb)

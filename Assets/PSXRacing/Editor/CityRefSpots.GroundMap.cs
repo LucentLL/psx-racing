@@ -125,7 +125,7 @@ namespace PSXRacing.EditorTools
                     {
                         var (tx, tz) = tiles[i]; CityMeshes.TileMeshes tm = null;
                         CityMeshes.MouthLog = RaEnv("PSX_GM_MOUTHS") != null ? log : null;
-                        GmWho(RaEnv("PSX_GM_WHO"), tx, tz, log);
+                        GmWho(RaEnv("PSX_GM_WHO"), tx, tz, log); if (RaEnv("PSX_GM_PANTELL") == "1") CityMeshes.PanTell = t => log.AppendLine(t);
                         if (RaEnv("PSX_GM_MAIL") == "1") CityPropKit.BldgAssume = true;   // (no prefab here: the mailboxes' places are wanted)
                         CityMeshes.KrTrace = RaEnv("PSX_GM_KR") != "1" && RaEnv("PSX_GM_KR") != "2" ? null : k => { if (RaEnv("PSX_GM_KR") == "2" || CityMeshes.PvPatched(k.node)) log.AppendLine(string.Format(inv, "corner n{0} e{1}/{2} to e{3}/{4} kind {5} why {6}: {7} | {8}", k.node, k.e0, k.s0, k.e1, k.s1, k.kind, k.why, k.note, string.Join(" ", k.pts.Select(p => string.Format(inv, "{0:0.0},{1:0.0}", p.x, p.z))))); };
                         try { tm = CityMeshes.Build(map, trims, noBld, tx, tz); } catch (Exception ex) { log.AppendLine($"tile {tx},{tz} FAILED {ex.Message} " + (ex.StackTrace ?? "").Split((char)10)[0]); }

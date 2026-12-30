@@ -34,7 +34,7 @@ namespace PSXRacing.City
             CityRail.DrawnSurfaceY = RailDrawnSurfaceY; CityRail.DrawnTopY = RailDrawnTopY; CityRail.GroundTopY = RailGroundTopY; CityRail.DeckFloor = RailDeckFloor;
             CityRail.CutGround = RailCutGround; CityRail.CutThrough = RailCutThrough; CityRail.EarthQuad = RailEarthQuad; railMap = map; CityRail.WallSolid = RailWallSolid;
             CityRail.InRoadK = null; CityRail.OutOfRoad = null;
-            if (CityRail.Round3) { RailBuildK(map, trims, min, max); CityRail.InRoadK = RailInK; CityRail.OutOfRoad = RailOutOfK; }
+            if (CityRail.Wall2On) CityRail.OutlineAt = OlPavedAt; if (CityRail.Round3) { RailBuildK(map, trims, min, max); CityRail.InRoadK = RailInK; CityRail.OutOfRoad = RailOutOfK; }
             railEarth[0].v.Clear(); railEarth[0].uv.Clear(); railEarth[0].t.Clear(); railEarth[1].v.Clear(); railEarth[1].uv.Clear(); railEarth[1].t.Clear();
             RailDebugDump("BEFORE THE TRACK");
             try { tm.rail = CityRail.BuildTile(map, trims, buildings, tm, min, max); RailEarthIn(map, trims, min, max); RailDebugDump("AFTER THE TRACK"); }
@@ -112,6 +112,25 @@ namespace PSXRacing.City
                 }
         }
 
+        static readonly Dictionary<long, List<OlRec>> olCells = new Dictionary<long, List<OlRec>>(); static List<OlRec> olCellsOf;
+        /// <summary>(GROUND 12-30) Does this point lie on a surveyed crossing's pavement, by the outline file alone (every tile the same)? A crossing on a bridge does not count.</summary>
+        static bool OlPavedAt(CityMap map, Vector2 p)
+        {
+            if (!Outline145On || !(OlLoad(map) is List<OlRec> all)) return false; const float C = 64f; long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
+            if (olCellsOf != all)
+            {
+                olCells.Clear(); olCellsOf = all;
+                foreach (var x in all)
+                {
+                    bool up = false; foreach (var a in x.b.res.arms) { var e = map.edges[a.id]; up |= e.tunnel || e.bridge || e.ElevatedAt(x.b.nodes.Contains(e.a) ? 0f : e.length); }
+                    if (up || x.ring == null || x.ring.Count < 3) continue; Vector2 lo = x.ring[0], hi = lo; foreach (var q in x.ring) { lo = Vector2.Min(lo, q); hi = Vector2.Max(hi, q); } lo += x.b.origin; hi += x.b.origin;
+                    for (int i = Mathf.FloorToInt(lo.x / C); i <= Mathf.FloorToInt(hi.x / C); i++) for (int k = Mathf.FloorToInt(lo.y / C); k <= Mathf.FloorToInt(hi.y / C); k++) { if (!olCells.TryGetValue(Key(i, k), out var l)) olCells[Key(i, k)] = l = new List<OlRec>(); l.Add(x); }
+                }
+            }
+            if (olCells.TryGetValue(Key(Mathf.FloorToInt(p.x / C), Mathf.FloorToInt(p.y / C)), out var c)) foreach (var x in c) if (InPoly(x.ring, p - x.b.origin)) return true;
+            return false;
+        }
+
         static void RailBuildK(CityMap map, Trims trims, Vector2 min, Vector2 max)
         {
             railK.Clear(); foreach (var l in railKGrid.Values) l.Clear();
@@ -140,6 +159,7 @@ namespace PSXRacing.City
                     // (RAIL-1217: narrowed to the drawn pavement the rays found earth up to 0.4 m high on eight roads: a branch's ribbon is drawn
                     // narrower than the road that lies there. The crossing's panels run out to this width instead)
                     float hl = e.PaveHalf + RailRoadKeepM, hr = hl;
+                    if (CityRail.Wall2On && e.plan != null) { LineModel.Extents(e, s, out float wM, out float wP); hl = Mathf.Min(e.PaveHalf, Mathf.Max(0f, wP) + 0.4f) + RailRoadKeepM; hr = Mathf.Min(e.PaveHalf, Mathf.Max(0f, wM) + 0.4f) + RailRoadKeepM; }   // (GROUND 12-30) each side its own width: a plan to one side of the line laid a road over the tracks
                     var t = e.TangentAt(Mathf.Max(0f, s - 0.01f)) + e.TangentAt(Mathf.Min(e.length, s + 0.01f));
                     t = t.sqrMagnitude > 1e-8f ? t.normalized : e.TangentAt(s);
                     var left = new Vector2(-t.y, t.x);
@@ -151,6 +171,13 @@ namespace PSXRacing.City
                     if (havePrev) { RailAddK(pL, L, R, 0.5f * (pY + y), min, max, M); RailAddK(pL, R, pR, 0.5f * (pY + y), min, max, M); }
                     pL = L; pR = R; pY = y; havePrev = true;
                 }
+            }
+            // (GROUND 12-30, PSX_CITY_RAILCROSS) and the pavement of the surveyed junctions, wider than the map's street: at its rim the bed ran on 8 in under the road and the rails were gone for 10 ft
+            if (CityRail.CrossOn) foreach (var jb in JunctionSurfaces.All)
+            {
+                if (!jb.survey || !jb.Solved || jb.origin.x + jb.max.x < min.x - M || jb.origin.x + jb.min.x > max.x + M || jb.origin.y + jb.max.y < min.y - M || jb.origin.y + jb.min.y > max.y + M) continue;
+                bool up = false; foreach (int ei in jb.inside) up |= map.edges[ei].bridge || map.edges[ei].tunnel; foreach (var kv in jb.rowOf) { var e = map.edges[kv.Key]; up |= e.tunnel || e.ElevatedAt(jb.nodes.Contains(e.a) ? 0f : e.length); }
+                if (up) continue; var r = jb.res; for (int k = 0; k + 2 < r.tris.Count; k += 3) { int i0 = r.tris[k], i1 = r.tris[k + 1], i2 = r.tris[k + 2]; RailAddK(jb.origin + r.fillVerts[i0], jb.origin + r.fillVerts[i1], jb.origin + r.fillVerts[i2], (r.fillY[i0] + r.fillY[i1] + r.fillY[i2]) / 3f, min, max, M); }
             }
         }
 

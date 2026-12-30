@@ -343,11 +343,12 @@ namespace PSXRacing.City
             if (cw.rg != null) { ring = cw.rg; cw.g0 = 0; cw.g1 = ring.Count - 1; }   // (the side in its own steps: KrCorner)
             int nR = ring.Count; var o = tm.origin; var bk = WalkBucket; float u = 0f; bool was = cs3NoCutNow; float pv0 = float.NaN, pv1 = float.NaN; if (cw.pave != 0 && cw.sj != null) WsPavedSide(map, trims, ring, cw, o, out pv0, out pv1);
             if (CurbRampOn) { crPos.Clear(); crOut.Clear(); for (int j = cw.g0; ; j = (j + 1) % nR) { crPos.Add(ring[j].pos); crOut.Add(GroupOut(ring, cw, j)); if (j == cw.g1) break; } CrCorner(map, trims, crPos, crOut, GroupW(ring, cw, cw.g0), GroupW(ring, cw, cw.g1), o); }   // (12-26, CityMeshes.CurbRamps.cs)
+            CsCorner(ring, cw, nR);   // (12-30, CityMeshes.CurbStart.cs)
             for (int j = cw.g0; j != cw.g1; j = (j + 1) % nR)
             {
                 int jn = (j + 1) % nR; var a = ring[j].pos; var b = ring[jn].pos; var oa = GroupOut(ring, cw, j); var ob = GroupOut(ring, cw, jn); float wa = GroupW(ring, cw, j), wb = GroupW(ring, cw, jn); float len = Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z)); if (len < 0.02f) continue;
                 if (wa <= 0f && wb <= 0f) { EmitVergeLine(map, trims, tm, a, b, oa, ob, VergeShoulderM); KrOpens++; u += len; continue; }
-                cutT.Clear(); cutC.Clear(); cutA.Clear(); wingRampU.Clear(); cs3NoCutNow = cr > 0.5f; cutWingNow = CutWingOf(map, ring[j].edge);
+                cutT.Clear(); cutC.Clear(); cutA.Clear(); wingRampU.Clear(); CsReach(u, len); cs3NoCutNow = cr > 0.5f; cutWingNow = CutWingOf(map, ring[j].edge);
                 float sa = cw.sj == null ? 0f : cw.sj[j], sb = cw.sj == null ? 0f : cw.sj[jn]; bool strip = sa > 0f || sb > 0f;   // (sj comes with rg: the ring's own numbers)
                 wsNow = strip; bool cut = CurbCutWings(map, o, a, b, oa, ob, wa, wb, len, Mathf.Clamp(Mathf.CeilToInt(len / CurbWingStepM), 1, 63)); cs3NoCutNow = wsNow = false; if (strip) WsFindCuts(map, trims, o, a, b, oa, ob, len, pv0 - u, pv1 - u);
                 if (!cut) { cutT.Clear(); cutC.Clear(); cutT.Add(0f); cutC.Add(1f); cutT.Add(1f); cutC.Add(1f); if (CurbRampOn) { cutA.Clear(); cutA.Add(1f); cutA.Add(1f); } }

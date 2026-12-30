@@ -413,7 +413,8 @@ namespace PSXRacing.City
             var ids = new List<int>(win.Keys); ids.Sort();
             foreach (int id in ids)
             {
-                var c = msOf[id]; if (c.loop) { MsLoop(map, trims, c); continue; } var wl = win[id]; wl.Sort((a, b) => a.x.CompareTo(b.x)); float lo = wl[0].x, hi = wl[0].y;
+                var c = msOf[id]; if (c.loop) { if (!RoundaboutOn || !RbInside(map.edges[c.e[0]].PointAt(0.5f * map.edges[c.e[0]].length))) MsLoop(map, trims, c); continue; }   // (GROUND 145: a circle read from the photo has its own middle, CityMeshes.Roundabout.cs)
+                var wl = win[id]; wl.Sort((a, b) => a.x.CompareTo(b.x)); float lo = wl[0].x, hi = wl[0].y;
                 for (int i = 1; i <= wl.Count; i++) { if (i < wl.Count && wl[i].x <= hi + 2f) { hi = Mathf.Max(hi, wl[i].y); continue; } MsRead(map, trims, c, lo, hi); if (i < wl.Count) { lo = wl[i].x; hi = wl[i].y; } }
             }
             foreach (var R in msRuns)

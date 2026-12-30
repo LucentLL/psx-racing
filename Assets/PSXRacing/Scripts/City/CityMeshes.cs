@@ -6534,6 +6534,7 @@ namespace PSXRacing.City
                         bool wanted = f.elev || approach || deckRail
                                       || (!f.wedge && ((DropAt(map, trims, tm, e, i - 1, side) | DropAt(map, trims, tm, e, i, side)
                                                         | DropMid(map, trims, tm, e, i, side) | squeeze) & DropWarrant) != 0);
+                        if (wanted && StreetRailOn && !f.elev && SrDrop(map, trims, e, A, B, side, tm.origin, approach ? "bridge approach" : deckRail ? "deck rail" : nb >= 0 ? "road beside" : null)) wanted = false;   // (GROUND 12-29) the land's fall alone sets no parapet beside a small street
                         // A neighbour more than a ledge ABOVE us draws its rail
                         // on its own edge, over our heads: it guards nothing
                         // on ours (WP-04).
