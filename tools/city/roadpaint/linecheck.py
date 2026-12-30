@@ -1,6 +1,6 @@
 # linecheck.py WAYS LINES.tsv OUT.tsv [max pieces shown] [OTHER_WAYS] : lane lines the cars drive between (dump) against the lines read from the photo (photolines.py), row by row. Only rows with sure = 1 count.
 # The largest difference of the row counts. With OTHER_WAYS (today's game) also: rows more than 0.3 m worse than there. First line: how much of the read places is compared; it stops when pieces of the table have no car lanes at all in the dump.
-import sys,csv,collections; WY,TB,OUT=sys.argv[1:4]; MX=int(sys.argv[4]) if len(sys.argv)>4 else 40; OW=sys.argv[5] if len(sys.argv)>5 else None; sys.argv=['x']; import streetnum as S,isl,numpy as np
+import sys,csv,collections,dumpin; WY,TB,OUT=sys.argv[1:4]; WY=dumpin.ways(WY); MX=int(sys.argv[4]) if len(sys.argv)>4 else 40; OW=dumpin.ways(sys.argv[5]) if len(sys.argv)>5 else None; sys.argv=['x']; import streetnum as S,isl,numpy as np
 c=S.city(); T=[r for r in csv.DictReader(open(TB,encoding='utf-8'),delimiter='\t')]; I={int(r['edge']) for r in T}
 def lat(i,P):
     G=np.array(c.P[i]); d=G[1:]-G[:-1]; l=np.maximum(np.hypot(*d.T),1e-6); cu=np.r_[0,np.cumsum(l)]; o=[]
