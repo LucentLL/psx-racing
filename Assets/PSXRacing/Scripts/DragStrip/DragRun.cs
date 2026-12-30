@@ -415,6 +415,7 @@ namespace PSXRacing
         internal static int ToolHands = -1;
         static int Hands => ToolHands >= 0 ? ToolHands : TouchControls.Showing ? 2 : Gamepad.current != null ? 1 : 0;
         string Stop => Hands == 1 ? "LT" : "BRAKE";
+        string TheBrake => Hands == 1 ? "LT" : "THE BRAKE";
         string Gas => Hands == 1 ? "RT" : "GAS";
         bool walks;   // (he still rolls: with some slack, or the words change four times a second as he brakes)
         string Burn { get { float f = car.frontDriveShare; return !burns || f > 0.001f && f < 0.999f ? null : (walks && !car.OnMark ? "STOP, THEN " : "") + Gas + " + " + (f > 0.999f ? (Hands == 1 ? "B" : "HANDBRAKE") : Stop) + ": WARM THE TIRES"; } }
@@ -432,9 +433,9 @@ namespace PSXRacing
                 case Phase.Called:
                     if (HeldUp && standing) { line = "THE OTHER CAR IS HELD UP"; Skip(); }
                     else if (car.OnMark && car.GridNoBurn)
-                        line = ByHand ? (!clock.lane[Mine].Staged ? "PRE-STAGED. A TOUCH FARTHER" : !was ? "STAGED\nHOLD THE " + Stop + ", BRING UP THE REVS" : !ready ? "HOLD THE " + Stop : "LET GO OF THE " + Stop + " ON GREEN")
-                             : !ready ? "YOU ARE ON THE LINE\nHOLD THE " + Stop + ", BRING UP THE REVS"
-                             : about ? "GET READY: THE TREE IS ABOUT TO START\nKEEP HOLDING THE " + Stop + " UNTIL GREEN"
+                        line = ByHand ? (!clock.lane[Mine].Staged ? "PRE-STAGED. A TOUCH FARTHER" : !was ? "STAGED\nHOLD " + TheBrake + ", BRING UP THE REVS" : !ready ? "HOLD " + TheBrake : "LET GO OF " + TheBrake + " ON GREEN")
+                             : !ready ? "YOU ARE ON THE LINE\nHOLD " + TheBrake + ", BRING UP THE REVS"
+                             : about ? "GET READY: THE TREE IS ABOUT TO START\nKEEP HOLDING " + TheBrake + " UNTIL GREEN"
                              : rival.InBeams ? "YOU ARE ON THE LINE\nANOTHER PAIR IS STILL ON THE TRACK" : "YOU ARE ON THE LINE\nTHE OTHER CAR IS ON ITS WAY";
                     else if (x < -CreepFrom) line = !car.GridBurning ? (Burn != null && car.TireHeat < 0.6f && x > -26f ? Burn + "\nTHEN ROLL UP TO THE TREE" : "ROLL UP TO THE TREE") : null;
                     else line = x > 0.15f ? "THROUGH THE BEAM: BACK UP" : ByHand ? (clock.lane[Mine].Pre ? "PRE-STAGED. A TOUCH FARTHER" : "ROLL UP SLOWLY. TOP LAMPS = PRE-STAGED")
@@ -446,7 +447,7 @@ namespace PSXRacing
                     var me = clock.lane[Mine]; var him = clock.lane[Other]; double now = Time.timeAsDouble;
                     if (him.Red && now < him.Left + 3.0) line = "THE OTHER CAR LEFT EARLY: RED LIGHT";
                     if (me.Gone || me.Out != null) return;
-                    string todo = now < clock.Green ? (ByHand ? null : "WAIT FOR GREEN, THEN LET GO OF THE " + Stop) : !ByHand || now > clock.Green + 0.8 ? "GREEN: LET GO OF THE " + Stop + ", " + Gas : null;
+                    string todo = now < clock.Green ? (ByHand ? null : "WAIT FOR GREEN, THEN LET GO OF " + TheBrake) : !ByHand || now > clock.Green + 0.8 ? "GREEN: LET GO OF " + TheBrake + ", " + (Hands == 1 ? "PRESS " : "") + Gas : null;
                     if (todo != null) line = line == null ? todo : line + "\n" + todo;
                     return;
                 case Phase.Open:

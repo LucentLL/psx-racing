@@ -9,6 +9,8 @@ namespace PSXRacing
     /// his tree hang beside the words of the HUD, lamp for lamp as the tree has them (<see cref="DragRun.Lamps"/>), his own side marked. On the
     /// driver's side of the picture: in the seat the mirror hangs on the other one. One mesh, written only when a lamp changes.
     /// </summary>
+    // (the renderer REQUIRED, as Image and Text declare it: a Graphic alone makes none and draws nothing)
+    [RequireComponent(typeof(CanvasRenderer))]
     public sealed class HudDragTree : MaskableGraphic
     {
         // HUD units: the frame is 480 high. Beside 480 units of words, still inside a 4:3 picture, and under the MENU button there (on a touch screen under the ACTION button)
