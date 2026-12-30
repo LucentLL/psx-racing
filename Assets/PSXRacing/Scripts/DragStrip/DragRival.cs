@@ -187,7 +187,7 @@ namespace PSXRacing
             Rest(false);
             car.GridRelease(); car.GridNoBurn = false; car.TeleportTo(Ground(site, s, t) + Vector3.up * 0.12f, Quaternion.LookRotation(Quaternion.Euler(0f, yaw, 0f) * site.Down));
             car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true;
-            rowsT = goneT = 0f; held = false; if (inLane < 0) Now(Job.Wait); else Call(inLane, P(s, t));
+            rowsT = inLane < 0 && rowsT > 0f ? 0.01f : 0f; goneT = 0f; held = false; if (inLane < 0) Now(Job.Wait); else Call(inLane, P(s, t));
         }
         public static Vector3 Ground(DragSite site, float s, float t)
         {
