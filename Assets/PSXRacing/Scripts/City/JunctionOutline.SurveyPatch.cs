@@ -108,13 +108,13 @@ namespace PSXRacing.City
             {
                 var e = map.edges[kv.Key]; bool atA = js.nodes.Contains(e.a); rsOnAxis = spAxis.ContainsKey(e.index);
                 float lo = atA ? 0f : e.length - kv.Value, hi = atA ? kv.Value : e.length; bool only = false;   // (LANES 12-25: only the crosswalks. Where the row lies nearer than the old mouth a crosswalk inside it was painted by nobody)
-                if (SpOneLinesOn && trims.control != null) { float old7 = trims.control.TrimAt(e, atA ? e.a : e.b); if (old7 >= kv.Value) { if (!CitySignals.CwAtPhotoOn || !SpWholeWalkOn) continue; only = true; } else if (atA) lo = old7; else hi = e.length - old7; }   // (PATCH-7) as far as the old ribbon showed them
+                if (SpOneLinesOn && trims.control != null) { float old7 = trims.control.TrimAt(e, atA ? e.a : e.b); if (old7 >= kv.Value) { if ((!CitySignals.CwAtPhotoOn || !SpWholeWalkOn) && pwPhase.Count == 0) continue; only = true; } else if (atA) lo = old7; else hi = e.length - old7; }   // (PATCH-7) as far as the old ribbon showed them
                 var ms = MarksOf(e.index); if (ms == null) continue;
                 foreach (var mk in ms)
                 {
-                    if (mk.style != MkGlyph || mk.pieces == null || ((only || spWalksOnly) && mk.what != "crosswalk")) continue;
+                    if (mk.style != MkGlyph || mk.pieces == null || ((only || spWalksOnly) && mk.what != "crosswalk" && mk.what != ProfileLine)) continue;
                     // (ROADSALL, 12-23) a crosswalk lies where the photograph has it, also within the old mouth: it was cut off along the old mouth's line, its bars shorter and shorter towards one kerb (n914)
-                    float lo0 = lo, hi0 = hi; if (SpWholeWalkOn && mk.what == "crosswalk") { if (atA) lo0 = 0f; else hi0 = e.length; }
+                    float lo0 = lo, hi0 = hi; if (SpWholeWalkOn && mk.what == "crosswalk" || mk.what == ProfileLine) { if (atA) lo0 = 0f; else hi0 = e.length; }
                     if (Mathf.Max(mk.s0, mk.s1) <= lo0 + 0.01f || Mathf.Min(mk.s0, mk.s1) >= hi0 - 0.01f) continue;
                     foreach (var pc in mk.pieces)
                     {
@@ -137,7 +137,7 @@ namespace PSXRacing.City
                 var ms = js.rowOf.ContainsKey(ei) ? null : MarksOf(ei); if (ms == null) continue; rsOnAxis = spAxis.ContainsKey(ei); bool any = false;
                 foreach (var mk in ms)
                 {
-                    if (mk.style != MkGlyph || mk.pieces == null || mk.what != "crosswalk") continue;
+                    if (mk.style != MkGlyph || mk.pieces == null || mk.what != "crosswalk" && (js.slip || mk.what != ProfileLine)) continue;
                     foreach (var pc in mk.pieces) { if (pc == null || (pc.Length != 3 && pc.Length != 4)) continue; int gk0 = throughStrips.Count; RsPoly(origin, map.edges[ei], pc, mk.yellow); SpGlyphPieces++; for (int g2 = gk0; g2 < throughStrips.Count; g2++) throughStrips[g2].armA = ei; any = true; }
                 }
                 if (any && spInnerSeen.Add(ei)) SpInnerBars++;
@@ -1175,7 +1175,7 @@ namespace PSXRacing.City
                 foreach (var la in spCarry)
                 {
                     byte kd = lay.kind[la.k];
-                    bool edgeLn = kd == LineModel.KEdgeP || kd == LineModel.KEdgeM;
+                    bool edgeLn = kd == LineModel.KEdgeP || kd == LineModel.KEdgeM; if (PwOff(e, la.k)) continue;   // (LANES 145) laid from the profile
                     bool fork = fork9 == la.k; if (edgeLn && !fork && (inner9 == la.k || inner9 == -2)) continue;
                     if (SpOneLinesOn) { float to = fork ? 0f : edgeLn ? oldEdge : old; cut9 = 0f; if (split9 && a.id == sT && to < 0.5f) to = Mathf.Max(to, cut9 = SpSwingCut(map, js, sT, la.k, sH1, sH2)); if (to >= row - gap7) continue; sOld = fromA ? to : e.length - to; }
                     else if (edgeLn)
@@ -1260,7 +1260,7 @@ namespace PSXRacing.City
                 foreach (var mk in ms)
                 {
                     bool own8 = SpOwnLat(mk);
-                    if (mk.style != MkLS && mk.style != MkDW && mk.style != MkYS && !own8) continue;
+                    if (mk.style != MkLS && mk.style != MkDW && mk.style != MkYS && !own8) continue; if (!own8 && PwOff(e, mk.k)) continue;
                     // (PATCH-7) the dotted line over "the mouth of" a road that is in truth the one that runs through (the other one stops)
                     if (mk.style == MkDW && hostM >= 0 && e.index != hostM && e.index != hostN && mk.what != null && (mk.what.EndsWith("mouth of e" + hostM) || mk.what.EndsWith("mouth of e" + hostN))) continue;
                     // (PATCH-7) a mark's span often runs to the node; the old ribbon showed it only to its own trim (n1238, n774: lane

@@ -5,16 +5,16 @@ import lap7,numpy as np,roadline as RL
 O,c0=lap7.roads(False); F='D:/Claude Code/scratch_1224/batch1/ten/Assets/PSXRacing/Resources/charlotte_city.bytes'
 import street as St
 c=St.City(F); D=out+'/Assets/PSXRacing/Resources'; os.makedirs(D,exist_ok=True)
-BAY=[(2292,'Harris out'),(3177,'Harris out'),(9611,'Harris out'),(3176,'Harris back'),(9614,'Harris back'),(13974,'University west'),(13683,'University west'),(13224,'University west'),(13684,'University east')]; REAT={9611:3336}; GAP=8.; cut={}; log=[]
+BAY=[(2292,'Harris out'),(3177,'Harris out'),(9611,'Harris out'),(3176,'Harris back'),(13974,'University west'),(13683,'University west'),(13684,'University east')]; REAT={9611:3336}; GAP=8.; cut={}; log=[]; EXIT=[(148,'Harris out'),(9614,'Harris back'),(13224,'University west'),(13223,'Tryon south')]; XR={i for i,_ in EXIT}; NOSE=18.   # a right-turn roadway or ramp leaves as a lane of the road: its node lies NOSE metres before the place where it stands clear
 def stat(r,p): j=int(np.hypot(*(r.B.M-p).T).argmin()); return float(r.g[j]+(p-r.B.M[j])@r.B.T[j])
 for nm,r in O.items():
     s=list(map(float,r.s0)); nd=[c.E[r.ch[0][0]]['a']]+[c.E[i]['b'] for i,_ in r.ch]; assert all(f for _,f in r.ch); want={}
-    for i,h in BAY:
+    for i,h in BAY+EXIT:
         if h!=nm: continue
-        e=c.E[i]; n=REAT.get(i,e['a']); q=stat(r,c.N[e['b']]) if i not in(9614,13224) else None
-        z=[x for x in r.slots if x.kind==('R' if i in(9614,13224) else 'L') and abs(x.c1-(q if q else 1e9))<30] if q else []
-        t=(min(q-11,z[0].c1+2) if z else q-11) if q else {9614:283.,13224:1143.}[i]
-        if i not in REAT: want[n]=t
+        e=c.E[i]; n=REAT.get(i,e['a']); o=s[nd.index(n)]
+        if i in XR: z=[x for x in r.slots if x.kind=='R' and -10<x.c1-o<90]; t=min(z,key=lambda x:abs(x.c1-o)).c1-NOSE
+        else: q=stat(r,c.N[e['b']]); z=[x for x in r.slots if x.kind=='L' and abs(x.c1-q)<30]; t=min(q-11,z[0].c1+2) if z else q-11
+        if i not in REAT and abs(t-o)>4: want[n]=t
     for n,t in sorted(want.items(),key=lambda x:-x[1]):   # from the far end backward: every piece keeps GAP metres; plain nodes in between are pushed along
         k=nd.index(n); o=s[k]; m=k
         while m+1<len(nd)-1 and len([e for e in range(1)]) and s[m+1]<t+GAP*(m+1-k) and all(c.E[q]['name']==c.E[r.ch[0][0]]['name'] for q in range(len(c.E)) if nd[m+1] in(c.E[q]['a'],c.E[q]['b'])): m+=1
@@ -32,9 +32,10 @@ for nm,r in O.items():
 ed=bytearray(c.S[b'EDGE'])
 for i,n in REAT.items(): struct.pack_into('<i',ed,4+35*i,n); c.ab[i]=(n,c.ab[i][1]); c.E[i]['a']=n
 c.S[b'EDGE']=bytes(ed)
-for i,h in BAY:   # the way across: off the half in its direction, onto the other side as before (square to it)
+for i,h in BAY+EXIT:   # the way across: off the half in its direction, onto the other side as before (square to it)
     r=O[h]; A=c.N[c.ab[i][0]]; old=np.array(c.OLD[i]); L=St.cum(old)[-1]; j=int(np.hypot(*(r.B.M-A).T).argmin()); tA=r.B.T[j]
-    if i in(9614,13224): sp=L-26; P0=St.at(old,np.arange(max(sp,0),L+.01,1.5)); near=np.hypot(*(P0-A).T); P0=P0[near>14]; Q=np.r_[[A],P0]; T1=St.tan(old,L-.8)
+    if i in XR:
+        u=np.arange(0,L+.01,1.5); P0=np.r_[St.at(old,u),[old[-1]]]; sA=stat(r,A); q=np.array([stat(r,p) for p in P0]); far=np.hypot(*(P0-A).T); k0=next((m for m in range(len(P0)) if q[m]>sA+NOSE-2 or far[m]>40),len(P0)-1); P0=P0[k0:]; Q=np.r_[[A],P0]; T1=St.tan(old,L-.8)
     else: Q=np.array([A,c.N[c.ab[i][1]]]); T1=St.tan(old,L-.8)
     B=c.N[c.ab[i][1]]
     if len(Q)==2: d=np.hypot(*(B-A)); u=np.linspace(0,1,max(8,int(d/1.5)))[:,None]; k=.45*d; Q=(1-u)**3*A+3*u*(1-u)**2*(A+k*tA)+3*u*u*(1-u)*(B-k*np.array(T1))+u**3*B

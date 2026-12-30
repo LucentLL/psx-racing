@@ -25,9 +25,10 @@ namespace PSXRacing.City
         public static int RpLines, RpArrows, RpArrowsLost;
         static bool rpLaying;
 
-        static void ReadPaintClear() { rpLines.Clear(); rpArrows.Clear(); }
+        static void ReadPaintClear() { rpLines.Clear(); rpArrows.Clear(); PwClear(); }
         static void ReadPaintAdd(int edge, byte traffic, byte side, byte kind, float a0, float a1)
         {
+            if (kind >= 36) { PwAdd(edge, traffic, side, kind, a0, a1); return; }   // CityMeshes.ProfileLines.cs
             int key = edge * 2 + (traffic & 1);
             if (kind == 29) { if (!rpLines.TryGetValue(key, out var l)) rpLines[key] = l = new List<(int, int, float, float)>(4); l.Add((side >> 3, side & 7, a0, a1)); }
             else { if (!rpArrows.TryGetValue(key, out var l)) rpArrows[key] = l = new List<(int, bool, int, float)>(4); l.Add((side & 15, (side & 16) != 0, Mathf.RoundToInt(a1) & 7, a0)); }
@@ -157,6 +158,7 @@ namespace PSXRacing.City
         /// <summary>The photograph's arrows that stand past the end of their road's ribbon: on, along the lane, onto the junction's own paving.</summary>
         static void ReadArrowsAhead(CityMap map, Trims t)
         {
+            ProfileLines(map, t);   // CityMeshes.ProfileLines.cs: the last word on the white lines of a street that has a profile
             if (rpAhead.Count == 0 || !FanArrowsOn) return; var tmp = new List<LineModel.LineAt>(16);
             foreach (var kv in rpAhead)
             {
