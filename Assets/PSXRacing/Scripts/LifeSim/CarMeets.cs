@@ -271,7 +271,7 @@ namespace PSXRacing.LifeSim
 
         // ---------------- who turns up ----------------
 
-        static readonly string[] Aliases =
+        internal static readonly string[] Aliases =
         {
             "KENJI", "MARCO", "TASHA", "BIG RON", "LUIS", "DEE", "SPIDER", "COOP",
             "NADIA", "T-BONE", "RICO", "SMOKEY", "JAX", "MOUSE", "VEGA", "ODELL",

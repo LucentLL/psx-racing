@@ -1388,6 +1388,9 @@ namespace PSXRacing.LifeSim
                 ? Events.RecordResult(s, RaceHandoff.EventKey, RaceHandoff.EventRace, RaceHandoff.FinishPos,
                                       RaceHandoff.FieldSize, car)
                 : null;
+            // 0b2. A DRAG EVENT (dragevent-1230) banks its rounds at the strip; what is open when he comes home is settled here, before the block too.
+            bool dragEvent = !string.IsNullOrEmpty(RaceHandoff.DragEvent) && RaceHandoff.FreeRoam && !RaceHandoff.Delivery && !RaceHandoff.CommuteLeg;
+            string dragLine = dragEvent ? Events.DragHome(s, RaceHandoff.DragRained) : null; dragEvent &= dragLine != null;
             // 0c. A SOLO RUN (v35) goes on the track's boards before the block is spent too: a NIGHT run on the last
             // day of the month is that month's, and the rollover settles it.
             bool soloRun = RaceHandoff.RecordRun && !RaceHandoff.FreeRoam && !RaceHandoff.Delivery;
@@ -1417,7 +1420,7 @@ namespace PSXRacing.LifeSim
             // is written into the day as the work it was.
             // ... and NOT a visit to the drag strip that the rain ended before his first run (DragVisit.Free, 12-30).
             if (!RaceHandoff.Delivery && !RaceHandoff.CommuteLeg && !RaceHandoff.MeetRace && !RaceHandoff.DragFree)
-                SpendActivitySlot(s, !RaceHandoff.FreeRoam ? ActRace
+                SpendActivitySlot(s, !RaceHandoff.FreeRoam || dragEvent ? ActRace
                                      : CarMeets.RacedTonight(s) ? ActMeet
                                      : PizzaRun.ShiftOn ? ActWork
                                      : Town.CityVisit.PaidByTheDrive ? ActViewing : ActDrive);
@@ -1541,7 +1544,8 @@ namespace PSXRacing.LifeSim
                 // A commute leg is one stretch of a longer trip — to work, to
                 // a shop, across the line between your street and the town —
                 // so it is "on the road", not a drive that has ended.
-                summary = DragVisit.Diary() ?? (RaceHandoff.CommuteLeg ? "on the road — " : "free roam — ") +
+                if (dragEvent) { s.lastAnyRaceDay = s.day; int dp = Events.PlaceOf(Events.DragEntry(s, out _), 0); if (dp >= 1) s.streetRacesTotal++; if (dp == 1) s.streetRacesWon++; }   // rep-decay clock and his record, as with any race
+                summary = dragLine ?? DragVisit.Diary() ?? (RaceHandoff.CommuteLeg ? "on the road — " : "free roam — ") +
                           SpeedUnits.Distance(RaceHandoff.MetersDriven) +
                           " in " + (string.IsNullOrEmpty(RaceHandoff.FreeRoamPlace)
                               ? "Charlotte" : RaceHandoff.FreeRoamPlace.ToLowerInvariant());

@@ -109,7 +109,7 @@ namespace PSXRacing.LifeSim
             {
                 key = "event",
                 tag = NowTag(S),
-                title = ev.name + "  ·  RACE " + (d.race + 1) + " OF " + ev.races.Length,
+                title = ev.name + "  ·  " + DragStands(ev, d.entry, d.race),
                 line = (t != null ? t.name : "NOT IN THIS EDITION") + "  ·  " + TimeOfDay.ClockWords(Events.HourFor(ev, d.entry.edition, d.race)),
                 refusal = c => CarStays(c) ?? Events.CarRefusal(ev, c, d.entry) ??
                                (venue < 0 ? "NOT IN THIS EDITION" : CarStays(c, LifeRules.RequiredFuelPct(t, c))),
@@ -139,7 +139,7 @@ namespace PSXRacing.LifeSim
                 if (r < 0) return 0f;
                 int day = Events.RaceDay(ev, entry.edition, r), slot = Events.RaceSlot(ev, r);
                 bool today = day == S.day;
-                string when = (today ? "TODAY, " + LifeRules.SlotNames[slot] : Events.WhenLine(ev, entry.edition, r)) + "  ·  RACE " + (r + 1);
+                string when = (today ? "TODAY, " + LifeRules.SlotNames[slot] : Events.WhenLine(ev, entry.edition, r)) + (ev.drag ? "" : "  ·  RACE " + (r + 1));
                 LaterCard("SIGNED UP", when, "GO TO EVENT  -  OPENS " + (today ? "AT " + LifeRules.SlotNames[slot] : "THAT " + LifeRules.SlotNames[slot]),
                     today ? MenuKit.Accent : Color.white, left, ref y, w);
             }
@@ -152,6 +152,7 @@ namespace PSXRacing.LifeSim
         {
             if (!TrunkAsked(d.ev, d.entry, d.race, () => EventDriveThere(d))) return;
             evOverClubOrd = Duty.NowOrd(S);
+            if (d.ev.drag) { StartDragEvent(d, true); return; }   // (the strip is in the city, not at the end of his street: the round map leads there)
             StartTown();
         }
 
@@ -197,11 +198,12 @@ namespace PSXRacing.LifeSim
             int venue = Events.VenueOf(d.ev, d.race);
             EvLine(d.ev.name, 26, x, y, w, 34f, Color.white);
             y -= 36f;
-            EvLine("RACE " + (d.race + 1) + " OF " + d.ev.races.Length + (venue >= 0 ? "  ·  " + TrackCatalog.At(venue).name : "") + "  ·  " +
+            EvLine(Events.RaceWord(d.ev, d.race) + (venue >= 0 ? "  ·  " + TrackCatalog.At(venue).name : "") + "  ·  " +
                    TimeOfDay.ClockWords(Events.HourFor(d.ev, d.entry.edition, d.race)), 20, x, y, w, 26f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
             y -= 34f;
             bool open = !past && Events.PlaceOf(d.entry, d.race) == Events.Pending;
-            CdPill(null, open && says.Item3.StartsWith("RACE ") ? "SIGNED UP" : says.Item3, x + CdPillW(open && says.Item3.StartsWith("RACE ") ? "SIGNED UP" : says.Item3), y,
+            bool plain = open && (says.Item3.StartsWith("RACE ") || says.Item3 == DragBlockWord);
+            CdPill(null, plain ? "SIGNED UP" : says.Item3, x + CdPillW(plain ? "SIGNED UP" : says.Item3), y,
                 says.Item4 == MenuKit.Bad ? StBadBg : StGoodBg);
             y -= 40f;
             CdAction("Btn_EVENT_PAGE", "OPEN THE EVENT", open ? "THE CAR, THE FIELD, GO TO EVENT WHEN IT IS ON" : null, x, y, w, 72f, MenuKit.Accent,

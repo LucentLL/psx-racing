@@ -753,6 +753,20 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>The ladder sheet of a drag event (DragBoard) as it stands, at each size.</summary>
+        internal static void ShootLadder(string outDir, string label, DragMeet m, (string name, int w, int h)[] sizes)
+        {
+            foreach (var size in sizes)
+            {
+                var cam = NewStage(size.w, size.h, out var rt); MenuKit.ScreenSizeOverride = new Vector2(size.w, size.h); var host = new GameObject("DragBoardHost"); var page = host.AddComponent<DragBoard>();
+                page.next = page.home = page.stay = () => { }; page.slip = m.Round > 0 || !m.Live ? () => { } : (System.Action)null; page.Open(m); Repoint(cam, size.w, size.h); string where = label + "/" + size.name; var off = new List<string>();
+                foreach (var x in host.GetComponentsInChildren<Selectable>(false)) if (!Inside((RectTransform)x.transform)) off.Add(x.name);
+                foreach (var t in host.GetComponentsInChildren<Text>(false)) if (!string.IsNullOrEmpty(t.text) && (!Inside((RectTransform)t.transform) || t.text.Contains("…"))) off.Add("\"" + t.text + "\"");
+                if (off.Count > 0) Debug.LogError("[BenchPreview] " + where + " OFF THE CANVAS - " + string.Join(", ", off)); int n = host.GetComponentsInChildren<Button>(false).Length; if (n < 2) Debug.LogError("[BenchPreview] " + where + " " + n + " buttons on the ladder");
+                CheckReach(host.transform, where); CheckOverflow(host.transform, where); LifeHomePreview.ReportClippedText(cam, where, size.w, size.h); Snap(cam, rt, size.w, size.h, Path.Combine(outDir, label + "_" + size.name + ".png"));
+            }
+        }
+
         static bool Inside(RectTransform r)
         {
             var corners = new Vector3[4];

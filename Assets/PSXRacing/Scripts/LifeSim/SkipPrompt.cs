@@ -63,7 +63,11 @@ namespace PSXRacing.LifeSim
         /// </summary>
         public static bool Ask(LifeState s, int blocks, Doing d, System.Action go, string attending = null, System.Action not = null)
         {
-            var list = On ? SkipAsk.Open(s, blocks, d.group, attending) : null;
+            return Put(s, On ? SkipAsk.Open(s, blocks, d.group, attending) : null, d, go, not);
+        }
+        /// <summary>The same question about something that is on no list of the calendar (the drag event he is in the middle of).</summary>
+        public static bool Put(LifeState s, List<SkipAsk.Miss> list, Doing d, System.Action go, System.Action not = null)
+        {
             if (list == null || list.Count == 0) return false;
             if (Up != null) return true;   // (one question at a time)
             if (Asked != null) { Asked(list, d, go); return true; }

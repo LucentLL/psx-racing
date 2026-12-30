@@ -93,7 +93,7 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>"RACE 1 OF 2", and for an event of one race "THE RACE".</summary>
-        public static string RaceOf(Events.Due d) => d.ev.races.Length > 1 ? "RACE " + (d.race + 1) + " OF " + d.ev.races.Length : "THE RACE";
+        public static string RaceOf(Events.Due d) => d.ev.races.Length > 1 ? "RACE " + (d.race + 1) + " OF " + d.ev.races.Length : d.ev.drag ? "THE DRAGS" : "THE RACE";
 
         static string EventCost(Events.Due d)
         {
