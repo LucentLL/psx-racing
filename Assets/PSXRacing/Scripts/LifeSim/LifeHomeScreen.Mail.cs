@@ -221,7 +221,13 @@ namespace PSXRacing.LifeSim
                 var club = System.Array.Find(Clubs.All, c => head.EndsWith(c.name));
                 if (club != null) { what = "CALL THEM"; act = () => { string no = PhoneLine.Ring("club:" + club.id, "", "", call => Rebuild()); if (no != null) Toast(no); }; }
             }
-            else if (kind == HomeMail.Kind.Street && S.blInvited && !head.StartsWith("WORD")) { what = "SEE THE LIST"; act = () => Go("rivals"); }
+            else if (kind == HomeMail.Kind.Street && S.blInvited && !head.StartsWith("WORD"))
+            {
+                // A call-out is answered on its own page; the invitation (and a call-out that is over) opens the list where it stands.
+                if (Blacklist.Opponent(S) != null && head != Blacklist.InviteHead) { what = "ANSWER THE CALL-OUT"; act = () => Go("rivals"); }
+                else if (PcSites.On) { what = "OPEN THE SITE"; act = PcOpenList; }
+                else { what = "SEE THE LIST"; act = () => Go("rivals"); }
+            }
             else if (kind == HomeMail.Kind.Invite && head.StartsWith("SIGNED UP") || head.StartsWith("WORD ON")) { what = "SEE THE EVENTS"; act = () => { evView = ""; Go("events"); }; }
             float sheetH = room;
             var sheet = MenuKit.Rect(body, "MailSheet", new Vector2(0.5f, 1f), new Vector2(0f, 1f), new Vector2(rx, y), new Vector2(rw, sheetH), new Color(0.955f, 0.940f, 0.895f, 1f));
@@ -254,7 +260,7 @@ namespace PSXRacing.LifeSim
             for (int size = 26; size >= MenuKit.MinLabelSize; size -= 2)
             {
                 if (words != null) KillNow(words.rectTransform);
-                words = MenuKit.Para(sheet, mailOpen.body ?? "", size, new Vector2(0f, 1f), new Vector2(M, cy), out float used, TextAnchor.UpperLeft, ink, iw2);
+                words = MenuKit.Para(sheet, HomeMail.Body(mailOpen), size, new Vector2(0f, 1f), new Vector2(M, cy), out float used, TextAnchor.UpperLeft, ink, iw2);
                 var o = words.GetComponent<Outline>(); if (o != null) o.enabled = false;
                 if (used <= left) { left = -1f; break; }
             }
@@ -263,7 +269,7 @@ namespace PSXRacing.LifeSim
                 // A long letter in a low window: it has sheets of its own, turned one by one, the last one back to the first.
                 if (mailSheetOf != mailOpen) { mailSheetOf = mailOpen; mailSheet = 0; }
                 words.fontSize = 22;
-                var sheets = Sheets(words, mailOpen.body, left);
+                var sheets = Sheets(words, HomeMail.Body(mailOpen), left);
                 mailSheet = Mathf.Clamp(mailSheet, 0, sheets.Count - 1);
                 words.text = sheets[mailSheet];
                 words.rectTransform.sizeDelta = new Vector2(iw2, Mathf.Ceil(words.preferredHeight) + 2f);

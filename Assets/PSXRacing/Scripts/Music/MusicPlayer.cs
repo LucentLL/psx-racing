@@ -21,6 +21,9 @@ namespace PSXRacing
     /// (equal gain) and the ambience neither swells nor dips; the equal-power curve used between different pieces
     /// would lift it by 3 dB half way. Fades start on a bar line of the track.
     ///
+    /// A TRACK OF ONE LEVEL (one file) has no second layer: its deck's top source stays empty, the drums' fade goes on
+    /// unheard (the next track may have some), and there is nothing to compare or to put together again.
+    ///
     /// OVER A SCENE LOAD. This object is never unloaded; its sources are native ones, their sound is in memory
     /// (nothing is read from the disk while it plays), nothing of it runs in managed code on the mixer's thread,
     /// and it does not hear AudioFader's fades, the loading screen's silence or the pause menu's stop: a load
@@ -217,14 +220,15 @@ namespace PSXRacing
             // between two pieces: equal power
             float k = Mathf.Min(1f, all * p.trim) * Mathf.Sin(p.gain * Mathf.PI * 0.5f);
             float w = Curve(mix);
-            Put(p.cur, k, w, p.pair.stem);
-            Put(p.next, k, w, p.pair.stem);
+            Put(p.cur, k, w, p.pair);
+            Put(p.next, k, w, p.pair);
         }
 
-        void Put(Deck d, float k, float w, bool stem)
+        void Put(Deck d, float k, float w, MusicLibrary.Pair pair)
         {
             if (d == null) return;
-            d.amb.volume = Mathf.Max(Floor, stem ? k : k * (1f - w)) * TestScale;
+            if (pair.one) w = 0f;       // one level: the same everywhere
+            d.amb.volume = Mathf.Max(Floor, pair.stem ? k : k * (1f - w)) * TestScale;
             d.top.volume = Mathf.Max(Floor, k * w) * TestScale;
             // log sweep, 22 kHz (nothing is taken away) down to 900 Hz. The filters are never switched on or off:
             // one that is switched on starts from nothing, and that is a click (seen in the recording of 12-22).
@@ -285,13 +289,37 @@ namespace PSXRacing
 
         public static bool CanSkip => MusicLibrary.All.Count > 1;
 
+        /// <summary>What the TRACK row can write of a title; the help line has the whole of a longer one.</summary>
+        const int LabelLength = 24;
+
         /// <summary>The TRACK row: the title of what plays.</summary>
         public static string TrackLabel()
         {
             var t = Playing;
             if (!MusicPrefs.On) return "-";
             string s = t != null ? t.ShownTitle.ToUpperInvariant() : MusicLibrary.All.Count == 0 ? "NONE YET" : "LOADING";
-            return s.Length > 24 ? s.Substring(0, 23).TrimEnd() + "\u2026" : s;
+            return s.Length > LabelLength ? s.Substring(0, LabelLength - 1).TrimEnd() + "\u2026" : s;
+        }
+
+        /// <summary>The TRACK row's help. First of all: files in the Music folder that are not played (12-30, the owner:
+        /// "I added two tracks ... placeholder is the only option").</summary>
+        public static string TrackHelp()
+        {
+            int n = MusicLibrary.NotUsed.Count;
+            string unused = n == 0 ? "" : n == 1 ? "1 file in the Music folder is not used: see CHECK.txt there. " : n + " files in the Music folder are not used: see CHECK.txt there. ";
+            var t = Playing;
+            string what = t != null && t.ShownTitle.Length > LabelLength ? "What plays now: " + t.ShownTitle + ". " : n > 0 ? "" : "What plays now. ";
+            return unused + what + (CanSkip ? "Press for the next track. On the road: N, or right on the pad's cross." : "It is the only track there is.");
+        }
+
+        /// <summary>The DRUM &amp; BASS row's help: it cannot do anything for a track of one level, and says so.</summary>
+        public static string DrumsHelp()
+        {
+            if (MusicLibrary.All.Count > 0 && !MusicLibrary.AnyTwoLevels)
+                return "It has nothing to do yet: the tracks here have one level and play the same in menus and races.";
+            if (Instance != null && Instance.now != null && Instance.now.pair.one)
+                return "The track that plays has one level and stays as it is. With the others: drums in races, or calm music everywhere.";
+            return "IN RACES: the drums come in over the calm music at the countdown. OFF: calm music everywhere.";
         }
 
         void Load(MusicLibrary.Entry e)
@@ -317,7 +345,7 @@ namespace PSXRacing
             if (coming != null && coming.done && coming.error != null)
             {
                 Debug.LogWarning("[Music] " + coming.entry.track.id + " is left out: " + coming.error);
-                coming.entry.bad = coming.error;
+                MusicLibrary.LeaveOut(coming.entry, coming.error);
                 MusicLibrary.Drop(coming);
                 coming = null; resume = null;
             }
@@ -361,9 +389,9 @@ namespace PSXRacing
         {
             var t = pair.entry.track;
             var p = new Play { pair = pair, track = t, rate = pair.amb.frequency, trim = MusicLibrary.Trim(pair.entry) };
-            int len = Mathf.Min(pair.amb.samples, pair.top.samples);
+            int len = pair.one ? pair.amb.samples : Mathf.Min(pair.amb.samples, pair.top.samples);
             t.LoopSamples(len, p.rate, out p.loopFrom, out p.loopTo);
-            p.native = p.loopFrom == 0 && p.loopTo == pair.amb.samples && pair.amb.samples == pair.top.samples;
+            p.native = p.loopFrom == 0 && p.loopTo == pair.amb.samples && (pair.one || pair.amb.samples == pair.top.samples);
             p.goal = 1f; p.gain = 0f; p.perSecond = 1f / Mathf.Max(0.05f, fade);
             int s0 = Mathf.Clamp((int)(fromSeconds * p.rate), 0, Mathf.Max(0, p.loopTo - p.rate));
             p.cur = StartDeck(p, at, s0);
@@ -376,7 +404,7 @@ namespace PSXRacing
             startAt = RT + (at - Now());
             coming = null; comingForSkip = false; resume = null; skipAsked = false;
             if (!MasterOut.Muted) PlayerPrefs.SetString(LastKey, t.id);
-            Debug.Log($"[Music] plays: {t.ShownTitle} ({(pair.stem ? "ambient + dnb" : "ambient + full")}, {p.rate} Hz, {len} samples, " +
+            Debug.Log($"[Music] plays: {t.ShownTitle} ({(pair.one ? "one level" : pair.stem ? "ambient + dnb" : "ambient + full")}, {p.rate} Hz, {len} samples, " +
                       $"{(p.native ? "the whole file repeats" : $"repeats {p.loopFrom}..{p.loopTo}")}, loaded in {pair.seconds:0.00} s)");
             Changed?.Invoke(t);
             MusicCard.Show(t);
@@ -443,9 +471,10 @@ namespace PSXRacing
             d.zero = at - sample / (double)p.rate; d.stretch = stretch; d.votes.Clear();
             d.amb.clip = p.pair.amb; d.top.clip = p.pair.top;
             d.amb.loop = d.top.loop = p.native;
-            Put(d, 0f, 0f, p.pair.stem);
-            d.amb.timeSamples = sample; d.top.timeSamples = sample;
-            d.amb.PlayScheduled(at); d.top.PlayScheduled(at);
+            Put(d, 0f, 0f, p.pair);
+            bool two = !p.pair.one;     // (one level: the second source has no clip and is not started)
+            d.amb.timeSamples = sample; if (two) d.top.timeSamples = sample;
+            d.amb.PlayScheduled(at); if (two) d.top.PlayScheduled(at);
             return d;
         }
 
@@ -466,7 +495,7 @@ namespace PSXRacing
         void PlanTurn(Play p, double at, int sample)
         {
             p.next = StartDeck(p, at, sample);
-            p.cur.amb.SetScheduledEndTime(at); p.cur.top.SetScheduledEndTime(at);
+            p.cur.amb.SetScheduledEndTime(at); if (!p.pair.one) p.cur.top.SetScheduledEndTime(at);
         }
 
         /// <summary>Under a pause a loop that has to be planned by a guess is planned at the latest this long before its end.</summary>
@@ -534,12 +563,13 @@ namespace PSXRacing
             if (now == null || RT < lockAt || RT < now.cur.heard + 0.3) return;
             lockAt = RT + 0.5;
             var d = now.cur;
-            if (!d.amb.isPlaying || !d.top.isPlaying)
+            if (!d.amb.isPlaying || !now.pair.one && !d.top.isPlaying)
             {
                 if (now.next == null && ++silentRun >= 2) Restart("a layer stopped");
                 return;
             }
             silentRun = 0;
+            if (now.pair.one) return;               // nothing to lie beside it
             int a = d.amb.timeSamples, b = d.top.timeSamples, a2 = d.amb.timeSamples;
             if (a != a2) return;                    // the mixer stepped between the readings: next time
             LockChecks++;

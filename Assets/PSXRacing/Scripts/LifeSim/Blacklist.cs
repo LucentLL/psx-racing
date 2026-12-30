@@ -187,6 +187,25 @@ namespace PSXRacing.LifeSim
         /// KNOWN tier, about five street wins from a new career.</summary>
         public const int InviteRep = 25;
 
+        // ---------------- where the list stands ----------------
+        /// <summary>The members' page the list is on (LifeHomeScreen.Sites.cs), and its address on the net. An address is never
+        /// written into a save (KolNet): a letter that names it is worded when it is read (<see cref="InviteLetter"/>).</summary>
+        public const string SiteName = "QUEEN CITY STREET LIST", SiteId = "ranks";
+        public static string SiteUrl => KolNet.Url("members", "~qcstreet/");
+        /// <summary>The address as one says it: no "kol://", no slash at its end.</summary>
+        public static string SiteShort => SiteUrl.Replace(KolNet.Scheme, "").TrimEnd('/');
+        /// <summary>He is on the list and has not looked at its page yet.</summary>
+        public static bool SiteNew(LifeState s) => s != null && s.blInvited && (s.pcVisited == null || !s.pcVisited.Contains(SiteId));
+
+        public const string InviteHead = "YOU'RE ON THE BLACKLIST";
+        /// <summary>The invitation (owner, 2026-12-30: "I received a Blacklist invitation, but could not find a website to see
+        /// rankings or call for challenges"): what it is, where it is, what one does there, what it costs.</summary>
+        public static string InviteLetter =>
+            "Word gets around. Eleven names, and from today you're the last one.\n\n" +
+            "The list is on the net: " + SiteName + ", " + SiteShort + ". Go on " + KolNet.Name + " with your computer and it is the first address there. " +
+            "It has everybody's spot, and that is where you call out the name above you.\n\n" +
+            "Best of " + SeriesRaces + " takes their spot. The name below you can do the same to you, and a race you don't run is a race you lose.";
+
         // ---------------- the invitation ----------------
         /// <summary>
         /// Ask the player onto the list if they have earned it. Returns the
@@ -207,14 +226,13 @@ namespace PSXRacing.LifeSim
             // Nobody knocks on the first morning.
             s.blIncomingReadyDay = Mathf.Max(s.blIncomingReadyDay, s.day + IncomingGapDays);
             if (raced) return null;
-            const string headline = "YOU'RE ON THE BLACKLIST";
+            const string headline = InviteHead;
+            s.pcVisited?.Remove(SiteId);   // (looked at before he was on it: it is news again)
             s.mail.Add(new MailItem
             {
                 day = s.day,
                 subject = headline,
-                body = "Word gets around. Eleven names, you're the last one. Call out the name " +
-                       "above you to take their spot - best of " + SeriesRaces +
-                       ". The RIVALS tab is open.",
+                body = "Word gets around. Eleven names, you're the last one. The list is on the net.",   // (read as InviteLetter: HomeMail.Body)
             });
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + headline);
             return headline;

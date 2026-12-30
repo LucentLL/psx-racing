@@ -209,7 +209,7 @@ namespace PSXRacing.LifeSim
             EvLine(away ? "AT THE SHOP: SETS GO ON WHEN IT IS BACK" : can ? "READY: PRESS A SET TO PUT IT ON" : car.noWheels ? "TO PUT A SET ON: RAISE IT UNDER INSPECT"
                  : "NEEDS AN IMPACT WRENCH AND STANDS, OR A LIFT", 20, ColL + 14f, iy - 34f, lw - 28f, 26f, can && !away ? MenuKit.Good : MenuKit.Accent, TextAnchor.MiddleLeft, false, null, 0.86f);
             if (wheelsFromInspect)   // came from an inspection: back to that car, not to MAIN
-                CdAction("Btn_WHEELS_INSPECT", "BACK TO THE INSPECTION", null, ColL, iy - infoH - G, lw, backH, CdPressBg, () => { tab = "inspectfocus"; Rebuild(); }, null, 22);
+                CdAction("Btn_WHEELS_INSPECT", "BACK TO THE INSPECTION", null, ColL, iy - infoH - G, lw, backH, CdPressBg, () => { tab = BenchTab; Rebuild(); }, null, 22);
 
             // right: the rack
             int n = S.wheelRack.Count;

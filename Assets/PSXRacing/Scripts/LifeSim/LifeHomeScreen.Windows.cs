@@ -576,7 +576,7 @@ namespace PSXRacing.LifeSim
             else if (k.key == "footage") { k.title = "Race Footage"; k.icon = "footage16"; Put(900f, 560f, crt ? 12f : 146f, crt ? 40f : 24f); }   // (wide: clear of the Recycle Bin at the right)
             else if (k.key == "cds") { k.title = "CDs"; k.icon = "cds16"; Put(700f, 420f, crt ? 60f : 160f, crt ? 110f : 60f); }
             else if (k.key == "dyno") { k.title = "Dyno Runs"; k.icon = "dyno16"; Put(crt ? 906f : 1010f, dh - 12f, 14f, 6f); }
-            else if (k.key == "ranks") { k.title = "Rankings"; k.icon = "ranks16"; Put(crt ? 906f : 1010f, dh - 12f, 14f, 6f); }
+            else if (k.key == "ranks") { k.title = "Street List"; k.icon = "ranks16"; Put(crt ? 906f : 1010f, dh - 12f, 14f, 6f); }
             else if (k.key == "mine") { k.title = PcMineName; k.icon = "mine16"; Put(crt ? 760f : 900f, crt ? 470f : 440f, crt ? 30f : 120f, crt ? 74f : 30f); }
             else if (k.key == "bin") { k.title = PcBinName; k.icon = "bin16"; Put(620f, 400f, 60f, crt ? 200f : 70f); }
             else if (k.key.StartsWith("sheet:") && DynoSheetAt(k.key)) { k.title = "Printed Page"; k.icon = "sheet16"; Put(crt ? 906f : 1010f, dh - 12f, 14f, 6f); }   // (a chart wants the room)
@@ -1125,7 +1125,7 @@ namespace PSXRacing.LifeSim
                 case "footage": return "Footage";
                 case "cds": return "CDs";
                 case "dyno": return "Dyno";
-                case "ranks": return "Ranks";
+                case "ranks": return "List";
                 case "mine": return DeskSet.On ? "Computer" : "Machine";
                 case "bin": return "Bin";
                 case "trk:list": return "Tracks";

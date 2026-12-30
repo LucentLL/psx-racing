@@ -601,7 +601,7 @@ namespace PSXRacing.LifeSim
                 Toast(editionNote);
             if (walkout != null && raceSummary == null) Toast(walkout);
             if (clubWrongCar != null) { Toast(clubWrongCar); clubWrongCar = null; }
-            if (invite != null && raceSummary == null && walkout == null) Toast(invite + " - SEE RIVALS");
+            if (invite != null && raceSummary == null && walkout == null) Toast(invite + " - THE LETTER IS IN YOUR MAIL");
             if (raceSummary != null)
             {
                 // What the race did to the car is the headline, not a footnote —
@@ -610,6 +610,8 @@ namespace PSXRacing.LifeSim
                 // somewhere it should not have, in that order of urgency: see
                 // LifeRules.DrainResultNote.
                 string note = LifeRules.DrainResultNote();
+                // (the invitation comes with a race's rep, so with its result as a rule: said here too, or it was never said)
+                if (invite != null) note = (note != null ? note + "  ·  " : "") + invite + " - THE LETTER IS IN YOUR MAIL";
                 if (soloRun) { if (note != null) Toast(note); }   // the page behind is the result (v35)
                 else if (raceSummary.StartsWith("free roam") || raceSummary.StartsWith("on the road")) Toast(note ?? raceSummary);   // a drive has no race result (12-26)
                 else Toast("RACE RESULT: " + raceSummary + (note != null ? "  ·  " + note : ""));
@@ -1528,7 +1530,8 @@ namespace PSXRacing.LifeSim
                 viewer.SetPose(CarViewer.ViewPose.Showroom);
             }
             if (tab != "dyno") DynoStop();
-            if (tab != "inspectfocus" && tab != "wheels") inspectWheelsOff = false;
+            // (the bench is the page "inspect": without it here TAKE WHEELS OFF was undone by the very page it was pressed on)
+            if (tab != "inspectfocus" && tab != "wheels" && !(tab == "inspect" && Workbench.On)) inspectWheelsOff = false;
             if (tab != "wheels") wheelsFromInspect = false;
 
             PagerReset();   // round MENUS-1214: the page about to be built says what its frame and its pager are
@@ -1558,6 +1561,7 @@ namespace PSXRacing.LifeSim
                 case "tune": BuildTune(); break;
                 case "setup": BuildSetup(); break;
                 case "partgroup": BuildPartGroup(); break;   // the parts shop's deeper pages
+                case "enginepaths": BuildEnginePaths(); break;
                 case "partline": BuildPartLine(); break;
                 case "repairs": BuildRepairs(); break;
                 case "market": BuildMarket(); break;
@@ -1784,7 +1788,7 @@ namespace PSXRacing.LifeSim
             if (tab == "eventgap" && GapAtTrack) return "options";
             if (tab == "trunk") { trunkThen = null; return trunkFrom; }
             if (tab == "records") return recFrom;   // the race page it was opened from, or the house
-            if (tab == "wheels" && wheelsFromInspect) return "inspectfocus";
+            if (tab == "wheels" && wheelsFromInspect) return BenchTab;
             string partsParent = PartsParentOf(tab);   // the parts shop: level by level, and back to the counter it was opened at
             if (partsParent != null) return partsParent;
             // The house menu: a page the phone or the inventory opened backs
@@ -1836,6 +1840,7 @@ namespace PSXRacing.LifeSim
                 // row is — the two screens are one errand.
                 case "setup": return "tune";
                 case "partgroup":
+                case "enginepaths":
                 case "partline":
                 case "repairs": return "tune";   // (PartsParentOf knows the step between)
                 // Everything you can do to ONE car backs out to that car's page,
@@ -4412,8 +4417,9 @@ namespace PSXRacing.LifeSim
                 Viewer.ShowOwned(car, spec);
                 if (Viewer.Shown != null)
                 {
+                    if (side) Viewer.SetWheelsOff(inspectWheelsOff || car.noWheels);   // (before the picture: outside play mode it is drawn once)
                     var raw = Viewer.AttachTo(panel);
-                    if (side) { Viewer.SetWheelsOff(inspectWheelsOff || car.noWheels); return; }
+                    if (side) return;
                     raw.color = new Color(0.40f, 0.41f, 0.45f, 1f);   // dimmed, not see-through: the parts in it are the picture
                     overCar = true;
                 }
@@ -4669,6 +4675,8 @@ namespace PSXRacing.LifeSim
         /// <summary>One component, zoomed: what you can reach, and what you find
         /// when you reach it.</summary>
         bool inspectWheelsOff;
+        /// <summary>The page an inspection of one system is on: the bench, or the old second page.</summary>
+        static string BenchTab => Workbench.On ? "inspect" : "inspectfocus";
 
         /// <summary>Wheels off, onto the rack, and any set from the rack on.</summary>
         void WheelsOffBlock(OwnedCar car, bool can, ref float y)

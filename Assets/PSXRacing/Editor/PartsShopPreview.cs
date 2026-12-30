@@ -101,7 +101,7 @@ namespace PSXRacing.EditorTools
             Shot("1_shop_stock", "tune", car);
             Shot("2_group_drivetrain", "partgroup", car, null, ("partGroup", PartShop.Group.Drivetrain));
             Shot("2_group_suspension", "partgroup", car, null, ("partGroup", PartShop.Group.Suspension));
-            Shot("2_group_turbo", "partgroup", car, null, ("partGroup", PartShop.Group.Turbo));
+            Shot("2_engine_paths", "enginepaths", car);
             Part("3_brakes_next", car, "brakes");
             Part("3_brakes_next_shop", car, "brakes", 0, 1);
             Part("3_brakes_locked", car, "brakes", 3);
@@ -127,7 +127,7 @@ namespace PSXRacing.EditorTools
             Debug.Log("[PartsShop] order suspension at home: " + (err ?? "ok"));
             Shot("1_shop_build", "tune", car);
             Shot("2_group_suspension_build", "partgroup", car, null, ("partGroup", PartShop.Group.Suspension));
-            Shot("2_group_turbo_shut", "partgroup", car, null, ("partGroup", PartShop.Group.Turbo));
+            Shot("2_engine_paths_build", "enginepaths", car);
             Part("3_suspension_coming", car, "suspension", 3);
             Part("3_suspension_after_coming", car, "suspension", 4);
             Part("3_brakes_fitted", car, "brakes", 2);

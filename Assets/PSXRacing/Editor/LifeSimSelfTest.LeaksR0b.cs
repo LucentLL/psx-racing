@@ -566,7 +566,7 @@ namespace PSXRacing.EditorTools
                                      "dealer", "junkyard", "parts", "specs", "repairs" };
                 // Every other page the home screen opens. One that wants something picked first
                 // does not open here, and is named.
-                string[] more = { "wheels", "partfit", "inventory", "toolbox", "paint", "tune", "setup", "partgroup",
+                string[] more = { "wheels", "partfit", "inventory", "toolbox", "paint", "tune", "setup", "partgroup", "enginepaths",
                                   "partline", "buy", "claim", "plate", "news", "options", "drive", "rivals", "rivalroad",
                                   "eat", "bills", "jobs", "club", "events", "prints", "computer", "phone", "tapes", "videostore" };
                 var tabs = new List<string>(carTabs);

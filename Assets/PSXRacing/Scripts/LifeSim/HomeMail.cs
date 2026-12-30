@@ -28,6 +28,10 @@ namespace PSXRacing.LifeSim
             return Kind.Notice;
         }
 
+        /// <summary>What the letter says. The invitation to the list is worded as it is read, so one from an older save names
+        /// the place the list is at now (it spoke of a tab that is gone).</summary>
+        public static string Body(MailItem m) => m == null ? "" : m.subject == Blacklist.InviteHead ? Blacklist.InviteLetter : m.body ?? "";
+
         /// <summary>Who wrote it, as the list prints it.</summary>
         public static string From(MailItem m)
         {

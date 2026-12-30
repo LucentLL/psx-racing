@@ -7,13 +7,14 @@ namespace PSXRacing.OnFoot
     /// THE ENGINE HOIST AS A MACHINE (LAB "hoistlook"; the coordinator, 2026-12-26: at arm's length it was a red post and a red plate
     /// with no picture). The scene's crane is eleven plain boxes in one color (GarageSceneBuilder.BuildEngineHoist); this puts a shop
     /// crane where they stand: square tubes with rounded edges in worn paint, a boom in two lengths with its pin, a ram, a pump
-    /// handle, a chain of links, a hook, casters, and its plates. Same place, same height, same reach: the engine hangs where it hung.
+    /// handle, a chain of links, a hook, casters, and its plates. Same height, same reach, a hand's width further from the car, whose
+    /// front wheel stood in its leg. What hangs on it: HoistLook.Engine.cs.
     /// Live: the boxes come back when the row is switched off. No scene is built again for it.
     /// And THE BLACK SURFACE beside the shelf: it is the frame of the door into the house, in the pack's dark wood, one centimetre a
     /// point; painted timber in its place, under a millimetre a point (tools/garage/frame_art.py). The front door wears the gas
     /// station's steel door (four packs name a picture "Door", one material scenery_Door_Door): the house's own black one, drawn anew (door_art.py).
     /// </summary>
-    public sealed class HoistLook : MonoBehaviour
+    public sealed partial class HoistLook : MonoBehaviour
     {
         /// <summary>LAB row "hoistlook" (live).</summary>
         public static bool On = System.Environment.GetEnvironmentVariable("PSX_HOISTLOOK") != "0";
@@ -27,17 +28,21 @@ namespace PSXRacing.OnFoot
         /// <summary>On the hoist of the garage this bay belongs to.</summary>
         public static void Find(Transform bay, Material rig)
         {
-            Transform hoist = null;
-            for (var t = bay; t != null && hoist == null; t = t.parent) hoist = t.Find("EngineHoist");
-            if (hoist == null || rig == null || hoist.GetComponent<HoistLook>() != null) return;
-            hoist.gameObject.AddComponent<HoistLook>().rig = rig;
+            var hoist = Of(bay);
+            if (hoist == null || rig == null) return;
+            var look = hoist.GetComponent<HoistLook>();
+            if (look == null) look = hoist.gameObject.AddComponent<HoistLook>();
+            look.rig = rig;
+            // (with the room, not a frame after it)
+            if (Application.isPlaying) { look.Dress(); look.Hang(true); }
         }
 
+        /// <summary>The boxes' own material; none until the room is filled (its engine is made ready before: HoistLook.Engine.cs).</summary>
         Material rig;
 
-        void Start() => Dress();
-        void Update() { if (crane != null ? crane.activeSelf != On : On && !tried) Dress(); }
-        void OnDestroy() { foreach (var o in made) if (o != null) Destroy(o); }
+        void Start() { if (rig != null) Dress(); Hang(); }
+        void Update() { if (rig != null && (crane != null ? crane.activeSelf != On : On && !tried)) Dress(); Hang(); }
+        void OnDestroy() { Drop(); foreach (var o in made) if (o != null) Destroy(o); }
 
         void Dress()
         {
@@ -112,7 +117,7 @@ namespace PSXRacing.OnFoot
             float reach = foot.z - tip.z, hang = chain.localScale.y;
             crane = new GameObject("HoistCrane");
             crane.transform.SetParent(transform, false);
-            crane.transform.localPosition = foot;
+            crane.transform.localPosition = foot + Aside;
             crane.layer = mast.gameObject.layer;
             var b = new Shape();
             Crane(b, reach, tip.y, hang);
@@ -146,9 +151,9 @@ namespace PSXRacing.OnFoot
 
         static void Crane(Shape b, float reach, float tipY, float hang)
         {
-            const float MastTop = 1.86f, PinY = 1.875f, LegX = 0.26f;
+            const float MastTop = 1.86f, PinY = 1.875f, LegX = 0.215f;   // (its legs between the widest car there is and the shelf)
             // ---- the foot: a tube across, two legs with their pins, braces up to the mast, four casters ----
-            b.Tube(Paint, P(-0.31f, 0.11f, 0f), P(0.31f, 0.11f, 0f), 0.075f, 0.075f, 0.010f);
+            b.Tube(Paint, P(-LegX - 0.05f, 0.11f, 0f), P(LegX + 0.05f, 0.11f, 0f), 0.075f, 0.075f, 0.010f);
             foreach (float s in new[] { -1f, 1f })
             {
                 b.Tube(Paint, P(s * LegX, 0.105f, -0.055f), P(s * LegX, 0.105f, 1.27f), 0.060f, 0.070f, 0.009f, plug: true);
@@ -218,6 +223,9 @@ namespace PSXRacing.OnFoot
             }
             b.Plate(P(0f, 1.42f, -0.0433f), Vector3.left, Vector3.up, Vector3.forward, 0.060f, 0.062f, warn);
         }
+
+        /// <summary>Where a ring lies in the hook (the crane's own metres; <see cref="Crane"/> and <see cref="Hook"/> put it there).</summary>
+        static Vector3 Bowl(float reach, float tipY, float hang) => new Vector3(0f, tipY - hang + 0.085f - 0.075f - 0.028f + 0.0085f, -reach + 0.004f);
 
         static void Hook(Shape b, Vector3 top)
         {
@@ -327,8 +335,25 @@ namespace PSXRacing.OnFoot
                 for (int k = 1; k + 1 < ring.Length; k++) tris[part].AddRange(front ? new[] { i, i + k, i + k + 1 } : new[] { i, i + k + 1, i + k });
             }
 
+            /// <summary>The end of a turned part: the marks of the tool run round it.</summary>
+            void Turned(int part, Vector3 c, Vector3[] ring, Vector3 o)
+            {
+                float u = 0.5f + 0.47f * Vector3.Dot(o, Light);
+                bool front = Vector3.Dot(Vector3.Cross(ring[0], ring[1]), o) > 0f;
+                for (int k = 0; k < ring.Length; k++)
+                {
+                    int i = v.Count;
+                    Vector3 p = ring[k], q = ring[(k + 1) % ring.Length];
+                    float a = u + 0.08f * Mathf.Cos(4f * Mathf.PI * k / ring.Length), b = u + 0.08f * Mathf.Cos(4f * Mathf.PI * (k + 1) / ring.Length);
+                    v.Add(c); v.Add(c + p); v.Add(c + q);
+                    n.Add(o); n.Add(o); n.Add(o);
+                    t.Add(new Vector2((a + b) * 0.5f, 0f)); t.Add(new Vector2(a, p.magnitude * 5f)); t.Add(new Vector2(b, q.magnitude * 5f));
+                    tris[part].AddRange(front ? new[] { i, i + 1, i + 2 } : new[] { i, i + 2, i + 1 });
+                }
+            }
+
             /// <summary>A round bar from a to b; with <paramref name="soft"/> its two rims are rounded off.</summary>
-            public void Round(int part, Vector3 a, Vector3 b, float r, int seg, float soft = 0f)
+            public void Round(int part, Vector3 a, Vector3 b, float r, int seg, float soft = 0f, bool turned = false)
             {
                 Vector3 dir = (b - a).normalized;
                 Frame(dir, out var side, out var up);
@@ -348,6 +373,7 @@ namespace PSXRacing.OnFoot
                     }
                     ringA[k] = p * r1;
                 }
+                if (turned) { Turned(part, a, ringA, -dir); Turned(part, b, ringA, dir); return; }
                 Cap(part, a, ringA, -dir, false);
                 Cap(part, b, ringA, dir, false);
             }

@@ -238,6 +238,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestReplay), TestReplay);
             Guard(nameof(TestSoundMix), TestSoundMix);   // the mixer: LifeSimSelfTest.Sound.cs
             Guard(nameof(TestPackSounds), TestPackSounds);   // doors, tyres, menus: LifeSimSelfTest.Sound.cs
+            Guard(nameof(TestMusicFolder), TestMusicFolder);   // what the Music folder plays, and what it says of the rest: LifeSimSelfTest.Music.cs
             Guard(nameof(TestWaterB), TestWaterB);   // water part B: LifeSimSelfTest.WaterB.cs
             Guard(nameof(TestTapes), TestTapes);
             Guard(nameof(TestTapeFacing), TestTapeFacing);   // camcorder tapes: LifeSimSelfTest.Tapes.cs
@@ -296,6 +297,7 @@ namespace PSXRacing.EditorTools
             RunEventsTests();   // v29 events: LifeSimSelfTest.Events.cs
             RunSkipAskTests();   // life148: the question before something booked is skipped: LifeSimSelfTest.SkipAsk.cs
             RunEventGapTests();   // life148: the hours between the races of an event: LifeSimSelfTest.EventGap.cs
+            RunOwner1230Tests();   // what he could not do on 12-30, pressed on the page itself: LifeSimSelfTest.Owner1230.cs
             RunTrackRecordTests();   // v35 track records: LifeSimSelfTest.TrackRecords.cs
             RunLaunchTests();   // the standing start: LifeSimSelfTest.Launch.cs
             Guard(nameof(TestLaunchDeckStreets), TestLaunchDeckStreets);
