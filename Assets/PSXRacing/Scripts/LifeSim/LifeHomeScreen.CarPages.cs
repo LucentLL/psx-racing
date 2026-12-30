@@ -66,7 +66,8 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < facts.Count; i++) Fact(facts[i].k, facts[i].v, ColL + pad + (i % 2) * (colW + pad), colW, i / 2);
             Fact("BUILDS TO", spec.IsBuiltToTune ? Upgrades.AlreadyBuilt(spec).ToUpperInvariant()
                 : !spec.CanFitTurboKit ? CarSpec.ToHp(spec.builtHp) + " HP AT STAGE 4"
-                : CarSpec.ToHp(spec.CeilingHp(false)) + " HP NATURALLY ASPIRATED  ·  " + CarSpec.ToHp(spec.CeilingHp(true)) + " HP TURBO", ColL + pad, ColW - 2f * pad, rows - 1);
+                : Built(false, false) + " HP NATURALLY ASPIRATED  ·  " + Built(false, true) + " HP TURBO  ·  " + Built(true, false) + " HP SUPERCHARGED", ColL + pad, ColW - 2f * pad, rows - 1);
+            int Built(bool blower, bool kit) { EnginePaths.Peak(spec, Upgrades.MaxStage, blower, kit, out int full, out _, out _); return full; }   // (the engine page's three)
 
             // The same diagram the inspection draws: the layout of its drivetrain is as much a spec as its power.
             CdAction("Btn_X-RAY VIEW", "X-RAY VIEW", null, ColL, CdFloor + foot, Mathf.Min(ColW, 340f), foot, CdPressBg, () =>

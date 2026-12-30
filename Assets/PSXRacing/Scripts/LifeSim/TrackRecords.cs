@@ -88,18 +88,10 @@ namespace PSXRacing.LifeSim
         public static readonly string[] ClassRules = { "13 LB PER HP AND UP", "9 TO 13 LB PER HP", "UNDER 6 LB PER HP", "6 TO 9 LB PER HP" };
         /// <summary>The same for a narrow button.</summary>
         public static readonly string[] ClassRulesShort = { "13+ LB/HP", "9-13 LB/HP", "UNDER 6", "6-9 LB/HP" };
-        /// <summary>A blower is not in the car's quoted power (it adds 30 % low down, 15 % at the top).</summary>
-        const float BlowerHp = 1.15f;
-
         public static float LbPerHp(int hp, int kg) => hp > 0 ? kg * 2.20462f / hp : 99f;
         public static int ClassOf(float lbPerHp) => lbPerHp >= StreetLbPerHp ? Street : lbPerHp >= SportLbPerHp ? Sport : lbPerHp >= SuperLbPerHp ? Super : Open;
 
-        public static int HpOf(OwnedCar car, CarSpec spec)
-        {
-            if (spec == null) return 0;
-            int hp = CarSpec.ToHp(Upgrades.EffectiveHp(car, spec));
-            return car != null && car.supercharged && !car.turbo && !spec.IsBuiltToTune ? Mathf.RoundToInt(hp * BlowerHp) : hp;
-        }
+        public static int HpOf(OwnedCar car, CarSpec spec) => spec == null ? 0 : CarSpec.ToHp(Upgrades.EffectiveHp(car, spec));
 
         public static float LbPerHp(OwnedCar car, CarSpec spec) => LbPerHp(HpOf(car, spec), Upgrades.EffectiveKg(car, spec));
 

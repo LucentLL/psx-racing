@@ -12,7 +12,7 @@ namespace PSXRacing.LifeSim
     /// how it drives; what it closes; what the way back costs. A press opens the stages of that way (LifeHomeScreen.PartPage.cs),
     /// where they are bought as they always were.
     ///
-    /// A way this engine can never have stands there too, dark, with the reason. The numbers: <see cref="EnginePaths"/>.
+    /// A way that is not offered for this engine stands there too, dark, with the reason. The numbers: <see cref="EnginePaths"/>.
     /// </summary>
     public partial class LifeHomeScreen
     {
@@ -89,7 +89,7 @@ namespace PSXRacing.LifeSim
             if (r - x > 60f) EvLine(word, 20, x, top, r - x, 32f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, PsSq);
             if (tall)
                 EvLine(spec.CanFitTurboKit ? "One engine, one way: the first part you fit chooses it. Back to stock opens the others again, and the parts sell for half."
-                                           : "The factory chose this engine's way. Each stage is built on the one before it.",
+                                           : "It came from the factory with its " + (spec.IsTurbo ? "turbo" : "blower") + ". Each stage is built on the one before it.",
                     20, ColL + 14f, y - 36f, ColW - 28f, 24f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, PsSq);
             return y - h - 8f;
         }
@@ -98,7 +98,7 @@ namespace PSXRacing.LifeSim
         string EpState(OwnedCar car, CarSpec spec, EnginePaths.Row r, out Color ink)
         {
             ink = PsGrey;
-            if (r.never != null) return "NOT FOR THIS ENGINE";
+            if (r.never != null) return "NOT OFFERED YET";
             int fitted = Upgrades.GetStage(car, Upgrades.Kind.Power);
             if (r.shut)
             {

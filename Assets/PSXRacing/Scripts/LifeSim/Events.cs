@@ -108,6 +108,9 @@ namespace PSXRacing.LifeSim
         /// <summary>"You no longer have an eligible car" has been said for
         /// this entry: once an event, whatever happens after.</summary>
         public bool warnedNoCar;
+        /// <summary>Signed since a blower counts in the power limit (PC149). An entry from before was made by the old figure,
+        /// and stands by it to its end (<see cref="Events.StandsBlown"/>).</summary>
+        public bool blowerCounts;
 
         public string Key => id + "#" + edition;
     }
@@ -428,7 +431,7 @@ namespace PSXRacing.LifeSim
         public static string OriginWord(string origin) =>
             origin == "usa" ? "AMERICAN" : origin == "jpn" ? "JAPANESE" : origin == "euro" ? "EUROPEAN" : "ANY";
 
-        /// <summary>Horsepower as built (the SPECS screen's figure).</summary>
+        /// <summary>Horsepower as built (the SPECS screen's figure): a blower counts.</summary>
         public static int HpOf(OwnedCar car, CarSpec spec) =>
             spec == null ? 0 : CarSpec.ToHp(car != null ? Upgrades.EffectiveHp(car, spec) : spec.hp);
 
@@ -445,11 +448,21 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
-        public static string CarRefusal(EventDef ev, OwnedCar car)
+        /// <param name="entry">The entry he has in it, where there is one: an old one may stand (<see cref="StandsBlown"/>).</param>
+        public static string CarRefusal(EventDef ev, OwnedCar car, EventEntry entry = null)
         {
             if (car == null) return "NO CAR";
             var spec = CarCatalog.Get(car.specId);
-            return RuleRefusal(ev, spec, HpOf(car, spec));
+            return StandsBlown(ev, car, entry) ? null : RuleRefusal(ev, spec, HpOf(car, spec));
+        }
+
+        /// <summary>Over the limit by its blower alone, in an entry made before the blower counted: it may start in every race of
+        /// that entry, and the page says why.</summary>
+        public static bool StandsBlown(EventDef ev, OwnedCar car, EventEntry entry)
+        {
+            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            return entry != null && !entry.blowerCounts && Upgrades.Blown(car, spec) && RuleRefusal(ev, spec, HpOf(car, spec)) != null &&
+                   RuleRefusal(ev, spec, CarSpec.ToHp(Upgrades.EffectiveHp(car, spec, false))) == null;
         }
 
         public static bool OwnsQualifying(LifeState s, EventDef ev)
@@ -710,11 +723,11 @@ namespace PSXRacing.LifeSim
         /// <summary>Does the player have, now, a car the event takes that can
         /// be driven? A car at a shop counts (it comes back); a wreck no shop
         /// has repaired does not.</summary>
-        public static bool HasEligibleCar(LifeState s, EventDef ev)
+        public static bool HasEligibleCar(LifeState s, EventDef ev, EventEntry entry = null)
         {
             if (s == null || s.cars == null || ev == null) return false;
             foreach (var c in s.cars)
-                if (c != null && CarRefusal(ev, c) == null && !CrashFates.Undrivable(c)) return true;
+                if (c != null && CarRefusal(ev, c, entry) == null && !CrashFates.Undrivable(c)) return true;
             return false;
         }
 
@@ -751,7 +764,7 @@ namespace PSXRacing.LifeSim
                 if (ev == null) continue;
                 int r = NextPending(e, ev);
                 if (r < 0) continue;
-                if (HasEligibleCar(s, ev)) { e.hadCar = true; continue; }
+                if (HasEligibleCar(s, ev, e)) { e.hadCar = true; continue; }
                 if (!e.hadCar || e.warnedNoCar) continue;
                 e.warnedNoCar = true;
                 lostCarNotices.Add("You no longer have an eligible car for the " + ev.name + " on " + WhenLine(ev, e.edition, r) +
@@ -771,7 +784,7 @@ namespace PSXRacing.LifeSim
             line = SignUpRefusal(s, ev, fee, vouched);
             if (line != null) return false;
             int n = OpenEdition(ev, Duty.NowOrd(s));
-            var e = new EventEntry { id = ev.id, edition = n, signedDay = s.day, fee = fee, hadCar = HasEligibleCar(s, ev) };
+            var e = new EventEntry { id = ev.id, edition = n, signedDay = s.day, fee = fee, hadCar = HasEligibleCar(s, ev), blowerCounts = true };
             Ensure(e, ev);
             if (s.evEntries == null) s.evEntries = new List<EventEntry>();
             s.evEntries.Add(e);

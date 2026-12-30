@@ -111,7 +111,7 @@ namespace PSXRacing.LifeSim
                 tag = NowTag(S),
                 title = ev.name + "  ·  RACE " + (d.race + 1) + " OF " + ev.races.Length,
                 line = (t != null ? t.name : "NOT IN THIS EDITION") + "  ·  " + TimeOfDay.ClockWords(Events.HourFor(ev, d.entry.edition, d.race)),
-                refusal = c => CarStays(c) ?? Events.CarRefusal(ev, c) ??
+                refusal = c => CarStays(c) ?? Events.CarRefusal(ev, c, d.entry) ??
                                (venue < 0 ? "NOT IN THIS EDITION" : CarStays(c, LifeRules.RequiredFuelPct(t, c))),
                 fits = "QUALIFIES",
                 goLabel = "GO TO EVENT", goUnder = "TO THE START LINE",

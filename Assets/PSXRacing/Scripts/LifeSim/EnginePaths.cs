@@ -24,7 +24,7 @@ namespace PSXRacing.LifeSim
             public string name, icon;
             /// <summary>The parts shop's line its first press opens (PartShop.Find). Null = this engine cannot go there.</summary>
             public string line;
-            /// <summary>Why this model never can, in a sentence. Null = it can.</summary>
+            /// <summary>Why the game does not offer it for this model, in a sentence. Null = it does.</summary>
             public string never;
             /// <summary>The engine is on another way now: back to stock comes first.</summary>
             public bool shut;
@@ -64,19 +64,38 @@ namespace PSXRacing.LifeSim
             stage = CarTune.Clamp(stage);
             int ps = spec.IsBuiltToTune ? spec.hp : spec.HpAtStage(stage, kit);
             nm = spec.IsBuiltToTune ? spec.peakTorqueNm : spec.TorqueAtStage(stage, kit);
-            hpRpm = 0;
-            var e = Engine(spec, stage, blower, kit);
-            float p0 = 0f, p = 0f, t0 = 0f, t = 0f;
+            var gain = blower && !kit && spec.CanFitTurboKit ? BlowerGain(spec) : Gain(Engine(spec, stage, blower, kit));
+            hp = CarSpec.ToHp(Mathf.RoundToInt(ps * gain.x));
+            nm = Mathf.RoundToInt(nm * gain.y);
+            hpRpm = Mathf.RoundToInt(gain.z);
+        }
+
+        /// <summary>Peak power and peak torque over the sheet curve's own (1 = the same), and the rpm of the most power.</summary>
+        static Vector3 Gain(EngineCurve e)
+        {
+            float p0 = 0f, p = 0f, t0 = 0f, t = 0f, at = 0f;
             if (e.rpm != null)
                 for (int i = 0; i < e.rpm.Length; i++)
                 {
                     float r = e.rpm[i], made = e.Crank(r, 1f, e.Share(e.FullBoost(r)));
                     p0 = Mathf.Max(p0, e.nm[i] * r); t0 = Mathf.Max(t0, e.nm[i]);
                     t = Mathf.Max(t, made);
-                    if (made * r > p) { p = made * r; hpRpm = Mathf.RoundToInt(r); }
+                    if (made * r > p) { p = made * r; at = r; }
                 }
-            hp = p0 > 0f ? Mathf.RoundToInt(ps * p / p0 * CarSpec.PsToHp) : CarSpec.ToHp(ps);
-            if (t0 > 0f) nm = Mathf.RoundToInt(nm * t / t0);
+            return new Vector3(p0 > 0f ? p / p0 : 1f, t0 > 0f ? t / t0 : 1f, at);
+        }
+
+        static readonly Dictionary<string, Vector3> blowerGains = new Dictionary<string, Vector3>();
+
+        /// <summary>
+        /// What a blower makes of this engine's peak power (x) and torque (y), and where (z, rpm). It is the same share at every
+        /// stage: a stage scales the whole curve, the blower works on what is there. Every page that prints a car's power reads
+        /// it through Upgrades.EffectiveHp, so one car has one figure.
+        /// </summary>
+        public static Vector3 BlowerGain(CarSpec spec)
+        {
+            if (!blowerGains.TryGetValue(spec.id, out var g)) blowerGains[spec.id] = g = Gain(Engine(spec, 0, true, false));
+            return g;
         }
 
         /// <summary>The same for a car as it stands: everything that is bolted on, nothing that is wrong with it.</summary>
@@ -110,7 +129,7 @@ namespace PSXRacing.LifeSim
             return Upgrades.GetStage(car, Upgrades.Kind.Power) > 0 ? Path.Natural : (Path?)null;
         }
 
-        /// <summary>The three, always all of them and always in this order: one an engine can never have says why.</summary>
+        /// <summary>The three, always all of them and always in this order: one that is not offered for an engine says why.</summary>
         public static List<Row> For(LifeState s, OwnedCar car, CarSpec spec)
         {
             var rows = new List<Row>();
@@ -135,11 +154,8 @@ namespace PSXRacing.LifeSim
             };
             if (own && (p == Path.Turbo) != spec.IsTurbo || own && p == Path.Natural)
             {
-                r.never = spec.IsTurbo
-                    ? p == Path.Natural ? "This engine left the factory with a turbo, and its parts are made to work with one. There is no build without it."
-                                        : "This engine left the factory with a turbo. A blower does not go on top of one."
-                    : p == Path.Natural ? "This engine left the factory with a blower, and its parts are made to work with one. There is no build without it."
-                                        : "This engine left the factory with a blower. A turbo does not go on top of one.";
+                // (Such engines are built both ways in real life. What is missing is ours: the catalog has their figures with the factory's boost only.)
+                r.never = spec.IsTurbo ? "The game has no figures yet for this engine without its turbo." : "The game has no figures yet for this engine without its blower.";
                 return r;
             }
 
@@ -176,7 +192,7 @@ namespace PSXRacing.LifeSim
                 if (!on) { r.blowerPrice = o.price; r.diy += o.price; r.skill = Mathf.Max(r.skill, o.skillReq); }
             }
             r.back = own ? -1 : whole;
-            r.closes = own ? "THE ONLY WAY FOR THIS ENGINE" : p == Path.Natural ? car.supercharged ? "CLOSES TURBO. YOUR BLOWER STAYS ON" : "CLOSES TURBO. A BLOWER CAN STILL GO ON"
+            r.closes = own ? "THE ONLY WAY OFFERED SO FAR" : p == Path.Natural ? car.supercharged ? "CLOSES TURBO. YOUR BLOWER STAYS ON" : "CLOSES TURBO. A BLOWER CAN STILL GO ON"
                      : p == Path.Turbo ? "CLOSES THE OTHER TWO" : "CLOSES TURBO. TAKES EVERY NA STAGE";
             return r;
         }

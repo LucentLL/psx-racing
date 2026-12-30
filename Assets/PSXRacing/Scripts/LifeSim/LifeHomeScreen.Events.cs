@@ -341,11 +341,17 @@ namespace PSXRacing.LifeSim
             y -= 8f;
 
             var car = S.ActiveCar;
-            string wrong = Events.CarRefusal(ev, car);
+            string wrong = Events.CarRefusal(ev, car, d.entry);
             MenuKit.Label(body, "THE CAR YOU DROVE OUT  ·  " + Events.RuleWords(ev), MenuKit.Tiny, new Vector2(0.5f, 1f),
                 new Vector2(vx, y), TextAnchor.MiddleLeft, MenuKit.Dim, vw, height: 22f);
             y -= 24f;
             if (car != null) CarPickRow(ref y, vx, vw, car, true, wrong == null ? "QUALIFIES" : "WRONG CAR", null);
+            string stands = EvStandsLine(ev, car, d.entry);
+            if (stands != null)
+            {
+                MenuKit.Label(body, stands, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft, MenuKit.Accent, vw, height: 22f);
+                y -= 24f;
+            }
             // AT THE LINE IN A CAR THE RULE TURNS AWAY: it cannot start,
             // and it counts as a no-show (the clubs' rule for the wrong car).
             if (wrong != null)
@@ -383,7 +389,7 @@ namespace PSXRacing.LifeSim
             if (!now.Valid || now.entry != d.entry || now.race != d.race) { Rebuild(); return; }
             int venue = Events.VenueOf(d.ev, d.race);
             if (venue < 0 || !VenueHere(venue)) return;
-            string wrong = Events.CarRefusal(d.ev, S.ActiveCar);
+            string wrong = Events.CarRefusal(d.ev, S.ActiveCar, d.entry);
             if (wrong != null) { Toast("WRONG CAR - " + wrong); return; }
             // (life148) before he leaves the house: what goes in the trunk, once, when there is a race after this one out there
             if (!raceFromLine && !GapAtTrack && !TrunkAsked(d.ev, d.entry, d.race, () => StartEventRace(d))) return;

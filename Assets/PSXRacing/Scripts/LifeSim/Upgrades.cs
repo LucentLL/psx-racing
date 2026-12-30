@@ -860,18 +860,25 @@ namespace PSXRacing.LifeSim
         public static int PowerToWeightIn(int hp, int kg) => kg > 0 ? Mathf.RoundToInt(hp * 1000f / kg * (SpeedUnits.Mph ? 0.907185f : 1f)) : 0;
         public static string PowerToWeightUnit => SpeedUnits.Mph ? "hp / ton" : "hp / tonne";
 
-        /// <summary>Peak torque as built, Nm.</summary>
+        /// <summary>A blower of ours is on it and working (a turbo kit, a factory boost and a car built to race have none).</summary>
+        public static bool Blown(OwnedCar car, CarSpec spec) => car != null && spec != null && car.supercharged && !car.turbo && spec.CanFitTurboKit;
+
+        /// <summary>Peak torque as built, Nm, the blower's share in it.</summary>
         public static int EffectiveTorqueNm(OwnedCar car, CarSpec spec) =>
             spec == null ? 0
             : spec.IsBuiltToTune ? spec.peakTorqueNm
+            : Blown(car, spec) ? Mathf.RoundToInt(spec.TorqueAtStage(GetStage(car, Kind.Power), false) * EnginePaths.BlowerGain(spec).y)
             : spec.TorqueAtStage(GetStage(car, Kind.Power), car != null && car.turbo);
 
         /// <summary>Crank HP as built — what the SPECS screen should show
         /// instead of the factory figure once anything is bolted on. A race
-        /// car's stock figure IS its built one.</summary>
-        public static int EffectiveHp(OwnedCar car, CarSpec spec) =>
+        /// car's stock figure IS its built one. A blower counts (until PC149
+        /// it did not: the pages and the events' limit read the engine under
+        /// it); <paramref name="blower"/> false = the figure without it.</summary>
+        public static int EffectiveHp(OwnedCar car, CarSpec spec, bool blower = true) =>
             spec == null ? 0
             : spec.IsBuiltToTune ? spec.hp
+            : blower && Blown(car, spec) ? Mathf.RoundToInt(spec.HpAtStage(GetStage(car, Kind.Power), false) * EnginePaths.BlowerGain(spec).x)
             : spec.HpAtStage(GetStage(car, Kind.Power), car != null && car.turbo);
 
         public static int EffectiveKg(OwnedCar car, CarSpec spec) =>

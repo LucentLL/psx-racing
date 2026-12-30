@@ -3410,7 +3410,7 @@ namespace PSXRacing.LifeSim
                 MenuKit.Label(rt, (active ? "> " : "") + Clip(owned.displayName, nameChars),
                     16, new Vector2(0f, 0.5f), new Vector2(nameX, 10f), TextAnchor.MiddleLeft,
                     active ? MenuKit.Accent : away ? MenuKit.Dim : Color.white, nameW, height: 22f);
-                string drv = spec != null ? DrvSide(spec, owned) + "  ·  " + CarSpec.ToHp(spec.hp) + " hp  ·  " : "";
+                string drv = spec != null ? DrvSide(spec, owned) + "  ·  " + CarSpec.ToHp(Upgrades.EffectiveHp(owned, spec)) + " hp  ·  " : "";
                 MenuKit.Label(rt, drv + owned.odoMiles.ToString("N0") + " mi",
                     14, new Vector2(0f, 0.5f), new Vector2(nameX, -12f), TextAnchor.MiddleLeft,
                     MenuKit.Dim, nameW, height: 20f);
@@ -3871,7 +3871,7 @@ namespace PSXRacing.LifeSim
                 ty -= 26f;
             }
 
-            string drv = spec != null ? DrvSide(spec, car) + "  ·  " + CarSpec.ToHp(spec.hp) + " hp  ·  " : "";
+            string drv = spec != null ? DrvSide(spec, car) + "  ·  " + CarSpec.ToHp(Upgrades.EffectiveHp(car, spec)) + " hp  ·  " : "";
             MenuKit.Label(body, drv + car.odoMiles.ToString("N0") + " mi  ·  FUEL " +
                     Mathf.RoundToInt(car.fuel) + "%",
                 MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
@@ -8004,7 +8004,7 @@ namespace PSXRacing.LifeSim
                 new Vector2(0f, 0.5f), new Vector2(84f, 9f), TextAnchor.MiddleLeft,
                 gone ? MenuKit.Dim : driving ? MenuKit.Accent : Color.white, vw * 0.62f,
                 height: 22f);
-            string drv = spec != null ? DrvSide(spec, owned) + "  ·  " + CarSpec.ToHp(spec.hp) + " hp  ·  " : "";
+            string drv = spec != null ? DrvSide(spec, owned) + "  ·  " + CarSpec.ToHp(Upgrades.EffectiveHp(owned, spec)) + " hp  ·  " : "";
             // Where a car that cannot be taken IS, in the line the fuel would
             // have been on (a tank nobody can drive is not news). WHEN it is
             // back goes on the right, under the condition: this column is 760
