@@ -355,7 +355,12 @@ namespace PSXRacing.EditorTools
                                 { var e = v.InspectFrom; v.InspectTurn(Mathf.DeltaAngle(e.x, from.x), from.y - e.y); v.RenderNow(); InspectPictureShots.Save(v.Target2, "best_" + car.Substring(4) + "_" + part); }
                                 InspectPictureShots.Say($"      best {best:0.0} from {from.x:0}/{from.y:0} |{row}");
                             }
-                            if (round == 1 && shows && named && c != Inspection.Comp.Body) InspectPictureShots.Check(v.LitSettled && v.LitCount > 0, what + ": its piece is found and lit", v.LitCount);
+                            if (round == 1 && shows && named && c != Inspection.Comp.Body)
+                            {
+                                // Two cases have nothing to light, and only these two: discs on the shell's own walls, and the Civic's engine, which came without mounts.
+                                bool none = c == Inspection.Comp.Wheels && CarViewer.OwnBrakes(v.Shown) || car == "pic_civic" && part == "mounts";
+                                InspectPictureShots.Check(v.LitSettled && v.LitCount > 0 == !none, what + (none ? ": known to have nothing to light" : ": its piece is found and lit"), v.LitCount);
+                            }
                         }
                     }
             }
@@ -394,8 +399,21 @@ namespace PSXRacing.EditorTools
             InspectPictureShots.Save(vw.Target2, "play_z_turned_zoomed");
             // memory, then away from the page: everything it held is let go
             long Mem() { System.GC.Collect(); return UnityEngine.Profiling.Profiler.GetAllocatedMemoryForGraphicsDriver() / 1048576; }
+            // (the driver's own number may stay up after files are gone: the files are counted too)
+            string Files()
+            {
+                long t = 0, m = 0; int gear = 0, engine = 0;
+                foreach (var x in Resources.FindObjectsOfTypeAll<Texture>()) t += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(x);
+                foreach (var x in Resources.FindObjectsOfTypeAll<Mesh>())
+                {
+                    m += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(x);
+                    if (x.name.StartsWith("RG_")) gear++; else if (x.name.StartsWith("Eng_")) engine++;
+                }
+                return $"textures {t / 1048576} MB, meshes {m / 1048576} MB, of them {gear} of the running gear and {engine} of an engine";
+            }
             Press("pic_z", Inspection.Comp.Suspension, "", false);
             for (int i = 0; i < 90; i++) yield return null;
+            InspectPictureShots.Say("  files up: " + Files());
             InspectPictureShots.Say($"  the picture is {vw.Target2.width} x {vw.Target2.height}; graphics memory with the running gear up {Mem()} MB");
             Set("tab", "main"); typeof(LifeHomeScreen).GetMethod("Rebuild", Any, null, System.Type.EmptyTypes, null).Invoke(page, null);
             float left = Time.realtimeSinceStartup;
@@ -405,6 +423,7 @@ namespace PSXRacing.EditorTools
             InspectPictureShots.Check(GameObject.Find("InspectEngine") == null, "...and the engine on its own");
             yield return Resources.UnloadUnusedAssets();
             InspectPictureShots.Say($"  graphics memory after {Mem()} MB");
+            InspectPictureShots.Say("  files after: " + Files());
         }
     }
 }
