@@ -1528,7 +1528,8 @@ namespace PSXRacing.LifeSim
                 viewer.SetPose(CarViewer.ViewPose.Showroom);
             }
             if (tab != "dyno") DynoStop();
-            if (tab != "inspectfocus" && tab != "wheels") inspectWheelsOff = false;
+            // (the bench is the page "inspect": without it here TAKE WHEELS OFF was undone by the very page it was pressed on)
+            if (tab != "inspectfocus" && tab != "wheels" && !(tab == "inspect" && Workbench.On)) inspectWheelsOff = false;
             if (tab != "wheels") wheelsFromInspect = false;
 
             PagerReset();   // round MENUS-1214: the page about to be built says what its frame and its pager are
@@ -1784,7 +1785,7 @@ namespace PSXRacing.LifeSim
             if (tab == "eventgap" && GapAtTrack) return "options";
             if (tab == "trunk") { trunkThen = null; return trunkFrom; }
             if (tab == "records") return recFrom;   // the race page it was opened from, or the house
-            if (tab == "wheels" && wheelsFromInspect) return "inspectfocus";
+            if (tab == "wheels" && wheelsFromInspect) return BenchTab;
             string partsParent = PartsParentOf(tab);   // the parts shop: level by level, and back to the counter it was opened at
             if (partsParent != null) return partsParent;
             // The house menu: a page the phone or the inventory opened backs
@@ -4668,6 +4669,8 @@ namespace PSXRacing.LifeSim
         /// <summary>One component, zoomed: what you can reach, and what you find
         /// when you reach it.</summary>
         bool inspectWheelsOff;
+        /// <summary>The page an inspection of one system is on: the bench, or the old second page.</summary>
+        static string BenchTab => Workbench.On ? "inspect" : "inspectfocus";
 
         /// <summary>Wheels off, onto the rack, and any set from the rack on.</summary>
         void WheelsOffBlock(OwnedCar car, bool can, ref float y)

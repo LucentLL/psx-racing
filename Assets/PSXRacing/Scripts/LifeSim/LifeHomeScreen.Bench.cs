@@ -47,11 +47,13 @@ namespace PSXRacing.LifeSim
             var car = InspectTarget;
             if (car == null) { tab = "garage"; Rebuild(); return; }
             bool owned = !InspectingAVisit;
+            if (!WheelSets.CanFit(S, car)) inspectWheelsOff = false;   // (set down again, or gone to the shop: they are on it)
             if (benchCarId != car.id)
             {
                 // Another car (or the first visit): nothing picked, nothing rolled.
                 benchCarId = car.id;
                 benchSubKey = ""; benchFaultId = ""; benchRoll = null; benchFloor = null;
+                inspectWheelsOff = false;
             }
             // A job whose fault a shop has since fixed is not a job.
             if (car.benchJobs != null)
@@ -281,31 +283,39 @@ namespace PSXRacing.LifeSim
             // ---------------- nothing picked: the system ----------------
             if (sub == null)
             {
-                BLine(Fit(Inspection.Name(inspectComp)), x, w, ref y, MenuKit.Accent, true);
-                BLine(Fit("Your skill: " + Mathf.FloorToInt(k) + " - " + Workbench.SkillWord(k)), x, w, ref y);
+                bool wheels = inspectComp == Inspection.Comp.Wheels, can = wheels && WheelSets.CanFit(S, car);
+                // Two rows of buttons as soon as the wheels are off: the set goes on the rack from here, and comes back from here.
+                var spec = CarCatalog.Get(car.specId);
+                string own = WheelSets.Current(car, spec);
+                bool toRack = can && owned && !GapAtTrack && !car.noWheels && inspectWheelsOff;
+                bool back = can && owned && car.noWheels && S.wheelRack.Contains(own);
+                float upY = btnY + btnH + 6f, textEnd = !wheels ? bottom : (toRack || back ? upY : btnY) + 4f;
+                void Row(string s, Color? col = null, bool bold = false) { if (y - benchRowH >= textEnd) BLine(Fit(s), x, w, ref y, col, bold); }
+
+                Row(Inspection.Name(inspectComp), MenuKit.Accent, true);
+                if (wheels && owned)
+                {
+                    if (car.noWheels) Row("NO WHEELS ON IT  ·  " + Toolbox.RaiseName(Toolbox.RaiseOf(S, car)), MenuKit.Bad, true);
+                    else Row((inspectWheelsOff ? "Off, beside the car: " : "On it: ") + WheelSets.Label(own));
+                }
+                if (wheels && !can) Row(WheelsWhyNot(car, acc), MenuKit.Accent);
+                Row("Your skill: " + Mathf.FloorToInt(k) + " - " + Workbench.SkillWord(k));
                 int n = BenchLooked(car, inspectComp, out int all);
-                BLine("Looked at today: " + n + " of " + all, x, w, ref y, MenuKit.Dim);
-                if (!string.IsNullOrEmpty(benchFloor))
+                Row("Looked at today: " + n + " of " + all, MenuKit.Dim);
+                var known = new List<string>();
+                foreach (var s in Inspection.SubsOf(inspectComp))
+                    foreach (var f in Workbench.KnownUnder(car, s)) known.Add(f.label);
+                float later = (known.Count > 0 ? benchRowH : 0f) + (inspectFound.Count > 0 ? benchRowH : 0f);
+                if (!string.IsNullOrEmpty(benchFloor) && (!wheels || y - later - 50f >= textEnd))
                 {
                     MenuKit.Para(body, benchFloor, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(x, y), out float fh,
                         TextAnchor.UpperLeft, MenuKit.Dim, w);
                     y -= Mathf.Min(fh, 48f) + 2f;
                 }
-                var known = new List<string>();
-                foreach (var s in Inspection.SubsOf(inspectComp))
-                    foreach (var f in Workbench.KnownUnder(car, s)) known.Add(f.label);
-                if (known.Count > 0) BLine(ClipList("Known here: ", known, maxChars), x, w, ref y, MenuKit.Bad);
-                if (inspectFound.Count > 0) BLine(ClipList("Found today: ", inspectFound, maxChars), x, w, ref y, MenuKit.Bad);
-                BLine("Pick a part to see the odds.", x, w, ref y, MenuKit.Dim);
-                if (inspectComp == Inspection.Comp.Wheels && owned)
-                {
-                    bool can = WheelSets.CanFit(S, car);
-                    if (can && !car.noWheels)
-                        BenchButton(inspectWheelsOff ? "WHEELS BACK ON" : "TAKE WHEELS OFF", x, btnY, bw, btnH,
-                            () => { inspectWheelsOff = !inspectWheelsOff; Rebuild(); });
-                    if (!GapAtTrack) BenchButton("STORED WHEELS (" + S.wheelRack.Count + ")", x + bw + 10f, btnY, bw, btnH,
-                        () => { wheelTargetId = car.id; wheelsFromInspect = true; tab = "wheels"; Rebuild(); });
-                }
+                if (known.Count > 0) Row(ClipList("Known here: ", known, maxChars), MenuKit.Bad);
+                if (inspectFound.Count > 0) Row(ClipList("Found today: ", inspectFound, maxChars), MenuKit.Bad);
+                Row("Pick a part to see the odds.", MenuKit.Dim);
+                if (wheels) BenchWheels(car, spec, owned, can, toRack, back, acc, x, w, btnY, upY, btnH);
                 return;
             }
 
@@ -597,6 +607,60 @@ namespace PSXRacing.LifeSim
         }
 
         string BenchSystemCaption(OwnedCar car) => (HasKnownIn(car, inspectComp) ? "! " : "") + Inspection.Name(inspectComp);
+
+        /// <summary>
+        /// THE WHEELS (owner, 2026-12-30: "I am unable to store wheels when inspecting"). Off and on again is a look at the
+        /// brakes; PUT THIS SET IN STORAGE hangs them on the rack and leaves the car standing without; PUT THIS SET BACK ON is
+        /// the way back from this same page, and STORED WHEELS the rack with every other set. On a seller's car: the look only.
+        /// </summary>
+        void BenchWheels(OwnedCar car, CarSpec spec, bool owned, bool can, bool toRack, bool back, Toolbox.Access acc,
+                         float x, float w, float y, float upY, float h)
+        {
+            float bw = (w - 10f) * 0.5f;
+            string own = WheelSets.Current(car, spec);
+            if (!car.noWheels)
+            {
+                if (can)
+                    BenchButton(inspectWheelsOff ? "WHEELS BACK ON" : "TAKE WHEELS OFF", x, y, bw, h, () =>
+                    {
+                        inspectWheelsOff = !inspectWheelsOff;
+                        focusAfterRebuild = inspectWheelsOff ? "WHEELS BACK ON" : "TAKE WHEELS OFF";
+                        Rebuild();
+                    });
+                else BenchButton("TAKE WHEELS OFF", x, y, bw, h, () => Toast(WheelsWhyNot(car, acc)), MenuKit.BtnBgDisabled);
+            }
+            if (toRack)
+                BenchButton("PUT THIS SET IN STORAGE", x, upY, w, h, () =>
+                {
+                    WheelSets.Store(S, car, spec);
+                    inspectWheelsOff = false;
+                    LifeSimManager.Save();
+                    focusAfterRebuild = "PUT THIS SET BACK ON";
+                    Rebuild();
+                    Toast("in storage: " + WheelSets.Label(own));
+                }, BenchGo);
+            if (back)
+                BenchButton("PUT THIS SET BACK ON", x, upY, w, h, () =>
+                {
+                    WheelSets.Fit(S, car, spec, own);
+                    inspectWheelsOff = false;
+                    LifeSimManager.Save();
+                    focusAfterRebuild = "TAKE WHEELS OFF";
+                    Rebuild();
+                    Toast("installed " + WheelSets.Label(own));
+                }, BenchGo);
+            if (!owned || GapAtTrack) return;
+            // Nothing on the car: the rack is the only other thing to do here, and it has the whole row.
+            BenchButton("STORED WHEELS (" + S.wheelRack.Count + ")", car.noWheels ? x : x + bw + 10f, y, car.noWheels ? w : bw, h,
+                () => { wheelTargetId = car.id; wheelsFromInspect = true; tab = "wheels"; Rebuild(); });
+        }
+
+        /// <summary>Why the wheels stay on it (or the set stays on the rack), in words he can act on.</summary>
+        string WheelsWhyNot(OwnedCar car, Toolbox.Access acc) =>
+            CarWhere.Away(S, car) ? "At the shop until it is back."
+            : car.noWheels ? "To put a set on, raise it first."
+            : acc.lift || acc.impact ? "To take the wheels off, raise it first."
+            : GapAtTrack ? "Wheels off: needs an impact wrench." : "Wheels off: an impact wrench or a lift.";
 
         static string NeedsLine(Inspection.Sub sub, Toolbox.Access acc)
         {

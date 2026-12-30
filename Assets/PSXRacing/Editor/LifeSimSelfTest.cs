@@ -297,6 +297,7 @@ namespace PSXRacing.EditorTools
             RunEventsTests();   // v29 events: LifeSimSelfTest.Events.cs
             RunSkipAskTests();   // life148: the question before something booked is skipped: LifeSimSelfTest.SkipAsk.cs
             RunEventGapTests();   // life148: the hours between the races of an event: LifeSimSelfTest.EventGap.cs
+            RunOwner1230Tests();   // what he could not do on 12-30, pressed on the page itself: LifeSimSelfTest.Owner1230.cs
             RunTrackRecordTests();   // v35 track records: LifeSimSelfTest.TrackRecords.cs
             RunLaunchTests();   // the standing start: LifeSimSelfTest.Launch.cs
             Guard(nameof(TestLaunchDeckStreets), TestLaunchDeckStreets);

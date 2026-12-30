@@ -40,8 +40,8 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void GapGate()
         {
-            bool bench = tab == "inspect" || tab == "inspectfocus";
-            if (!bench && tab != "fate" && tab != "popup") gapBench = gapJob = false;
+            bool bench = tab == "inspect" || tab == "inspectfocus", rack = tab == "wheels" && wheelsFromInspect;
+            if (!bench && !rack && tab != "fate" && tab != "popup") gapBench = gapJob = false;
             if (!GapAtTrack || wizard) return;
             if (bench || tab == "eventgap" || tab == "fate" || tab == "popup" || tab == "options" || ParentTabOf(tab) == "options") return;
             tab = "eventgap"; gapEv = ""; gapPlace = -1;
