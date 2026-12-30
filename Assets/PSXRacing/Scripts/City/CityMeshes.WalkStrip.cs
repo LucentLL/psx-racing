@@ -63,12 +63,30 @@ namespace PSXRacing.City
         static bool WsAt(CityMap map, CityMap.Edge e, int side, float s, out float strip, out float walk)
         {
             strip = walk = 0f; if (!WalkStripOn || !WsLoaded(map) || SurveySide(map, e, side) < 0 || CurbOnly(map, e)) return false;
-            int n = swN[e.index]; if (n == 0) return false; int off = swOff[e.index] * 4, c = side > 0 ? 0 : 1; float x = Mathf.Clamp((s - swS0[e.index]) / SwStep, 0f, n - 1); int k = Mathf.Min((int)x, n - 1), k1 = Mathf.Min(k + 1, n - 1); float f = x - k;
+            return WsRead(e, side, s, out strip, out walk);
+        }
+
+        /// <summary>The file's word alone, no question whether the walk builder lays a walk there.</summary>
+        static bool WsRead(CityMap.Edge e, int side, float s, out float strip, out float walk)
+        {
+            strip = walk = 0f; int n = swN[e.index]; if (n == 0) return false; int off = swOff[e.index] * 4, c = side > 0 ? 0 : 1; float x = Mathf.Clamp((s - swS0[e.index]) / SwStep, 0f, n - 1); int k = Mathf.Min((int)x, n - 1), k1 = Mathf.Min(k + 1, n - 1); float f = x - k;
             float w0 = wsD[off + k * 4 + 2 + c] * 0.1f, w1 = wsD[off + k1 * 4 + 2 + c] * 0.1f; if (w0 <= 0f && w1 <= 0f) return false;
             float s0 = wsD[off + k * 4 + c] * 0.1f, s1 = wsD[off + k1 * 4 + c] * 0.1f; if (w0 <= 0f) { w0 = w1; s0 = s1; } if (w1 <= 0f) { w1 = w0; s1 = s0; }
             // (from one width to the next in the middle third of the 10 m between two samples, not all the way: the joints stay short. But a walk leaves the curb, and comes
             // back to it, over the whole 10 m; one that turns away from it at a right angle, over 8 ft, does not)
             bool eases = (s0 <= 0f) != (s1 <= 0f) && Mathf.Max(s0, s1) < 2.5f; if (!eases) f = Mathf.Clamp01((f - 0.33f) * 3f); strip = Mathf.Lerp(s0, s1, f); walk = Mathf.Lerp(w0, w1, f); if (strip < (eases ? WsEaseM : WsMinM)) strip = 0f; return true;
+        }
+
+        // ------------------------------------------------------------------ the bank behind the walk
+        /// <summary>(GROUND 12-30, PSX_CITY_WALKBANK=1, with the strips) The land beside a street lies level for RoadsideRules.CityCutBandM (28 ft) past the pavement before a bank climbs, so that no triangle of the 26 ft
+        /// ground grid cuts the pavement. A walk behind a planted strip reaches as far out as that itself, and the grid came up through its outer 3 ft in teeth (University City Boulevard, 6 in of earth on the walk).
+        /// The level part goes on behind the walk now: as far as the same rule needs for the walk's back, which stands higher over the grid (sink, curb, the walk's own 2 percent, less 3 in to spare).</summary>
+        public static readonly bool WalkBankOn = System.Environment.GetEnvironmentVariable("PSX_CITY_WALKBANK") == "1";
+        /// <summary>How much further from the pavement a cut's bank starts on this side; 0 without a planted strip.</summary>
+        public static float WalkBankShift(CityMap map, CityMap.Edge e, int side, float s, float bandM)
+        {
+            if (!WalkBankOn || !WalkStripOn || !WsLoaded(map) || !WsRead(e, side, s, out float st, out float wk) || st <= 0f) return 0f;
+            float w = st + wk, over = CityElevation.CorridorSink + 0.14f + 0.02f * w - 0.07f; return Mathf.Max(0f, w + RoadsideRules.CityLatticeReachM - Mathf.Sqrt(12f * RoadsideRules.CityLatticeReachM * over) - bandM);
         }
 
         /// <summary>SurveyWalkW's answer with the strip: strip and walk where the old rule lays a walk at all (w &gt;= WalkMinM), else its own.</summary>

@@ -4,6 +4,7 @@
 #                "curbs_on": {"index in curbs": [[x,z]..]} where that curb runs on along an arm, from the outline's corner outwards, a point every 1 m,
 #                "lines": [{"lawn","walk","ends":[0|1,0|1] (the walk stops there: a slope of grass),"p":[[x,z,height 0..1,gap,snap]..]}..] outer curbs point by point, with or without a walk (gap = road's edge to walk, walk = its width or 0); height 0 = dropped at a crossing,
 #                "paths": [{"side","walk0","walk1","p":[[lx,lz,rx,rz]..]}..] walks that leave the curb for a crossing; walk0/walk1: that end meets a walk (else the street),
+#                "paving": [[outer radius, 1 concrete | 3 brick]..] from the curb inwards: a circle paved from curb to curb instead of apron and grass,
 #                "ident": added to the splitters' numbers (two rings that are one junction, Oakdale Road at I-485: same id, same outline, the second with ident 5),
 #                "signs": [[marker x,z, sign x,z, look x,z]..]}}  all in city meters, taken from the county survey (outline, grass) and from the photo (apron, splitters; shifted onto the survey)
 #   apron: a sloped curb SLOPE_H high over SLOPE_W, then concrete rising 2 % toward the grass; the grass behind its own curb. Baking only: never committed, never in a player.
@@ -98,7 +99,18 @@ def splitter(q,ident,r=.25):
                 if len(o)<3: break
             if len(o)>=3: out.append((ident,i,j,o))
     return out
+def paved(g):
+    """a circle paved from curb to curb: "paving" [[outer radius, material]..] from the curb inwards (1 concrete, 3 brick paving); its foot, the low curb, then a dome that rises 2 % for the first 3.5 ft"""
+    c=np.array(g['center']); M=Mesh(); R0=g['paving'][0][0]; n=max(24,int(round(2*np.pi*R0/1.05))); t=np.linspace(0,2*np.pi,n,endpoint=False); u=np.c_[np.cos(t),np.sin(t)]; hh=lambda r:SLOPE_H+min(RISE_MOST,RISE*(R0-SLOPE_W-r)); L=[(R0,FOOT,0)]; B=[(R0-SLOPE_W if i==0 else r,m) for i,(r,m) in enumerate(g['paving'])]+[(0.,None)]
+    for (r,m),(r2,_) in zip(B,B[1:]):
+        k=max(1,int(np.ceil((r-r2)/1.2))); L+=[(r+(r2-r)*i/k,hh(r+(r2-r)*i/k),m) for i in range(k)]
+    for (r,h,m),(q,k,_) in zip(L,L[1:]):
+        for i in range(n): j=(i+1)%n; M.tri((c+u[i]*r,h),(c+u[j]*r,h),(c+u[j]*q,k),m); M.tri((c+u[i]*r,h),(c+u[j]*q,k),(c+u[i]*q,k),m)
+    r,h,m=L[-1]
+    for i in range(n): M.tri((c+u[i]*r,h),(c+u[(i+1)%n]*r,h),(c,hh(0)),m)
+    return M
 def build(name,g):
+    if g.get('paving'): return dict(id=g['id'],center=np.array(g['center']),outline=np.array(g['outline']),curbs=g.get('curbs',[]),curbs_on=g.get('curbs_on',{}),yields=g.get('yields',[]),lines=g.get('lines',[]),paths=g.get('paths',[])),tiles(paved(g)),{},sum([splitter(s,900000+g['id']*10+i+g.get('ident',0)) for i,s in enumerate(g.get('split',[]))],[]),g.get('signs',[])
     c=np.array(g['center']); M=Mesh(); R={}; org=np.array(g.get('origin',[0,0])); ol=np.array(g['outline'])+org; gr=np.array(g['grass']) if 'grass' in g else c+g['grass_radius']*np.c_[np.cos(np.linspace(0,2*np.pi,max(24,int(2*np.pi*g['grass_radius']/1.4)),endpoint=False)),np.sin(np.linspace(0,2*np.pi,max(24,int(2*np.pi*g['grass_radius']/1.4)),endpoint=False))]; gr=ccw(gr); base=FOOT
     if g.get('apron'):
         a=resample(g['apron'],1.05,0); w=mitre(a); b=a+w*SLOPE_W; B=Polygon(b); assert B.is_valid,(name,'the apron is too tight for its curb'); edge=B.exterior; n=len(a); H=lambda p:SLOPE_H+min(RISE_MOST,RISE*edge.distance(Point(p)))

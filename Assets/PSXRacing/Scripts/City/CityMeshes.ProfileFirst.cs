@@ -56,7 +56,9 @@ namespace PSXRacing.City
                 if (ei < 0 || ei >= map.edges.Length) continue; var e = map.edges[ei]; if (e.pts == null || e.pts.Length < 2) continue;
                 for (float s = 0.5f; s < e.length; s += 1f) { var p = e.PointAt(s); for (int i = 0; i < n; i++) { var z = ppZones[i]; if (z.v0 > 1.5f || p.x < z.x0 || p.x > z.x1 || p.y < z.z0 || p.y > z.z1 || !In(z, p)) continue; int r = Find(i); if (!on.TryGetValue(r, out var by)) on[r] = by = new SortedDictionary<int, float>(); by.TryGetValue(ei, out float m); by[ei] = m + 1f; break; } }
             }
-            var gone = new HashSet<int>(); foreach (var q in on) { float m = 0f; foreach (var v in q.Value) m += v.Value; if (m >= PoPlaceM) gone.Add(q.Key); }
+            var gone = new HashSet<int>(); foreach (var q in on) { float m = 0f; foreach (var v in q.Value) m += v.Value; if (m < PoPlaceM) continue; if (RoundaboutOn && OnRing(q.Key)) { Debug.Log($"[Profile] the place at a roundabout keeps its own paint; {q.Value.Count} pieces of a profile end there"); continue; } gone.Add(q.Key); }
+            // (GROUND 145, 12-30) a roundabout's paint is made for its circle, islands and arms: a street with a profile ends there, it does not run through
+            bool OnRing(int r) { for (int i = 0; i < n; i++) if (Find(i) == r && RbInside(new Vector2(0.5f * (ppZones[i].x0 + ppZones[i].x1), 0.5f * (ppZones[i].z0 + ppZones[i].z1)))) return true; return false; }
             if (gone.Count == 0) return; var out_ = new List<PpShape>(); for (int i = 0; i < n; i++) if (gone.Contains(Find(i))) out_.Add(ppZones[i]);
             bool Out(Vector2 p) { foreach (var z in out_) if (p.x >= z.x0 - 0.3f && p.x <= z.x1 + 0.3f && p.y >= z.z0 - 0.3f && p.y <= z.z1 + 0.3f && In(z, p)) return true; return false; }
             int Drop(List<Vector2[]> l) => l == null ? 0 : l.RemoveAll(c => { int k = 0; foreach (var p in c) if (Out(p)) k++; return 2 * k >= c.Length; });
