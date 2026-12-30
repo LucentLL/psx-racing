@@ -217,7 +217,13 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
     float3 was = albedo;
     float rubbed = _PSXDentOn > 0.5 ? a : saturate(a * 1.6) * hitFace;
     DentScuffs(albedo, matte, along + across, dot(bpos, _PSXDmgU.xyz), rubbed, seed);
-    albedo = lerp(albedo, was, max(glassM, lens)); matte *= 1.0 - max(glassM, 0.6 * lens);      // (a lamp's lens is scratched, its mirror shows it: no paint on it)
+    // a lamp's lens is scratched, its mirror shows it: no paint on it. The light map knows only the parts that burn; the amber, the clear and the
+    // smoked ones (12-29: the scratches ran on over them) are what the shell's material mask calls neither glass, metal, trim nor paint
+    float whole = max(lens, psxDentLens > 0.0 ? 1.0 : 0.0);
+    #ifdef PSX_CAR_HAS_MATMASK
+    if (_CarMatMaskOn > 0.5) { float4 k = tex2D(_CarMatMask, uv); whole = max(whole, saturate(1.0 - 2.5 * max(max(k.r, k.g), max(k.b, k.a)))); }
+    #endif
+    albedo = lerp(albedo, was, max(glassM, whole)); matte *= 1.0 - max(glassM, 0.6 * whole);
     if (_PSXDentOn > 0.5) hitFace = 0.0;      // (the cracks below are the unbent body's)
     // CRACKS: thin dark lines on the faces that met it (a cracked cover) - round 2 only (_PSXDmgLines)
     if (_PSXDmgLines > 0.5)

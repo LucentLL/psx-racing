@@ -824,8 +824,11 @@ namespace PSXRacing
             // The lenses face out of the back of the car, so their forward IS
             // "behind", with the body's dive and roll in it.
             tailLampPos = (a.position + b.position) * 0.5f + a.forward * TailLampBack;
-            float intensity = braking ? TailLampBrake : TailLampDim * LampEase;
-            bool lit = LitNow && enabled && gameObject.activeInHierarchy;
+            // (DAMAGE, 12-29) a lamp a hit broke throws no light on the road either: half of it with one lamp left, none with both gone
+            // (the place stays between the two: the images in other cars' paint are measured from it, TailWide)
+            bool outA = TailOut(0), outB = TailOut(1);
+            float intensity = (braking ? TailLampBrake : TailLampDim * LampEase) * (outA || outB ? 0.5f : 1f);
+            bool lit = LitNow && enabled && gameObject.activeInHierarchy && !(outA && outB);
             if (tailLamp < 0)
                 tailLamp = StreetLights.Add(this, tailLampPos, TailLampRadius, TailLampColour,
                                             intensity, StreetLights.Kind.Point);

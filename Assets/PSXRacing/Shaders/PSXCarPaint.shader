@@ -660,6 +660,7 @@ Shader "PSX/CarPaint"
             #include "PSXWetLook.cginc"     // (wet-look-1217) _PSXWetLook.y: the coat at every hour and in shade
             #include "PSXCarDrops.cginc"
             #include "PSXCarBeads.cginc"    // (carbeads 12-07) the paint's beads: sky-facing panels, sparks, every distance
+            #define PSX_CAR_HAS_MATMASK 1   // (PSXCarDamage.cginc: _CarMatMask is declared above)
             #include "PSXCarDamage.cginc"   // R1a part 2a: the hit on the body (DamageLook)
             // DAMAGE ROUND 2: the panes and the lenses that read as broken, the wheels' rash (PSXCarGlass.cginc)
             #ifdef PSX_CAR_HD
