@@ -116,7 +116,7 @@ namespace PSXRacing
             float mean = Mathf.Max(1f, sum / 8f);
             c.freeShare = Mathf.Min(0.6f, c.inertia * span / (0.8f * mean));
             float idles = Drag(in c, c.idle);
-            c.idleAir = Mathf.Min(1f, idles / Mathf.Max(1f, torque(c.idle) * c.freeShare + 0.85f * idles)) * c.idle / c.limit;
+            c.idleAir = Mathf.Min(1f, idles / Mathf.Max(1f, Lifts(in c, c.idle, torque(c.idle)) + 0.85f * idles)) * c.idle / c.limit;
 
             // THE REVS THE CLUTCH WANTS. Where the engine's torque alone puts the tires at their peak, if it can; the
             // lowest such figure, but never down in the bottom of the range. An engine too weak for that is slipped
@@ -165,6 +165,9 @@ namespace PSXRacing
             float flow = c.idleAir * Mathf.Clamp01(air / 0.05f) * (1f - flap) + flap;
             return Mathf.Min(1f, flow * c.limit / Mathf.Max(c.idle * 0.8f, rpm));
         }
+        /// <summary>Full torque of an engine turning free. A big turbo's sheet has next to nothing at idle, and one car of 321 did not rev at all, flat
+        /// down: what idles can also lift itself.</summary>
+        static float Lifts(in Car c, float rpm, float fullNm) => FollowPedal ? Mathf.Max(fullNm * c.freeShare, 0.6f * Drag(in c, rpm)) : fullNm * c.freeShare;
         /// <summary>What the crank gives with this much air at these revs, after its own friction, N.m.</summary>
         public static float Crank(in Car c, float air, float rpm, float fullNm) { float f = Cylinders(in c, air, rpm); return fullNm * f - Drag(in c, rpm) * (1f - f); }
         /// <summary>Where a pedal held still holds the engine without a load, on paper (for the checks).</summary>
@@ -184,7 +187,7 @@ namespace PSXRacing
             s.air = Fill(s.air, Mathf.Clamp01(pedal), s.rpm, dt);
             s.slip = 0f; s.foot = 0f; s.home = false; s.share = 0f;
             float fill = Cylinders(in c, s.air, s.rpm);
-            float nm = Cut(in c, ref s, dt) ? 0f : fullNm * fill * c.freeShare;
+            float nm = Cut(in c, ref s, dt) ? 0f : Lifts(in c, s.rpm, fullNm) * fill;
             nm -= Drag(in c, s.rpm) * (1f - 0.85f * fill);
             s.rpm = Mathf.Clamp(s.rpm + nm / c.inertia / RadPerRpm * dt, c.idle, c.limit);
         }

@@ -45,7 +45,7 @@ namespace PSXRacing
                 cars++; LaunchModel.FollowPedal = false; float from = 0f; for (int k = 0; k < 10 && from == 0f; k++) if (car.GridRevsAt(RevPedals[k], car.idleRPM) > car.idleRPM + 100f) from = RevPedals[k]; old.Add(from); if (from > 0.45f || from == 0f) oldDead++;
                 LaunchModel.FollowPedal = rule; float last = car.idleRPM; string row = ""; bool ok = true; for (int k = 0; k < 10; k++)
                 {
-                    float up = car.GridRevsAt(RevPedals[k], car.idleRPM), down = car.GridRevsAt(RevPedals[k], car.revLimitRPM - 60f, 15f), x = up / car.revLimitRPM; row += DN(up, "0") + " "; lo[k] = Mathf.Min(lo[k], x); hi[k] = Mathf.Max(hi[k], x); sum[k] += x;
+                    float up = car.GridRevsAt(RevPedals[k], car.idleRPM, 10f), down = car.GridRevsAt(RevPedals[k], car.revLimitRPM - 60f, 15f), x = up / car.revLimitRPM; row += DN(up, "0") + " "; lo[k] = Mathf.Min(lo[k], x); hi[k] = Mathf.Max(hi[k], x); sum[k] += x;
                     if (up < last + (last < car.revLimitRPM - 250f ? 60f : -120f) || Mathf.Abs(up - down) > 150f) { ok = false; row += $"({DN(down, "0")} from above) "; } if (up <= car.idleRPM + 40f) { dead++; if (k == 9) FootSay($"PAPER {spec.id} never leaves its idle ({DN(car.idleRPM, "0")}, limit {DN(car.revLimitRPM, "0")}, {spec.eng} {spec.eType})"); } last = up;
                 }
                 if (!ok) { bent++; if (bent <= 12) FootSay($"PAPER NOT IN STEP {spec.id}: {row}(idle {DN(car.idleRPM, "0")}, limit {DN(car.revLimitRPM, "0")})"); }
