@@ -82,7 +82,7 @@ namespace PSXRacing.City
         public static readonly List<(int edge, bool atA, int side, int lanes, float m)> SlNarrow = new List<(int, bool, int, int, float)>(256);
         /// <summary>(LANES 145) road ends (2 x edge + end) that are narrow as photographed although the road goes straight on into a piece with more lanes: the lanes the next piece has more begin at the side street (North Tryon at 13th). The plan says so with a 1 in the record.</summary>
         public static readonly HashSet<int> SlNarrowOwn = new HashSet<int>();
-        /// <summary>(LANES 145, 12-29) A LANE WITH A START AND AN END ALONG THE PIECE. Kind 28 of the plan's trailer, one row a closed stretch: that many lanes of a side (0 left, 1 right of a -> b) are not there from a0 to a1,
+        /// <summary>(LANES 145, 12-29) A LANE WITH A START AND AN END ALONG THE PIECE. Kind 28 of the plan's trailer, one row a closed stretch: that many lanes of a side (0 left, 1 right of a -> b; 4 and 5: the same, and it is the outer lane that is not there, not the one beside the middle) are not there from a0 to a1,
         /// metres from end a; outside its rows a lane is open at full width. 0 lanes: every lane of the road is there right up to the end the row lies at (a ramp brings the lane or takes it along). As many rows as the photograph has bays: a long block has several turn lanes on one side, and kinds 11 to 15 know one an end. LineModel.ShutStretches.</summary>
         public static readonly List<(int edge, int side, int lanes, float a0, float a1)> SlShut = new List<(int, int, int, float, float)>(256);
         static readonly HashSet<int> slShutEdges = new HashSet<int>();
@@ -219,7 +219,7 @@ namespace PSXRacing.City
                             else if (kind == 9) SlBayMore[e] = a1;
                             else if (kind == 10) SlOpenTaper[e * 2 + traffic] = Mathf.Max(6f, a1);
                             else if (kind > 10 && kind < 16) { SlNarrow.Add((e, traffic == 0, side, kind - 10, a1)); if (a0 > 0.5f) SlNarrowOwn.Add(e * 2 + traffic); }
-                            else if (kind == 28) { if (side < 2 && (traffic == 0 || a1 > a0)) { SlShut.Add((e, side, traffic, a0, a1)); slShutEdges.Add(e); } }
+                            else if (kind == 28) { if ((side < 2 || side == 4 || side == 5) && (traffic == 0 || a1 > a0)) { SlShut.Add((e, side, traffic, a0, a1)); slShutEdges.Add(e); } }
                             else if (kind == 31) LineModel.LaneRoomAdd(e, a0, a1);   // (MEDIANS 145) LineModel.LaneRoom.cs: how wide the plan draws a lane here
                             else if (kind == 32) LineModel.LaneGapAdd(e, a0, a1);   // (MEDIANS 145) ... and how far apart its two directions stand (a median on an undivided piece, the wedge of paint before one)
                             else if (kind == 29 || kind == 30) ReadPaintAdd(e, traffic, side, kind, a0, a1);   // (LANES 145) CityMeshes.ReadPaint.cs
