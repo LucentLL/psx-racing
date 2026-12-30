@@ -27,7 +27,7 @@ namespace PSXRacing.EditorTools
     public class ReplayDamagePlayCheckRunner : MonoBehaviour
     {
         public static bool Visual => System.Environment.GetEnvironmentVariable("PSX_RD_MODE") == "visual";
-        /// <summary>PSX_RD_FLY=1 (with PSX_RD_KEY=civic_eg): the hood's hinges give way early, so that a panel flies in hit 1.</summary>
+        /// <summary>PSX_RD_FLY=1 (with PSX_RD_KEY=civic_eg): a lid's hinges give way early, so that a panel flies off: the hatch, in hit 2.</summary>
         static bool Flies => System.Environment.GetEnvironmentVariable("PSX_RD_FLY") == "1";
         static bool Pics => System.Environment.GetEnvironmentVariable("PSX_RD_PICS") == "1";
 
@@ -285,7 +285,6 @@ namespace PSXRacing.EditorTools
             var one = See("after hit 1");
             int hits1 = L.incidents.Count;
             Check(hits1 > 0 && one.own != whole.own, "hit 1: the nose into a wall at " + (mps / 0.44704f).ToString("0") + " mph", one.own);
-            if (Flies) Check(one.pieces.Count > 0, "a panel flew off in hit 1", one.pieces.Count + " on the road");
             if (!Visual && CarFacts.Get(spec)?.HasAirbag == true) Check(car.GetComponent<DamageLook>().Now.bags > 0, "the air bags went off in hit 1", car.GetComponent<DamageLook>().Now.bags);
             yield return Fixed(1f);
 
@@ -320,6 +319,7 @@ namespace PSXRacing.EditorTools
             yield return Settled();
             var two = See("after hit 2");
             Check(L.incidents.Count > hits1 && two.own != one.own && two.rival != one.rival, "hit 2: the rival into his tail", two.own + "   RIVAL " + two.rival);
+            if (Flies) Check(two.pieces.Count > one.pieces.Count, "a panel flew off in hit 2", one.pieces.Count + " on the road before it, " + two.pieces.Count + " after");
             Check(two.far == whole.far, "the traffic car the pool used again is whole", two.far);
             Check(L.Failed == DamageRules.FailNone, "the car still runs", L.Failed);
             yield return Fixed(1f);
