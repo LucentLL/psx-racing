@@ -156,7 +156,7 @@ namespace PSXRacing.EditorTools
                     Check(p.Has("BUY") && p.Says("ECU + BOOST"), what + ": the turbo's first stage can be had", p.Buttons());
                 }
                 using (var p = new PageHand("specs", size, ("garageCarId", car.id)))
-                    Check(EnginePaths.For(s, car, spec).All(r => p.Says(r.hp + " HP")), what + ": the car's page lists the three ceilings", p.Words().Replace('\n', '|'));
+                    Check(EnginePaths.For(s, car, spec).Where(r => r.path != EnginePaths.Path.Blower).All(r => p.Says(r.hp + " hp " + (r.path == EnginePaths.Path.Turbo ? "turbo" : "NA"))), what + ": the car's page lists both ceilings, as for any car with a choice", p.Words().Replace('\n', '|'));
             }
         }
     }
