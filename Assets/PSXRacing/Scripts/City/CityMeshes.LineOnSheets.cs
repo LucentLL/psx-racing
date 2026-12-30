@@ -46,7 +46,7 @@ namespace PSXRacing.City
             foreach (var sl in RoadAndStructureSlots) foreach (var q in buckets[(int)sl].v) { x0 = Mathf.Min(x0, q.x); x1 = Mathf.Max(x1, q.x); z0 = Mathf.Min(z0, q.z); z1 = Mathf.Max(z1, q.z); }
             if (x0 > x1) return; var near = new List<PpShape>(); foreach (var s in lsAll) if (s.x1 > x0 + o.x && s.x0 < x1 + o.x && s.z1 > z0 + o.y && s.z0 < z1 + o.y) near.Add(s); if (near.Count == 0) return;
             long Cell(float x, float z) => ((long)Mathf.FloorToInt(x / LsCellM) << 32) ^ (uint)Mathf.FloorToInt(z / LsCellM);
-            var grid = new Dictionary<long, List<(int slot, int t)>>(); foreach (var s in near) foreach (var q in new[] { s.p[0], s.p[1], s.p[2], s.p[3], s.at }) { long k = Cell(q.x, q.y); if (!grid.ContainsKey(k)) grid[k] = new List<(int, int)>(16); }
+            var grid = new Dictionary<long, List<(int slot, int t)>>(); void Key(Vector2 q) { long k = Cell(q.x, q.y); if (!grid.ContainsKey(k)) grid[k] = new List<(int, int)>(16); } foreach (var s in near) { foreach (var q in s.p) Key(q); Key(s.at); }   // a stroke has three corners or more, not always four
             var plain = new HashSet<int>();
             foreach (var sl in RoadAndStructureSlots)
             {
