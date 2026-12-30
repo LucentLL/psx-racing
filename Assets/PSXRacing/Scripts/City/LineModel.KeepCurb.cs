@@ -42,7 +42,7 @@ namespace PSXRacing.City
         /// <summary>Where a place across the road lies once the lanes have been drawn closer together, as the lines' (KcLines, TlLines).</summary>
         internal static float SqueezeLat(CityMap.Edge e, float s, float lat)
         {
-            if (kcSq == null && tlSq == null) return lat; SqueezeAt(e, s, out float a, out float b); if (Mathf.Abs(a) + Mathf.Abs(b) < 1e-3f) return lat; Extents(e, s, out float eM, out float eP); float w = eM + eP; return -eM + (lat + eM + a) * w / Mathf.Max(1f, w + a + b);
+            if (kcSq == null && tlSq == null) return lat; if (tlSq != null && tlSq.TryGetValue(e.index, out var lr) && lr.g != null) return LrLat(e, lr, s, lat); SqueezeAt(e, s, out float a, out float b); if (Mathf.Abs(a) + Mathf.Abs(b) < 1e-3f) return lat; Extents(e, s, out float eM, out float eP); float w = eM + eP; return -eM + (lat + eM + a) * w / Mathf.Max(1f, w + a + b);
         }
         static void KcSamples(CityMap.Edge e, float sMin, float sMax, List<float> into)
         {

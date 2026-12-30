@@ -664,12 +664,12 @@ namespace PSXRacing.City
                         float cwN = m0 + d0 * CrossInsetM, cwF = m0 + d0 * (CrossInsetM + CrossWideM);
                         bool armOk = DotArmWalks(map, e, n, cwN, cwF) || (!warrant && tier == CityTier.T1 && !DotArmLostWalk(map, e, cwN, cwF));
                         bool cw = walks && CrosswalkFits(map, trims, e, n) && armOk;
-                        if (!cw && MapCtlOn && round2 && HasMid(ns) && MidCrosswalkArm(map, ns, n, e)) { cw = true; MC.midCrosswalks++; }   // DOT-3: a mid-block signal's crosswalk where both sides have a walk
+                        if (!cw && MapCtlOn && round2 && HasMid(ns) && !CpMidSeen(map, ns) && MidCrosswalkArm(map, ns, n, e)) { cw = true; MC.midCrosswalks++; }   // DOT-3: a mid-block signal's crosswalk where both sides have a walk
                         // DOT-2: an arm too short for the 10 ft crosswalk takes the 6 ft one (MUTCD 3B.18 minimum)
                         float cwWide = CrossWideM;
                         if (!cw && walks && armOk && DotNarrowFits(map, trims, e, n)) { cw = true; cwWide = DotNarrowWideM; Dot.narrowCrosswalks++; }
                         // (MEDIANS-1222) one line from kerb to kerb, both halves of a divided road together, where the photo has it
-                        CpWalk cpw = default; bool cp = CityMeshes.CrossPlanOn && CityMeshes.DotMarksOn && !(MapCtlOn && round2 && HasMid(ns)) && cpOv.TryGetValue(((long)e.index << 1) | (e.a == n ? 0L : 1L), out cpw); if (cp) { cw = cpw.has; cwWide = cpw.has ? cpw.depth : cwWide; }
+                        CpWalk cpw = default; bool cp = CityMeshes.CrossPlanOn && CityMeshes.DotMarksOn && !(MapCtlOn && round2 && HasMid(ns) && !CpMidSeen(map, ns)) && cpOv.TryGetValue(((long)e.index << 1) | (e.a == n ? 0L : 1L), out cpw); if (cp) { cw = cpw.has; cwWide = cpw.has ? cpw.depth : cwWide; }
                         if (walks && !cw && !e.link && e.cls < 5) skipped++;
                         float cwBack = CityMeshes.DotMarksOn ? CrossInsetM + cwWide + StopBackM + 0.5f * BarM : CrossStopBackM;   // (INTEG-2) off: the constant as before, bit for bit
                         if (cw)

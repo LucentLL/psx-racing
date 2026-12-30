@@ -1,3 +1,4 @@
+import sys; sys.exit("DEAD since 12-30 03:55: this program fits lanes or curbs to the photo or survey piece by piece, every few metres. That made the waves (LINES_MAKE_SENSE.md). One smooth profile per street instead: profile.py")
 # armshift.py WAYS_WITHOUT_PLAN CITY PLAN TRACEDIR OUT PIECE.. : the whole cross section of a piece moved sideways (lane plan S, knots every 5 m, rule 16) until the game's lanes stand on the lanes read off the photo; side streets: the last
 # traced direction carried straight on to the end of the piece. Lanes are matched from the middle of the street outward.
 import sys,os; WY,CT,PL,D,OUT,*IDS=sys.argv[1:]; IDS=list(map(int,IDS)); os.environ['PAINT_ZONES']=D; sys.argv=['x']; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))

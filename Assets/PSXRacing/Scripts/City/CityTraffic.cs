@@ -736,11 +736,13 @@ namespace PSXRacing.City
                 // no taper to read (or a band wider than its full width): even slots, as before
                 float w = Mathf.Max(1.5f, (left - right) / slots[i]);
                 bl = left - j * w; br = left - (j + 1) * w;
+                if (LineModel.LrWidth(e, s, out float lw)) { float c = LineModel.SqueezeLat(e, s, 0.5f * (bl + br)), h = 0.5f * (bl - br) * lw / LaneM; bl = c + h; br = c - h; return 0.5f * (bl + br); }   // (MEDIANS 145) lanes of their own width, as the lines
                 return left - (j + 0.5f) * w;
             }
             float w0 = (L0 - R0) / slots[i];
             bl = Mathf.Clamp(L0 - j * w0, right, left);
             br = Mathf.Clamp(L0 - (j + 1) * w0, right, left);
+            if (LineModel.LrWidth(e, s, out float lwE)) { float c = LineModel.SqueezeLat(e, s, 0.5f * (bl + br)), h = 0.5f * (bl - br) * lwE / LaneM; bl = c + h; br = c - h; }
             return 0.5f * (bl + br);
         }
 

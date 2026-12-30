@@ -68,6 +68,14 @@ namespace PSXRacing.City
             foreach (int oi in map.nodeEdges[o]) { var f = map.edges[oi]; if (oi != e.index && f.a != f.b && cpPlan.TryGetValue(oi << 1 | (f.a == o ? 0 : 1), out var q) && q.state == 2) return true; }
             return false;
         }
+        /// <summary>(MEDIANS, 12-29) A signal whose side street the map does not have counts as one in the middle of a block and took its crosswalk where the walks allow, not where the photo has it (Eastway Drive, n11506: none at all).
+        /// On a road with its lanes from the photo (rows of kind 31) the photo's crosswalk counts there too.</summary>
+        static bool CpMidSeen(CityMap map, List<int> ns)
+        {
+            CpLoad(map); if (cpPlan == null) return false;
+            foreach (int n in ns) foreach (int ei in map.nodeEdges[n]) { var e = map.edges[ei]; if (e.a != e.b && LineModel.LrHas(e) && cpPlan.TryGetValue(ei << 1 | (e.a == n ? 0 : 1), out var q) && q.state == 2) return true; }
+            return false;
+        }
         static Vector2 CpAt(CpArm a, float d) => a.e.PointAt(Mathf.Clamp(a.atA ? d : a.e.length - d, 0f, a.e.length));
 
         /// <summary>A street that leaves a signal and comes back to it a block later (a shopping centre's drive, Shopping Center Drive at University City Boulevard): both its ends are arms.</summary>

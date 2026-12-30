@@ -38,6 +38,7 @@ namespace PSXRacing.City
                     {
                         byte kind = lay.kind[ln.k]; bool left = kind == LineModel.KEdgeP && e.oneway; if (kind == LineModel.KEdgeM || (kind == LineModel.KEdgeP && (!left || (noEdge & 1) != 0))) continue;   // (the outer edge lines turn off with the corner)
                         if (SpLineOff(e, ln.k, atA ? s0 + 0.3f : s0 - 0.3f)) continue; bool yellow = left || kind == LineModel.KYellow || kind == LineModel.KYellowDash; RsPaintU(e, yellow, out int slot, out float uR, out float uL);
+                        if (kind == LineModel.KWhiteDash) { int read = ReadStyleAt(e, ln.k, s0); if (read == 0 || read == 2 || read == 3) { if (read != 3) got += ReadLineOn(e, ln.k, ln.lat, s0, s1, read == 2, origin, slot, uR, uL, lay.half); continue; } }   // (LANES 145) broken or dotted on the photograph: so up to the bar
                         rsPts.Clear(); rsNrm.Clear(); int steps = Mathf.Max(1, Mathf.CeilToInt(Mathf.Abs(s1 - s0) / 2f)); float lat = ln.lat;
                         for (int i = 0; i <= steps; i++)
                         {

@@ -16,6 +16,8 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
+        /// <summary>Where the lane plan has the middle of all lanes here, metres left of the map's line; NaN where it does not say (LineModel.LaneRoom.cs).</summary>
+        internal static float PlanMiddle(int e, float s, float len) => slN == null || e < 0 || e >= slN.Length ? float.NaN : SlAt(slSh, e, s, len);
         public static bool IslandPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ISLANDPLAN") == "1";
         const string IpFile = "charlotte_islandplan.bytes"; const float IpHoldM = 0.12f;
         public static int IpLaid, IpTris; public static float IpAreaM2;

@@ -72,6 +72,8 @@ namespace PSXRacing.City
             /// the narrow edge's line within 0.3 m of it and stays; with none there it ends (an outer turn lane that
             /// ends beside a centre lane changing hands: the TWLTL's near yellows end where the bay's white begins).</summary>
             public bool coin;
+            /// <summary>(LANES 145) a closed stretch of the OUTER lane of a direction (its right-turn lane): the lines between the lanes stay where they are and only the outer one ends; without it the lane beside the middle opens (a left-turn lane).</summary>
+            public bool outer;
             /// <summary>Roads pass L5, THE AUX LANE: a merge zone WIDENS the
             /// host on <see cref="side"/> (never a reduction). x = the host-chain
             /// distance from the zone's node, + into the zone arm (auxArm +1),
@@ -2301,7 +2303,7 @@ namespace PSXRacing.City
                                    CityMap.Edge e, int fromNode, float shift, float len, float d0, int depth)
         {
             // (LANES-6) on a surveyed road the plan carries the lanes across this joint at their real place: a shift here would be a second bend
-            if (depth == 0 && CityMeshes.SurveyLanesOn && CityMeshes.SurveyJoinShift(e, fromNode, shift)) { ReShiftsPlanned++; return; }
+            if (depth == 0 && CityMeshes.SurveyLanesOn && (CityMeshes.SurveyJoinShift(e, fromNode, shift) || LrHas(e))) { ReShiftsPlanned++; return; }
             if (depth == 0) len = Mathf.Max(0.5f, Mathf.Min(len, ShiftRunOn || forkHoldRun ? RoomAlongShift(map, partner, e, fromNode) : RoomAlongFloor(map, partner, e, fromNode, 1, true, len)));
             (add[e.index] ??= new List<Ease>(2)).Add(new Ease { shift = true, fromA = e.a == fromNode, dw = shift, len = len, d0 = d0 });
             shiftLog?.Add(e.index);
@@ -2324,6 +2326,7 @@ namespace PSXRacing.City
                               CityMap.Edge e, int fromNode, int side, float dw, float len, float d0, CityMap.Edge narrow, bool flip, int depth,
                               float dwOther = 0f, byte twoRole = 0, long tag = 0, bool coin = false, int narrowProf = -1, float hold = 0f)
         {
+            if (depth == 0 && LrJoint(e, fromNode, side, dw, narrow, ref coin)) return;   // (MEDIANS 145) the plan has the lanes of both pieces at one place
             // the join's tag (roads pass L5): set at the join, carried on through
             if (depth == 0) tag = EaseTag(fromNode, e.index, side);
             // never longer than the run it eases: the next change along owns the
@@ -2651,6 +2654,11 @@ namespace PSXRacing.City
             }
         }
         public static int NarrowLaid, NarrowJoint, NarrowNoRoom, NarrowOwn, ShutLaid, ShutNoRoom, ShutOpen;
+        /// <summary>(LANES 145) The lanes a closed stretch of this direction takes away are its right-turn lanes: the outermost ones turn only as read on the photograph and the leftmost do not. (Eastway Drive e15672: the right-turn lane opens at the joint, and the second through lane had begun there instead.)</summary>
+        static bool OuterTurns(CityMap.Edge e, bool forward, int n, int lanes)
+        {
+            if (!e.hasLset || lanes >= n) return false; int m = forward ? e.lsTurnOnly & 255 : e.lsTurnOnly >> 8, inner = (1 << lanes) - 1; return (m & (inner << (n - lanes))) == inner << (n - lanes) && (m & inner) == 0;
+        }
         /// <summary>The length a bay takes to open or close where the plan names none (kind 10): 50 ft.</summary>
         const float ShutTaperM = 15f;
         /// <summary>(LANES 145, 12-29) TURN LANES WITH A START AND AN END. A block of a mile has a left-turn lane at every opening of its median; the plan's old rows knew one a side and end, so the others were missing (Providence Road e7311,
@@ -2660,9 +2668,9 @@ namespace PSXRacing.City
         {
             ShutLaid = ShutNoRoom = ShutOpen = 0; if (!CityMeshes.SurveyLanesOn) return; var cleared = new HashSet<int>(); var why = new SortedDictionary<string, List<int>>(System.StringComparer.Ordinal);
             void Bad(string w, int ei) { ShutNoRoom++; if (!why.TryGetValue(w, out var l)) why[w] = l = new List<int>(); l.Add(ei); }
-            foreach (var (ei, side, lanes, r0, r1) in CityMeshes.SlShut)
+            foreach (var (ei, side4, lanes, r0, r1) in CityMeshes.SlShut)
             {
-                if (ei < 0 || ei >= map.edges.Length) continue; var e = map.edges[ei]; float a0 = Mathf.Max(0f, r0), a1 = Mathf.Min(e.length, r1); bool atA = a0 < 1f, atB = a1 > e.length - 1f;
+                if (ei < 0 || ei >= map.edges.Length) continue; int side = side4 & 1; var e = map.edges[ei]; bool overA = lanes > 0 && r0 < -1f, overB = lanes > 0 && r1 > e.length + 1f; float a0 = overA ? r0 : Mathf.Max(0f, r0), a1 = overB ? r1 : Mathf.Min(e.length, r1); bool atA = a0 < 1f, atB = a1 > e.length - 1f;   // (a row that reaches past the end of its piece: the taper runs on over the joint, and the neighbor has the same row in its own metres)
                 // the joint's own easing at that end goes, and with it what it carried on into the pieces behind (one tag: 7952's ran through 7954 into Eastway e7989 and opened its left lane 13 m late)
                 void Clear(bool fa)
                 {
@@ -2677,13 +2685,14 @@ namespace PSXRacing.City
                 var pr = RoadProfiles.All[e.profile]; int nF, nB, c; if (e.hasLset) { nF = e.lsNF; nB = e.lsNB; c = e.lsCentre; } else RoadProfiles.DefaultSplit(pr, out nF, out nB, out c);
                 if (e.oneway) { nF = pr.lanes - lanes; nB = 0; c = 0; } else if (side == 1) nF -= lanes; else nB -= lanes;
                 if (nF < 1 || (!e.oneway && nB < 1)) { Bad("no lane left", ei); continue; }
+                bool outer = !e.oneway && (side4 >= 4 || OuterTurns(e, side == 1, (side == 1 ? nF : nB) + lanes, lanes));
                 bool hatch = e.lsHatch; int np = RoadProfiles.RowOf(pr.kind, nF + nB + (!e.oneway && (c == 2 || hatch) ? 1 : 0)); if (np < 0) { Bad("no profile", ei); continue; }
                 if (atA) Clear(true); if (atB) Clear(false);
                 // the taper inside the stretch, at every end that is no end of the piece
-                float room = a1 - a0, tO = atB ? 0f : CityMeshes.SurveyTaperM(ei, true, out float m0) ? m0 : ShutTaperM, tC = atA ? 0f : CityMeshes.SurveyTaperM(ei, false, out float m1) ? m1 : ShutTaperM;
+                float room = a1 - a0, tO = atB && !overB ? 0f : CityMeshes.SurveyTaperM(ei, true, out float m0) ? m0 : ShutTaperM, tC = atA && !overA ? 0f : CityMeshes.SurveyTaperM(ei, false, out float m1) ? m1 : ShutTaperM;
                 if (tO + tC > room) { float k = room / (tO + tC); tO *= k; tC *= k; }
                 int sd = side == 0 ? 1 : -1; var lay = LayoutFor(np, nF, nB, c, hatch, CityMeshes.LfMarked(e, (e.lsFlags & 1) != 0));
-                var x = new Ease { side = (sbyte)sd, fromA = !(atB && !atA), dw = lanes * RoadProfiles.LaneM, len = e.length, d0 = 0f, narrow = np, narrowLay = lay, win = new[] { a0, a1, tC, tO }, tag = atA || atB ? EaseTag(atA ? e.a : e.b, ei, sd) : 0 };
+                var x = new Ease { side = (sbyte)sd, fromA = !(atB && !atA), dw = lanes * RoadProfiles.LaneM, len = e.length, d0 = 0f, narrow = np, narrowLay = lay, win = new[] { a0, a1, tC, tO }, outer = outer, tag = atA && !overA || atB && !overB ? EaseTag(atA && !overA ? e.a : e.b, ei, sd) : 0 };
                 var L = LayoutOf(e); x.partner = new float[L.m.Length]; for (int k = 0; k < L.m.Length; k++) x.partner[k] = PartnerLat(e, L, k, x);
                 (add[ei] ??= new List<Ease>(2)).Add(x); ShutLaid++;
             }
@@ -3220,7 +3229,7 @@ namespace PSXRacing.City
             for (int i = 0; i < nar.m.Length; i++)
                 if (nar.kind[i] == kind && (yellow || !nar.twoWay || (NarD(i) > narCentre) == wBeyond)) nl.Add(i);
             // order: from the fixed edge, or (whites beyond the centre) from the moving edge
-            if (wBeyond) { wl.Sort((a, b) => WideD(b).CompareTo(WideD(a))); nl.Sort((a, b) => NarD(b).CompareTo(NarD(a))); }
+            if (wBeyond && !z.outer) { wl.Sort((a, b) => WideD(b).CompareTo(WideD(a))); nl.Sort((a, b) => NarD(b).CompareTo(NarD(a))); }
             else { wl.Sort((a, b) => WideD(a).CompareTo(WideD(b))); nl.Sort((a, b) => NarD(a).CompareTo(NarD(b))); }
             int rank = wl.IndexOf(k);
             if (rank < 0 || rank >= nl.Count) return float.NaN;

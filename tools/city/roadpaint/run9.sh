@@ -1,0 +1,3 @@
+# run9.sh "STREET;STREET;.." : photolines.py over whole streets, one after the other; what is there already is left alone (resumable); minutes into tmp/nine.log
+export PAINT_ZONES=C:/Users/mcgee/PSXWork/lanes145/paint/b1 NGAME=C:/Users/mcgee/PSXWork/lanes145/sim/s36g/ways.txt; cd "/d/Claude Code/scratch_1224/lanes"
+echo "$1" | tr ';' '\n' | while IFS= read -r n; do f="tmp/pl9_$(echo $n | tr -d ' ').tsv"; [ -f "$f" ] && continue; a=$(date +%H:%M:%S); r=$(py -3 lo.py py -3 photolines_run.py C:/Users/mcgee/PSXWork/medians145/cs/out/lp57_f9.bytes "$n" "$f.part" < /dev/null 2>&1 | tail -1); [ -f "$f.part" ] && mv "$f.part" "$f"; echo "$a $(date +%H:%M:%S) $r" >> tmp/nine.log; done; echo done; tail -12 tmp/nine.log
