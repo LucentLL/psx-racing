@@ -27,6 +27,9 @@
         /// or empty for the factory answer. The paint shop writes it onto the
         /// OwnedCar; this is how it reaches the grid. See LifeSim.Paint.</summary>
         public static string CarPaintSkin;
+        /// <summary>The number on the player's car where it is not that of <see cref="CarId"/>'s record: a recording plays with the
+        /// car that was filmed. Null: the record's (PlateLamps.PlayerPlate).</summary>
+        public static string CarPlate;
         /// <summary>The shell whose wheels the car wears (OwnedCar.wheelKey).</summary>
         public static string CarWheelKey;
         /// <summary>The debug bench's DRIVE SIDE pick for the player's car,
@@ -601,6 +604,7 @@
             CarId = null;
             CarSpecId = null;
             CarPaintSkin = null;
+            CarPlate = null;
             CarWheelKey = null;
             DriveSidePick = null;
             LampLensB = false;

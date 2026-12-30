@@ -89,6 +89,18 @@ namespace PSXRacing.EditorTools
                     s.day = Events.RaceDay(ev, e.edition, 0); s.slotIndex = Events.RaceSlot(ev, 0);
                     return null;
                 });
+                // the evening's list of 12-30: the shift that is on starts at Tony's
+                (string, object)[] Shift(LifeState s, OwnedCar c)
+                {
+                    s.jobFrom = 0;
+                    for (int d = s.day; d < s.day + 9 && !WorkSchedule.CanClockOn(s); d++) { s.day = d; for (s.slotIndex = 0; s.slotIndex < LifeRules.SlotCount - 1 && !WorkSchedule.CanClockOn(s);) s.slotIndex++; }
+                    foreach (var id in new[] { S14, "mazda_rx_7_type_rs__fd___98", R34 }) { var more = CarCatalog.Get(id); s.cars.Add(CarMarket.MakeOwnedCar(s, more, 82, 60000f, more.price)); }
+                    for (int i = s.cars.Count - 1; i > 0; i--) if (s.cars.IndexOf(s.cars[i]) != i) s.cars.RemoveAt(i);
+                    return null;
+                }
+                Page("7_shift_main", "main", Shift);
+                Page("7_shift_job", "jobs", Shift);
+                Page("7_shift_drive", "drive", Shift);
                 Debug.Log("[Life148] OWNER 12-30 PICTURES DONE, " + cut + " cut texts -> " + dir);
             }
             finally { DeskSet.Boots = bootsWas; LifeHomeScreen.PcOnline = onlineWas; MenuKit.ScreenSizeOverride = Vector2.zero; LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }

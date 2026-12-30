@@ -867,7 +867,7 @@ namespace PSXRacing.EditorTools
             yield return Home("main");
             if (Press("Btn_JOB", "the hub's JOB tile")) yield return Frames();
             Check((string)Get("tab") == "jobs" && (int)Get("pagerPages") <= 1, "THE JOB is one screen", Get("pagerPages"));
-            if (Press("Btn_now_drive_work", "DRIVE TO WORK, one press")) yield return IsStreet("the shift");
+            Check(Find("Btn_now_go_work") != null && Find("Btn_now_drive_work") == null, "GO TO WORK, and no drive to it (PhoneFootPlayCheck.RunDesk goes)");
 
             MenuGoPlayCheck.Section("C. the JAPANESE CLUB's meet is on");
             var jp = Clubs.ById("japanese");

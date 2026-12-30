@@ -71,6 +71,28 @@ namespace PSXRacing.LifeSim
             return false;
         }
 
+        /// <summary>A shift is on, and he can be at Tony's counter without the way there.</summary>
+        bool ShiftAtCounter => PhoneLine.On && TrackCatalog.TownSceneIndex > 0 && WorkSchedule.Employed(S) && WorkSchedule.CanClockOn(S) && S.cars.Exists(c => CarStays(c) == null);
+
+        /// <summary>The shift that is on, as a now card: which car stands at the curb, and he is at the computer. (Owner, 12-30: "When working
+        /// shift, should start at the restaurant, not drive to it": no DRIVE THERE beside it.) Without a counter to start at: the drive.</summary>
+        NowThing ShiftNow()
+        {
+            bool atCounter = PhoneLine.On && TrackCatalog.TownSceneIndex > 0;
+            string until = WorkSchedule.HoursLine(Mathf.Max(0, WorkSchedule.StartAt(S, S.day, S.slotIndex)));
+            until = until.Substring(until.LastIndexOf(" - ", System.StringComparison.Ordinal) + 3);
+            return new NowThing
+            {
+                key = "work",
+                tag = "YOUR SHIFT IS ON NOW",
+                title = S.playerJob + "  ·  TONY'S",
+                line = "UNTIL " + until + (atCounter && Town.ShopScreen.On ? "  ·  ORDERS AT THE COMPUTER" : "  ·  CLOCK ON AT THE COUNTER"),
+                refusal = c => CarStays(c), fits = "READY",
+                goLabel = "GO TO WORK", goUnder = Town.ShopScreen.On ? "YOU START AT THE COMPUTER" : "YOU START AT THE COUNTER", go = atCounter ? StartWork : (System.Action)null,
+                driveLabel = "GO TO WORK", driveUnder = "THE ARROW POINTS TO TONY'S", drive = atCounter ? (System.Action)null : StartTown,
+            };
+        }
+
         static string InDays(int n) => n <= 0 ? "TODAY" : n == 1 ? "TOMORROW" : "IN " + n + " DAYS";
 
         void BuildJobs()
@@ -100,22 +122,7 @@ namespace PSXRacing.LifeSim
             bool anyCar = S.cars.Exists(c => CarStays(c) == null);
             if (onNow && anyCar)
             {
-                int st = WorkSchedule.StartAt(S, S.day, S.slotIndex);
-                bool atCounter = PhoneLine.On && TrackCatalog.TownSceneIndex > 0;
-                string until = WorkSchedule.HoursLine(Mathf.Max(0, st));
-                until = until.Substring(until.LastIndexOf(" - ", System.StringComparison.Ordinal) + 3);
-                NowCard(new NowThing
-                {
-                    key = "work",
-                    tag = "YOUR SHIFT IS ON NOW",
-                    title = S.playerJob + "  ·  TONY'S",
-                    line = "UNTIL " + until + (atCounter && Town.ShopScreen.On ? "  ·  ORDERS AT THE COMPUTER" : "  ·  CLOCK ON AT THE COUNTER"),
-                    refusal = c => CarStays(c), fits = "READY",
-                    // straight to the counter (owner, 2026-12-25), or down the street as before
-                    goLabel = "GO TO WORK", goUnder = Town.ShopScreen.On ? "YOU START AT THE COMPUTER" : "YOU START AT THE COUNTER", go = atCounter ? StartWork : (System.Action)null,
-                    driveLabel = atCounter ? "DRIVE THERE" : "GO TO WORK", driveUnder = "THE ARROW POINTS TO TONY'S",
-                    drive = StartTown,
-                }, x, ref y, w);
+                NowCard(ShiftNow(), x, ref y, w);
             }
             else
             {

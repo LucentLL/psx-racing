@@ -122,6 +122,8 @@ namespace PSXRacing
             /// <summary>THE FOOTAGE BLOCK (EXT5): the career that drove it, the sort of race, the recordings a cut one came
             /// from (<see cref="roots"/>, empty = none but itself) and what it was used for. All empty on an older tape.</summary>
             public string ownerId = "", ownerName = "";
+            /// <summary>The number on the player's car as it was driven ("" = a tape from before 12-30).</summary>
+            public string plate = "";
             public RaceKind kind;
             /// <summary>A montage has no clips of its own to judge: the best story among its sources, taken when it was cut.</summary>
             public int story;
@@ -402,6 +404,7 @@ namespace PSXRacing
 
             // The field: which recorded car is the player's, and what each is.
             h.playerIndex = 0;
+            h.plate = PlateLamps.PlayerPlate() ?? "";
             for (int i = 0; i < rp.TrackCount; i++)
             {
                 var c = rp.TrackCar(i);
@@ -701,7 +704,7 @@ namespace PSXRacing
                 w.Write((ushort)h.showers.Length);
                 foreach (float x in h.showers) w.Write(x);
             }
-            if (h.ownerId.Length > 0 || h.kind != RaceKind.Unknown || h.roots.Count > 0 || h.way != Way.Open) WriteFootage(w, h);
+            if (h.ownerId.Length > 0 || h.kind != RaceKind.Unknown || h.roots.Count > 0 || h.way != Way.Open || h.plate.Length > 0) WriteFootage(w, h);
             w.Flush();
         }
 
@@ -721,6 +724,7 @@ namespace PSXRacing
                     foreach (string r in h.roots) x.Write(r ?? "");
                     x.Write((byte)h.way);
                     x.Write(h.usedDay); x.Write((byte)h.usedLevel); x.Write(h.usedBy ?? "");
+                    x.Write(h.plate ?? "");
                 }
                 b = ms.ToArray();
             }
@@ -746,6 +750,7 @@ namespace PSXRacing
                 for (int i = 0; i < n; i++) h.roots.Add(x.ReadString());
                 h.way = (Way)x.ReadByte();
                 h.usedDay = x.ReadInt32(); h.usedLevel = x.ReadByte(); h.usedBy = x.ReadString();
+                if (ms.Position < ms.Length) h.plate = x.ReadString();
             }
         }
 
@@ -1039,6 +1044,7 @@ namespace PSXRacing
                 topKmh = topKmh,
             };
             foreach (var c in first.cars) h.cars.Add(new Car { specId = c.specId, paint = c.paint, name = c.name, player = c.player });
+            h.plate = first.plate;
             float worth = 0f;
             h.margin = 99f;
             foreach (var sh in sources)

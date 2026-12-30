@@ -68,6 +68,11 @@ namespace PSXRacing.EditorTools
             foreach (var c in FindObjectsByType<Canvas>()) if (c.isRootCanvas && c.enabled && c.renderMode == RenderMode.ScreenSpaceOverlay && c.sortingOrder < ShopScreen.Order) Check(false, "nothing of the street's stands over it", c.name);
             yield return new WaitForSecondsRealtime(1f);
             yield return DeskShot("work_desk_first", 1920, 1080);
+            yield return WindowOfCameras("work_window_first", window);
+            var corner = FindObjectsByType<PauseMenu>(FindObjectsInactive.Include).FirstOrDefault();
+            Check(corner != null && !PauseMenu.InCorner, "no MENU button stands on \"< COUNTER\"");
+            Plate(town.player, "at the curb");
+            if (System.Environment.GetEnvironmentVariable("PSX_DESK_FIRST") == "1") { Done(); yield break; }   // (the first screen only)
 
             // ---- the call, over the machine ----
             StartCoroutine(HoldBell());
@@ -261,6 +266,37 @@ namespace PSXRacing.EditorTools
             yield return Frames(3);
             InputSystem.QueueStateEvent(glass, new TouchState { touchId = 5, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = at });
             yield return Frames(5);
+        }
+
+        /// <summary>What reaches the window: every camera that draws on it, into one picture, in their order (owner 12-30, slide 1: the
+        /// machine was fine, and the town's own camera wiped it black after it had been drawn. The stage's picture alone cannot show that.)</summary>
+        IEnumerator WindowOfCameras(string name, RenderTexture window)
+        {
+            var all = FindObjectsByType<Camera>().Where(c => c.isActiveAndEnabled && (c.targetTexture == null || c.targetTexture == window)).ToArray();
+            var had = all.Select(c => c.targetTexture).ToArray();
+            foreach (var c in all) c.targetTexture = window;
+            yield return Frames(6);   // (no WaitForEndOfFrame: without a window it never comes)
+            var prev = RenderTexture.active;
+            RenderTexture.active = window;
+            var tex = new Texture2D(window.width, window.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, window.width, window.height), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            for (int i = 0; i < all.Length; i++) if (all[i] != null) all[i].targetTexture = had[i];
+            var px = tex.GetPixels32();
+            int black = px.Count(p => p.r < 4 && p.g < 4 && p.b < 4);
+            File.WriteAllBytes(Path.Combine(PhoneFootPlayCheck.Shots, name + ".png"), tex.EncodeToPNG());
+            Destroy(tex);
+            Check(black < px.Length / 4, "the machine reaches the window", (100f * black / px.Length).ToString("0") + " % of it is black; " +
+                  string.Join(", ", all.OrderBy(c => c.depth).Select(c => c.name + " " + c.depth)));
+        }
+
+        /// <summary>His car wears the number of its record (owner 12-30, slide 10: another one each time he drove).</summary>
+        static void Plate(CarController car, string where)
+        {
+            var lights = car != null ? car.GetComponentInChildren<CarLights>(true) : null;
+            string has = lights == null ? "no lamps" : (string)typeof(CarLights).GetMethod("WantedPlateText", Any).Invoke(lights, null), own = PlateLamps.PlateOf(S.ActiveCar);
+            Check(has == own, "his own plate on the car " + where, has + ", the record's " + own);
         }
 
         /// <summary>The machine as it stands, with a call over it when there is one.</summary>

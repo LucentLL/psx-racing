@@ -169,7 +169,11 @@ namespace PSXRacing.OnFoot
             SpeedBlur.MarkOtherCar(shell);
             // The player's own car stands in its current condition, as it
             // drives (DamageView); a shell with no owner is untouched.
-            if (owned != null) DamageView.Dress(shell, br, def, fit, slide, owned, wheelRends);
+            if (owned != null)
+            {
+                ParkedPlate.Put(shell, body.GetComponent<MeshFilter>(), def, owned);   // life151: his number, as on the road (before the dents: they take it along)
+                DamageView.Dress(shell, br, def, fit, slide, owned, wheelRends);
+            }
             InspectionGear.BindParked(body.GetComponent<MeshFilter>(), def, wheelRends,
                 owned != null && owned.noWheels ? 15 : missingWheels);
             return shell;

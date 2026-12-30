@@ -84,6 +84,7 @@ namespace PSXRacing
                 }
                 else opp.Add(c.specId ?? "");
             }
+            RaceHandoff.CarPlate = PlateOn(h);
             if (opp.Count == 0) RaceHandoff.Solo = true;
             else RaceHandoff.OpponentSpecIds = string.Join(";", opp);
             RaceHandoff.TimeOfDayIndex = Mathf.Clamp(h.hour, 0, TimeOfDay.Night);
@@ -95,6 +96,17 @@ namespace PSXRacing
             RaceHandoff.TrafficLevel = 0;
             PendingPath = h.path;
             return true;
+        }
+
+        /// <summary>The number his car wears on the tape: the one it was filmed with; on a tape from before that was written down his
+        /// car of that model as he has it now, else one number for good.</summary>
+        static string PlateOn(Tapes.Header h)
+        {
+            if (!string.IsNullOrEmpty(h.plate)) return h.plate;
+            string spec = h.playerIndex >= 0 && h.playerIndex < h.cars.Count ? h.cars[h.playerIndex].specId ?? "" : "";
+            var s = LifeSim.LifeSimManager.Loaded;
+            var mine = s != null && spec.Length > 0 ? s.cars.Find(c => c.specId == spec) : null;
+            return mine != null ? PlateLamps.PlateOf(mine) : PlateLamps.NumberFor(PlateLamps.StableHash("tape:" + spec));
         }
 
         // ------------------------------------------------------------------

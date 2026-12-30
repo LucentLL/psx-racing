@@ -44,6 +44,8 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestTurboOff), TestTurboOff);
                 Guard(nameof(TestTurboOffPage), TestTurboOffPage);
                 Guard(nameof(TestBoardSentence), TestBoardSentence);
+                Guard(nameof(TestOnePlate), TestOnePlate);
+                Guard(nameof(TestShiftButton), TestShiftButton);
             }
             finally { BenchHoldSaves(false); LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
         }

@@ -2791,8 +2791,22 @@ namespace PSXRacing.LifeSim
             // EAT/BILLS/JOB tile row and read as a caption for THOSE, which is
             // the one thing it is not about. Inside the button it can only be
             // about the button, and the column gets 26 units back.
-            var driveRow = MenuKit.Button(body, "", new Vector2(0.5f, 1f), new Vector2(cx, y),
-                new Vector2(w, 56f),
+            // A SHIFT THAT IS ON has its own button beside it: to Tony's computer, not down the street (owner, 12-30).
+            bool shiftHere = ShiftAtCounter;
+            float dw = w, dx = cx;
+            if (shiftHere)
+            {
+                float ww = Mathf.Round((w - 6f) * 0.6f);
+                dw = w - 6f - ww;
+                dx = MenuKit.ColLeft(x + ww + 6f, dw);
+                var workRow = MenuKit.Button(body, "", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(x, ww), y), new Vector2(ww, 56f), () => { tab = "jobs"; Rebuild(); }, 20, RaceBg);
+                workRow.gameObject.name = "Btn_WORK";
+                MenuKit.Label(workRow.transform, "GO TO WORK", 20, new Vector2(0.5f, 0.5f), new Vector2(0f, 11f), TextAnchor.MiddleCenter, Color.white, ww - 24f, height: 24f, bold: true);
+                MenuKit.FitOneLine(MenuKit.Label(workRow.transform, "START AT TONY'S", MenuKit.Tiny, new Vector2(0.5f, 0.5f), new Vector2(0f, -12f), TextAnchor.MiddleCenter,
+                    MenuKit.Accent, ww - 24f, height: 22f), ww - 24f);
+            }
+            var driveRow = MenuKit.Button(body, "", new Vector2(0.5f, 1f), new Vector2(dx, y),
+                new Vector2(dw, 56f),
                 anyCarFuelled
                     ? (UnityEngine.Events.UnityAction)(() => { tab = "drive"; Rebuild(); })
                     : null,
@@ -2803,14 +2817,15 @@ namespace PSXRacing.LifeSim
             MenuKit.Label(driveRow.transform, driveLabel, 20, new Vector2(0.5f, 0.5f),
                 new Vector2(0f, 11f), TextAnchor.MiddleCenter,
                 anyCarFuelled ? Color.white : new Color(0.60f, 0.60f, 0.68f),
-                w - 24f, height: 24f, bold: true);
+                dw - 24f, height: 24f, bold: true);
             // Fitted to the button's own width, not a character count: a long
             // venue booked at shift time ("RACE - CHIMNEY ROCK - PARK ROAD II
             // . SHIFT AT TONY'S") ran 38 px past the button at 4:3 at 52
             // characters (menu-preview CLIP home_night/tablet_4x3).
-            MenuKit.FitOneLine(MenuKit.Label(driveRow.transform, DriveLine(), MenuKit.Tiny,
+            bool clash = Events.DueNow(S).Valid;
+            MenuKit.FitOneLine(MenuKit.Label(driveRow.transform, shiftHere && !clash ? "ELSEWHERE" : DriveLine(), MenuKit.Tiny,
                 new Vector2(0.5f, 0.5f), new Vector2(0f, -12f), TextAnchor.MiddleCenter,
-                DriveLineInk(), w - 24f, height: 22f), w - 24f);
+                shiftHere && !clash ? MenuKit.Dim : DriveLineInk(), dw - 24f, height: 22f), dw - 24f);
             y -= 62f;
 
             // ---- the shift, ON FOOT ----
