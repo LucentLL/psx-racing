@@ -306,6 +306,11 @@ namespace PSXRacing.EditorTools
             while (rm.State == RaceManager.RaceState.Countdown && Time.realtimeSinceStartup - t0 < 700f) yield return null;
             FlickerCheck.Line("race " + UnityEngine.SceneManagement.SceneManager.GetActiveScene().name + ": green after " + (Time.realtimeSinceStartup - t0).ToString("0") + " s; " + rm.allCars.Count + " cars; hour " + TimeOfDay.All[RaceHandoff.TimeOfDayIndex].name + " weather " + Seasons.CurrentWeather +
                               "; NoPop " + StreetLights.NoPop + " Night3 " + StreetLights.Night3 + " Night4 " + StreetLights.Night4 + " LightWalls " + StreetLights.LightWalls + "; beam cars " + CarLights.HeadCarsPC + "; globals watched " + globNames.Count);
+            {
+                var off = new StringBuilder(); int nOff = 0;
+                foreach (var r in LabSwitches.Rows()) if (r.when != LabWhen.BuiltIn && LabSwitches.Live(r) != r.Default) { nOff++; off.Append(' ').Append(r.id).Append(LabSwitches.Live(r) ? ":1" : ":0"); }
+                FlickerCheck.Line(nOff + " LAB rows not at their default:" + off);
+            }
             float race = EnvF("PSX_FLK_RACE", 60f), fast = Mathf.Clamp(EnvF("PSX_FLK_FAST", 2f), 1f, 4f), lead = EnvF("PSX_FLK_LEAD", 0f);
             var quality = QualitySettings.vSyncCount; QualitySettings.vSyncCount = 0; Application.targetFrameRate = Mathf.RoundToInt(EnvF("PSX_FLK_FPS", 60f));
             stage = "the race";
