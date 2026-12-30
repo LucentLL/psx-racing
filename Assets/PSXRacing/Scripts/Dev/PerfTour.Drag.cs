@@ -136,9 +136,12 @@ namespace PSXRacing
             UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += (c, cam) => { if (dragBlank && cam.cullingMask != 0) { dragBlanked[cam] = cam.cullingMask; cam.cullingMask = 0; } };
             UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += (c, cam) => { if (dragBlanked.TryGetValue(cam, out int m)) { cam.cullingMask = m; dragBlanked.Remove(cam); } };
         }
-        IEnumerator DragStill(OffscreenView off, string name)
+        /// <summary>eye, look (x down the track, y right of it, z over the car's ground): not the player's camera but a man who stands there; without them the picture is the player's.</summary>
+        IEnumerator DragStill(OffscreenView off, string name, Vector3? eye = null, Vector3 look = default)
         {
-            while (dragDrawing) yield return null; dragDrawing = true; bool blank = dragBlank; dragBlank = false; off.enabled = true; DragHud(off); for (int i = 0; i < 6; i++) yield return null; DragShot(off, name); off.enabled = false; dragDrawing = false; dragBlank = blank;
+            while (dragDrawing) yield return null; dragDrawing = true; bool blank = dragBlank; dragBlank = false; var chase = eye != null ? off.cam.GetComponent<ChaseCamera>() ?? FindAnyObjectByType<ChaseCamera>() : null; if (chase != null) chase.enabled = false;
+            void Stand() { if (eye is Vector3 e) { float y = car.transform.position.y; var p = dragSite.World(e.x, e.y, y + e.z); off.cam.transform.SetPositionAndRotation(p, Quaternion.LookRotation(dragSite.World(look.x, look.y, y + look.z) - p)); } }
+            Stand(); off.enabled = true; DragHud(off); for (int i = 0; i < 6; i++) { yield return null; Stand(); } DragShot(off, name); off.enabled = false; if (chase != null) chase.enabled = true; dragDrawing = false; dragBlank = blank;
         }
         bool dragStills, dragDrawing;
         float dragShotAt; bool dragRaw; OffscreenView dragView;
