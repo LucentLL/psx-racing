@@ -124,7 +124,7 @@ namespace PSXRacing.EditorTools
             var want = set.items(panel.host, t, () => { }).Select(i => i.name).ToList();
             panel.ShowPage(t, false);
             panel.ShowPage(t, true);   // the tab pressed again: its first page
-            string frame = FrameOf(panel), wrong = "";
+            string frame = FrameOf(panel), wrong = TabNamesFit(panel);
             var seen = new List<string>();
             int pages = panel.PageCount, at = 0;
             while (true)
@@ -189,6 +189,12 @@ namespace PSXRacing.EditorTools
         static List<string> RowNames(SettingsPanel p) => Rows(p).Select(s => s.name.Substring(s.name.IndexOf('_') + 1)).ToList();
         static Button ButtonNamed(SettingsPanel p, string n) => p.GetComponentsInChildren<Button>(false).FirstOrDefault(b => b.name == n);
         static string PagerSays(SettingsPanel p) => p.GetComponentsInChildren<Text>(false).FirstOrDefault(x => x.name == "PagerWhere")?.text ?? "";
+
+        /// <summary>Every tab's name inside its own button. (KEEP OR CUT ran over RAIN on 12-30.)</summary>
+        static string TabNamesFit(SettingsPanel p) =>
+            string.Concat(p.GetComponentsInChildren<Button>(false).Where(b => b.name.StartsWith("Tab_"))
+                .Select(b => (b, t: b.GetComponentInChildren<Text>())).Where(x => x.t.preferredWidth > ((RectTransform)x.b.transform).sizeDelta.x)
+                .Select(x => " " + x.t.text + " is wider than its tab;"));
 
         /// <summary>Title, tabs, help line, hint and BACK, by place and size.</summary>
         static string FrameOf(SettingsPanel p) =>

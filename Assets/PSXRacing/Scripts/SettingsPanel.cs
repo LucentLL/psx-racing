@@ -338,15 +338,20 @@ namespace PSXRacing
                 body.offsetMin = Vector2.zero; body.offsetMax = Vector2.zero;
             }
 
-            // The strip: four equal cells across the column, by arithmetic on
-            // the column width rather than by measuring anything.
+            // The strip: equal cells across the column. Where a name is wider than that (KEEP OR CUT among seven), every
+            // cell gets its own name's width and an equal share of the rest.
             tabs.Clear();
-            float cell = (w - (TabCount - 1) * TabGap) / TabCount;
+            float even = (w - (TabCount - 1) * TabGap) / TabCount, left = -w * 0.5f;
+            var need = new float[TabCount];
+            float all = 0f; bool wide = false;
+            for (int i = 0; i < TabCount; i++) { need[i] = MenuKit.TabLabelWidth(P.tabNames[i]) + 10f; all += need[i]; wide |= need[i] > even; }
             for (int i = 0; i < TabCount; i++)
             {
                 int idx = i;
                 var tabName = P.tabNames[i];
-                float x = -w * 0.5f + cell * 0.5f + i * (cell + TabGap);
+                float cell = wide ? need[i] + (even * TabCount - all) / TabCount : even;
+                float x = left + cell * 0.5f;
+                left += cell + TabGap;
                 var tb = MenuKit.Button(canvas.transform, tabName, top,
                                         new Vector2(x, TabY - off), new Vector2(cell, TabH),
                                         () => ShowPage(idx, true), MenuKit.Small);
