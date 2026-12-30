@@ -36,6 +36,9 @@ namespace PSXRacing.EditorTools
         }
         static readonly FieldInfo fTableW = typeof(CarLights).GetField("tableW", AnyField), fOccCur = typeof(CarLights).GetField("occCur", AnyField), fOccFrame = typeof(CarLights).GetField("occFrame", AnyField);
 
+        /// <summary>PSX_FLK_DRAW=0 (with -nographics): the lamps' and beams' own numbers only, a sixtieth of a second of the game to
+        /// each frame, so that minutes of a race are logged in minutes without a card.</summary>
+        static bool Draw => Env("PSX_FLK_DRAW", "1") != "0";
         StringBuilder changes, frames, carsCsv;
         int frameNo; float stillT0;
         readonly Dictionary<string, Vector4> globV = new Dictionary<string, Vector4>();
@@ -192,14 +195,14 @@ namespace PSXRacing.EditorTools
             var cam = Camera.main;
             if (cam == null) return;
             if (pix != null) { if (pixWas == null || pixWas.Length != pix.Length) pixWas = new byte[pix.Length]; System.Buffer.BlockCopy(pix, 0, pixWas, 0, pix.Length); }
-            Render(cam);
+            if (Draw) Render(cam);
             Vector3 eye = cam.transform.position;
-            var b = Blocks();
+            var b = Draw ? Blocks() : Vector3.zero;
             string[] quiet = { "_PSXHeadVis" };
             Globals(still && frameNo > 0, quiet);
             Lamps(eye, still || part == "replay");
             float df = 0f, dp = 0f;
-            if (still)
+            if (still && Draw)
             {
                 df = Window(Peek<RenderTexture>(typeof(StreetLights), "n3Tex"), Shader.GetGlobalVector("_PSXLampFieldST"), eye, ref fieldWas, ref fieldStWas, "FIELD", frameNo > 0);
                 dp = Window(Peek<RenderTexture>(typeof(CarLights), "poolTex"), Shader.GetGlobalVector("_PSXCarPoolST"), eye, ref poolWas, ref poolStWas, "POOLS", frameNo > 0);
@@ -224,9 +227,23 @@ namespace PSXRacing.EditorTools
 
         /// <summary>Every lit car within 320 m: its share of the beam table, the reach of its fan straight ahead, and what the
         /// picture shows on the road 9 m and 20 m before its lamps.</summary>
+        readonly Dictionary<int, string> litWas = new Dictionary<int, string>();
         void Cars(string part, Camera cam, Vector3 eye, RaceManager rm, CarController player)
         {
             var all = CarLights.ProbeAll;
+            var seen = new HashSet<int>();
+            for (int i = 0; i < all.Count; i++)
+            {
+                var l = all[i]; if (l == null) continue;
+                float dist = Vector3.Distance(l.transform.position, eye); if (dist > 320f) continue;
+                var pr = l.ProbeNow(); int id = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(l);
+                string now = (l.isActiveAndEnabled ? "on" : "off") + (pr.lit ? " lit" : " dark") + " slot " + pr.rank + " share " + pr.tableW.ToString("0.00", Inv);
+                seen.Add(id);
+                if (!litWas.TryGetValue(id, out var w)) { if (frameNo > 0) Change("CAR THERE " + l.name + " " + id + " " + dist.ToString("0", Inv) + " m: " + now); }
+                else if (w != now && RaceReplay.HoldsClock) Change("CAR " + l.name + " " + id + " " + dist.ToString("0", Inv) + " m: " + w + " -> " + now);
+                litWas[id] = now;
+            }
+            foreach (var id in new List<int>(litWas.Keys)) if (!seen.Contains(id)) { Change("CAR GONE " + id + ": was " + litWas[id]); litWas.Remove(id); }
             for (int i = 0; i < all.Count; i++)
             {
                 var l = all[i];
@@ -248,7 +265,7 @@ namespace PSXRacing.EditorTools
                 foreach (float ahead in new[] { 5f, 9f, 20f })
                 {
                     float lum = -1f;
-                    if (Physics.Raycast(lamps + tr.forward * ahead + Vector3.up * 2.5f, Vector3.down, out var gh, 9f, ~(1 << 2), QueryTriggerInteraction.Ignore))
+                    if (Draw && Physics.Raycast(lamps + tr.forward * ahead + Vector3.up * 2.5f, Vector3.down, out var gh, 9f, ~(1 << 2), QueryTriggerInteraction.Ignore))
                     {
                         var gv = cam.WorldToViewportPoint(gh.point);
                         if (OnScreen(gv) && Blocked(eye, gh.point + Vector3.up * 0.05f, null) == 0) lum = MeanLum(pix, gv, 4, 2);
@@ -270,13 +287,14 @@ namespace PSXRacing.EditorTools
             catch (System.Exception e) { FlickerCheck.Line("could not write: " + e.Message); }
         }
 
-        void Fresh() { changes = new StringBuilder(); frames = new StringBuilder(); carsCsv = new StringBuilder(); frameNo = 0; stillT0 = Time.unscaledTime; globV.Clear(); globA.Clear(); globT.Clear(); lampWas.Clear(); splatAtWas = -1f; meshVerWas = -1; blocksWas = null; pixWas = null; pix = null; fieldWas = poolWas = null; jumpShots = 0; }
+        void Fresh() { changes = new StringBuilder(); frames = new StringBuilder(); carsCsv = new StringBuilder(); frameNo = 0; stillT0 = Time.unscaledTime; globV.Clear(); globA.Clear(); globT.Clear(); lampWas.Clear(); splatAtWas = -1f; meshVerWas = -1; blocksWas = null; pixWas = null; pix = null; fieldWas = poolWas = null; jumpShots = 0; litWas.Clear(); }
 
         IEnumerator Logged(string part, float secs, bool still, RaceManager rm, CarController car, System.Func<bool> go)
         {
             stage = part;
-            float t0 = Time.realtimeSinceStartup, out0 = t0;
-            while (Time.realtimeSinceStartup - t0 < secs && (go == null || go()))
+            float t0 = Time.realtimeSinceStartup, out0 = t0, game0 = Time.time;
+            int rate = Time.captureFramerate; if (!Draw && !still) Time.captureFramerate = 60;
+            while ((!Draw && !still ? Time.time - game0 : Time.realtimeSinceStartup - t0) < secs && (go == null || go()))
             {
                 bool done = false;
                 lateWork = () => { LogFrame(part, still, rm, car); done = true; };
@@ -284,6 +302,7 @@ namespace PSXRacing.EditorTools
                 while (!done) yield return null;
                 if (still && Time.realtimeSinceStartup - out0 > 8f) { Flush(part); out0 = Time.realtimeSinceStartup; }   // (a run that is ended leaves its log)
             }
+            Time.captureFramerate = rate;
         }
 
         static void CardLine(string when) => FlickerCheck.Line("card memory at " + when + ": " + (UnityEngine.Profiling.Profiler.GetAllocatedMemoryForGraphicsDriver() >> 20) + " MB of this editor's");
@@ -344,9 +363,9 @@ namespace PSXRacing.EditorTools
             var quality = QualitySettings.vSyncCount; QualitySettings.vSyncCount = 0; Application.targetFrameRate = Mathf.RoundToInt(EnvF("PSX_FLK_FPS", 60f));
             stage = "the race";
             // the cars drawn now and then all the same: the lamp field and the tiles follow the camera's own pictures
-            Time.timeScale = fast; float g0 = Time.time; int every = 0;
-            while (Time.time - g0 < race && rm.State != RaceManager.RaceState.Finished) { if (every++ % 10 == 0) lateWork = () => { if (Camera.main != null) Render(Camera.main); }; yield return null; }
-            Time.timeScale = 1f;
+            Time.timeScale = Draw ? fast : 1f; float g0 = Time.time; int every = 0; int rate = Time.captureFramerate; if (!Draw) Time.captureFramerate = 60;
+            while (Time.time - g0 < race && rm.State != RaceManager.RaceState.Finished) { if (Draw && every++ % 10 == 0) lateWork = () => { if (Camera.main != null) Render(Camera.main); }; yield return null; }
+            Time.timeScale = 1f; Time.captureFramerate = rate;
             FlickerCheck.Line("raced " + (Time.time - g0).ToString("0") + " s; player at " + car.transform.position.ToString("F0") + " " + car.speedKmh.ToString("0") + " km/h, place " + rm.GetPosition(car));
             if (lead > 0f)
             {
@@ -356,11 +375,13 @@ namespace PSXRacing.EditorTools
                 Flush("race");
             }
             // the flag, STAGED (CamcorderShots' way), and the live replay from the grid, as he opened it on the results page
-            typeof(RaceReplay).GetField("recording", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(rp, false);
+            if (rm.State == RaceManager.RaceState.Finished) { t0 = Time.realtimeSinceStartup; while (!rp.Available && Time.realtimeSinceStartup - t0 < 60f) yield return null; FlickerCheck.Line("the race is over"); }
+            else typeof(RaceReplay).GetField("recording", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(rp, false);
             if (!rp.Available) { FlickerCheck.Line("FAIL nothing to replay"); yield break; }
             CardLine("the replay"); stage = "the replay";
             rp.Begin();
             yield return null;
+            { var ts = TrafficSystem.Instance; int on = 0; if (ts != null) for (int j = 0; j < ts.PoolCount; j++) if (ts.PoolOn(j)) on++; FlickerCheck.Line("traffic: " + (ts == null ? "none" : "level " + ts.Level + ", pool " + ts.PoolCount + ", " + on + " on now; its first sample at " + rp.TrafficFirstSample)); }
             FlickerCheck.Line("replay " + rp.Duration.ToString("0.0", Inv) + " s, view " + rp.Mode + ", playing " + RaceReplay.Playing);
             string spec = Env("PSX_FLK_PAUSE", "7");
             foreach (var p in spec.Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries))
@@ -370,7 +391,7 @@ namespace PSXRacing.EditorTools
                 if (rp.ReplayTime > at) rp.Seek(Mathf.Max(0f, at - 5f), hard: true);
                 else if (at - rp.ReplayTime > 20f) rp.Seek(at - 5f, hard: true);
                 t0 = Time.realtimeSinceStartup;
-                while (rp.ReplayTime < at && Time.realtimeSinceStartup - t0 < 120f) { lateWork = () => { if (Camera.main != null) Render(Camera.main); }; yield return null; }
+                while (rp.ReplayTime < at && Time.realtimeSinceStartup - t0 < 120f) { if (Draw) lateWork = () => { if (Camera.main != null) Render(Camera.main); }; yield return null; }
                 rp.ToolPause(true);
                 yield return null; yield return null;
                 Fresh();
