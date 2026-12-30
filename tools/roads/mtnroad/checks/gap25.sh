@@ -1,0 +1,4 @@
+# gap25.sh : Gillespie Gap's whole file with even steps, land graded again, the climb exactly as proven in build A of 16:02 (mesh/gapA.json)
+cd $PSX_MTN_WORK; until grep -q "^== brp" evenall.log; do head -c 11 $PSX_LAB/EXE_LOCK.txt | grep -q OWNER && exit 1; [ -f STOPQUEUE ] && exit 1; sleep 10; done
+cp mesh/gap24.json _tmp/g25a.json; bash py.sh sidestep.py _tmp/g25a.json | tail -3; bash regrade.sh _tmp/g25a.json _tmp/g25b.json gap | tail -5 | cut -c1-220; bash py.sh middle.py _tmp/g25b.json mesh/gapA.json wp/gap.npy mesh/gap25.json | tail -2; bash py.sh flipup.py mesh/gap25.json
+for c in stepcheck kinkcheck overroad overends; do bash py.sh $c.py mesh/gap25.json 2>&1 | tail -3 | cut -c1-260; done; bash py.sh stepsall.py g=mesh/gap25.json | tail -3; bash py.sh seamlow.py gap=mesh/gap25.json | cut -c1-240; bash py.sh mouthwrong.py mesh/gap25.json gap25; rm -f _tmp/g25?.json; echo "== gap25 $(date +%H:%M:%S)"

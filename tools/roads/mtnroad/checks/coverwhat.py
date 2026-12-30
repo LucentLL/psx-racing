@@ -1,7 +1,7 @@
 # coverwhat.py <wide.json> <dump> <station>... : along a side road's middle and both edges, every metre: its own height, the laid land, the stage's own ground over or under it (inches), the field's sd there, the nearest lap metre
 import sys,json,numpy as np,soup
 from scipy.spatial import cKDTree
-d=json.load(open(sys.argv[1])); G=soup.read(sys.argv[2]); wp=np.load('wp/gap.npy') if 'gap' in sys.argv[1] else np.load(sys.argv[2+0] if 0 else 'wp/%s.npy'%sys.argv[1].split('/')[-1][:4].rstrip('0123456789'))
+d=json.load(open(sys.argv[1])); G=soup.read(sys.argv[2]); wp=np.load('wp/gap.npy') if 'gap' in sys.argv[1] else np.load('waypoints.npy') if 'join' in sys.argv[1] or 'brock' in sys.argv[1] else np.load(sys.argv[2+0] if 0 else 'wp/%s.npy'%sys.argv[1].split('/')[-1][:4].rstrip('0123456789'))
 up=lambda k: G[k][soup.up(G[k])]
 gr=soup.Top(np.concatenate([up(k) for k in G if k[0].startswith('GroundN')])); ro=soup.Top(np.concatenate([up(k) for k in G if k[0].startswith('SideRoad_') and 'Edge' not in k[0]])); la=soup.Top(np.concatenate([up(k) for k in G if k[0].startswith('WideRoad') or k[0].startswith('Wide_')] or [np.zeros((1,3,3))]))
 F={(a,b):i for i,(a,b) in enumerate(zip(d['gx'],d['gz']))}; T=cKDTree(wp[:,[0,2]])

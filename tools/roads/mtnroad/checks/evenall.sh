@@ -1,0 +1,5 @@
+# evenall.sh : even 2 m steps on the drives of the other stages' files, land graded again, faces up, paper checks; ends by itself, whole files only (safejson)
+cd $PSX_MTN_WORK
+one() { [ -f $2 ] && [ -f $2.ok ] && { echo "$2 there"; return; }; T=_tmp/ev_$3.json; cp $1 $T; bash py.sh sidestep.py $T | tail -1; bash regrade.sh $T $2 $3 | tail -4 | cut -c1-200; bash py.sh flipup.py $2; for c in stepcheck kinkcheck overroad overends turnedfaces; do bash py.sh $c.py $2 2>&1 | tail -1 | cut -c1-200; done; bash py.sh mouthwrong.py $2 $3 | head -1; rm -f $T; touch $2.ok; echo "== $3 $(date +%H:%M:%S)"; }
+until [ -f main/mesh/joined22.json ] && ! ls mesh/_rg* >/dev/null 2>&1; do head -c 11 $PSX_LAB/EXE_LOCK.txt | grep -q OWNER && exit 1; sleep 10; done
+one swj/mesh/swiss6.json swj/mesh/swiss7.json swiss; one jn/lure4.json jn/lure5.json lure; one jn/swa5.json jn/swa6.json swa; one jn/chimney1.json jn/chimney2.json chimney; one jn/beech2.json jn/beech3.json beech; one jn/mtm2.json jn/mtm3.json mtm; one jn/brp1.json jn/brp2.json brp

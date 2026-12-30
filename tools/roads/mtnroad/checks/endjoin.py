@@ -1,0 +1,9 @@
+# endjoin.py <in> <out> <short:long> ... : a street that leaves the main road and comes back to it was laid from both ends; the long one now ends where the short one (from the other mouth) ends: its last 14 m swing into that end, height and width the same, both "meet" there
+import sys,json,numpy as np,shapely,safejson; from scipy.interpolate import PchipInterpolator as PC
+d=json.load(open(sys.argv[1])); g=lambda a:min(d['roads'],key=lambda r:abs(r['st']-float(a))); pts=lambda r:np.array(r['xz'],float).reshape(-1,2)
+for ab in sys.argv[3:]:
+    a,b=map(g,ab.split(':')); p,q=pts(a),pts(b); lb=shapely.LineString(q); t=lb.line_locate_point(shapely.Point(p[-1])) if hasattr(lb,'line_locate_point') else lb.project(shapely.Point(p[-1])); c=np.r_[0,np.hypot(*np.diff(q,axis=0).T).cumsum()]; o=lb.distance(shapely.Point(p[-1])); k=c<t-14; s0=c[k][-1]
+    P0=q[k][-1]; u0=np.array(lb.interpolate(s0+1).coords[0])-np.array(lb.interpolate(s0-1).coords[0]); u0/=np.hypot(*u0); P1=p[-1]; u1=p[-2]-p[-1] if len(p)<3 else p[-3]-p[-1]; u1=u1/np.hypot(*u1); L=np.hypot(*(P1-P0)); h=np.linspace(0,1,9)[1:,None]
+    H=(2*h**3-3*h**2+1)*P0+(h**3-2*h**2+h)*L*u0+(-2*h**3+3*h**2)*P1+(h**3-h**2)*L*u1; by=np.array(b['y'],float); y0=by[k][-1]; g0=(y0-np.interp(s0-6,c,by))/6; ay=np.array(a['y'],float); ca=np.r_[0,np.hypot(*np.diff(p,axis=0).T).cumsum()]; g1=-(ay[-1]-np.interp(ca[-1]-6,ca,ay))/6*1.; z=h[:,0]; Y=(2*z**3-3*z**2+1)*y0+(z**3-2*z**2+z)*L*g0+(-2*z**3+3*z**2)*ay[-1]+(z**3-z**2)*L*g1
+    b['xz']=[round(float(v),3) for v in np.vstack([q[k],H]).ravel()]; b['y']=[round(float(v),3) for v in np.r_[by[k],Y]]; b['meet']=1; a['meet']=1; a['w']=b['w']; print(f"{b['name']} ends at {t:.0f} m of its {c[-1]:.0f}, moved {o:.1f} m into the end of the street at {a['st']:.0f} m; height there {ay[-1]:.2f}, grade over the joint {np.abs(np.diff(Y)/(L/8)).max()*100:.0f} % at most; width {b['w']}")
+safejson.save(d,sys.argv[2])

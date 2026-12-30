@@ -33,7 +33,10 @@ namespace PSXRacing.EditorTools
             public int gravel, centre, edge, stop, oneway, through, cont, meet; public float st2; public int side2; public float lenM;
             public float[] bridges;                            // pairs of metres along it: from bank to bank
             public float[] xz, y;
+            public SideMark[] marks;                           // its own paint, traced: in place of the centre, edge and lane lines
         }
+        /// <summary>One traced line of paint on a side road: metres out, metres right of its middle, over and over.</summary>
+        [Serializable] class SideMark { public int white, twin, dash; public float[] p; }
         [Serializable] class SideRoadFile { public int version; public string stage; public float baseM; public float[] gone; public SideRoadRec[] roads; }
         /// <summary>(sidegrade-1223) x, z of the mouths of streets the map has and the overhead photo has not (the side file's
         /// "gone"): no other pass lays anything there either.</summary>
@@ -1111,7 +1114,7 @@ namespace PSXRacing.EditorTools
             if (R.bridges != null) for (int k = 0; k + 1 < R.bridges.Length; k += 2) SideBridgeBuild(sr, id, R.bridges[k], R.bridges[k + 1], root);
 
             // ---------------------------------------------------- paint
-            void Strip(float u, float lat, float wide, int from, int to, bool dash = false)
+            void Strip(float u, float lat0, float wide, int from, int to, bool dash = false, float[] way = null)
             {
                 var b = lines;
                 int p0 = -1;
@@ -1119,6 +1122,14 @@ namespace PSXRacing.EditorTools
                 {
                     float at = ats[q];
                     if (dash && Mathf.Repeat(at * SideStepM, 12.2f) > 3.05f) { p0 = -1; continue; }
+                    float lat = lat0;
+                    if (way != null)
+                    {
+                        float m = at * SideStepM; int j = 0;
+                        if (m < way[0] - 0.01f || m > way[way.Length - 2] + 0.01f) { p0 = -1; continue; }
+                        while (j + 4 < way.Length && way[j + 2] < m) j += 2;
+                        lat += way.Length < 4 ? way[1] : Mathf.Lerp(way[j + 1], way[j + 3], (m - way[j]) / Mathf.Max(0.01f, way[j + 2] - way[j]));
+                    }
                     Vector3 c = Centre(at), nn = Norm(at), l = c + nn * (lat - wide * 0.5f), rr = c + nn * (lat + wide * 0.5f);
                     l.y = SideSurfaceY(sr, l, at, lat) + 0.012f; rr.y = SideSurfaceY(sr, rr, at, lat) + 0.012f;
                     int a = b.Add(l, u - 0.002f, at * SideStepM / TrackRoadVTile); b.Add(rr, u + 0.002f, at * SideStepM / TrackRoadVTile);
@@ -1134,13 +1145,21 @@ namespace PSXRacing.EditorTools
             while (paintTo > stopRow && sr.len - ats[paintTo] * SideStepM < paintEnd) paintTo--;
             int lineRow = stopRow;                              // where the corners have closed: edge and lane lines start
             while (lineRow < paintTo && R.cont == 0 && rowDm[lineRow] < sr.corner * 0.8f) lineRow++;
-            if (R.gravel == 0 && R.centre == 1)
+            bool traced = R.marks != null && R.marks.Length > 0;
+            if (traced)
+                foreach (var mk in R.marks)
+                {
+                    float u = mk.white == 1 ? sideWhiteU : sideYellowU;
+                    if (mk.twin == 1) { Strip(u, -0.10f, 0.10f, firstRow, paintTo, mk.dash == 1, mk.p); Strip(u, 0.10f, 0.10f, firstRow, paintTo, mk.dash == 1, mk.p); }
+                    else Strip(u, 0f, 0.10f, firstRow, paintTo, mk.dash == 1, mk.p);
+                }
+            if (!traced && R.gravel == 0 && R.centre == 1)
             {
                 int from = R.cont != 0 ? firstRow : R.through == 1 ? lineRow : stopRow + 1;
                 Strip(sideYellowU, -0.10f, 0.10f, from, paintTo); Strip(sideYellowU, 0.10f, 0.10f, from, paintTo);
             }
             // past a route's end the road keeps the race road's own paint
-            if (R.cont != 0 && R.cont != 3 ? StageEdgeLinesAt(R.cont == 2 ? (stageWp.Count - 2) * Spacing : 0f) : R.gravel == 0 && R.edge == 1)
+            if (!traced && (R.cont != 0 && R.cont != 3 ? StageEdgeLinesAt(R.cont == 2 ? (stageWp.Count - 2) * Spacing : 0f) : R.gravel == 0 && R.edge == 1))
             {
                 int from = R.cont != 0 ? firstRow : lineRow;
                 // one-way (a ramp, one side of a divided highway): yellow on its left, white on its right
@@ -1149,7 +1168,7 @@ namespace PSXRacing.EditorTools
             }
             // lanes: a one-way road of two or more, a two-way one of four
             int lanes = Mathf.RoundToInt(R.w / 3.4f);
-            if (R.gravel == 0 && lanes >= 2 && (R.oneway != 0 || lanes >= 4))
+            if (!traced && R.gravel == 0 && lanes >= 2 && (R.oneway != 0 || lanes >= 4))
                 for (int l = 1; l < lanes; l++)
                     if (R.oneway != 0 || l * 2 != lanes) Strip(sideWhiteU, -R.w * 0.5f + R.w * l / lanes, 0.10f, lineRow, paintTo, true);
             if (R.stop == 1 && R.gravel == 0 && sr.Public && R.w > 4.5f)
