@@ -63,8 +63,8 @@ namespace PSXRacing.EditorTools
             {
                 ("Night_AMBIENT", MusicLayer.Ambient, "Night"), ("Night Shift - full", MusicLayer.Full, "Night Shift"), ("night-dnb", MusicLayer.Dnb, "night"),
                 ("Say No_DNB", MusicLayer.Dnb, "Say No"), ("Say No_DRUMS", MusicLayer.Dnb, "Say No"),
-                ("Silence never felt so loud no drums", MusicLayer.None, "Silence never felt so loud no drums"),
-                ("Silence never felt so loud with drums", MusicLayer.None, "Silence never felt so loud with drums"),
+                ("Rain over the old bridge no drums", MusicLayer.None, "Rain over the old bridge no drums"),
+                ("Rain over the old bridge with drums", MusicLayer.None, "Rain over the old bridge with drums"),
                 ("Silence_no_drums", MusicLayer.None, "Silence_no_drums"), ("Silence", MusicLayer.None, "Silence"), ("Silence (no drums)", MusicLayer.None, "Silence (no drums)"),
             })
             {
@@ -92,7 +92,7 @@ namespace PSXRacing.EditorTools
 
         static void MusicMp3Alone(string dir)
         {
-            const string Name = "Silence never felt so loud no drums";
+            const string Name = "Rain over the old bridge no drums";
             SilentMp3(Path.Combine(dir, Name + ".mp3"), 300);
             var e = MusicOnly(dir, Name);
             string said = MusicCheckText(dir);
