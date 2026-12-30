@@ -162,6 +162,8 @@ namespace PSXRacing.City
             ReadArrowsAhead(map, t);
             FreeYellow(map, t);   // (MEDIANS 145) CityMeshes.FreeYellow.cs: the yellow line where the photograph has it
             if (AppStripOn) AsCentreMarks(map, true);   // (MEDIANS-143) CityMeshes.ApproachStrip.cs
+            OpWalks(map);   // CityMeshes.OnePaint.cs
+            LsGather(map);   // (MEDIANS 145) CityMeshes.LineOnSheets.cs
             MarkStats.buildMs = (float)sw.Elapsed.TotalMilliseconds;
             MarkStats.partsMs = $"zones {t0:0} / mouths {t1 - t0:0} / turn-only {t2 - t1:0} / yields {MarkStats.buildMs - t2:0} ms";
             Debug.Log($"[City] lane-use paint (L6): {MarkStats.auxZones} aux lanes dotted ({MarkStats.auxM:0} m), {MarkStats.goreZones} gores white to their nose, " +

@@ -29,7 +29,7 @@ namespace PSXRacing.City
         static void FreeYellow(CityMap map, Trims t)
         {
             FyPieces = 0; FyMetres = FyCutM = FyOutM = 0f; FyWhy.Length = 0; var edges = LineModel.LaneYellowEdges(); if (edges.Count == 0 || YcPlanless(map)) return; var at = new List<LineModel.LineAt>(16);
-            var bars = new Dictionary<int, float>(); if (pwPhase.Count > 0) foreach (var j in CitySignals.All(map, t)) { if (j.approaches == null) continue; foreach (var a in j.approaches) if ((j.signal || a.ctl == 2) && pwPhase.ContainsKey(a.edge)) bars[a.edge * 2 + (map.edges[a.edge].b == a.node ? 1 : 0)] = a.sStop; }   // piece * 2 + (1 toward b): its stop bar
+            var bars = new Dictionary<int, float>(); if (pwPhase.Count > 0) foreach (var j in CitySignals.All(map, t)) { if (j.approaches == null) continue; foreach (var a in j.approaches) if ((j.signal || a.ctl == 2) && pwPhase.ContainsKey(a.edge) && !OpSecond(map, a.edge, a.node)) bars[a.edge * 2 + (map.edges[a.edge].b == a.node ? 1 : 0)] = a.sStop; }   // piece * 2 + (1 toward b): its stop bar
             foreach (int ei in edges)
             {
                 var e = map.edges[ei]; if (e.a == e.b || e.length < 1f) continue; var lay = LineModel.LayoutOf(e); if (lay == null) continue; var ks = new List<int>(4); for (int k = 0; k < lay.kind.Length; k++) if (YcIsYellow(e, k)) ks.Add(k); if (ks.Count == 0) continue;
@@ -75,7 +75,7 @@ namespace PSXRacing.City
                         for (int i = 0; i < m; i++)
                         {
                             float a = Mathf.Lerp(q.x, q.y, (float)i / m), b = Mathf.Lerp(q.x, q.y, (float)(i + 1) / m), la = At(l.r, a) + l.off, lb = At(l.r, b) + l.off, sm = 0.5f * (a + b); if (In(gap, sm)) { FyCutM += b - a; continue; }
-                            LineModel.Extents(e, sm, out float eM, out float eP); if (0.5f * (la + lb) > eP + 0.2f || 0.5f * (la + lb) < -eM - 0.2f) { FyOutM += b - a; if (FyWhy.Length < 60000) FyWhy.Append($" {ei}:{a:0.0}-{b:0.0} off the pavement ({0.5f * (la + lb):0.0}, edge {eP:0.0});"); continue; }
+                            LineModel.Extents(e, sm, out float eM, out float eP); if (0.5f * (la + lb) > eP + 0.2f || 0.5f * (la + lb) < -eM - 0.2f) { if (whole && LineSheetsOn) lsOff.Add((ei, new[] { new Vector2(la - lay.half, a), new Vector2(la + lay.half, a), new Vector2(lb + lay.half, b), new Vector2(lb - lay.half, b) }, true)); FyOutM += b - a; if (FyWhy.Length < 60000) FyWhy.Append($" {ei}:{a:0.0}-{b:0.0} off the pavement ({0.5f * (la + lb):0.0}, edge {eP:0.0});"); continue; }
                             float hw = lay.half * Mathf.Clamp(Mathf.Sqrt((b - a) * (b - a) + (lb - la) * (lb - la)) / (b - a), 1f, 2f); pcs.Add(new[] { new Vector2(la - hw, a), new Vector2(la + hw, a), new Vector2(lb + hw, b), new Vector2(lb - hw, b) }); bp.Add(a); bp.Add(b); FyMetres += b - a;
                         }
                         if (whole) FyNoStubs(pcs, bp, FyStubM);

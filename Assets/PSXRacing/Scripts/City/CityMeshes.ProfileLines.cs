@@ -70,8 +70,8 @@ namespace PSXRacing.City
         static void ProfileLines(CityMap map, Trims t)
         {
             PwPieces = PwLines = 0; PwMetres = 0f; if (pwPhase.Count == 0 || YcPlanless(map)) return;
-            var bars = new Dictionary<int, float>();   // piece * 2 + (1 toward b): where its stop bar stands
-            foreach (var j in CitySignals.All(map, t)) { if (j.approaches == null) continue; foreach (var a in j.approaches) if ((j.signal || a.ctl == 2) && pwPhase.ContainsKey(a.edge)) bars[a.edge * 2 + (map.edges[a.edge].b == a.node ? 1 : 0)] = a.sStop; }
+            OpBars(map, t); var bars = new Dictionary<int, float>();   // piece * 2 + (1 toward b): where its stop bar stands
+            foreach (var j in CitySignals.All(map, t)) { if (j.approaches == null) continue; foreach (var a in j.approaches) if ((j.signal || a.ctl == 2) && pwPhase.ContainsKey(a.edge) && !OpSecond(map, a.edge, a.node)) bars[a.edge * 2 + (map.edges[a.edge].b == a.node ? 1 : 0)] = a.sStop; }
             var ids = new List<int>(pwPhase.Keys); ids.Sort();
             foreach (int ei in ids)
             {

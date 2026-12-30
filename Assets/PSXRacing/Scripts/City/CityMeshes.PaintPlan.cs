@@ -19,7 +19,7 @@ namespace PSXRacing.City
         public static bool PaintPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_PAINTPLAN") == "1";
         public static int PpZones, PpShapes, PpTrisBefore, PpTrisAfter, PpCutTris, PpPaintTris, PpErased, PpSignalTris, PpRows;
 
-        sealed class PpShape { public Vector2[] p; public bool yellow; public Vector2 at, dir; public float half, v0, x0, x1, z0, z1; }
+        sealed class PpShape { public Vector2[] p; public bool yellow; public Vector2 at, dir; public float half, v0, x0, x1, z0, z1, y; public bool leveled; }
         static List<PpShape> ppZones, ppShapes; static List<Vector2[]> ppLines, ppLanes, ppBars, ppCurbs = new List<Vector2[]>();   // the lines between lanes; the middle of every traffic lane in driving direction; the stop bars
         static readonly List<PpShape> ppZ = new List<PpShape>(), ppS = new List<PpShape>();
         struct PpNew { public int a, b, c; public float wa, wb, wc; }
@@ -227,16 +227,17 @@ namespace PSXRacing.City
         static bool PaintPlanTile(TileMeshes tm, Vector2 min, Vector2 max)
         {
             ppNew.Clear(); if (!PaintPlanOn || !PpLoad()) return false;
-            ppZ.Clear(); ppS.Clear();
+            ppZ.Clear(); ppS.Clear(); lsNow.Clear(); bool ls = LineSheetsOn && lsAll.Count > 0;
             // a tile's streets run on past its edge, some by more than 40 m: as far as its road really reaches (University City Boulevard lost a dash 41 m out)
             bool close = false; foreach (var z in ppZones) if (z.x1 > min.x - TileSize && z.x0 < max.x + TileSize && z.z1 > min.y - TileSize && z.z0 < max.y + TileSize) { close = true; break; }
-            if (!close) return false; float rx0 = float.MaxValue, rx1 = float.MinValue, rz0 = float.MaxValue, rz1 = float.MinValue;
+            if (!close && !ls) return false; float rx0 = float.MaxValue, rx1 = float.MinValue, rz0 = float.MaxValue, rz1 = float.MinValue;
             foreach (var sl in RoadAndStructureSlots) foreach (var q in buckets[(int)sl].v) { if (q.x < rx0) rx0 = q.x; if (q.x > rx1) rx1 = q.x; if (q.z < rz0) rz0 = q.z; if (q.z > rz1) rz1 = q.z; }
             if (rx0 > rx1) return false; rx0 += tm.origin.x; rx1 += tm.origin.x; rz0 += tm.origin.z; rz1 += tm.origin.z;
             foreach (var z in ppZones) if (z.x1 > rx0 && z.x0 < rx1 && z.z1 > rz0 && z.z0 < rz1) ppZ.Add(z);
-            if (ppZ.Count == 0) return false;
+            if (ppZ.Count == 0 && !ls) return false;
             foreach (var s in ppShapes) if (s.x1 > rx0 && s.x0 < rx1 && s.z1 > rz0 && s.z0 < rz1) ppS.Add(s);
-            ThinRoadsFirst(); var before = MeshFrom("roads", RoadAndStructureSlots, out _, false); if (before == null) return false;
+            ThinRoadsFirst(); if (ls) { LsPick(new Vector2(tm.origin.x, tm.origin.z)); if (ppZ.Count == 0 && lsNow.Count == 0) return false; }   // (MEDIANS 145) CityMeshes.LineOnSheets.cs
+            var before = MeshFrom("roads", RoadAndStructureSlots, out _, false); if (before == null) return false;
             var o = new Vector2(tm.origin.x, tm.origin.z); int nb = 0, na = 0; bool any = false;
             var add = new List<(int slot, List<Vector3> p, List<Vector2> uv, int src, int a, int b, int c)>();
             var pieces = new List<(List<Vector3> p, float du)>(); var next = new List<(List<Vector3> p, float du)>();
@@ -252,6 +253,7 @@ namespace PSXRacing.City
                     int ia = bk.t[ti], ib = bk.t[ti + 1], ic = bk.t[ti + 2]; Vector3 A = bk.v[ia], B = bk.v[ib], C = bk.v[ic]; bool keep = true;
                     float x0 = Mathf.Min(A.x, Mathf.Min(B.x, C.x)) + o.x, x1 = Mathf.Max(A.x, Mathf.Max(B.x, C.x)) + o.x, z0 = Mathf.Min(A.z, Mathf.Min(B.z, C.z)) + o.y, z1 = Mathf.Max(A.z, Mathf.Max(B.z, C.z)) + o.y;
                     bool near = false; foreach (var z in ppZ) if (z.x1 > x0 && z.x0 < x1 && z.z1 > z0 && z.z0 < z1) { near = true; break; }
+                    bool zone = near; if (!near && lay == null) foreach (var s in lsNow) if (s.x1 > x0 && s.x0 < x1 && s.z1 > z0 && s.z0 < z1 && LsLevel(s, A, B, C, o)) { near = true; break; }
                     if (near && !RaUnseen(A, B, C) && Mathf.Abs((B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z)) > 1e-4f)
                     {
                         foreach (var q in pieces) FreePoly(q.p); pieces.Clear();
@@ -288,8 +290,9 @@ namespace PSXRacing.City
                             }
                             if (!changed) { foreach (var q in pieces) FreePoly(q.p); pieces.Clear(); f = NewPoly(); f.Add(A); f.Add(B); f.Add(C); if (PpArea(f) < 0f) f.Reverse(); pieces.Add((f, 0f)); }
                         }
-                        foreach (var s in ppS)
+                        for (int si = zone ? 0 : ppS.Count; si < ppS.Count + (lay == null ? lsNow.Count : 0); si++)
                         {
+                            var s = si < ppS.Count ? ppS[si] : lsNow[si - ppS.Count]; if (si >= ppS.Count && !LsLevel(s, A, B, C, o)) continue;
                             if (s.x1 <= x0 || s.x0 >= x1 || s.z1 <= z0 || s.z0 >= z1) continue;
                             next.Clear();
                             foreach (var pc in pieces)
