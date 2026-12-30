@@ -71,7 +71,7 @@ namespace PSXRacing
         IEnumerator DragGear(CityWorld world)
         {
             int.TryParse(System.Environment.GetEnvironmentVariable("PSX_GEAR_FROM") ?? "", out gearFrom); gearCase = gearBad = 0; yield return DragStand(world, 150f, -158f, 150f, 0.2f);
-            var hand = car.GetComponent<PlayerCarInput>(); if (hand != null) { hand.enabled = true; hand.inputEnabled = true; } bool rev = car.allowReverse; car.allowReverse = true; car.manualMode = false; if (DragRun.Active != null) DragRun.Active.Tool = null; FootBegin(); var was = car.activeSpec;
+            var hand = car.GetComponent<PlayerCarInput>(); if (hand != null) { hand.enabled = true; hand.inputEnabled = true; } bool rev = car.allowReverse; car.allowReverse = true; car.manualMode = false; if (DragRun.Active != null) DragRun.Active.Tool = null; FootBegin(); var was = car.activeSpec; float worn = car.faultAccelMult;
             var go = new GameObject("Gear plank") { layer = CityWorld.RoadLayer }; go.AddComponent<BoxCollider>().size = new Vector3(16f, 1f, 500f); gearPlank = go.transform; var mid = dragSite.World(300f, -158f, 0f); mid.y = dragSite.Lawn(150f, -158f) + 45f; go.transform.position = mid;
             foreach (string id in new[] { "honda_ballade_sports_cr_x_1_5i__83", "sileighty__98", "audi_quattro__82" })
             {
@@ -85,7 +85,7 @@ namespace PSXRacing
                     yield return GearGo(who + " MANUAL", false, 0.2f, 1f, 1f); yield return GearGo(who + " MANUAL", false, 1f, 1f, 1f); yield return GearBack(who + " MANUAL", false); car.manualMode = false; gearBad = bad;
                 }
             }
-            FootSay($"GEAR DONE {gearCase} cases, {gearBad} NOT OK (the manual box is only shown)"); FootEnd(); Destroy(go); car.allowReverse = rev; var own = car.GetComponent<CarBody>(); if (was != null) { if (own != null) own.ApplySpec(was); car.ApplySpec(was); } CrashStopGap.StartClean(car);
+            FootSay($"GEAR DONE {gearCase} cases, {gearBad} NOT OK (the manual box is only shown)"); FootEnd(); Destroy(go); car.allowReverse = rev; var own = car.GetComponent<CarBody>(); if (was != null) { if (own != null) own.ApplySpec(was); car.ApplySpec(was); } car.faultAccelMult = worn; CrashStopGap.StartClean(car);
         }
 #else
         IEnumerator DragGear(CityWorld world) { yield break; }
