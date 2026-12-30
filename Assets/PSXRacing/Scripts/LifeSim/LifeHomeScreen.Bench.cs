@@ -61,6 +61,8 @@ namespace PSXRacing.LifeSim
             if (string.IsNullOrEmpty(benchFloor) && car.floorCheckedDay != S.day)
                 benchFloor = Inspection.FloorCheck(S, car);
 
+            if (BuildPicturePage(car)) return;   // pc149: the picture alone (LifeHomeScreen.BenchPicture.cs)
+
             float H = BodyH, W = ColW;
             bool small = MenuKit.DesignHeight < 700f;
             const float titleH = 30f, footH = 40f;

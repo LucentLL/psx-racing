@@ -54,14 +54,14 @@ namespace PSXRacing.LifeSim
         float inspectAt, freeAt;
 
         // the eye: where it wants to be and where it is (degrees round from the nose, degrees up, metres, a point)
-        struct Eye { public float az, up, back; public Vector3 at; }
+        struct Eye { public float az, up, back, lens; public Vector3 at; }
         Eye want, eye;
         float zoom = 1f, userAz, userUp;
         bool eyeSet;
         float upMin, upMax, azSpan;  // (azSpan 0: all the way round)
 
         static readonly Color Amber = new Color(1f, 0.60f, 0.10f, 1f);
-        const float InspectFov = 30f, NearClip = 0.05f, LitProud = 0.0015f;
+        const float InspectFov = 30f, LongLens = 19f, NearClip = 0.05f, LitProud = 0.0015f;
 
         // ------------------------------------------------------------------
         //  What can be shown
@@ -125,6 +125,7 @@ namespace PSXRacing.LifeSim
             if (sun != null) sun.transform.rotation = Quaternion.Euler(26f, 38f, 0f);
             if (shadowR != null) shadowR.enabled = true;
             if (engineStand != null) engineStand.gameObject.SetActive(false);
+            if (insideR != null) insideR.enabled = false;
         }
 
         /// <summary>Another picture is about to be drawn: the car as every other page knows it.</summary>
@@ -163,6 +164,7 @@ namespace PSXRacing.LifeSim
             freeAt = 0f;
             if (pose != ViewPose.Inspect || view != InspectView.Engine) DropEngine();
             if (glows.Count == 0) { foreach (var m in litMats.Values) Kill(m); litMats.Clear(); }
+            if (insideR != null && !insideR.enabled) { Kill(insideR.gameObject); Kill(insideMat); insideR = null; insideF = null; insideMat = null; }
             if (wheelsOff) return;
             for (int i = 0; i < 4; i++) { if (brakeCorner[i] != null) Kill(brakeCorner[i].gameObject); brakeCorner[i] = null; }
             brakeSet = null;
@@ -173,6 +175,7 @@ namespace PSXRacing.LifeSim
             DropEngine();
             foreach (var m in litMats.Values) Kill(m);
             litMats.Clear();
+            Kill(insideMat);
         }
 
         static void Kill(Object o)
@@ -191,6 +194,7 @@ namespace PSXRacing.LifeSim
             bool playing = Application.isPlaying;
             float now = Time.unscaledTime, dt = Mathf.Clamp(now - inspectAt, 0f, 0.1f);
             inspectAt = now;
+            ShellInside(view == InspectView.Under);
             if (view == InspectView.Bay)
             {
                 if (step == 0) { CarEngineBay.Preload(bodyFilter, Shown, inspectSpec); step = 1; if (!playing) step = 2; }
@@ -220,9 +224,37 @@ namespace PSXRacing.LifeSim
             eye.up = eyeSet ? Mathf.Lerp(eye.up, goal.up, k) : goal.up;
             eye.back = eyeSet ? Mathf.Lerp(eye.back, goal.back, k) : goal.back;
             eye.at = eyeSet ? Vector3.Lerp(eye.at, goal.at, k) : goal.at;
+            eye.lens = eyeSet ? Mathf.Lerp(eye.lens, goal.lens, k) : goal.lens;
             eyeSet = true;
             PlaceInspect();
         }
+
+        /// <summary>FROM BELOW the shell's far side is looked at from its inside, and the shell is one skin that has none: the wheels stood
+        /// beside the car with the background between. Its inside faces, a second time, near-black.</summary>
+        void ShellInside(bool on)
+        {
+            Mesh mesh = on && inspectionGear != null ? inspectionGear.OpenShell : null;
+            if (mesh == null) { if (insideR != null) insideR.enabled = false; return; }
+            if (insideR == null)
+            {
+                var sh = Shader.Find("PSX/Lit");
+                if (sh == null) return;
+                insideMat = new Material(sh) { name = "InspectInside", hideFlags = HideFlags.DontSave, color = new Color(0.075f, 0.075f, 0.085f, 1f) };
+                insideMat.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Front);
+                var go = new GameObject("InspectInside") { layer = bodyRoot.gameObject.layer };
+                go.transform.SetParent(bodyFilter.transform, false);
+                insideF = go.AddComponent<MeshFilter>();
+                insideR = go.AddComponent<MeshRenderer>();
+                insideR.sharedMaterial = insideMat;
+                insideR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                insideR.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                insideR.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            }
+            insideR.renderingLayerMask = bodyRenderer.renderingLayerMask;
+            if (insideF.sharedMesh != mesh) insideF.sharedMesh = mesh;
+            insideR.enabled = true;
+        }
+        MeshFilter insideF; MeshRenderer insideR; Material insideMat;
 
         void PlaceInspect()
         {
@@ -233,7 +265,7 @@ namespace PSXRacing.LifeSim
             t.position = eye.at + (flat * Mathf.Cos(up) + Vector3.up * Mathf.Sin(up)) * eye.back;
             t.rotation = Quaternion.LookRotation(eye.at - t.position, Vector3.up);
             cam.orthographic = false;
-            cam.fieldOfView = InspectFov;
+            cam.fieldOfView = eye.lens;
             cam.nearClipPlane = NearClip;
             // the light he holds: from over the shoulder that looks, higher when he looks down
             if (sun != null)
@@ -259,6 +291,7 @@ namespace PSXRacing.LifeSim
 
         void Aim()
         {
+            want.lens = InspectFov;
             float tan = Mathf.Tan(InspectFov * 0.5f * Mathf.Deg2Rad);
             float wide = tan * Mathf.Max(poseAspect, 1f);
             Vector3 floor = rig.position;
@@ -279,8 +312,8 @@ namespace PSXRacing.LifeSim
                     {
                         float side = Vector3.SignedAngle(Nose, Flat(box.center - want.at), Vector3.up);
                         want.az = Mathf.Abs(box.center.z - want.at.z) < 0.08f ? 8f : Mathf.Sign(side) * 24f;
-                        want.at = Vector3.Lerp(want.at, box.center, 0.6f);
-                        want.back *= 0.74f;
+                        want.back = Near(box, tan, want.back * 0.74f, 0.95f, out float t);
+                        want.at = Vector3.Lerp(want.at, box.center, Mathf.Lerp(0.6f, 1f, t));
                     }
                     break;
                 }
@@ -299,29 +332,36 @@ namespace PSXRacing.LifeSim
                         if (h.magnitude > 0.06f) want.az = Mathf.MoveTowardsAngle(Vector3.SignedAngle(Nose, h, Vector3.up), want.az, 28f);
                         want.up = v.y > 0.10f ? 34f : v.y < -0.10f ? -16f : 14f;
                         if (SeenFrom.TryGetValue(engineKeyUsed + "/" + lit[0], out var s)) { want.az = s.x; want.up = s.y; }
-                        want.at = Vector3.Lerp(e.center, box.center, 0.5f);
-                        want.back *= 0.82f;
+                        want.back = Near(box, tan, want.back * 0.82f, 0.75f, out float t);
+                        want.at = Vector3.Lerp(e.center, box.center, Mathf.Lerp(0.5f, 1f, t));
                     }
                     break;
                 }
                 case InspectView.Under:
                 {
                     upMin = -86f; upMax = -6f;
-                    want.az = 90f; want.up = -58f; want.at = floor + Vector3.up * 0.32f;
+                    // Straight up from the pit, and from far away: the wheels hang down, and seen aslant or from near they stood beside the
+                    // car with nothing round them.
+                    want.az = 90f; want.up = -80f; want.at = floor + Vector3.up * 0.32f;
                     float full = Mathf.Max(carLength * 0.53f / wide, (carWidth * 0.86f + 0.5f) * 0.55f / tan) + 0.3f;
-                    want.back = full;
                     if (any && lit != null && System.Array.IndexOf(lit, "+corner") >= 0)
                     {
                         // one corner of the car, the front one on his side, from under its middle: the wheel stands behind it
                         var c = CornerBox();
-                        want.at = c.center; want.az = CornerFrom.x; want.up = CornerFrom.y;
-                        want.back = Mathf.Clamp(c.size.magnitude * 0.62f / tan, 1.1f, full * 0.7f);
+                        var from = SeenFrom.TryGetValue(lit[0], out var s) ? s : CornerFrom;
+                        want.at = c.center; want.az = from.x; want.up = from.y;
+                        want.back = Mathf.Clamp(c.size.magnitude * 0.62f / tan, 1.0f, full * 0.7f);
+                        break;
                     }
-                    else if (any)
+                    if (any)
                     {
                         want.at = Vector3.Lerp(want.at, box.center, 0.85f);
                         want.back = Mathf.Clamp(Mathf.Max(box.size.x * 0.7f / wide, (box.size.z * 0.86f + box.size.y) * 0.7f / tan) + 0.5f, full * 0.42f, full);
+                        if (SeenFrom.TryGetValue(lit[0], out var s)) { want.az = s.x; want.up = s.y; break; }
                     }
+                    else want.back = Mathf.Max(carLength * 0.53f / wide, carWidth * 0.58f / tan);
+                    want.lens = LongLens;
+                    want.back = want.back * tan / Mathf.Tan(LongLens * 0.5f * Mathf.Deg2Rad) + 0.4f;
                     break;
                 }
                 case InspectView.Wheels:
@@ -335,6 +375,8 @@ namespace PSXRacing.LifeSim
                         // the front wheel on the side that faces him
                         want.at = wheelFilters[1].transform.position;
                         want.az = 70f; want.up = 9f; want.back = 1.9f;
+                        // a spring or a strut stands over the hub, a disc is it
+                        if (any) { var c = CornerBox(); want.at = Vector3.Lerp(want.at, c.center, 0.75f); want.back = Mathf.Clamp(c.size.magnitude * 0.62f / tan + 0.3f, 1.15f, 1.9f); }
                     }
                     break;
                 }
@@ -347,8 +389,8 @@ namespace PSXRacing.LifeSim
             }
         }
 
-        /// <summary>Where a piece of the engine on its own is seen best, for the few that its own side of the engine hides (degrees round,
-        /// degrees up; measured by InspectPictureShots.Parts, which prints the best place of every one).</summary>
+        /// <summary>Where a piece is seen best, for the few that the rules below hide: "engine/piece" on the engine on its own, the piece alone
+        /// from below (degrees round, degrees up; measured: InspectPictureShots.Parts and Play print the best place of each).</summary>
         static readonly Dictionary<string, Vector2> SeenFrom = new Dictionary<string, Vector2>
         {
             [EngineReal.I4FR + "/Eng_Head"] = new Vector2(150f, 10f),
@@ -356,7 +398,18 @@ namespace PSXRacing.LifeSim
             [EngineReal.I4FR + "/Eng_WaterPump"] = new Vector2(-30f, -22f),
             [EngineReal.I4FF + "/Eng_Head"] = new Vector2(0f, 10f),
             [EngineReal.I4FF + "/Eng_CamSensor"] = new Vector2(-150f, 40f),
+            ["RG_StrutBody_*"] = new Vector2(0f, -30f), ["RG_Spring_*"] = new Vector2(0f, -30f),      // from the front, past the wheel
+            ["Eng_Mounts"] = new Vector2(180f, -30f),                                                  // from behind, both of them
         };
+
+        /// <summary>A small part is looked at from nearer: it takes about half of the picture's height, as far as there is room for the eye
+        /// (<paramref name="least"/>). <paramref name="t"/>: how much nearer, 0 to 1 (the picture's middle goes to the part with it).</summary>
+        static float Near(Bounds b, float tan, float whole, float least, out float t)
+        {
+            float r = b.extents.magnitude, back = Mathf.Clamp(r / (0.5f * tan) + r * 0.4f, Mathf.Min(least, whole), whole);
+            t = whole > least ? Mathf.InverseLerp(whole, least, back) : 0f;
+            return back;
+        }
 
         static readonly Vector2 CornerFrom = new Vector2(-60f, -30f);
 
@@ -751,7 +804,7 @@ namespace PSXRacing.LifeSim
     }
 
     /// <summary>The inspection picture under a hand: drag turns and tilts, the wheel and two fingers zoom. Nothing on the page moves.</summary>
-    public class InspectHand : MonoBehaviour, IBeginDragHandler, IDragHandler, IScrollHandler
+    public class InspectHand : MonoBehaviour, IBeginDragHandler, IDragHandler, IScrollHandler, IPointerClickHandler
     {
         public CarViewer viewer;
         float pinch = -1f;
@@ -760,7 +813,15 @@ namespace PSXRacing.LifeSim
         /// <summary>A gesture feels the same whatever the picture is drawn at: per pixel of a 1080 line screen.</summary>
         static float Px => 1080f / Mathf.Max(320f, Screen.height);
 
+        /// <summary>A press that did not turn it (the page: the picture fills it).</summary>
+        public System.Action pressed;
+
         public void OnBeginDrag(PointerEventData e) { }
+
+        public void OnPointerClick(PointerEventData e)
+        {
+            if (!e.dragging && pinch < 0f && e.button == PointerEventData.InputButton.Left) pressed?.Invoke();
+        }
 
         public void OnDrag(PointerEventData e)
         {

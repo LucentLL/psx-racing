@@ -1533,6 +1533,7 @@ namespace PSXRacing.LifeSim
             // (the bench is the page "inspect": without it here TAKE WHEELS OFF was undone by the very page it was pressed on)
             if (tab != "inspectfocus" && tab != "wheels" && !(tab == "inspect" && Workbench.On)) inspectWheelsOff = false;
             if (tab != "wheels") wheelsFromInspect = false;
+            if (tab != "inspect") benchPicBig = false;
 
             PagerReset();   // round MENUS-1214: the page about to be built says what its frame and its pager are
             CardViewsForget();   // MENUS-1222
@@ -1976,6 +1977,7 @@ namespace PSXRacing.LifeSim
         void GoBack()
         {
             if (DynoPageBack()) return;   // off the pedal; off the rollers; not past the counter
+            if (PictureBack()) return;   // pc149: the inspection's picture alone backs out to its page
             if (EventsBack()) return;   // v29: one event's page backs out to the lists
             if (RecordsBack()) return;   // v35: the player's list of times backs out to the track
             if (CardViewsBack()) return;   // MENUS-1222: a card of BILLS or THE JOB backs out to its page

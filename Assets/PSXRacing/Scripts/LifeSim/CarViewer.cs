@@ -200,6 +200,9 @@ namespace PSXRacing.LifeSim
                 "crown_victoria", "fullsize_police", "fullsize_taxi", "fullsize_trooper",
             };
 
+        /// <summary>This shell's own walls show the brakes: nothing is lit there, and the words must not say they are missing.</summary>
+        public static bool OwnBrakes(CarModelDef def) => def != null && PaintedBrakes.Contains(def.key);
+
         readonly MeshRenderer[] brakeRenderers = new MeshRenderer[4];
         readonly MeshRenderer[] standRenderers = new MeshRenderer[4];
         readonly float[] brakeRadius = new float[4];

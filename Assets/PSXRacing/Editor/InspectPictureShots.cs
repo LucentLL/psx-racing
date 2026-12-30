@@ -181,12 +181,12 @@ namespace PSXRacing.EditorTools
                 var cars = new Dictionary<string, OwnedCar>();
                 foreach (var id in new[] { R34, Z, Civic, Teg, S14, SC }) cars[id] = Own(id, "pic_" + cars.Count);
                 LifeSimManager.State.tools.Add(Toolbox.Impact);      // (or the page would not take a wheel off)
-                void Page(string label, string id, Inspection.Comp c, string part = "", bool off = false, bool drawing = false, bool standIn = false)
+                void Page(string label, string id, Inspection.Comp c, string part = "", bool off = false, bool drawing = false, bool standIn = false, bool big = false)
                 {
                     BenchPicture.Drawing = drawing; EngineReal.ShowLayout = standIn;
                     LifeSimManager.State.activeCar = cars[id].id;
                     LifeHomePreview.Shoot(Dir, label, "inspect", sizes: Sizes, fields: new (string, object)[]
-                    { ("inspectCarId", cars[id].id), ("benchCarId", cars[id].id), ("inspectComp", c), ("benchSubKey", part), ("inspectWheelsOff", off) });
+                    { ("inspectCarId", cars[id].id), ("benchCarId", cars[id].id), ("inspectComp", c), ("benchSubKey", part), ("inspectWheelsOff", off), ("benchPicBig", big) });
                 }
                 Page("r34_a_drawing", R34, Inspection.Comp.Engine);
                 Page("r34_b_standin", R34, Inspection.Comp.Engine, standIn: true);
@@ -203,6 +203,11 @@ namespace PSXRacing.EditorTools
                 Page("z_d_radiator", Z, Inspection.Comp.Cooling, "radcore");
                 Page("z_e_battery", Z, Inspection.Comp.Engine, "battery");
                 Page("z_f_drawing", Z, Inspection.Comp.Engine, "plugs", drawing: true);
+                Page("z_g_large_plugs", Z, Inspection.Comp.Engine, "plugs", big: true);
+                Page("civic_g_large_engine", Civic, Inspection.Comp.Engine, big: true);
+                Page("s14_g_large_waterpump", S14, Inspection.Comp.Cooling, "waterpump", big: true);
+                Page("r34_g_large_rotors", R34, Inspection.Comp.Wheels, "rotors", true, big: true);
+                Page("eg_h_rotors", Civic, Inspection.Comp.Wheels, "rotors", true);
                 Page("civic_a_bay", Civic, Inspection.Comp.Engine);
                 Page("civic_b_valvecover", Civic, Inspection.Comp.Engine, "valvecover");
                 Page("civic_c_mounts", Civic, Inspection.Comp.Transmission, "mounts");
@@ -280,8 +285,9 @@ namespace PSXRacing.EditorTools
         }
 
         void Set(string f, object v) => typeof(LifeHomeScreen).GetField(f, Any).SetValue(page, v);
-        void Press(string car, Inspection.Comp c, string part, bool off)
+        void Press(string car, Inspection.Comp c, string part, bool off, bool big = false)
         {
+            Set("benchPicBig", big);
             Set("tab", "inspect"); Set("inspectCarId", car); Set("benchCarId", car); Set("inspectComp", c); Set("benchSubKey", part);
             Set("benchFaultId", ""); Set("benchRoll", null); Set("inspectWheelsOff", off);
             typeof(LifeHomeScreen).GetMethod("Rebuild", Any, null, System.Type.EmptyTypes, null).Invoke(page, null);
@@ -334,7 +340,7 @@ namespace PSXRacing.EditorTools
                             string k = round + (shows ? " picture" : " drawing");
                             worst[k] = Mathf.Max(worst.TryGetValue(k, out var w) ? w : 0f, top);
                             if (round == 1 && shows) InspectPictureShots.Save(v.Target2, "play_" + car.Substring(4) + "_" + c + (part.Length > 0 ? "_" + part : ""));
-                            if (quick && shows && v.Inspecting == CarViewer.InspectView.Under && (asked.Contains("+corner") || part == "mounts" || part == "endlinks"))
+                            if (quick && shows && v.Inspecting == CarViewer.InspectView.Under && asked != null && (asked.Contains("+corner") || part == "mounts" || part == "endlinks"))
                             {
                                 var row = new StringBuilder(); float best = 0f; Vector2 from = v.InspectFrom;
                                 foreach (float up in new[] { -10f, -30f, -55f })
@@ -355,6 +361,30 @@ namespace PSXRacing.EditorTools
             }
             foreach (var k in worst) InspectPictureShots.Say($"  longest frame, round {k.Key}: {k.Value * 1000f:0.0} ms");
             if (!quick) InspectPictureShots.Check(worst.Where(k => k.Key.EndsWith("picture")).All(k => k.Value < 0.050f), "no frame of 50 ms when the picture changes");
+            // the picture alone on the page: from the small one to the large one, as a press does it
+            string cars = System.Environment.GetEnvironmentVariable("PSX_PICTURE_CARS");
+            foreach (var (car, c, part, off) in new[] { ("pic_z", Inspection.Comp.Engine, "", false), ("pic_z", Inspection.Comp.Transmission, "", false), ("pic_z", Inspection.Comp.Suspension, "springs", false),
+                                                        ("pic_z", Inspection.Comp.Suspension, "springs", true), ("pic_z", Inspection.Comp.Suspension, "struts", true), ("pic_civic", Inspection.Comp.Engine, "valvecover", false),
+                                                        ("pic_s14", Inspection.Comp.Engine, "throttle", false), ("pic_r34", Inspection.Comp.Wheels, "rotors", true) })
+            {
+                if (!string.IsNullOrEmpty(cars) && !cars.Split(',').Contains(car)) continue;
+                BenchPicture.Drawing = false;
+                Press(car, c, part, off);
+                for (int i = 0; i < settle * 2; i++) yield return null;
+                var vs = (CarViewer)viewerF.GetValue(page);
+                string name = car.Substring(4) + "_" + c + (part != "" ? "_" + part : "") + (off ? "_off" : "");
+                if (off) InspectPictureShots.Save(vs.Target2, "play_" + name);
+                Press(car, c, part, off, true);
+                float top = 0f; int at = 0;
+                for (int i = 0; i < settle; i++) { yield return null; if (Time.unscaledDeltaTime > top) { top = Time.unscaledDeltaTime; at = i + 1; } }
+                InspectPictureShots.Save(vs.Target2, "big_" + name);
+                InspectPictureShots.Say($"    large: {name}: {vs.Target2.width} x {vs.Target2.height}, longest frame {top * 1000f:0.0} ms (frame {at}); {vs.LitCount} lit, {InspectPictureShots.Seen(vs):0.0} thousandths");
+                if (!quick) InspectPictureShots.Check(top < 0.050f, "the large picture comes without a frame of 50 ms", top * 1000f);
+                Set("tab", "inspect");
+                typeof(LifeHomeScreen).GetMethod("GoBack", Any).Invoke(page, null);
+                InspectPictureShots.Check((string)typeof(LifeHomeScreen).GetField("tab", Any).GetValue(page) == "inspect" && !(bool)typeof(LifeHomeScreen).GetField("benchPicBig", Any).GetValue(page), "BACK is the page again");
+                for (int i = 0; i < settle; i++) yield return null;
+            }
             // turned, tilted, zoomed
             Press("pic_z", Inspection.Comp.Engine, "", false);
             for (int i = 0; i < 60; i++) yield return null;

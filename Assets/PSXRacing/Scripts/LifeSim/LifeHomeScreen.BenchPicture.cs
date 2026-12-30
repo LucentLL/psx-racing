@@ -53,7 +53,7 @@ namespace PSXRacing.LifeSim
             ["controlarms"] = ("CONTROL ARMS", new[] { "RG_LowerArm_*", "RG_TensionRod_*", "RG_UpperLinkA_*", "RG_UpperLinkB_*", "RG_ToeLink_*" }),
             ["balljoints"] = ("KNUCKLES, THE BALL JOINTS ON THEM", new[] { "RG_Knuckle_*", "+corner" }),
             ["springs"] = ("SPRINGS", new[] { "RG_Spring_*", "+corner" }),
-            ["endlinks"] = ("SWAY BARS AND END LINKS", new[] { "RG_EndLink_*", "RG_SwayBar_*" }),
+            ["endlinks"] = ("SWAY BARS AND END LINKS", new[] { "RG_EndLink_*", "RG_SwayBar_*", "+corner" }),
             // wheels and brakes ("+": where to look, nothing lit; "+corner": all of them are lit, one is looked at)
             ["tires"] = ("TIRE", new[] { "+wheel" }),
             ["rims"] = ("RIM", new[] { "+wheel" }),
@@ -93,7 +93,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The picture for this system and part of this car, None = the drawing.</summary>
         /// <param name="note">A line for the picture (out of the car, how near the engine is to his), or why there is only the drawing.</param>
         /// <param name="gear">Is there running gear for this shell (the viewer's word: it needs the game running).</param>
-        public static CarViewer.InspectView For(Inspection.Comp comp, string part, CarSpec spec, CarModelDef def, bool gear, out string where, out string note)
+        public static CarViewer.InspectView For(Inspection.Comp comp, string part, CarSpec spec, CarModelDef def, bool gear, out string where, out string note, bool wheelsOff = false)
         {
             where = note = null;
             if (spec == null || def == null) return CarViewer.InspectView.None;
@@ -103,7 +103,8 @@ namespace PSXRacing.LifeSim
                 case Inspection.Comp.Body:
                     return gear && (part == "exhaust" || part == "framerails") ? CarViewer.InspectView.Under : CarViewer.InspectView.Body;
                 case Inspection.Comp.Suspension: case Inspection.Comp.Steering: case Inspection.Comp.Driveline:
-                    if (gear) return CarViewer.InspectView.Under;
+                    // (a wheel is off: the strut and its spring stand free in the arch)
+                    if (gear) return wheelsOff && (part == "struts" || part == "springs") ? CarViewer.InspectView.Wheels : CarViewer.InspectView.Under;
                     note = "NO MODEL OF THESE PARTS FOR THIS CAR YET";
                     return CarViewer.InspectView.None;
             }
@@ -147,6 +148,48 @@ namespace PSXRacing.LifeSim
         /// <summary>The line at the picture's foot, and what it says when the lit part turns out not to be on this model.</summary>
         Text benchPicWords;
         string benchPicMissing;
+        float benchPicW;
+        RectTransform benchPicStrip;
+
+        /// <summary>The picture fills the page (a press on it, or its button LARGER); BACK or SMALLER is the page again.</summary>
+        bool benchPicBig;
+
+        bool PictureBack()
+        {
+            if (!benchPicBig || tab != "inspect") return false;
+            PictureSize(false);
+            return true;
+        }
+
+        void PictureSize(bool big)
+        {
+            benchPicBig = big;
+            focusAfterRebuild = big ? "SMALLER" : "LARGER";
+            Rebuild();
+        }
+
+        /// <summary>The page with nothing but the picture: the part's name on top, and how it is turned. False: this part has only a drawing.</summary>
+        bool BuildPicturePage(OwnedCar car)
+        {
+            if (!benchPicBig) return false;
+            var spec = CarCatalog.Get(car.specId);
+            var def = BenchPicture.On && spec != null ? Paint.DefFor(spec) : null;
+            var sub = BenchSub();
+            if (def == null || BenchPicture.Drawing ||
+                BenchPicture.For(inspectComp, sub != null ? sub.key : "", spec, def, InspectionGear.HasParts(def), out _, out _) == CarViewer.InspectView.None)
+            { benchPicBig = false; return false; }
+            StripName("INSPECT");
+            const float titleH = 32f;
+            float y = -6f, W = ColW, h = BodyH - 6f - titleH - 4f - 8f;
+            string how = Application.isMobilePlatform || MenuKit.DesignHeight < 700f ? "DRAG TO TURN, PINCH TO ZOOM"
+                       : UnityEngine.InputSystem.Gamepad.current != null ? "RIGHT STICK TURNS, TRIGGERS ZOOM" : "DRAG TO TURN, WHEEL TO ZOOM";
+            float hw = Mathf.Min(W * 0.45f, Mathf.Ceil(EvTextW(how, 20, false)) + 6f);
+            EvLine(how, 20, ColR - hw, y, hw, titleH, EvSilver, TextAnchor.MiddleRight, false, null, 1f);
+            EvLine(sub != null ? sub.label : Inspection.Name(inspectComp), 28, ColL, y, W - hw - 20f, titleH, MenuKit.Accent, TextAnchor.MiddleLeft, true, null, 1f);
+            var panel = MenuKit.Rect(body, "PictureLarge", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y - titleH - 4f), new Vector2(W, h), new Color(0f, 0f, 0f, 0.55f));
+            DrawBenchPicture(panel, W, h, car);
+            return true;
+        }
 
         const float PicLineH = 24f, PicPad = 8f, PicBtnH = 30f;
 
@@ -160,7 +203,7 @@ namespace PSXRacing.LifeSim
             var sub = BenchSub();
             string part = sub != null ? sub.key : "";
             string where = null, note = null;
-            var v = def != null ? BenchPicture.For(inspectComp, part, spec, def, InspectionGear.HasParts(def), out where, out note) : CarViewer.InspectView.None;
+            var v = def != null ? BenchPicture.For(inspectComp, part, spec, def, InspectionGear.HasParts(def), out where, out note, inspectWheelsOff || car.noWheels) : CarViewer.InspectView.None;
             bool can = v != CarViewer.InspectView.None, real = can && !BenchPicture.Drawing;
             string words = null;
             if (real)
@@ -169,10 +212,15 @@ namespace PSXRacing.LifeSim
                 string engine = BenchPicture.EngineOf(spec, def);
                 var pieces = v == CarViewer.InspectView.Body ? null : BenchPicture.Pieces(inspectComp, part, engine);    // (the whole car: nothing is lit)
                 Viewer.ShowInspect(car, spec, v, pieces, off, w / h);
-                if (Viewer.Shown != null) Viewer.AttachTo(panel);
+                if (Viewer.Shown != null)
+                {
+                    var hand = Viewer.AttachTo(panel).GetComponent<InspectHand>();
+                    if (hand != null && !benchPicBig) hand.pressed = () => PictureSize(true);
+                }
                 words = pieces == null ? null : BenchPicture.WordsOf(part, engine);
                 if (v == CarViewer.InspectView.Wheels && !off && (part == "pads" || part == "rotors" || part == "bearings"))
                     words = "TAKE THE WHEELS OFF TO SEE THEM";
+                else if (v == CarViewer.InspectView.Wheels && CarViewer.OwnBrakes(def)) { }     // (they are on its own walls: seen, not lit)
                 else if (words != null && pieces != null) benchPicMissing = words + ": NOT ON THIS MODEL";
                 if (where != null) words = words != null ? words + "  ·  " + where : where;
             }
@@ -195,8 +243,9 @@ namespace PSXRacing.LifeSim
             }
             if (words != null)
             {
-                float ww = w - 2f * PicPad;
-                PicStrip(panel, h - PicLineH, Mathf.Min(ww, EvTextW(words, 20, true)) + 2f * PicPad);
+                float ww = w - 2f * PicPad - (real ? btnW + 6f : 0f);
+                benchPicW = ww;
+                benchPicStrip = PicStrip(panel, h - PicLineH, Mathf.Min(ww, EvTextW(words, 20, true)) + 2f * PicPad);
                 benchPicWords = EvLine(words, 20, left, -(h - PicLineH), ww, PicLineH, PicAmber, TextAnchor.MiddleLeft, true, panel, 1f);
             }
             if (real && viewer != null) BenchPictureWords();      // (known at once when the models are in already)
@@ -209,16 +258,19 @@ namespace PSXRacing.LifeSim
                     focusAfterRebuild = real ? "PICTURE" : "DRAWING";
                     Rebuild();
                 }, 15);
+                if (real)
+                    MenuKit.Button(panel, benchPicBig ? "SMALLER" : "LARGER", new Vector2(1f, 0f), new Vector2(-2f, 2f), new Vector2(btnW, btnH), () => PictureSize(!benchPicBig), 15);
             }
         }
 
         static readonly Color PicAmber = new Color(1f, 0.76f, 0.28f, 1f);
 
         /// <summary>A dark ground under a line in the picture, as wide as its words.</summary>
-        static void PicStrip(RectTransform panel, float down, float w)
+        static RectTransform PicStrip(RectTransform panel, float down, float w)
         {
             var r = MenuKit.Rect(panel, "PicStrip", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -down), new Vector2(w, PicLineH), new Color(0f, 0f, 0f, 0.62f));
             r.GetComponent<Image>().raycastTarget = false;
+            return r;
         }
 
         /// <summary>A frame of the page (Update): the pad and the keys on the picture; and the foot line, when what should be lit is not
@@ -232,7 +284,16 @@ namespace PSXRacing.LifeSim
         void BenchPictureWords()
         {
             if (benchPicMissing == null || benchPicWords == null || !viewer.LitSettled) return;
-            if (viewer.LitCount == 0 && viewer.LitAsked) benchPicWords.text = benchPicMissing;
+            if (viewer.LitCount == 0 && viewer.LitAsked)
+            {
+                // (as wide as the line it replaces may be: the button stands beside it)
+                string s = EvFit(benchPicW, 20, true, benchPicMissing, "NOT ON THIS MODEL", "NOT MODELLED");
+                float k = Mathf.Clamp(benchPicW / Mathf.Max(1f, EvTextW(s, 20, true)) * 0.98f, 0.5f, 1f);
+                benchPicWords.text = s;
+                benchPicWords.rectTransform.sizeDelta = new Vector2(benchPicW / k, PicLineH);
+                benchPicWords.rectTransform.localScale = new Vector3(k, 1f, 1f);
+                if (benchPicStrip != null) benchPicStrip.sizeDelta = new Vector2(Mathf.Min(benchPicW, EvTextW(s, 20, true) * k) + 2f * PicPad, PicLineH);
+            }
             benchPicMissing = null;
         }
     }

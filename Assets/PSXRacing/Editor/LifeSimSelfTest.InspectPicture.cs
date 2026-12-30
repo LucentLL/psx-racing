@@ -114,6 +114,10 @@ namespace PSXRacing.EditorTools
                 // ---- what a page holds is named where it is let go ----
                 Check(PictureOf.For(Inspection.Comp.Suspension, "struts", CarCatalog.Get("nissan_240sx__96"), Paint.DefFor(CarCatalog.Get("nissan_240sx__96")), true, out _, out _) == CarViewer.InspectView.Under,
                       "a car with running gear is looked at from below");
+                Check(PictureOf.For(Inspection.Comp.Suspension, "springs", CarCatalog.Get("nissan_240sx__96"), Paint.DefFor(CarCatalog.Get("nissan_240sx__96")), true, out _, out _, true) == CarViewer.InspectView.Wheels,
+                      "...its springs through the arch when the wheels are off");
+                // (the disc is on the shell's own wall: no second one is set in front of it)
+                Check(new[] { "civic_eg", "coupe_88", "rally_coupe_98" }.All(k => CarViewer.OwnBrakes(CarModelLibrary.Load(k))) && !CarViewer.OwnBrakes(CarModelLibrary.Load("gtr_99")), "three shells keep their own discs, a bare one gets the set");
                 Check(PictureOf.For(Inspection.Comp.Suspension, "struts", CarCatalog.Get("nissan_skyline_gt_r__r34___99"), Paint.DefFor(CarCatalog.Get("nissan_skyline_gt_r__r34___99")), false, out _, out string why) == CarViewer.InspectView.None && !string.IsNullOrEmpty(why),
                       "one without keeps the drawing, and the page says why", why);
             }

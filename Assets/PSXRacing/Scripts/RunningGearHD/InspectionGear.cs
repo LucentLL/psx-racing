@@ -197,6 +197,9 @@ namespace PSXRacing
         readonly System.Collections.Generic.List<Material> looks = new System.Collections.Generic.List<Material>(4);
         static readonly System.Collections.Generic.List<Renderer> parts = new System.Collections.Generic.List<Renderer>(128);
 
+        /// <summary>The shell with the open floor that is drawn now (null: the painted floor is up).</summary>
+        public Mesh OpenShell => Inspecting && cut ? cut.sharedMesh : null;
+
         void LateUpdate() => Refresh();
 
         static bool HDEnabled
