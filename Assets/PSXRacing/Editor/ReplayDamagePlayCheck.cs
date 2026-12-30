@@ -27,6 +27,8 @@ namespace PSXRacing.EditorTools
     public class ReplayDamagePlayCheckRunner : MonoBehaviour
     {
         public static bool Visual => System.Environment.GetEnvironmentVariable("PSX_RD_MODE") == "visual";
+        /// <summary>PSX_RD_FLY=1 (with PSX_RD_KEY=civic_eg): the hood's hinges give way early, so that a panel flies in hit 1.</summary>
+        static bool Flies => System.Environment.GetEnvironmentVariable("PSX_RD_FLY") == "1";
         static bool Pics => System.Environment.GetEnvironmentVariable("PSX_RD_PICS") == "1";
 
         /// <summary>The race this check drives: the owner's 240SX to look at, a car with air bags for FULL, one rival.</summary>
@@ -34,7 +36,8 @@ namespace PSXRacing.EditorTools
         {
             string key = System.Environment.GetEnvironmentVariable("PSX_RD_KEY");
             if (string.IsNullOrEmpty(key)) key = Visual ? "fastback_96" : "fixed_roof_99";
-            var spec = CarCatalog.All.FirstOrDefault(x => CarModelLibrary.KeyFor(x) == key) ?? CarCatalog.All[0];
+            var wears = CarCatalog.All.Where(x => CarModelLibrary.KeyFor(x) == key).ToList();
+            var spec = wears.FirstOrDefault(x => !Visual && CarFacts.Get(x)?.HasAirbag == true) ?? wears.FirstOrDefault() ?? CarCatalog.All[0];
             RaceHandoff.CarSpecId = spec.id;
             RaceHandoff.Solo = false;
             RaceHandoff.OpponentSpecIds = CarCatalog.All.First(x => CarModelLibrary.KeyFor(x) == "sedan_98").id;
@@ -266,6 +269,7 @@ namespace PSXRacing.EditorTools
             Note("before the hits: " + whole.own);
 
             // ---- hit 1: the nose into a wall
+            float lidOff = CarParts.LidOff; if (Flies) CarParts.LidOff = 0.02f;
             float mps = Visual ? 15.6f : 9f;
             var wall = new GameObject("Wall");
             wall.transform.SetPositionAndRotation(at + roadRot * new Vector3(0f, 0.6f, 14f), roadRot);
@@ -281,6 +285,8 @@ namespace PSXRacing.EditorTools
             var one = See("after hit 1");
             int hits1 = L.incidents.Count;
             Check(hits1 > 0 && one.own != whole.own, "hit 1: the nose into a wall at " + (mps / 0.44704f).ToString("0") + " mph", one.own);
+            if (Flies) Check(one.pieces.Count > 0, "a panel flew off in hit 1", one.pieces.Count + " on the road");
+            if (!Visual && CarFacts.Get(spec)?.HasAirbag == true) Check(car.GetComponent<DamageLook>().Now.bags > 0, "the air bags went off in hit 1", car.GetComponent<DamageLook>().Now.bags);
             yield return Fixed(1f);
 
             // ---- the traffic, each rammed on the nose; the pool puts one of the two away and uses it again
@@ -370,6 +376,7 @@ namespace PSXRacing.EditorTools
             yield return Fixed(1f);
             yield return Settled();
             Same(See(""), end, "THE REPLAY LEFT");
+            CarParts.LidOff = lidOff;
             Check(JsonUtility.ToJson(owned) == saved && DamageBank.Files().Length == files && L.incidents.Count == had, "nothing of his car was changed by watching", $"{L.incidents.Count} hits, {DamageBank.Files().Length} files");
         }
 
