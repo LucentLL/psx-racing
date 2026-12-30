@@ -114,10 +114,12 @@ namespace PSXRacing.LifeSim
         /// <summary>The quarter mile of a car on this track, s: what its driven tires hold, then what its engine gives (DragLine.Pull, by which the pairs of the line run too).</summary>
         public static float Quarter(float hp, float kg, string drv)
         {
-            const float Dt = 0.02f; float v = 0f, x = 0f, t = 0f; if (hp < 5f || kg < 100f) return 30f;
+            const float Dt = 0.02f; float v = 0f, x = 0f, t = 0f; if (hp < 5f || kg < 100f) return 30f; var key = (hp, kg, drv); if (quarters.TryGetValue(key, out float known)) return known;
             while (x < DragSite.QuarterMile && t < 60f) { v = Mathf.Max(0.5f, v + DragLine.Pull(hp, kg, drv, v) * Dt); x += v * Dt; t += Dt; }
-            return t;
+            if (quarters.Count > 4000) quarters.Clear(); return quarters[key] = t;
         }
+        /// <summary>(worked out once a car: the board's page asks for whole fields of them)</summary>
+        static readonly Dictionary<(float, float, string), float> quarters = new Dictionary<(float, float, string), float>();
         /// <summary>The road races' skill (0.80 to 1.05) as a driver's at the strip (0 to 1).</summary>
         public static float SkillOf(float race) => Mathf.Clamp01((race - 0.80f) / 0.20f);
 

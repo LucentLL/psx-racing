@@ -43,7 +43,10 @@ namespace PSXRacing
                 rounds++; string title = m.RoundName; int round = m.Round; var man = m.Next; var log = new StringBuilder(); string said = null; float t0 = Time.time; void Bad(string w) { faults++; log.Append("\n      WRONG: " + w); }
                 if (man == null) { Bad("nobody to run against"); DragSay("EVENT round " + (round + 1) + log); break; } if (met.Contains(man.name)) Bad(man.name + " again"); met.Add(man.name);
                 run.OpenLadder(); yield return null; yield return null; if (run.LadderPage == null || !run.LadderPage.IsOpen) { Bad("the ladder does not open"); DragSay("EVENT round " + (round + 1) + log); break; } Shot("ladder_" + (round + 1)); for (float w0 = Time.time; Time.time - w0 < 1f;) yield return null;
-                run.LadderPage.ToolNext(); yield return null; while (run.Cutting) yield return null; if (!DragLine.InLine) { run.ToolLine(); yield return null; while (run.Cutting) yield return null; }
+                // (pressed as keys and pad press it: the cursor stands on it, and it gets their event)
+                var es = UnityEngine.EventSystems.EventSystem.current; var sel = es != null ? es.currentSelectedGameObject : null; if (sel == null || !sel.name.StartsWith("Btn_RUN") && sel.name != "Btn_OK") { Bad("the cursor is not on RUN but on " + (sel != null ? sel.name : "nothing")); run.LadderPage.ToolNext(); }
+                else UnityEngine.EventSystems.ExecuteEvents.Execute(sel, new UnityEngine.EventSystems.BaseEventData(es), UnityEngine.EventSystems.ExecuteEvents.submitHandler); yield return null; if (run.LadderPage.IsOpen) { Bad("RUN did not close the ladder"); run.LadderPage.ToolNext(); }
+                while (run.Cutting) yield return null; if (!DragLine.InLine) { run.ToolLine(); yield return null; while (run.Cutting) yield return null; }
                 if (run.rival.car.activeSpec != man.spec) Bad($"the other car is {run.rival.car.activeSpec?.id}, not {man.spec.id}"); if (run.rival.who != man.name) Bad("the other driver is " + run.rival.who);
                 string step = "row"; Vector2[] way = null; float turnAt = float.NaN, onLine = float.NaN, itsLine = float.NaN, stopAt = float.NaN; int lane = -1; bool asked = false; string info = null; run.rival.skill = man.skill; bool sleeps = lose == round + 1;
                 while (Time.time - t0 < 260f)
