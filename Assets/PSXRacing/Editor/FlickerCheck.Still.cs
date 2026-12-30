@@ -275,13 +275,14 @@ namespace PSXRacing.EditorTools
         IEnumerator Logged(string part, float secs, bool still, RaceManager rm, CarController car, System.Func<bool> go)
         {
             stage = part;
-            float t0 = Time.realtimeSinceStartup;
+            float t0 = Time.realtimeSinceStartup, out0 = t0;
             while (Time.realtimeSinceStartup - t0 < secs && (go == null || go()))
             {
                 bool done = false;
                 lateWork = () => { LogFrame(part, still, rm, car); done = true; };
                 yield return null;
                 while (!done) yield return null;
+                if (still && Time.realtimeSinceStartup - out0 > 8f) { Flush(part); out0 = Time.realtimeSinceStartup; }   // (a run that is ended leaves its log)
             }
         }
 
