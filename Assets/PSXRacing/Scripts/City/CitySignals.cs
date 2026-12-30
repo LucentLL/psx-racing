@@ -296,6 +296,8 @@ namespace PSXRacing.City
         public const float SignalSnapM = 20f;
         /// <summary>Signal nodes joined by an edge this short are one junction.</summary>
         public const float ClusterM = 40f;
+        /// <summary>(MEDIANS 145) How long a piece between two signal nodes may be for them to be one signal: on a street with a profile (six lanes and a railway in the middle, W.T. Harris at North Tryon: 41.6 m) a little more, else cars stop at a second line in the middle of the crossing.</summary>
+        static float ClusterOf(CityMap.Edge e) => CityMeshes.PwHas(e.index) ? 48f : ClusterM;
         /// <summary>How far before a junction a stop tagged on its approach
         /// still stops that approach.</summary>
         public const float StopSnapM = 30f;
@@ -538,7 +540,7 @@ namespace PSXRacing.City
                 foreach (int ei in map.nodeEdges[i])
                 {
                     var e = map.edges[ei];
-                    if (e.a == e.b || e.length > ClusterM) continue;
+                    if (e.a == e.b || e.length > ClusterOf(e)) continue;
                     int o = e.a == i ? e.b : e.a;
                     if (sig[o]) Union(i, o);
                     else if (e.length <= 30f && Degree(map, o) >= 3 && !(e.cls >= 5 && !e.link))
@@ -933,7 +935,7 @@ namespace PSXRacing.City
                     foreach (int ei in map.nodeEdges[i])
                     {
                         var e = map.edges[ei];
-                        if (e.a == e.b || e.length > ClusterM) continue;
+                        if (e.a == e.b || e.length > ClusterOf(e)) continue;
                         int o = e.a == i ? e.b : e.a;
                         if (wsig[o]) Union(i, o);
                     }
