@@ -435,6 +435,7 @@ namespace PSXRacing.EditorTools
             {
                 if (path.Replace('\\', '/').Contains("/City/")) continue;
                 if (Path.GetFileName(path) == "MusicCheck.cs") continue;   // a music file's faults, not a car's
+                if (Path.GetFileName(path) == "TapeHits.cs") continue;     // a tape's copy of the rows a car had, for its picture: no new fault, never in a career
                 var lines = File.ReadAllLines(path);
                 for (int i = 0; i < lines.Length; i++)
                 {
