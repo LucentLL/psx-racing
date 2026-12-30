@@ -5,6 +5,9 @@ O,_,cut=lap7.final(); PAIR=lap7.PAIR; os.makedirs(OD,exist_ok=True); rings=[]
 for A,B in PAIR:
     op,yb,P,no=PF.median(O[A],O[B])
     for w,g in P: rings.append(dict(street=A.split()[0],width_m=round(g,2),ring=[[round(float(x),3),round(float(z),3)] for x,z in w]))
+if getattr(lap7.final,'new',None):
+    import new6
+    for n_,k_,g,w in new6.medians(lap7.final.new): rings.append(dict(street=n_,kind=k_,width_m=round(g,2),ring=[[round(float(x),3),round(float(z),3)] for x,z in w]))
 f=open(OD+'/profile_c7.tsv','w'); print('road\tstation_m\tpiece\tpiece_s_m\tleft_edge_x\tleft_edge_z\tyellow_x\tyellow_z\tright_edge_x\tright_edge_z\topen_at_the_median\tlanes_through\tlanes_left_turn\tlanes_right_turn',file=f)
 for nm,r in O.items():
     L,Y,R=r.xy(r.EL),r.xy(r.hi-.05),r.xy(r.ER); WH=[bool(r.noy) or any(a<=j<b for a,b,_ in r.wh) for j in range(len(r.g))]; q=lambda v:'%.2f'%v if np.isfinite(v) else ''

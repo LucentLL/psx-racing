@@ -96,7 +96,7 @@ namespace PSXRacing.City
                     foreach (var q in by)
                     {
                         if (q.Key / 256 > 1) continue; var l = q.Value; if (l.Count < 2 || s < l[0].x || s > l[l.Count - 1].x) continue; float y = l[0].y; for (int k = 1; k < l.Count; k++) if (s <= l[k].x) { y = Mathf.Lerp(l[k - 1].y, l[k].y, Mathf.InverseLerp(l[k - 1].x, l[k].x, s)); break; }
-                        float near = 99f; foreach (var a in ln) if (Mathf.Abs(LineModel.SqueezeLat(e, s, a.lat) - y) < Mathf.Abs(near)) near = LineModel.SqueezeLat(e, s, a.lat) - y; if (Mathf.Abs(near) < 90f && Mathf.Abs(near) > Mathf.Abs(most)) most = near;
+                        float near = 99f; foreach (var a in ln) if (Mathf.Abs((LineModel.PlHas(e) ? a.lat : LineModel.SqueezeLat(e, s, a.lat)) - y) < Mathf.Abs(near)) near = (LineModel.PlHas(e) ? a.lat : LineModel.SqueezeLat(e, s, a.lat)) - y; if (Mathf.Abs(near) < 90f && Mathf.Abs(near) > Mathf.Abs(most)) most = near;
                     }
                     all += 2f; if (Mathf.Abs(most) > PoTellM) { bad += 2f; if (Mathf.Abs(most) > Mathf.Abs(worst)) { worst = most; at = s; } }
                 }
