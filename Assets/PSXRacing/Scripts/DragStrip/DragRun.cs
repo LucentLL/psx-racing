@@ -393,7 +393,7 @@ namespace PSXRacing
         void Called()
         {
             string Car(CarSpec s) => s == null ? "?" : $"{s.id} ({s.hp} hp, {s.kg} kg, {s.drv})";
-            Log($"called into lane {lane + 1}, {Car(car.activeSpec)} against {Car(rival != null ? rival.spec : null)}, {(ByHand ? "stages by hand" : "the help stages")}");
+            Log($"called into lane {lane + 1}, {Car(car.activeSpec)}, engine at {N(car.faultAccelMult * 100f, "0")} %, against {Car(rival != null ? rival.spec : null)}, {(ByHand ? "stages by hand" : "the help stages")}");
         }
 
         /// <summary>The revs his car leaves best from, on the rev counter while he is staged.</summary>

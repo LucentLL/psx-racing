@@ -74,13 +74,14 @@ namespace PSXRacing
             return me;
         }
 
-        /// <summary>A car worth racing the player's: from the ones the game lines up around his, the nearest in power for its weight.</summary>
+        /// <summary>A car worth racing the player's: from the ones the game lines up around his, the nearest in power for its weight. His counts as it stands there, not
+        /// as its sheet says: with a worn engine (80 % of it) the very same car in the other lane was 1.4 s ahead at the end (12-30).</summary>
         public static CarSpec Pick(CarController player, int seed)
         {
             var mine = DragField.Mine(player);
             float hpkg = mine == null || mine.hp <= 0 || mine.kg <= 0 ? 0.2f : player.activeSpec == mine ? mine.HpAtStage(player.activeTune.power, player.turboKit) / Mathf.Max(1f, player.massKg) : mine.hp / (float)mine.kg;
-            CarSpec best = null; float least = float.MaxValue;
-            foreach (var s in DragField.Draw(player, 6, seed))
+            hpkg *= Mathf.Clamp(player.faultAccelMult, 0.4f, 1f); CarSpec best = null; float least = float.MaxValue;
+            foreach (var s in DragField.Draw(player, 10, seed))
             {
                 if (s == null || s.hp <= 0 || s.kg <= 0) continue;
                 float off = Mathf.Abs(Mathf.Log(s.hp / (float)s.kg / hpkg)); if (off < least) { least = off; best = s; }

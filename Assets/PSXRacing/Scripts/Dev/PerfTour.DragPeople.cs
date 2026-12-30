@@ -16,6 +16,18 @@ namespace PSXRacing
     /// </summary>
     public partial class PerfTour
     {
+        /// <summary>Every number and switch in which two cars differ (positions and timers too: read it with care).</summary>
+        static string Differs(CarController a, CarController b)
+        {
+            var sb = new System.Text.StringBuilder(); const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            foreach (var f in typeof(CarController).GetFields(all))
+            {
+                if (f.FieldType != typeof(float) && f.FieldType != typeof(bool) && f.FieldType != typeof(int)) continue; object x = f.GetValue(a), y = f.GetValue(b); if (Equals(x, y)) continue;
+                if (x is float u && y is float v && Mathf.Abs(u - v) < 0.002f * Mathf.Max(Mathf.Abs(u), Mathf.Abs(v))) continue; sb.Append($"{f.Name.Replace("<", "").Replace(">k__BackingField", "")} {System.Convert.ToString(x, DragCI)} | {System.Convert.ToString(y, DragCI)}; ");
+            }
+            return sb.ToString();
+        }
+
         IEnumerator DragPeople(CityWorld world)
         {
             var run = DragRun.Active; if (run == null || run.tree == null) { DragSay("PEOPLE no tree"); yield break; }
@@ -23,9 +35,10 @@ namespace PSXRacing
             string list = System.Environment.GetEnvironmentVariable("PSX_PEOPLE"); var who = new List<int>(); foreach (string p in (string.IsNullOrEmpty(list) ? "1,2,3" : list).Split(',')) who.Add(int.Parse(p.Trim()));
             int each = Env("PSX_PEOPLE_N", 3), from = Env("PSX_PEOPLE_FROM", 1); bool wholes = Env("PSX_PEOPLE_WHOLE", 0) == 1, twin = Env("PSX_PEOPLE_TWIN", 0) == 1;
             yield return DragStand(world, 150f, -158f, 150f, 0.2f); car.manualMode = false; bool wasRev = car.allowReverse; car.allowReverse = true; { var hand = car.GetComponent<PlayerCarInput>(); if (hand != null) hand.inputEnabled = true; }
+            if (Env("PSX_PEOPLE_SOUND", 0) == 1) car.faultAccelMult = 1f;   // (the test career's cars are worn)
             float gas = 0f, brk = 1f, wheel = 0f; bool lever = false; float Revs() => !car.LaunchKnown ? 1f : car.currentRPM < 0.5f * (car.LaunchLo + car.LaunchHi) ? 1f : 0f;   // (he brings the needle into the marked band and keeps it there)
             run.Tool = () => { car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = lever; };
-            DragSay($"PEOPLE {(car.activeSpec != null ? car.activeSpec.id : "?")}, {(car.activeSpec != null ? car.activeSpec.drv : "?")}; drivers {string.Join(",", who)}, {each} runs each, from run {from}");
+            DragSay($"PEOPLE {(car.activeSpec != null ? car.activeSpec.id : "?")}, {(car.activeSpec != null ? car.activeSpec.drv : "?")}, engine at {DN(car.faultAccelMult * 100f, "0")} % of its sheet; drivers {string.Join(",", who)}, {each} runs each, from run {from}");
             int good = 0, done = 0, early = 0, reds = 0, told = 0, wins = 0, over = 0; var his = new List<float>(); string bad = "";
             if (twin) run.ToolSpec = car.activeSpec;   // (the same car in both lanes: what is left between them is the driver)
             for (int k = from; k <= who.Count * each; k++)
@@ -33,6 +46,7 @@ namespace PSXRacing
                 if (DragLate("people from run " + k + " on")) break;
                 int d = who[(k - 1) % who.Count]; bool whole = wholes && k <= who.Count; var dice = new System.Random(4100 + k * 17 + d); float Roll(float a, float b) => a + (b - a) * (float)dice.NextDouble();
                 gas = 0f; brk = 1f; run.ToolRun(1 + (k & 1)); yield return null; while (run.Cutting) yield return null;
+                if (twin && k == from) DragSay("PEOPLE the same car twice, what differs (his | the other): " + Differs(car, run.rival.car));
                 int lane = run.lane; var last = run.Last; float t0 = Time.time, react = Roll(0.25f, 0.45f); string prompt = null, read = "", words = ""; float readAt = 0f; bool front = car.frontDriveShare > 0.999f;
                 float enter = float.NaN, first = float.NaN, line = float.NaN, brake = float.NaN, tree = float.NaN, his0 = float.NaN, hisX = float.NaN, still = float.NaN, rivalOn = float.NaN, tapT = -9f, burn = 0f, stoodT = 0f, ended = float.NaN; int asks = 0, stops = 0; bool stopped = false, saidEarly = false, rolled = false; float beat = 0f; string end = "TIME OUT";
                 while (Time.time - t0 < (whole ? 170f : 100f))
@@ -96,7 +110,7 @@ namespace PSXRacing
                 DragSay($"PEOPLE run {k}, driver {d}: {(ok ? "AS WANTED" : "NOT AS WANTED")}: {end} after {DN(Time.time - t0)} s; in the last 4 m at {DN(enter)} s, asked to go on {asks} times after his first gas, stood short of the line {stops} times; on the line at {DN(line)} s, brake at {DN(brake)} s, at rest since {DN(still)} s, the other car on its line at {DN(rivalOn)} s; TREE at {DN(tree)} s = {DN(afterLine, "0.00")} s after the line, {DN(afterBrake, "0.00")} s after the brake, {DN(calm, "0.00")} s after he stood, {DN(held, "0.00")} s after both could; the other car moved at {hisX.ToString("+0.00;-0.00", DragCI)} s from green, reaction {DN(r, "0.000")}{(other.Red ? " RED" + (saidEarly ? ", said" : ", NOT SAID") : "")}; his own {DN(m, "0.000")}{(mine.Red ? " RED" : "")} (lamp to foot {DN(react, "0.00")}, let go at {DN(car.LaunchedAtRPM, "0")} rpm, marked {DN(car.LaunchLo, "0")} to {DN(car.LaunchHi, "0")}); against {(spec != null ? $"{spec.id} {spec.drv}" : "?")}{(whole && !ReferenceEquals(run.Last, last) ? "; " + run.Last.OneLine : "")}{words}");
                 gas = 0f; brk = 1f;
             }
-            his.Sort(); DragSay($"PEOPLE {good} of {done} as wanted{(bad == "" ? "" : ", not:" + bad)}; the other car moved before green {early} times, red lights {reds}, said {told}; its fair reactions {(his.Count > 0 ? $"{DN(his[0], "0.000")} to {DN(his[his.Count - 1], "0.000")}, middle {DN(his[his.Count / 2], "0.000")}" : "-")}; off the line first: the player {wins}, the other car {over}");
+            his.Sort(); if (twin) DragSay("PEOPLE what differs at the end: " + Differs(car, run.rival.car)); DragSay($"PEOPLE {good} of {done} as wanted{(bad == "" ? "" : ", not:" + bad)}; the other car moved before green {early} times, red lights {reds}, said {told}; its fair reactions {(his.Count > 0 ? $"{DN(his[0], "0.000")} to {DN(his[his.Count - 1], "0.000")}, middle {DN(his[his.Count / 2], "0.000")}" : "-")}; off the line first: the player {wins}, the other car {over}");
             run.Tool = null; run.ToolSpec = null; car.allowReverse = wasRev; CrashStopGap.StartClean(car);
         }
     }
