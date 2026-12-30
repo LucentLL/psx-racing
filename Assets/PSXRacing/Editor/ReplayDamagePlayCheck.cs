@@ -105,6 +105,14 @@ namespace PSXRacing.EditorTools
         }
 
         // ================= what is seen =================
+        /// <summary>The dents, whatever order they are kept in (a booking puts the race's before those of a bought car).</summary>
+        static int Print(List<Dent> d)
+        {
+            int sum = 0; var one = new List<Dent> { default };
+            foreach (var x in d) { one[0] = x; sum += CrashBody.Signature(one) & 0xfffff; }
+            return sum;
+        }
+
         /// <summary>One body: the marks as its renderer draws them, its dents, its panels.</summary>
         string Metal(MeshFilter f)
         {
@@ -115,7 +123,7 @@ namespace PSXRacing.EditorTools
             var d = CrashBody.On(f, out _, out _);
             var cp = CarParts.Find(f);
             Vector4 a = block.GetVector(DamageLook.AId), l = block.GetVector(DamageLook.LampOutId);
-            return $"marks {a.x:0.00} {a.y:0.00} {a.z:0.00} {a.w:0.00}, lamps {l.x:0.0} {l.y:0.0} {l.z:0.0} {l.w:0.0}, dents {(d != null ? d.Count + "#" + (CrashBody.Signature(d) & 0xffff) : "none")}, " +
+            return $"marks {a.x:0.00} {a.y:0.00} {a.z:0.00} {a.w:0.00}, lamps {l.x:0.0} {l.y:0.0} {l.z:0.0} {l.w:0.0}, dents {(d != null ? d.Count + "#" + Print(d) : "none")}, " +
                    $"metal {(CrashBody.Rest(f.sharedMesh) != f.sharedMesh ? "bent" : "straight")}, panels loose {(cp != null ? cp.Hanging : 0)} gone {(cp != null ? cp.Gone : 0)}";
         }
 
