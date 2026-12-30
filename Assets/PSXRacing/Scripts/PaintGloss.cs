@@ -37,10 +37,12 @@ namespace PSXRacing
             float g = Mathf.InverseLerp(25f, 90f, car.paint);
             if (car.faults != null)
                 foreach (var f in car.faults)
-                    if (FaultView.Known(f) && System.Array.IndexOf(PaintFaults, f.id) >= 0) g *= 0.6f;
+                    if (Dulls(f)) g *= 0.6f;
             g *= 1f - 0.85f * Mathf.Clamp01(car.dirt);
             return Mathf.Clamp01(g);
         }
+
+        internal static bool Dulls(CarFault f) => FaultView.Known(f) && System.Array.IndexOf(PaintFaults, f.id) >= 0;
 
         /// <summary>The shine of a car in a scene: the player's off the save,
         /// a rival's well kept (0.8..1), traffic anything from tired to new.</summary>
@@ -51,7 +53,9 @@ namespace PSXRacing
             {
                 if (!Edition.HasCareer || !LifeSimManager.HasSave) return 1f;
                 var s = LifeSimManager.State;
-                return s == null ? 1f : Of(s.FindCar(RaceHandoff.CarId) ?? s.ActiveCar);
+                // (a replay: the paint and the dirt it raced with, not what the finish booked)
+                var raced = go.TryGetComponent<DamageLook>(out var look) ? look.InReplayFrom : null;
+                return s == null ? 1f : Of(raced ?? s.FindCar(RaceHandoff.CarId) ?? s.ActiveCar);
             }
             float h = Mathf.Repeat(Mathf.Sin(go.GetHashCode() * 12.9898f) * 43758.5453f, 1f);
             return cc != null ? Mathf.Lerp(0.8f, 1f, h) : Mathf.Lerp(0.35f, 1f, h);

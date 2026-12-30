@@ -219,7 +219,7 @@ namespace PSXRacing.EditorTools
                 Check(tank.percent > pct0 + 3f && LifeSimManager.State.money < money0,
                       "FILL UP runs the pump: the tank rises and the money goes",
                       pct0.ToString("0") + "% -> " + tank.percent.ToString("0") + "%, $" + money0 + " -> $" + LifeSimManager.State.money);
-                Check(current.action == "STOP FUELLING", "and the prompt offers STOP", current.action);
+                Check(current.action == "STOP FUELING", "and the prompt offers STOP", current.action);
                 current.onUse();
                 yield return new WaitForSecondsRealtime(0.5f);
                 float held = tank.percent;

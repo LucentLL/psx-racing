@@ -1,27 +1,27 @@
 MAP, TERRAIN AND MODEL CREDITS
 
 Road network data (c) OpenStreetMap contributors, ODbL 1.0
-Licence: ODbL 1.0 - opendatacommons.org/licenses/odbl/1-0
+License: ODbL 1.0 - opendatacommons.org/licenses/odbl/1-0
 
 Terrain and creek beds: U.S. Geological Survey, 3D Elevation Program (3DEP)
-Licence: public domain - www.usgs.gov/3d-elevation-program
+License: public domain - www.usgs.gov/3d-elevation-program
 
 Creeks, lakes and ponds in Mecklenburg: Mecklenburg County GIS, CC0 1.0
-Licence: CC0 1.0 - creativecommons.org/publicdomain/zero/1.0
+License: CC0 1.0 - creativecommons.org/publicdomain/zero/1.0
 
 Creeks and lakes outside Mecklenburg: U.S. Geological Survey, 3D Hydrography Program (3DHP)
-Licence: public domain - www.usgs.gov/3d-hydrography-program
+License: public domain - www.usgs.gov/3d-hydrography-program
 
 Tree canopy: USDA Forest Service, NLCD Tree Canopy Cover (2024)
-Licence: public domain - data.fs.usda.gov/geodata/rastergateway/treecanopycover
+License: public domain - data.fs.usda.gov/geodata/rastergateway/treecanopycover
 
 Billboard density: NCDOT GIS Unit (statistics only)
-Licence: public record, no licence stated - connect.ncdot.gov/resources/gis/pages/gis-data-layers.aspx
+License: public record, no license stated - connect.ncdot.gov/resources/gis/pages/gis-data-layers.aspx
 
 Liftback 95 car model (the Integra Type R DC2s): adapted from "1995 Honda Integra Type R" by OUTPISTON (https://sketchfab.com/outpiston), CC BY-NC-SA 4.0; reduced, debadged and given an underbody for this game
-Licence: CC BY-NC-SA 4.0 - creativecommons.org/licenses/by-nc-sa/4.0
+License: CC BY-NC-SA 4.0 - creativecommons.org/licenses/by-nc-sa/4.0
 
-Engine icon in the parts shop: drawn from "Disassembled V8 Engine Block" by Tomaso (https://sketchfab.com/Tomasoo), CC BY 4.0; parts moved and simplified into a one-colour drawing for this game
-Licence: CC BY 4.0 - creativecommons.org/licenses/by/4.0
+Engine icon in the parts shop: drawn from "Disassembled V8 Engine Block" by Tomaso (https://sketchfab.com/Tomasoo), CC BY 4.0; parts moved and simplified into a one-color drawing for this game
+License: CC BY 4.0 - creativecommons.org/licenses/by/4.0
 
-The data was adapted for the game: simplified, re-projected and baked into its own formats. Every source and its licence is listed in LICENSES.txt beside the game.
+The data was adapted for the game: simplified, re-projected and baked into its own formats. Every source and its license is listed in LICENSES.txt beside the game.

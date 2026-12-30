@@ -167,6 +167,35 @@ namespace PSXRacing
         [NonSerialized] public float[] curveNm;
         [NonSerialized] public float[] gearBoundMps;
 
+        // ---- a factory turbo with its turbo off (EngineNatural) ----------------
+
+        [NonSerialized] CarSpec asBuilt, without;
+        [NonSerialized] bool askedWithout;
+        /// <summary>The car as the factory built it: itself, but for the sheet of a car whose turbo is off.</summary>
+        public CarSpec Factory => asBuilt ?? this;
+        /// <summary>This is the sheet of a factory turbo without its turbo.</summary>
+        public bool TurboOff => asBuilt != null;
+        /// <summary>The same car with its factory turbo off; null = none to take off, or the game has no figures of it.</summary>
+        public CarSpec WithoutTurbo
+        {
+            get
+            {
+                if (asBuilt != null) return this;
+                if (!askedWithout) { askedWithout = true; without = EngineNatural.Of(this); }
+                return without;
+            }
+        }
+        /// <summary>The engine can go all three ways: without boost, with a turbo, with a blower.</summary>
+        public bool ThreeWays => CanFitTurboKit || IsTurbo && WithoutTurbo != null;
+        /// <summary>A copy to put another engine in: what was worked out of the old one is left behind.</summary>
+        internal CarSpec CopyForEngine()
+        {
+            var c = (CarSpec)MemberwiseClone();
+            c.asBuilt = Factory; c.without = null; c.askedWithout = false;
+            c.curveRPM = c.curveNm = c.gearBoundMps = null; c.peakPowerRpmMemo = null;
+            return c;
+        }
+
         public void Decode()
         {
             if (curveRPM != null) return;
@@ -464,6 +493,13 @@ namespace PSXRacing
             Load();
             return id != null && byId.TryGetValue(id, out var c) ? c : null;
         }
+
+        /// <summary>The sheet of a car somebody owns, with the engine it has: a factory turbo whose turbo is off has another one
+        /// (<see cref="CarSpec.WithoutTurbo"/>). Whoever has the car and not only its id asks here.</summary>
+        public static CarSpec Get(LifeSim.OwnedCar car) => car == null ? null : As(Get(car.specId), car.turboOff);
+
+        /// <summary>That sheet with the factory's turbo off or on.</summary>
+        public static CarSpec As(CarSpec spec, bool turboOff) => spec == null ? null : turboOff ? spec.WithoutTurbo ?? spec : spec.Factory;
 
         /// <summary>Cars whose price sits in a band, for the market's lanes.</summary>
         public static List<CarSpec> InPriceBand(int min, int max)

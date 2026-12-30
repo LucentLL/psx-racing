@@ -15,7 +15,7 @@ namespace PSXRacing.LifeSim
         {
             const float RowH = 25f, Head = 24f;
             var them = Blacklist.ResolveCar(who);
-            var mine = me != null ? CarCatalog.Get(me.specId) : null;
+            var mine = me != null ? CarCatalog.Get(me) : null;
             float free = y - foot, table = Head + 3f * RowH;
             if (them == null || free < table) return;
             float stage = free - table - 8f;
@@ -44,6 +44,8 @@ namespace PSXRacing.LifeSim
             Row("WEIGHT", Upgrades.WeightText(kg).ToUpperInvariant(), Upgrades.WeightText(myKg).ToUpperInvariant(), myKg < kg);
             Row("DRIVE", them.drv, mine != null ? mine.drv : "", false);
         }
+
+        const string SkipIsLoss = "Every race you skip is one you lose.";
 
         void BuildRivalCards()
         {
@@ -96,6 +98,10 @@ namespace PSXRacing.LifeSim
             var news = S.blNews;
             // the word on the street gets the bottom, the panel the rest
             int lines = news == null ? 0 : Mathf.Min(news.Count, CdTight ? 2 : 4);
+            // (the name's own words come first: the street says a line or two less where they need the height)
+            string words = live && ch.incoming ? SkipIsLoss : live ? TauntFor(opponent) : above == null ? null : Blacklist.ChallengeRefusal(S) ?? TauntFor(above);
+            float full = words == null ? 0f : 12f + 34f + 36f + (live ? 56f + bh * 0.8f + 8f : 0f) + 4f + EvLines(words, 20, rw - 32f) * 24f + 6f + pickH + 10f + bh + 12f;
+            while (lines > 0 && py - foot - (44f + lines * 24f) < full) lines--;
             float newsH = lines > 0 ? 34f + lines * 24f : 0f;
             float ph = py - foot - (newsH > 0f ? newsH + 10f : 0f);
             if (!live && above == null)
@@ -125,18 +131,23 @@ namespace PSXRacing.LifeSim
                     ty -= 28f;
                 }
                 string no = live ? null : Blacklist.ChallengeRefusal(S);
-                string said = live && ch.incoming ? "Every race you skip is one you lose." : no ?? TauntFor(who);
+                string said = words;
                 float bottom = py - ph + 12f;
                 float by = bottom + bh;                                        // the button's top
                 float buttons = live ? bh * 0.8f + 8f : 0f;                    // WALK AWAY under it
                 by += buttons;
                 float pickTop = by + 10f + pickH;
-                if (ty - pickTop > 30f)
+                // THE SENTENCE NEEDS ITS OWN HEIGHT (12-30: two lines were drawn where there was room for one, and the second ran
+                // under the car picker). Without that height it is in narrower letters on one line, or not there.
+                float room = ty - 4f - (pickTop + 6f);
+                int saidLines = EvLines(said, 20, iw);
+                if (room >= saidLines * 24f)
                 {
                     CdPara(null, said, ix, ty - 4f, iw, no != null ? EvSilver : MenuKit.Accent);
-                    int saidLines = Mathf.CeilToInt(EvTextW(said, 20, false) * 1.06f / iw);
                     BoardMatch(who, me, ix, ty - 10f - saidLines * 24f, iw, pickTop + 10f);
                 }
+                else if (room >= 24f && EvTextW(said, 20, false) * 0.72f <= iw)
+                    EvLine(said, 20, ix, ty - 4f, iw, 24f, no != null ? EvSilver : MenuKit.Accent, TextAnchor.MiddleLeft, false, null, 1f);
                 CarPicker("bl_car", ix, pickTop, iw, pickH, c => CarStays(c, LifeRules.RequiredFuelPct(road, c)), "READY");
                 if (live)
                 {

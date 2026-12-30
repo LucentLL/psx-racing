@@ -142,7 +142,8 @@ namespace PSXRacing.LifeSim
 
         void Rebuild()
         {
-            if (bodyViewport != null) Destroy(bodyViewport.gameObject);
+            KillNow(bodyViewport);
+            listPages = 1; listFocus = null; ListItems = -1;
             // The turntable shows only on the CAR page.
             if (viewer != null && page != "carcard") viewer.SetVisible(false);
             bodyViewport = MenuKit.Stretch(canvas.transform, "Body",
@@ -161,14 +162,99 @@ namespace PSXRacing.LifeSim
                 default: page = "mode"; BuildMode(); break;
             }
 
-            MenuKit.FitScrollContent(body, BodyH);
+            HoldStill();
             WireNavigation();
         }
 
         void Go(string to)
         {
+            // (back from a car's page: to the page that car stands on, not to the one he drives)
+            listCar = page == "carcard" && to == "cars" ? cardCar : null;
             page = to;
+            openList = true;
             Rebuild();
+        }
+
+        // =================== the lists' pages ===================
+        // The owner, 2026-12-13 and -14: "player should never have to scroll down to see options off screen", "The information
+        // should cycle without move the viewing area". The course list and the car list turn in pages, with the row every other
+        // menu has at its foot (LifeHomeScreen.PagerFootRow): PREVIOUS / NEXT, the wheel, the shoulders, PAGE UP / DOWN.
+        static int listPage;
+        int listPages = 1;
+        /// <summary>The list was just opened: on the page that holds the course (the car) picked before.</summary>
+        bool openList = true;
+        /// <summary>Where the cursor lands on a list: the one picked before, else the first row.</summary>
+        string listFocus, listCar;
+        float wheelAt;
+        /// <summary>For the preview: the rows of the list in hand, of all pages.</summary>
+        public static int ListItems = -1;
+
+        /// <summary>Two columns where a row stays wide enough for its words.</summary>
+        static int ListCols(float least) => (ColW - Gutter) * 0.5f >= least ? 2 : 1;
+        static float ListColW(int cols) => cols > 1 ? (ColW - Gutter) * 0.5f : Mathf.Min(ColW, 900f);
+        static float ListColX(int cols, int col) => cols > 1 ? ColL + col * (ListColW(cols) + Gutter) : -ListColW(cols) * 0.5f;
+
+        /// <summary>Its page, and the pager's row when there is more than one.</summary>
+        void ListFoot(int items, int pages)
+        {
+            ListItems = items;
+            listPages = pages;
+            if (pages > 1) LifeHomeScreen.PagerFootRow(body, ColL, ColR, BodyH, listPage, pages, d => { heldFrom = d; TurnList(d); });
+        }
+
+        // ---- NEXT, PREVIOUS, a shoulder or PAGE UP / DOWN kept down: it runs on through the pages (a phone has 54 of cars)
+        const float HoldFirst = 0.45f, HoldEach = 0.11f;
+        /// <summary>The way the button in hand turns (each turn builds the page anew, so it is not asked for), the way it runs, and when next.</summary>
+        int heldFrom, heldRuns;
+        float heldNext;
+
+        /// <summary>The next page this frame's hold asks for: -1, +1 or 0. The press itself turned the first one.</summary>
+        int HeldTurn(UnityEngine.InputSystem.Gamepad pad, UnityEngine.InputSystem.Keyboard kb)
+        {
+            int way = pad != null && pad.rightShoulder.isPressed || kb != null && kb.pageDownKey.isPressed ? 1
+                    : pad != null && pad.leftShoulder.isPressed || kb != null && kb.pageUpKey.isPressed ? -1 : 0;
+            // a finger or the mouse, set down on one of the two and still on it (its own click comes when it is let go, and only if nothing ran)
+            var hand = UnityEngine.InputSystem.Pointer.current;
+            bool down = hand != null && hand.press.isPressed;
+            if (down && hand.press.wasPressedThisFrame) heldFrom = On("Btn_pager_next") ? 1 : On("Btn_pager_prev") ? -1 : 0;
+            bool On(string name)
+            {
+                var b = body != null ? body.Find(name) as RectTransform : null;
+                return b != null && RectTransformUtility.RectangleContainsScreenPoint(b, hand.position.ReadValue(), null);
+            }
+            bool key = pad != null && pad.buttonSouth.isPressed || kb != null && (kb.enterKey.isPressed || kb.numpadEnterKey.isPressed || kb.spaceKey.isPressed);
+            if (!down && !key) heldFrom = 0;
+            if (way == 0 && heldFrom != 0 && (key || On(heldFrom > 0 ? "Btn_pager_next" : "Btn_pager_prev"))) way = heldFrom;
+            float now = Time.unscaledTime;
+            if (way != heldRuns) { heldRuns = way; heldNext = now + HoldFirst; return 0; }
+            if (way == 0 || now < heldNext) return 0;
+            heldNext = now + HoldEach;
+            return way;
+        }
+
+        /// <summary>True when the page in hand is a list of more than one (the press is the pager's, turned or not).</summary>
+        bool TurnList(int d)
+        {
+            if (listPages < 2) return false;
+            int to = Mathf.Clamp(listPage + d, 0, listPages - 1);
+            if (to == listPage) return true;
+            listPage = to;
+            // (turned by its button: the cursor stays there, on the other one at an end; else it goes to the first row)
+            var at = UnityEngine.EventSystems.EventSystem.current != null ? UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject : null;
+            if (at != null && at.name.StartsWith("Btn_pager_", System.StringComparison.Ordinal))
+                focusAfter = d > 0 ? (to < listPages - 1 ? "Btn_pager_next" : "Btn_pager_prev") : (to > 0 ? "Btn_pager_prev" : "Btn_pager_next");
+            Rebuild();
+            return true;
+        }
+
+        /// <summary>The view does not scroll: what is built fits it. (A page that would not is let scroll, and the preview tells.)</summary>
+        void HoldStill()
+        {
+            MenuKit.FitScrollContent(body, BodyH, 0f);
+            if (body.sizeDelta.y > BodyH + 2f) { MenuKit.FitScrollContent(body, BodyH); return; }
+            body.sizeDelta = new Vector2(0f, BodyH);
+            var sr = bodyViewport.GetComponent<ScrollRect>();
+            if (sr != null) { sr.vertical = false; sr.enabled = false; }
         }
 
         // =================== MODE ===================
@@ -256,12 +342,9 @@ namespace PSXRacing.LifeSim
         {
             float y = -14f;
             PageHeader(ref y, KindName(kind) + "  ·  PICK A COURSE", () => Go("mode"));
-            float rowW = Mathf.Min(ColW, 900f);
-            float x = -rowW * 0.5f;
-            int shown = 0;
+            var list = new List<(string head, int index)>();
             foreach (var k in Kinds)
             {
-                bool head = false;
                 for (int n = 0; n <= TrackCatalog.Count; n++)
                 {
                     int i = n < TrackCatalog.Count ? n : TrackCatalog.StripIndex;   // (the drag strip stands beside the catalog)
@@ -270,14 +353,96 @@ namespace PSXRacing.LifeSim
                     bool earlier = false;
                     foreach (var e in Kinds) { if (e.head == k.head) break; if (e.takes(t)) { earlier = true; break; } }
                     if (earlier || !k.takes(t)) continue;
-                    if (!head) { if (shown > 0) y -= 6f; Section(ref y, x, rowW, k.head); head = true; }
-                    CourseRow(ref y, x, rowW, i, t);
-                    shown++;
+                    list.Add((k.head, i));
                 }
             }
-            if (shown == 0)
+            if (list.Count == 0)
+            {
                 MenuKit.Para(body, "No courses in this build.", MenuKit.Tiny, new Vector2(0.5f, 1f),
-                    new Vector2(x, y), out _, TextAnchor.UpperLeft, MenuKit.Dim, rowW);
+                    new Vector2(ColL, y), out _, TextAnchor.UpperLeft, MenuKit.Dim, ColW);
+                return;
+            }
+            // Down the first column, then the second, then the next page. A kind's name stands over its first row in every
+            // column it runs through, never as the last line of one.
+            int cols = ListCols(kind == ArcadeMode.Kind.TimeTrial ? 520f : 440f);
+            const float Row = 56f, RowBox = 50f, Head = 32f, Gap = 6f;
+            var at = new List<(int page, int col, float y, bool head)>();
+            int Lay(float room)
+            {
+                at.Clear();
+                int pg = 0, col = 0; float down = 0f; string last = null;
+                foreach (var e in list)
+                {
+                    bool head = e.head != last;
+                    float need = (head ? Head + (down > 0f ? Gap : 0f) : 0f) + RowBox;
+                    if (down + need > room && down > 0f)
+                    {
+                        if (++col == cols) { col = 0; pg++; }
+                        down = 0f; head = true;
+                    }
+                    if (head && down > 0f) down += Gap;
+                    at.Add((pg, col, down, head));
+                    down += (head ? Head : 0f) + Row;
+                    last = e.head;
+                }
+                return pg + 1;
+            }
+            int pages = Lay(BodyH + y - 4f);
+            if (pages > 1) pages = Lay(BodyH + y - LifeHomeScreen.PagerFoot);
+            if (openList) { listPage = 0; for (int i = 0; i < list.Count; i++) if (list[i].index == course) listPage = at[i].page; openList = false; }
+            listPage = Mathf.Clamp(listPage, 0, pages - 1);
+            float rowW = ListColW(cols);
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (at[i].page != listPage) continue;
+                float x = ListColX(cols, at[i].col), ry = y - at[i].y;
+                if (at[i].head) Section(ref ry, x, rowW, list[i].head);
+                var t = TrackCatalog.At(list[i].index);
+                if (listFocus == null || list[i].index == course) listFocus = "Btn_course_" + t.id;
+                CourseRow(ref ry, x, rowW, list[i].index, t);
+            }
+            ListFoot(list.Count, pages);
+        }
+
+        /// <summary>A row's words whole, on two lines where one is too short for them. False: they do not go in two either.</summary>
+        static bool Whole(Text t, float width, float height)
+        {
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.lineSpacing = 1f;
+            t.rectTransform.sizeDelta = new Vector2(width, height);
+            if (t.preferredWidth <= width) return true;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.lineSpacing = 0.86f;
+            return t.preferredHeight <= height + 1f;
+        }
+
+        /// <summary>The name on a row's left beside what stands on its right; for a very long one that goes on two lines as well (its first
+        /// <paramref name="split"/> letters above, the rest under them).</summary>
+        static void RowName(Text name, Text right, int split, float row, float height)
+        {
+            float Room()
+            {
+                float r = Mathf.Ceil(right.preferredWidth) + 4f;
+                right.rectTransform.sizeDelta = new Vector2(r, height);
+                return row - r - 40f;
+            }
+            float room = Room();
+            if (Whole(name, room, height)) return;
+            if (split > 0)
+            {
+                string s = right.text;
+                right.text = s.Substring(0, split) + "\n" + s.Substring(split).TrimStart(' ', '\u00b7');
+                right.lineSpacing = 0.86f;
+                room = Room();
+                if (Whole(name, room, height)) return;
+            }
+            // (ten of the longest names on a 4:3 screen: smaller)
+            int size = name.fontSize;
+            while (--name.fontSize >= 14) if (Whole(name, room, height)) return;
+            name.fontSize = size;
+            name.horizontalOverflow = HorizontalWrapMode.Overflow;
+            name.lineSpacing = 1f;
+            MenuKit.FitOneLine(name, room);
         }
 
         /// <summary>One course: its name on the left, its length (and in a time
@@ -297,12 +462,9 @@ namespace PSXRacing.LifeSim
             }
             var num = MenuKit.Label(b.transform, right, 20, new Vector2(1f, 0.5f), new Vector2(-12f, 0f),
                 TextAnchor.MiddleRight, MenuKit.Dim, 260f, height: 30f);
-            float numW = Mathf.Ceil(num.preferredWidth) + 4f;
-            num.rectTransform.sizeDelta = new Vector2(numW, 30f);
-            float nameW = w - numW - 40f;
             var name = MenuKit.Label(b.transform, t.name, 20, new Vector2(0f, 0.5f), new Vector2(12f, 0f),
-                TextAnchor.MiddleLeft, Color.white, nameW, height: 30f, bold: true);
-            MenuKit.FitOneLine(name, nameW);
+                TextAnchor.MiddleLeft, Color.white, w, height: 30f, bold: true);
+            RowName(name, num, kind == ArcadeMode.Kind.TimeTrial ? Km(t).Length : 0, w, 48f);
             if (index == course) MenuKit.MarkTab(b, true);
             y -= 56f;
         }
@@ -346,13 +508,19 @@ namespace PSXRacing.LifeSim
             float ry = y;
             Section(ref ry, rx, w, RouteGeo.KindOf(t) + "  ·  " + (t.strip ? "TEST AND TUNE" : KindName(kind)));
             float climb = ClimbM(venue);
-            string facts = Km(t) + (climb >= 0f ? "  ·  CLIMB " + Mathf.RoundToInt(climb) + " M" : "") +
+            string facts = (t.strip ? t.dragLabel : SpeedUnits.Distance(t.RaceMeters).ToUpperInvariant()) + (climb >= 0f ? "  ·  CLIMB " + Mathf.RoundToInt(climb) + " M" : "") +
                            "  ·  " + (t.strip ? "FOUR LANES" : t.loop && !t.IsSprintVariant ? (t.laps == 1 ? "1 LAP" : t.laps + " LAPS") : "POINT TO POINT") +
                            CheckpointFile.CardFacts(t);
             var f = MenuKit.Label(body, facts, MenuKit.Small, new Vector2(0.5f, 1f), new Vector2(rx, ry),
                 TextAnchor.MiddleLeft, Color.white, w, height: 28f, bold: true);
-            MenuKit.FitOneLine(f, w);
-            ry -= 34f;
+            if (f.preferredWidth > w)   // (a checkpoint race has more to say: two lines)
+            {
+                KillNow(f);
+                MenuKit.Para(body, facts, MenuKit.Small, new Vector2(0.5f, 1f), new Vector2(rx, ry), out float fh,
+                    TextAnchor.UpperLeft, Color.white, w, bold: true);
+                ry -= fh + 4f;
+            }
+            else ry -= 34f;
             if (kind == ArcadeMode.Kind.TimeTrial && !t.strip)
             {
                 float best = ArcadeMode.Best(t.id);
@@ -409,14 +577,45 @@ namespace PSXRacing.LifeSim
             ry -= 58f;
             if (!string.IsNullOrEmpty(t.blurb))
             {
-                MenuKit.Para(body, SpeedUnits.Prose(t.blurb), MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(rx, ry),
-                    out float bh, TextAnchor.UpperLeft, MenuKit.Dim, w);
-                ry -= bh + 8f;
+                // (as many whole sentences as a phone has room for)
+                string words = SpeedUnits.Prose(t.blurb);
+                while (words.Length > 0)
+                {
+                    var p = MenuKit.Para(body, words, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(rx, ry),
+                        out float bh, TextAnchor.UpperLeft, MenuKit.Dim, w);
+                    if (bh - ry <= BodyH - 2f) { ry -= bh + 8f; break; }
+                    KillNow(p);
+                    words = OneSentenceLess(words);
+                }
             }
             // The map is OpenStreetMap's where a city course is shown on it (the drag strip's is its own straight line).
             if (t.IsCityRace && !t.strip)
-                MenuKit.Para(body, CreditsPanel.Line(EditionKind.City), MenuKit.Tiny, new Vector2(0.5f, 1f),
-                    new Vector2(rx, ry), out _, TextAnchor.UpperLeft, MenuKit.Dim, w);
+            {
+                var credit = MenuKit.Para(body, CreditsPanel.Line(EditionKind.City), MenuKit.Tiny, new Vector2(0.5f, 1f),
+                    new Vector2(rx, ry), out float ch, TextAnchor.UpperLeft, MenuKit.Dim, w);
+                // (a phone has no room for it; the course's own words name the map there, and CREDITS has it all)
+                if (ch - ry > BodyH - 2f && (t.blurb ?? "").Contains("OpenStreetMap")) KillNow(credit);
+            }
+        }
+
+        /// <summary>The words without their last sentence (the map's makers stay named); "" when nothing is left to leave out.</summary>
+        static string OneSentenceLess(string words)
+        {
+            var all = new List<string>();
+            int from = 0;
+            for (int i = 1; i + 1 < words.Length; i++)
+            {
+                if (words[i] != '.' || words[i + 1] != ' ') continue;
+                int word = words.LastIndexOf(' ', i) + 1;
+                if (i - word < 3 && !char.IsDigit(words[i - 1])) continue;   // (St. and Mt. end no sentence)
+                all.Add(words.Substring(from, i + 1 - from).Trim());
+                from = i + 1;
+            }
+            all.Add(words.Substring(from).Trim());
+            int last = all.FindLastIndex(s => !s.Contains("OpenStreetMap"));
+            if (last < 0) return "";
+            all.RemoveAt(last);
+            return string.Join(" ", all);
         }
 
         static readonly Dictionary<int, float> climbs = new Dictionary<int, float>();
@@ -490,46 +689,56 @@ namespace PSXRacing.LifeSim
             // Two strips of filters: the era, then the drive. ALL first in each.
             var eraLabels = new List<string> { "ALL ERAS" };
             foreach (var e in Eras) eraLabels.Add(e.label);
-            FilterStrip(ref y, eraLabels, eraPick + 1, i => { eraPick = i - 1; Rebuild(); }, "era_");
+            FilterStrip(ref y, eraLabels, eraPick + 1, i => { eraPick = i - 1; listPage = 0; focusAfter = "Btn_era_" + i; Rebuild(); }, "era_");
             var driveLabels = new List<string> { "ALL DRIVES" };
             driveLabels.AddRange(Drives);
-            FilterStrip(ref y, driveLabels, drivePick + 1, i => { drivePick = i - 1; Rebuild(); }, "drive_");
+            FilterStrip(ref y, driveLabels, drivePick + 1, i => { drivePick = i - 1; listPage = 0; focusAfter = "Btn_drive_" + i; Rebuild(); }, "drive_");
 
             var list = new List<CarSpec>();
             foreach (var c in CarCatalog.All) if (c != null && Passes(c, eraPick, drivePick)) list.Add(c);
             list.Sort((a, b) => a.hp != b.hp ? a.hp.CompareTo(b.hp) : string.CompareOrdinal(a.name, b.name));
             Section(ref y, ColL, ColW, list.Count + (list.Count == 1 ? " CAR" : " CARS") + "  ·  BY POWER");
 
-            float rowW = Mathf.Min(ColW, 900f);
-            float x = -rowW * 0.5f;
+            int cols = ListCols(440f);
+            float rowW = ListColW(cols);
+            const float Row = 54f, RowBox = 48f;
             string mine = CarId();
-            foreach (var c in list)
+            int down = Mathf.Max(1, Mathf.FloorToInt((BodyH + y - 4f + Row - RowBox) / Row));
+            if (list.Count > down * cols) down = Mathf.Max(1, Mathf.FloorToInt((BodyH + y - LifeHomeScreen.PagerFoot + Row - RowBox) / Row));
+            int per = down * cols, pages = Mathf.Max(1, Mathf.CeilToInt(list.Count / (float)per));
+            string open = listCar != null && list.Exists(c => c.id == listCar) ? listCar : mine;
+            if (openList) { listPage = Mathf.Max(0, list.FindIndex(c => c.id == open)) / per; openList = false; }
+            listPage = Mathf.Clamp(listPage, 0, pages - 1);
+            float top = y;
+            for (int k = listPage * per; k < Mathf.Min(list.Count, (listPage + 1) * per); k++)
             {
+                var c = list[k];
                 var captured = c;
+                int col = (k % per) / down;
+                y = top - (k % per % down) * Row;
+                if (listFocus == null || c.id == open) listFocus = "Btn_model_" + c.id;
                 var b = Named(MenuKit.Button(body, " ", new Vector2(0.5f, 1f),
-                    new Vector2(0f, y), new Vector2(rowW, 48f),
+                    new Vector2(MenuKit.ColLeft(ListColX(cols, col), rowW), y), new Vector2(rowW, RowBox),
                     () => { cardCar = captured.id; Go("carcard"); }, 20), "model_" + c.id);
                 b.GetComponentInChildren<Text>().text = "";
-                string nums = CarSpec.ToHp(c.hp) + " HP  ·  " + c.drv + (c.modelYear > 0 ? "  ·  " + c.modelYear : "");
+                string hp = CarSpec.ToHp(c.hp) + " HP", nums = hp + "  ·  " + c.drv + (c.modelYear > 0 ? "  ·  " + c.modelYear : "");
                 var num = MenuKit.Label(b.transform, nums, 20, new Vector2(1f, 0.5f), new Vector2(-12f, 0f),
                     TextAnchor.MiddleRight, MenuKit.Dim, 260f, height: 30f);
-                float numW = Mathf.Ceil(num.preferredWidth) + 4f;
-                num.rectTransform.sizeDelta = new Vector2(numW, 30f);
-                float nameW = rowW - numW - 40f;
                 var name = MenuKit.Label(b.transform, c.name.ToUpperInvariant(), 20, new Vector2(0f, 0.5f),
-                    new Vector2(12f, 0f), TextAnchor.MiddleLeft, Color.white, nameW, height: 30f, bold: true);
-                MenuKit.FitOneLine(name, nameW);
+                    new Vector2(12f, 0f), TextAnchor.MiddleLeft, Color.white, rowW, height: 30f, bold: true);
+                RowName(name, num, hp.Length, rowW, RowBox - 2f);
                 if (c.id == mine) MenuKit.MarkTab(b, true);
-                y -= 54f;
             }
+            ListFoot(list.Count, pages);
         }
 
         /// <summary>A row of equal cells, as many to a line as fit; the picked
         /// one marked.</summary>
         void FilterStrip(ref float y, List<string> labels, int picked, System.Action<int> pick, string prefix)
         {
-            int cols = Mathf.Clamp(Mathf.FloorToInt((ColW + 10f) / 170f), 2, labels.Count);
             const float Gap = 8f, CellH = 42f;
+            // (all of them on one line where each still holds its words: a last one alone on a second line cost a row of cars at 4:3)
+            int cols = (ColW - Gap * (labels.Count - 1)) / labels.Count >= 128f ? labels.Count : Mathf.Clamp(Mathf.FloorToInt((ColW + 10f) / 170f), 2, labels.Count);
             float cellW = (ColW - Gap * (cols - 1)) / cols;
             for (int i = 0; i < labels.Count; i++)
             {
@@ -539,7 +748,9 @@ namespace PSXRacing.LifeSim
                 var b = Named(MenuKit.Button(body, labels[i], new Vector2(0.5f, 1f),
                     new Vector2(MenuKit.ColLeft(ColL + col * (cellW + Gap), cellW), y),
                     new Vector2(cellW, CellH), () => pick(captured), 18), prefix + i);
-                MenuKit.FitOneLine(b.GetComponentInChildren<Text>(), cellW - 14f);
+                var word = b.GetComponentInChildren<Text>();
+                while (word.preferredWidth > cellW - 10f && word.fontSize > 15) word.fontSize--;      // ("60s & EARLIER" at 4:3)
+                MenuKit.FitOneLine(word, cellW - 10f);
                 if (i == picked) MenuKit.MarkTab(b, true);
             }
             y -= CellH + 14f;
@@ -943,7 +1154,7 @@ namespace PSXRacing.LifeSim
             {
                 var words = new List<string>();
                 foreach (var w in raw.ToLowerInvariant().Split('_', '-', ' ', '.'))
-                    if (System.Array.IndexOf(ColourWords, w) >= 0) words.Add(w == "gray" ? "grey" : w);
+                    if (System.Array.IndexOf(ColourWords, w) >= 0) words.Add(w == "grey" ? "gray" : w);
                 if (words.Count > 0) return string.Join(" ", words).ToUpperInvariant();
             }
             return n <= 1 ? "FACTORY COLOR" : "COLOR " + (Mathf.Clamp(skin, 0, n - 1) + 1) + " OF " + n;
@@ -994,6 +1205,7 @@ namespace PSXRacing.LifeSim
             foreach (var s in rows)
                 if (s != null && (s.name == "Btn_start" || s.name == "Btn_again" || s.name == "Btn_mode_race")) { first = s; break; }
             if (page == "conditions" && rows.Count > 1) first = rows[1];
+            if (listFocus != null) foreach (var s in rows) if (s != null && s.name == listFocus) { first = s; break; }
             // A press rebuilt the page: the cursor stays on the control it used.
             if (!string.IsNullOrEmpty(focusAfter))
             {
@@ -1076,6 +1288,15 @@ namespace PSXRacing.LifeSim
             }
             var pad = UnityEngine.InputSystem.Gamepad.current;
             var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (listPages > 1)
+            {
+                int turn = pad != null && pad.rightShoulder.wasPressedThisFrame || kb != null && kb.pageDownKey.wasPressedThisFrame ? 1
+                         : pad != null && pad.leftShoulder.wasPressedThisFrame || kb != null && kb.pageUpKey.wasPressedThisFrame ? -1
+                         : LifeHomeScreen.PagerWheel(ref wheelAt);
+                int held = HeldTurn(pad, kb);
+                if (turn == 0) turn = held;
+                if (turn != 0) { TurnList(turn); return; }
+            }
             bool cancel = (pad != null && pad.buttonEast.wasPressedThisFrame) ||
                           (kb != null && kb.escapeKey.wasPressedThisFrame);
             if (!cancel) return;

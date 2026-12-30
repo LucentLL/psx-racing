@@ -148,7 +148,7 @@ namespace PSXRacing.LifeSim
                     LifeSimManager.Save();
                     StartTown();
                 }));
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             float l = -w * 0.5f, cy = -(h - 58f) * 0.5f;
             CarSwatch(b.transform, "CarPaint", l + 14f, -(h - 30f) * 0.5f, 46f, 30f, PaintOf(spec, car), 7f);
             string word = away ? CarWhere.ReadyLabel(S, car).ToUpperInvariant() : no ?? (mine ? open != null ? "YOU DRIVE THIS" : "LAST DRIVEN" : null);

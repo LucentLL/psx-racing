@@ -18,7 +18,9 @@ namespace PSXRacing
     /// other sample of the 30 Hz recording), position as three floats and
     /// everything else quantized. A four-car, three-minute race is about
     /// half a megabyte before deflate. Nothing of a pizza load or the
-    /// traffic rides on a tape; the cars are the picture.
+    /// traffic rides on a tape; the cars are the picture. Behind the last
+    /// sample, packed with them: what the cars came out with and what hit
+    /// them when (<see cref="TapeHits"/>, 12-30), one or two kilobytes.
     ///
     /// Version rule: a reader refuses a NEWER version (the shelf names it as
     /// "a tape from a newer build") and reads every older one. Version 1 is
@@ -179,6 +181,9 @@ namespace PSXRacing
             public RaceCourse course;
             public List<TapeClip> clips = new List<TapeClip>();
             public int Laps => course != null ? Mathf.Max(1, course.laps) : 1;
+            /// <summary>The damage of the race (null on a tape from before 12-30 and on a montage: its cars are whole). With the
+            /// samples: a header read by itself has none.</summary>
+            public TapeHits hits;
 
             /// <summary>The clip worth the most, or -1.</summary>
             public int BestClip
@@ -471,6 +476,7 @@ namespace PSXRacing
             h.samples = ts.Count;
             h.id = System.DateTime.UtcNow.ToString("yyyyMMddHHmmss") + "_" + Random.Range(0, 0xFFFF).ToString("x4");
             LifeSim.RaceFootage.Sign(h);
+            h.hits = TapeHits.Take(rp);
             try
             {
                 Directory.CreateDirectory(Dir);
@@ -660,6 +666,8 @@ namespace PSXRacing
                         bw.Write(times[k]);
                         for (int i = 0; i < h.cars.Count; i++) WriteFrame(bw, frames[i][k]);
                     }
+                    int hurt = TapeHits.Write(bw, h.hits);
+                    if (hurt > 0) Debug.Log($"[Tapes] the damage on it: {h.hits.Hits} hits on {h.hits.cars.Count} cars, {hurt} bytes before packing");
                 }
                 payload = ms.ToArray();
             }
@@ -1091,6 +1099,7 @@ namespace PSXRacing
                         times.Add(br.ReadSingle());
                         for (int i = 0; i < h.cars.Count; i++) frames[i].Add(ReadFrame(br));
                     }
+                    h.hits = TapeHits.Read(br, h.cars.Count);
                 }
                 return h;
             }

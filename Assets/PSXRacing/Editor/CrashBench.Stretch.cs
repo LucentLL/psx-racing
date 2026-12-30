@@ -39,8 +39,9 @@ namespace PSXRacing.EditorTools
         }
 
         static float worstLamp, worstMetal, worstStrip; static string worstLampAt, worstMetalAt, worstStripAt; static int stretchFails, stretchCars, stretchNone;
-        static void StretchOf(string key, CarBody body, LifeState st, OwnedCar owned, DamageModel.Shell sh, System.Action dress)
+        static void StretchOf(string key, CarBody body, LifeState st, OwnedCar owned, DamageModel.Shell sh, System.Action dress, System.Action<string, string> picture = null)
         {
+            Case stripOf = default; Vector3 stripMid = Vector3.zero;
             bool[] seen = null; byte[] kind = null; stretchCars++; var worst = new CrashStretch.Found(); string lampAt = "-", metalAt = "-", stripAt = "-"; float carMs = 0f, carPull = 0f; int hits = 0, long2 = 0;
             CrashSource of = null; var known = new Dictionary<CrashSource, (bool[] seen, byte[] kind)>();
             for (int from = 0; from < From.Length; from++)
@@ -56,9 +57,16 @@ namespace PSXRacing.EditorTools
                     var o = CrashStretch.Of(s, cb.Work, seen, kind, worst.strip); if (o.strip > CrashStretch.StripMost) long2++;
                     if (o.lamp > worst.lamp) { worst.lamp = o.lamp; lampAt = c.word + ", " + o.lampAt; }
                     if (o.metal > worst.metal) { worst.metal = o.metal; metalAt = c.word + ", " + o.metalAt; }
-                    if (o.strip > worst.strip) { worst.strip = o.strip; stripAt = c.word + ", " + o.stripAt; }
+                    if (o.strip > worst.strip) { worst.strip = o.strip; stripAt = c.word + ", " + o.stripAt; stripOf = c; stripMid = o.stripMid; }
                     worst.lampCm2 = Mathf.Max(worst.lampCm2, o.lampCm2); worst.metalCm2 = Mathf.Max(worst.metalCm2, o.metalCm2);
                 }
+            // PSX_CB_STRIPS=1: the longest strip of this shell, from three meters
+            if (picture != null && worst.strip > CrashStretch.StripMost)
+            {
+                int at = log.Length;
+                Wipe(owned); StrikeCase(st, owned, sh, stripOf); log.Length = at; dress();
+                picture(key + "_strip", System.FormattableString.Invariant($"@{stripMid.x:0.00}_{stripMid.y:0.00}_{stripMid.z:0.00}"));
+            }
             Wipe(owned); dress();
             // (no hit bent this shell: nothing was measured, and that is not a pass)
             if (hits == 0) { stretchNone++; L($"NOT MEASURED {key}: no hit bent this shell ({body.bodyFilter.sharedMesh.vertexCount} vertices, mesh readable {body.bodyFilter.sharedMesh.isReadable})"); return; }
@@ -72,6 +80,7 @@ namespace PSXRacing.EditorTools
         static void StretchSum()
         {
             L($"{(coversLost > 0 ? "FAIL" : "ok  ")} CLEAR LAMP COVERS after a hit in front and a hood that springs open: {coversHeld} cars keep the bent ones, {coversLost} do not");
+            L($"{(paneFails > 0 ? "FAIL" : "ok  ")} THE CLEAR GLASS OVER THE LAMPS after five hits: {paneHits} cars and hits looked at, on {paneFails} an edge of it grew by more than {PaneMostM * 100f:0} cm; worst {worstPane * 100f:0.0} cm, {worstPaneAt}");
             L($"{(stretchFails > 0 || stretchCars == stretchNone ? "FAIL" : "ok  ")} STRETCH, {stretchCars - stretchNone} of {stretchCars} shells measured ({stretchNone} NOT), taut {CrashWork.TautOn}: {stretchFails} fail; the longest lamp triangle {worstLamp:0.00} times ({worstLampAt}), the longest strip of metal over {CrashStretch.MetalMost} {worstStrip / 0.0254f:0.0} in ({worstStripAt}), the longest metal triangle {worstMetal:0.00} ({worstMetalAt})");
         }
 
@@ -79,12 +88,13 @@ namespace PSXRacing.EditorTools
         static void Times(MeshFilter mf, CarModelDef def, Matrix4x4 toBox, List<Dent> dents, string word)
         {
             // (each turn the whole way of a first hit on this car: the job beside the game, then what the main thread does, in its steps)
+            bool rowOnly = Env("PSX_CB_OLD", "") == "row";      // (then "old" is today's game with the row FRONT HIT off, else PC147's)
             bool was = CrashWork.TautOn, tear = CrashShape.Tear, front = CrashShape.Front; var job = new[] { new List<double>(), new List<double>() }; var send = new[] { new List<double>(), new List<double>() }; var step = new[] { new List<double>(), new List<double>() };
             var part = new double[CrashWork.PartNames.Length]; for (int q = 0; q < part.Length; q++) part[q] = 1e9; double best = 1e9;
             var pull = new List<double>(); var points = new int[2]; double Mid(List<double> l) { l.Sort(); return l[l.Count / 2]; }
             for (int i = 0; i < 26; i++)
             {
-                int k = i & 1; CrashWork.TautOn = CrashShape.Tear = CrashShape.Front = k == 1; CrashBody.Recut();
+                int k = i & 1; CrashShape.Front = k == 1; CrashWork.TautOn = CrashShape.Tear = k == 1 || rowOnly; CrashBody.Recut();
                 CrashBody.Apply(mf, toBox, dents, true, true, def);
                 var cb = mf.GetComponent<CrashBody>(); points[k] = cb.Source.VertexCount; if (i < 4) continue;
                 var st = CrashBody.LastSteps; int lots = Mathf.CeilToInt(points[k] / 16384f);
@@ -93,7 +103,7 @@ namespace PSXRacing.EditorTools
             }
             CrashWork.TautOn = was; CrashShape.Tear = tear; CrashShape.Front = front; CrashBody.Recut(); CrashBody.Apply(mf, toBox, dents, true, true, def);
             L($"    PARTS {word}, the best of 11 ({UnityEditor.Compilation.CompilationPipeline.codeOptimization} code): the job {best:0.0} ms; " + string.Join(", ", CrashWork.PartNames.Select((n, q) => $"{n} {part[q]:0.0}")));
-            L($"    COST {word}, middle of 11 each in turns: beside the game old {Mid(job[0]):0.0} ms, new {Mid(job[1]):0.0} (the pull {Mid(pull):0.0}); main thread, all steps of one hit old {Mid(send[0]):0.00} ms, new {Mid(send[1]):0.00}; its longest single step old {Mid(step[0]):0.00}, new {Mid(step[1]):0.00} (a frame takes about {CrashBody.FrameMs:0.00}); points {points[0]} and {points[1]}");
+            L($"    COST {word}, middle of 11 each in turns{(rowOnly ? ", old = FRONT HIT off" : "")}: beside the game old {Mid(job[0]):0.0} ms, new {Mid(job[1]):0.0} (the pull {Mid(pull):0.0}); main thread, all steps of one hit old {Mid(send[0]):0.00} ms, new {Mid(send[1]):0.00}; its longest single step old {Mid(step[0]):0.00}, new {Mid(step[1]):0.00} (a frame takes about {CrashBody.FrameMs:0.00}); points {points[0]} and {points[1]}");
         }
 
         static int sameFails;
@@ -132,6 +142,17 @@ namespace PSXRacing.EditorTools
         }
 
         static int coversHeld, coversLost;
+        /// <summary>A pane is there or it is gone: half of one that went with a lamp in shards, or a corner that went up with the gate,
+        /// hangs in the air as a pale shard (12-30).</summary>
+        static int paneHits, paneFails; static float worstPane; static string worstPaneAt = "-"; const float PaneMostM = 0.06f;
+        static void Pane(string key, string hit, Mesh worn)
+        {
+            var rest = worn != null ? CrashBody.Rest(worn) : null; if (rest == null || rest == worn) return;
+            var a = rest.vertices; var b = worn.vertices; var t = rest.triangles; float most = 0f; paneHits++;
+            for (int i = 0; i < t.Length; i++) { int p = t[i], q = t[i % 3 == 2 ? i - 2 : i + 1]; most = Mathf.Max(most, (b[p] - b[q]).magnitude - (a[p] - a[q]).magnitude); }
+            if (most > worstPane) { worstPane = most; worstPaneAt = key + " " + hit; }
+            if (most > PaneMostM) { paneFails++; L($"FAIL {key} {hit}: an edge of the clear glass over a lamp grew by {most * 100f:0} cm"); }
+        }
         /// <summary>12-28 (ENGINES): beside the left lamp of a car struck in front a clear cover hung in the air. A hood that springs open dresses the
         /// body anew, and the covers went back to where the model has them.</summary>
         static void Covers(string key, CarBody body, CarModelDef def, LifeState st, OwnedCar owned, DamageModel.Shell sh, System.Action dress)
@@ -143,6 +164,12 @@ namespace PSXRacing.EditorTools
             var t = body.bodyFilter.transform.Find(CarCovers.ChildName); var worn = t != null ? t.GetComponent<MeshFilter>().sharedMesh : null;
             bool held = worn != null && CrashBody.Rest(worn) != worn;
             if (held) coversHeld++; else { coversLost++; L($"FAIL {key}: struck in front, dressed again, its clear lamp covers are back at the straight car's place"); }
+            foreach (string id in new[] { "kf45", "kc45", "kc35", "k45", "k35" })
+            {
+                at = log.Length; Wipe(owned); StrikeCase(st, owned, sh, Cases(sh).First(c => c.id == id)); log.Length = at; dress();
+                CarCovers.Dress(body.bodyFilter, def);
+                t = body.bodyFilter.transform.Find(CarCovers.ChildName); Pane(key, id, t != null ? t.GetComponent<MeshFilter>().sharedMesh : null);
+            }
             Wipe(owned); dress();
         }
 

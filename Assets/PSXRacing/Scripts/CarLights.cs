@@ -289,8 +289,9 @@ namespace PSXRacing
         /// in PSX/CarPaint (_PSXOwnLampA/B, _PSXOwnLampCol): a short red pool
         /// on the bumper, the tail panel and the boot's edge, brighter on the
         /// brakes. With the running lights only, like the road's pool.
-        /// </summary>
-        public const float OwnSpillBack = 0.10f, OwnSpillRadius = 0.95f, OwnSpillDim = 0.70f, OwnSpillBrake = 2.2f;
+        /// 12-29: close to the lens only (0.95 m from one point in its middle had the whole tail of a light car red), from the whole
+        /// width of the lens; a lens that is broken or out lights nothing.</summary>
+        public const float OwnSpillBack = 0.10f, OwnSpillRadius = 0.45f, OwnSpillDim = 0.45f, OwnSpillBrake = 1.4f, OwnSpillEnd = 0.06f;
         static readonly int OwnLampAId = Shader.PropertyToID("_PSXOwnLampA");
         static readonly int OwnLampBId = Shader.PropertyToID("_PSXOwnLampB");
         static readonly int OwnLampColId = Shader.PropertyToID("_PSXOwnLampCol");
@@ -804,11 +805,11 @@ namespace PSXRacing
                 var a = tailLens[0].transform;
                 var b = tailLens[1].transform;
                 Vector3 pa = a.position + a.forward * OwnSpillBack, pb = b.position + b.forward * OwnSpillBack;
-                spillBlock.SetVector(OwnLampAId, new Vector4(pa.x, pa.y, pa.z, OwnSpillRadius));
-                spillBlock.SetVector(OwnLampBId, new Vector4(pb.x, pb.y, pb.z, OwnSpillRadius));
+                spillBlock.SetVector(OwnLampAId, new Vector4(pa.x, pa.y, pa.z, TailOut(0) ? 0f : OwnSpillRadius));
+                spillBlock.SetVector(OwnLampBId, new Vector4(pb.x, pb.y, pb.z, TailOut(1) ? 0f : OwnSpillRadius));
                 float brake = HasLampMap ? brakeLit : (braking ? 1f : 0f);
                 Color c = TailLampColour.linear * Mathf.Lerp(OwnSpillDim, OwnSpillBrake, brake);
-                spillBlock.SetVector(OwnLampColId, new Vector4(c.r, c.g, c.b, 1f));
+                spillBlock.SetVector(OwnLampColId, new Vector4(c.r, c.g, c.b, 1f + Mathf.Max(0f, a.lossyScale.x * 0.5f - OwnSpillEnd)));
             }
             else spillBlock.SetVector(OwnLampColId, Vector4.zero);
             r.SetPropertyBlock(spillBlock);
@@ -823,8 +824,11 @@ namespace PSXRacing
             // The lenses face out of the back of the car, so their forward IS
             // "behind", with the body's dive and roll in it.
             tailLampPos = (a.position + b.position) * 0.5f + a.forward * TailLampBack;
-            float intensity = braking ? TailLampBrake : TailLampDim * LampEase;
-            bool lit = LitNow && enabled && gameObject.activeInHierarchy;
+            // (DAMAGE, 12-29) a lamp a hit broke throws no light on the road either: half of it with one lamp left, none with both gone
+            // (the place stays between the two: the images in other cars' paint are measured from it, TailWide)
+            bool outA = TailOut(0), outB = TailOut(1);
+            float intensity = (braking ? TailLampBrake : TailLampDim * LampEase) * (outA || outB ? 0.5f : 1f);
+            bool lit = LitNow && enabled && gameObject.activeInHierarchy && !(outA && outB);
             if (tailLamp < 0)
                 tailLamp = StreetLights.Add(this, tailLampPos, TailLampRadius, TailLampColour,
                                             intensity, StreetLights.Kind.Point);

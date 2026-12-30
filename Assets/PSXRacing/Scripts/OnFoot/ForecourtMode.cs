@@ -366,10 +366,10 @@ namespace PSXRacing.OnFoot
                 bool full = tank == null || tank.percent >= 99.5f;
                 pumpTarget.title = "FUEL PUMP";
                 pumpTarget.detail = tank == null ? ""
-                    : GasPump.Fuelling || GasPump.FillLatched ? (GasPump.Prompt ?? "Fuelling...")
+                    : GasPump.Fuelling || GasPump.FillLatched ? (GasPump.Prompt ?? "Fueling...")
                     : full ? (GasPump.Prompt ?? "The tank is full.")
                     : GasPump.Prompt ?? "Tank " + Mathf.FloorToInt(tank.percent) + "%";
-                pumpTarget.action = full ? "" : GasPump.FillLatched ? "STOP FUELLING" : "FILL UP";
+                pumpTarget.action = full ? "" : GasPump.FillLatched ? "STOP FUELING" : "FILL UP";
                 pumpTarget.verb = full ? "" : GasPump.FillLatched ? "STOP" : "FILL";
             }
 

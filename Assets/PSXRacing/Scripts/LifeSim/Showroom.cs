@@ -126,7 +126,7 @@ namespace PSXRacing.LifeSim
             if (raw == "sedan_98_512x256") return "CREAM";   // the owner's sheet as delivered; its five other colours carry theirs in the name
             var words = new List<string>();
             foreach (var w in raw.ToLowerInvariant().Split('_', '-', ' ', '.'))
-                if (System.Array.IndexOf(ColourWords, w) >= 0) words.Add(w == "gray" ? "grey" : w);
+                if (System.Array.IndexOf(ColourWords, w) >= 0) words.Add(w == "grey" ? "gray" : w);
             if (words.Count == 0) return null;
             // Only a colour: "metallic", "dark" or "light" alone is not one.
             bool colour = false;

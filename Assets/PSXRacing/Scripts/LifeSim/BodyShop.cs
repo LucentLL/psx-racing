@@ -210,7 +210,7 @@ namespace PSXRacing.LifeSim
 
         public static bool CanPaint(OwnedCar car)
         {
-            var def = car != null ? Paint.DefFor(CarCatalog.Get(car.specId)) : null;
+            var def = car != null ? Paint.DefFor(CarCatalog.Get(car)) : null;
             return def != null && def.SkinCount > 0;
         }
 
@@ -240,7 +240,7 @@ namespace PSXRacing.LifeSim
 
         static int Skin(OwnedCar car)
         {
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             return Paint.SkinFor(car, spec, Paint.DefFor(spec));
         }
 

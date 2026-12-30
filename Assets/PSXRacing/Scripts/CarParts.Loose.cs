@@ -50,6 +50,8 @@ namespace PSXRacing
         /// <summary>The panels that hang, and those that are gone, as bits.</summary>
         public int Hanging => hanging;
         public int Gone => gone;
+        /// <summary>This body stands there without that panel (a replay: what flew off it waits in its place until it was thrown).</summary>
+        internal static bool Lost(MeshFilter body, int bit) { var cp = Find(body); return cp != null && (cp.gone & bit) != 0; }
         static bool striking;
 
         /// <summary>What a car's dents make of its panels.</summary>
@@ -161,8 +163,21 @@ namespace PSXRacing
                     float half = 0.8f * (Mathf.Abs(ax.x) * b.extents.x + Mathf.Abs(ax.y) * b.extents.y + Mathf.Abs(ax.z) * b.extents.z);
                     for (int s = -1; s <= 1; s++) hinge = Mathf.Max(hinge, Moved(f, toBox, line + ax * (half * s)));
                     bool door = IsDoorBit(bit);
+                    // (a blow from ahead that pushes the hinge pillar back a hand jams a door, it does not open it: its latch has not moved, 12-29)
+                    float pops = Mathf.Max(latch, hinge);
+                    if (door)
+                    {
+                        float beside = 0f;
+                        for (int i = 0; i < f.Length; i++)
+                        {
+                            if (f[i].ends) continue;
+                            one[0] = f[i]; for (int s = -1; s <= 1; s++) beside = Mathf.Max(beside, Moved(one, toBox, line + ax * (half * s)));
+                        }
+                        pops = Mathf.Max(latch, beside);
+                        Told?.Add($"{op.name}: its latch moved {latch:0.000}, its hinges {hinge:0.000} m, {beside:0.000} of it by a blow from the side");
+                    }
                     if (hinge > (door ? DoorOff : LidOff)) fate.off |= bit;
-                    else if (Mathf.Max(latch, hinge) > (door ? DoorPops : bit == Hood ? HoodPops : LidPops)) fate.hang |= bit;
+                    else if (pops > (door ? DoorPops : bit == Hood ? HoodPops : LidPops)) fate.hang |= bit;
                     // (a light one leaves the hood's edge a finger up, a hard one leaves it standing)
                     if (bit == Hood) { fate.lid = Mathf.Lerp(LidLeast, LidMost, Mathf.InverseLerp(HoodPops, HoodStands, latch)); Told?.Add($"Hood: its latch moved {latch:0.000}, its hinges {hinge:0.000} m"); }
                 }
@@ -200,7 +215,7 @@ namespace PSXRacing
             int hang = fate.hang, off = fate.off, fromB = fate.fromB;
             if (hang == hanging && off == gone && fate.knockF == knockF && fate.knockR == knockR && fate.lid == lid) return;
             knockF = fate.knockF; knockR = fate.knockR; lid = fate.lid;
-            bool seen = Application.isPlaying && Mathf.Abs(Time.time - CrashShape.LastBlow) < 1.5f;
+            bool seen = Application.isPlaying && !RaceReplay.Playing && Mathf.Abs(Time.time - CrashShape.LastBlow) < 1.5f;      // (in a replay the piece that flew then is shown again, CrashDebris.Clock)
             int was = gone;
             hanging = hang; gone = off;
             leaving &= off;
@@ -210,7 +225,7 @@ namespace PSXRacing
                 bool b = (fromB & p.bit) != 0;
                 p.knock = p.bit == BumperF ? knockF : p.bit == BumperR ? knockR : 0f;
                 if (p.hold == h && p.fromB == b) { if (p.bit == Hood && h == Hold.Hanging) p.swingDeg = Ajar(p.bit); continue; }
-                if (h == Hold.Gone && seen && (was & p.bit) == 0) leaving |= p.bit;
+                if (h == Hold.Gone && (was & p.bit) == 0 && (seen || CrashDebris.Expected(filter, p.bit))) leaving |= p.bit;
                 p.hold = h;
                 p.fromB = b;
                 p.swingV = 0f;
@@ -325,7 +340,7 @@ namespace PSXRacing
                 foreach (var p in parts)
                     if ((leaving & p.bit) != 0)
                     {
-                        CutLoose(CrashDebris.Throw(p.part, body, filter.transform));
+                        CutLoose(RaceReplay.Playing ? CrashDebris.Take(p.part, filter, p.bit) : CrashDebris.Throw(p.part, body, filter.transform, filter, p.bit));      // (Take: a tape has its way with it)
                         p.hinge.gameObject.SetActive(p.hold != Hold.Gone);
                     }
                 leaving = 0;

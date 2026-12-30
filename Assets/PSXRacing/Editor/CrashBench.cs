@@ -28,7 +28,7 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static partial class CrashBench
     {
-        const int W = 1916, H = 1027;
+        static readonly int W = int.Parse(Env("PSX_CB_W", "1916")), H = int.Parse(Env("PSX_CB_H", "1027"));
         static StringBuilder log;
         static void L(string s) { log.AppendLine(s); Debug.Log("[CrashBench] " + s); }
         static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
@@ -148,6 +148,7 @@ namespace PSXRacing.EditorTools
                 var t = player.transform;
                 foreach (var o in Object.FindObjectsByType<CarController>(FindObjectsSortMode.None))
                     if (o != null && o.gameObject != player && (o.transform.position - t.position).magnitude < 40f) o.gameObject.SetActive(false);
+                NoPink();
                 var body = player.GetComponent<CarBody>();
                 var box = player.GetComponent<BoxCollider>();
                 var car = player.GetComponent<CarController>();
@@ -158,7 +159,7 @@ namespace PSXRacing.EditorTools
                 cam.nearClipPlane = 0.05f;
                 var only = Env("PSX_CB_CASES", "").Split(',').Where(x => x.Length > 0).ToArray();
                 var views = Env("PSX_CB_VIEWS", "FR,FL,RL,RR").Split(',');
-                bool stretch = Env("PSX_CB_STRETCH", "0") == "1"; stretchFails = stretchCars = stretchNone = coversHeld = coversLost = 0; worstLamp = worstMetal = 1f; worstStrip = 0f; worstLampAt = worstMetalAt = worstStripAt = "-";
+                bool stretch = Env("PSX_CB_STRETCH", "0") == "1"; stretchFails = stretchCars = stretchNone = coversHeld = coversLost = paneHits = paneFails = 0; worstPane = 0f; worstPaneAt = "-"; worstLamp = worstMetal = 1f; worstStrip = 0f; worstLampAt = worstMetalAt = worstStripAt = "-";
                 foreach (var named in StretchCars(Env("PSX_CB_CARS", "gtr_97,sedan_98")))
                 {
                     bool up = named.EndsWith(":up");      // (its lights are on: the pop-up lamps are raised)
@@ -183,6 +184,7 @@ namespace PSXRacing.EditorTools
                     void Dress() => DamageView.Dress(t, body.bodyRenderer, box.center, box.size, owned, def, body.LengthScale, wheels, radii);
                     void Picture(string name, string view)
                     {
+                        if (There(Path.Combine(outDir, name + "_" + view + ".png"))) return;
                         // four corners, a standing man's eye; then one square on the struck place
                         float x = view.EndsWith("R") ? 1f : -1f, z = view.StartsWith("F") ? 1f : -1f;
                         Vector3 eye = new Vector3(x * 3.1f, 1.45f, z * 4.6f), at = new Vector3(0f, 0.55f, z * 0.35f);
@@ -192,17 +194,25 @@ namespace PSXRacing.EditorTools
                         if (view == "door") { eye = new Vector3(-4.6f, 1.35f, 1.9f); at = new Vector3(-0.6f, 0.6f, 0.05f); fov = 34f; }
                         if (view == "tail") { eye = new Vector3(1.7f, 1.25f, -4.7f); at = new Vector3(0.15f, 0.55f, -1.4f); fov = 32f; }
                         if (view == "back") { eye = new Vector3(0f, 1.15f, -5.4f); at = new Vector3(0f, 0.6f, -1.4f); fov = 30f; }
+                        if (view == "ahead") { eye = new Vector3(0f, 1.15f, 5.6f); at = new Vector3(0f, 0.6f, 1.4f); fov = 30f; }
+                        if (view == "flank") { eye = new Vector3(-4.2f, 1.1f, 2.6f); at = new Vector3(-0.6f, 0.55f, 1.35f); fov = 34f; }      // (from the next car, its driver's eye)
+                        if (view[0] == '@')      // (a place on the shell, from three meters, a standing man's eye: "@x_y_z", its nose at -z)
+                        {
+                            var q = view.Substring(1).Split('_').Select(n => float.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); at = new Vector3(-q[0], q[1], -q[2]);
+                            float up3 = 1.62f - at.y, flat = Mathf.Sqrt(9f - up3 * up3); eye = at + new Vector3(Mathf.Sign(at.x) * 0.55f, 0f, Mathf.Sign(at.z) * 0.835f) * flat + Vector3.up * up3; fov = 40f;
+                        }
                         if (view == "nose") { eye = new Vector3(-1.5f, 1.35f, 4.3f); at = new Vector3(-0.1f, 0.6f, 1.6f); fov = 34f; }
                         Vector3 g = new Vector3(0f, box.center.y - def.colliderCenter.y, 0f);
                         cam.fieldOfView = fov;
                         cam.transform.SetPositionAndRotation(t.TransformPoint(eye + g), Quaternion.LookRotation(t.TransformPoint(at + g) - t.TransformPoint(eye + g), Vector3.up));
                         PCLook.Trees(cam);
                         var tex = PCLook.Shot(cam, W, H);
-                        File.WriteAllBytes(Path.Combine(outDir, name + "_" + view + ".png"), tex.EncodeToPNG());
+                        Keep(Path.Combine(outDir, name + "_" + view + ".png"), tex);
                         Object.DestroyImmediate(tex);
                     }
+                    if (Env("PSX_CB_LAMPS", "0") == "1") { try { Lamps(key, outDir, cam, t, body, box, def, lights, st, owned, sh, sun, globals, Dress); } catch (System.Exception e) { L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
                     if (Env("PSX_CB_SAME", "0") == "1") { try { SameLoops(key, body, def, st, owned, sh, Dress); } catch (System.Exception e) { sameFails++; L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
-                    if (stretch) { try { StretchOf(key, body, st, owned, sh, Dress); Covers(key, body, def, st, owned, sh, Dress); } catch (System.Exception e) { stretchFails++; L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
+                    if (stretch) { try { StretchOf(key, body, st, owned, sh, Dress, Env("PSX_CB_STRIPS", "0") == "1" ? Picture : (System.Action<string, string>)null); Covers(key, body, def, st, owned, sh, Dress); } catch (System.Exception e) { stretchFails++; L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
                     // ---- undamaged first, row on: nothing may change on a car nobody hit
                     Vector3[] Stand() { var o = new Vector3[8]; for (int i = 0; i < 4 && wheels != null; i++) { var w = wheels[i].transform.parent; o[2 * i] = w.position; o[2 * i + 1] = w.forward; } return o; }
                     var stood = Stand();
@@ -213,6 +223,7 @@ namespace PSXRacing.EditorTools
                     foreach (var c in Cases(sh))
                     {
                         if (only.Length > 0 ? !only.Contains(c.id) : char.IsDigit(c.id[c.id.Length - 1])) continue;
+                        if (only.Length > 0 && views.All(v => There(Path.Combine(outDir, shot + "_" + c.id + "_new_" + v + ".png")))) continue;
                         bool old = c.id == "medium" || c.id == "heavy" || c.id == "side" || c.id == "crush", taut = c.id[0] == 'k' || c.id == "own0";
                         foreach (bool on in old || taut ? new[] { false, true } : new[] { true })
                         {

@@ -75,7 +75,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The same question when the caller has only the car.</summary>
         public static int SkinFor(OwnedCar car)
         {
-            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            var spec = car != null ? CarCatalog.Get(car) : null;
             return SkinFor(car, spec, DefFor(spec));
         }
 
@@ -142,7 +142,7 @@ namespace PSXRacing.LifeSim
             if (Has("SILVER")) return new Color(0.70f, 0.72f, 0.75f);
             if (Has("BLACK")) return new Color(0.10f, 0.10f, 0.115f);
             Color.RGBToHSV(mean, out float hue, out float sat, out float val);
-            if (Has("GREY") || sat < 0.10f) return Color.HSVToRGB(hue, sat, Mathf.Clamp(val * 1.35f, 0.12f, 0.85f));
+            if (Has("GRAY") || sat < 0.10f) return Color.HSVToRGB(hue, sat, Mathf.Clamp(val * 1.35f, 0.12f, 0.85f));
             return Color.HSVToRGB(hue, Mathf.Clamp01(sat * 1.35f + 0.10f), Mathf.Clamp(val * 1.8f, Has("DARK") || Has("MIDNIGHT") || Has("NAVY") ? 0.30f : 0.50f, 0.88f));
         }
 
@@ -216,7 +216,7 @@ namespace PSXRacing.LifeSim
         public static string Respray(LifeState s, OwnedCar car, int skin)
         {
             if (s == null || car == null) return "no car";
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             var def = DefFor(spec);
             if (def == null || def.SkinCount == 0) return "no colors for this shell";
             bool mix = PaintMix.IsMix(skin);

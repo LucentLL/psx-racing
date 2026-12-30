@@ -112,6 +112,7 @@ namespace PSXRacing.LifeSim
             {
                 if (tab != "phone") phoneDoor = "";
                 if (tab != "inventory") invDoor = "";
+                raceFromSite = false;
                 HomeCalls.TaxiVisitOrd = -1;   // back in the house: the cab's visit is over
                 HomeCalls.TaxiVenue = "";
             }
@@ -128,6 +129,7 @@ namespace PSXRacing.LifeSim
             if (!string.IsNullOrEmpty(invDoor) && t == invDoor) return "inventory";
             if (t == "mail") return mailFrom;
             if (mailDoor != "" && t == mailDoor) return "mail";
+            if (raceFromSite && t == "rivals") return "computer";
             // The paper's two pages: the paper is on the computer, its desks on the phone.
             if (t == "market" || t == "junkyard") return OverOn ? "computer" : "phone";
             if (t == "wheels" || t == "parts") return "inventory";
@@ -736,7 +738,7 @@ namespace PSXRacing.LifeSim
         void SiteJunkyard(ref float y, float px, float pw)
         {
             var car = S.ActiveCar;
-            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            var spec = car != null ? CarCatalog.Get(car) : null;
             PcPara(car != null ? "Prices quoted for your " + car.displayName + ". A part that does not fit it is priced as a spare for your shelf."
                                : "No car on file: every part is priced as a spare for your shelf.", 20, px, ref y, pw, PcInk);
             // round MENU-OPEN: the part the yard holds for this player, said first.

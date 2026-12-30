@@ -38,12 +38,21 @@ namespace PSXRacing
             public readonly List<string> fixes = new List<string>();     // the game cannot play it as it is
             public readonly List<string> warnings = new List<string>();   // it plays; something will be heard
             public readonly List<string> good = new List<string>();
+            /// <summary>Worth knowing, nothing wrong.</summary>
+            public readonly List<string> notes = new List<string>();
             /// <summary>Samples the FULL file's ambient part lies after AMBIENT (int.MinValue: not measured).</summary>
             public int lag = int.MinValue;
             /// <summary>The loudest layer's loudness: what the game levels tracks by.</summary>
             public double loudest = double.NaN;
 
             public string Word => verdict == Verdict.Ok ? "OK" : verdict == Verdict.Warnings ? "PLAYS, BUT LOOK AT THIS" : "NOT USABLE";
+
+            /// <summary>The game tried, and it did not work (MP3 and OGG files are not opened by this check).</summary>
+            public void CouldNotPlay(string why)
+            {
+                fixes.Insert(0, "the game could not play it on " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + ": " + why + ".");
+                verdict = Verdict.NotUsable;
+            }
 
             public string Text()
             {
@@ -52,6 +61,7 @@ namespace PSXRacing
                 foreach (var f in fixes) sb.Append("   FIX:  ").Append(f).Append("\r\n");
                 foreach (var w in warnings) sb.Append("   LOOK: ").Append(w).Append("\r\n");
                 foreach (var g in good) sb.Append("   ok    ").Append(g).Append("\r\n");
+                foreach (var n in notes) sb.Append("   note: ").Append(n).Append("\r\n");
                 foreach (var f in files)
                     sb.Append("         ").Append(f.name).Append(": ").Append(f.error ?? string.Format(CultureInfo.InvariantCulture,
                         "{0} at {1} samples, {2:0.0##} kHz, {3}, peak {4}, loudness {5}",
@@ -67,7 +77,7 @@ namespace PSXRacing
         static string N(double v, string f = "0.0") => v.ToString(f, CultureInfo.InvariantCulture);
 
         /// <summary>Quieter than this is silence at the ends (-66 dB).</summary>
-        const float Silence = 0.0005f;
+        public const float Silence = 0.0005f;
 
         /// <summary>Whole-file check of a track's WAV files. <paramref name="paths"/>: layer -> file.</summary>
         public static Report Run(MusicTrack t, Dictionary<MusicLayer, string> paths)
@@ -104,10 +114,16 @@ namespace PSXRacing
 
         static void Judge(MusicTrack t, Report r, Dictionary<MusicLayer, string> paths)
         {
-            if (!paths.ContainsKey(MusicLayer.Ambient)) r.fixes.Add("there is no " + t.id + "_AMBIENT file.");
-            if (!paths.ContainsKey(MusicLayer.Full) && !paths.ContainsKey(MusicLayer.Dnb))
-                r.fixes.Add("there is no " + t.id + "_FULL (or " + t.id + "_DNB) file.");
-            var a = Of(r, MusicLayer.Ambient);
+            bool hasA = paths.ContainsKey(MusicLayer.Ambient), hasF = paths.ContainsKey(MusicLayer.Full), hasD = paths.ContainsKey(MusicLayer.Dnb);
+            bool one = !hasA || !hasF && !hasD;
+            if (!hasA && !hasF) r.fixes.Add("only the drums are here: there is no " + t.id + "_AMBIENT file to lay them over.");
+            else if (one)
+                r.good.Add("a track of one level: it plays the same in menus and in races. (For drums that come in with the race: two files, equally long, Name_AMBIENT and Name_FULL.)");
+            else if (hasF && hasD)
+                r.notes.Add(t.use == MusicLayer.Full ? "the game plays AMBIENT and FULL, as " + t.id + ".txt asks; DNB is not needed."
+                                                     : "the game plays AMBIENT and DNB; FULL is only compared with them.");
+            Mp3(t, r, paths, one);
+            var a = Of(r, MusicLayer.Ambient) ?? (one ? Of(r, MusicLayer.Full) : null);
             bool same = true, any = false;
             foreach (var f in r.files)
             {
@@ -131,7 +147,7 @@ namespace PSXRacing
                 if (f.peak < 0.01f) r.fixes.Add(f.name + " is silent.");
                 bool stem = f.layer == MusicLayer.Dnb;   // drums alone may well start or end on a rest
                 if (!stem && f.silentHead > 0.01) r.warnings.Add(f.name + " starts with " + N(f.silentHead * 1000.0, "0") + " ms of silence: a hole every time it repeats" + (f.silentHead < 0.08 ? " (typical of a file that was once an MP3)." : "."));
-                if (!stem && f.silentTail > 0.01) r.warnings.Add(f.name + " ends with " + N(f.silentTail * 1000.0, "0") + " ms of silence: a hole every time it repeats. The tails of the end should run over into the start.");
+                if (!stem && f.silentTail > 0.01) r.warnings.Add(f.name + " ends with " + N(f.silentTail * 1000.0, "0") + " ms of silence: the game leaves it out when the track repeats. Better still, the tails of the end run over into the start.");
                 if (!stem && f.fadeHead > 15.0 && f.silentHead <= 0.01) r.warnings.Add(f.name + " seems to fade in at its start: it sinks away every time it repeats. No fades, the end runs straight into the start.");
                 if (!stem && f.fadeTail > 15.0 && f.silentTail < 0.05) r.warnings.Add(f.name + " seems to fade out at its end: it sinks away every time it repeats. No fades, the end runs straight into the start.");
                 if (f.seam > 12.0) r.warnings.Add(f.name + ": the end does not run into the start (a step " + N(f.seam, "0") + " times the sound's own): a click may be heard where it repeats.");
@@ -142,7 +158,7 @@ namespace PSXRacing
             var full = Of(r, MusicLayer.Full);
             var dnb = Of(r, MusicLayer.Dnb);
             foreach (var f in r.files) if (!double.IsNaN(f.lufs) && (double.IsNaN(r.loudest) || f.lufs > r.loudest)) r.loudest = f.lufs;
-            if (a != null && full != null && !double.IsNaN(a.lufs) && !double.IsNaN(full.lufs))
+            if (a != null && full != null && full != a && !double.IsNaN(a.lufs) && !double.IsNaN(full.lufs))
             {
                 double d = full.lufs - a.lufs;
                 if (d < 0.5) r.warnings.Add("FULL is not louder than AMBIENT (" + N(d, "+0.0;-0.0") + " dB): the drums will hardly lift the race.");
@@ -153,20 +169,34 @@ namespace PSXRacing
                 r.good.Add("the drums are " + N(dnb.lufs - a.lufs, "+0.0;-0.0") + " dB against AMBIENT");
 
             // bars
-            if (a != null)
+            if (!one && t.bpm <= 0f) r.warnings.Add("no BPM in " + t.id + ".txt: the drums come in at once instead of on a bar line.");
+            if (a != null && t.bpm > 0f)
             {
-                if (t.bpm <= 0f) r.warnings.Add("no BPM in " + t.id + ".txt: the drums come in at once instead of on a bar line.");
-                else
-                {
-                    t.LoopSamples(a.samples, a.rate, out int from, out int to);
-                    double bars = (to - from) / (double)a.rate / t.BarSeconds;
-                    double off = Math.Abs(bars - Math.Round(bars)) * t.BarSeconds;
-                    if (off > 0.012) r.warnings.Add("the loop is " + N(bars, "0.00") + " bars at " + N(t.bpm, "0.##") + " BPM, not a whole number: the BPM in " + t.id + ".txt or the cut of the files is wrong.");
-                    else r.good.Add(N(Math.Round(bars), "0") + " bars at " + N(t.bpm, "0.##") + " BPM");
-                }
+                t.LoopSamples(a.samples, a.rate, out int from, out int to);
+                double bars = (to - from) / (double)a.rate / t.BarSeconds;
+                double off = Math.Abs(bars - Math.Round(bars)) * t.BarSeconds;
+                if (off > 0.012) r.warnings.Add("the loop is " + N(bars, "0.00") + " bars at " + N(t.bpm, "0.##") + " BPM, not a whole number: the BPM in " + t.id + ".txt or the cut of the files is wrong.");
+                else r.good.Add(N(Math.Round(bars), "0") + " bars at " + N(t.bpm, "0.##") + " BPM");
             }
             foreach (var n in t.notes) r.warnings.Add(t.id + ".txt: " + n);
         }
+
+        /// <summary>What an MP3 is not good for, and what this check does not know of a file that is no WAV.</summary>
+        static void Mp3(MusicTrack t, Report r, Dictionary<MusicLayer, string> paths, bool one)
+        {
+            string mp3 = null;
+            bool unknown = false;
+            foreach (var f in paths.Values)
+            {
+                if (f.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)) mp3 = System.IO.Path.GetFileName(f);
+                unknown |= !f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
+            }
+            if (mp3 != null && !one) r.warnings.Add(mp3 + " is an MP3: " + Mp3Gap);
+            else if (mp3 != null) r.notes.Add("an MP3 has a short gap at its start: it may be heard where the track repeats. A WAV has none.");
+            if (unknown) r.notes.Add("how loud it is was not measured (only WAV files are). Too loud or too quiet beside the others: write  volume = -3  or  volume = +3  in " + t.id + ".txt.");
+        }
+
+        public const string Mp3Gap = "MP3 adds a short gap at the start, so the two levels may not lie on each other. WAV is better.";
 
         // ================= measuring =================
 

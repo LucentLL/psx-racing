@@ -1,15 +1,15 @@
 MAP, TERRAIN AND MODEL CREDITS
 
 Road network data (c) OpenStreetMap contributors, ODbL 1.0
-Licence: ODbL 1.0 - opendatacommons.org/licenses/odbl/1-0
+License: ODbL 1.0 - opendatacommons.org/licenses/odbl/1-0
 
 Mountain stage terrain: AWS Terrain Tiles (Mapzen/Tilezen); 3DEP and SRTM data courtesy of the U.S. Geological Survey
-Licence: public domain; attribution requested - github.com/tilezen/joerd/blob/master/docs/attribution.md
+License: public domain; attribution requested - github.com/tilezen/joerd/blob/master/docs/attribution.md
 
 Liftback 95 car model (the Integra Type R DC2s): adapted from "1995 Honda Integra Type R" by OUTPISTON (https://sketchfab.com/outpiston), CC BY-NC-SA 4.0; reduced, debadged and given an underbody for this game
-Licence: CC BY-NC-SA 4.0 - creativecommons.org/licenses/by-nc-sa/4.0
+License: CC BY-NC-SA 4.0 - creativecommons.org/licenses/by-nc-sa/4.0
 
-Engine icon in the parts shop: drawn from "Disassembled V8 Engine Block" by Tomaso (https://sketchfab.com/Tomasoo), CC BY 4.0; parts moved and simplified into a one-colour drawing for this game
-Licence: CC BY 4.0 - creativecommons.org/licenses/by/4.0
+Engine icon in the parts shop: drawn from "Disassembled V8 Engine Block" by Tomaso (https://sketchfab.com/Tomasoo), CC BY 4.0; parts moved and simplified into a one-color drawing for this game
+License: CC BY 4.0 - creativecommons.org/licenses/by/4.0
 
-The data was adapted for the game: simplified, re-projected and baked into its own formats. Every source and its licence is listed in LICENSES.txt beside the game.
+The data was adapted for the game: simplified, re-projected and baked into its own formats. Every source and its license is listed in LICENSES.txt beside the game.

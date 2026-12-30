@@ -601,7 +601,7 @@ namespace PSXRacing.LifeSim
                 Toast(editionNote);
             if (walkout != null && raceSummary == null) Toast(walkout);
             if (clubWrongCar != null) { Toast(clubWrongCar); clubWrongCar = null; }
-            if (invite != null && raceSummary == null && walkout == null) Toast(invite + " - SEE RIVALS");
+            if (invite != null && raceSummary == null && walkout == null) Toast(invite + " - THE LETTER IS IN YOUR MAIL");
             if (raceSummary != null)
             {
                 // What the race did to the car is the headline, not a footnote —
@@ -610,6 +610,8 @@ namespace PSXRacing.LifeSim
                 // somewhere it should not have, in that order of urgency: see
                 // LifeRules.DrainResultNote.
                 string note = LifeRules.DrainResultNote();
+                // (the invitation comes with a race's rep, so with its result as a rule: said here too, or it was never said)
+                if (invite != null) note = (note != null ? note + "  ·  " : "") + invite + " - THE LETTER IS IN YOUR MAIL";
                 if (soloRun) { if (note != null) Toast(note); }   // the page behind is the result (v35)
                 else if (raceSummary.StartsWith("free roam") || raceSummary.StartsWith("on the road")) Toast(note ?? raceSummary);   // a drive has no race result (12-26)
                 else Toast("RACE RESULT: " + raceSummary + (note != null ? "  ·  " + note : ""));
@@ -1528,8 +1530,10 @@ namespace PSXRacing.LifeSim
                 viewer.SetPose(CarViewer.ViewPose.Showroom);
             }
             if (tab != "dyno") DynoStop();
-            if (tab != "inspectfocus" && tab != "wheels") inspectWheelsOff = false;
+            // (the bench is the page "inspect": without it here TAKE WHEELS OFF was undone by the very page it was pressed on)
+            if (tab != "inspectfocus" && tab != "wheels" && !(tab == "inspect" && Workbench.On)) inspectWheelsOff = false;
             if (tab != "wheels") wheelsFromInspect = false;
+            if (tab != "inspect") benchPicBig = false;
 
             PagerReset();   // round MENUS-1214: the page about to be built says what its frame and its pager are
             CardViewsForget();   // MENUS-1222
@@ -1558,6 +1562,7 @@ namespace PSXRacing.LifeSim
                 case "tune": BuildTune(); break;
                 case "setup": BuildSetup(); break;
                 case "partgroup": BuildPartGroup(); break;   // the parts shop's deeper pages
+                case "enginepaths": BuildEnginePaths(); break;
                 case "partline": BuildPartLine(); break;
                 case "repairs": BuildRepairs(); break;
                 case "market": BuildMarket(); break;
@@ -1784,7 +1789,7 @@ namespace PSXRacing.LifeSim
             if (tab == "eventgap" && GapAtTrack) return "options";
             if (tab == "trunk") { trunkThen = null; return trunkFrom; }
             if (tab == "records") return recFrom;   // the race page it was opened from, or the house
-            if (tab == "wheels" && wheelsFromInspect) return "inspectfocus";
+            if (tab == "wheels" && wheelsFromInspect) return BenchTab;
             string partsParent = PartsParentOf(tab);   // the parts shop: level by level, and back to the counter it was opened at
             if (partsParent != null) return partsParent;
             // The house menu: a page the phone or the inventory opened backs
@@ -1836,6 +1841,7 @@ namespace PSXRacing.LifeSim
                 // row is — the two screens are one errand.
                 case "setup": return "tune";
                 case "partgroup":
+                case "enginepaths":
                 case "partline":
                 case "repairs": return "tune";   // (PartsParentOf knows the step between)
                 // Everything you can do to ONE car backs out to that car's page,
@@ -1914,6 +1920,7 @@ namespace PSXRacing.LifeSim
                 float turn = CarViewer.TurnInput();
                 if (turn != 0f)
                     viewer.Nudge(-turn * 200f * Time.unscaledDeltaTime);
+                if (viewer.Inspecting != CarViewer.InspectView.None) BenchPictureTick();   // pc149
             }
 
             int step = 0;
@@ -1970,6 +1977,7 @@ namespace PSXRacing.LifeSim
         void GoBack()
         {
             if (DynoPageBack()) return;   // off the pedal; off the rollers; not past the counter
+            if (PictureBack()) return;   // pc149: the inspection's picture alone backs out to its page
             if (EventsBack()) return;   // v29: one event's page backs out to the lists
             if (RecordsBack()) return;   // v35: the player's list of times backs out to the track
             if (CardViewsBack()) return;   // MENUS-1222: a card of BILLS or THE JOB backs out to its page
@@ -3292,7 +3300,7 @@ namespace PSXRacing.LifeSim
             {
                 var c = S.ActiveCar;
                 int n = c == null ? 0
-                      : Inspection.SeedHidden(S, c, CarCatalog.Get(c.specId), 55);
+                      : Inspection.SeedHidden(S, c, CarCatalog.Get(c), 55);
                 LifeSimManager.Save(); Rebuild();
                 Toast(n > 0 ? "DEBUG: " + n + " hidden fault" + (n == 1 ? "" : "s") +
                               " planted — go and find them"
@@ -3377,7 +3385,7 @@ namespace PSXRacing.LifeSim
                 var captured = owned;
                 bool active = owned.id == S.activeCar;
                 bool away = CarWhere.Away(S, owned);
-                var spec = CarCatalog.Get(owned.specId);
+                var spec = CarCatalog.Get(owned);
 
                 var row = MenuKit.Button(body, "", new Vector2(0.5f, 1f),
                     new Vector2(MenuKit.ColLeft(ColL, ColW), y), new Vector2(ColW, rowH),
@@ -3405,7 +3413,7 @@ namespace PSXRacing.LifeSim
                 MenuKit.Label(rt, (active ? "> " : "") + Clip(owned.displayName, nameChars),
                     16, new Vector2(0f, 0.5f), new Vector2(nameX, 10f), TextAnchor.MiddleLeft,
                     active ? MenuKit.Accent : away ? MenuKit.Dim : Color.white, nameW, height: 22f);
-                string drv = spec != null ? DrvSide(spec, owned) + "  ·  " + CarSpec.ToHp(spec.hp) + " hp  ·  " : "";
+                string drv = spec != null ? DrvSide(spec, owned) + "  ·  " + CarSpec.ToHp(Upgrades.EffectiveHp(owned, spec)) + " hp  ·  " : "";
                 MenuKit.Label(rt, drv + owned.odoMiles.ToString("N0") + " mi",
                     14, new Vector2(0f, 0.5f), new Vector2(nameX, -12f), TextAnchor.MiddleLeft,
                     MenuKit.Dim, nameW, height: 20f);
@@ -3569,7 +3577,7 @@ namespace PSXRacing.LifeSim
             if (!CarSidePage(tab) || carSide != null) return;
             var car = GarageCar;
             if (car == null) return;
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             carSide = MenuKit.Stretch(canvas.transform, "CarSide",
                 new Vector2(1f, 0f), new Vector2(1f, 1f), 0f, 0f, 0f, 0f, new Color(0.07f, 0.06f, 0.12f, 1f));
             carSide.offsetMin = new Vector2(-SideW, 0f);
@@ -3814,7 +3822,7 @@ namespace PSXRacing.LifeSim
         void BuildDrivingBlock(ref float y)
         {
             var car = S.ActiveCar ?? S.cars[0];
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             bool away = CarWhere.Away(S, car);
             var place = CarWhere.PlaceOf(S, car);
 
@@ -3866,7 +3874,7 @@ namespace PSXRacing.LifeSim
                 ty -= 26f;
             }
 
-            string drv = spec != null ? DrvSide(spec, car) + "  ·  " + CarSpec.ToHp(spec.hp) + " hp  ·  " : "";
+            string drv = spec != null ? DrvSide(spec, car) + "  ·  " + CarSpec.ToHp(Upgrades.EffectiveHp(car, spec)) + " hp  ·  " : "";
             MenuKit.Label(body, drv + car.odoMiles.ToString("N0") + " mi  ·  FUEL " +
                     Mathf.RoundToInt(car.fuel) + "%",
                 MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
@@ -3935,7 +3943,7 @@ namespace PSXRacing.LifeSim
             // The car top left, its figures beside it, what can be done under
             // them with no scrolling, and only then the notes (owner, 2026-11-06).
             float y = -10f;
-            var spec0 = CarCatalog.Get(car.specId);
+            var spec0 = CarCatalog.Get(car);
             // THE SHOWROOM (owner, 2026-11-15): the car big and turning at the
             // top, LEFT / RIGHT through the garage, the page under it.
             if (HomeMenu.On) heroReserve = CarMenuReserve(car);   // the two rows of actions stay on the first screen, under the stage
@@ -4213,7 +4221,7 @@ namespace PSXRacing.LifeSim
         {
             var car = GarageCar;
             if (car == null) { tab = "garage"; Rebuild(); return; }
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             if (HomeMenu.On && spec != null) { BuildSpecsCards(car, spec); return; }   // MENUS-1222: LifeHomeScreen.CarPages.cs
 
             float y = -20f;
@@ -4242,20 +4250,21 @@ namespace PSXRacing.LifeSim
             y -= 28f;
             // Stock, and as built: the build adds a percentage of the stock
             // GT4 figure (CarTune.TopSpeedMult), which is what the car does.
-            int topStock = Mathf.RoundToInt(SpeedUnits.FromKmh(spec.topSpeedMps * 3.6f));
+            var fac = spec.Factory;
+            int topStock = Mathf.RoundToInt(SpeedUnits.FromKmh(fac.topSpeedMps * 3.6f));
             int topBuilt = Mathf.RoundToInt(SpeedUnits.FromKmh(
                 Upgrades.EffectiveTopSpeedMps(car, spec) * 3.6f));
             SpecRow("TOP SPEED", (topBuilt == topStock ? topStock + " "
                                                       : topStock + " → " + topBuilt + " ") +
                     SpeedUnits.Label, ref y, topBuilt != topStock);
-            SpecRow("POWER", effHp == spec.hp ? CarSpec.ToHp(spec.hp) + " hp"
-                                              : CarSpec.ToHp(spec.hp) + " → " + CarSpec.ToHp(effHp) + " hp", ref y,
-                    effHp != spec.hp);
+            SpecRow("POWER", effHp == fac.hp ? CarSpec.ToHp(fac.hp) + " hp"
+                                              : CarSpec.ToHp(fac.hp) + " → " + CarSpec.ToHp(effHp) + " hp", ref y,
+                    effHp != fac.hp);
             int effTqNm = Upgrades.EffectiveTorqueNm(car, spec);
-            SpecRow("TORQUE", effTqNm == spec.peakTorqueNm ? Upgrades.TorqueText(spec.peakTorqueNm)
-                                              : Upgrades.TorqueIn(spec.peakTorqueNm) + " → " +
+            SpecRow("TORQUE", effTqNm == fac.peakTorqueNm ? Upgrades.TorqueText(fac.peakTorqueNm)
+                                              : Upgrades.TorqueIn(fac.peakTorqueNm) + " → " +
                                                 Upgrades.TorqueText(effTqNm), ref y,
-                    effTqNm != spec.peakTorqueNm);
+                    effTqNm != fac.peakTorqueNm);
             SpecRow("MASS", effKg == spec.kg ? Upgrades.WeightText(spec.kg)
                                              : Upgrades.WeightIn(spec.kg).ToString("N0") + " → " + Upgrades.WeightText(effKg), ref y,
                     effKg != spec.kg);
@@ -4287,8 +4296,8 @@ namespace PSXRacing.LifeSim
             SpecRow("GEARS", spec.gears.ToString(), ref y);
             SpecRow("YEAR", spec.modelYear.ToString(), ref y);
             SpecRow("BUILD CEILING", spec.IsBuiltToTune ? Upgrades.AlreadyBuilt(spec).ToLowerInvariant()
-                : !spec.CanFitTurboKit ? CarSpec.ToHp(spec.builtHp) + " hp at stage 4"
-                : CarSpec.ToHp(spec.CeilingHp(false)) + " hp NA  ·  " + CarSpec.ToHp(spec.CeilingHp(true)) + " hp turbo", ref y);
+                : !spec.ThreeWays ? CarSpec.ToHp(spec.builtHp) + " hp at stage 4"
+                : EnginePaths.Full(spec, EnginePaths.Path.Natural) + " hp NA  ·  " + EnginePaths.Full(spec, EnginePaths.Path.Turbo) + " hp turbo", ref y);
 
             y -= 14f;
             float sBtnW = Mathf.Min(300f, (ColW - 12f) / 2f);
@@ -4397,7 +4406,7 @@ namespace PSXRacing.LifeSim
         void DrawChassis(RectTransform panel, float panelW, float panelH,
                          Inspection.Comp? highlight, OwnedCar car)
         {
-            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            var spec = car != null ? CarCatalog.Get(car) : null;
             var shell = spec != null ? CarModelLibrary.LoadFor(spec)
                                      : CarModelLibrary.Load(CarModelLibrary.Default);
             // THE CAR ITSELF under the x-ray (owner, 2026-11-06): from above and
@@ -4411,8 +4420,9 @@ namespace PSXRacing.LifeSim
                 Viewer.ShowOwned(car, spec);
                 if (Viewer.Shown != null)
                 {
+                    if (side) Viewer.SetWheelsOff(inspectWheelsOff || car.noWheels);   // (before the picture: outside play mode it is drawn once)
                     var raw = Viewer.AttachTo(panel);
-                    if (side) { Viewer.SetWheelsOff(inspectWheelsOff || car.noWheels); return; }
+                    if (side) return;
                     raw.color = new Color(0.40f, 0.41f, 0.45f, 1f);   // dimmed, not see-through: the parts in it are the picture
                     overCar = true;
                 }
@@ -4439,7 +4449,7 @@ namespace PSXRacing.LifeSim
             // sits behind the cabin on an MR and across the axle on an FF, and
             // a player who does not know which they are looking at will read
             // either as the diagram being wrong.
-            var carSpec = CarCatalog.Get(car.specId);
+            var carSpec = CarCatalog.Get(car);
             string layout = carSpec != null && !string.IsNullOrEmpty(carSpec.drv)
                 ? carSpec.drv.ToUpperInvariant() : "FR";
             string eng = carSpec != null && !string.IsNullOrEmpty(carSpec.eType) ? carSpec.eType : "";
@@ -4668,6 +4678,8 @@ namespace PSXRacing.LifeSim
         /// <summary>One component, zoomed: what you can reach, and what you find
         /// when you reach it.</summary>
         bool inspectWheelsOff;
+        /// <summary>The page an inspection of one system is on: the bench, or the old second page.</summary>
+        static string BenchTab => Workbench.On ? "inspect" : "inspectfocus";
 
         /// <summary>Wheels off, onto the rack, and any set from the rack on.</summary>
         void WheelsOffBlock(OwnedCar car, bool can, ref float y)
@@ -4686,7 +4698,7 @@ namespace PSXRacing.LifeSim
                 return;
             }
             var own = S.FindCar(car.id) != null;
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             if (!car.noWheels)
             {
                 MenuKit.Button(body, inspectWheelsOff ? "PUT THE WHEELS BACK ON" : "TAKE THE WHEELS OFF",
@@ -4723,7 +4735,7 @@ namespace PSXRacing.LifeSim
             {
                 var on = S.FindCar(wheelTargetId) ?? S.ActiveCar ?? S.cars[0];
                 wheelTargetId = on.id;
-                BuildStoredWheelsCards(on, CarCatalog.Get(on.specId));
+                BuildStoredWheelsCards(on, CarCatalog.Get(on));
                 return;
             }
             float y = -14f;
@@ -4744,7 +4756,7 @@ namespace PSXRacing.LifeSim
                 return;
             }
             wheelTargetId = car.id;
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
 
             // Which car, stepped through what the player owns.
             float navW = 60f;
@@ -5861,7 +5873,7 @@ namespace PSXRacing.LifeSim
             if (HomeMenu.On) { BuildYardCards(); return; }   // MENUS-1222: LifeHomeScreen.CarPages.cs
             float y = -16f;
             var car = S.ActiveCar;
-            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            var spec = car != null ? CarCatalog.Get(car) : null;
 
             MenuKit.Label(body, Junkyard.YardName, 20, new Vector2(0.5f, 1f),
                 new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Accent, 600f, bold: true);
@@ -5965,7 +5977,7 @@ namespace PSXRacing.LifeSim
                     string err = keepOnly
                         ? Junkyard.BuyToShelf(S, captured)
                         : Junkyard.Buy(S, S.ActiveCar,
-                            S.ActiveCar != null ? CarCatalog.Get(S.ActiveCar.specId) : null, captured);
+                            S.ActiveCar != null ? CarCatalog.Get(S.ActiveCar) : null, captured);
                     LifeSimManager.Save();
                     Rebuild();
                     Toast(err ?? (Shown.Of(captured.label) + (keepOnly ? " — on your shelf at home" : " — home in the trunk")));
@@ -6414,7 +6426,7 @@ namespace PSXRacing.LifeSim
                 tab = "market"; Rebuild(); return;
             }
             var listing = Viewings.ListingFor(S, v);
-            var spec = CarCatalog.Get(v.car.specId);
+            var spec = CarCatalog.Get(v.car);
             bool lot = v.source == "lot";
             if (HomeMenu.On && listing != null) { BuildViewingCards(v, listing, spec, lot); return; }   // MENUS-1222: LifeHomeScreen.ViewingPage.cs
 
@@ -7047,7 +7059,7 @@ namespace PSXRacing.LifeSim
         {
             var car = GarageCar;
             if (car == null) { tab = "garage"; Rebuild(); return; }
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             var def = Paint.DefFor(spec);
             int worn = Paint.SkinFor(car, spec, def);
             int show = paintPick >= 0 && def != null && (paintPick < def.SkinCount || PaintMix.IsMix(paintPick) && PaintMix.On && PaintMix.Can(def)) ? paintPick : worn;
@@ -7983,7 +7995,7 @@ namespace PSXRacing.LifeSim
             // cars and leaving it out would read as the game having lost it —
             // but it is not a row that can be taken.
             bool gone = CarWhere.Away(S, owned);
-            var spec = CarCatalog.Get(owned.specId);
+            var spec = CarCatalog.Get(owned);
             const float rowH = 54f;
             var row = MenuKit.Button(body, "", new Vector2(0.5f, 1f),
                 new Vector2(MenuKit.ColLeft(vx, vw), y), new Vector2(vw, rowH), act, 14,
@@ -7996,7 +8008,7 @@ namespace PSXRacing.LifeSim
                 new Vector2(0f, 0.5f), new Vector2(84f, 9f), TextAnchor.MiddleLeft,
                 gone ? MenuKit.Dim : driving ? MenuKit.Accent : Color.white, vw * 0.62f,
                 height: 22f);
-            string drv = spec != null ? DrvSide(spec, owned) + "  ·  " + CarSpec.ToHp(spec.hp) + " hp  ·  " : "";
+            string drv = spec != null ? DrvSide(spec, owned) + "  ·  " + CarSpec.ToHp(Upgrades.EffectiveHp(owned, spec)) + " hp  ·  " : "";
             // Where a car that cannot be taken IS, in the line the fuel would
             // have been on (a tank nobody can drive is not news). WHEN it is
             // back goes on the right, under the condition: this column is 760
@@ -8247,12 +8259,13 @@ namespace PSXRacing.LifeSim
                 RaceHandoff.Welded = tuned.welded;
                 RaceHandoff.Supercharged = tuned.supercharged;
                 RaceHandoff.TurboKit = tuned.turbo;
+                RaceHandoff.TurboOff = tuned.turboOff;
                 // The advanced tune, gated HERE rather than in the race scene.
                 // This is already the one place that knows which parts this car
                 // carries, so it is the one place the unlock rule belongs;
                 // everything downstream can then apply a setup without asking
                 // whether it was allowed.
-                RaceHandoff.Setup = CarSetupGate.Sanitize(tuned, CarCatalog.Get(tuned.specId));
+                RaceHandoff.Setup = CarSetupGate.Sanitize(tuned, CarCatalog.Get(tuned));
             }
 
             // Faults the car is carrying become the handicap it races under.

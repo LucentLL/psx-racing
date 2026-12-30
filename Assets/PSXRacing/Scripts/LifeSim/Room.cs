@@ -233,7 +233,7 @@ namespace PSXRacing.LifeSim
         public static int ScrapValue(OwnedCar car)
         {
             if (car == null) return 0;
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             int kg = spec != null && spec.kg > 0 ? spec.kg : 1200;
             int year = spec != null ? spec.modelYear : 1990;
             return Mathf.RoundToInt(kg * ScrapPerKg) + (year >= CatalystFromYear ? CatalystDollars : 0);

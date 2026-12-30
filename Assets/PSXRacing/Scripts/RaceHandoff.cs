@@ -347,6 +347,10 @@
         public static bool Welded, Supercharged;
         /// <summary>A turbo kit on an NA engine: the TURBO power path.</summary>
         public static bool TurboKit;
+        /// <summary>The factory's turbo is off (OwnedCar.turboOff).</summary>
+        public static bool TurboOff;
+        /// <summary>The sheet of the car that is driven, with the engine it has.</summary>
+        public static CarSpec CarSheet => CarCatalog.As(CarCatalog.Get(CarSpecId), TurboOff);
         /// <summary>
         /// The driver's advanced tune, ALREADY GATED. The menu sanitizes it
         /// against the parts this car actually carries before it crosses, so the
@@ -633,7 +637,7 @@
             // car: these statics survive a scene load by design, so the tune the
             // player set on one car would silently be applied to another.
             Setup = null;
-            Welded = Supercharged = TurboKit = false;
+            Welded = Supercharged = TurboKit = TurboOff = false;
             AccelMult = GripMult = BrakeMult = ShiftMult = FuelMult = CoolMult = DamperMult = 1f;
             AccelShape = null;
             SteerPull = 0f; SteerPullDeg = 0f; HideGauges = false; RpmFlutter = false;

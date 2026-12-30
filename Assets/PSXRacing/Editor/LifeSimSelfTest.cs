@@ -238,8 +238,10 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestReplay), TestReplay);
             Guard(nameof(TestSoundMix), TestSoundMix);   // the mixer: LifeSimSelfTest.Sound.cs
             Guard(nameof(TestPackSounds), TestPackSounds);   // doors, tyres, menus: LifeSimSelfTest.Sound.cs
+            Guard(nameof(TestMusicFolder), TestMusicFolder);   // what the Music folder plays, and what it says of the rest: LifeSimSelfTest.Music.cs
             Guard(nameof(TestWaterB), TestWaterB);   // water part B: LifeSimSelfTest.WaterB.cs
             Guard(nameof(TestTapes), TestTapes);
+            Guard(nameof(TestTapeHits), TestTapeHits);
             Guard(nameof(TestTapeFacing), TestTapeFacing);   // camcorder tapes: LifeSimSelfTest.Tapes.cs
             RunFootageRules();   // 12-25 one way, once: LifeSimSelfTest.Footage.cs
             Guard(nameof(TestPlaces), () => { HomeMenu.On = true; try { TestPlaces(); } finally { HomeMenu.On = false; } });   // the house menu's known places: LifeSimSelfTest.Places.cs
@@ -296,6 +298,7 @@ namespace PSXRacing.EditorTools
             RunEventsTests();   // v29 events: LifeSimSelfTest.Events.cs
             RunSkipAskTests();   // life148: the question before something booked is skipped: LifeSimSelfTest.SkipAsk.cs
             RunEventGapTests();   // life148: the hours between the races of an event: LifeSimSelfTest.EventGap.cs
+            RunOwner1230Tests();   // what he could not do on 12-30, pressed on the page itself: LifeSimSelfTest.Owner1230.cs
             RunTrackRecordTests();   // v35 track records: LifeSimSelfTest.TrackRecords.cs
             RunLaunchTests();   // the standing start: LifeSimSelfTest.Launch.cs
             Guard(nameof(TestLaunchDeckStreets), TestLaunchDeckStreets);
@@ -749,8 +752,8 @@ namespace PSXRacing.EditorTools
                   "its Emerald Isle and deck-run bookings stay, on the same roads (new indices)",
                   string.Join(",", back.bookings.Select(b => TrackCatalog.At(b.trackIndex).id)));
             var said = back.calendarLog.Skip(logBefore).ToList();
-            Check(said.Any(l => l.Contains("cancelled") && l.Contains("DRAG STRIP")) &&
-                  said.Any(l => l.Contains("cancelled") && l.Contains("HARBOR POINT II")),
+            Check(said.Any(l => l.Contains("canceled") && l.Contains("DRAG STRIP")) &&
+                  said.Any(l => l.Contains("canceled") && l.Contains("HARBOR POINT II")),
                   "the strip and Harbor Point II races are cancelled, and the diary names them", string.Join(" | ", said));
             Check(TrackCatalog.Offered(back.trackIndex), "the pre-race venue leaves Sunset City GP for a race",
                   TrackCatalog.At(back.trackIndex).id);
@@ -1405,7 +1408,7 @@ namespace PSXRacing.EditorTools
             Check(ms.bookings.Count == 1 && ms.bookings[0].trackIndex == circuit,
                   "MAIN cancels the booked Tryon race and keeps the Gillespie Gap one", ms.bookings.Count);
             Check(ms.calendarLog.Count > logBefore &&
-                  ms.calendarLog.Skip(logBefore).Any(l => l.Contains("cancelled") && l.Contains("TRYON")),
+                  ms.calendarLog.Skip(logBefore).Any(l => l.Contains("canceled") && l.Contains("TRYON")),
                   "and says so in the log");
             Check(TrackCatalog.Offered(ms.trackIndex), "the pre-race default leaves Charlotte",
                   TrackCatalog.At(ms.trackIndex).id);
@@ -3081,6 +3084,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestCarPartsConverter), TestCarPartsConverter);   // carparts stage 2
             Guard(nameof(TestCarPartsRules), TestCarPartsRules);   // carparts stage 3
             Guard(nameof(TestCarPartsEngine), TestCarPartsEngine);   // carparts stage 4
+            Guard(nameof(TestInspectPicture), TestInspectPicture);   // pc149: LifeSimSelfTest.InspectPicture.cs
             TestLampControlMaps();
             TestOneToneCurve();
             TestReversedStageDistance();

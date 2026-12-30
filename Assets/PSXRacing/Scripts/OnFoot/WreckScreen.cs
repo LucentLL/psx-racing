@@ -232,7 +232,7 @@ namespace PSXRacing.OnFoot
                 page = Mathf.Clamp(page, 0, Mathf.Max(0, pages - 1));
                 int first = page * shown;
                 var car = s.ActiveCar;
-                var carSpec = car != null ? CarCatalog.Get(car.specId) : null;
+                var carSpec = car != null ? CarCatalog.Get(car) : null;
                 for (int i = first; i < rowsList.Count && i < first + shown; i++)
                     DrawRow(view, s, car, carSpec, rowsList[i], -(i - first) * BlockStep);
             }
@@ -373,7 +373,7 @@ namespace PSXRacing.OnFoot
             var s = S;
             if (s == null) return;
             var car = s.ActiveCar;
-            var carSpec = car != null ? CarCatalog.Get(car.specId) : null;
+            var carSpec = car != null ? CarCatalog.Get(car) : null;
             var offer = Junkyard.GetPull(s, car, carSpec, wreck, slot);
             string err = Junkyard.PullFromWreck(s, car, carSpec, wreck, slot);
             toast = err == null

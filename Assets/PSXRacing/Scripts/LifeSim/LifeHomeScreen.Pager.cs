@@ -24,7 +24,8 @@ namespace PSXRacing.LifeSim
     public partial class LifeHomeScreen
     {
         /// <summary>The foot of a paged screen: the row of PREVIOUS / NEXT and its gap.</summary>
-        const float PagerRowH = 44f, PagerFoot = 54f;
+        const float PagerRowH = 44f;
+        internal const float PagerFoot = 54f;
         int pagerPage, pagerPages = 1;
         string pagerKey = "";
 
@@ -96,20 +97,24 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>PREVIOUS, where you are, NEXT: at the body's foot.</summary>
-        void PagerFootRow(int page, int pages)
+        void PagerFootRow(int page, int pages) => PagerFootRow(body, ColL, ColR, BodyH, page, pages, d => PagerStep(d));
+
+        /// <summary>The same row for a menu of its own (the arcade: ArcadeFrontEnd). <paramref name="step"/> gets -1 or +1.</summary>
+        internal static void PagerFootRow(RectTransform body, float colL, float colR, float bodyH, int page, int pages, System.Action<int> step)
         {
-            float rowTop = -(BodyH - PagerRowH - 4f);
-            float bw = Mathf.Min(240f, (ColW - 190f) * 0.5f);
-            var prevBtn = MenuKit.Button(body, "<  PREVIOUS", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, bw), rowTop),
-                new Vector2(bw, PagerRowH), pagerHasPrev ? (UnityEngine.Events.UnityAction)(() => PagerStep(-1)) : null, 17,
-                pagerHasPrev ? GoBg : MenuKit.BtnBgDisabled);
+            float rowTop = -(bodyH - PagerRowH - 4f);
+            float bw = Mathf.Min(240f, (colR - colL - 190f) * 0.5f);
+            bool hasPrev = page > 0, hasNext = page < pages - 1;
+            var prevBtn = MenuKit.Button(body, "<  PREVIOUS", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(colL, bw), rowTop),
+                new Vector2(bw, PagerRowH), hasPrev ? (UnityEngine.Events.UnityAction)(() => step(-1)) : null, 17,
+                hasPrev ? GoBg : MenuKit.BtnBgDisabled);
             prevBtn.gameObject.name = "Btn_pager_prev";
-            var nextBtn = MenuKit.Button(body, "NEXT  >", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColR - bw, bw), rowTop),
-                new Vector2(bw, PagerRowH), pagerHasNext ? (UnityEngine.Events.UnityAction)(() => PagerStep(1)) : null, 17,
-                pagerHasNext ? GoBg : MenuKit.BtnBgDisabled);
+            var nextBtn = MenuKit.Button(body, "NEXT  >", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(colR - bw, bw), rowTop),
+                new Vector2(bw, PagerRowH), hasNext ? (UnityEngine.Events.UnityAction)(() => step(1)) : null, 17,
+                hasNext ? GoBg : MenuKit.BtnBgDisabled);
             nextBtn.gameObject.name = "Btn_pager_next";
             MenuKit.Label(body, "PAGE " + (page + 1) + " / " + pages, 20, new Vector2(0.5f, 1f),
-                new Vector2((ColL + ColR) * 0.5f, rowTop), TextAnchor.MiddleCenter, MenuKit.Accent, 180f, PagerRowH, bold: true)
+                new Vector2((colL + colR) * 0.5f, rowTop), TextAnchor.MiddleCenter, MenuKit.Accent, 180f, PagerRowH, bold: true)
                 .gameObject.name = "PagerWhere";
         }
 
@@ -127,17 +132,18 @@ namespace PSXRacing.LifeSim
         bool PagerInput(int step)
         {
             if (!HomeMenu.On || pagerTurnAct == null) return false;
-            var mouse = UnityEngine.InputSystem.Mouse.current;
-            if (step == 0 && mouse != null)
-            {
-                float wy = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(wy) > 0.01f && Time.unscaledTime - pagerWheelAt > 0.2f)
-                {
-                    step = wy < 0f ? 1 : -1;
-                    pagerWheelAt = Time.unscaledTime;
-                }
-            }
+            if (step == 0) step = PagerWheel(ref pagerWheelAt);
             return step != 0 && PagerStep(step);
+        }
+
+        /// <summary>A notch of the wheel: a page on or back, five a second at the most.</summary>
+        internal static int PagerWheel(ref float last)
+        {
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            float wy = mouse != null ? mouse.scroll.ReadValue().y : 0f;
+            if (Mathf.Abs(wy) <= 0.01f || Time.unscaledTime - last <= 0.2f) return 0;
+            last = Time.unscaledTime;
+            return wy < 0f ? 1 : -1;
         }
 
         /// <summary>A house page's view does not scroll: the content is the view's height, the ScrollRect off.</summary>

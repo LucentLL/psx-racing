@@ -337,6 +337,7 @@ namespace PSXRacing
                     case "noses": yield return StillNoses(Mathf.Clamp((int)F(1, 40f), 1, 400), A(2) == "old"); break;   // (PerfTour.Look.cs)
                     case "field": yield return StillField(A(1), A(2), A(3) == "old", off); break;
                     case "damage": StillDamage(A(1)); break;
+                    case "book": StillBook(A(1)); break;   // (PerfTour.Look149.cs)
                     case "car": StillCarSay(A(1)); break;
                     case "parts": { var cb = car != null ? car.GetComponent<CarBody>() : null; yield return PartsTo(cb != null ? cb.bodyFilter : null, cb != null ? cb.Def : null, A(1), StillSay); break; }   // (PerfTour.Parts.cs)
                     case "lift": yield return PartsLift(A(1) != "down"); break;

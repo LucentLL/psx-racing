@@ -860,7 +860,7 @@ namespace PSXRacing
                     p.inc = Land(now);                                // the landing of a DROP takes its belly pulse
                 // a rub along something that stands: by what it PUSHES, not by how fast it closes - the end face of the next piece of a
                 // barrier closes at the car's full speed and pushes nothing (80 mph: 4 hits). It is a rub until it pushes harder (Unrub)
-                bool rub = orb == null && !narrow && (zone == DamageModel.ZSide || zone == DamageModel.ZCorner || glancing) && !Hard(p, zone);
+                bool rub = orb == null && !narrow && (zone == DamageModel.ZSide || zone == DamageModel.ZCorner || glancing || Scuffing(zone, side, now)) && !Hard(p, zone);
                 if (p.inc == null)
                     p.inc = JoinOrOpen(DamageModel.KHit, zone, side, corner, now, narrow, glancing,
                                        c.collider != null ? c.collider.name : "?", rub);
@@ -1054,6 +1054,18 @@ namespace PSXRacing
         /// flank; anything that hits harder, and any hit of band 2 and up, stays by itself.</summary>
         static bool OneScrape(Incident o, int zone, int side) =>
             o.band <= 1 && o.side * side > 0 && Flank(o.zone) && Flank(zone);
+        /// <summary>12-29: a scuff runs on that flank at this moment, on another part of the car. The nose that then touches the same rock face lightly
+        /// was turned into it by that very scrape (50 mph along the rocks: a third hit 0.1 s after the second), and it touches it squarely, so
+        /// "glancing" did not catch it. Pushes it harder later, it still becomes a hit of its own (Unrub).</summary>
+        bool Scuffing(int zone, int side, float now)
+        {
+            for (int i = incidents.Count - 1; i >= Mathf.Max(0, incidents.Count - 8); i--)
+            {
+                var o = incidents[i];
+                if (o.kind == DamageModel.KHit && o.look == LookOnly && o.zone != zone && now - o.tLast <= DamageModel.MergeSeconds && OneScrape(o, zone, side)) return true;
+            }
+            return false;
+        }
         static bool Flank(int zone) => zone == DamageModel.ZSide || zone == DamageModel.ZCorner || zone == DamageModel.ZFront || zone == DamageModel.ZRear;
 
         int NewHitId()

@@ -40,6 +40,7 @@ namespace PSXRacing
                 else if (IsDeskPlace(id)) yield return HomeDesk(id, hour, weather);   // desk, ring, footphone, footage (PerfTour.Desk.cs)
                 else if (id == "pick" || id == "garage" || id.StartsWith("tab-")) yield return HomeViewer(id.StartsWith("tab-") ? id.Substring(4) : id);
                 else if (id == "quit" || id.StartsWith("quit:")) yield return HomeQuit(id, hour, weather);   // (PerfTour.Crash.cs)
+                else if (id == "race" || id.StartsWith("race:")) yield return HomeRace(id, hour, weather);   // (PerfTour.Look149.cs)
                 else if (id.Length > 0) Say("SKIP home " + id + ": no such place");
             }
         }

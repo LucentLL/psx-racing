@@ -124,6 +124,17 @@ $icons = [ordered]@{
         Disc 46 56 7
         Hole { Disc 46 56 2.6 }
     }
+    # a belt-driven blower on its manifold: the scoop, the ribbed case, the snout with its pulley, the belt down
+    blower = {
+        Poly @(40,32, 46,10, 84,10, 84,18, 76,32)
+        Box 34 32 50 6 1
+        Box 28 40 64 28 5
+        Box 34 71 52 7 1
+        Poly @(38,80, 82,80, 92,94, 28,94)
+        Box 18 48 12 12 2
+        Disc 12 54 10; Disc 12 86 7; Box 2 54 5 32 0; Box 17 54 5 32 0
+        Hole { Disc 12 54 4; Disc 12 86 2.6; for ($i = 0; $i -lt 5; $i++) { Box (36 + $i * 11) 45 5 18 2 } }
+    }
     # a shaft between two wheels through a diff
     drivetrain = {
         Box 5 18 13 64 5; Box 82 18 13 64 5

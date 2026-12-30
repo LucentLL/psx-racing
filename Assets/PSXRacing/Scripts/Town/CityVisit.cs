@@ -247,7 +247,7 @@ namespace PSXRacing.Town
         void SetDown()
         {
             if (visit == null || visit.car == null) return;
-            var spec = CarCatalog.Get(visit.car.specId);
+            var spec = CarCatalog.Get(visit.car);
             var def = CarShell.DefFor(spec);
             if (def == null) return;
             Physics.SyncTransforms();
@@ -667,7 +667,7 @@ namespace PSXRacing.Town
             forecourt?.Hold(false);
             var own = S.FindCar(RaceHandoff.CarId);
             // The one car without a sheet of figures cannot be put back under him: that drive starts from the house, as before.
-            if (own == null || CarCatalog.Get(own.specId ?? "") == null || CarCatalog.Get(v.car.specId) == null || Applier() == null || forecourt == null)
+            if (own == null || CarCatalog.Get(own) == null || CarCatalog.Get(v.car) == null || Applier() == null || forecourt == null)
             {
                 S.activeViewing = v.key;
                 TownExit.GoHome(player, "viewing", commute: false);
@@ -715,7 +715,7 @@ namespace PSXRacing.Town
             var body = player.GetComponent<CarBody>();
             var def = body != null ? body.Def : null;
             if (def == null) return;
-            var spec = CarCatalog.Get(own.specId);
+            var spec = CarCatalog.Get(own);
             float mid = CarModelLibrary.Fit(def, CarModelLibrary.SpecGeometry.Of(spec)).P(def.colliderCenter).z;
             ownSpot = new GameObject("OwnCarParked").transform;
             ownSpot.SetPositionAndRotation(player.transform.TransformPoint(0f, 0f, mid), ownWay);

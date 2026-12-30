@@ -261,7 +261,7 @@ namespace PSXRacing.LifeSim
         public static bool CanPickLens(LifeState s, OwnedCar car)
         {
             if (s == null || !s.debugMode || car == null) return false;
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             var def = spec != null ? CarModelLibrary.LoadFor(spec) : null;
             return def != null && def.HasLensVariant;
         }
@@ -648,7 +648,7 @@ namespace PSXRacing.LifeSim
             if (car == null) return false;
             // A race car is already built — a fact about the CAR, which the
             // bench honours like the shop's other two (see the class comment).
-            if (Upgrades.RaceCarRefuses(CarCatalog.Get(car.specId), kind) != null) return false;
+            if (Upgrades.RaceCarRefuses(CarCatalog.Get(car), kind) != null) return false;
             int before = Upgrades.GetStage(car, kind);
             Upgrades.SetStage(car, kind, stage);
             return Upgrades.GetStage(car, kind) != before;
@@ -731,6 +731,7 @@ namespace PSXRacing.LifeSim
             for (var k = Upgrades.Kind.Power; k <= Upgrades.LastKind; k++)
                 Upgrades.SetStage(car, k, 0);
             foreach (var mod in Upgrades.AllMods) Upgrades.SetMod(car, mod, false);
+            car.turboOff = false;
         }
 
         // ------------------------------------------------------------------
@@ -858,7 +859,7 @@ namespace PSXRacing.LifeSim
             // this crash for the exit stamp).
             var resp = applier != null && applier.playerCar != null
                 ? applier.playerCar.GetComponent<CollisionResponder>() : null;
-            if (leaving != null && resp != null && resp.Ledger != null && CarCatalog.Get(car.specId ?? "") != null)
+            if (leaving != null && resp != null && resp.Ledger != null && CarCatalog.Get(car) != null)
                 CrashBank.ApplyOutcome(leaving, resp.Ledger.Total);
 
             s.activeCar = car.id;

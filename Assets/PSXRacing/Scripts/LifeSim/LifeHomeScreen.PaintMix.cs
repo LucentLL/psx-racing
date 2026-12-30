@@ -25,7 +25,7 @@ namespace PSXRacing.LifeSim
         void BuildPaintMix(OwnedCar car, CarModelDef def, int worn, int show)
         {
             const float G = 8f;
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             StripName(CarWhere.PaintShopName(S, car).ToUpperInvariant());
             StripExit();
             var booth = Paint.InBooth(S, car);

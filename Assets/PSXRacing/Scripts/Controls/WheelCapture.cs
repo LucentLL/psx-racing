@@ -62,7 +62,7 @@ namespace PSXRacing
 
         public void Cancel()
         {
-            if (Busy) { phase = Phase.Idle; result = "CANCELLED"; }
+            if (Busy) { phase = Phase.Idle; result = "CANCELED"; }
         }
 
         Snap Base(RawPad p)
@@ -290,7 +290,7 @@ namespace PSXRacing
                 {
                     case Phase.Left: return "TURN LEFT";
                     case Phase.Right: return "NOW RIGHT";
-                    case Phase.Centre: return "CENTRE IT";
+                    case Phase.Centre: return "CENTER IT";
                     case Phase.Press: return "PRESS IT";
                     case Phase.Release: return "LET GO";
                     case Phase.Button: return "PRESS ONE";
@@ -309,7 +309,7 @@ namespace PSXRacing
                 {
                     case Phase.Left: return "Turn the wheel fully LEFT, to its stop. Escape cancels.";
                     case Phase.Right: return "Now turn it fully RIGHT, to the other stop.";
-                    case Phase.Centre: return "Now bring it back to the CENTRE and let it rest there.";
+                    case Phase.Centre: return "Now bring it back to the CENTER and let it rest there.";
                     case Phase.Press: return "Press the pedal all the way down, then let it go. Nothing else.";
                     case Phase.Release: return "Now let it go all the way.";
                     case Phase.Button: return "Press the button (or pull the lever) you want. Wait " + Mathf.CeilToInt(ButtonTimeout) + " seconds to clear it instead.";

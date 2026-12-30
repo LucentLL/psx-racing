@@ -188,7 +188,7 @@ namespace PSXRacing.LifeSim
             string no = refusal != null ? refusal(car) : CarStays(car);
             string word = no ?? fits;
             Color bg = no == null ? StGoodBg : StBadBg;
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             float sw = 36f, tx = px + 12f + sw + 10f, tw = pw - sw - 34f;
             float line = Mathf.Min(30f, h * 0.36f);
             var sr = CarSwatch(body, "CarPaint", px + 12f, top - (h - 24f) * 0.5f, sw, 24f, PaintOf(spec, car), 6f);

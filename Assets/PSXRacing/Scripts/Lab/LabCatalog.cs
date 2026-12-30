@@ -17,9 +17,10 @@ namespace PSXRacing
     /// </summary>
     public static class LabCatalog
     {
-        public static readonly string[] TabNames = { "RAIN", "LIGHTS", "WORLD", "CARS", "TRAFFIC", "TAPES" };
+        public static readonly string[] TabNames = { "KEEP OR CUT", "RAIN", "LIGHTS", "WORLD", "CARS", "TRAFFIC", "TAPES" };
         public static readonly string[] TabBlurbs =
         {
+            "The big features. OFF is the game without it: drive both, then say what stays.",
             "The rain: on the road, the glass and the cars, and the spray.",
             "Street lamps, their pools, car lamps and the night.",
             "Haze, tunnels, the fall, the race map.",
@@ -53,7 +54,7 @@ namespace PSXRacing
             return n == 0 ? "ALL DEFAULT" : n + " CHANGED";
         }
 
-        static string When(LabWhen w) => w == LabWhen.Now ? "AT ONCE" : w == LabWhen.NextLoad ? "NEXT LOAD" : "BUILT IN";
+        internal static string When(LabWhen w) => w == LabWhen.Now ? "AT ONCE" : w == LabWhen.NextLoad ? "NEXT LOAD" : "BUILT IN";
 
         /// <summary>The value at the right of a row.</summary>
         public static string Value(LabRow r)
@@ -62,7 +63,12 @@ namespace PSXRacing
             // (a live row whose loaded level has nothing to flip says what the build has: the conifers on a card stage)
             string bv = r.builtValue != null ? r.builtValue() : null;
             if (bv != null) return bv;
-            string s = r.StateWord(r.Chosen);
+            return State(r, r.StateWord(r.Chosen));
+        }
+
+        /// <summary>That word and how it stands: LOCKED, NEXT LOAD, DEFAULT or CHANGED.</summary>
+        internal static string State(LabRow r, string s)
+        {
             if (r.EnvHeld) return s + " · LOCKED";
             if (LabSwitches.Pending(r)) return s + " · NEXT LOAD";
             return s + (r.Chosen == r.Default ? " · DEFAULT" : " · CHANGED");
@@ -83,7 +89,8 @@ namespace PSXRacing
         {
             var list = new List<SettingItem>();
             var g = (LabGroup)Mathf.Clamp(tab, 0, TabNames.Length - 1);
-            foreach (var row in LabThemes.Order(g, LabSwitches.Rows(g)))
+            if (g == LabGroup.Keep) LabKeep.Add(list);
+            else foreach (var row in LabThemes.Order(g, LabSwitches.Rows(g)))
             {
                 var r = row.Key;
                 list.Add(new SettingItem

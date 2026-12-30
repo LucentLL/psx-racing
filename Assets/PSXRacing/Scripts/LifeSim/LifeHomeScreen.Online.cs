@@ -79,7 +79,7 @@ namespace PSXRacing.LifeSim
             {
                 case "web": return new PcAddr { id = id, name = KolNet.Name + " START PAGE", url = KolNet.Url("start"), icon = "web16" };
                 case "map": return new PcAddr { id = id, name = "CHARLOTTE CITY MAP", url = KolNet.Url("maps", "charlotte/"), icon = "map16" };
-                case "ranks": return new PcAddr { id = id, name = "QUEEN CITY STREET LIST", url = KolNet.Url("members", "~qcstreet/"), icon = "ranks16" };
+                case "ranks": return new PcAddr { id = id, name = Blacklist.SiteName, url = Blacklist.SiteUrl, icon = "ranks16" };
             }
             var p = Places.ById(id);
             return new PcAddr
@@ -107,6 +107,7 @@ namespace PSXRacing.LifeSim
                 }
                 list.Add(PcAddrFor(id));
             }
+            if (Blacklist.SiteNew(S)) Take("ranks");   // (he has just been put on it: first of all, until he has looked)
             foreach (var id in used) Take(id);
             foreach (var id in ids) Take(id);
             return list;
@@ -338,6 +339,16 @@ namespace PSXRacing.LifeSim
             var hello = PcText("Welcome, " + (string.IsNullOrEmpty(S.playerName) ? "member" : S.playerName) + ".   " + day, 20, px + 430f, y, dayW, 54f, Color.white, TextAnchor.MiddleRight);
             if (!FitNoCut(hello, dayW - 14f)) { hello.text = day; hello.fontSize = 20; }
             y -= 66f;
+            // The list has a line of its own once he is on it: where he stands, or the series that is on.
+            if (S.blInvited && PcSites.On)
+            {
+                const float LineH = 38f;
+                var go = PcButton("", px, y, pw, LineH, () => PcGo("ranks"), 20, new Color(1f, 0.93f, 0.45f, 1f), PcOnBright);
+                go.gameObject.name = "Btn_list_line";
+                var says = PcText("", 20, -pw * 0.5f + 12f, 0f, pw - 24f, LineH, PcOnBright, bold: true, parent: go.transform);
+                foreach (string s in PcListLines()) { says.fontSize = 20; says.text = s; if (FitNoCut(says, pw - 24f)) break; }
+                y -= LineH + 8f;
+            }
             PcText("YOUR ADDRESSES, THE LAST USED FIRST", 20, px, y, pw, 28f, PcInk, bold: true);
             y -= 31f;
 
@@ -368,6 +379,23 @@ namespace PSXRacing.LifeSim
                 FitNoCut(PcText(a.url, 20, l + 12f, -cell * 0.5f + 1f, tw, cell * 0.5f - 2f, PcAccentInk, parent: b.transform), tw);
             }
             PcBevel(box, false);
+        }
+
+        /// <summary>The start page's line about the list, the longest way to say it first.</summary>
+        IEnumerable<string> PcListLines()
+        {
+            var ch = S.blChallenge;
+            string you = "#" + Blacklist.PlayerRank(S) + " OF " + Blacklist.BoardSize, now;
+            if (ch != null && ch.Live)
+            {
+                int left = ch.deadlineDay - S.day;
+                now = "RACE " + ch.LegNumber + " OF " + Blacklist.SeriesRaces + " WITH " + ch.alias + ", " + (left <= 0 ? "LAST DAY" : left + (left == 1 ? " DAY LEFT" : " DAYS LEFT"));
+            }
+            else if (Blacklist.SiteNew(S)) now = "YOU ARE ON IT NOW, " + you;
+            else now = "YOU ARE " + you + (Blacklist.CanChallengeUp(S) ? ", NEXT UP: " + Blacklist.Above(S).alias : "");
+            yield return Blacklist.SiteName + ":  " + now;
+            yield return "STREET LIST:  " + now;
+            yield return now;
         }
 
         // =================== the boot screen ===================

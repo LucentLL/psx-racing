@@ -98,7 +98,7 @@ namespace PSXRacing
 
             if (playerCar != null)
             {
-                var spec = CarCatalog.Get(RaceHandoff.CarSpecId);
+                var spec = RaceHandoff.CarSheet;
                 if (spec != null)
                 {
                     // Shell BEFORE spec: fitting a body writes wheel radius, and
@@ -308,7 +308,7 @@ namespace PSXRacing
         public void ReapplyCar()
         {
             if (playerCar == null) return;
-            var spec = CarCatalog.Get(RaceHandoff.CarSpecId);
+            var spec = RaceHandoff.CarSheet;
             if (spec != null) SpecPlayerCar(spec);
             ApplyCarCondition(firstRun: false);
             ApplyHudFlags();
@@ -372,7 +372,7 @@ namespace PSXRacing
         public bool SwapCar()
         {
             if (playerCar == null) return false;
-            var spec = CarCatalog.Get(RaceHandoff.CarSpecId);
+            var spec = RaceHandoff.CarSheet;
             if (spec == null) return false;
 
             var body = playerCar.Body != null ? playerCar.Body : playerCar.GetComponent<Rigidbody>();

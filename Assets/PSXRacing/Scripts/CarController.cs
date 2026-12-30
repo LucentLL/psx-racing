@@ -2885,6 +2885,10 @@ namespace PSXRacing
             if (currentGear == -1)
             {
                 if (throttleInput > 0.3f && forwardSpeed > -0.5f) { currentGear = 1; reverseHold = 0f; }
+                // A LIGHT FOOT (2026-12-30). At a stop the held brake takes reverse after 0.4 s, and this box came out of it only at a
+                // third of the gas: under that the gas is the BRAKE in reverse, and a car at a red light stood there with the pedal
+                // down. At rest and with the brake let go, any gas means forward. While it still rolls back, gas brakes as before.
+                else if (!manualMode && throttleInput > 0.05f && brakeInput < 0.05f && forwardSpeed > -0.12f) { currentGear = 1; reverseHold = 0f; }
             }
             // STOPPED means stopped, not "stopped along the nose": forwardSpeed
             // of a car sliding SIDEWAYS is near zero, and a held brake then
@@ -3784,6 +3788,8 @@ namespace PSXRacing
                 fBrake = Mathf.Min(fBrake, EngineBrakeRearCircleShare * rearCircleTotal);
                 driveForce -= fBrake * Mathf.Sign(forwardSpeed);
             }
+            float converter = ConverterPush(accelPedal, brakePedal, ratio);   // (12-30: the automatic at a walk, CarController.Converter.cs)
+            if (converter > driveForce) { driveForce = converter; tractionForce = Mathf.Max(tractionForce, converter); }
             if (Grid != GridPhase.Off) tractionForce = driveForce = GridDrive(dt);
 
             bool abs = Abs;
@@ -4757,7 +4763,7 @@ namespace PSXRacing
         /// </summary>
         public void TeleportTo(Vector3 position, Quaternion rotation)
         {
-            TeleportCount++; DropEase();
+            TeleportCount++; DropEase(); converterMoves = false;   // (a car that is put down stands, automatic or not, until he touches the gas)
             ForgetGround(rotation);
 #if UNITY_EDITOR
             Teleported?.Invoke(this, transform.position, position);

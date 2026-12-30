@@ -13,13 +13,16 @@ namespace PSXRacing
     /// adds the DnB over it (it will be two tracks, so it just smooth switches back and forth, for this reason
     /// both tracks need to be same duration)").
     ///
-    /// Two or three files and a small text file with the same first name:
-    ///   Name_AMBIENT.wav   the calm level (needed)
+    /// ONE LEVEL: one file, any name, that is the title (or Name_AMBIENT or Name_FULL alone). It plays the same in
+    /// menus and races.
+    /// TWO LEVELS: two or three files with the same first name:
+    ///   Name_AMBIENT.wav   the calm level
     ///   Name_FULL.wav      the same with the drum and bass over it
     ///   Name_DNB.wav       the drums and bass alone
-    ///   Name.txt           what the files cannot say (<see cref="Template"/>); every line may be left out
-    /// AMBIENT and one of the other two are needed. With DNB the ambient file is left alone and the drums are
-    /// laid over it; with FULL the two are cross-faded (MusicPlayer).
+    /// AMBIENT and one of the other two. With DNB the ambient file is left alone and the drums are
+    /// laid over it; with FULL the two are cross-faded (MusicPlayer). DNB alone is no track.
+    /// Either way with a small text file, Name.txt: what the files cannot say (<see cref="Template"/>); every line
+    /// may be left out.
     ///
     /// This class holds the text and nothing of Unity's: the game, the editor's importer and the check share it.
     /// </summary>
@@ -33,7 +36,7 @@ namespace PSXRacing
         public int beatsPerBar = 4;
         /// <summary>Where the first beat of the first bar lies, seconds from the file's start.</summary>
         public double firstBeat;
-        /// <summary>The part that repeats, seconds; an end of 0 = the end of the file.</summary>
+        /// <summary>The part that repeats, seconds; an end of 0 = the end of the sound.</summary>
         public double loopStart, loopEnd;
         /// <summary>The track louder or quieter than the game would play it by its loudness, dB.</summary>
         public float volumeDb;
@@ -50,10 +53,12 @@ namespace PSXRacing
         public double BarSeconds => bpm > 1f ? Math.Max(1, beatsPerBar) * 60.0 / bpm : 0.0;
         public string ShownTitle => string.IsNullOrEmpty(title) ? Pretty(id) : title;
 
-        /// <summary>The loop region in samples of a file <paramref name="samples"/> long at <paramref name="rate"/>.</summary>
-        public void LoopSamples(int samples, int rate, out int from, out int to)
+        /// <summary>The loop region in samples of a file <paramref name="samples"/> long at <paramref name="rate"/>. Without a loop
+        /// end of its own a track repeats where its sound ends (<paramref name="soundEnd"/>, 0 = not known), not where the file does:
+        /// a second and more of silence at the end was a hole in every repeat.</summary>
+        public void LoopSamples(int samples, int rate, out int from, out int to, int soundEnd = 0)
         {
-            to = loopEnd > 0.0 ? (int)Math.Round(loopEnd * rate) : samples;
+            to = loopEnd > 0.0 ? (int)Math.Round(loopEnd * rate) : samples - soundEnd > rate / 50 && soundEnd > rate / 2 ? soundEnd : samples;
             if (to > samples || to <= 0) to = samples;
             from = (int)Math.Round(Math.Max(0.0, loopStart) * rate);
             if (from >= to - rate / 2) from = 0;   // a region under half a second is a mistake, not a loop
@@ -72,7 +77,7 @@ namespace PSXRacing
         // ---- names ----------------------------------------------------------
 
         /// <summary>"NightShift_AMBIENT" is the ambient layer of "NightShift". Any mix of capitals, and - or a
-        /// space in place of the _ .</summary>
+        /// space in place of the _ . A name without a level is None: a track of its own, of one level.</summary>
         public static MusicLayer Split(string fileName, out string id)
         {
             id = fileName ?? "";
@@ -82,8 +87,21 @@ namespace PSXRacing
             MusicLayer l = tail == "AMBIENT" || tail == "AMB" ? MusicLayer.Ambient
                          : tail == "FULL" ? MusicLayer.Full
                          : tail == "DNB" || tail == "DRUMS" || tail == "STEM" ? MusicLayer.Dnb : MusicLayer.None;
+            if (l == MusicLayer.Dnb && SaysMore(id, cut, tail)) return MusicLayer.None;
             if (l != MusicLayer.None) id = id.Substring(0, cut).TrimEnd('_', '-', ' ');
             return l;
+        }
+
+        /// <summary>"Song no drums" is the song without them and "Song with drums" the whole of it: neither is the drums
+        /// alone of a "Song no". (_DNB, the game's own ending, is taken at its word.)</summary>
+        static bool SaysMore(string name, int cut, string tail)
+        {
+            if (name[cut] == '_' && tail == "DNB") return false;
+            string head = name.Substring(0, cut).TrimEnd('_', '-', ' ');
+            int at = head.LastIndexOfAny(new[] { '_', '-', ' ' });
+            if (at >= 0 && head[at] != name[cut]) return false;      // "Say No_DRUMS": the drums of "Say No"
+            string word = head.Substring(at + 1).ToUpperInvariant();
+            return word == "NO" || word == "WITHOUT" || word == "MINUS" || word == "LESS" || word == "WITH" || word == "PLUS" || word == "AND";
         }
 
         /// <summary>NightShift -> Night Shift; night_shift -> night shift.</summary>
@@ -103,18 +121,21 @@ namespace PSXRacing
 
         // ---- the text file --------------------------------------------------
 
-        public static string Template(string id) =>
-            "title = " + Pretty(id) + "\r\n" +
+        /// <summary>The text file the game writes for a track without one. One level: its title is the file's name, and
+        /// nothing is asked about drums that are not there.</summary>
+        public static string Template(string id, bool oneLevel = false) =>
+            "title = " + (oneLevel ? id : Pretty(id)) + "\r\n" +
             "artist = \r\n" +
             "bpm = \r\n" +
             "beats per bar = 4\r\n" +
             "first beat = 0        (seconds into the file)\r\n" +
             "loop start = 0        (seconds; 0 = the start of the file)\r\n" +
-            "loop end = 0          (seconds; 0 = the end of the file)\r\n" +
+            "loop end = 0          (seconds; 0 = where the sound ends)\r\n" +
             "volume = 0            (dB, + louder, - quieter; the game already makes all tracks equally loud)\r\n" +
             "play in = everywhere  (everywhere, menus or races)\r\n" +
+            (oneLevel ? "" :
             "drums in = 2          (bars the drums take to come in)\r\n" +
-            "drums out = 4         (bars they take to leave)\r\n";
+            "drums out = 4         (bars they take to leave)\r\n");
 
         /// <summary>Read the text file. Unknown lines are noted, never fatal; a missing file is a track with the
         /// defaults and its file name for a title.</summary>

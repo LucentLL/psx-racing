@@ -92,6 +92,7 @@ namespace PSXRacing
             RaceHandoff.Solo = true;
             LifeHomeScreen.FillCarRequestFor(S, mine);
             RaceHandoff.CarId = owned;
+            RaceHandoff.CarSpecId = mine.specId;
             LifeSimManager.Save();
             Time.timeScale = 1f;
             int scene = TrackCatalog.SceneIndex(venue);

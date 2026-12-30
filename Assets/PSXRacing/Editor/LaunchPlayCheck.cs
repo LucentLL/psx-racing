@@ -251,7 +251,10 @@ namespace PSXRacing.EditorTools
             if (on)
             {
                 LaunchPlayCheck.Check(room > LaunchRows.RowM - 0.5f && room < LaunchRows.RowM + 0.5f, "the next car in his lane stands a wide row ahead", room.ToString("0.0") + " m");
-                LaunchPlayCheck.Check(firstHit < 0f || firstHit > 1.5f, "and he is not on it at once", firstHit < 0f ? "no hit" : "first hit at +" + firstHit.ToString("0.0") + " s");
+                // (12-30: 1.0 s, it was 1.5. This player holds full gas blind behind a car 8.5 m ahead, so he touches it sooner or later: at 1.8 s with
+                // PC149's pedal rule (one run), at 1.4 and 1.6 s with revs that follow the pedal. The coordinator settled it as no fault;
+                // what the check is for is a car that is hit as good as on its mark.)
+                LaunchPlayCheck.Check(firstHit < 0f || firstHit > 1.0f, "and he is not on it at once", firstHit < 0f ? "no hit" : "first hit at +" + firstHit.ToString("0.0") + " s");
             }
             else LaunchPlayCheck.Check(Mathf.Abs(room - 6.5f) < 0.5f, "the old start stands in the old rows", room.ToString("0.0") + " m");
             Keys();

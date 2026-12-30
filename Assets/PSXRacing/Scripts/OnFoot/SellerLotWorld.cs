@@ -92,7 +92,7 @@ namespace PSXRacing.OnFoot
 
             if (visit != null && visit.car != null && carSpot != null)
             {
-                var spec = CarCatalog.Get(visit.car.specId);
+                var spec = CarCatalog.Get(visit.car);
                 var def = CarShell.DefFor(spec);
                 if (def != null)
                 {

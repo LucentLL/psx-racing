@@ -17,7 +17,7 @@ namespace PSXRacing.EditorTools
         /// <summary>Not looked at: the pan, a wheel well, the bowl under a pop-up lamp's lid, our own dark walls.</summary>
         public const byte Skip = 9;
 
-        public sealed class Found { public float lamp = 1f, metal = 1f, lampCm2, metalCm2, strip; public string lampAt = "", metalAt = "", stripAt = ""; }
+        public sealed class Found { public float lamp = 1f, metal = 1f, lampCm2, metalCm2, strip; public string lampAt = "", metalAt = "", stripAt = ""; public Vector3 stripMid; }
 
         /// <summary>The largest stretch of a triangle, whole against bent.</summary>
         public static float Longer(Vector3 a, Vector3 b, Vector3 c, Vector3 A, Vector3 B, Vector3 C)
@@ -81,11 +81,11 @@ namespace PSXRacing.EditorTools
         /// <summary>One bent shape measured. <paramref name="sofar"/>: only a strip longer than this is looked at again on the bent car (what the bending hid does not count).</summary>
         public static Found Of(CrashSource s, CrashWork w, bool[] seen, byte[] kind, float sofar = 0f)
         {
-            var o = new Found(); var T = s.tris; var W = s.weld; var R = s.wpos; var over = new List<int>();
+            var o = new Found(); var T = s.tris; var W = s.weld; var R = Steel(s, w); var over = new List<int>();
             for (int i = 0; i < kind.Length; i++)
             {
                 if (!seen[i] || kind[i] == Skip) continue;
-                int a = W[T[3 * i]], b = W[T[3 * i + 1]], d = W[T[3 * i + 2]]; Vector3 ma = w.Move(a), mb = w.Move(b), md = w.Move(d);
+                int a = W[T[3 * i]], b = W[T[3 * i + 1]], d = W[T[3 * i + 2]]; Vector3 ma = s.wpos[a] + w.Move(a) - R[a], mb = s.wpos[b] + w.Move(b) - R[b], md = s.wpos[d] + w.Move(d) - R[d];
                 if (ma == mb && mb == md) continue;
                 Vector3 A = R[a] + ma, B = R[b] + mb, D = R[d] + md; float l = Longer(R[a], R[b], R[d], A, B, D);
                 if (kind[i] == CrashHard.Piece)
@@ -102,10 +102,18 @@ namespace PSXRacing.EditorTools
             }
             if (Longest(s, w, over, null, o) > Mathf.Max(StripMost, sofar))
             {
-                var P = new Vector3[R.Length]; for (int i = 0; i < P.Length; i++) P[i] = R[i] + w.Move(i);
+                var P = new Vector3[R.Length]; for (int i = 0; i < P.Length; i++) P[i] = s.wpos[i] + w.Move(i);
                 Longest(s, w, over, Seen(s, P), o);
             }
             return o;
+        }
+
+        /// <summary>Which place of the steel each corner stands for: where it was made, or where along its sheet it was put onto a fold (the picture goes with it).</summary>
+        static Vector3[] Steel(CrashSource s, CrashWork w)
+        {
+            if (w.slid.Length != s.wpos.Length) return s.wpos;
+            var R = (Vector3[])s.wpos.Clone(); for (int i = 0; i < R.Length; i++) R[i] += w.slid[i];
+            return R;
         }
 
         static float Longest(CrashSource s, CrashWork w, List<int> over, bool[] seen, Found o)
@@ -124,7 +132,7 @@ namespace PSXRacing.EditorTools
                 int r = Root(i); Vector3 p = R[i] + w.Move(i);
                 lo[r] = lo.TryGetValue(r, out var l) ? Vector3.Min(l, p) : p; hi[r] = hi.TryGetValue(r, out var h) ? Vector3.Max(h, p) : p;
             }
-            foreach (var e in lo) { float d = (hi[e.Key] - e.Value).magnitude; if (d > o.strip) { o.strip = d; o.stripAt = At(R[e.Key]); } }
+            foreach (var e in lo) { float d = (hi[e.Key] - e.Value).magnitude; if (d > o.strip) { o.strip = d; o.stripAt = At(R[e.Key]); o.stripMid = (hi[e.Key] + e.Value) * 0.5f; } }
             return o.strip;
         }
     }

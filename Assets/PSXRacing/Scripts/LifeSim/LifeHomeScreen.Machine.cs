@@ -169,7 +169,7 @@ namespace PSXRacing.LifeSim
             if (list.Count == 0)
             {
                 float ey = y - 6f;
-                PcPara("Nothing printed yet. PRINT PAGE on the Rankings site prints the week's list; signing up for an event prints the maps of its races.", 20, x + 10f, ref ey, cw - 20f, PcDim);
+                PcPara("Nothing printed yet. PRINT PAGE on the street list's site prints the week's list; signing up for an event prints the maps of its races.", 20, x + 10f, ref ey, cw - 20f, PcDim);
             }
             for (int k = 0; k < list.Count && k < 12; k++)
             {

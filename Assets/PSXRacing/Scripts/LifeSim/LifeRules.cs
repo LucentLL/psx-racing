@@ -1284,7 +1284,7 @@ namespace PSXRacing.LifeSim
 
             int reference = car.catalogPrice > 0 ? car.catalogPrice : Mathf.Max(1, car.paidPrice);
             int tier = StreetTier(s.streetRep).idx;
-            var playerSpec = CarCatalog.Get(car.specId);
+            var playerSpec = CarCatalog.Get(car);
             return FillOpponentFieldFor(playerSpec, reference, tier);
         }
 
@@ -1895,7 +1895,7 @@ namespace PSXRacing.LifeSim
                 // pools tag their rows by cause and "cooling" is one of them —
                 // cooling_fail itself, and the two gasket rows that a hot engine
                 // is exactly how you get.
-                var spec = CarCatalog.Get(car.specId);
+                var spec = CarCatalog.Get(car);
                 AddFault(s, car, FaultCause.Stamp(FaultCatalog.RollWearFault(
                     car, "engine", damage >= HeatFaultDamage * 3f, "cooling",
                     spec != null ? spec.origin : "jpn"), FaultCause.Heat, s.day, car.odoMiles,
@@ -2269,9 +2269,12 @@ namespace PSXRacing.LifeSim
                         // Never onto a race car: it is already built, and the
                         // physics would ignore the stage anyway (CarTune.
                         // BoughtOf). The v16 migration refunds any such job.
-                        if (Upgrades.RaceCarRefuses(CarCatalog.Get(car.specId), kind) == null)
+                        if (Upgrades.RaceCarRefuses(CarCatalog.Get(car), kind) == null)
+                        {
                             Upgrades.SetStage(car, kind,
                                 Mathf.Max(Upgrades.GetStage(car, kind), p.upgradeStage));
+                            if (p.turboOff && kind == Upgrades.Kind.Power) car.turboOff = true;   // (the factory's turbo came off for it)
+                        }
                         s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + p.label + " installed");
                     }
                     else
@@ -2297,7 +2300,7 @@ namespace PSXRacing.LifeSim
                     // feeds the inspection layer rather than routing round it.
                     if (p.junkRisk > 0 && Random.Range(0, 100) < p.junkRisk)
                     {
-                        var spec = CarCatalog.Get(car.specId);
+                        var spec = CarCatalog.Get(car);
                         // Its cause is the donor's past (FaultCause).
                         AddFault(s, car, FaultCause.Stamp(FaultCatalog.RollWearFault(
                             car, p.stat, false, "wear", spec != null ? spec.origin : "jpn"),

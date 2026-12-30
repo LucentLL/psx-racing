@@ -60,7 +60,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Why this car does not go on the rollers now, in a few capitals; null = it does.</summary>
         public static string No(LifeState s, OwnedCar car)
         {
-            if (car == null || CarCatalog.Get(car.specId) == null) return "NO CAR";
+            if (car == null || CarCatalog.Get(car) == null) return "NO CAR";
             if (!CarWhere.Available(s, car)) return "AT " + CarWhere.ShopName(CarWhere.PlaceOf(s, car));
             if (car.engineBlown) return "ENGINE IS GONE";
             if (car.noWheels) return "NO WHEELS ON IT";

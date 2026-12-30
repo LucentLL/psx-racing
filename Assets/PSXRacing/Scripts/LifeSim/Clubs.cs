@@ -581,7 +581,7 @@ namespace PSXRacing.LifeSim
         }
 
         public static bool Fits(ClubDef c, OwnedCar car) =>
-            c != null && car != null && c.Fits(CarCatalog.Get(car.specId));
+            c != null && car != null && c.Fits(CarCatalog.Get(car));
 
         /// <summary>Does the player own ANY car the club would take?</summary>
         public static bool OwnsQualifying(LifeState s, ClubDef c)

@@ -138,6 +138,23 @@ namespace PSXRacing.LifeSim
             return evWide[key] = EvTextMeasured(s, size, bold);
         }
 
+        /// <summary>How many lines a wrapped paragraph of this size takes in a width, word by word as the text box breaks it.</summary>
+        static int EvLines(string s, int size, float w)
+        {
+            int lines = 0;
+            foreach (var part in (s ?? "").Split('\n'))
+            {
+                string now = "";
+                lines++;
+                foreach (var word in part.Split(' '))
+                {
+                    string longer = now.Length > 0 ? now + " " + word : word;
+                    if (now.Length > 0 && EvTextW(longer, size, false) > w - 1f) { lines++; now = word; } else now = longer;
+                }
+            }
+            return lines;
+        }
+
         static readonly Unity.Profiling.ProfilerMarker KitMeasure = new Unity.Profiling.ProfilerMarker("Kit.Measure");
 
         static float EvTextMeasured(string s, int size, bool bold)
@@ -588,6 +605,11 @@ namespace PSXRacing.LifeSim
             EvLine(facts, 20, px + 6f, y, w - 12f, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
         }
 
+        /// <summary>His car is over the limit by its blower, which did not count when he signed up: the entry stands. Null = nothing to say.</summary>
+        static string EvStandsLine(EventDef ev, OwnedCar car, EventEntry entry) =>
+            !Events.StandsBlown(ev, car, entry) ? null
+                : Events.HpOf(car, CarCatalog.Get(car)) + " HP WITH ITS BLOWER, OVER " + ev.maxHp + ": THIS ENTRY STANDS TO ITS END";
+
         /// <summary>
         /// AN EVENT'S PAGE: the banner, one big round SIGN UP with the fee on it
         /// (a stamp once signed up, and WITHDRAW while the game allows it), the
@@ -608,7 +630,8 @@ namespace PSXRacing.LifeSim
             // short for all of it (the computer's window) the banner is lower and carries the entry's chips itself.
             var dueNow = Events.DueNow(S);
             bool nowHere = dueNow.Valid && dueNow.ev == ev;
-            float need = -y + (CdTight ? 102f : 118f) + 48f + (nowHere ? NowCardH(pw) + CdGap : entry != null ? 64f : 0f) + (nowHere ? 0f : 38f) +
+            string stands = EvStandsLine(ev, S.ActiveCar, entry);
+            float need = -y + (CdTight ? 102f : 118f) + 48f + (nowHere ? NowCardH(pw) + CdGap : entry != null ? 64f : 0f) + (nowHere && stands == null ? 0f : 38f) +
                          (pw < 1000f ? 230f * ev.races.Length : 146f * ((ev.races.Length + 1) / 2));
             bool low = room > 0f && need > room && EvChipsW(chips) + 16f < pw - 84f - 168f - 10f - 200f;
             float Round = low ? 72f : CdTight ? 96f : 112f, Wide = low ? 168f : Round;   // the button's height and width
@@ -672,10 +695,11 @@ namespace PSXRacing.LifeSim
             else if (Events.NoEligibleCarLine(S, ev) != null)
                 you.Add(new EvChipDef("NO CAR OF YOURS FITS TODAY  ·  YOU CAN STILL SIGN UP", youBg, MenuKit.Accent));
             var myCar = S.ActiveCar;
-            string wrong = Events.CarRefusal(ev, myCar);
+            string wrong = Events.CarRefusal(ev, myCar, entry);
             if (!carShown)
                 you.Add(new EvChipDef(myCar == null ? "NO CAR" : "YOUR CAR  ·  " + LifeRules.ShortName(myCar).ToUpperInvariant() + "  ·  " + (wrong == null ? "QUALIFIES" : wrong),
                     youBg, wrong == null ? MenuKit.Good : MenuKit.Bad));
+            if (stands != null) you.Add(new EvChipDef(stands, youBg, MenuKit.Accent));
             if (ev.repNeed > 0 && entry == null)
             {
                 float rep = Events.RepFor(S, ev);

@@ -71,6 +71,105 @@ namespace PSXRacing
             var menu = FindAnyObjectByType<PauseMenu>(); if (menu == null) throw new DeskStop("no pause menu for " + how); var old = car; menu.RestartForLab();
             yield return DeskUntil(() => old == null, 60f, how + ": the old drive is gone"); yield return DragArrive(how, true);
         }
+        /// <summary>Part <c>feet</c> (no card): the way to the tree as people drive it, in the car of PSX_TOUR_CAR: with a burnout from standing and rolling, without one, foot down too early.
+        /// Does the help stop him in the beam, has he a run and a slip? Who rolls through does what the words say: back up, wait, again.</summary>
+        IEnumerator DragFeet(CityWorld world)
+        {
+            var run = DragRun.Active; yield return DragStand(world, 150f, -158f, 150f, 0.2f); float gas = 0f, brk = 1f, wheel = 0f; bool lever = false, wasRev = car.allowReverse; car.allowReverse = true; var spec = car.activeSpec;
+            run.Tool = () => { car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = lever; }; DragSay($"FEET {(spec != null ? spec.id : "?")}, {(spec != null ? spec.drv : "?")}, front share {DN(car.frontDriveShare, "0.00")}, help {!DragRun.ByHand}; the engine gives {DN(car.faultAccelMult * 100f, "0")} % of its sheet as the car stands"); int good = 0; if (System.Environment.GetEnvironmentVariable("PSX_FEET_SOUND") == "1") { car.faultAccelMult = 1f; DragSay("FEET a sound engine from here on"); }
+            var ways = new[] { "stops, lever or brake with gas, then half gas", "walks up, foot down in the last 4 m", "walks up with a light foot", "gas with the lever while rolling, then half gas", "half gas all the way", "foot down all the way", "set down 8 m past the beam: back up", "set down 45 m past the beam, then behind the line again: SKIP", "as before, but he only waits there until he is called", "rolls into the beam, does nothing for 70 s, then goes", "comes from the line at his turn, gas with the lever while rolling", "drives into a free lane, the other car in its place, gas with the lever while rolling", "stands in a lane that a pair has already, in front of them", "from the line, but he goes 30 s after his turn came, and at 4 mph" };
+            string only = System.Environment.GetEnvironmentVariable("PSX_FEET"); int asked = 0;   // PSX_FEET=4,5: these ways alone
+            foreach (string one in string.IsNullOrEmpty(only) ? new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14" } : only.Split(','))
+            {
+                int w = int.Parse(one.Trim()) - 1; asked++;
+                if (w < 10) { run.ToolRun(1); yield return null; while (run.Cutting) yield return null; }
+                else
+                {
+                    for (int i = 0; i < 3; i++) { DragSet(1, -60f); yield return null; }   // (behind the lanes: what was before is over)
+                    run.rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1); if (w == 11) DragSet(1, -44f); else if (w == 12) { bool Pair13() { foreach (var d in DragLine.Active.Cars) if (d.side == 1 && d.step == DragLine.Step.ToBox && d.t < 6f) return true; return false; } for (float w0 = Time.time; !Pair13() && Time.time - w0 < 90f;) yield return null; if (!Pair13()) DragSay("FEET 13: no pair came to the right side in 90 s"); DragSet(3, -9f); } else yield return DragStand(world, -53.25f, -98f, 90f, 0.2f);
+                }
+                Vector2[] track = null; int near = 0, left = 0; float went = float.NaN, limit = w == 10 || w == 13 ? 330f : 200f, turnAt = float.NaN; bool line = w == 10 || w == 13; string sides = ""; var steps = new Dictionary<DragLine.Duo, DragLine.Step>(); bool roll = w == 3 || w >= 10;
+                var last = run.Last; int lane = run.lane >= 0 ? run.lane : 1; float t0 = Time.time, burn = 0f, most = -99f, atFour = float.NaN, pastT = 0f, backAt = float.NaN, again = float.NaN, staged = float.NaN, inBeam = float.NaN; string words = "", prev = null; bool front = car.frontDriveShare > 0.999f, stood = false; int past = 0; bool put = false; float pressed = float.NaN; int pairs = DragLine.Active != null ? DragLine.Active.Runs : 0; float called = float.NaN, heat = 0f, slip = 0f, burnt = 0f, trace = 0f; bool asked1 = false;
+                while (Time.time - t0 < limit && ReferenceEquals(run.Last, last))
+                {
+                    yield return null; float t = Time.time - t0, x = (float)DragRival.FrontAxle(dragSite, car), v = car.forwardSpeed; var q = dragSite.Strip(car.Body.position.x, car.Body.position.z); var f = car.transform.forward; most = Mathf.Max(most, run.phase == DragRun.Phase.Called || run.phase == DragRun.Phase.Open ? x : most);
+                    wheel = v < 0f ? 0f : Mathf.Clamp((Mathf.Atan2(DragSite.Lanes[lane] - q.y, Mathf.Clamp(0.55f * v, 6f, 40f)) - Mathf.Atan2(Vector3.Dot(f, dragSite.Right), Vector3.Dot(f, dragSite.Down))) * 1.6f, -1f, 1f);
+                    if (float.IsNaN(went) && run.phase == DragRun.Phase.Tree) went = t;
+                    if (DragLine.Active != null) foreach (var d in DragLine.Active.Cars) { if (steps.TryGetValue(d, out var was) && was == DragLine.Step.Line && d.step == DragLine.Step.ToBox && run.phase == DragRun.Phase.Called && run.rival.job < DragRival.Job.PreStaged) left++; steps[d] = d.step; }
+                    heat = Mathf.Max(heat, car.TireHeat); if (car.GridBurning) { slip = Mathf.Max(slip, car.GridSlip); burnt += Time.deltaTime; }
+                    if (t >= trace && words.Length < 9000) { trace = t + (t < 12f ? 3f : 10f); words += $"\n          . {DN(t)} s x {DN(x, "0.00")} v {DN(v, "0.00")} gear {car.currentGear} grid {car.Grid} noburn {car.GridNoBurn} pedals {DN(car.throttleInput, "0.00")}/{DN(car.brakeInput, "0.00")}/{car.handbrakeInput} mine {DN(gas, "0.00")}/{DN(brk, "0.00")}/{lever} past {past} {run.phase} lane {run.lane} manual {car.manualMode} rpm {DN(car.currentRPM, "0")}{DragOthers(run)}"; }
+                    asked1 |= run.ToolBurns; string say = DragRun.Prompt; if (say != prev) { prev = say; if (say != null && words.Length < 9000) words += $"\n        {DN(t)} s, x {DN(x, "0.00")}, {DN(v)} m/s: {say.Replace("\n", " / ")}"; }
+                    if (float.IsNaN(atFour) && x > -4f && x < 0.5f) atFour = v; lever = false; bool mark = car.OnMark && car.GridNoBurn;
+                    if (run.phase == DragRun.Phase.Tree || run.phase == DragRun.Phase.Run) { bool go = Time.timeAsDouble > run.clock.Green + 0.3; gas = go ? 1f : 0.5f; brk = go ? 0f : 1f; continue; }
+                    if (run.phase == DragRun.Phase.Done) { gas = 0f; brk = 0.6f; continue; }
+                    if (w == 9 && run.phase == DragRun.Phase.Called && mark && t < 72f) { if (float.IsNaN(staged)) { staged = t; inBeam = x; } gas = brk = 0f; continue; }
+                    if (run.phase == DragRun.Phase.Called && mark) { past = 0; if (float.IsNaN(staged)) { staged = t; inBeam = x; } bool st = run.clock.lane[lane & 1].Staged; brk = st ? 1f : 0f; gas = st ? 0.5f : 0.2f; continue; }
+                    if (w >= 6 && w <= 8 && !put && t > 2f)
+                    {
+                        put = true; DragSet(lane, w == 6 ? 8f : 45f); if (w == 7 || w == 8) { for (float w0 = Time.time; Time.time - w0 < 1.5f;) { gas = 0f; brk = 1f; yield return null; } DragSet(lane, -9f); }
+                        gas = 0f; brk = 0f; lever = true; yield return null; continue;
+                    }
+                    if (w == 7 && put && float.IsNaN(pressed))   // he stands and reads; three seconds later he presses the button
+                    {
+                        gas = 0f; brk = 0f; lever = true; if (!DragRun.AtSlip || DragRun.Action != "SKIP") { pastT = t; continue; }
+                        if (t - pastT < 3f) continue; pressed = t; DragRun.ToolPress = true; for (int i = 0; i < 3; i++) yield return null; while (run.Cutting) yield return null; lane = run.lane; past = 0; words += $"\n        {DN(t)} s: the button pressed, set down in lane {lane}"; continue;
+                    }
+                    if (w == 8 && put && float.IsNaN(called))   // he only waits
+                    {
+                        gas = 0f; brk = 0f; lever = true; if (run.phase == DragRun.Phase.Called) { called = t; past = 0; } continue;
+                    }
+                    if (w >= 10 && run.lane < 0 && run.phase == DragRun.Phase.Open && x > -20f && (DragRun.Prompt ?? "").StartsWith("A PAIR IS ON THIS SIDE")) { gas = 0f; brk = 1f; if (Mathf.Abs(v) < 0.3f) { brk = 0f; lever = true; } continue; }   // (he reads it, and waits)
+                    if (w == 12 && run.lane >= 0) lane = run.lane; if (w == 12 && run.phase == DragRun.Phase.Open) { gas = brk = 0f; lever = true; continue; }
+                    if (line && (run.lane < 0 || x < -15.5f))   // in the line, then by the line's own way into the lane he is given
+                    {
+                        Vector2 aim; float want; lever = false;
+                        if (track == null)
+                        {
+                            float goal = -62f - 7f * Mathf.Max(0, DragLine.Active.Ahead); aim = new Vector2(-53.25f, q.y + 7f); want = Mathf.Min(4f, DragRival.Creep(goal - q.y)); string hud = DragRun.Prompt ?? "";
+                            if (hud.StartsWith("YOUR TURN")) { if (float.IsNaN(turnAt)) turnAt = t; } if (hud.StartsWith("YOUR TURN") && goal - q.y < 1.5f && (w == 10 || t - turnAt > 30f)) { lane = hud.Contains("LANE 1") ? 1 : 3; track = DragFine(new List<Vector2>(DragLine.WayIn(lane))).ToArray(); near = 0; }
+                        }
+                        else
+                        {
+                            float best = 1e9f; for (int i = near; i < Mathf.Min(track.Length, near + 40); i++) { float e = (track[i] - q).sqrMagnitude; if (e < best) { best = e; near = i; } }
+                            int to = near; for (float l = 0f; to + 1 < track.Length && l < 5f; to++) l += (track[to + 1] - track[to]).magnitude; aim = track[to]; want = w == 13 ? 2.2f : 5f; string sign = DragRun.Prompt ?? ""; if (sign.StartsWith("YOUR TURN") && !sides.EndsWith(sign)) sides += (sides == "" ? "" : " -> ") + sign; if (run.lane >= 0) lane = run.lane;
+                        }
+                        var h = new Vector2(Vector3.Dot(f, dragSite.Down), Vector3.Dot(f, dragSite.Right)); var g = aim - q; float turn = Mathf.Atan2(h.x * g.y - h.y * g.x, Vector2.Dot(h, g)); wheel = Mathf.Clamp(Mathf.Atan(2f * car.wheelbase * Mathf.Sin(turn) / Mathf.Max(3f, g.magnitude)) * Mathf.Rad2Deg / 26f, -1f, 1f);
+                        if (want < 0.05f) { gas = 0f; brk = 0.7f; } else if (v > want + 0.2f) { gas = 0f; brk = Mathf.Clamp01((v - want) * 0.25f); } else { brk = 0f; gas = Mathf.Clamp01((want - v) * 0.3f + 0.06f); }
+                        continue;
+                    }
+                    if (past == 0 && x > 0.15f) { past = 1; pastT = t; }
+                    if (past > 0 && t - pastT > 0.4f)      // (it takes him a moment to see it)
+                    {
+                        if (past == 1) { gas = 0f; brk = 0.6f; if (x < -1.2f) past = 2; }                                                       // back up: the brake, held
+                        else if (past == 2) { gas = v < -0.1f ? 0.6f : 0f; brk = 0f; if (v > -0.15f) { past = 3; if (float.IsNaN(backAt)) backAt = t; } }   // in reverse the gas stops him
+                        else if (run.phase == DragRun.Phase.Called) { if (float.IsNaN(again)) again = t; gas = v < 1.5f ? 0.25f : 0f; brk = 0f; }          // once more, gently
+                        else { gas = 0f; brk = 0f; lever = true; }                                                                              // the other lane is not ready: he waits
+                        continue;
+                    }
+                    brk = 0f; float walk = v < 4f ? 0.45f : 0f;
+                    if (w == 0) { if (x < -13f) gas = walk; else if (burn < 2.5f && x < -4.2f) { if (!stood) { gas = 0f; brk = 0.7f; if (Mathf.Abs(v) < 0.1f) stood = true; } else { gas = 1f; lever = front; brk = front ? 0f : 1f; burn += Time.deltaTime; } } else gas = 0.5f; }
+                    else if (w == 1) gas = x < -4f ? walk : 1f;
+                    else if (w == 2 || w >= 6 && !roll) gas = x < -6f ? walk : v < 2f ? 0.25f : 0f;
+                    else if (roll) { if (x < -15f) gas = walk; else if (x < -4.2f && burn < 2.5f) { gas = 1f; lever = front; brk = front ? 0f : 1f; if (Mathf.Abs(v) < 0.6f) burn += Time.deltaTime; } else gas = v < 9f ? 0.5f : 0f; }
+                    else gas = w == 4 ? 0.5f : 1f;
+                }
+                bool ok = !ReferenceEquals(run.Last, last); if (ok) good++;
+                DragSay($"FEET {w + 1} {ways[w]}: {(ok ? "RUN AND SLIP" : "NO RUN, phase " + run.phase)} after {DN(Time.time - t0)} s; {DN(atFour)} m/s at 4 m; {(most > 0.15f ? $"THROUGH, {DN(most, "0.00")} m past; behind the line again at {DN(backAt)} s, called again at {DN(again)} s" : "stopped by the help")}{(w == 8 ? $"; called at {DN(called)} s" : "")}; {(DragLine.Active != null ? DragLine.Active.Runs : 0) - pairs} pairs ran meanwhile, {left} left the line while the other car was on its way in{(line ? $"; his turn at {DN(turnAt)} s, told on his way in: {sides}" : "")}; tree at {DN(went)} s; staged at {DN(staged)} s, {DN(inBeam * 100f, "0")} cm; burnout asked {asked1}, tires at most {DN(heat, "0.00")}, {DN(burnt)} s of burnout, wheels {DN(slip)} m/s{(ok ? "; " + run.Last.OneLine : "")}{words}");
+            }
+            DragSay($"FEET {good} of {asked} have their run"); run.Tool = null; car.allowReverse = wasRev;
+        }
+
+        /// <summary>Where the other lane's car and the pairs of the line are, for the log.</summary>
+        string DragOthers(DragRun run)
+        {
+            string o = ""; var r = run.rival; if (r != null) { var q = dragSite.Strip(r.car.Body.position.x, r.car.Body.position.z); o = $"\n                other lane {r.lane} {r.job} at {DN(q.x)} {DN(q.y)} {DN(r.car.forwardSpeed)} m/s beams {r.InBeams} may {r.MayStage}; tree free {(run.lane >= 0 ? DragLine.TreeFree(run.lane >> 1) : true)} ready {run.ToolReady} staged {(run.lane >= 0 ? run.clock.lane[run.lane & 1].Staged : false)}"; }
+            if (DragLine.Active != null) foreach (var d in DragLine.Active.Cars) o += $"; pair {d.step} side {d.side} {DN(d.t, "0")} s ({DN(d.car[0].Here.x, "0")} {DN(d.car[0].Here.y, "0")}, {DN(d.car[1].Here.x, "0")} {DN(d.car[1].Here.y, "0")})"; return o;
+        }
+        void DragSet(int lane, float s)
+        {
+            car.TeleportTo(DragRival.Ground(dragSite, s, DragSite.Lanes[lane]) + Vector3.up * 0.12f, Quaternion.LookRotation(dragSite.Down)); car.Body.linearVelocity = Vector3.zero; car.Body.angularVelocity = Vector3.zero;
+        }
+
         /// <summary>Part <c>leave</c> (last of a run, needs no card): out of Charlotte 20 times while its tiles are on their way, by RESTART and by the menus in turn. The log
         /// tells how it went: "Failed to resolve instance id" = a collider was being cooked while the load took its mesh away. PSX_LEAVES: how many. SceneLeave says how long he waited.</summary>
         IEnumerator DragLeaves()

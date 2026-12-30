@@ -276,6 +276,11 @@ namespace PSXRacing.EditorTools
             Check(Upgrades.GetStage(Car, Upgrades.Kind.Brakes) == 1 && Upgrades.GetStage(Car, Upgrades.Kind.Tires) == 1 && CarWhere.WaitingAt(S, Car), "both are on the car, and it waits at the shop");
             SetTab("tune");
             yield return Frames(5);
+            if (Tab == "popup")   // (the shop calls about it: the machine gets it, and the page is there)
+            {
+                yield return Press(GamepadButton.East);
+                Check(Tab == "tune", "the phone rings over the page; B: the machine gets it", Tab);
+            }
             Check(Has("READY FOR PICKUP"), "the shop page says where the car is and that it is ready");
             // The way back, as the player does it: the PHONE tab at home, the cab, the counter, DRIVE IT HOME.
             SetTab("main");

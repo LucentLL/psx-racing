@@ -620,6 +620,15 @@ namespace PSXRacing.LifeSim
             if (t.preferredWidth > width - 8f) t.fontSize = MinLabelSize;
         }
 
+        /// <summary>How wide a tab's name stands at the type floor, the smallest it is ever drawn.</summary>
+        public static float TabLabelWidth(string s)
+        {
+            Font.RequestCharactersInTexture(s, MinLabelSize, FontStyle.Bold);
+            float w = 0f;
+            foreach (char c in s) if (Font.GetCharacterInfo(c, out var ci, MinLabelSize, FontStyle.Bold)) w += ci.advance;
+            return w;
+        }
+
         public static Button Button(Transform parent, string label, Vector2 anchor,
             Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction onClick,
             int fontSize = Body, Color? bg = null)

@@ -43,7 +43,9 @@ namespace PSXRacing
 
         LaunchModel.Car gridCar;
         LaunchModel.State gridState;
-        float gridT, gridQuietT, gridDriven, gridBuiltGrip, gridPeak = 1f, gridSide = 1f;
+        /// <summary>Under this much gas, from idle, GO is no launch but a car that drives off; so long the foot may take to get past it.</summary>
+        const float LightPedal = 0.6f, LightSeconds = 0.25f;
+        float gridT, gridQuietT, gridLightT, gridDriven, gridBuiltGrip, gridPeak = 1f, gridSide = 1f;
         float gridMuFront = 1f, gridMuRear = 1f;
         int gridGear = -9, gridTeleport;
 
@@ -68,7 +70,7 @@ namespace PSXRacing
         {
             if (Grid != GridPhase.Held) return;
             Grid = GridPhase.Armed;
-            gridT = gridQuietT = 0f;
+            gridT = gridQuietT = gridLightT = 0f;
         }
 
         // AN EVEN START (LaunchGrid.Even): a grid without the room for a jump leaves as every grid left before 12-25. The driving model
@@ -173,17 +175,28 @@ namespace PSXRacing
 
             if (Grid == GridPhase.Armed)
             {
-                if (pedal > 0.05f && !braked) { Grid = GridPhase.Launch; gridT = 0f; LaunchedAtRPM = gridState.rpm; }
+                // A LIGHT FOOT AT GO (12-30). The start that follows is one with the revs up and the pedal down. From idle and with a fifth of
+                // the gas there was no torque in it at all: the car stood, or rolled back down the slope. Such a car just drives off
+                // (and since the revs follow the pedal, a third of it has 2,800 of them and still no start in it: that foot drives off too)
+                bool light = pedal > 0.05f && !braked && (pedal < 0.35f || pedal < LightPedal && gridState.rpm < gridCar.hold * 0.5f);
+                gridLightT = light ? gridLightT + dt : 0f;
+                if (gridLightT > LightSeconds) { GridRelease(); return 0f; }   // (a foot on its way down has got there by then)
+                if (light) { }
+                else if (pedal > 0.05f && !braked) { Grid = GridPhase.Launch; gridT = 0f; LaunchedAtRPM = gridState.rpm; }
                 // nobody is starting: the brake is the driver's own again (reverse), or he has let everything go
                 else if (gridQuietT > (braked ? 0.2f : 1.5f)) { GridRelease(); return 0f; }
             }
             if (OnMark)
             {
                 float hold = GridBurnHold();
-                float drive = gridCar.peakNm * gridCar.gear * gridCar.eff / gridCar.radius;
-                // the clutch is only dropped when the engine can keep them turning, and only from some revs
-                bool burn = pedal > 0.25f && braked && !GridNoBurn && drive > (LaunchModel.BurnGrip * gridDriven + hold) * 1.04f &&
-                            (GridBurning || gridState.rpm > Mathf.Lerp(idleRPM, redlineRPM, 0.38f));
+                // the clutch is only dropped when the engine can keep them turning, WITH THIS PEDAL (12-30), and only from some revs. Where the
+                // sum was wrong and they stand, it is let out again and not tried twice with the same foot
+                if (pedal < 0.1f || !braked) gridDud = 0f;
+                gridStandT = GridBurning && gridState.slip < 0.5f ? gridStandT + dt : 0f;
+                if (LaunchModel.FollowPedal && gridStandT > 0.9f) gridDud = pedal + 0.08f;
+                bool burn = pedal > 0.25f && pedal >= gridDud && braked && !GridNoBurn &&
+                            (GridBurning || gridState.rpm > Mathf.Lerp(idleRPM, redlineRPM, 0.38f)) &&
+                            GridMostNm(pedal) * gridCar.gear * gridCar.eff / gridCar.radius > (LaunchModel.BurnGrip * gridDriven + hold) * 1.04f;
                 float nm = GridTorque(pedal, burn, dt);
                 if (burn)
                 {
@@ -203,7 +216,7 @@ namespace PSXRacing
                 GridBurning = false;
                 float nm = GridTorque(pedal, true, dt);
                 push = LaunchModel.Launch(in gridCar, ref gridState, pedal, nm, forwardSpeed, gridDriven, dt);
-                push = LaunchModel.NotLess(in gridCar, push, LaunchedAtRPM, GridOldTorque(pedal), gridDriven);
+                push = LaunchModel.NotLess(in gridCar, push, pedal < LightPedal ? gridCar.hold : LaunchedAtRPM, GridOldTorque(pedal), gridDriven);   // (half a pedal: never less than driving off with it)
                 if (currentGear != gridGear || brakeInput > 0.1f || handbrakeInput || gridT > 10f ||
                     (gridQuietT > 0.35f && (forwardSpeed > 3.6f || gridQuietT > 2f)) ||
                     LaunchModel.Over(in gridCar, in gridState, forwardSpeed, nm, gridDriven))
@@ -304,6 +317,15 @@ namespace PSXRacing
             return LaunchModel.InertiaFor(litres, activeTune.power);
         }
 
+        /// <summary>The most this engine gives at any revs with the pedal here.</summary>
+        float GridMostNm(float pedal)
+        {
+            if (!LaunchModel.FollowPedal || pedal > 0.95f) return gridCar.peakNm;
+            float most = 0f; for (int k = 2; k <= 9; k++) { float rpm = Mathf.Lerp(idleRPM, redlineRPM, k * 0.1f); most = Mathf.Max(most, LaunchModel.Crank(in gridCar, pedal, rpm, GridSettledTorque(rpm))); }
+            return most;
+        }
+        float gridDud, gridStandT;
+
         /// <summary>Full-throttle torque at an rpm with the boost settled there.</summary>
         float GridSettledTorque(float rpm)
         {
@@ -369,6 +391,8 @@ namespace PSXRacing
             if (to - from < 2f * half) { float mid = 0.5f * (from + to); from = mid - half; to = Mathf.Min(mid + half, revLimitRPM); }
             LaunchLo = from; LaunchHi = to;
         }
+        /// <summary>For the checks: where a pedal held still keeps this engine on its mark, on paper.</summary>
+        public float GridRevsAt(float pedal, float from, float seconds = 4f) => LaunchModel.RevsAt(in gridCar, pedal, r => GridSettledTorque(r), from, seconds);
         float MarkRpm(int k) => Mathf.Lerp(Mathf.Lerp(idleRPM, redlineRPM, 0.12f), revLimitRPM - 50f, k / (float)MarkSteps);
 
         /// <summary>Seconds over the first 60 feet on the flat from these revs, by the start's own steps.</summary>

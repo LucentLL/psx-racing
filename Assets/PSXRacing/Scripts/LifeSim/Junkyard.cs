@@ -925,7 +925,7 @@ namespace PSXRacing.LifeSim
                                          string donorSpec, string donorName)
         {
             var o = GetPull(s, s != null ? s.ActiveCar : null,
-                            s != null && s.ActiveCar != null ? CarCatalog.Get(s.ActiveCar.specId) : null,
+                            s != null && s.ActiveCar != null ? CarCatalog.Get(s.ActiveCar) : null,
                             wreck, slot);
             if (o.part == null || o.stripped || o.pulled) return o.blocked ?? "nothing there";
             if (!o.canKeep) return o.keepBlocked;

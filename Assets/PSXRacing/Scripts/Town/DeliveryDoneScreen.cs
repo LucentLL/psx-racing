@@ -93,7 +93,7 @@ namespace PSXRacing.Town
             // The shift itself is wages, banked at the day's end and paid on the
             // weekly cheque, so right after the first drop of a week there may be
             // nothing banked yet: say where the wages are, and what is banked.
-            pay = wages > 0 ? MenuKit.Money(wages) + " SO FAR · WEEKLY" : "ON THE WEEKLY CHEQUE";
+            pay = wages > 0 ? MenuKit.Money(wages) + " SO FAR · WEEKLY" : "ON THE WEEKLY CHECK";
         }
 
         void Build()

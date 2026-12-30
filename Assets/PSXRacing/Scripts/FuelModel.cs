@@ -173,7 +173,7 @@ namespace PSXRacing
         public static FuelProfile For(OwnedCar car)
         {
             if (car == null) return FuelModel.Fallback;
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             if (spec == null) return FuelModel.Fallback;
             return For(spec, new CarTune.Stages { power = car.upPower, weight = car.upWeight }, car.turbo);
         }

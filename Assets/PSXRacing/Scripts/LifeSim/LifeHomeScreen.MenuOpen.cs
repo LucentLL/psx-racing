@@ -26,7 +26,7 @@ namespace PSXRacing.LifeSim
         string YardPriceWords(YardPart part)
         {
             var car = S.ActiveCar;
-            var q = Junkyard.GetQuote(S, car, car != null ? CarCatalog.Get(car.specId) : null, part);
+            var q = Junkyard.GetQuote(S, car, car != null ? CarCatalog.Get(car) : null, part);
             return q.available ? MenuKit.Money(q.price) : MenuKit.Money(Junkyard.RackKeepPrice(part)) + " as a spare";
         }
 

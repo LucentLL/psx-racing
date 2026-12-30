@@ -358,7 +358,7 @@ namespace PSXRacing.LifeSim
             if (r == null) return 0;
             if (r.IsRival) return Blacklist.Purse(Mathf.Max(1, r.rivalRank));
             int tier = LifeRules.StreetTier(s != null ? s.streetRep : 0f).idx;
-            var mine = s != null && s.ActiveCar != null ? CarCatalog.Get(s.ActiveCar.specId) : null;
+            var mine = s != null && s.ActiveCar != null ? CarCatalog.Get(s.ActiveCar) : null;
             float ratio = mine != null ? Pace(r.spec) / Mathf.Max(0.01f, Pace(mine)) : 1f;
             float mult = Mathf.Clamp(ratio, 0.6f, 1.8f) * Mathf.Lerp(0.9f, 1.15f,
                          Mathf.InverseLerp(0.84f, 1.0f, r.skill));

@@ -77,6 +77,7 @@ namespace PSXRacing.EditorTools
                 SaveGuardFailed();
                 SaveGuardRewritten();
                 SaveGuardNewGameLast();
+                SaveGuardCareers();
                 SaveGuardWriterFrom();
                 SaveGuardOff();
                 SaveGuardCost();
@@ -586,6 +587,78 @@ namespace PSXRacing.EditorTools
         }
 
         // ------------------------------------------------------------------
+        // ------------------------------------------------------------------
+        /// <summary>EVERY CAREER'S LAST SAVE IS KEPT (12-30): the ring of three backups forgot a career with every third NEW GAME.
+        /// Fifteen careers one after another, each whole to the byte; the ones the backups of an older build still hold; two old
+        /// careers of one name; and an older copy carried on.</summary>
+        static void SaveGuardCareers()
+        {
+            int cur = LifeSimManager.CodeVersion;
+            string dir = LifeSimManager.CopyDir;
+            var texts = new List<string>();
+            LifeSimManager.UseScratchSave(GuardScratch);
+            for (int i = 0; i < 15; i++)
+            {
+                LifeSimManager.StartNewGame(i % 5 == 0 ? "SAME" : "DRIVER" + i, 30, LifeRules.DefaultJobIndex);
+                var st = LifeSimManager.State;
+                st.day = 10 + i; st.money = 1000 + i;
+                if (i == 14) System.Threading.Thread.Sleep(2100);   // (a drive of this kind may keep a file's date in steps of 2 s: this one's has to be later than the one before)
+                LifeSimManager.Save();
+                texts.Add(Stored);
+            }
+            bool All(int n) { var have = new HashSet<string>(LifeSimManager.CareerKeys().ConvertAll(Copy)); return texts.GetRange(0, n).TrueForAll(have.Contains); }
+            Check(All(14) && LifeSimManager.BackupKeys().Count == LifeSimManager.BackupKeep,
+                  "fifteen careers in a row: every one that was replaced is kept as it was last saved, byte for byte; the backups are still three",
+                  LifeSimManager.CareerKeys().Count + " careers, " + LifeSimManager.BackupKeys().Count + " backups");
+            LifeSimManager.Reload();
+            Check(All(15) && LifeSimManager.CareerKeys().Count == 15, "and the one that is played, at the next start", LifeSimManager.CareerKeys().Count);
+            Check(Copy(LifeSimManager.CareerKeys()[0]) == texts[14], "the list has the last one played first",
+                  string.Join(", ", LifeSimManager.CareerKeys().ConvertAll(k => JsonUtility.FromJson<LifeState>(Copy(k)).day + " " + File.GetLastWriteTime(Path.Combine(dir, k)).ToString("mm:ss.fff"))));
+            LifeSimManager.Reload();
+            Check(LifeSimManager.CareerKeys().Count == 15 && Stored == texts[14], "another start adds nothing, and the save itself is as it was");
+
+            // what an older build's NEW GAMEs left in the ring: three careers, two of one name from before careers had marks
+            string Old(int from, string name, string id, int day, int money)
+            {
+                var s = JsonUtility.FromJson<LifeState>(texts[from]);
+                s.playerName = name; s.careerId = id; s.day = day; s.money = money; s.saveVersion = id == "" ? 36 : cur;
+                return JsonUtility.ToJson(s);
+            }
+            string live = GuardCareer("NEWEST", 3, 300);
+            var ring = new[] { Old(1, "FOURCARS", "aaaabbbbcccc", 200, 4), Old(2, "ROBIN", "", 90, 90), Old(3, "ROBIN", "", 120, 120) };
+            for (int i = 0; i < 3; i++)
+            {
+                var s = JsonUtility.FromJson<LifeState>(ring[i]); s.calendarLog[0] = "moved in, number " + i; ring[i] = JsonUtility.ToJson(s);
+                string f = Path.Combine(dir, GuardKey + ".bak.v36.20261229-22000" + i + "." + (i + 1) + ".json");
+                File.WriteAllText(f, ring[i]);
+                File.SetLastWriteTime(f, System.DateTime.Now.AddHours(-3 + i));
+            }
+            foreach (var k in LifeSimManager.CareerKeys()) File.Delete(Path.Combine(dir, k));
+            LifeSimManager.Reload();
+            var kept = LifeSimManager.CareerKeys();
+            Check(kept.Count == 4 && System.Array.TrueForAll(ring, r => kept.Exists(k => Copy(k) == r)) && Copy(kept[0]) == live,
+                  "the careers an older build left in the backups have their own files at the first start, two of one name apart",
+                  string.Join(", ", kept.ConvertAll(k => k.Substring(GuardKey.Length))));
+            string four = kept.Find(k => Copy(k) == ring[0]);
+            Check(four != null && System.Math.Abs((System.DateTime.Now.AddHours(-3) - File.GetLastWriteTime(Path.Combine(dir, four))).TotalMinutes) < 5, "with the date it was saved on");
+            for (int i = 0; i < 6; i++) { LifeSimManager.DeleteSave(); LifeSimManager.StartNewGame("AGAIN", 22, LifeRules.DefaultJobIndex); }
+            kept = LifeSimManager.CareerKeys();
+            Check(System.Array.TrueForAll(ring, r => kept.Exists(k => Copy(k) == r)) && kept.Exists(k => Copy(k) == live), "six more NEW GAMEs take none of them away", kept.Count);
+
+            // an older copy of the same career carried on: the further one is not written over
+            string far = GuardCareer("TWICE", 80, 8000);
+            LifeSimManager.Reload();
+            var back = JsonUtility.FromJson<LifeState>(far); back.day = 60; back.money = 6000;
+            PlayerPrefs.SetString(GuardKey, JsonUtility.ToJson(back));
+            LifeSimManager.Reload();
+            kept = LifeSimManager.CareerKeys();
+            Check(kept.Count == 2 && kept.Exists(k => Copy(k) == far) && kept.Exists(k => Copy(k) == Stored), "an older copy carried on: both stay", kept.Count);
+
+            // the career's own key never empties it: only a scratch one goes with its copies
+            LifeSimManager.UseScratchSave(GuardScratch);
+            Check(LifeSimManager.CareerKeys().Count == 0, "a test's own careers go with its scratch save", LifeSimManager.CareerKeys().Count);
+        }
+
         /// <summary>
         /// .LAST AFTER A NEW GAME (review 11-12): the copy belongs to the
         /// career it was written from. An explicit NEW GAME moves the erased

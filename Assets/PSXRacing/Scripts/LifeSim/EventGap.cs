@@ -179,7 +179,7 @@ namespace PSXRacing.LifeSim
 
         /// <summary>Why this car cannot be driven to that start, or null: it does not run, it is not his to drive now, the rule
         /// turns it away.</summary>
-        public static string CarRefusal(LifeState s, Gap g, OwnedCar car) => LifeRules.DriveRefusal(s, car) ?? Events.CarRefusal(g.ev, car);
+        public static string CarRefusal(LifeState s, Gap g, OwnedCar car) => LifeRules.DriveRefusal(s, car) ?? Events.CarRefusal(g.ev, car, g.entry);
 
         /// <summary>The bench's own minutes left of a block that is paid for already.</summary>
         public static int Rest(LifeState s, OwnedCar car) => car != null && Inspection.OpenToday(s, car) ? Mathf.Clamp(car.benchLeft, 0, Workbench.BlockMin) : 0;

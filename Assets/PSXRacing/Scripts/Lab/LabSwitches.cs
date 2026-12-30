@@ -12,7 +12,7 @@ namespace PSXRacing
     public enum LabWhen { Now, NextLoad, BuiltIn }
 
     /// <summary>The LAB page's tabs, in strip order.</summary>
-    public enum LabGroup { Rain, Lights, World, Cars, Traffic, Tapes }
+    public enum LabGroup { Keep, Rain, Lights, World, Cars, Traffic, Tapes }
 
     /// <summary>
     /// One DECISION the owner has to make (not one environment variable): a plain name, one line saying what to
@@ -235,7 +235,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "paintedge", group = LabGroup.Cars, name = "PAINT: SOFT EDGES IN THE MIRROR", when = LabWhen.Now,
-                look = "By day on a red, orange or blue car, and on any car in the shade of trees: clouds and trees in the roof and boot fade into the color. OLD: patches with a hard edge. Black cars and the night are the same in both.",
+                look = "By day on a red, orange or blue car, and on any car in the shade of trees: clouds and trees in the roof and trunk fade into the color. OLD: patches with a hard edge. Black cars and the night are the same in both.",
                 env = new[] { "PSX_PAINTEDGE" }, members = new[] { "PaintEdge.On" }, def = () => false,
             });
             // envpacks-1224 (owner 12-24: "Added some new modular environments that will be important")
@@ -858,7 +858,7 @@ namespace PSXRacing
             {
                 id = "winterlook", group = LabGroup.World, name = "WINTER: BARE TREES, TRUE GREEN", when = LabWhen.Now, pcOnly = true,
                 def = () => WinterLook.Default,
-                look = "December to February, mountain stages and Charlotte. Pines, laurel and ferns in the green they have in fall, not neon. Beeches, maples and dogwoods bare in light grey twigs, near and far, pale leaves on small beeches only. The yellow tufts along the pavement dull and few. No snow on the ground unless the GROUND row says snow. OLD: neon plants, orange crowns, white torn patches.",
+                look = "December to February, mountain stages and Charlotte. Pines, laurel and ferns in the green they have in fall, not neon. Beeches, maples and dogwoods bare in light gray twigs, near and far, pale leaves on small beeches only. The yellow tufts along the pavement dull and few. No snow on the ground unless the GROUND row says snow. OLD: neon plants, orange crowns, white torn patches.",
                 env = new[] { "PSX_WINTERLOOK" }, members = new[] { "WinterLook.On" },
                 builtValue = () => WinterLook.Built,
             });
@@ -1189,7 +1189,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "groundfix", group = LabGroup.World, name = "ONE GROUND (NONE UNDER ROADS)", when = LabWhen.BuiltIn,
-                look = "DEFAULT OFF on every platform (round L2 fix round 2, 12-08): with it ON, sky-colored dots show along some seams between the walk, the road, the curb and the grass (32 pixels at one entrance in a 4K frame), where OLD shows grass through the same hairline seams; they open by a fraction of a millimetre at the city's distance from the world origin. Judge it in game. Built into the city tiles: the grass and concrete ground is no longer drawn where a road, junction, lot, walk or plain building covers ALL of it (it lay 10 cm under them, never seen, drawn every frame); a lattice triangle goes only when its whole plan is covered, cut exactly against the covering triangles, and stays under every seam 1 um or wider (the review found 0.5 m samples opening a 7 cm slot and 3-5 mm cracks). Sub-switches, off: PSX_CITY_GROUNDFIX_CORNERS=1 a lot's curb turns its corners; PSX_CITY_GROUNDFIX_LOTGAPS=1 paves strips under 2 m between lots (KINK +1). PSX_CITY_GROUNDFIX=0 = off, =1 on anywhere; =roads keeps the ground under buildings. Bake-time, not live: an in-game A/B needs two city bakes.",
+                look = "DEFAULT OFF on every platform (round L2 fix round 2, 12-08): with it ON, sky-colored dots show along some seams between the walk, the road, the curb and the grass (32 pixels at one entrance in a 4K frame), where OLD shows grass through the same hairline seams; they open by a fraction of a millimeter at the city's distance from the world origin. Judge it in game. Built into the city tiles: the grass and concrete ground is no longer drawn where a road, junction, lot, walk or plain building covers ALL of it (it lay 10 cm under them, never seen, drawn every frame); a lattice triangle goes only when its whole plan is covered, cut exactly against the covering triangles, and stays under every seam 1 um or wider (the review found 0.5 m samples opening a 7 cm slot and 3-5 mm cracks). Sub-switches, off: PSX_CITY_GROUNDFIX_CORNERS=1 a lot's curb turns its corners; PSX_CITY_GROUNDFIX_LOTGAPS=1 paves strips under 2 m between lots (KINK +1). PSX_CITY_GROUNDFIX=0 = off, =1 on anywhere; =roads keeps the ground under buildings. Bake-time, not live: an in-game A/B needs two city bakes.",
                 env = new[] { "PSX_CITY_GROUNDFIX" }, requires = "CityMeshes.GroundFixOn",
             });
             Register(new LabRow
@@ -1538,7 +1538,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "dmgsides", group = LabGroup.Cars, name = "DAMAGE WHERE IT WAS HIT", when = LabWhen.Now,
-                look = "Hit a wing or a wheel: that wing dents and that rim scrapes. Glass breaks on the side struck.",
+                look = "Hit a fender or a wheel: that fender dents and that rim scrapes. Glass breaks on the side struck.",
                 env = new[] { "PSX_DMG_SIDES" }, members = new[] { "DamageSides.On" },
                 apply = DamageSides.PushGlobal,
             });
@@ -1565,15 +1565,15 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "frontpush", group = LabGroup.Cars, name = "FRONT HIT: WHEEL PUSHED BACK", when = LabWhen.Now, option = true, def = () => false,
-                look = "Into a wall or a tree at 40 mph and more: the nose goes in further and the front wheel behind it stands back in its arch, turned out. The car drives as before. OFF: 35, 45 and 55 mph leave the same nose.",
+                id = "frontpush", group = LabGroup.Cars, name = "FRONT HIT: BUMPER TEARS, WHEEL BACK", when = LabWhen.Now, option = true, def = () => false,
+                look = "Into a wall or a tree: from 30 mph one end of the '99 coupe's bumper comes off and hangs, from 40 any car's nose goes in further and the front wheel behind it stands back in its arch, turned out. The car drives as before. OFF: 35, 45 and 55 mph leave the same nose.",
                 env = new[] { "PSX_FRONTPUSH" }, members = new[] { "CrashShape.Front" },
             });
             // engines147-1228 (owner, 12-28: "incorporate ... the new engines"; the stand-ins "look like Legos"): Codex's finished engines
             Register(new LabRow
             {
                 id = "realengines", group = LabGroup.Cars, name = "ENGINES: REAL MODELS", when = LabWhen.Now, option = true, pcOnly = true, def = () => PlatformProfile.PC,
-                look = "Open the hood of a car whose hood opens: a modelled engine, radiator, battery and hoses in place of the plain blocks. Inline fours and inline sixes; V6, V8, flat and rotary engines keep the blocks for now.",
+                look = "Open the hood of a car whose hood opens: a modeled engine, radiator, battery and hoses in place of the plain blocks. Inline fours and inline sixes; V6, V8, flat and rotary engines keep the blocks for now.",
                 env = new[] { "PSX_REALENGINES" }, members = new[] { "EngineReal.On" }, apply = EngineReal.Flip,
             });
             // gear-1228: the running gear of the owner's 180SX, on the hoist, on stands, with a wheel off, on its roof; default OFF
@@ -1582,6 +1582,19 @@ namespace PSXRacing
                 id = "undercar", group = LabGroup.Cars, name = "UNDER THE CAR: REAL PARTS", when = LabWhen.Now, option = true, pcOnly = true, def = () => false,
                 look = "The '94 240SX (your 180SX shape) on the lift, on stands, with its wheels off or on its roof: springs, arms, brakes, shafts, exhaust and a real floor, and they move. Driving is the same. OFF: the painted floor.",
                 env = new[] { "PSX_UNDERCAR" }, members = new[] { "InspectionGear.On" },
+            });
+            // pc149 (owner 12-30: the engine models and the running gear "displayed when inspecting the car")
+            Register(new LabRow
+            {
+                id = "inspectpicture", group = LabGroup.Cars, name = "INSPECT: THE REAL PARTS", when = LabWhen.Now, option = true, pcOnly = true, def = () => PlatformProfile.PC,
+                look = "INSPECT a car: the open hood over its own engine, the brakes behind a wheel that is off, the car from below, the picked part in amber. Drag or right stick turns, wheel or triggers zoom. OFF, or no model yet: the drawing.",
+                env = new[] { "PSX_INSPECT_PICTURE" }, members = new[] { "LifeSim.BenchPicture.On" },
+            });
+            Register(new LabRow
+            {
+                id = "standinengine", group = LabGroup.Cars, name = "INSPECT: STAND-IN ENGINES TOO", when = LabWhen.Now, option = true, pcOnly = true, def = () => false,
+                look = "INSPECT the engine of a car whose own engine is not modeled yet: a general engine with the same number of cylinders in the same row, and words that say so. OFF: that car keeps the drawing.",
+                env = new[] { "PSX_STANDINENGINE" }, members = new[] { "EngineReal.ShowLayout" },
             });
             // 12-25: the race ends on the speed the car really lost, not on the speed it closed at
             Register(new LabRow
@@ -1633,7 +1646,7 @@ namespace PSXRacing
             {
                 id = "carsnow", group = LabGroup.Cars, name = "SNOW ON CARS: REAL SIZE", when = LabWhen.Now,
                 def = () => CarSnow.Default,
-                look = "In snow: single flakes that land and melt, a thin broken film on roof, hood and boot that builds while you stand and blows off as you drive, drifts at the foot of the glass, a warm hood clearing, the wipers' arcs clear - from outside and from the seat. OLD: white discs and long white lines.",
+                look = "In snow: single flakes that land and melt, a thin broken film on roof, hood and trunk that builds while you stand and blows off as you drive, drifts at the foot of the glass, a warm hood clearing, the wipers' arcs clear - from outside and from the seat. OLD: white discs and long white lines.",
                 env = new[] { "PSX_CARSNOW" }, members = new[] { "CarSnow.On" },
             });
             Register(new LabRow
@@ -1711,8 +1724,14 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "creep", group = LabGroup.Cars, name = "AUTOMATIC CREEPS", when = LabWhen.Now,
+                look = "Automatic only: at a walk the car rolls on by itself with both feet off, and a light foot no longer rolls backward on a hill. Stopped on the brake, it stays.",
+                env = new[] { "PSX_CREEP" }, members = new[] { "CarController.ConverterOn" },
+            });
+            Register(new LabRow
+            {
                 id = "bodyweight", group = LabGroup.Cars, name = "BODY WEIGHT TRANSFER", when = LabWhen.Now,
-                look = "Bodies lean by their own springs, bars, dampers and height: soft saloons most, race cars barely.",
+                look = "Bodies lean by their own springs, bars, dampers and height: soft sedans most, race cars barely.",
                 env = new[] { "PSX_BODYWEIGHT" }, members = new[] { "CarBodyLean.Weight" },
             });
             // carparts (stage 1): live - switched off, every part on every car shuts at once
@@ -1858,7 +1877,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "traffickerb", group = LabGroup.Traffic, name = "TRAFFIC OFF THE CURB", when = LabWhen.Now, def = () => false,
-                look = "City races: traffic letting you by stays off the curb; behind a stopped car it waits a moment, then goes round, instead of queueing for the whole race.",
+                look = "City races: traffic letting you by stays off the curb; behind a stopped car it waits a moment, then goes round, instead of waiting there for the whole race.",
                 env = new[] { "PSX_TRAFFIC_KERB_CLAMP" }, members = new[] { "TrafficSystem.KerbClampOn" },
             });
             Register(new LabRow
@@ -1900,7 +1919,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "trafficroundwreck", group = LabGroup.Traffic, name = "TRAFFIC GOES ROUND WRECKS", when = LabWhen.Now,
-                look = "Traffic eases out round a wrecked car in its lane where there is room, instead of queueing behind it.",
+                look = "Traffic eases out round a wrecked car in its lane where there is room, instead of waiting behind it.",
                 env = new[] { "PSX_TRAFFIC_ROUND_WRECK" }, members = new[] { "TrafficSystem.RoundWreckOn" },
             });
             Register(new LabRow
@@ -2409,6 +2428,7 @@ namespace PSXRacing
         public static List<LabRow> Rows(LabGroup? g = null)
         {
             if (!booted) Boot();
+            if (g == LabGroup.Keep) return LabKeep.Rows();   // (the other tabs' rows, picked out)
             var list = new List<LabRow>();
             foreach (var r in all)
                 if (r.present && (!r.pcOnly || PlatformProfile.PC) && (g == null || r.group == g.Value)) list.Add(r);

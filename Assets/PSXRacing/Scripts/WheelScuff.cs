@@ -222,7 +222,7 @@ namespace PSXRacing
         /// <summary>The body's side on something at a wheel.</summary>
         void BodySide(Collision c, bool enter)
         {
-            if (!On || car == null || ledger == null || rb == null || c == null) return;
+            if (!On || car == null || ledger == null || rb == null || c == null || RaceReplay.Playing) return;
             int n = c.contactCount;
             if (n == 0) return;
             Transform t = car.transform;

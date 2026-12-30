@@ -299,7 +299,7 @@ namespace PSXRacing
                 if (owned != null) owned.fuel = tank.percent;
             }
 
-            Prompt = "FUELLING   " + Mathf.FloorToInt(tank.percent) + "%   ·   " +
+            Prompt = "FUELING   " + Mathf.FloorToInt(tank.percent) + "%   ·   " +
                      MenuKit.Money(visitSpent) +
                      (s != null ? "   ·   CASH " + MenuKit.Money(s.money) : "");
         }

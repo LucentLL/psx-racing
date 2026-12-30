@@ -119,7 +119,7 @@ namespace PSXRacing.LifeSim
         {
             var car = GarageCar;
             if (car == null) { tab = "garage"; Rebuild(); return; }
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             if (PsNoCatalogue(car, spec, "tuning", "ADVANCED TUNING")) return;
 
             var setup = CarSetupGate.SetupOf(car);

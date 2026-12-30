@@ -619,7 +619,7 @@ namespace PSXRacing.LifeSim
         {
             var f = KnownRow(car, id);
             if (f != null) return "It was already due for " + f.label + ".";
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             string origin = spec != null ? spec.origin : "jpn";
             f = car.faults.Find(x => x != null && x.id == id);
             if (f == null)

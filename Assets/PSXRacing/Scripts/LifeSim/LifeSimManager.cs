@@ -215,6 +215,7 @@ namespace PSXRacing.LifeSim
         // So, before any round changes the save (Fault_System_Design §2):
         //   * BACKUP: before Migrate, the raw string is copied to
         //     <key>.bak.v<old>.<date>.<n>.json; the last three are kept.
+        //   * EVERY CAREER'S LAST SAVE: <key>.career.<id>.json, never removed (12-30).
         //   * A NEWER SAVE IS READ-ONLY: Save() writes nothing and the title
         //     says so. Never migrated, never written back.
         //   * WRITER STAMP: every Save() stamps LifeState.writerVersion, and
@@ -317,6 +318,8 @@ namespace PSXRacing.LifeSim
         static LifeState LoadGuarded()
         {
             string raw = PlayerPrefs.GetString(saveKey);
+            KeepCareersOfBackups();
+            KeepCareer(raw);
             int code = CodeVersion;
             LifeState s;
             try { s = JsonUtility.FromJson<LifeState>(raw); }
@@ -567,6 +570,118 @@ namespace PSXRacing.LifeSim
             }
         }
 
+        // ------------- EVERY CAREER'S LAST SAVE (owner's night of 12-30) -------------
+        // The backups are a ring of three, and every NEW GAME puts one more into it: two new games in an evening, and the
+        // career with four cars was the next to go. So each career also has a file of its own beside them,
+        // <key>.career.<its id>.json: the raw save as it was, written when it is loaded and again when a NEW GAME replaces
+        // it. Nothing in the game removes one (a career weighs a few hundred KB). The save itself does not change.
+        //   * What the backups already hold is taken over at the first load, each with its own date.
+        //   * Two old careers of one name have one id (RaceFootage.MarkOfOld): the diary's first line tells them apart, the
+        //     second goes to <id>~2.
+        //   * A save that is behind its own file (an older copy was carried on) does not write over it: the further one
+        //     moves aside to the next free ~n.
+        const string CareerTag = ".career.";
+
+        /// <summary>The few fields a kept career is known by (JsonUtility skips the rest).</summary>
+        [System.Serializable]
+        class CareerHead
+        {
+            public int saveVersion, day, slotIndex;
+            public string careerId = "", playerName = "";
+            public System.Collections.Generic.List<string> calendarLog = new System.Collections.Generic.List<string>();
+            public string Id => string.IsNullOrEmpty(careerId) ? RaceFootage.MarkOfOld(playerName) : careerId;
+            public string Began => calendarLog != null && calendarLog.Count > 0 ? calendarLog[0] ?? "" : "";
+            public int At => day * LifeRules.SlotCount + slotIndex;
+        }
+
+        static CareerHead HeadOf(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return null;
+            try
+            {
+                var h = JsonUtility.FromJson<CareerHead>(raw);
+                return h == null || h.saveVersion < 1 || string.IsNullOrEmpty(h.playerName) ? null : h;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>Every kept career's file (names in <see cref="CopyDir"/>), the last written first.</summary>
+        public static System.Collections.Generic.List<string> CareerKeys()
+        {
+            var list = new System.Collections.Generic.List<System.IO.FileInfo>();
+            try
+            {
+                if (System.IO.Directory.Exists(CopyDir))
+                    foreach (var path in System.IO.Directory.GetFiles(CopyDir, saveKey + CareerTag + "*" + CopyExt))
+                        list.Add(new System.IO.FileInfo(path));
+            }
+            catch (System.Exception e) { Debug.LogWarning("[LifeSim] could not list the careers: " + e.Message); }
+            list.Sort((a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
+            return list.ConvertAll(f => f.Name);
+        }
+
+        /// <summary>Keep a raw save as its own career's last one. <paramref name="from"/> = the backup it is taken from (it only
+        /// fills a gap or moves a career on, and keeps its date), null = the career on the main key. The file's name, or null.</summary>
+        static string KeepCareer(string raw, string from = null)
+        {
+            var h = HeadOf(raw);
+            if (h == null) return null;
+            var id = new System.Text.StringBuilder();
+            foreach (char c in h.Id) id.Append(char.IsLetterOrDigit(c) || c == '-' ? c : '_');
+            string stem = saveKey + CareerTag + id;
+            string Named(int k) => stem + (k > 1 ? "~" + k : "") + CopyExt;
+            try
+            {
+                int n = 1;
+                CareerHead was = null;
+                for (; CopyExists(Named(n)); n++)
+                {
+                    string there = ReadCopy(Named(n));
+                    if (there == raw) return Named(n);
+                    was = HeadOf(there);
+                    if (was == null || was.Began == h.Began || was.Began == "" || h.Began == "") break;
+                    was = null;   // (another career of the same old name)
+                }
+                string name = Named(n);
+                if (was != null && was.At >= h.At)
+                {
+                    if (from != null) return name;
+                    if (was.At > h.At)
+                    {
+                        int free = n + 1;
+                        while (CopyExists(Named(free))) free++;
+                        System.IO.File.Move(CopyPath(name), CopyPath(Named(free)));
+                    }
+                }
+                WriteCopyFile(name, raw);
+                if (from != null) System.IO.File.SetLastWriteTimeUtc(CopyPath(name), System.IO.File.GetLastWriteTimeUtc(CopyPath(from)));
+                return name;
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[LifeSim] could not keep the career of " + h.playerName + ": " + e.Message);
+                return null;
+            }
+        }
+
+        /// <summary>The careers the backups hold (from before there were career files, or put there by an older exe's NEW GAME)
+        /// get their files. Read only when a backup is newer than every career file: once, as a rule.</summary>
+        static void KeepCareersOfBackups()
+        {
+            try
+            {
+                var copies = FailedKeys();
+                copies.AddRange(BackupKeys());
+                if (CopyExists(saveKey + LastFile)) copies.Add(saveKey + LastFile);
+                if (copies.Count == 0) return;
+                var kept = CareerKeys();
+                var upTo = kept.Count > 0 ? System.IO.File.GetLastWriteTimeUtc(CopyPath(kept[0])) : System.DateTime.MinValue;
+                if (!copies.Exists(c => System.IO.File.GetLastWriteTimeUtc(CopyPath(c)) > upTo)) return;
+                foreach (var c in copies) KeepCareer(ReadCopy(c), c);
+            }
+            catch (System.Exception e) { Debug.LogWarning("[LifeSim] could not go through the backups: " + e.Message); }
+        }
+
         /// <summary>The pre-migration copies, oldest first (their names in
         /// <see cref="CopyDir"/>; read one with <see cref="ReadCopy"/>).</summary>
         public static System.Collections.Generic.List<string> BackupKeys() => ListCopies(BakTag);
@@ -585,6 +700,7 @@ namespace PSXRacing.LifeSim
         {
             if (saveKey == CareerKey) return;
             foreach (var k in BackupKeys()) DeleteCopyFile(k);
+            foreach (var k in CareerKeys()) DeleteCopyFile(k);
             foreach (var k in FailedKeys()) DeleteCopyFile(k);
             DeleteCopyFile(saveKey + LastFile);
         }
@@ -743,6 +859,7 @@ namespace PSXRacing.LifeSim
                 long copyBytes = 0;
                 var names = BackupKeys();
                 names.AddRange(FailedKeys());
+                names.AddRange(CareerKeys());
                 names.Add(saveKey + LastFile);
                 foreach (var name in names)
                 {
@@ -870,7 +987,7 @@ namespace PSXRacing.LifeSim
                     // The verb FIRST: RECENTLY cuts a long line short, and
                     // "the race booked at TRYON STREET SPRI..." never got
                     // as far as saying what happened to it.
-                    s.calendarLog.Add(LifeRules.LogDate(b.day) + ": cancelled, the race at " + name +
+                    s.calendarLog.Add(LifeRules.LogDate(b.day) + ": canceled, the race at " + name +
                                       " (not in this edition of the game)");
                     s.bookings.RemoveAt(i);
                     said.Add(name);
@@ -898,8 +1015,8 @@ namespace PSXRacing.LifeSim
                 string what = Edition.Current == EditionKind.Main ? "CHARLOTTE " : "";
                 string note =
                     said.Count > 0 && seriesWas != null ? what + "RACES OFF, SERIES MOVED"
-                    : said.Count > 1 ? said.Count + " " + what + "RACES CANCELLED"
-                    : said.Count == 1 ? what + "RACE CANCELLED"
+                    : said.Count > 1 ? said.Count + " " + what + "RACES CANCELED"
+                    : said.Count == 1 ? what + "RACE CANCELED"
                     : "SERIES MOVED OFF " + (what.Length > 0 ? what.Trim() : "ITS ROAD");
                 if (note.Length > NoteMax) note = Short(note, NoteMax);
                 editionNote = note;
@@ -934,7 +1051,7 @@ namespace PSXRacing.LifeSim
             int refunded = 0, cars = 0;
             foreach (var car in s.cars)
             {
-                var spec = car != null ? CarCatalog.Get(car.specId) : null;
+                var spec = car != null ? CarCatalog.Get(car) : null;
                 if (spec == null || !spec.IsBuiltToTune) continue;
                 bool had = car.turbo;
                 int back = Upgrades.StripRaceCar(s, car, spec);
@@ -1180,7 +1297,7 @@ namespace PSXRacing.LifeSim
                 foreach (var car in s.cars)
                 {
                     if (!car.aeroKit) continue;
-                    var spec = CarCatalog.Get(car.specId);
+                    var spec = CarCatalog.Get(car);
                     if (Upgrades.AeroKitAllowed(spec)) continue;
                     car.aeroKit = false;
                     var setup = car.setup;
@@ -1350,7 +1467,7 @@ namespace PSXRacing.LifeSim
                 int refunded = 0, cars = 0;
                 foreach (var car in s.cars)
                 {
-                    var spec = car != null ? CarCatalog.Get(car.specId) : null;
+                    var spec = car != null ? CarCatalog.Get(car) : null;
                     if (spec == null || !spec.IsRaceCar) continue;
                     int back = Upgrades.StripRaceCar(s, car, spec);
                     if (back <= 0) continue;
@@ -1379,7 +1496,7 @@ namespace PSXRacing.LifeSim
                 int moved = 0, refunded = 0;
                 foreach (var car in s.cars)
                 {
-                    var spec = car != null ? CarCatalog.Get(car.specId) : null;
+                    var spec = car != null ? CarCatalog.Get(car) : null;
                     if (spec == null || !spec.CanFitTurboKit) continue;
                     bool pendingPower = s.pendingParts.Exists(p => p.carId == car.id && p.upgradeKind == "power");
                     if (car.upPower <= 0 && !pendingPower) continue;
@@ -1854,7 +1971,7 @@ namespace PSXRacing.LifeSim
                     int now = TrackCatalog.RemapV21Index(b.trackIndex);
                     if (now >= 0) { b.trackIndex = now; continue; }
                     if (s.calendarLog == null) s.calendarLog = new System.Collections.Generic.List<string>();
-                    s.calendarLog.Add(LifeRules.LogDate(b.day) + ": cancelled, the race at " +
+                    s.calendarLog.Add(LifeRules.LogDate(b.day) + ": canceled, the race at " +
                                       TrackCatalog.V21NameAt(b.trackIndex) + " (the circuit has closed)");
                     s.bookings.RemoveAt(i);
                     cancelled++;
@@ -1886,8 +2003,8 @@ namespace PSXRacing.LifeSim
             if (cancelled > 0 || moved)
             {
                 string note = cancelled > 0 && moved ? "RACES OFF, SERIES MOVED"
-                            : cancelled > 1 ? cancelled + " RACES CANCELLED"
-                            : cancelled == 1 ? "RACE CANCELLED" : "SERIES MOVED";
+                            : cancelled > 1 ? cancelled + " RACES CANCELED"
+                            : cancelled == 1 ? "RACE CANCELED" : "SERIES MOVED";
                 editionNote = note.Length > NoteMax ? Short(note, NoteMax) : note;
             }
         }
@@ -2008,6 +2125,7 @@ namespace PSXRacing.LifeSim
                 if (PlayerPrefs.HasKey(saveKey))
                 {
                     string raw = PlayerPrefs.GetString(saveKey);
+                    KeepCareer(raw);   // (as it stands now: .last below is the last morning's)
                     int v = PeekVersion(raw);
                     if (readOnly || v > CodeVersion) KeepCopy(raw, v, BakTag, BackupKeep);
                     else if (holdWrites && FailedCopyKey == null) KeepCopy(raw, v, FailTag, FailedKeep);

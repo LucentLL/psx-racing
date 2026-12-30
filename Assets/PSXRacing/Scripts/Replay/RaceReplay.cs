@@ -719,6 +719,7 @@ namespace PSXRacing
             TouchControls.Instance?.SetReplayMode(true);
 
             Seek(0f, hard: true);
+            CrashReplay.Step();
         }
 
         static Behaviour[] PauseList(CarController c)
@@ -774,6 +775,7 @@ namespace PSXRacing
             if (speedBlur != null) speedBlur.ReplayLeft();
             speedBlur = null;
             TouchControls.Instance?.SetReplayMode(false);
+            CrashReplay.Step();
         }
 
         void Update()
@@ -857,6 +859,7 @@ namespace PSXRacing
             // one, so the fields are written here as well as on the step.
             HoldClock(paused && PictureClock.On);
             ApplyVisuals(PictureClock.On ? DrawnReplayTime() : replayTime);
+            CrashReplay.Step();
         }
 
         // ------------------------------------------------------------------
@@ -1457,13 +1460,16 @@ namespace PSXRacing
 
         /// <summary>VIEW-1220 (owner, PC133: "cars start the replay with the damage that the car finished the
         /// race with"): the game clock the replay's picture stands at, on the clock the damage ledger stamps
-        /// its incidents with (Time.time in the physics step = Time.fixedTime, the recorder's own). False with
-        /// no replay of THIS drive playing: none, or a tape (its drive's ledger is not in the scene).</summary>
+        /// its incidents with (Time.time in the physics step = Time.fixedTime, the recorder's own). On a tape that
+        /// brought its hits along (TapeHits): the tape's own clock, which they are timed by. False with neither: nothing
+        /// plays, or a tape from before.</summary>
         public static bool DriveClock(out float gameTime)
         {
             gameTime = 0f;
             var r = Instance;
-            if (r == null || !r.playing || TapePlayback.Active || r.recordT0 < 0f) return false;
+            if (r == null || !r.playing) return false;
+            if (TapePlayback.Active) { gameTime = r.replayTime; return TapePlayback.Current.hits != null; }
+            if (r.recordT0 < 0f) return false;
             gameTime = r.recordT0 + r.replayTime;
             return true;
         }

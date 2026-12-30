@@ -67,7 +67,7 @@ namespace PSXRacing.LifeSim
             // The plate is as wide as its column (it is what the page is for), the car above it wears the same letters.
             float ph = Mathf.Min((lw - 20f) * 0.5f, room * 0.46f), pw = ph * 2f, fh = ph + 42f, vh = room - fh - CdGap;
             var stage = CdPanel("PlateCar", ColL, y, lw, vh);
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             if (spec != null)
             {
                 Viewer.ShowOwned(car, spec);

@@ -91,11 +91,11 @@ export function creditsPage(rows, ed = 'ALL') {
   for (const r of rowsFor(rows, ed)) {
     out.push(r.credit);
     const lic = [r.licence, bareLink(r['licence link'])].filter(Boolean).join(' - ');
-    if (lic) out.push('Licence: ' + lic);
+    if (lic) out.push('License: ' + lic);
     out.push('');
   }
   out.push('The data was adapted for the game: simplified, re-projected and baked into its own formats. ' +
-           'Every source and its licence is listed in LICENSES.txt beside the game.');
+           'Every source and its license is listed in LICENSES.txt beside the game.');
   return out.join('\n') + '\n';
 }
 
@@ -124,8 +124,8 @@ export function linesFile(rows) {
 export function licensesFile(rows, ed = 'ALL') {
   const list = rowsFor(rows, ed);
   const title = ed === 'ALL'
-    ? 'PSX Racing - map and terrain data: credits and licences'
-    : `PSX Racing, ${ed} edition - map and terrain data: credits and licences`;
+    ? 'PSX Racing - map and terrain data: credits and licenses'
+    : `PSX Racing, ${ed} edition - map and terrain data: credits and licenses`;
   const out = [
     title,
     '='.repeat(title.length),
@@ -138,7 +138,7 @@ export function licensesFile(rows, ed = 'ALL') {
   ];
   for (const r of list) {
     out.push(r.credit);
-    if (r.licence) out.push('  Licence: ' + r.licence);
+    if (r.licence) out.push('  License: ' + r.licence);
     if (r['licence link']) out.push('  ' + r['licence link']);
     for (const [e, what] of r.shipped) {
       if (ed === 'ALL') out.push(`  In (${e} edition): ${what}`);

@@ -10,7 +10,8 @@ namespace PSXRacing.LifeSim
     ///
     ///   "tune"      the car's numbers in a strip, a tile per group of parts with
     ///               what is fitted, and two doors: ADVANCED TUNING and REPAIRS.
-    ///   "partgroup" a group with more than one part: the parts beside a picture.
+    ///   "enginepaths" the engine's group: its ways to more power side by side (LifeHomeScreen.EnginePaths.cs).
+    ///   "partgroup" any other group with more than one part: the parts beside a picture.
     ///               A group with ONE part (brakes, tires) skips it.
     ///   "partline"  the part (LifeHomeScreen.PartPage.cs).
     ///   "repairs"   the faults known on the car, with every way to mend them.
@@ -57,7 +58,8 @@ namespace PSXRacing.LifeSim
         {
             if (t == "partline")
             {
-                var spec = GarageCar != null ? CarCatalog.Get(GarageCar.specId) : null;
+                if (partGroup == PartShop.Group.Engine) return "enginepaths";
+                var spec = GarageCar != null ? CarCatalog.Get(GarageCar) : null;
                 return PartShop.LinesOf(spec, partGroup).Count > 1 ? "partgroup" : "tune";
             }
             if (t == "tune" && partsFrom != "") return partsFrom;
@@ -203,7 +205,7 @@ namespace PSXRacing.LifeSim
         {
             var car = GarageCar;
             if (car == null) { tab = "garage"; Rebuild(); return; }
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             tuneSnap = null;
             partRevertArmed = false;
             if (PsNoCatalogue(car, spec, "parts", "PARTS + TUNING")) return;
@@ -246,12 +248,14 @@ namespace PSXRacing.LifeSim
             const float H = 62f;
             float y = -4f;
             EvRound(body, "PartStrip", ColL, y, ColW, H, EvCardBg, 12f);
-            int hp = CarSpec.ToHp(Upgrades.EffectiveHp(car, spec)), hp0 = CarSpec.ToHp(spec.hp);
-            int tq = Upgrades.TorqueIn(Upgrades.EffectiveTorqueNm(car, spec)), tq0 = Upgrades.TorqueIn(spec.peakTorqueNm);
+            EnginePaths.Now(car, spec, out int hp, out int nm);   // (as the engine page has it: a blower counts)
+            var fac = spec.Factory;
+            EnginePaths.Peak(fac, 0, false, false, out int hp0, out int nm0, out _);
+            int tq = Upgrades.TorqueIn(nm), tq0 = Upgrades.TorqueIn(nm0);
             int kg = Upgrades.EffectiveKg(car, spec), kg0 = spec.kg;
             int pt = Upgrades.PowerToWeightIn(hp, kg), pt0 = Upgrades.PowerToWeightIn(hp0, kg0);
             int vm = Mathf.RoundToInt(SpeedUnits.FromKmh(Upgrades.EffectiveTopSpeedMps(car, spec) * 3.6f));
-            int vm0 = Mathf.RoundToInt(SpeedUnits.FromKmh(spec.topSpeedMps * 3.6f));
+            int vm0 = Mathf.RoundToInt(SpeedUnits.FromKmh(fac.topSpeedMps * 3.6f));
             var cells = new (string label, int now, int was, bool lessIsGood)[]
             {
                 ("HP", hp, hp0, false), (Upgrades.TorqueUnit.ToUpperInvariant(), tq, tq0, false), (Upgrades.WeightUnit.ToUpperInvariant(), Upgrades.WeightIn(kg), Upgrades.WeightIn(kg0), true),
@@ -261,7 +265,7 @@ namespace PSXRacing.LifeSim
             float nameW = ColW - cells.Length * cw - 24f;
             EvLine(car.displayName, 26, ColL + 14f, y - 4f, nameW - 8f, 32f, Color.white, TextAnchor.MiddleLeft, true, null, PsSq);
             string path = spec.IsBuiltToTune ? "BUILT FOR RACING" : spec.IsTurbo ? "FACTORY TURBO" : spec.IsSupercharged ? "FACTORY BLOWER"
-                        : car.turbo ? "TURBO BUILD" : car.supercharged ? "NA + BLOWER" : "NA";
+                        : car.turbo ? "TURBO BUILD" : car.supercharged ? "NA + BLOWER" : spec.TurboOff ? "NA, TURBO OFF" : "NA";
             // A car that is not home says where it is: that decides who can work on it.
             bool away = CarWhere.Away(S, car);
             EvLine(away ? "AT " + CarWhere.WhereName(S, car).ToUpperInvariant() + "  ·  " + CarWhere.ReadyLabel(S, car).ToUpperInvariant()
@@ -341,9 +345,10 @@ namespace PSXRacing.LifeSim
 
         string PsFitted(OwnedCar car, CarSpec spec, PartShop.Group g, List<PartShop.Line> lines, out Color ink, out List<int> pips)
         {
+            if (g == PartShop.Group.Engine) return PsEngineFitted(car, spec, out ink, out pips);
             pips = new List<int>();
             ink = PsGrey;
-            string words = null, shut = null;
+            string words = null;
             int fitted = 0;
             bool ladder = false, extra = false;
             PendingPart job = null;
@@ -356,9 +361,6 @@ namespace PSXRacing.LifeSim
                 if (l.IsLadder)
                 {
                     ladder = true;
-                    // The engine is committed to the other power path: say so, not STOCK.
-                    if (PartShop.PathRefusal(S, car, spec, l) != null)
-                        shut = car.turbo ? "ON THE TURBO PATH" : "ON THE NA PATH";
                     for (int i = 1; i <= Upgrades.MaxStage; i++) pips.Add(i <= st ? 1 : pend != null && i == pend.upgradeStage ? 2 : 0);
                 }
                 else
@@ -370,8 +372,23 @@ namespace PSXRacing.LifeSim
             }
             if (job != null) { ink = MenuKit.Good; return "READY " + CarWhere.WhenLabel(S, job.readyDay, job.readySlot).ToUpperInvariant(); }
             if (fitted > 0) { ink = MenuKit.Accent; return fitted == 1 ? words : fitted + " PARTS INSTALLED"; }
-            if (shut != null) return shut;
             return g == PartShop.Group.Drivetrain && Upgrades.FactoryFitted(car, Upgrades.Mod.LimitedSlip) ? "FACTORY LSD" : "STOCK";
+        }
+
+        /// <summary>The engine's tile: the way it is on and how far, four stages and the blower's place; a stock one says how many ways are open.</summary>
+        string PsEngineFitted(OwnedCar car, CarSpec spec, out Color ink, out List<int> pips)
+        {
+            pips = new List<int>();
+            int st = Upgrades.GetStage(car, Upgrades.Kind.Power);
+            var job = Upgrades.PendingFor(S, car, Upgrades.Kind.Power);
+            for (int i = 1; i <= Upgrades.MaxStage; i++) pips.Add(i <= st ? 1 : job != null && i == job.upgradeStage ? 2 : 0);
+            if (spec.ThreeWays && !car.turbo) { pips.Add(-1); pips.Add(car.supercharged ? 1 : 0); }
+            if (job != null) { ink = MenuKit.Good; return "READY " + CarWhere.WhenLabel(S, job.readyDay, job.readySlot).ToUpperInvariant(); }
+            ink = MenuKit.Accent;
+            if (car.supercharged) return st > 0 ? "BLOWER + STAGE " + st : "ROOTS BLOWER";
+            if (st > 0) return Upgrades.PowerStageName(spec, car.turbo, st);
+            ink = PsGrey;
+            return spec.IsTurbo ? spec.ThreeWays ? "TURBO: 3 WAYS OPEN" : "STOCK TURBO" : spec.IsSupercharged ? "STOCK BLOWER" : car.turbo ? "ON THE TURBO WAY" : "STOCK: 3 WAYS OPEN";
         }
 
         /// <summary>A car built to race takes no parts: one tile (the pizza's seat), and why there are no others.</summary>
@@ -391,6 +408,15 @@ namespace PSXRacing.LifeSim
 
         void OpenPartGroup(CarSpec spec, PartShop.Group g)
         {
+            if (g == PartShop.Group.Engine)
+            {
+                partGroup = g;
+                var on = EnginePaths.On(GarageCar, spec);   // the cursor starts on the way the engine is on
+                focusAfterRebuild = EpKey(on ?? EnginePaths.Path.Natural);
+                tab = "enginepaths";
+                Rebuild();
+                return;
+            }
             var lines = PartShop.LinesOf(spec, g);
             if (lines.Count == 1) { OpenPartLine(lines[0]); return; }
             partGroup = g;
@@ -408,7 +434,8 @@ namespace PSXRacing.LifeSim
             // The cursor starts on the stage shown, not on the button that spends the money.
             var car = GarageCar;
             if (l.IsLadder && car != null)
-                focusAfterRebuild = "stage" + (stage > 0 ? stage : Mathf.Min(PartShop.StageOf(car, CarCatalog.Get(car.specId), l) + 1, PartShop.MaxStage(l)));
+                focusAfterRebuild = "stage" + (stage > 0 ? stage : Mathf.Min(PartShop.StageOf(car, CarCatalog.Get(car), l) + 1, PartShop.MaxStage(l)));
+            else if (l.mod == Upgrades.Mod.Supercharger) focusAfterRebuild = "stage0";
             tab = "partline";
             Rebuild();
         }
@@ -419,9 +446,10 @@ namespace PSXRacing.LifeSim
         {
             var car = GarageCar;
             if (car == null) { tab = "garage"; Rebuild(); return; }
-            var spec = CarCatalog.Get(car.specId);
+            var spec = CarCatalog.Get(car);
             var lines = PartShop.LinesOf(spec, partGroup);
             if (spec == null || lines.Count == 0) { tab = "tune"; Rebuild(); return; }
+            if (partGroup == PartShop.Group.Engine) { tab = "enginepaths"; Rebuild(); return; }
 
             string icon = PartShop.GroupIcon(partGroup);
             float y = PsTitle(icon, PartShop.GroupName(spec, partGroup), "PARTS  >", car);
