@@ -433,6 +433,9 @@ namespace PSXRacing.EditorTools
             while (Time.time - g0 < race && rm.State != RaceManager.RaceState.Finished) { if (Time.time - g0 > said + 30f) { said += 30f; FlickerCheck.Line("race second " + said.ToString("0") + ", place " + rm.GetPosition(car) + ", " + car.speedKmh.ToString("0") + " km/h"); } if (Draw && every++ % 10 == 0) lateWork = () => { if (Camera.main != null) Render(Camera.main); }; yield return null; }
             Time.timeScale = 1f; Time.captureFramerate = rate;
             FlickerCheck.Line("raced " + (Time.time - g0).ToString("0") + " s; player at " + car.transform.position.ToString("F0") + " " + car.speedKmh.ToString("0") + " km/h, place " + rm.GetPosition(car));
+            float free = Draw ? EnvF("PSX_FLK_FREE", 0f) : 0f;
+            if (Draw && Env("PSX_FLK_COST", "0") == "1") Cost();
+            if (free > 0f) yield return Free("race", free);
             if (lead > 0f)
             {
                 Fresh();
@@ -459,8 +462,10 @@ namespace PSXRacing.EditorTools
                 else if (at - rp.ReplayTime > 20f) rp.Seek(at - 5f, hard: true);
                 t0 = Time.realtimeSinceStartup;
                 while (rp.ReplayTime < at && Time.realtimeSinceStartup - t0 < 120f) { if (Draw) lateWork = () => { if (Camera.main != null) Render(Camera.main); }; yield return null; }
+                if (free > 0f) { rp.Seek(Mathf.Max(0f, at - 2f), hard: true); yield return null; yield return Free("replay" + p, Mathf.Min(free, 4f)); rp.Seek(at, hard: true); }
                 rp.ToolPause(true);
                 yield return null; yield return null;
+                if (free > 0f) yield return Free("pause" + p, free);
                 Fresh();
                 int gathers0 = Peek(typeof(StreetLights), "n3MeshVersion", 0);
                 yield return Logged("pause" + p, EnvF("PSX_FLK_SECS", 60f), true, rm, car, null);
