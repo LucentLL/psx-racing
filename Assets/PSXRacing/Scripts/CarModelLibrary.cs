@@ -1264,6 +1264,17 @@ namespace PSXRacing
 
         public static CarModelDef LoadFor(CarSpec car) => Load(KeyFor(car));
 
+        /// <summary>(12-29) What <see cref="Load"/> does, a small step a call, for who makes a car while he drives (the drag strip's line): its caller has the
+        /// prefab read beside the game first. Whatever is not here at the end Load does itself.</summary>
+        public static System.Collections.IEnumerator LoadInSteps(string key)
+        {
+            if (string.IsNullOrEmpty(key) || cache.ContainsKey(key)) yield break;
+            var go = PSXTexDecode.LoadPrefab(ResourceDir + key); var def = go != null ? go.GetComponent<CarModelDef>() : null; if (def == null) yield break; yield return null;
+            if (def.skinMaterials != null) foreach (var m in def.skinMaterials) { PSXTexDecode.Stamp(m); yield return null; }
+            PSXTexDecode.Stamp(def.wheelMaterial); PSXTexDecode.Stamp(def.lensHeadMaterial); PSXTexDecode.Stamp(def.lensTailMaterial); yield return null;
+            CarMatMask.Apply(def); if (!cache.ContainsKey(key)) cache[key] = def;
+        }
+
         /// <summary>What to scale a donor's wheel mesh by so it stands where the
         /// shell's own wheel would, at the size Fit gave that shell.</summary>
         public static Vector3 WheelRatio(CarModelDef own, CarModelDef donor)

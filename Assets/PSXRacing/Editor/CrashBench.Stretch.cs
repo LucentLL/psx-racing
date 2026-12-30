@@ -80,6 +80,7 @@ namespace PSXRacing.EditorTools
         {
             // (each turn the whole way of a first hit on this car: the job beside the game, then what the main thread does, in its steps)
             bool was = CrashWork.TautOn, tear = CrashShape.Tear, front = CrashShape.Front; var job = new[] { new List<double>(), new List<double>() }; var send = new[] { new List<double>(), new List<double>() }; var step = new[] { new List<double>(), new List<double>() };
+            var part = new double[CrashWork.PartNames.Length]; for (int q = 0; q < part.Length; q++) part[q] = 1e9; double best = 1e9;
             var pull = new List<double>(); var points = new int[2]; double Mid(List<double> l) { l.Sort(); return l[l.Count / 2]; }
             for (int i = 0; i < 26; i++)
             {
@@ -87,10 +88,47 @@ namespace PSXRacing.EditorTools
                 CrashBody.Apply(mf, toBox, dents, true, true, def);
                 var cb = mf.GetComponent<CrashBody>(); points[k] = cb.Source.VertexCount; if (i < 4) continue;
                 var st = CrashBody.LastSteps; int lots = Mathf.CeilToInt(points[k] / 16384f);
-                job[k].Add(CrashBody.LastJobMs); send[k].Add(CrashBody.LastSendMs); step[k].Add(System.Math.Max(System.Math.Max(st[0], st[1] / lots), System.Math.Max(st[2], st[3]))); if (k == 1) pull.Add(cb.Work.tautMs);
+                job[k].Add(CrashBody.LastJobMs); send[k].Add(CrashBody.LastSendMs); step[k].Add(System.Math.Max(System.Math.Max(st[0], st[1] / lots), System.Math.Max(st[2], st[3]))); if (k != 1) continue;
+                pull.Add(cb.Work.tautMs); best = System.Math.Min(best, CrashBody.LastJobMs); for (int q = 0; q < part.Length; q++) part[q] = System.Math.Min(part[q], cb.Work.parts[q]);
             }
             CrashWork.TautOn = was; CrashShape.Tear = tear; CrashShape.Front = front; CrashBody.Recut(); CrashBody.Apply(mf, toBox, dents, true, true, def);
+            L($"    PARTS {word}, the best of 11 ({UnityEditor.Compilation.CompilationPipeline.codeOptimization} code): the job {best:0.0} ms; " + string.Join(", ", CrashWork.PartNames.Select((n, q) => $"{n} {part[q]:0.0}")));
             L($"    COST {word}, middle of 11 each in turns: beside the game old {Mid(job[0]):0.0} ms, new {Mid(job[1]):0.0} (the pull {Mid(pull):0.0}); main thread, all steps of one hit old {Mid(send[0]):0.00} ms, new {Mid(send[1]):0.00}; its longest single step old {Mid(step[0]):0.00}, new {Mid(step[1]):0.00} (a frame takes about {CrashBody.FrameMs:0.00}); points {points[0]} and {points[1]}");
+        }
+
+        static int sameFails;
+        /// <summary>The compiled loops against the plain ones (PSX_CB_SAME=1), and the compiled ones against themselves for the noise. Not equal to the last
+        /// bit: Mono reckons floats in doubles and rounds when it stores them, Burst rounds each step. So: how far apart, and is it anything an eye finds.</summary>
+        static void SameLoops(string key, CarBody body, CarModelDef def, LifeState st, OwnedCar owned, DamageModel.Shell sh, System.Action dress)
+        {
+            var mf = body.bodyFilter; bool was = CrashFast.On; int hits = 0, all = 0, other = 0; double[] ms = new double[2];
+            var most = new float[2]; var tenth = new int[2]; var whole = new int[2]; var turned = new int[2]; var worst = new[] { "-", "-" };      // [0] compiled against plain, [1] compiled twice
+            for (int from = 0; from < From.Length; from++)
+                foreach (float mph in new[] { 20f, 45f })
+                {
+                    var c = Blow(sh, from, mph); int at = log.Length; Wipe(owned); StrikeCase(st, owned, sh, c); log.Length = at;
+                    var P = new Vector3[4][]; var N = new Vector3[4][]; bool shown = true;
+                    for (int turn = 0; turn < 4 && shown; turn++)
+                    {
+                        CrashFast.On = (turn & 1) == 0; CrashBody.Apply(mf, Matrix4x4.identity, null); dress();
+                        var cb = mf.GetComponent<CrashBody>(); shown = cb != null && cb.Showing; if (!shown) break;
+                        P[turn] = mf.sharedMesh.vertices; N[turn] = mf.sharedMesh.normals; if (turn > 1) ms[turn & 1] += CrashBody.LastJobMs;
+                    }
+                    if (!shown) continue;
+                    hits++; all += P[0].Length; if (P[0].Length != P[1].Length) { other++; continue; }
+                    for (int q = 0; q < 2; q++)
+                    {
+                        var R = P[q == 0 ? 3 : 0]; var S = N[q == 0 ? 3 : 0];
+                        for (int i = 0; i < R.Length; i++)
+                        {
+                            float d = (P[2][i] - R[i]).magnitude * 1000f; if (!(d <= 0.1f)) tenth[q]++; if (!(d <= 1f)) whole[q]++; if (!(d <= most[q])) { most[q] = d; worst[q] = $"{c.word}, {i}, at {R[i].x:0.00} {R[i].y:0.00} {R[i].z:0.00}"; }
+                            if (N[2][i].sqrMagnitude > 0.01f && Vector3.Angle(N[2][i], S[i]) > 5f) turned[q]++;
+                        }
+                    }
+                }
+            CrashFast.On = was; Wipe(owned); dress(); bool bad = hits == 0 || other > 0 || whole[0] > 0; if (bad) sameFails++;
+            string Word(int q) => $"over 0.1 mm {tenth[q]}, over 1 mm {whole[q]}, the most {most[q]:0.000} mm ({worst[q]}), turned over 5 degrees {turned[q]}";
+            L($"{(bad ? "FAIL" : "ok  ")} {key}: compiled loops in use {CrashFast.Compiled}; {hits} hits, {all} points, {other} hits with another number of points; compiled against plain: {Word(0)}; compiled twice: {Word(1)}; one hit {ms[0] / Mathf.Max(1, hits):0} ms compiled, {ms[1] / Mathf.Max(1, hits):0} plain");
         }
 
         static int coversHeld, coversLost;

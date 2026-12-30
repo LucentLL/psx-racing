@@ -57,7 +57,7 @@ namespace PSXRacing
             int k = form.v.Count; float v0 = way < 0 ? 0.5625f : 0.125f, v1 = v0 + 0.4375f; var x = r * (0.5f * AheadWide);
             form.v.Add(up * y0 - x); form.v.Add(up * y1 - x); form.v.Add(up * y1 + x); form.v.Add(up * y0 + x); form.uv.Add(new Vector2(0f, v0)); form.uv.Add(new Vector2(0f, v1)); form.uv.Add(new Vector2(1f, v1)); form.uv.Add(new Vector2(1f, v0));
             for (int q = 0; q < 4; q++) form.n.Add(f); form.t.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
-            var m = new Mesh { name = "Drag ahead sign", hideFlags = HideFlags.DontSave }; m.SetVertices(form.v); m.SetNormals(form.n); m.SetUVs(0, form.uv); m.SetTriangles(form.t, 0); m.RecalculateBounds();   // (readable: it may be knocked down)
+            var m = new Mesh { name = "Drag ahead sign", hideFlags = DragStrip.WithCity }; m.SetVertices(form.v); m.SetNormals(form.n); m.SetUVs(0, form.uv); m.SetTriangles(form.t, 0); m.RecalculateBounds();   // (readable: it may be knocked down)
             var go = new GameObject("Drag ahead sign"); go.transform.SetParent(root.transform, false); go.transform.position = at; go.AddComponent<MeshFilter>().sharedMesh = m; var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = aheadFace;
             mr.lightProbeUsage = LightProbeUsage.Off; mr.reflectionProbeUsage = ReflectionProbeUsage.Off; go.SetActive(false); ahead.Add((go, at2)); KnockWorld.StandOwn(mr, at - r * 1.5f, at + r * 1.5f, y1);
             var st = site.Strip(at.x, at.z); Debug.Log($"[DragStrip] sign ahead of the turn at s {st.x:0.0} t {st.y:0.0} on {edge.name} ({edge.width:0.0} m wide, its middle at s {site.Strip(mid.x, mid.y).x:0.0}), ground {at.y:0.00} (the site's file {site.CityGround(st.x, st.y):0.00})");

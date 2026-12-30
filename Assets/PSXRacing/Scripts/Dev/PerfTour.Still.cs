@@ -33,6 +33,7 @@ namespace PSXRacing
     ///  focus:0|1        the window loses / gets the focus
     ///  hit:ZONE:SIDE:MPS   the player's car is struck (DamageLedger.PlantHit: 1 front, 2 rear, 3 side, 5 roof), then what its glass shows
     ///  wall:MPH:YAW:OFF    the car driven into a concrete block, really (PerfTour.Crash.cs)
+    ///  back:MPH:YAW:OFF    the same for the tail, backwards into the block     flag:S   to the finish, and S seconds after it who stands there (PerfTour.Look148.cs)
     ///  damage:visual|full  car:NAME  go:S  noses:N[:old]  field:NAME:K[:old]   (PerfTour.Look.cs)
     ///  loose:MPH:YAW:OFF:KG   the same into a loose block of a car's size, KG heavy (1400), which gives way (PerfTour.Crash.cs)
     ///  ask:1               the reset control pressed: on a car that is out the pause menu comes, as on R (PerfTour.Crash.cs)
@@ -259,6 +260,10 @@ namespace PSXRacing
                     case "wall": yield return StillWall(F(1, 45f), F(2, 0f), F(3, 0f)); break;   // (PerfTour.Crash.cs)
                     case "loose": yield return StillWall(F(1, 45f), F(2, 0f), F(3, 0f), Mathf.Max(1f, F(4, 1400f))); break;
                     case "behind": yield return StillBehind(F(1, 30f), Mathf.Max(200f, F(2, 1400f))); break;   // (PerfTour.Look146.cs)
+                    case "back": yield return StillBack(F(1, 30f), F(2, 0f), F(3, 0f)); break;   // (PerfTour.Look148.cs)
+                    case "room": StillRoom(off, new Vector3(F(1, 0f), F(2, 1.6f), F(3, 0f)), new Vector3(F(4, 0f), F(5, 1f), F(6, 0f)), null); yield return null; yield return null; break;   // (PerfTour.Look148.cs)
+                    case "thing": StillRoom(off, new Vector3(F(2, 0f), F(3, 0.4f), F(4, 2f)), Vector3.zero, A(1)); yield return null; yield return null; break;
+                    case "flag": yield return StillFlag(F(1, 20f)); break;
                     case "sign": yield return StillSign(off, F(1, 35f)); break;
                     case "curb": yield return StillCurb(F(1, 40f), F(2, 0f), F(3, 15f)); break;
                     case "ask": StillSay("ASK: " + (CarOut.Ask(car) ? "the car is out, the menu comes" : "not out, an ordinary reset") + "; " + StillState()); break;

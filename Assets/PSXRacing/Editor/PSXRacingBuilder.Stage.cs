@@ -4225,8 +4225,8 @@ namespace PSXRacing.EditorTools
         /// triangulated (QuadFacing's a-c diagonal).</summary>
         static float StageFillY(float x, float z)
         {
-            if (stageFills == null) return float.NegativeInfinity;
-            float best = float.NegativeInfinity;
+            float best = wide != null ? WidePlantY(x, z) : float.NegativeInfinity;      // the land of a wide stretch (PSXRacingBuilder.WideRoad.cs)
+            if (stageFills == null) return best;
             foreach (var g in stageFills)
             {
                 float fx = (x - g.ox) / g.cell, fz = (z - g.oz) / g.cell;

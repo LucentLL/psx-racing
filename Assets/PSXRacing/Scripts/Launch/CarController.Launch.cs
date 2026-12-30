@@ -231,6 +231,14 @@ namespace PSXRacing
             return 0.55f * gridDriven;
         }
 
+        /// <summary>Can it do a burnout here, as it is today: first gear against the driven tires, by GridDrive's own rule? All four driven: never.</summary>
+        public bool GridCanBurn()
+        {
+            if (frontDriveShare > 0.001f && frontDriveShare < 0.999f || gearRatios == null || gearRatios.Length == 0) return false;
+            float nm = 1f; for (float r = 500f; r < revLimitRPM; r += 100f) nm = Mathf.Max(nm, GridSettledTorque(r));
+            return nm * Mathf.Abs(gearRatios[0]) * finalDrive * drivetrainEfficiency / wheelRadius > (LaunchModel.BurnGrip + 0.05f) * 1.04f * GridCircle(0f);
+        }
+
         /// <summary>TireForces, once a wheel's circle is in the axle's total: what the tire holds at its best slip.</summary>
         float GridCap(bool front, float circle) => GridDrives(front) ? circle * gridPeak : circle;
 

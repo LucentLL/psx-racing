@@ -201,6 +201,7 @@ namespace PSXRacing.EditorTools
                         File.WriteAllBytes(Path.Combine(outDir, name + "_" + view + ".png"), tex.EncodeToPNG());
                         Object.DestroyImmediate(tex);
                     }
+                    if (Env("PSX_CB_SAME", "0") == "1") { try { SameLoops(key, body, def, st, owned, sh, Dress); } catch (System.Exception e) { sameFails++; L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
                     if (stretch) { try { StretchOf(key, body, st, owned, sh, Dress); Covers(key, body, def, st, owned, sh, Dress); } catch (System.Exception e) { stretchFails++; L($"FAIL {key}: {e}"); } st.cars.Remove(owned); continue; }
                     // ---- undamaged first, row on: nothing may change on a car nobody hit
                     Vector3[] Stand() { var o = new Vector3[8]; for (int i = 0; i < 4 && wheels != null; i++) { var w = wheels[i].transform.parent; o[2 * i] = w.position; o[2 * i + 1] = w.forward; } return o; }
@@ -268,7 +269,7 @@ namespace PSXRacing.EditorTools
                     if (Env("PSX_CB_COST", "1") != "0") Cost(cam, t, box, def, () => { Wipe(owned); Dress(); }, () => { Wipe(owned); StrikeCase(st, owned, sh, all[2]); Dress(); });
                     Wipe(owned); Dress();
                 }
-                if (stretch) StretchSum();
+                if (Env("PSX_CB_SAME", "0") == "1") L($"{(sameFails > 0 ? "FAIL" : "ok  ")} SAME LOOPS: {sameFails} shells differ"); if (stretch) StretchSum();
                 cam.nearClipPlane = near0;
             }
             catch (System.Exception e) { L("FAIL " + e); }
