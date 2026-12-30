@@ -83,6 +83,13 @@ shop.ready.free = It's out front, ready to go. There's nothing left to pay.{body
 shop.leave = Suit yourself. {bill} for the look, and it's out front when you want it.
 shop.leave.free = Suit yourself. It's out front when you want it.
 shop.bye = All right. Talk to you later.
+
+# He looked through the parts while they waited on the line (life151).
+shop.parts.booked = Okay, I have all of that written down. The {car} is ready {partswhen}. Come get it then.
+shop.parts.booked = Got it. I'll do it in one go while it's apart. Come by for the {car} {partswhen}.
+nightshift/shop.parts.booked = Fine. {partswhen}. Come at night.
+shop.parts.none = Take your time. The parts aren't going anywhere.
+shop.parts.none = No hurry. Call me when you know what you want on it.
 # {body}: what the mechanic adds while there is body work on the car, and what he says to sending it on.
 shop.body = I don't do body work. {paintshop} does.
 shop.sendon.ok = Sure. When it's off my lift, the truck takes it over to {paintshop}. They'll look at it and call you.
@@ -104,6 +111,8 @@ shop.tape = Your message is on their tape. They'll hear it when they open.
 
 # ---------------------------------------------------------------- WHAT YOU CAN SAY
 ask.bring = I want to bring a car in.
+ask.parts = Parts and tuning. I know what I want done.
+ask.parts.more = There's something else I want on it.
 ask.fee = What do you charge to look one over?
 ask.other = What about the {other}?
 ask.never = Never mind.

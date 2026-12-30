@@ -735,6 +735,10 @@ namespace PSXRacing.LifeSim
         /// does not know it drives the car with its turbo.</summary>
         public bool turboOff;
 
+        /// <summary>What he has picked for the next work order on it, "line:stage" each, not ordered and not paid (WorkOrder).
+        /// ADDED field: empty in every save from before.</summary>
+        public List<string> workPicks = new List<string>();
+
         // The six adjustable parts. Each one exists to UNLOCK a group of
         // sliders on the advanced-tuning screen rather than to change the car
         // by itself: fitting a coilover does nothing until you turn it. An

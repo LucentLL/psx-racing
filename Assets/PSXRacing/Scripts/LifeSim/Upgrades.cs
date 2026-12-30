@@ -204,6 +204,8 @@ namespace PSXRacing.LifeSim
             /// "Torque should be displayed by HP when upgrading power").</summary>
             public int fromTqNm, toTqNm;
             public int diyPrice, shopPrice, days, skillReq;
+            /// <summary>Days in the workshop, without the day the parts take to come (<see cref="WorkOrder"/>).</summary>
+            public float work;
             public bool canDiy;
             public string stageName;
             /// <summary>What this stage changes about the car BESIDES the one
@@ -283,7 +285,7 @@ namespace PSXRacing.LifeSim
             if (car.turbo) return "TURBO INSTALLED";
             if (car.supercharged) return "BLOWER INSTALLED — NA BUILD";
             if (GetStage(car, Kind.Power) > 0) return "NA BUILD INSTALLED";
-            if (s != null && PendingFor(s, car, Kind.Power) != null) return "already booked";
+            if (s != null && (PendingFor(s, car, Kind.Power) ?? ModJob(s, car, Mod.Supercharger)) != null) return "already booked";
             return null;
         }
 
@@ -301,7 +303,7 @@ namespace PSXRacing.LifeSim
         {
             if (s == null || car == null || spec == null) return "no car";
             if (!spec.ThreeWays) return "one path only";
-            if (PendingFor(s, car, Kind.Power) != null) return "power work booked";
+            if ((PendingFor(s, car, Kind.Power) ?? ModJob(s, car, Mod.Supercharger)) != null) return "power work booked";
             if (GetStage(car, Kind.Power) <= 0 && !car.turbo && !car.supercharged && !car.turboOff) return "already stock";
             return null;
         }
@@ -472,6 +474,7 @@ namespace PSXRacing.LifeSim
 
             p.diyPrice = Mathf.RoundToInt(basePrice * mult * stagePremium);
             p.shopPrice = Mathf.RoundToInt(p.diyPrice * ShopMult);
+            p.work = to;
             p.days = to + 1;                       // stage 1 = 2 days ... stage 4 = 5
             p.skillReq = Mathf.Min(95, SkillReq[(int)kind][to] + CarSkillBoost(spec));
             p.canDiy = s.mechSkill >= p.skillReq;
@@ -508,12 +511,27 @@ namespace PSXRacing.LifeSim
             }
         }
 
+        /// <summary>The job booked on a category; when more was added to it since (WorkOrder), the one that goes furthest.</summary>
         public static PendingPart PendingFor(LifeState s, OwnedCar car, Kind kind)
         {
             if (s == null || car == null) return null;
-            return s.pendingParts.Find(p => p.carId == car.id &&
-                                            p.upgradeKind == UpgradeKindKey(kind));
+            string key = UpgradeKindKey(kind);
+            PendingPart best = null;
+            foreach (var p in s.pendingParts)
+                if (p != null && p.carId == car.id && p.upgradeKind == key && (best == null || p.upgradeStage > best.upgradeStage)) best = p;
+            return best;
         }
+
+        /// <summary>A one-off part a shop is fitting (WorkOrder): the same field, "mod:" and its name.</summary>
+        public static string ModKey(Mod mod) => "mod:" + mod;
+        public static Mod? ModOf(PendingPart p)
+        {
+            if (p == null || p.upgradeKind == null || !p.upgradeKind.StartsWith("mod:", System.StringComparison.Ordinal)) return null;
+            foreach (var m in AllMods) if (p.upgradeKind == ModKey(m)) return m;
+            return null;
+        }
+        public static PendingPart ModJob(LifeState s, OwnedCar car, Mod mod) =>
+            s == null || car == null ? null : s.pendingParts.Find(p => p != null && p.carId == car.id && ModOf(p) == mod);
 
         /// <summary>Save-format key for a category. A string rather than the enum
         /// int because a reordered enum would silently re-point every queued job
@@ -578,6 +596,8 @@ namespace PSXRacing.LifeSim
             // engine exactly - see CarTune.TurboOffBoost.)
             if (turboKit) car.turbo = true;
 
+            // (on a car that is being worked on already it is one more job: WorkOrder)
+            int days = WorkOrder.Days(s, car, useShop ? CarWhere.VenueMechanic : CarWhere.VenueDiy, new System.Collections.Generic.List<float> { plan.work }, null);
             s.pendingParts.Add(new PendingPart
             {
                 carId = car.id,
@@ -585,7 +605,7 @@ namespace PSXRacing.LifeSim
                 label = (kind == Kind.Power ? plan.stageName : KindLabels[(int)kind] + " STAGE " + plan.toStage),
                 stat = "engine",
                 add = 0,
-                readyDay = s.day + plan.days,
+                readyDay = s.day + days,
                 venue = useShop ? 1 : 0,
                 upgradeKind = UpgradeKindKey(kind),
                 upgradeStage = plan.toStage,
@@ -593,7 +613,7 @@ namespace PSXRacing.LifeSim
             });
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": booked " + KindLabels[(int)kind] +
                               " stage " + plan.toStage + " (" + MenuKit.Money(price) + ", " +
-                              plan.days + "d)");
+                              days + "d)");
             // A shop build keeps the car for as long as it takes: it is on
             // their ramp, not on your drive. Doing it yourself does not.
             if (useShop) LifeRules.DropOff(s, car, CarWhere.VenueMechanic);
@@ -829,12 +849,13 @@ namespace PSXRacing.LifeSim
             { o.blockedReason = "TURBO INSTALLED"; return o; }
             string turbo = mod == Mod.Supercharger ? TurboOffRefuses(s, car, spec) : null;
             if (turbo != null) { o.blockedReason = turbo; return o; }
+            if (ModJob(s, car, mod) != null) { o.blockedReason = "BOOKED"; return o; }
             // A weld and a plate pack are the same hole in the car. Whichever
             // went in first blocks the other, and says which.
-            if (mod == Mod.LimitedSlip && car != null && car.welded)
-            { o.blockedReason = "DIFF IS WELDED"; return o; }
-            if (mod == Mod.WeldedDiff && car != null && car.lsd)
-            { o.blockedReason = "LSD INSTALLED"; return o; }
+            if (mod == Mod.LimitedSlip && car != null && (car.welded || ModJob(s, car, Mod.WeldedDiff) != null))
+            { o.blockedReason = car.welded ? "DIFF IS WELDED" : "A WELD IS BOOKED"; return o; }
+            if (mod == Mod.WeldedDiff && car != null && (car.lsd || ModJob(s, car, Mod.LimitedSlip) != null))
+            { o.blockedReason = car.lsd ? "LSD INSTALLED" : "AN LSD IS BOOKED"; return o; }
             o.available = true;
             return o;
         }
@@ -1013,6 +1034,7 @@ namespace PSXRacing.LifeSim
                 {
                     if (job == null || job.carId != car.id || string.IsNullOrEmpty(job.upgradeKind))
                         return false;
+                    if (ModOf(job) is Mod m) { back += OfferFor(s, car, spec, m).price; return true; }
                     var k = KindFromKey(job.upgradeKind);
                     if (RaceCarRefuses(spec, k) == null) return false;
                     var p = PlanStep(s, car, spec, k, Mathf.Clamp(job.upgradeStage, 1, MaxStage) - 1, car.turbo);

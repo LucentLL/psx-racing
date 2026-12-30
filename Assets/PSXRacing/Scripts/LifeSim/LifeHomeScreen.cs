@@ -313,6 +313,7 @@ namespace PSXRacing.LifeSim
             Town.CityVisit.AtHome(S, tab);   // LAB "cityvisit": whoever is back in the house is not at the seller's any more
             if (tab == "tapes") ToRecordings();   // footage144: a recording was watched; its folder is on the computer
             if (PendingClub != null) { if (tab == "club") clubView = PendingClub; PendingClub = null; }
+            if (PendingPartsCall != null) { if (tab == "tune") partsCall = PendingPartsCall; PendingPartsCall = null; }
 
             // A TOWN ERRAND'S WAY BACK ONLY SURVIVES THE HOP THAT ARMED IT.
             // TownReturn is a static, so without this a shop visit three
@@ -1444,6 +1445,7 @@ namespace PSXRacing.LifeSim
                 if (tab == lineTab) { OverDraw(); return; }
                 PhoneLine.HangUp();
             }
+            if (partsCall != "" && !PartsPage(tab)) partsCall = "";   // life151: he went to another page, so he has hung up
             DynoGate();   // LifeHomeScreen.DynoShop.cs: his car stands on the rollers
             GapGate();   // life148: he waits at a track for the next race (LifeHomeScreen.EventGap.cs)
             if (FateDue()) tab = "fate";   // R1c-A: the hospital, a write-off, the obituary come first
@@ -1564,6 +1566,7 @@ namespace PSXRacing.LifeSim
                 case "partgroup": BuildPartGroup(); break;   // the parts shop's deeper pages
                 case "enginepaths": BuildEnginePaths(); break;
                 case "partline": BuildPartLine(); break;
+                case "workorder": BuildWorkOrder(); break;
                 case "repairs": BuildRepairs(); break;
                 case "market": BuildMarket(); break;
                 case "dealer": BuildDealer(); break;
@@ -1843,6 +1846,7 @@ namespace PSXRacing.LifeSim
                 case "partgroup":
                 case "enginepaths":
                 case "partline":
+                case "workorder":
                 case "repairs": return "tune";   // (PartsParentOf knows the step between)
                 // Everything you can do to ONE car backs out to that car's page,
                 // not to the list: the player picked a car and then picked an
@@ -1982,6 +1986,7 @@ namespace PSXRacing.LifeSim
             if (RecordsBack()) return;   // v35: the player's list of times backs out to the track
             if (CardViewsBack()) return;   // MENUS-1222: a card of BILLS or THE JOB backs out to its page
             if (HomePcBack()) return;   // a web page backs out to the map, a call to the list
+            if (partsCall != "" && tab == "tune") { PartsCallBack(false); return; }   // life151: they are still on the line
             FlushSetup();
             bool toCar = (tab == "service" || tab == "paint") &&
                          Town.TownReturn.Pending && CarWhere.Available(S, S.ActiveCar);
@@ -2799,11 +2804,12 @@ namespace PSXRacing.LifeSim
                 float ww = Mathf.Round((w - 6f) * 0.6f);
                 dw = w - 6f - ww;
                 dx = MenuKit.ColLeft(x + ww + 6f, dw);
-                var workRow = MenuKit.Button(body, "", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(x, ww), y), new Vector2(ww, 56f), () => { tab = "jobs"; Rebuild(); }, 20, RaceBg);
+                var workRow = MenuKit.Button(body, "", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(x, ww), y), new Vector2(ww, 56f), () => { tab = "jobs"; Rebuild(); }, 20, MenuKit.Accent);
                 workRow.gameObject.name = "Btn_WORK";
-                MenuKit.Label(workRow.transform, "GO TO WORK", 20, new Vector2(0.5f, 0.5f), new Vector2(0f, 11f), TextAnchor.MiddleCenter, Color.white, ww - 24f, height: 24f, bold: true);
+                MenuKit.Label(workRow.transform, "GO TO WORK", 20, new Vector2(0.5f, 0.5f), new Vector2(0f, 11f), TextAnchor.MiddleCenter, PsInk, ww - 24f, height: 24f, bold: true);
                 MenuKit.FitOneLine(MenuKit.Label(workRow.transform, "START AT TONY'S", MenuKit.Tiny, new Vector2(0.5f, 0.5f), new Vector2(0f, -12f), TextAnchor.MiddleCenter,
-                    MenuKit.Accent, ww - 24f, height: 22f), ww - 24f);
+                    PsInk, ww - 24f, height: 22f), ww - 24f);
+                foreach (var o in workRow.GetComponentsInChildren<Shadow>()) if (o.GetComponent<Text>() != null) o.enabled = false;   // (dark letters on amber need no dark rim)
             }
             var driveRow = MenuKit.Button(body, "", new Vector2(0.5f, 1f), new Vector2(dx, y),
                 new Vector2(dw, 56f),
@@ -2825,7 +2831,7 @@ namespace PSXRacing.LifeSim
             bool clash = Events.DueNow(S).Valid;
             MenuKit.FitOneLine(MenuKit.Label(driveRow.transform, shiftHere && !clash ? "ELSEWHERE" : DriveLine(), MenuKit.Tiny,
                 new Vector2(0.5f, 0.5f), new Vector2(0f, -12f), TextAnchor.MiddleCenter,
-                shiftHere && !clash ? MenuKit.Dim : DriveLineInk(), dw - 24f, height: 22f), dw - 24f);
+                shiftHere && !clash ? Color.white : DriveLineInk(), dw - 24f, height: 22f), dw - 24f);
             y -= 62f;
 
             // ---- the shift, ON FOOT ----

@@ -8,7 +8,10 @@ namespace PSXRacing.LifeSim
     /// ONE PART (the parts shop's third level, LifeHomeScreen.Parts.cs): on the
     /// left its picture and what it does and asks; on the right its stages in a
     /// chain, every number before and after, what it opens on the tuning page,
-    /// the ways to get it, and one big button that buys.
+    /// the ways to get it, one big button that buys, and beside it the one that
+    /// puts it on the work order (life151; LifeHomeScreen.WorkOrder.cs). Any
+    /// stage can be had at once: the price and the days are those of every stage
+    /// up to it.
     ///
     /// The ways are the game's own: DO IT YOURSELF (cheaper, needs the skill,
     /// the car stays home), LEAVE IT AT THE SHOP (no skill, they keep the car)
@@ -23,6 +26,8 @@ namespace PSXRacing.LifeSim
         {
             public int how;
             public string icon, title, price, line1, line2, button, under;
+            /// <summary>The button's words and the line under them on a narrow screen.</summary>
+            public string brief, soon;
             /// <summary>Why it cannot be chosen now; null = it can.</summary>
             public string no;
             public UnityEngine.Events.UnityAction go;
@@ -41,11 +46,12 @@ namespace PSXRacing.LifeSim
             int max = PartShop.MaxStage(line), fitted = PartShop.StageOf(car, spec, line);
             var pend = PartShop.PendingOf(S, car, spec, line);
             string shut = PartShop.PathRefusal(S, car, spec, line);
-            int next = Mathf.Min(fitted + 1, max);
-            int stage = partStage <= 0 ? next : Mathf.Clamp(partStage, 1, max);
+            int have = pend == null ? fitted : Mathf.Max(fitted, line.IsLadder ? pend.upgradeStage : 1), picked = WorkOrder.Picked(car, line);
+            int next = Mathf.Min(have + 1, max);
+            int stage = partStage > 0 ? Mathf.Clamp(partStage, 1, max) : picked > have ? picked : pend != null ? Mathf.Min(have, max) : next;
 
             string group = PartShop.GroupName(spec, line.group), title = PartShop.LineTitle(spec, line);
-            float y = PsTitle(PartShop.LineIcon(line), title, group == line.name ? "PARTS  >" : "PARTS  >  " + group + "  >", car);
+            float y = PsTitle(PartShop.LineIcon(line), title, group == line.name ? "PARTS  >" : "PARTS  >  " + group + "  >", car, true);
             float room = y - PsFloor, slack = Mathf.Max(0f, room - 386f);
 
             // ---- the left: the picture, and what the part does ----
@@ -72,16 +78,16 @@ namespace PSXRacing.LifeSim
             bool blower = EpWithBlower(car, spec, line);
             if (line.IsLadder || blower) ry = PsChain(line, blower, line.IsLadder ? stage : 0, car, spec, pend, shut, x, ry, w);
 
-            bool coming = pend != null && pend.upgradeStage == stage;
-            string badge = stage <= fitted ? "INSTALLED" : coming ? "ON ITS WAY" : shut != null ? "CLOSED"
-                         : !line.IsLadder ? "NOT INSTALLED" : stage == fitted + 1 ? "NEXT" : "LOCKED";
-            Color badgeBg = badge == "INSTALLED" ? MenuKit.Accent : coming ? MenuKit.Good : badge == "NEXT" || badge == "NOT INSTALLED" ? Color.white : PsSlot;
+            bool coming = stage > fitted && stage <= have, ordered = !coming && picked > have && stage <= picked;
+            string badge = stage <= fitted ? "INSTALLED" : coming ? "ON ITS WAY" : shut != null ? "CLOSED" : ordered ? "ON THE ORDER"
+                         : !line.IsLadder || stage > have + 1 ? "NOT INSTALLED" : "NEXT";
+            Color badgeBg = badge == "INSTALLED" ? MenuKit.Accent : coming ? MenuKit.Good : badge == "CLOSED" ? PsSlot : Color.white;
             float bw = EvChipW(badge);
             EvLine(PartShop.StageName(spec, line, stage), 30, x, ry, w - bw - 12f, 36f, Color.white, TextAnchor.MiddleLeft, true, null, PsSq);
             EvChip(body, badge, x + w - bw, ry - 5f, badgeBg, badgeBg == PsSlot ? Color.white : PsInk, 27f);
             ry -= 40f;
 
-            ry = PsNumbers(PartShop.Changes(S, car, spec, line, stage), x, ry, w, 46f + Mathf.Min(16f, slack * 0.12f)) - 2f;
+            ry = PsNumbers(PartShop.Changes(S, car, spec, line, stage, stage > have ? have : -1), x, ry, w, 46f + Mathf.Min(16f, slack * 0.12f)) - 2f;
             string opens = PsOpens(car, spec, line, stage);
             if (opens != "" && line.mod.HasValue)
             {
@@ -102,28 +108,25 @@ namespace PSXRacing.LifeSim
             const float Bh = 62f;
             float btnTop = PsFloor + Bh;
             if (coming)
-                PsPanel(x, ry, w, Mathf.Min(150f, ry - PsFloor), "clock", MenuKit.Good, PsJobLine(pend), pend.venue > CarWhere.VenueDiy
+                PsPanel(x, ry, w, Mathf.Min(150f, ry - PsFloor), "clock", MenuKit.Good, PsJobLine(PartShop.JobFor(S, car, line, stage) ?? pend), pend.venue > CarWhere.VenueDiy
                     ? HomeMenu.On ? "They keep the car until then; you pick it up there." : "They keep the car until then." : "The car stays on your drive until it is ready.");
             else if (stage <= fitted) PsFittedPanel(car, spec, line, x, ry, w);
             else if (shut != null) PsShutPanel(car, spec, shut, x, ry, w);
-            else if (pend != null || stage > fitted + 1)
-            {
-                PsPanel(x, ry, w, ry - btnTop - 8f, "lock", PsGrey, pend != null ? PsJobLine(pend) : "INSTALL STAGE " + (stage - 1) + " FIRST",
-                    "One stage at a time: each is built on the one before it.");
-                int go = pend != null ? pend.upgradeStage : next;
-                PsBig("GO TO STAGE " + go, "", x, btnTop, w, Bh, () => { partStage = go; focusAfterRebuild = "stage" + go; Rebuild(); }, false, "gostage");
-            }
-            else PsWays(line.IsLadder ? PsLadderWays(car, spec, line) : PsModWays(car, spec, line), x, ry, w, btnTop, Bh);
+            else PsWays(car, line, stage, picked, PsGetWays(car, spec, line, stage), x, ry, w, btnTop, Bh);
         }
 
-        /// <summary>The stages as a chain of buttons: fitted (amber, ticked), on its way (green), the next (amber outline), locked. Any can be
-        /// looked at. With <paramref name="blower"/> the blower stands before them, as 0: the NA stages are the rest of its way, and
+        /// <summary>The stages as a chain of buttons: fitted (amber, ticked), on its way (green), on the work order (amber outline), to be had
+        /// (the next in amber), closed (a lock). Any can be looked at. With <paramref name="blower"/> the blower stands before them, as 0: the NA stages are the rest of its way, and
         /// either can be first.</summary>
         float PsChain(PartShop.Line line, bool blower, int stage, OwnedCar car, CarSpec spec, PendingPart pend, string shut, float x, float y, float w)
         {
             int n = Upgrades.MaxStage, first = blower ? 0 : 1;
-            int fitted = PartShop.StageOf(car, spec, line.IsLadder ? line : PartShop.Find("engine_na"));
-            if (!line.IsLadder) pend = PartShop.PendingOf(S, car, spec, PartShop.Find("engine_na"));
+            var ladder = line.IsLadder ? line : PartShop.Find("engine_na");
+            int fitted = PartShop.StageOf(car, spec, ladder), picked = WorkOrder.Picked(car, ladder);
+            if (!line.IsLadder) pend = PartShop.PendingOf(S, car, spec, ladder);
+            var fan = blower ? PartShop.Find("supercharger") : null;
+            bool fanComing = blower && Upgrades.ModJob(S, car, Upgrades.Mod.Supercharger) != null, fanPicked = blower && WorkOrder.Picked(car, fan) > 0;
+            int have = pend != null ? Mathf.Max(fitted, pend.upgradeStage) : fitted;
             const float H = 42f;
             float Link = blower ? 14f : 18f;
             y -= 3f;
@@ -136,11 +139,11 @@ namespace PSXRacing.LifeSim
             {
                 float cx = i == 0 ? x + 3f : x + 3f + head + (i - 1) * (cw + Link), nw = i == 0 ? head - Link : cw;
                 bool own = i == 0 ? car.supercharged : i <= fitted, on = i == stage;
-                bool coming = i > 0 && pend != null && pend.upgradeStage == i;
-                bool nxt = !own && !coming && shut == null && (i == 0 || pend == null && i == fitted + 1);
+                bool coming = !own && (i == 0 ? fanComing : i <= have), open = !own && !coming && shut == null;
+                bool order = open && (i == 0 ? fanPicked : i <= picked), nxt = open && (order || i == 0 || i == have + 1);
                 Color edge = own || nxt ? MenuKit.Accent : coming ? MenuKit.Good : PsSlot;
                 Color fill = own ? MenuKit.Accent : on ? PsBoxLit : PsBox;
-                Color ink = own ? PsInk : coming ? MenuKit.Good : nxt ? MenuKit.Accent : PsGrey;
+                Color ink = own ? PsInk : coming ? MenuKit.Good : nxt ? MenuKit.Accent : open ? Color.white : PsGrey;
                 if (on) EvRound(body, "Chosen", cx - 3f, y + 3f, nw + 6f, H + 6f, Color.white, H * 0.5f + 3f);
                 EvRound(body, "Edge", cx, y, nw, H, edge, H * 0.5f);
                 float iw = nw - 5f, ih = H - 5f;
@@ -152,7 +155,7 @@ namespace PSXRacing.LifeSim
                     partStage = cap; partHow = -1; partRevertArmed = false; Rebuild();
                 });
                 Transform p = b.transform;
-                string ic = own ? "check" : coming ? "clock" : nxt ? "" : "lock", txt = i == 0 ? "BLOWER" : words ? "STAGE " + i : i.ToString();
+                string ic = own ? "check" : coming ? "clock" : order ? "order" : open ? "" : "lock", txt = i == 0 ? "BLOWER" : words ? "STAGE " + i : i.ToString();
                 float icw = ic == "" ? 0f : 23f, tw = Mathf.Min(EvTextW(txt, 20, true) * 0.84f + 4f, iw - 16f - icw);
                 float tx = -(tw + icw) * 0.5f;
                 if (ic != "") PsIcon(p, ic, tx, -(ih - 18f) * 0.5f, 18f, ink);
@@ -230,8 +233,9 @@ namespace PSXRacing.LifeSim
 
         // ---------------- how to get it ----------------
 
-        void PsWays(List<PartWay> ways, float x, float y, float w, float btnTop, float bh)
+        void PsWays(OwnedCar car, PartShop.Line line, int stage, int picked, List<PartWay> ways, float x, float y, float w, float btnTop, float bh)
         {
+            bool call = partsCall != "";
             int pick = -1;
             for (int i = 0; i < ways.Count; i++) if (ways[i].how == partHow) pick = i;
             // The page's own pick: the first way that can be taken now (the shelf is free, your own hands are cheaper).
@@ -260,7 +264,23 @@ namespace PSXRacing.LifeSim
                 EvLine(way.line2, 20, X(12f), py - 76f, cw - 24f, 22f, MenuKit.Dim, TextAnchor.MiddleLeft, false, p, 0.84f);
             }
             var chosen = ways[pick];
-            PsBig(chosen.button, chosen.no ?? chosen.under, x, btnTop, w, bh, chosen.no == null ? chosen.go : null, true);
+            // Buy it alone, or put it with the others. With the shop on the line there is only the order: he tells them all of it at once.
+            float ow = call ? w : Mathf.Floor(w * 0.42f), bw = w - ow - Gap;
+            if (!call)
+                PsBig(EvFit(bw - 48f, 28, true, chosen.button, chosen.brief), chosen.no ?? EvFit(bw - 48f, 20, false, chosen.under, chosen.soon), x, btnTop, bw, bh,
+                    chosen.no == null ? chosen.go : null, true);
+            bool on2 = picked == stage;
+            int others = 0;
+            foreach (var l in PartShop.AllLines) if (l != line && WorkOrder.Picked(car, l) > 0) others++;
+            PsBig(on2 ? "TAKE IT OFF THE ORDER" : "ADD TO THE ORDER", on2 ? "It is on the work order." : picked > 0 ? "Instead of stage " + picked + "."
+                    : others > 0 ? "With " + others + (others == 1 ? " other job." : " other jobs.") : EvFit(ow - 48f, 20, false, "Several jobs at once save time.", "Several at once save time."),
+                call ? x : x + bw + Gap, btnTop, ow, bh, () =>
+                {
+                    string off = WorkOrder.Pick(car, line, on2 ? 0 : stage);
+                    LifeSimManager.Save();
+                    Rebuild();
+                    if (off != null) Toast(off + " IS OFF THE ORDER: NOT BOTH ON ONE CAR");
+                }, call && !on2, "toorder");
         }
 
         string PsShort(int price) => S.money >= price ? null : "YOU ARE " + MenuKit.Money(price - S.money) + " SHORT";
@@ -271,53 +291,66 @@ namespace PSXRacing.LifeSim
 
         static string PsDays(int days) => days <= 0 ? "TODAY" : days == 1 ? "1 DAY" : days + " DAYS";
 
-        List<PartWay> PsLadderWays(OwnedCar car, CarSpec spec, PartShop.Line line)
+        /// <summary>The ways to get this stage, with every stage under it that is missing: off the shelf (the next stage only), by his own
+        /// hands, at the shop. The order is a work order of one line, so its time is that rule's (<see cref="WorkOrder"/>).</summary>
+        List<PartWay> PsGetWays(OwnedCar car, CarSpec spec, PartShop.Line line, int stage)
         {
             var ways = new List<PartWay>();
             var kind = line.kind;
-            // The order the shop would take: the car's next stage on its path, or the kit that starts the turbo path.
-            bool startKit = line.kit && !car.turbo;
-            var plan = startKit ? Upgrades.TurboKitPlan(S, car, spec) : Upgrades.NextStagePlan(S, car, spec, kind);
-            string noWheels = kind == Upgrades.Kind.Tires && car.noWheels ? "NO WHEELS ON THE CAR" : null;
-            string days = PsDays(plan.days);
+            var given = CarCatalog.Get(car);
+            var it = WorkOrder.For(S, car, given, line, stage);
+            string name = PartShop.StageName(given, line, stage);
+            if (it == null)
+            {
+                string why = line.mod.HasValue ? Upgrades.OfferFor(S, car, spec, line.mod.Value).blockedReason : null;
+                ways.Add(new PartWay { how = 0, icon = "hands", title = "DO IT YOURSELF", price = "", line1 = "", line2 = "", no = why ?? "NOT FOR THIS CAR", button = "NOT NOW", brief = "NOT NOW", under = "", soon = "" });
+                return ways;
+            }
+            var one = new List<WorkOrder.Item> { it };
+            var own = WorkOrder.Of(S, car, given, one, false);
+            var shop = WorkOrder.Of(S, car, given, one, true);
+            string steps = it.to - it.from > 1 ? it.Stages + "  ·  " : "";
 
             // The very part, on your own shelf (v24): free. A used turbo belongs on the turbo line, and starts that path.
-            var spare = Spares.ForUpgrade(S, car, kind);
+            var spare = line.IsLadder && stage == it.from + 1 && PartShop.PendingOf(S, car, given, line) == null ? Spares.ForUpgrade(S, car, kind) : null;
             if (spare != null && kind == Upgrades.Kind.Power && spec.CanFitTurboKit && !car.turbo && spare.IsTurbo != line.kit) spare = null;
             if (kind == Upgrades.Kind.Power && spec.TurboOff && !car.turboOff) spare = null;   // (a shelf part goes on the engine as it is: with its turbo)
-            if (spare != null)
+            if (spare != null && partsCall == "")
             {
                 var sp = Spares.Plan(S, car, spare, false, Spares.Use.Upgrade);
                 var cap = spare;
+                string days = PsDays(sp.days);
                 ways.Add(new PartWay
                 {
                     how = 2, icon = "shelf", title = "OFF YOUR SHELF", price = "FREE",
                     line1 = Junkyard.GradeWord(spare.grade).ToUpperInvariant() + ": " + Shown.Of(spare.label).ToUpperInvariant(),
                     line2 = days + "  ·  THE CAR STAYS HOME",
                     no = sp.ok ? null : PsUpper(sp.reason ?? "not now"),
-                    button = "INSTALL THE SPARE", under = "No charge. Ready in " + days.ToLowerInvariant() + ".",
+                    button = "INSTALL THE SPARE", brief = "INSTALL THE SPARE", under = "No charge. Ready in " + days.ToLowerInvariant() + ".", soon = "No charge.",
                     go = () => PsOrdered(Spares.Fit(S, car, cap, false, Spares.Use.Upgrade), Shown.Of(cap.label) + " (spare) going on"),
                 });
             }
+            if (partsCall == "")
+                ways.Add(new PartWay
+                {
+                    how = 0, icon = "hands", title = "DO IT YOURSELF", price = MenuKit.Money(own.total),
+                    line1 = "SKILL " + it.skill + ", YOURS " + Mathf.FloorToInt(S.mechSkill) + ": 100% SURE",
+                    line2 = it.IsMod ? "ON THE CAR TODAY" : steps + PsDays(own.days) + "  ·  THE CAR STAYS HOME",
+                    no = PsUpper(own.no),
+                    button = "BUY + INSTALL IT MYSELF   " + MenuKit.Money(own.total), brief = "DO IT MYSELF   " + MenuKit.Money(own.total),
+                    under = it.IsMod ? "On the car today. You learn from the job." : "Ready in " + PsDays(own.days).ToLowerInvariant() + ". You learn from the job.",
+                    soon = it.IsMod ? "On the car today." : "Ready in " + PsDays(own.days).ToLowerInvariant() + ".",
+                    go = () => PsOrdered(WorkOrder.Place(S, car, given, one, false), it.IsMod ? name.ToLowerInvariant() + " installed" : name + " ordered"),
+                });
             ways.Add(new PartWay
             {
-                how = 0, icon = "hands", title = "DO IT YOURSELF", price = MenuKit.Money(plan.diyPrice),
-                line1 = "SKILL " + plan.skillReq + ", YOURS " + Mathf.FloorToInt(S.mechSkill) + ": 100% SURE",
-                line2 = days + "  ·  THE CAR STAYS HOME",
-                no = noWheels ?? PsSkillNo(plan.canDiy, plan.skillReq) ??
-                     PsUpper(CarWhere.RefuseWork(S, car, CarWhere.VenueDiy, counter: false)) ?? PsShort(plan.diyPrice),
-                button = "BUY + INSTALL IT MYSELF   " + MenuKit.Money(plan.diyPrice),
-                under = "Ready in " + days.ToLowerInvariant() + ". You learn from the job.",
-                go = () => PsOrdered(Upgrades.Order(S, car, spec, kind, false, turboKit: startKit), plan.stageName + " ordered"),
-            });
-            ways.Add(new PartWay
-            {
-                how = 1, icon = "shop", title = "LEAVE IT AT THE SHOP", price = MenuKit.Money(plan.shopPrice),
-                line1 = "NO SKILL NEEDED: 100% SURE", line2 = days + "  ·  THEY KEEP THE CAR",
-                no = noWheels ?? PsUpper(CarWhere.RefuseWork(S, car, CarWhere.VenueMechanic, counter: false)) ?? PsShort(plan.shopPrice),
-                button = "BOOK THE SHOP   " + MenuKit.Money(plan.shopPrice),
-                under = CarWhere.MechanicName + " keeps the car for " + days.ToLowerInvariant() + (HomeMenu.On ? "; you pick it up there." : "."),
-                go = BookIt(car, () => PsOrdered(Upgrades.Order(S, car, spec, kind, true, turboKit: startKit), plan.stageName + " ordered")),
+                how = 1, icon = "shop", title = partsCall != "" ? Places.ById(partsCall)?.name ?? "THE SHOP" : "LEAVE IT AT THE SHOP", price = MenuKit.Money(shop.total),
+                line1 = "PARTS " + MenuKit.Money(shop.parts) + ", LABOR " + MenuKit.Money(shop.labor), line2 = steps + PsDays(shop.days) + "  ·  THEY KEEP THE CAR",
+                no = PsUpper(shop.no),
+                button = "BOOK THE SHOP   " + MenuKit.Money(shop.total), brief = "THE SHOP   " + MenuKit.Money(shop.total),
+                under = CarWhere.MechanicName + " keeps the car for " + PsDays(shop.days).ToLowerInvariant() + (HomeMenu.On ? "; you pick it up there." : "."),
+                soon = "Ready in " + PsDays(shop.days).ToLowerInvariant() + ".",
+                go = BookIt(car, () => PsOrdered(WorkOrder.Place(S, car, given, one, true), name + " ordered")),
             });
             return ways;
         }
@@ -328,33 +361,8 @@ namespace PSXRacing.LifeSim
             partStage = 0;   // the stage just paid for stays on screen, as "on its way"
             var line = PartShop.Find(partLine);
             if (err == null && line != null && line.IsLadder && GarageCar != null)
-                focusAfterRebuild = "stage" + Mathf.Min(PartShop.StageOf(GarageCar, CarCatalog.Get(GarageCar), line) + 1, PartShop.MaxStage(line));
+                focusAfterRebuild = "stage" + Mathf.Clamp(WorkOrder.Have(S, GarageCar, CarCatalog.Get(GarageCar), line), 1, PartShop.MaxStage(line));
             Booked(err, ok);
-        }
-
-        List<PartWay> PsModWays(OwnedCar car, CarSpec spec, PartShop.Line line)
-        {
-            var mod = line.mod.Value;
-            var o = Upgrades.OfferFor(S, car, spec, mod);
-            return new List<PartWay>
-            {
-                new PartWay
-                {
-                    how = 0, icon = "hands", title = "DO IT YOURSELF", price = MenuKit.Money(o.price),
-                    line1 = "SKILL " + o.skillReq + ", YOURS " + Mathf.FloorToInt(S.mechSkill) + ": 100% SURE",
-                    line2 = "ON THE CAR TODAY  ·  NO SHOP TAKES THIS JOB",
-                    no = (o.available ? null : o.blockedReason ?? "NOT FOR THIS CAR") ?? PsSkillNo(o.canDiy, o.skillReq) ??
-                         PsUpper(CarWhere.RefuseWork(S, car, CarWhere.VenueDiy)) ?? PsShort(o.price),
-                    button = "BUY + INSTALL IT MYSELF   " + MenuKit.Money(o.price), under = "On the car today. You learn from the job.",
-                    go = () =>
-                    {
-                        string err = Upgrades.OrderMod(S, car, spec, mod);
-                        LifeSimManager.Save();
-                        Rebuild();
-                        Toast(err ?? o.name.ToLowerInvariant() + " installed");
-                    },
-                },
-            };
         }
 
         // ---------------- fitted, or shut ----------------

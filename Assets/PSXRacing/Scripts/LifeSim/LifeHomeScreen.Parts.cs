@@ -62,6 +62,7 @@ namespace PSXRacing.LifeSim
                 var spec = GarageCar != null ? CarCatalog.Get(GarageCar) : null;
                 return PartShop.LinesOf(spec, partGroup).Count > 1 ? "partgroup" : "tune";
             }
+            if (t == "workorder" && PartsPage(workFrom) && workFrom != "workorder") return workFrom;
             if (t == "tune" && partsFrom != "") return partsFrom;
             if (t == "repairs" && repairsFrom != "") return repairsFrom;   // MENUS-1222: opened at a counter
             if (t == "claim") return string.IsNullOrEmpty(claimBack) ? "garage" : claimBack;
@@ -140,7 +141,7 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>The page's title: the way down to here, then this page's name on an amber pill; the car at the right. Returns the y under it.</summary>
-        float PsTitle(string icon, string title, string trail, OwnedCar car)
+        float PsTitle(string icon, string title, string trail, OwnedCar car, bool order = false)
         {
             const float H = 40f;
             float y = -4f;
@@ -152,6 +153,7 @@ namespace PSXRacing.LifeSim
             PsIcon(body, icon, x + 16f, y - 5f, 30f, PsInk);
             EvLine(title, 26, x + 54f, y, tw - 70f, H, PsInk, TextAnchor.MiddleLeft, true, null, PsSq);
             float right = ColR - x - tw - 14f;
+            if (order) right -= PsOrderKey(car, y, H, right * 0.62f) + 10f;
             if (right > 90f) EvLine(car.displayName, 22, x + tw + 14f, y, right, H, Color.white, TextAnchor.MiddleRight, true, null, PsSq);
             return y - H - 6f;
         }
@@ -233,13 +235,18 @@ namespace PSXRacing.LifeSim
             }
 
             // The two doors, on the right: they are not things to buy, so they are dark tiles.
-            float dx = ColR - doorW, dh = (room - Gap) * 0.5f;
+            float dx = ColR - doorW, dh = (room - Gap * 2f) / 3f;
             int open = CarSetupGate.UnlockedCount(car, spec), all = CarSetupGate.AdjustableCount(car, spec);
             PsDoor("ADVANCED TUNING", "tuning", open > 0 ? open + " OF " + all + " SETTINGS OPEN" : "PARTS OPEN ITS SETTINGS",
                 open > 0 ? MenuKit.Good : MenuKit.Dim, dx, y, doorW, dh, () => OpenTuning(car, spec));
             int known = KnownFaults(car);
             PsDoor("REPAIRS", "repairs", known > 0 ? known + (known == 1 ? " KNOWN FAULT" : " KNOWN FAULTS") : "NOTHING FOUND YET",
                 known > 0 ? MenuKit.Bad : MenuKit.Dim, dx, y - dh - Gap, doorW, dh, () => { tab = "repairs"; Rebuild(); });
+            var items = WorkOrder.Items(S, car, spec);
+            bool call = partsCall != "";
+            PsDoor(items.Count == 0 && call ? "BACK TO THE CALL" : "WORK ORDER", "order", items.Count == 0 ? call ? "THEY ARE ON THE LINE" : "NOTHING ON IT YET"
+                    : (call ? "TELL THEM: " : "") + PsJobs(items.Count) + ", " + MenuKit.Money(WorkOrder.Of(S, car, spec, items, call).total),
+                items.Count > 0 || call ? MenuKit.Good : MenuKit.Dim, dx, y - (dh + Gap) * 2f, doorW, dh, () => { if (items.Count == 0 && call) PartsCallBack(false); else OpenWorkOrder(); });
         }
 
         /// <summary>The car: its name, and what it makes as it is built, with what the parts added. Returns the y under it.</summary>
@@ -268,9 +275,10 @@ namespace PSXRacing.LifeSim
                         : car.turbo ? "TURBO BUILD" : car.supercharged ? "NA + BLOWER" : spec.TurboOff ? "NA, TURBO OFF" : "NA";
             // A car that is not home says where it is: that decides who can work on it.
             bool away = CarWhere.Away(S, car);
-            EvLine(away ? "AT " + CarWhere.WhereName(S, car).ToUpperInvariant() + "  ·  " + CarWhere.ReadyLabel(S, car).ToUpperInvariant()
+            string line = partsCall != "" ? Places.ById(partsCall)?.name : null;   // (life151: the shop waits on the line while he picks)
+            EvLine(line != null ? "ON THE PHONE: " + line + ". PICK THE WORK" : away ? "AT " + CarWhere.WhereName(S, car).ToUpperInvariant() + "  ·  " + CarWhere.ReadyLabel(S, car).ToUpperInvariant()
                         : spec.drv + "  ·  " + path + "  ·  YOUR SKILL " + Mathf.FloorToInt(S.mechSkill), 20, ColL + 14f, y - 33f, nameW - 8f, 24f,
-                away ? MenuKit.Accent : MenuKit.Dim, TextAnchor.MiddleLeft, false, null, PsSq);
+                line != null ? MenuKit.Good : away ? MenuKit.Accent : MenuKit.Dim, TextAnchor.MiddleLeft, false, null, PsSq);
             float x = ColR - cells.Length * cw - 6f;
             foreach (var c in cells)
             {
@@ -328,7 +336,7 @@ namespace PSXRacing.LifeSim
             PsPips(p, pips, X(18f), -(h - 26f), w - 36f, 11f);
         }
 
-        /// <summary>1 = fitted, 2 = on its way, 0 = empty; -1 is the gap between a ladder and the one-off parts.</summary>
+        /// <summary>1 = fitted, 2 = on its way, 3 = on the work order, 0 = empty; -1 is the gap between a ladder and the one-off parts.</summary>
         void PsPips(Transform parent, List<int> pips, float left, float top, float w, float h)
         {
             float units = 0f;
@@ -338,7 +346,7 @@ namespace PSXRacing.LifeSim
             foreach (int v in pips)
             {
                 float cw = v < 0 ? u * 0.35f : u;
-                if (v >= 0) EvRound(parent, "Pip", x, top, cw, h, v == 1 ? MenuKit.Accent : v == 2 ? MenuKit.Good : PsSlot, h * 0.45f);
+                if (v >= 0) EvRound(parent, "Pip", x, top, cw, h, v == 1 ? MenuKit.Accent : v == 2 ? MenuKit.Good : v == 3 ? Color.white : PsSlot, h * 0.45f);
                 x += cw + Gap;
             }
         }
@@ -349,7 +357,7 @@ namespace PSXRacing.LifeSim
             pips = new List<int>();
             ink = PsGrey;
             string words = null;
-            int fitted = 0;
+            int fitted = 0, ordered = 0;
             bool ladder = false, extra = false;
             PendingPart job = null;
             foreach (var l in lines)
@@ -357,20 +365,23 @@ namespace PSXRacing.LifeSim
                 int st = PartShop.StageOf(car, spec, l);
                 var pend = PartShop.PendingOf(S, car, spec, l);
                 if (pend != null) job = pend;
+                int pick = WorkOrder.Picked(car, l), have = pend != null ? Mathf.Max(st, l.IsLadder ? pend.upgradeStage : 1) : st;
+                if (pick > have) ordered++;
                 if (st > 0) { fitted++; words = words ?? (l.IsLadder ? PartShop.StageName(spec, l, st) : l.name); }
                 if (l.IsLadder)
                 {
                     ladder = true;
-                    for (int i = 1; i <= Upgrades.MaxStage; i++) pips.Add(i <= st ? 1 : pend != null && i == pend.upgradeStage ? 2 : 0);
+                    for (int i = 1; i <= Upgrades.MaxStage; i++) pips.Add(i <= st ? 1 : i <= have ? 2 : i <= pick ? 3 : 0);
                 }
                 else
                 {
                     if (ladder && !extra) pips.Add(-1);
                     extra = true;
-                    pips.Add(st > 0 ? 1 : 0);
+                    pips.Add(st > 0 ? 1 : pend != null ? 2 : pick > 0 ? 3 : 0);
                 }
             }
             if (job != null) { ink = MenuKit.Good; return "READY " + CarWhere.WhenLabel(S, job.readyDay, job.readySlot).ToUpperInvariant(); }
+            if (ordered > 0) { ink = Color.white; return "ON THE ORDER"; }
             if (fitted > 0) { ink = MenuKit.Accent; return fitted == 1 ? words : fitted + " PARTS INSTALLED"; }
             return g == PartShop.Group.Drivetrain && Upgrades.FactoryFitted(car, Upgrades.Mod.LimitedSlip) ? "FACTORY LSD" : "STOCK";
         }
@@ -381,9 +392,15 @@ namespace PSXRacing.LifeSim
             pips = new List<int>();
             int st = Upgrades.GetStage(car, Upgrades.Kind.Power);
             var job = Upgrades.PendingFor(S, car, Upgrades.Kind.Power);
-            for (int i = 1; i <= Upgrades.MaxStage; i++) pips.Add(i <= st ? 1 : job != null && i == job.upgradeStage ? 2 : 0);
-            if (spec.ThreeWays && !car.turbo) { pips.Add(-1); pips.Add(car.supercharged ? 1 : 0); }
+            int pick = 0;
+            foreach (var l in PartShop.LinesOf(spec, PartShop.Group.Engine)) if (l.IsLadder && !PartShop.OtherPath(car, spec, l)) pick = Mathf.Max(pick, WorkOrder.Picked(car, l));
+            bool pickFan = WorkOrder.Picked(car, PartShop.Find("supercharger")) > 0;
+            for (int i = 1; i <= Upgrades.MaxStage; i++) pips.Add(i <= st ? 1 : job != null && i <= job.upgradeStage ? 2 : i <= pick ? 3 : 0);
+            var fan = Upgrades.ModJob(S, car, Upgrades.Mod.Supercharger);
+            if (spec.ThreeWays && !car.turbo) { pips.Add(-1); pips.Add(car.supercharged ? 1 : fan != null ? 2 : pickFan ? 3 : 0); }
+            job = job ?? fan;
             if (job != null) { ink = MenuKit.Good; return "READY " + CarWhere.WhenLabel(S, job.readyDay, job.readySlot).ToUpperInvariant(); }
+            if (pick > st || pickFan) { ink = Color.white; return "ON THE ORDER"; }
             ink = MenuKit.Accent;
             if (car.supercharged) return st > 0 ? "BLOWER + STAGE " + st : "ROOTS BLOWER";
             if (st > 0) return Upgrades.PowerStageName(spec, car.turbo, st);
@@ -434,7 +451,10 @@ namespace PSXRacing.LifeSim
             // The cursor starts on the stage shown, not on the button that spends the money.
             var car = GarageCar;
             if (l.IsLadder && car != null)
-                focusAfterRebuild = "stage" + (stage > 0 ? stage : Mathf.Min(PartShop.StageOf(car, CarCatalog.Get(car), l) + 1, PartShop.MaxStage(l)));
+            {
+                int have = WorkOrder.Have(S, car, CarCatalog.Get(car), l), picked = WorkOrder.Picked(car, l);
+                focusAfterRebuild = "stage" + (stage > 0 ? stage : Mathf.Min(picked > have ? picked : have + 1, PartShop.MaxStage(l)));
+            }
             else if (l.mod == Upgrades.Mod.Supercharger) focusAfterRebuild = "stage0";
             tab = "partline";
             Rebuild();
@@ -452,7 +472,7 @@ namespace PSXRacing.LifeSim
             if (partGroup == PartShop.Group.Engine) { tab = "enginepaths"; Rebuild(); return; }
 
             string icon = PartShop.GroupIcon(partGroup);
-            float y = PsTitle(icon, PartShop.GroupName(spec, partGroup), "PARTS  >", car);
+            float y = PsTitle(icon, PartShop.GroupName(spec, partGroup), "PARTS  >", car, true);
             float room = y - PsFloor;
             float picW = Mathf.Min(ColW * 0.52f, room * 1.6f);
             EvRound(body, "PartPicBack", ColL, y, picW, room, PsDeep, 14f);
@@ -494,6 +514,8 @@ namespace PSXRacing.LifeSim
             int st = PartShop.StageOf(car, spec, l);
             var pend = PartShop.PendingOf(S, car, spec, l);
             if (pend != null) { state = PsJobLine(pend); ink = MenuKit.Good; chip = "ON ITS WAY"; chipBg = MenuKit.Good; return; }
+            int picked = WorkOrder.Picked(car, l);
+            if (picked > st) { state = "ON THE WORK ORDER" + (l.IsLadder ? ": TO STAGE " + picked : ""); ink = MenuKit.Accent; chip = "ON THE ORDER"; chipBg = Color.white; return; }
             if (l.IsLadder)
             {
                 string no = PartShop.PathRefusal(S, car, spec, l);

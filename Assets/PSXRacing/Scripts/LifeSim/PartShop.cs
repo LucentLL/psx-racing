@@ -164,11 +164,23 @@ namespace PSXRacing.LifeSim
         /// <summary>A job already on its way on this line (the other power path's is not this line's).</summary>
         public static PendingPart PendingOf(LifeState s, OwnedCar car, CarSpec spec, Line l)
         {
-            var job = l.IsLadder ? Upgrades.PendingFor(s, car, l.kind) : null;
+            if (!l.IsLadder) return Upgrades.ModJob(s, car, l.mod.Value);
+            var job = Upgrades.PendingFor(s, car, l.kind);
             if (job == null) return null;
             // (the first NA stage of a turbo car: the car is still a turbo until the job is done)
             if (l.kind == Upgrades.Kind.Power && spec != null && spec.Factory.IsTurbo) return (l.key == "engine_na") == (car.turboOff || job.turboOff) ? job : null;
             return OtherPath(car, spec, l) ? null : job;
+        }
+
+        /// <summary>The job that brings this stage, when more than one is booked on a line (WorkOrder): the first that goes so far.</summary>
+        public static PendingPart JobFor(LifeState s, OwnedCar car, Line l, int stage)
+        {
+            if (!l.IsLadder) return Upgrades.ModJob(s, car, l.mod.Value);
+            string key = Upgrades.UpgradeKindKey(l.kind);
+            PendingPart best = null;
+            foreach (var p in s.pendingParts)
+                if (p != null && p.carId == car.id && p.upgradeKind == key && p.upgradeStage >= stage && (best == null || p.upgradeStage < best.upgradeStage)) best = p;
+            return best;
         }
 
         public static string StageName(CarSpec spec, Line l, int stage) =>
@@ -191,7 +203,8 @@ namespace PSXRacing.LifeSim
                 int built = Upgrades.GetStage(car, Upgrades.Kind.Power);
                 var job = Upgrades.PendingFor(s, car, Upgrades.Kind.Power);
                 if (l.key == "engine_boost")
-                    return car.turboOff ? car.supercharged ? "THE BLOWER IS INSTALLED" : "THE ENGINE HAS AN NA BUILD" : job != null && job.turboOff ? "AN NA STAGE IS BOOKED" : null;
+                    return car.turboOff ? car.supercharged ? "THE BLOWER IS INSTALLED" : "THE ENGINE HAS AN NA BUILD" : job != null && job.turboOff ? "AN NA STAGE IS BOOKED"
+                         : Upgrades.ModJob(s, car, Upgrades.Mod.Supercharger) != null ? "A BLOWER IS BOOKED" : null;
                 return car.turboOff ? null : built > 0 ? "ITS TURBO IS BUILT UP" : job != null && !job.turboOff ? "A TURBO STAGE IS BOOKED" : null;
             }
             if (l.mod == Upgrades.Mod.Supercharger) return car.turbo ? "THE ENGINE HAS A TURBO KIT" : null;
@@ -202,6 +215,7 @@ namespace PSXRacing.LifeSim
                 if (car.supercharged) return "THE BLOWER IS INSTALLED";
                 if (Upgrades.GetStage(car, Upgrades.Kind.Power) > 0) return "THE ENGINE HAS AN NA BUILD";
                 if (Upgrades.PendingFor(s, car, Upgrades.Kind.Power) != null) return "AN NA STAGE IS BOOKED";
+                if (Upgrades.ModJob(s, car, Upgrades.Mod.Supercharger) != null) return "A BLOWER IS BOOKED";
                 return null;
             }
             return car.turbo ? "THE ENGINE HAS A TURBO KIT" : null;
@@ -238,7 +252,8 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>Every number a stage changes on this car as it is built now, before and after.</summary>
-        public static List<Num> Changes(LifeState s, OwnedCar car, CarSpec spec, Line l, int stage)
+        /// <param name="start">The stage it is compared with; -1 = the one before it.</param>
+        public static List<Num> Changes(LifeState s, OwnedCar car, CarSpec spec, Line l, int stage, int start = -1)
         {
             var r = new List<Num>();
             spec = SheetFor(spec, l);
@@ -246,8 +261,9 @@ namespace PSXRacing.LifeSim
             var st = Upgrades.StagesOf(car);
             if (l.mod.HasValue) { ModChanges(car, spec, l, kg, r); return r; }
 
-            int from = Mathf.Max(0, stage - 1);
+            int from = start >= 0 ? Mathf.Min(start, stage - 1) : Mathf.Max(0, stage - 1);
             var p = PlanTo(s, car, spec, l, stage);
+            if (from < stage - 1) p.fromVal = PlanTo(s, car, spec, l, from + 1).fromVal;
             switch (l.kind)
             {
                 case Upgrades.Kind.Power:

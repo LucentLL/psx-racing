@@ -119,6 +119,9 @@ namespace PSXRacing.LifeSim
         /// <summary>The player takes the phone in his hand with nobody in mind: whom to call is the first thing it asks (<see cref="PhoneCall.place"/> is "" until he has picked).</summary>
         public static string TakeOut(Action<PhoneCall> after = null) => Begin("", "", "", false, after);
 
+        /// <summary>A call that was left on the line goes on (life151: he looked something up for them): nobody dials, nothing rings.</summary>
+        public static string Back(string place, string matter = "", string id = "") => Begin(place, matter, id, false, null, PhoneStep.Talk);
+
         /// <summary>For the host: the number he picked from the book.</summary>
         public static void Pick(string place, string matter = "", string id = "")
         {
@@ -126,7 +129,7 @@ namespace PSXRacing.LifeSim
             Now.place = place ?? ""; Now.matter = matter ?? ""; Now.id = id ?? "";
         }
 
-        static string Begin(string place, string matter, string id, bool theyRang, Action<PhoneCall> after)
+        static string Begin(string place, string matter, string id, bool theyRang, Action<PhoneCall> after, PhoneStep first = PhoneStep.PickUp)
         {
             place = place ?? ""; matter = matter ?? ""; id = id ?? "";
             if (place == "" && matter != "") place = PhoneTalk.WhoFor(matter, id);
@@ -135,7 +138,7 @@ namespace PSXRacing.LifeSim
             if (place == "" ? theyRang || matter != "" : Places.ById(place) == null) return "Nobody has that number.";
             string no = host.PhoneRefusal();
             if (no != null) return no;
-            Now = new PhoneCall { place = place, matter = matter, id = id, theyRang = theyRang, after = after, step = theyRang ? PhoneStep.Bell : PhoneStep.PickUp };
+            Now = new PhoneCall { place = place, matter = matter, id = id, theyRang = theyRang, after = after, step = theyRang ? PhoneStep.Bell : first };
             var call = Now;
             if (theyRang) Bell?.Invoke(true);
             Step?.Invoke(call);

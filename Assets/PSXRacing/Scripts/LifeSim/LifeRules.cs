@@ -2118,7 +2118,8 @@ namespace PSXRacing.LifeSim
         /// books work away from home ends here (repairs, shop-fitted upgrades,
         /// resprays), so "the car is at the shop" is announced one way.
         /// </summary>
-        public static void DropOff(LifeState s, OwnedCar car, int venue)
+        /// <param name="at">The shop it was booked at by telephone (life151); null: the counter he stands at, or the town's.</param>
+        public static void DropOff(LifeState s, OwnedCar car, int venue, Place at = null)
         {
             if (s == null || car == null) return;
             // v32, house menu on: the car now STANDS at the place it was booked
@@ -2126,7 +2127,7 @@ namespace PSXRacing.LifeSim
             // is done until it is collected (CarWhere.WaitingAt).
             if (HomeMenu.On && CarWhere.StandPlace(s, car) == null)
             {
-                var here = CarWhere.HerePlace(s);
+                var here = at ?? CarWhere.HerePlace(s);
                 car.standAt = here != null && CarWhere.VenueOfKind(here.kind) == venue ? here.id : CarWhere.DefaultPlaceId(venue);
             }
             ShopTalk.Booked(s, car);   // v36
@@ -2258,6 +2259,16 @@ namespace PSXRacing.LifeSim
                         s.calendarLog.Add(LogDate(s.day) + ": " + p.label + " done — " +
                                           car.displayName + " runs again");
                         lastEngineJobDone = ShortName(car) + " HAS AN ENGINE AGAIN";
+                    }
+                    else if (Upgrades.ModOf(p) is Upgrades.Mod mod)
+                    {
+                        // life151: a one-off part the shop fitted (WorkOrder)
+                        if (Upgrades.CarRefuses(CarCatalog.As(CarCatalog.Get(car), p.turboOff || car.turboOff), mod) == null)
+                        {
+                            Upgrades.SetMod(car, mod, true);
+                            if (p.turboOff) car.turboOff = true;
+                        }
+                        s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + p.label + " installed");
                     }
                     else if (p.IsUpgrade)
                     {

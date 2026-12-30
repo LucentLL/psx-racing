@@ -37,10 +37,12 @@ namespace PSXRacing.LifeSim
             public int hp, nm, hpRpm;
             /// <summary>The highest of the ways this car has.</summary>
             public bool most;
-            /// <summary>What is still to pay from here, and the days of it one stage after the other.</summary>
+            /// <summary>What is still to pay from here, and the days of it on one work order at the shop (WorkOrder).</summary>
             public int diy, shop, days, jobs, skill;
-            /// <summary>The blower's part of <see cref="diy"/>, 0 = none to buy. No shop fits one.</summary>
+            /// <summary>The blower's part of <see cref="diy"/>, 0 = none to buy.</summary>
             public int blowerPrice;
+            /// <summary>The shop's job of putting the blower on (null: none).</summary>
+            public PendingPart fan;
             /// <summary>What the parts of the whole way sell for when the engine goes back to stock; -1 = this engine cannot go back.</summary>
             public int back;
             /// <summary>How it drives, what it closes: a line each.</summary>
@@ -184,11 +186,12 @@ namespace PSXRacing.LifeSim
 
             int fitted = Upgrades.GetStage(car, Upgrades.Kind.Power);
             var job = Upgrades.PendingFor(s, car, Upgrades.Kind.Power);
+            var fan = r.fan = own ? null : Upgrades.ModJob(s, car, Upgrades.Mod.Supercharger);   // (a blower the shop is putting on)
             bool blower = p == Path.Blower && !own;
             r.line = p == Path.Turbo ? kit ? "turbo_kit" : "engine_boost" : p == Path.Natural || own ? "engine_na" : "supercharger";
-            bool off = car.turboOff || job != null && job.turboOff;
+            bool off = car.turboOff || job != null && job.turboOff || fan != null;
             r.shut = !own && (turned ? p == Path.Turbo ? off : !off && (fitted > 0 || job != null)
-                                     : kit ? !car.turbo && (fitted > 0 || car.supercharged || job != null) : car.turbo);
+                                     : kit ? !car.turbo && (fitted > 0 || car.supercharged || job != null || fan != null) : car.turbo);
             r.stage = r.shut ? 0 : fitted;
             r.coming = r.shut || job == null ? 0 : job.upgradeStage;
             r.here = !r.shut && (p == Path.Turbo ? fitted > 0 : p == Path.Blower ? own ? fitted > 0 : car.supercharged : fitted > 0 && !car.supercharged);
@@ -198,13 +201,14 @@ namespace PSXRacing.LifeSim
 
             // What is still to pay: a stage that is booked is paid for.
             int whole = 0;
+            var work = new List<float>();
             for (int from = 0; from < Upgrades.MaxStage; from++)
             {
                 var plan = Upgrades.PlanFrom(s, car, spec, Upgrades.Kind.Power, from, kit);
                 if (!plan.valid) continue;
                 whole += plan.diyPrice / 2;
                 if (from < Mathf.Max(r.stage, r.coming)) continue;
-                r.diy += plan.diyPrice; r.shop += plan.shopPrice; r.days += plan.days; r.jobs++;
+                r.diy += plan.diyPrice; r.shop += plan.shopPrice; work.Add(plan.work); r.jobs++;
                 r.skill = Mathf.Max(r.skill, plan.skillReq);
             }
             if (blower)
@@ -214,8 +218,9 @@ namespace PSXRacing.LifeSim
                 var o = Upgrades.OfferFor(s, car, spec, Upgrades.Mod.Supercharger);
                 car.supercharged = on;
                 whole += o.price / 2;
-                if (!on) { r.blowerPrice = o.price; r.diy += o.price; r.skill = Mathf.Max(r.skill, o.skillReq); }
+                if (!on && fan == null) { r.blowerPrice = o.price; r.shop += o.price + Mathf.RoundToInt(o.price * WorkOrder.ShopLabor); work.Add(WorkOrder.ModDays(Upgrades.Mod.Supercharger)); r.diy += o.price; r.skill = Mathf.Max(r.skill, o.skillReq); }
             }
+            r.days = WorkOrder.Days(null, null, 0, work, null);   // (all of them on one work order)
             r.back = own ? -1 : whole;
             r.closes = own ? "THE ONLY WAY OFFERED SO FAR"
                      : turned && p != Path.Turbo ? (car.turboOff ? "THE TURBO IS OFF. " : "THE TURBO COMES OFF. ") + (p == Path.Blower ? "TAKES EVERY NA STAGE" : car.supercharged ? "YOUR BLOWER STAYS ON" : "A BLOWER CAN STILL GO ON")

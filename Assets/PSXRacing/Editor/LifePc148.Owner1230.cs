@@ -101,6 +101,27 @@ namespace PSXRacing.EditorTools
                 Page("7_shift_main", "main", Shift);
                 Page("7_shift_job", "jobs", Shift);
                 Page("7_shift_drive", "drive", Shift);
+                // one work order (life151)
+                (string, object)[] Ordered(LifeState s, OwnedCar c, params string[] picks)
+                {
+                    foreach (var pick in picks) WorkOrder.Pick(c, PartShop.Find(pick.Split(':')[0]), int.Parse(pick.Split(':')[1]));
+                    return null;
+                }
+                (string, object)[] Part(PartShop.Group g, string line, int stage, string call = "") => new (string, object)[] { ("partGroup", g), ("partLine", line), ("partStage", stage), ("partsCall", call) };
+                string[] few = { "engine_na:3", "brakes:2", "lsd:1" }, many = { "engine_na:4", "lsd:1", "final_drive:1", "gear_set:1", "suspension:3", "sway_bars:1", "steering_rack:1", "brakes:3", "tires:2", "weight:2", "seat:1" };
+                Page("8_shop_order", "tune", (s, c) => Ordered(s, c, few));
+                Page("8_brakes_3", "partline", (s, c) => Part(PartShop.Group.Brakes, "brakes", 3));
+                Page("8_brakes_3_on_it", "partline", (s, c) => { Ordered(s, c, few); Ordered(s, c, "brakes:3"); return Part(PartShop.Group.Brakes, "brakes", 3); });
+                Page("8_brakes_booked", "partline", (s, c) => { s.mechSkill = 95f; WorkOrder.Pick(c, PartShop.Find("brakes"), 2); WorkOrder.Place(s, c, CarCatalog.Get(c), WorkOrder.Items(s, c, CarCatalog.Get(c)), false); return Part(PartShop.Group.Brakes, "brakes", 3); });
+                Page("8_lsd", "partline", (s, c) => Part(PartShop.Group.Drivetrain, "lsd", 1));
+                Page("8_order_empty", "workorder", null);
+                Page("8_order_few", "workorder", (s, c) => Ordered(s, c, few));
+                Page("8_order_many", "workorder", (s, c) => { s.mechSkill = 99f; s.money = 90000; return Ordered(s, c, many); });
+                Page("8_call_shop", "tune", (s, c) => { Ordered(s, c, few); return new (string, object)[] { ("partsCall", "mechanic") }; });
+                Page("8_call_part", "partline", (s, c) => { Ordered(s, c, few); return Part(PartShop.Group.Suspension, "suspension", 2, "mechanic"); });
+                Page("8_call_order", "workorder", (s, c) => { Ordered(s, c, few); return new (string, object)[] { ("partsCall", "mechanic") }; });
+                Page("8_ways", "enginepaths", (s, c) => Ordered(s, c, few));
+                Page("8_ways_blower_booked", "enginepaths", (s, c) => { WorkOrder.Pick(c, PartShop.Find("supercharger"), 1); WorkOrder.Pick(c, PartShop.Find("engine_na"), 2); WorkOrder.Place(s, c, CarCatalog.Get(c), WorkOrder.Items(s, c, CarCatalog.Get(c)), true); return null; });
                 Debug.Log("[Life148] OWNER 12-30 PICTURES DONE, " + cut + " cut texts -> " + dir);
             }
             finally { DeskSet.Boots = bootsWas; LifeHomeScreen.PcOnline = onlineWas; MenuKit.ScreenSizeOverride = Vector2.zero; LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }

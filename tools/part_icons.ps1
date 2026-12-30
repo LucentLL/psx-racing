@@ -184,6 +184,15 @@ $icons = [ordered]@{
         Box 34 84 50 6 2
         Hole { Line 3.4 @(38,24, 46,64, 82,66); Box 36 13 8 6 2 }
     }
+    # a clipboard with a list, two of its lines ticked
+    order = {
+        Box 16 14 68 80 7
+        Hole { Box 24 24 52 62 2 }
+        Box 34 6 32 16 4
+        foreach ($y in @(38, 55, 72)) { Box 48 ($y - 3) 22 6 2 }
+        foreach ($y in @(38, 55)) { Line 4.5 @(30,($y), 35,($y + 5), 42,($y - 6)) }
+        Ring 36 72 4 2.6
+    }
     # three sliders
     tuning = {
         foreach ($r in @(@(24, 32), @(50, 68), @(76, 44))) { Box 8 ($r[0] - 4) 84 8 4 }

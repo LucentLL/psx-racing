@@ -19,13 +19,17 @@ namespace PSXRacing.EditorTools
     /// number"). Played: his AE86 in the garage, on the street, on the street again after another load, in a race, in that race's
     /// replay, and on the tape of it after he has taken another car. Everywhere the number of its record, and a picture of each.
     /// PSXRacing.EditorTools.PlatePlayCheck.Run -> PSXRacing_plate_check.txt, Screenshots/plate151. Needs a device that draws and
-    /// the Town and one stage in the list of scenes.
+    /// the Town and one stage in the list of scenes (PSX_PLATE_STAGE: which one).
+    /// PSX_PLATE_ONLY: some of garage, town, race, delivery, meet, strip, comma between; without it the first three.
+    /// The strip is in the city: PSX_WLSHOTS_TILES = a bake of its tiles that is there already.
     /// </summary>
     public static class PlatePlayCheck
     {
         internal static StringBuilder log;
         internal static int failures;
         internal static string Root => Path.GetDirectoryName(Application.dataPath);
+        /// <summary>The parts of the check that run.</summary>
+        internal static bool Wants(string part) => System.Array.IndexOf((System.Environment.GetEnvironmentVariable("PSX_PLATE_ONLY") ?? "garage,town,race").Split(','), part) >= 0;
         internal static string Shots => Path.Combine(Root, "Screenshots", "plate151");
 
         public static void Run()
@@ -44,6 +48,8 @@ namespace PSXRacing.EditorTools
             {
                 var car = CarMarket.MakeOwnedCar(S, spec, 90, 60000f, spec.price);
                 if (!S.cars.Contains(car)) S.cars.Add(car);
+                car.id = "plate_check_" + S.cars.IndexOf(car);   // (a career's ids are random, and the number comes from the id: the same car in every run of this check)
+                car.plate = "";
                 car.faults.Clear();
                 car.fuel = 95f; car.tires = car.engine = car.coolant = 90f;
             }
@@ -51,6 +57,13 @@ namespace PSXRacing.EditorTools
             Duty.lastNotice = null;
             LifeSimManager.Save();
             RaceHandoff.ClearAll();
+            string bake = System.Environment.GetEnvironmentVariable("PSX_WLSHOTS_TILES");
+            if (Wants("strip") && !string.IsNullOrEmpty(bake) && City.CityTileCache.Manifest.Load(bake) is City.CityTileCache.Manifest m)
+            {
+                System.Environment.SetEnvironmentVariable("PSX_TILECACHE_DIR", bake);   // (as PhoneFootPlayCheck's visit: building the tiles here takes minutes)
+                City.CityTileCache.EditorFingerprint = () => m.fingerprint;
+                log.AppendLine("  note the city's tiles from " + bake + ": " + m.tiles.Count);
+            }
             LifeHomeScreen.PendingTab = "garagewalk";
             EditorSceneManager.OpenScene(scenes[0].path);
             EditorSettings.enterPlayModeOptionsEnabled = true;
@@ -60,7 +73,8 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>A small stage that is in the list, in the catalog.</summary>
-        internal static int Stage() => TrackCatalog.SceneIndex(TrackCatalog.CheckVenue);
+        internal static int Venue() => TrackCatalog.TryIndexOf(System.Environment.GetEnvironmentVariable("PSX_PLATE_STAGE") ?? "", out int i) ? i : TrackCatalog.CheckVenue;
+        internal static int Stage() => TrackCatalog.SceneIndex(Venue());
 
         static void OnState(PlayModeStateChange s)
         {
@@ -145,7 +159,13 @@ namespace PSXRacing.EditorTools
             eye.enabled = false; eye.targetTexture = null; eye.rect = new Rect(0f, 0f, 1f, 1f); eye.nearClipPlane = 0.05f; eye.fieldOfView = 40f;
             if (eye.cullingMask == 0) eye.cullingMask = ~0;
             var t = face.transform;
-            Vector3 back = -t.forward, at = t.position + back * 3.1f + Vector3.up * 0.55f + t.right * 0.9f;
+            // (from behind him, where nothing stands between)
+            Vector3 back = -t.forward, at = Vector3.zero;
+            foreach (var (far, side) in new[] { (3.1f, 0.9f), (3.1f, -0.9f), (2.3f, 0.7f), (2.3f, -0.7f), (1.6f, 0.3f) })
+            {
+                at = t.position + back * far + Vector3.up * 0.55f + t.right * side;
+                if (!Physics.CheckSphere(at, 0.3f, ~0, QueryTriggerInteraction.Ignore) && !Physics.Linecast(at, t.position + back * 0.35f, ~0, QueryTriggerInteraction.Ignore)) break;
+            }
             eye.transform.SetPositionAndRotation(at, Quaternion.LookRotation(t.position + Vector3.up * 0.12f - at, Vector3.up));
             var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32);
             eye.targetTexture = rt;
@@ -158,6 +178,108 @@ namespace PSXRacing.EditorTools
             Destroy(tex); Destroy(eye.gameObject); rt.Release(); Destroy(rt);
         }
 
+        /// <summary>A drive as the menu asks for it, in the AE86.</summary>
+        void Ask(int hour)
+        {
+            RaceHandoff.ClearAll();
+            LifeHomeScreen.FillCarRequestFor(S);
+            RaceHandoff.FromLifeSim = true; RaceHandoff.CarId = ae86.id; RaceHandoff.CarSpecId = ae86.specId;
+            RaceHandoff.TimeOfDayIndex = hour; RaceHandoff.StartFuelPct = 90f;
+        }
+
+        static IEnumerator InTown()
+        {
+            yield return Frames(3);
+            yield return Until(() => FindFirstObjectByType<TownWorld>() != null && FindFirstObjectByType<TownWorld>().player != null && HomeArrival.Settled, 240f);
+            yield return Frames(30);
+        }
+
+        static IEnumerator IntoTheCar()
+        {
+            if (!ForecourtMode.OnFoot) yield break;
+            var mode = ForecourtMode.Instance;
+            mode.StartCoroutine((IEnumerator)typeof(ForecourtMode).GetMethod("GetIn", Any).Invoke(mode, null));
+            yield return Until(() => !ForecourtMode.OnFoot, 40f);
+            yield return Frames(20);
+        }
+
+        static bool PressButton(string name)
+        {
+            var b = FindObjectsByType<UnityEngine.UI.Button>().FirstOrDefault(x => x.name == name && x.interactable);
+            if (b == null) return false;
+            b.onClick.Invoke();
+            return true;
+        }
+
+        /// <summary>A shift: the first order off the computer, onto the seat, down the street.</summary>
+        IEnumerator Delivery()
+        {
+            S.jobFrom = 0;
+            for (int d = S.day; d < S.day + 9 && !WorkSchedule.CanClockOn(S); d++) { S.day = d; for (S.slotIndex = 0; S.slotIndex < LifeRules.SlotCount - 1 && !WorkSchedule.CanClockOn(S);) S.slotIndex++; }
+            Ask(TimeOfDay.Noon);
+            PizzaRun.GoingToWork = PizzaRun.SpawnAtShop = true;
+            RaceHandoff.FreeRoam = true;
+            SceneManager.LoadScene(TrackCatalog.TownSceneIndex);
+            yield return InTown();
+            yield return Until(() => PizzaRun.Waiting != null && FindObjectsByType<UnityEngine.UI.Button>().Any(b => b.name == "Btn_shop_take"), 60f);
+            Check(PressButton("Btn_shop_take") && PizzaRun.Carrying, "the first order is his", PizzaRun.DropName);
+            yield return Frames(6);
+            PressButton("Btn_shop_go");
+            yield return Until(() => ShopScreen.Up == null, 20f);
+            yield return IntoTheCar();
+            yield return new WaitForSeconds(1.5f);
+            Check(PizzaRun.Carrying && !ForecourtMode.OnFoot, "he is out with the boxes on the seat");
+            yield return Look("on a delivery", "7_delivery");
+            PizzaRun.ClearAll(); PizzaRun.EndShift(); PizzaRun.GoingToWork = PizzaRun.SpawnAtShop = false;
+        }
+
+        /// <summary>The lot on a meet night: parked in a free place among them.</summary>
+        IEnumerator Meet()
+        {
+            S.day = CarMeets.NextMeetDay(S.day); S.slotIndex = CarMeets.MeetSlot;
+            Ask(TimeOfDay.Night);
+            RaceHandoff.FreeRoam = true;
+            SceneManager.LoadScene(TownLayout.HomeSceneIndex);
+            yield return InTown();
+            yield return IntoTheCar();
+            var town = FindFirstObjectByType<TownWorld>();
+            Transform free = null;
+            foreach (var t in town.meetSpots)
+            {
+                if (t == null || Physics.CheckBox(t.position + Vector3.up * 0.9f, new Vector3(0.8f, 0.3f, 1.8f), t.rotation, ~0, QueryTriggerInteraction.Ignore)) continue;
+                if (Physics.CheckBox(t.position - t.forward * 4.2f + Vector3.up * 0.9f, new Vector3(1.4f, 0.3f, 1.8f), t.rotation, ~0, QueryTriggerInteraction.Ignore)) continue;   // (nobody right behind)
+                // (beside somebody, so the picture shows where he is)
+                if (free == null || Physics.OverlapSphere(t.position + Vector3.up * 0.9f, 4f, ~0, QueryTriggerInteraction.Ignore).Length > Physics.OverlapSphere(free.position + Vector3.up * 0.9f, 4f, ~0, QueryTriggerInteraction.Ignore).Length) free = t;
+            }
+            Check(free != null, "a free place in the lot", town.meetSpots.Length + " places");
+            if (free == null) yield break;
+            // (in past the sign, as he comes: that is where the lot takes note of him)
+            town.player.TeleportTo(town.meetSign.position + town.meetSign.forward * 6f + Vector3.up * 0.3f, free.rotation);
+            yield return Until(() => CarMeets.ArrivedTonight(S), 6f);
+            town.player.TeleportTo(free.position + Vector3.up * 0.3f, free.rotation);
+            yield return new WaitForSeconds(2.5f);
+            Check(CarMeets.OnNow(S) && CarMeets.ArrivedTonight(S), "he is at the meet", LifeRules.LogDate(S.day));
+            yield return Look("at a meet", "8_meet");
+        }
+
+        /// <summary>The drag strip from the menu, in a lane at the tree.</summary>
+        IEnumerator Strip()
+        {
+            Check(DragVisit.InMenu, "the strip is in the menu");
+            if (!TrackCatalog.TryIndexOfShipped("Charlotte", out int roam)) { Check(false, "the city is in the list"); yield break; }
+            S.slotIndex = 2;
+            Ask(TimeOfDay.Noon);
+            RaceHandoff.FreeRoam = true; RaceHandoff.TrackIndex = roam;
+            DragVisit.Ask(DragVisit.AtTree, false);
+            SceneManager.LoadScene(TrackCatalog.SceneIndex(roam));
+            yield return Frames(3);
+            CarController car = null;
+            yield return Until(() => DragStrip.Open && (car = FindObjectsByType<CarLights>().Where(l => (bool)typeof(CarLights).GetMethod("IsPlayerCar", Any).Invoke(l, null)).Select(l => l.GetComponentInParent<CarController>()).FirstOrDefault(c => c != null)) != null && DragStrip.NameAt(car) != null, 900f);
+            Check(car != null && DragStrip.Open && DragStrip.NameAt(car) != null, "his car stands at the strip", car != null ? DragStrip.NameAt(car) : "no car");
+            yield return new WaitForSeconds(6f);
+            yield return Look("at the drag strip", "9_strip");
+        }
+
         IEnumerator Start()
         {
             stopAt = Time.realtimeSinceStartup + 2400f;
@@ -168,35 +290,27 @@ namespace PSXRacing.EditorTools
             // ---- the garage ----
             yield return Until(() => ForecourtMode.OnFoot && HomeArrival.Settled, 240f);
             yield return Frames(30);
-            yield return Look("in the garage, on foot", "1_garage");
-            Check(FindObjectsByType<ParkedPlate>().All(p => p.Shown == PlateLamps.PlateOf(Car(p))), "every parked car of his has its own number",
+            if (PlatePlayCheck.Wants("delivery")) yield return Delivery();
+            if (PlatePlayCheck.Wants("meet")) yield return Meet();
+            if (PlatePlayCheck.Wants("strip")) yield return Strip();
+            if (PlatePlayCheck.Wants("garage")) yield return Look("in the garage, on foot", "1_garage");
+            if (PlatePlayCheck.Wants("garage")) Check(FindObjectsByType<ParkedPlate>().All(p => p.Shown == PlateLamps.PlateOf(Car(p))), "every parked car of his has its own number",
                   string.Join(", ", FindObjectsByType<ParkedPlate>().Select(p => Car(p).displayName + " " + p.Shown)));
 
             // ---- the street, twice ----
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < 2 && PlatePlayCheck.Wants("town"); i++)
             {
-                RaceHandoff.ClearAll();
-                LifeHomeScreen.FillCarRequestFor(S);
-                RaceHandoff.FromLifeSim = true; RaceHandoff.CarId = ae86.id; RaceHandoff.CarSpecId = ae86.specId;
-                RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
+                Ask(TimeOfDay.Noon);
                 SceneManager.LoadScene(TownLayout.HomeSceneIndex);
-                yield return Frames(3);
-                yield return Until(() => FindFirstObjectByType<TownWorld>() != null && FindFirstObjectByType<TownWorld>().player != null && HomeArrival.Settled, 240f);
-                yield return Frames(30);
-                if (ForecourtMode.OnFoot)
-                {
-                    var mode = ForecourtMode.Instance;
-                    mode.StartCoroutine((IEnumerator)typeof(ForecourtMode).GetMethod("GetIn", Any).Invoke(mode, null));
-                    yield return Until(() => !ForecourtMode.OnFoot, 40f);
-                }
+                yield return InTown();
+                yield return IntoTheCar();
                 yield return Look(i == 0 ? "on the street, in the car" : "on the street, the next time", i == 0 ? "2_town" : "3_town_again");
             }
 
             // ---- a race ----
-            RaceHandoff.ClearAll();
-            LifeHomeScreen.FillCarRequestFor(S);
-            RaceHandoff.FromLifeSim = true; RaceHandoff.CarId = ae86.id; RaceHandoff.CarSpecId = ae86.specId;
-            RaceHandoff.TrackIndex = TrackCatalog.CheckVenue; RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon; RaceHandoff.TrafficLevel = 0;
+            if (!PlatePlayCheck.Wants("race")) { Done(); yield break; }
+            Ask(TimeOfDay.Noon);
+            RaceHandoff.TrackIndex = PlatePlayCheck.Venue(); RaceHandoff.TrafficLevel = 0;
             SceneManager.LoadScene(PlatePlayCheck.Stage());
             yield return Frames(3);
             yield return Until(() => RaceManager.Instance != null && RaceManager.Instance.playerCar != null && RaceManager.Instance.State == RaceManager.RaceState.Racing, 400f);
