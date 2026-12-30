@@ -14,7 +14,7 @@ namespace PSXRacing.City
         const float FyStepM = 2f, FyWhiteM = 0.45f; public static int FyPieces; public static float FyMetres, FyCutM, FyOutM; static readonly System.Text.StringBuilder FyWhy = new System.Text.StringBuilder();
         /// <summary>A street with one profile (a row of kind 37): its yellow line, too, is laid as it is, over joints and through the patches of side streets. No rule carries it on across an opening.</summary>
         internal static bool FyWhole(CityMap.Edge e) => pwPhase.Count > 0 && pwPhase.ContainsKey(e.index) && LineModel.LaneYellowRows(e.index, 0) != null;
-        const float FyStubM = 3f;
+        const float FyStubM = 4.5f;
         /// <summary>What a crosswalk or a stop bar cuts off a line and leaves shorter than this is not laid: a yellow or white dot alone between two bars.</summary>
         static void FyNoStubs(List<Vector2[]> pcs, List<float> bp, float least)
         {
