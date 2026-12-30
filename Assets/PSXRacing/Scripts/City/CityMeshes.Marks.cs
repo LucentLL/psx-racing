@@ -1173,6 +1173,7 @@ namespace PSXRacing.City
         /// <summary>A turn arrow (turn -1 left, +1 right), y 0..ArrowH, centred on x = 0.</summary>
         static void Arrow(List<Vector2[]> into, int turn)
         {
+            if (ArrowShapeOn) { ShapeTurn(into, turn); return; }   // (LANES 145) CityMeshes.ArrowShape.cs
             const float H = ArrowH;
             float yA0 = H - 1.0f, yA1 = H - 0.70f, yM = 0.5f * (yA0 + yA1);
             var ps = new List<Vector2[]>(3);

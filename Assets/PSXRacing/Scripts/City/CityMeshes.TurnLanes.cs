@@ -199,6 +199,7 @@ namespace PSXRacing.City
         {
             const float H = ArrowH;
             bool L = (glyph & 1) != 0, T = (glyph & 2) != 0, R = (glyph & 4) != 0;
+            if (ArrowShapeOn) { ShapeLane(into, L, T, R); return; }   // (LANES 145) CityMeshes.ArrowShape.cs
             if (!T) { if (L) Arrow(into, -1); else if (R) Arrow(into, 1); return; }
             const float sw = 0.125f, headY = H - 0.95f;
             GRect(into, -sw, sw, 0f, headY);                                                   // the stem

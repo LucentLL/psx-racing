@@ -13,6 +13,7 @@ namespace PSXRacing.City
     //                       the direction of travel; style 0 broken, 1 solid, 2 dots, 3 none); from a0 to a1, metres from the piece's end a.
     //    kind 30, an arrow: traffic byte as above; side = lane (0 the leftmost) + 16 with the word ONLY; a0 its middle, metres from end a; a1 = 1 left +
     //                       2 straight + 4 right. a1 = 0: looked at, no arrow there. With one such row the approach has these arrows and no others.
+    //                       Lane 15 = the lane in the middle of the road (between the two directions), where it is this direction's turn lane.
     // ======================================================================
     public static partial class CityMeshes
     {
@@ -33,6 +34,15 @@ namespace PSXRacing.City
         }
         /// <summary>The arrows of this direction's lanes are the photograph's: no rule lays another one.</summary>
         static bool ArrowsRead(CityMap.Edge e, bool forward) => !rpLaying && rpArrows.Count > 0 && rpArrows.ContainsKey(e.index * 2 + (forward ? 0 : 1));
+
+        /// <summary>The photograph has been read for the turn arrows of the lane in the middle of the road: the pocket's own ones stay away.</summary>
+        const int MiddleLane = 15;
+        static bool MiddleArrowsRead(CityMap.Edge e, bool forward)
+        {
+            if (rpArrows.Count == 0 || !rpArrows.TryGetValue(e.index * 2 + (forward ? 0 : 1), out var l)) return false;
+            foreach (var r in l) if (r.lane == MiddleLane) return true;
+            return false;
+        }
 
         /// <summary>The white lines of one direction, the leftmost first in its direction of travel.</summary>
         static List<int> RpWhite(CityMap.Edge e, LineModel.Layout lay, bool forward)
@@ -101,8 +111,8 @@ namespace PSXRacing.City
                     var e = map.edges[kv.Key >> 1]; bool fwd = (kv.Key & 1) == 0; int n = fwd ? (e.hasLset ? e.lsNF : RoadProfiles.All[e.profile].lanes) : e.lsNB;
                     foreach (var r in kv.Value)
                     {
-                        if (r.glyph == 0) continue; if (r.lane >= n) { RpArrowsLost++; Note($"read arrow of e{e.index}: lane {r.lane} of {n}"); continue; }
-                        int turn = (r.glyph & 1) != 0 && (r.glyph & 4) == 0 ? -1 : (r.glyph & 4) != 0 && (r.glyph & 1) == 0 ? 1 : 0; float half = 0.5f * ArrowH, lat = LaneLatOf(e, fwd, r.lane);
+                        if (r.glyph == 0) continue; bool middle = r.lane == MiddleLane && !e.oneway && e.hasLset && e.lsCentre == 2; if (!middle && r.lane >= n) { RpArrowsLost++; Note($"read arrow of e{e.index}: lane {r.lane} of {n}"); continue; }
+                        int turn = (r.glyph & 1) != 0 && (r.glyph & 4) == 0 ? -1 : (r.glyph & 4) != 0 && (r.glyph & 1) == 0 ? 1 : 0; float half = 0.5f * ArrowH, lat = LaneLatOf(e, fwd, middle ? -1 : r.lane);   // (-1: one lane to the left of the innermost, the middle of the middle lane)
                         float head = fwd ? r.s + half : r.s - half, room = fwd ? e.length - t.TrimAt(e, e.b) - 1f : t.TrimAt(e, e.a) + 1f, over = fwd ? Mathf.Max(0f, head - room + 0.01f) : Mathf.Min(0f, head - room - 0.01f); bool laid = false;
                         for (int q = 0; q < 9 && !laid; q++)
                         {
