@@ -34,11 +34,11 @@ namespace PSXRacing.LifeSim
             Add("rookie", "ROOKIE DRAGS", "DRAG RC", 1, Sat, Noon, "The quarter mile for new faces: eight cars, two at a time, the loser is out.");
             Add("ffcup", "FRONT DRIVE DRAGS", "DRAG FF", 2, Sun, Noon, "Front-wheel drive on the quarter mile. Whoever keeps his tires from spinning wins.");
             Add("classic", "CLASSIC DRAGS", "DRAG CL", 1, Sat, LifeRules.AfternoonSlot, "Cars from 1979 or before, two at a time down the quarter mile.");
-            Add("frcup", "REAR DRIVE DRAGS", "DRAG FR", 1, Sun, Morning, "Engine in front, drive at the back, 280 hp at most, a quarter mile to go.");
+            Add("frcup", "REAR DRIVE DRAGS", "DRAG FR", 1, Sun, Noon, "Engine in front, drive at the back, 280 hp at most, a quarter mile to go.");
             Add("jpcup", "IMPORT DRAGS", "DRAG JP", 0, Sat, Noon, "Japanese-built, 280 hp at most. Eight cars, three rounds, one afternoon.");
             Add("eucup", "CONTINENTAL DRAGS", "DRAG EU", 2, Sun, Morning, "European-built cars where they are seldom seen: on a drag strip.");
             Add("uscup", "AMERICAN STOCK DRAGS", "DRAG US", 1, Sat, LifeRules.AfternoonSlot, "American-built. What these cars were made for.");
-            Add("mrcup", "MIDSHIP DRAGS", "DRAG MR", 1, Sun, Noon, "Engine in the middle, the weight on the driven wheels.");
+            Add("mrcup", "MIDSHIP DRAGS", "DRAG MR", 1, Sun, Morning, "Engine in the middle, the weight on the driven wheels.");
             Add("awdcup", "ALL-WHEEL DRAGS", "DRAG 4W", 3, Sun, Noon, "Four driven wheels, 300 hp at most. The race is won in the first sixty feet.");
             return all.ToArray();
         }

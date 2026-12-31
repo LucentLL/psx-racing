@@ -20,8 +20,8 @@ namespace PSXRacing.EditorTools
             Check(roads.Count >= 8 && roads.Select(r => r.road).Distinct().Count() == roads.Count && roads.All(r => TrackCatalog.Offered(r.track) && !TrackCatalog.At(r.track).strip && !TrackCatalog.At(r.track).IsDeckRun),
                 "every road once, no strip, no deck");
             Check(roads.Exists(r => Clubs.FormOn(r.track) == Clubs.FormTeam) && roads.Exists(r => Clubs.FormOn(r.track) == Clubs.FormDuels) &&
-                roads.Where(r => TrackCatalog.At(r.track).IsCityRace).All(r => Clubs.FormOn(r.track) == Clubs.FormTeam) && roads.Where(r => TrackCatalog.At(r.track).IsDragEvent).All(r => Clubs.FormOn(r.track) == Clubs.FormDuels),
-                "Charlotte in teams, the mountains and the bridges one against one");
+                roads.Where(r => TrackCatalog.At(r.track).IsCityRace).All(r => (Clubs.FormOn(r.track) == Clubs.FormTeam) == (TrackCatalog.At(r.track).RaceMeters >= Clubs.ShortRoadM)) && roads.Where(r => TrackCatalog.At(r.track).IsDragEvent).All(r => Clubs.FormOn(r.track) == Clubs.FormDuels),
+                "Charlotte in teams (its quarter and half mile one against one), the mountains and the bridges one against one");
             LifeState Disk(LifeState x) => JsonUtility.FromJson<LifeState>(JsonUtility.ToJson(x));
             string Holders(LifeState x) => string.Join(" ", x.clubRoads.Select(h => h.road + ":" + h.club + ":" + h.since));
             void Whole(LifeState x, string when)
@@ -46,7 +46,7 @@ namespace PSXRacing.EditorTools
                 Clubs.EnsureRoads(x); return x;
             }
             // (what he does not come to in between is not what is tested here)
-            void Pass(LifeState x) { SkipSpend(x); x.dutyLog.RemoveAll(r => r.IsMiss); }
+            void Pass(LifeState x) { SkipSpend(x); foreach (var r in x.dutyLog) if (r.IsMiss) r.outcome = Duty.Done; }
             // (day 10 is the Sunday of an ordinary week: the match is seven days off)
             int late = 0, told = 0, attacked = 0;
             for (int k = 0; k < 40; k++)
