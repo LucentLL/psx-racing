@@ -38,6 +38,8 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestColorOnThePhone), TestColorOnThePhone);
                 Guard(nameof(TestDynoOnePrice), TestDynoOnePrice);
                 Guard(nameof(TestShells), TestShells);
+                Guard(nameof(TestShellWholeWay), TestShellWholeWay);
+                Guard(nameof(TestShellMoney), TestShellMoney);
             }
             finally
             {
@@ -203,7 +205,7 @@ namespace PSXRacing.EditorTools
                 if (n == 0 && s.yardShells.Count == 1) { yards++; bad = bad ?? ShellFault(s, s.yardShells[0], sample, yards <= 4); s.yardShells.Clear(); }
             }
             Line(sample.ToString().TrimEnd());
-            Check(bad == null, "every one: dead engine, less than a third of a running one, and less than one with the work done", bad);
+            Check(bad == null, "every one: dead engine, worth finishing, and never more than the set sum to earn", bad);
             Check(shells > 5 && shells < ads / 6 && yards > 15 && yards < 50, "now and then: in 420 days", shells + " of " + ads + " adverts, " + yards + " of 60 weeks at the yard");
 
             // ---- one from the yard without wheels, all the way to the road ----
@@ -235,6 +237,7 @@ namespace PSXRacing.EditorTools
             Check(engine == null, "the engine is rebuilt", engine);
             void Wait() { for (int i = 0; i < 200 && s.pendingParts.Exists(p => p.carId == car.id); i++) LifeRules.SpendActivitySlot(s, LifeRules.ActSleep); }
             Wait();
+            foreach (var f in car.faults) { f.hidden = false; f.diagnosed = true; }   // (found: the looking is TestShellWholeWay's)
             foreach (var f in car.faults.ToList())
             {
                 if (f.hidden || !car.faults.Contains(f)) continue;
@@ -253,18 +256,18 @@ namespace PSXRacing.EditorTools
             HomeCalls.Tow(s, car, "");
             car.fuel = 50f; car.coolant = Mathf.Max(car.coolant, 80f);
             Check(!car.engineBlown && LifeRules.DriveRefusal(s, car) == null && !Viewings.WontPullAway(car), "and it drives", LifeRules.DriveRefusal(s, car) ?? "engine " + car.engine);
-            Line("    all of it: " + MenuKit.Money(cash - s.money) + "; a good one asks " + MenuKit.Money(Shells.Running(CarCatalog.Get(car))) + "; worth " + MenuKit.Money(CarMarket.CarValue(car)));
+            Line("    all of it: " + MenuKit.Money(cash - s.money) + "; the page said " + MenuKit.Money(Shells.Done(CarCatalog.Get(car), car.odoMiles)) + "; worth " + MenuKit.Money(CarMarket.CarValue(car)));
         }
 
         static string ShellFault(LifeState s, CarListing l, StringBuilder say, bool tell)
         {
             var spec = CarCatalog.Get(l.specId);
             var car = Shells.Car(s, l, "x");
-            int run = Shells.Running(spec), swap = Shells.Work(s, car, true), work = Shells.Work(s, car, false);
-            if (tell) say.AppendLine("    " + (l.yard ? "yard:  " : "paper: ") + l.displayName + " " + MenuKit.Money(l.price) + ", work " + MenuKit.Money(swap) + " to " + MenuKit.Money(work) + ", a good one " + MenuKit.Money(run) + " | " +
-                                  string.Join(", ", car.faults.Select(f => f.label)) + (car.noWheels ? ", no wheels" : ""));
-            return !car.engineBlown ? l.displayName + ": its engine runs" : l.price > run * 0.34f && l.price > Room.ScrapValue(car) + 60 ? l.displayName + ": " + l.price + " of " + run
-                 : l.price + swap > run + 60 ? l.displayName + ": " + (l.price + swap) + " in all, a running one " + run : l.price < Room.ScrapValue(car) ? l.displayName + ": cheaper than its scrap" : null;
+            int run = Shells.Done(spec, l.odoMiles), swap = Shells.Work(s, car, true, true), work = Shells.Work(s, car, false, true);
+            if (tell) say.AppendLine("    " + (l.yard ? "yard:  " : "paper: ") + l.displayName + " " + MenuKit.Money(l.price) + ", work " + MenuKit.Money(swap) + " to " + MenuKit.Money(work) + ", done " + MenuKit.Money(run) + " | " +
+                                  string.Join(", ", car.faults.Select(f => f.hidden ? "(" + f.label + ")" : f.label)) + (car.noWheels ? ", no wheels" : ""));
+            return !car.engineBlown ? l.displayName + ": its engine runs" : run * 0.9f - l.price - work > Shells.MostEarned + 60 ? l.displayName + ": earns " + (run * 0.9f - l.price - work)
+                 : l.price + swap > run * 0.9f + 60 ? l.displayName + ": " + (l.price + swap) + " in all, done " + run : l.price < Room.ScrapValue(car) ? l.displayName + ": cheaper than its scrap" : null;
         }
     }
 }

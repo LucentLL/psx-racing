@@ -720,6 +720,10 @@ namespace PSXRacing.LifeSim
         /// <summary>The old rule: no sign-up without a car the event takes. OFF.</summary>
         public static bool SignUpNeedsCar = false;
 
+        /// <summary>A wreck no shop has repaired, or an engine that is dead with no other one ordered (life152: a shell is no car to bring).</summary>
+        public static bool Dead(LifeState s, OwnedCar c) =>
+            CrashFates.Undrivable(c) || c != null && c.engineBlown && !s.pendingParts.Exists(p => p != null && p.carId == c.id && p.IsEngineJob);
+
         /// <summary>Does the player have, now, a car the event takes that can
         /// be driven? A car at a shop counts (it comes back); a wreck no shop
         /// has repaired does not.</summary>
@@ -727,7 +731,7 @@ namespace PSXRacing.LifeSim
         {
             if (s == null || s.cars == null || ev == null) return false;
             foreach (var c in s.cars)
-                if (c != null && CarRefusal(ev, c, entry) == null && !CrashFates.Undrivable(c)) return true;
+                if (c != null && CarRefusal(ev, c, entry) == null && !Dead(s, c)) return true;
             return false;
         }
 

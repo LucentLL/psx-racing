@@ -2060,6 +2060,9 @@ namespace PSXRacing.LifeSim
 
         public static bool CanDrive(LifeState s, OwnedCar car) => DriveRefusal(s, car) == null;
 
+        /// <summary>life152: it does not move by itself, wherever it stands: a dead engine, no wheels, or a wreck.</summary>
+        public static bool CannotMove(OwnedCar car) => car != null && (car.engineBlown || car.noWheels || CrashFates.Undrivable(car));
+
         /// <summary>
         /// Book a repair. Every venue queues into pendingParts now: DIY and the
         /// mechanic for the days they quote, done first thing on the morning

@@ -264,7 +264,7 @@ namespace PSXRacing.LifeSim
             if (!Town.TownReturn.Pending || Town.TownReturn.CarId != driven.id) return "you did not drive in";
             if (!CarWhere.WaitingAt(s, waiting) || !CarWhere.CarAt(s, waiting, here)) return "nothing to pick up";
             if (CarWhere.StandPlace(s, driven) != null || CarWhere.AwayJob(s, driven) != null) return "the car you came in is booked in";
-            if (CrashFates.Undrivable(waiting)) return "it won't drive: call the tow truck";
+            if (LifeRules.CannotMove(waiting)) return "it won't drive: call the tow truck";
             return null;
         }
 
@@ -318,7 +318,7 @@ namespace PSXRacing.LifeSim
             if (!CarWhere.WaitingAt(s, car)) return "nothing to pick up";
             var here = CarWhere.HerePlace(s);
             if (here == null || !CarWhere.CarAt(s, car, here)) return "you are not at " + PhoneTalk.Sentence(CarWhere.WhereName(s, car));
-            if (CrashFates.Undrivable(car)) return "it won't drive: call the tow truck";
+            if (LifeRules.CannotMove(car)) return "it won't drive: call the tow truck";
             ShopTalk.Leaving(s, car);   // v36: the bill is paid when the car is collected
             car.standAt = "";
             s.activeCar = car.id;

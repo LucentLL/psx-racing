@@ -44,7 +44,7 @@ namespace PSXRacing.EditorTools
                 Page("7_shop", "tune", s => (Of(s, "Camaro SS `69"), new (string, object)[] { ("partsCall", "mechanic") }));
                 Page("6_color", "paint", s => (Of(s, "Camaro SS `69"), new (string, object)[] { ("colorCall", BodyShop.Shop.id), ("paintPick", PaintMix.Code(new Color32(170, 24, 20, 255))) }));
                 Page("9_yard", "junkyard", s => { s.yardShells.Clear(); Shells.Roll(s, new System.Random(5), s.day + 4); var c = Of(s, "Camaro SS `69"); return (c, new (string, object)[0]); });
-                Page("9_shell", "viewing", s =>
+                foreach (bool looked in new[] { false, true }) Page(looked ? "9_shell_after" : "9_shell_before", "viewing", s =>
                 {
                     s.yardShells.Clear();
                     CarListing ad = null;
@@ -54,8 +54,16 @@ namespace PSXRacing.EditorTools
                         if (c.noWheels && !string.IsNullOrEmpty(c.paintSkin) && c.faults.Exists(f => f.id == DamageModel.PanelId && f.zone1 == DamageModel.ZFront)) break;
                         s.yardShells.Clear();
                     }
-                    s.activeViewing = Viewings.Open(s, ad, "yard").key;
+                    var v = Viewings.Open(s, ad, "yard");
+                    s.activeViewing = v.key;
+                    if (looked) { UnityEngine.Random.InitState(4); Viewings.LookOver(s, v); }
                     return (Of(s, "Camaro SS `69"), new (string, object)[0]);
+                });
+                Page("9_shell_ad", "buy", s =>
+                {
+                    CarListing ad = null;
+                    for (int d = 0; d < 400 && ad == null; d++) { s.newspaper.Clear(); CarMarket.RefreshListings(s); ad = s.newspaper.Find(l => l.shell); }
+                    return (Of(s, "Camaro SS `69"), new (string, object)[] { ("buyTarget", ad) });
                 });
                 Page("8_dyno", "dyno", s =>
                 {

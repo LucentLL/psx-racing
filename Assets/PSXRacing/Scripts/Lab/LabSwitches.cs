@@ -1071,7 +1071,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "tonyswindow", group = LabGroup.World, name = "TONY'S: OPEN FROM THE STREET", when = LabWhen.Now, option = true,
-                def = () => false,
+                def = () => true,
                 look = "Tony's from the street at dusk and at night: a lit room behind the glass and a warm patch on the sidewalk. By day nothing changes. OFF: dark windows.",
                 env = new[] { "PSX_TONYSWINDOW" }, members = new[] { "Town.ShopWindow.On" },
             });

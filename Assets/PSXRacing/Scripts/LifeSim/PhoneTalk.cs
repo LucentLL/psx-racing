@@ -750,7 +750,7 @@ namespace PSXRacing.LifeSim
             var other = new TalkAnswer { key = "other", spare = 4, when = t => Other(t) != null, go = t => { t.car = Other(t); return StartNode(t); } };
             var cab = new TalkAnswer
             {
-                key = "cab", when = t => t.car != null && !CrashFates.Undrivable(t.car) && CarWhere.WaitingAt(t.s, t.car) && HomeCalls.TaxiRefusal(t.s) == null,
+                key = "cab", when = t => t.car != null && !LifeRules.CannotMove(t.car) && CarWhere.WaitingAt(t.s, t.car) && HomeCalls.TaxiRefusal(t.s) == null,
                 under = t => MenuKit.Money(HomeCalls.TaxiReturnFare) + " FARE  ·  ONE BLOCK", go = t => { t.door = "cab"; return t.node; },
             };
             var towHome = new TalkAnswer

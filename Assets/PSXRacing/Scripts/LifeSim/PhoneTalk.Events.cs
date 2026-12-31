@@ -45,7 +45,7 @@ namespace PSXRacing.LifeSim
         static List<OwnedCar> EventCars(Talk t)
         {
             var l = new List<OwnedCar>();
-            foreach (var c in t.s.cars) if (c != null && Events.CarRefusal(t.ev, c) == null && !CrashFates.Undrivable(c)) l.Add(c);
+            foreach (var c in t.s.cars) if (c != null && Events.CarRefusal(t.ev, c) == null && !Events.Dead(t.s, c)) l.Add(c);
             int at = l.IndexOf(t.s.ActiveCar);
             if (at > 0) { l.RemoveAt(at); l.Insert(0, t.s.ActiveCar); }
             return l;

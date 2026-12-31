@@ -282,9 +282,10 @@ namespace PSXRacing.LifeSim
         public static int LookOver(LifeState s, Viewing v)
         {
             if (v == null || v.car == null || LookedOverToday(s, v)) return 0;
+            bool why = v.shell && !Shells.EngineSeen(v);   // life152: the hood is up, and that is why it does not run
             v.lookedOver = true;
             v.lookDay = s != null ? s.day : 0;
-            int found = 0, was = Reprice(v);
+            int found = why ? 1 : 0, was = Reprice(v);
             foreach (var f in v.car.faults)
             {
                 if (!f.hidden) continue;
@@ -626,7 +627,12 @@ namespace PSXRacing.LifeSim
                     if (FaultView.Known(f) || (v.felt != null && v.felt.Contains(f.id)))
                         mult *= Leaves(f, v.askPrice * mult);
                 }
-            int price = v.shell ? v.askPrice : Mathf.Max(200, Mathf.RoundToInt(v.askPrice * Mathf.Max(0.35f, mult)));
+            // A SHELL (life152): that it does not run and what everybody sees is in the price. What he finds inside takes its own
+            // repair off, down to a third.
+            int found = 0;
+            if (v.shell && v.car != null)
+                foreach (var f in v.car.faults) if (f != null && f.cause == FaultCause.PreviousOwner && FaultView.Known(f)) found += f.cost;
+            int price = v.shell ? Mathf.Min(v.askPrice, Mathf.Max(200, v.askPrice - found, Mathf.RoundToInt(v.askPrice * 0.35f))) : Mathf.Max(200, Mathf.RoundToInt(v.askPrice * Mathf.Max(0.35f, mult)));
             // ON THE DEALER'S LOT the salesman's price follows the standing with
             // the dealership (round RELATIONS); a private seller has none.
             return v.source == "lot" ? Relations.PriceNow("dealer", price) : price;

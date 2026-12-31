@@ -324,7 +324,7 @@ namespace PSXRacing.LifeSim
         /// the roll is capped to say so rather than refused.
         /// </summary>
         public static bool WheelsComeOff(Toolbox.Access acc) =>
-            acc.raise == Toolbox.Raise.Lift || (acc.impact && acc.raise != Toolbox.Raise.Ground);
+            acc.raise == Toolbox.Raise.Lift || acc.bare || (acc.impact && acc.raise != Toolbox.Raise.Ground);
 
         /// <summary>Why a check is greyed out, in words the player can act on.
         /// Every refusal in the game names the thing that would fix it.</summary>

@@ -133,9 +133,13 @@ namespace PSXRacing.LifeSim
                               car.carHP * 0.30f + car.paint * 0.25f) / 100f;
             float mileMult = Mathf.Max(0.20f, 1f - car.odoMiles / 200000f);
             int basePrice = car.catalogPrice > 0 ? car.catalogPrice : car.paidPrice;
-            float whole = basePrice * condMult * mileMult;
+            float whole = basePrice * condMult * mileMult * (car.engineBlown ? DeadShare : 1f);
             return Mathf.RoundToInt(whole * DamageHomes.ValueMult(car) - VisualOnly.PriceOff(car, whole));   // R1a part 2: damage a buyer sees
         }
+
+        /// <summary>life152, a number to decide: what a dead engine leaves of a car's worth, on top of the engine's own 30 %. 1 = as it
+        /// always was: painted and left dead, a car sells for two thirds of a sound one.</summary>
+        public static float DeadShare = 1f;
 
         public static int LoanPayoff(LifeState s, string carId)
         {

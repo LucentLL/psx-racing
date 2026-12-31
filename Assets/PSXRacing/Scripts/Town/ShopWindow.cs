@@ -18,8 +18,8 @@ namespace PSXRacing.Town
     /// </summary>
     public sealed class ShopWindow : MonoBehaviour
     {
-        /// <summary>LAB row "tonyswindow", OFF until its pictures are accepted. Off: a dark shop from the street.</summary>
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_TONYSWINDOW") == "1";
+        /// <summary>LAB row "tonyswindow" (pictures accepted 12-31: ON). Off: a dark shop from the street.</summary>
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_TONYSWINDOW") != "0";
 
         /// <summary>The share of its own colour the room shows, and the pool under the window.</summary>
         public static float Share = 0.26f, PatchIntensity = 0.9f;

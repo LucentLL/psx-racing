@@ -4125,7 +4125,7 @@ namespace PSXRacing.LifeSim
             EngineJobBlock(car, ref y, away);
             if (car.engineBlown)
             {
-                MenuKit.Label(body, "It let go out on the road. Nothing else on this car " +
+                MenuKit.Label(body, (car.engineStory == Shells.Story ? "" : "It let go out on the road. ") + "Nothing else on this car " +
                     "matters until there is an engine in it.", MenuKit.Tiny,
                     new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                     MenuKit.Dim, ColW, height: 22f);
