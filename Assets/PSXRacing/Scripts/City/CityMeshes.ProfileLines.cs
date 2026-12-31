@@ -33,6 +33,40 @@ namespace PSXRacing.City
         /// <summary>(MEDIANS 145) Both pieces of a through road have all their lines from the profile: the patch between them carries none of its own (it drew the same line twice over 17 m at University City Boulevard's opening).</summary>
         static bool PwBoth(CityMap.Edge a, CityMap.Edge b) => pwPhase.Count > 0 && pwPhase.ContainsKey(a.index) && pwPhase.ContainsKey(b.index) && (FyWhole(a) || pwYellow.Contains(a.index)) && (FyWhole(b) || pwYellow.Contains(b.index));
 
+        /// <summary>A mark of a street's profile, or an arrow or word read for it on the photograph: it lies where the photograph has it, on a crossing's paving too.</summary>
+        static bool PwMark(PaintMark m) => m.what == ProfileLine || m.what == ReadArrow && PwStreet(m.edge);
+        public static int PwFans, PwFanPieces;
+        /// <summary>THE LINES OF A STREET RUN ON PAST A SIDE STREET (LANES 145, 12-30). Where a street meets a side street both its pieces end some way before the node and the paving between them belongs to the
+        /// crossing. The rules carried the lines of two such pieces across (ThroughLines); for a street with a profile they do not (ThroughPair), because its own lines reach the node. A crossing with a patch of its
+        /// own lays them (SpGlyphs); on the older paving nobody did: every new side street of the University City lap cost its street the lane lines, dots, arrows and words of 60 to 110 ft. Here they are laid,
+        /// each at its own place, between the piece's last cross-section and the node. No street with a profile here: nothing happens.</summary>
+        static bool PwFan(CityMap map, Trims trims, int n, Vector3 origin)
+        {
+            if (pwPhase.Count == 0 || !MarksOn || !trims.patch[n]) return false; var cl = trims.ClusterOfNode(n); int members = cl != null ? cl.nodes.Length : 1, before = throughStrips.Count; bool any = false;
+            for (int q = 0; q < members && !any; q++) foreach (int ei in map.nodeEdges[cl != null ? cl.nodes[q] : n]) if (pwPhase.ContainsKey(ei)) { any = true; break; }
+            if (!any) return false; EnsureMarks(map, trims); rsOnAxis = false;
+            for (int q = 0; q < members; q++)
+            {
+                int m = cl != null ? cl.nodes[q] : n;
+                foreach (int ei in map.nodeEdges[m])
+                {
+                    if (!pwPhase.ContainsKey(ei)) continue; var e = map.edges[ei]; if (e.a == e.b) continue; bool inner = trims.Internal(ei), atA = e.a == m; if (inner && !atA) continue; var ms = MarksOf(ei); if (ms == null) continue;
+                    float lo = 0f, hi = e.length; if (!inner) { float tr = trims.TrimAt(e, m); if (atA) hi = Mathf.Min(hi, tr); else lo = Mathf.Max(0f, e.length - tr); } if (hi - lo < 0.02f) continue;
+                    foreach (var mk in ms)
+                    {
+                        if (mk.style != MkGlyph || mk.pieces == null || !PwMark(mk) || Mathf.Max(mk.s0, mk.s1) <= lo + 0.01f || Mathf.Min(mk.s0, mk.s1) >= hi - 0.01f) continue;
+                        foreach (var pc in mk.pieces)
+                        {
+                            if (pc == null || pc.Length != 3 && pc.Length != 4) continue; float y0 = float.MaxValue, y1 = float.MinValue; foreach (var v in pc) { y0 = Mathf.Min(y0, v.y); y1 = Mathf.Max(y1, v.y); }
+                            if (y1 <= lo || y0 >= hi) continue; PwFanPieces++; if (y0 >= lo && y1 <= hi) { RsPoly(origin, e, pc, mk.yellow); continue; }
+                            var cp = SpClipS(SpClipS(new List<Vector2>(pc), lo, true), hi, false); if (cp.Count == 4) RsPoly(origin, e, cp.ToArray(), mk.yellow); else for (int k = 1; k + 1 < cp.Count; k++) RsPoly(origin, e, new[] { cp[0], cp[k], cp[k + 1] }, mk.yellow);
+                        }
+                    }
+                }
+            }
+            if (throughStrips.Count == before) return false; PwFans++; return true;
+        }
+
         /// <summary>The line of these rows (place along the piece, metres left of it) on the ground, map view: straight from row to row, 15 m longer at both ends. The rows are measured square to the piece's line
         /// between 0.7 m before and 0.7 m behind the place (prof2plan.py), and that is undone here.</summary>
         internal static Vector2[] PwWorld(CityMap.Edge e, List<Vector2> l)

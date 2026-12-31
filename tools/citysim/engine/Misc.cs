@@ -146,10 +146,10 @@ namespace UnityEngine
     {
         public static void Log(object m) => CitySim.Log.Put("I", m);
         public static void Log(object m, Object c) => CitySim.Log.Put("I", m);
-        public static void LogWarning(object m) => CitySim.Log.Put("W", m);
-        public static void LogWarning(object m, Object c) => CitySim.Log.Put("W", m);
-        public static void LogError(object m) => CitySim.Log.Put("E", m);
-        public static void LogError(object m, Object c) => CitySim.Log.Put("E", m);
+        public static void LogWarning(object m) { CitySim.Log.Put("W", m); Application.Heard(m, LogType.Warning); }
+        public static void LogWarning(object m, Object c) { CitySim.Log.Put("W", m); Application.Heard(m, LogType.Warning); }
+        public static void LogError(object m) { CitySim.Log.Put("E", m); Application.Heard(m, LogType.Error); }
+        public static void LogError(object m, Object c) { CitySim.Log.Put("E", m); Application.Heard(m, LogType.Error); }
         public static void LogException(Exception e) => CitySim.Log.Put("E", e);
         public static void LogException(Exception e, Object c) => CitySim.Log.Put("E", e);
         public static void LogFormat(string f, params object[] a) => CitySim.Log.Put("I", string.Format(f, a));
@@ -158,8 +158,13 @@ namespace UnityEngine
         public static void DrawLine(Vector3 a, Vector3 b, Color c, float d) { }
         public static bool isDebugBuild => true;
     }
+    public enum LogType { Error, Assert, Warning, Log, Exception }
     public static class Application
     {
+        /// <summary>Warnings and errors only (12-30: the bake listens for plans made for another street file).</summary>
+        public delegate void LogCallback(string condition, string stackTrace, LogType type);
+        public static event LogCallback logMessageReceived;
+        internal static void Heard(object m, LogType t) => logMessageReceived?.Invoke(m == null ? "" : m.ToString(), "", t);
         public static string dataPath => CitySim.Assets.DataPath;
         public static string persistentDataPath => CitySim.Assets.CacheDir.Replace('\\', '/');
         public static string temporaryCachePath => CitySim.Assets.CacheDir.Replace('\\', '/');
