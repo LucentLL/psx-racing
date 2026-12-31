@@ -1070,6 +1070,13 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "tonyswindow", group = LabGroup.World, name = "TONY'S: OPEN FROM THE STREET", when = LabWhen.Now, option = true,
+                def = () => true,
+                look = "Tony's from the street at dusk and at night: a lit room behind the glass and a warm patch on the sidewalk. By day nothing changes. OFF: dark windows.",
+                env = new[] { "PSX_TONYSWINDOW" }, members = new[] { "Town.ShopWindow.On" },
+            });
+            Register(new LabRow
+            {
                 id = "dragtree", group = LabGroup.World, name = "DRAG STRIP: THE TREE AND A RUN", when = LabWhen.NextLoad, pcOnly = true, option = true,
                 def = () => true, requires = "DragStrip.On",
                 look = "With the drag strip on: drive into a lane, warm the tires, roll into the beams, hold the brake; the tree comes down and the car in the other lane goes. Time slip at the booth.",
