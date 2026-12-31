@@ -33,6 +33,12 @@ namespace PSXRacing
 
         const int EyeShaderPass = 0, PictureShaderPass = 1, CopyShaderPass = 2;
 
+        /// <summary>The light meter on points that stand still, and its pixel in half floats (lampstill-1230; PSXCamcorder.shader, pass
+        /// "Eye"). Off: 48 points at a new random place in every picture, in 8 bits, which made the picture tremble (PSX_CAMMETER=0).</summary>
+        public static bool SteadyMeter = System.Environment.GetEnvironmentVariable("PSX_CAMMETER") != "0";
+        static GraphicsFormat EyeFormat => SteadyMeter && SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_SFloat, GraphicsFormatUsage.Render)
+            ? GraphicsFormat.R16G16B16A16_SFloat : GraphicsFormat.R8G8B8A8_UNorm;
+
         readonly RenderTexture[] eyeTex = new RenderTexture[2];
         readonly RTHandle[] eye = new RTHandle[2];
         int current;
@@ -60,11 +66,11 @@ namespace PSXRacing
 
         RTHandle Eye(int i)
         {
-            if (eye[i] == null || eyeTex[i] == null || !eyeTex[i].IsCreated())
+            if (eye[i] == null || eyeTex[i] == null || !eyeTex[i].IsCreated() || eyeTex[i].graphicsFormat != EyeFormat)
             {
                 eye[i]?.Release();
                 CoreUtils.Destroy(eyeTex[i]);
-                eyeTex[i] = new RenderTexture(1, 1, 0, GraphicsFormat.R8G8B8A8_UNorm)
+                eyeTex[i] = new RenderTexture(1, 1, 0, EyeFormat)
                 {
                     name = "_PSXCamEye" + i,
                     filterMode = FilterMode.Point,
@@ -176,7 +182,7 @@ namespace PSXRacing
             // The eye's two time constants: exposure ~0.7 s, white balance ~2.5 s.
             float k = 1f - Mathf.Exp(-dt / 0.7f);
             float kc = 1f - Mathf.Exp(-dt / 2.5f);
-            m.SetVector(Cam3Id, new Vector4(Mathf.Clamp01(Camcorder.Static), Camcorder.GainCap, 0f, 0f));
+            m.SetVector(Cam3Id, new Vector4(Mathf.Clamp01(Camcorder.Static), Camcorder.GainCap, EyeFormat == GraphicsFormat.R8G8B8A8_UNorm ? 1f : 0f, SteadyMeter ? 0f : 1f));
             m.SetVector(EyeKId, new Vector4(k, kc, Camcorder.EyeReset ? 1f : 0f,
                                             Camcorder.EyeReset ? Mathf.Max(0.05f, Camcorder.EyeKick) : 1f));
             Camcorder.EyeReset = false;

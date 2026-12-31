@@ -11,11 +11,16 @@
 // while a camcorder replay or a tape is on screen (Camcorder.Camera).
 //
 // THREE PASSES:
-//   0 THE EYE, one pixel: the frame's centre-weighted mean (48 jittered taps
-//     inside the 4:3 window) and last frame's eye. R = sqrt(adapted luma),
-//     G = sqrt(this frame's luma, lightly eased), B / A = the adapted
-//     chromaticity (r and b shares). RGBA8 with a dithered round, so a slow
-//     ease still converges (no float targets needed on a phone).
+//   0 THE EYE, one pixel: the frame's centre-weighted mean (32 x 24 taps that
+//     stand still, inside the 4:3 window) and last frame's eye. R = sqrt(adapted
+//     luma), G = sqrt(this frame's luma, lightly eased), B / A = the adapted
+//     chromaticity (r and b shares). Half floats; where a device cannot draw
+//     into them RGBA8 with a dithered round, so a slow ease still converges.
+//     (lampstill-1230: it was 48 taps at a new random place in every picture,
+//     in 8 bits: a lamp in the frame was hit in one picture and missed in the
+//     next, so the whole night picture trembled by itself, and in the dark one
+//     step of the 8 bits alone was to be seen. Measured both ways by
+//     Editor/FlickerCheck.Meter.cs.)
 //   1 THE PICTURE, RGB only (the alpha is the emitter mask PSX/Blit reads).
 //   2 COPY, as it is.
 Shader "PSX/Camcorder"
@@ -41,7 +46,9 @@ Shader "PSX/Camcorder"
         // over; w: where it starts, as a factor on the measured luma.
         float4 _PSXCamEyeK;
         // x: the static between two recordings (a cut to another camera), 0..1;
-        // y: the most the gain-up multiplies a dark picture by (PSX_CAM_GAIN).
+        // y: the most the gain-up multiplies a dark picture by (PSX_CAM_GAIN);
+        // z: 1 = the eye is stored in 8 bits (dither its round); w: 1 = the
+        // meter as it was, 48 random taps (CamcorderPass.SteadyMeter off).
         float4 _PSXCam3;
 
         TEXTURE2D(_PSXCamEyePrev);
@@ -84,19 +91,21 @@ Shader "PSX/Camcorder"
 
             float4 EyeFrag (Varyings input) : SV_Target
             {
-                float4 last = LOAD_TEXTURE2D(_PSXCamEyePrev, int2(0, 0));
+                float4 last = saturate(LOAD_TEXTURE2D(_PSXCamEyePrev, int2(0, 0)));   // (a float never written may hold anything: not a number reads 0)
                 float4 win = Window();
                 float f = _PSXCam2.z;
-                float2 jit = float2(Hash12(float2(f, 1.7)), Hash12(float2(f, 9.3)));
+                bool loose = _PSXCam3.w > 0.5;
+                int nx = loose ? 8 : 32, ny = loose ? 6 : 24;
+                float2 jit = loose ? float2(Hash12(float2(f, 1.7)), Hash12(float2(f, 9.3))) : float2(0.5, 0.5);
                 float3 sum = 0;
                 float wsum = 0;
-                [unroll]
-                for (int j = 0; j < 6; j++)
+                [loop]
+                for (int j = 0; j < ny; j++)
                 {
-                    [unroll]
-                    for (int i = 0; i < 8; i++)
+                    [loop]
+                    for (int i = 0; i < nx; i++)
                     {
-                        float2 g = (float2(i, j) + jit) / float2(8.0, 6.0);
+                        float2 g = (float2(i, j) + jit) / float2(nx, ny);
                         // Centre-weighted, as a camcorder meters.
                         float2 c = g - 0.5;
                         float w = 1.0 - 0.6 * saturate(dot(c, c) * 3.0);
@@ -128,7 +137,8 @@ Shader "PSX/Camcorder"
                 }
                 // A dithered round: an ease of a fraction of an 8-bit step
                 // still moves on average.
-                float d = (Hash12(float2(f * 0.37, 4.1)) - 0.5) / 255.0;
+                float d = _PSXCam3.z > 0.5 ? (Hash12(float2(f * 0.37, 4.1)) - 0.5) / 255.0 : 0.0;
+                // (saturate: also what keeps a broken pixel of the scene out of the eye - it would never leave a float again)
                 return saturate(float4(sqrt(max(adapted, 0)), sqrt(max(now, 0)), shares) + d);
             }
             ENDHLSL
