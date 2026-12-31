@@ -1288,8 +1288,8 @@ namespace PSXRacing
             ApplyWheel();
             if (arms != null)
             {
-                arms.Boxes = PizzaHold.Holding && PizzaCargo.Instance != null && PizzaCargo.Instance.Car == car
-                    ? BoxesFor(PizzaCargo.Instance, dt) : null;
+                var held = previewHold != null ? previewHold : PizzaHold.Holding ? PizzaCargo.Instance : null;
+                arms.Boxes = held != null && (held == previewHold || held.Car == car) ? BoxesFor(held, dt) : null;
                 arms.Tick(dt, wheelDeg, car);
             }
         }
@@ -1309,15 +1309,14 @@ namespace PSXRacing
             return (palmAt, u);
         }
 
-        /// <summary>For the shot tool: the hand on the boxes of `cargo` (null: off them), stepped to where it settles.</summary>
+        PizzaCargo previewHold;
+
+        /// <summary>For the shot tool: the hand on the boxes of `cargo` (null: off them), stepped to where it settles,
+        /// through the frame the game goes through.</summary>
         public void PreviewHold(PizzaCargo cargo, float seconds = 1.2f)
         {
-            if (arms == null) return;
-            for (float t = 0f; t < seconds; t += 0.02f)
-            {
-                arms.Boxes = BoxesFor(cargo, 0.02f);
-                arms.Drive(0.02f, WheelDeg, false, false);
-            }
+            previewHold = cargo;
+            for (float t = 0f; t < seconds; t += 0.02f) Tick(0.02f, cargo);
         }
 
         void ApplyWheel()
