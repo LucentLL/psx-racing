@@ -40,26 +40,38 @@ namespace PSXRacing.City
                 }
             }
             for (int s = 0; s < buckets.Length; s++) Ups(buckets[s]); Ups(kerbBucket); Ups(structBucket); Ups(bankBucket); Ups(barrierBucket);
-            bool Closed(Vector3 p) { var l = bin[Bin(p.z) * SlGrid + Bin(p.x)]; if (l == null) return false; foreach (int id in l) { var (a, b, c) = U[id]; if (EfDist2(p, a, b, c) < 0.0144f) return true; } return false; }
+            // (a face that runs away from the edge, a curb's own back at the curb's end, closes nothing; nor does a wall that ends an inch or more under the sheet)
+            bool Closed(Vector3 p, float ex, float ez) { var l = bin[Bin(p.z) * SlGrid + Bin(p.x)]; if (l == null) return false; foreach (int id in l) { var (a, b, c) = U[id]; if (Mathf.Max(a.y, Mathf.Max(b.y, c.y)) < p.y + 0.025f || EfDist2(p, a, b, c) >= 0.0144f) continue; var n = Vector3.Cross(b - a, c - a); if (Mathf.Abs(n.x * ex + n.z * ez) > 0.5f * n.magnitude) return true; } return false; }
 
             int here = 0; float hereM = 0f, tall = 0f;
-            foreach (var kv in sealEdge)
+            // kind: 0 a walk, a pad or a bed; 1 the lawn; 2 a road's own edge; 3 a curb's end or a wall's foot in the structures' mesh (low ones only: a deck's side is no open edge)
+            void Side(Vector3 A, Vector3 C, Vector3 O, int kind)
             {
-                var S = kv.Value; if (S.bk < 0) continue; var bk = sealBk[S.bk]; bool lawn = S.bk == lawnAt; if (!lawn && !EfWalk(bk)) continue;
-                Vector3 A = bk.v[bk.t[S.tri + S.k]], C = bk.v[bk.t[S.tri + (S.k + 1) % 3]], O = bk.v[bk.t[S.tri + (S.k + 2) % 3]]; float dx = C.x - A.x, dz = C.z - A.z, L = Mathf.Sqrt(dx * dx + dz * dz); if (L < 0.08f) continue;
-                var fn = Vector3.Cross(C - A, O - A); if (Mathf.Abs(fn.y) < 0.7f * fn.magnitude) continue; float nx = dz / L, nz = -dx / L; if ((O.x - A.x) * nx + (O.z - A.z) * nz > 0f) { nx = -nx; nz = -nz; }   // away from its own triangle
-                int m = Mathf.Max(1, Mathf.CeilToInt(L / EfPieceM));
+                float dx = C.x - A.x, dz = C.z - A.z, L = Mathf.Sqrt(dx * dx + dz * dz); if (L < 0.08f) return;
+                var fn = Vector3.Cross(C - A, O - A); if (Mathf.Abs(fn.y) < 0.7f * fn.magnitude) return; float nx = dz / L, nz = -dx / L; if ((O.x - A.x) * nx + (O.z - A.z) * nz > 0f) { nx = -nx; nz = -nz; }   // away from its own triangle
+                float most = kind < 2 ? EfMostM : kind == 2 ? 1f : 0.6f; int m = Mathf.Max(1, Mathf.CeilToInt(L / EfPieceM));
                 for (int i = 0; i < m; i++)
                 {
                     float f = (i + 0.5f) / m; var M = Vector3.Lerp(A, C, f); const float far = -1000f;   // (far: the look-up leaves no curb out)
-                    float low = Mathf.Max(top(M.x + nx * 0.15f, M.z + nz * 0.15f, far), top(M.x + nx * 0.28f, M.z + nz * 0.28f, far)), drop = M.y - low; if (drop < EfLeastM || drop > EfMostM) continue;   // (over 8 ft: a deck's side, or nothing known there)
-                    float ins = top(M.x - nx * 0.12f, M.z - nz * 0.12f, far); if (Mathf.Abs(ins - M.y) > 0.06f) continue;   // something lies on it: not seen
-                    if (lawn && !EfRoadBeside(M, nx, nz)) continue;   // (the lawn's own steps in yards and lots stay as they are)
-                    if (Closed(new Vector3(M.x, M.y - 0.05f, M.z))) continue;
-                    Vector3 P = Vector3.Lerp(A, C, (float)i / m), Q = Vector3.Lerp(A, C, (i + 1f) / m); float yP = Mathf.Min(P.y - 0.05f, low - EfTuckM), yQ = Mathf.Min(Q.y - 0.05f, low - EfTuckM), k = lawn ? 1f / BankTexM : 1f, u0 = (P.x + P.z) * 0.5f, u1 = u0 + L / m;
-                    (lawn ? bankBucket : kerbBucket).Face(new Vector3(P.x, yP, P.z), P, Q, new Vector3(Q.x, yQ, Q.z), new Vector3(nx, 0f, nz), new Vector2(u0, 0f) * k, new Vector2(u0, P.y - yP) * k, new Vector2(u1, Q.y - yQ) * k, new Vector2(u1, 0f) * k);
+                    float low = Mathf.Max(top(M.x + nx * 0.15f, M.z + nz * 0.15f, far), top(M.x + nx * 0.28f, M.z + nz * 0.28f, far)), drop = M.y - low; if (drop < EfLeastM || drop > most) continue;   // (over 8 ft: a deck's side, or nothing known there)
+                    float ins = top(M.x - nx * 0.12f, M.z - nz * 0.12f, far); if (kind == 3 ? ins > M.y + 0.06f : Mathf.Abs(ins - M.y) > 0.06f) continue;   // something lies on it: not seen (the look-up does not know the structures)
+                    if (kind == 1 && !EfRoadBeside(M, nx, nz)) continue;   // (the lawn's own steps in yards and lots stay as they are)
+                    if (Closed(new Vector3(M.x, M.y - 0.05f, M.z), nx, nz)) continue;
+                    Vector3 P = Vector3.Lerp(A, C, (float)i / m), Q = Vector3.Lerp(A, C, (i + 1f) / m); float yP = Mathf.Min(P.y - 0.05f, low - EfTuckM), yQ = Mathf.Min(Q.y - 0.05f, low - EfTuckM), k = kind == 1 ? 1f / BankTexM : 1f, u0 = (P.x + P.z) * 0.5f, u1 = u0 + L / m;
+                    (kind == 1 ? bankBucket : kerbBucket).Face(new Vector3(P.x, yP, P.z), P, Q, new Vector3(Q.x, yQ, Q.z), new Vector3(nx, 0f, nz), new Vector2(u0, 0f) * k, new Vector2(u0, P.y - yP) * k, new Vector2(u1, Q.y - yQ) * k, new Vector2(u1, 0f) * k);
                     EdgeFaces++; EdgeFaceM += L / m; here++; hereM += L / m; tall = Mathf.Max(tall, drop);
                 }
+            }
+            foreach (var kv in sealEdge) { var S = kv.Value; if (S.bk < 0) continue; var bk = sealBk[S.bk]; Side(bk.v[bk.t[S.tri + S.k]], bk.v[bk.t[S.tri + (S.k + 1) % 3]], bk.v[bk.t[S.tri + (S.k + 2) % 3]], S.bk == lawnAt ? 1 : EfWalk(bk) ? 0 : 2); }
+            if (structBucket != null)
+            {
+                var open = new Dictionary<((int, int, int), (int, int, int)), (int, int)>(8192); (int, int, int) At(Vector3 p) => (Mathf.RoundToInt(p.x * 100f), Mathf.RoundToInt(p.y * 100f), Mathf.RoundToInt(p.z * 100f));
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    var t = pass == 0 ? structBucket.t : structBucket.tn; if (t == null) continue;
+                    for (int q = 0; q + 2 < t.Count; q += 3) for (int k = 0; k < 3; k++) { var a = At(structBucket.v[t[q + k]]); var c = At(structBucket.v[t[q + (k + 1) % 3]]); if (a.Equals(c)) continue; var key = a.CompareTo(c) < 0 ? (a, c) : (c, a); open[key] = open.ContainsKey(key) ? (-1, 0) : (q * 2 + pass, k); }
+                }
+                foreach (var kv in open) { if (kv.Value.Item1 < 0) continue; var t = (kv.Value.Item1 & 1) == 0 ? structBucket.t : structBucket.tn; int q = kv.Value.Item1 >> 1, k = kv.Value.Item2; Side(structBucket.v[t[q + k]], structBucket.v[t[q + (k + 1) % 3]], structBucket.v[t[q + (k + 2) % 3]], 3); }
             }
             if (here > 0) Debug.Log($"[EdgeFace] tile {Mathf.FloorToInt((org.x + 1f) / TileSize)}_{Mathf.FloorToInt((org.z + 1f) / TileSize)}: {here} faces, {hereM / 0.3048f:0} ft, up to {tall / 0.0254f:0} in tall");
         }
