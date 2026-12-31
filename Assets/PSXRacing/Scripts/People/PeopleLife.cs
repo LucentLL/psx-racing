@@ -6,14 +6,14 @@ using UnityEngine.SceneManagement;
 namespace PSXRacing.People
 {
     /// <summary>
-    /// PEOPLE AT THE STRIP, THE MEETS AND TONY'S (owner, 2026-12-30: "Yes, add them to the drag strip, car meets and Tony's"). This object looks
+    /// PEOPLE AT TONY'S AND THE MEETS (the strip's come later; owner, 2026-12-30: "Yes, add them to the drag strip, car meets and Tony's"). This object looks
     /// at what scene is loaded and puts the people there; the places' own files do not know it. One switch for all (LAB row "people").
     /// Where they stand and who they are: PeopleTown.cs, PeopleCast.cs.
     /// </summary>
     public sealed partial class PeopleLife : MonoBehaviour
     {
         /// <summary>The LAB row. Live: off takes them away, on puts them back.</summary>
-        public static bool On { get; set; }
+        public static bool On { get; set; } = System.Environment.GetEnvironmentVariable("PSX_PEOPLE") is string v ? v == "1" : PlatformProfile.PC;
         /// <summary>The LAB row "peoplelook": round bodies lit round, calmer colors, sheen on leather, skin and shoes. Live.</summary>
         public static bool Look { get => look; set { if (look == value) return; look = value; foreach (var p in Person.All) if (p.like != null) p.Dress(Cloth(p.fig, p.like)); } }
         static bool look;

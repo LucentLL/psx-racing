@@ -14,7 +14,7 @@ namespace PSXRacing.People
     {
         /// <summary>The LAB row "personpick": the page in NEW GAME, and the player's own figure kept out of the crowd.</summary>
         public static bool On { get => on; set { if (on == value) return; on = value; PeopleLife.Again(); } }
-        static bool on;
+        static bool on = Environment.GetEnvironmentVariable("PSX_PERSONPICK") is string v ? v == "1" : PlatformProfile.PC;
 
         public const int Format = 1, Default = 8;
         const string Pack = "r100-";

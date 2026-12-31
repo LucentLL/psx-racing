@@ -170,9 +170,9 @@ namespace PSXRacing.EditorTools
         /// <summary>Outside at Tony's: a clean HD car where the player's own stands (that one hidden), and somebody of the cast at its front wheel. STAGED: the game puts nobody there.</summary>
         IEnumerator Beside(string set)
         {
-            var town = FindFirstObjectByType<TownWorld>(); var own = town.player; if (own == null) { Say(false, "his car stands outside"); yield break; } var at = own.transform;
-            foreach (var r in own.GetComponentsInChildren<Renderer>()) r.enabled = false; var go = new GameObject("StagedPair"); go.transform.position = at.position; go.transform.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(at.forward, Vector3.up), Vector3.up);
-            if (Physics.Raycast(at.position + Vector3.up * 1.5f + at.right * 2.2f, Vector3.down, out var ground, 5f, ~(1 << 2), QueryTriggerInteraction.Ignore)) go.transform.position = new Vector3(at.position.x, ground.point.y, at.position.z);
+            var town = FindFirstObjectByType<TownWorld>(); var apron = GameObject.Find("PizzaApronEdge"); if (apron == null) { Say(false, "the apron before the shop"); yield break; }
+            // (nose out to the street, before the shop's window, a yard off the walk)
+            var go = new GameObject("StagedPair"); var at = GameObject.Find("PizzaFrontAnchor").transform.position + new Vector3(-1.6f, 0f, 2.9f); at.y = Physics.Raycast(at + Vector3.up, Vector3.down, out var ground, 5f, ~(1 << 2), QueryTriggerInteraction.Ignore) ? ground.point.y : 0f; go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, 24f, 0f));
             var def = CarModelLibrary.Load("rx7_fd_93"); CarShell.Spawn(go.transform, def, 0, out _); yield return Frames(5); var shade = PeopleLife.Shade(); var mine = Bodies().Find(b => b.body.IsChildOf(go.transform)); Say(mine != null, "a clean HD car outside Tony's"); if (mine == null) yield break;
             foreach (float side in new[] { 1f, -1f })
             {
@@ -196,7 +196,7 @@ namespace PSXRacing.EditorTools
             Stand(In(-6.5f, 5.0f), In(4f, 1.8f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_row", 1920, 1080);
             yield return Pair(set);
             // the shoes of two of them, where the shadow begins
-            for (int i = 0; i < Mathf.Min(2, Person.All.Count); i++) { var t = Person.All[i].transform; Vector3 eye = t.position + t.forward * 1.25f + t.right * 0.45f + Vector3.up * 0.75f; feet = new Pose(eye, Quaternion.LookRotation(t.position + Vector3.up * 0.06f - eye, Vector3.up)); yield return Shot(set + "_feet" + i, 1280, 720); }
+            var here = new List<Person>(Person.All); here.RemoveAll(q => (q.transform.position - Camera.main.transform.position).sqrMagnitude > 900f); for (int i = 0; i < Mathf.Min(2, here.Count); i++) { var t = here[i].transform; Vector3 eye = t.position + t.forward * 1.25f + t.right * 0.45f + Vector3.up * 0.75f; feet = new Pose(eye, Quaternion.LookRotation(t.position + Vector3.up * 0.06f - eye, Vector3.up)); yield return Shot(set + "_feet" + i, 1280, 720); }
             feet = null;
         }
 
