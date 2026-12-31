@@ -586,7 +586,7 @@ namespace PSXRacing
         // ---- every frame ------------------------------------------------------------------------------------------------------------
         void Frame()
         {
-            Quiet(); if (made < Pairs * 2 && !quiet) Make(); if (made < Pairs * 2) return; Stand(); if (asleep) return; float dt = Time.deltaTime; if (dt <= 0f) return; var ear = Camera.main != null ? Camera.main.transform.position : me.transform.position;
+            Quiet(); if (made < Pairs * 2 && (!quiet || !Shut)) Make(); if (made < Pairs * 2) return; Stand(); if (asleep) return; float dt = Time.deltaTime; if (dt <= 0f) return; var ear = Camera.main != null ? Camera.main.transform.position : me.transform.position;
             for (int k = 0; k < duos.Count; k++)
             {
                 var d = duos[k]; if (d.step >= Step.ToBeam && d.step <= Step.Race) { double now = Time.timeAsDouble; bool over = d.clock.Running && now > d.clock.Green + 6.0; if (over) { if (d.step == Step.Race && d.t < 7f) run.tree.Dim(d.side); } else for (int i = 0; i < 2; i++) run.tree.Show(d.side, i, d.clock.Shown(i, now)); }
