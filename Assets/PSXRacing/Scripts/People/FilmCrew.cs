@@ -28,7 +28,7 @@ namespace PSXRacing.People
                 {
                     if (i != turn || !s.Stands || (s.lens[0].pos - eye).sqrMagnitude > FilmInM * FilmInM) continue; int id = PeopleCast.Filming[(i + raceSeed) % PeopleCast.Filming.Length]; if (id == PersonLook.Mine) id = PeopleCast.Filming[(i + raceSeed + 1) % PeopleCast.Filming.Length];
                     if (fetching != null && fetching.id != id || !Fetch(id)) { if (fetching != null && fetching.id != id) Fetch(fetching.id); continue; }
-                    var fig = PeopleKit.Load(id); var lens = s.lens[0].pos; Vector3 at = lens - Vector3.up * RacePlan.EyeM; Vector3 waits = s.p.pos - s.p.heading * 60f;
+                    if (!Made(id, PeopleKit.Film, PeopleKit.Cheer)) continue; var fig = PeopleKit.Load(id); var lens = s.lens[0].pos; Vector3 at = lens - Vector3.up * RacePlan.EyeM; Vector3 waits = s.p.pos - s.p.heading * 60f;
                     var g = Come(id, PeopleKit.Film, at, Quaternion.LookRotation(Flat(waits - at)), "camera"); if (g == null) { film[s] = new Filming { g = new Guest(), eye = lens }; continue; }
                     g.holds = Props.Camcorder(g.p, raceLike); film[s] = new Filming { g = g, eye = lens, waits = waits }; continue;
                 }

@@ -70,6 +70,7 @@ Shader "PSX/BehindGlass"
             #define PSX_FARHAZE_FOG
             #include "PSXFarHaze.cginc"
 
+            #define BLACK     0.035   // black cloth and hair still give back three or four parts of a hundred of the light
             #define SEAT_SUN  0.40    // a patch of sun reaches a cabin (PSX/Cabin's CABIN_OUT_SUN)
             #define LAP_Y0    0.40    // the light ends between the wheel's hub and the seat: door cards and dash stand in its way
             #define LAP_Y1    0.66
@@ -95,6 +96,7 @@ Shader "PSX/BehindGlass"
                 float3 N = normalize(i.wnrm), toEye = _WorldSpaceCameraPos - i.wpos;
                 float eyeDist = length(toEye); float3 V = toEye / max(eyeDist, 1e-4);
                 float3 base = i.color.a > 0.5 ? tex2D(_MainTex, i.uv).rgb * _Color.rgb : i.color.rgb;
+                base += max(0.0, BLACK - max(base.r, max(base.g, base.b)));   // (what adds no light at all is not there: of black hair and a black shirt only the face was left)
                 float ndl = saturate(dot(N, normalize(_PSXLightDir.xyz)));
                 float3 amb = lerp(_PSXAmbient.rgb, _PSXSkyAmbient.rgb, saturate(N.y)), sunL = _PSXLightColor.rgb * ndl;
                 if (_PSXSunModel < 0.5) { amb = saturate(amb + sunL); sunL = 0; }

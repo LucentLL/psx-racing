@@ -59,6 +59,7 @@ namespace PSXRacing.People
 
             /// <summary>The same mesh, made once: he goes from one loop to another (RacePeople.cs).</summary>
             public Mesh Shadow(int loop) => still.TryGetValue(loop, out var m) && m != null ? m : Still(loop);
+            public bool HasShadow(int loop) => still.TryGetValue(loop, out var m) && m != null;
             /// <summary>The figure standing still in the first moment of a loop: what the sun's map draws (it knows no skinned mesh).</summary>
             public Mesh Still(int loop)
             {
@@ -99,7 +100,7 @@ namespace PSXRacing.People
             }
             Vector3[] stillAt; int stillOf = -1;
 
-            internal void Drop() { Kill(mesh); Kill(meshNew); foreach (var m in still.Values) Kill(m); still.Clear(); foreach (var m in shades.Values) Kill(m); shades.Clear(); foreach (var t in new[] { sheet, color, relief, rough, shade }) if (t != null) Resources.UnloadAsset(t); }
+            internal void Drop() { Drivers.Let(this); Kill(mesh); Kill(meshNew); foreach (var m in still.Values) Kill(m); still.Clear(); foreach (var m in shades.Values) Kill(m); shades.Clear(); foreach (var t in new[] { sheet, color, relief, rough, shade }) if (t != null) Resources.UnloadAsset(t); }
             static void Kill(Object o) { if (o == null) return; if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
         }
 

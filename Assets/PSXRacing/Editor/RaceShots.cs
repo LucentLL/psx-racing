@@ -73,25 +73,28 @@ namespace PSXRacing.EditorTools
             cam.transform.SetPositionAndRotation(p, q); cam.fieldOfView = f;
         }
 
-        /// <summary>What the drivers take of a frame on a full grid seen from behind: on and off by turns, the game all but standing still.</summary>
+        /// <summary>What the drivers take of a frame on a full grid seen from behind, the game all but standing still: the same instant five times in one frame (thrown
+        /// away, without, with, with, without), the picture alone, drawn and waited for. "With" by turns: all of it, the glass passes alone, he alone, all of it with
+        /// whole shells for the panes.</summary>
         static IEnumerator Cost(RaceManager rm)
         {
             var cam = Camera.main; if (cam == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) yield break; float was = Time.timeScale; Time.timeScale = 0.02f; var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32); var dot = new Texture2D(1, 1, TextureFormat.RGB24, false);
-            // (the same instant four times in one frame: without, with, with, without; the picture alone, drawn and waited for)
-            var ms = new[] { new List<double>(), new List<double>() }; var by = new List<double>(); int most = 0; var one = new double[4]; for (int i = 0; i < 60; i++) yield return null;
-            for (int k = 0; k < 260; k++)
+            string[] names = { "all of it", "the glass passes alone", "the driver alone", "all of it, whole shells for the panes" }; var off = new List<double>[4]; var on = new List<double>[4]; var by = new List<double>[4]; var cpu = new List<double>[4]; for (int i = 0; i < 4; i++) { off[i] = new List<double>(); on[i] = new List<double>(); by[i] = new List<double>(); cpu[i] = new List<double>(); }
+            int most = 0; var one = new double[4]; var sub = new double[4]; for (int i = 0; i < 60; i++) yield return null;
+            for (int k = 0; k < 720; k++)
             {
-                yield return null; most = Mathf.Max(most, Drivers.Seats.Count); var to = cam.targetTexture; cam.targetTexture = rt; var on = RenderTexture.active;
+                yield return null; int w = k & 3; Drivers.Part = w; Drivers.Step(0f); most = Mathf.Max(most, Drivers.Seats.Count); var to = cam.targetTexture; cam.targetTexture = rt; var act = RenderTexture.active;
                 for (int i = 0; i < 5; i++)
                 {
-                    // (the first is thrown away: it pays for what the frame itself has changed)
-                    int way = i == 2 || i == 3 ? 1 : 0; Drivers.Unseen = way == 0; var sw = System.Diagnostics.Stopwatch.StartNew(); cam.Render(); RenderTexture.active = rt; dot.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); RenderTexture.active = on; double took = sw.Elapsed.TotalMilliseconds; if (i > 0) { ms[way].Add(took); one[i - 1] = took; }
+                    Drivers.Unseen = i != 2 && i != 3; var sw = System.Diagnostics.Stopwatch.StartNew(); cam.Render(); double sent = sw.Elapsed.TotalMilliseconds; RenderTexture.active = rt; dot.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); RenderTexture.active = act; double took = sw.Elapsed.TotalMilliseconds; if (i > 0) { one[i - 1] = took; sub[i - 1] = sent; }
                 }
-                by.Add((one[1] + one[2] - one[0] - one[3]) * 0.5); cam.targetTexture = to; Drivers.Unseen = false;
+                off[w].Add(one[0]); off[w].Add(one[3]); on[w].Add(one[1]); on[w].Add(one[2]); by[w].Add((one[1] + one[2] - one[0] - one[3]) * 0.5); cpu[w].Add((sub[1] + sub[2] - sub[0] - sub[3]) * 0.5); cam.targetTexture = to; Drivers.Unseen = false;
             }
+            Drivers.Part = 0; Drivers.Step(0f);
             var st = System.Diagnostics.Stopwatch.StartNew(); int drawn = 0; Drivers.ForCamera(cam); foreach (var d in Drivers.Seats) if (d.Drawn) drawn++; for (int k = 0; k < 400; k++) { Drivers.ForCamera(cam); Drivers.Step(0.016f); } double pose = st.Elapsed.TotalMilliseconds / 400.0;
-            Time.timeScale = was; rt.Release(); Destroy(rt); Destroy(dot); foreach (var l in ms) l.Sort(); by.Sort(); double At(int w, double q) => ms[w][(int)((ms[w].Count - 1) * q)]; double By(double q) => by[(int)((by.Count - 1) * q)];
-            RaceShots.L($"  COST {rm.allCars.Count} cars on the grid, {most} drivers, {drawn} of them near enough to be drawn; one picture drawn and waited for: fast tenth {At(0, .1):0.00} without, {At(1, .1):0.00} with ({At(1, .1) - At(0, .1):+0.00;-0.00}); middle {At(0, .5):0.00} / {At(1, .5):0.00} ({At(1, .5) - At(0, .5):+0.00;-0.00}) ms; side by side in one frame: middle {By(.5):+0.00;-0.00}, a quarter under {By(.25):+0.00;-0.00}, a quarter over {By(.75):+0.00;-0.00} ms; hands, head and wheel of all {pose:0.000} ms"); for (int i = 0; i < 40; i++) yield return null;
+            Time.timeScale = was; rt.Release(); Destroy(rt); Destroy(dot); double At(List<double> l, double q) { l.Sort(); return l[(int)((l.Count - 1) * q)]; }
+            RaceShots.L($"  COST {rm.allCars.Count} cars on the grid, {most} drivers, {drawn} of them near enough to be drawn; hands, head and wheel of all {pose:0.000} ms");
+            for (int w = 0; w < 4; w++) RaceShots.L($"  COST {names[w]}: fast tenth {At(off[w], .1):0.00} without, {At(on[w], .1):0.00} with ({At(on[w], .1) - At(off[w], .1):+0.00;-0.00}); middle {At(off[w], .5):0.00} / {At(on[w], .5):0.00} ({At(on[w], .5) - At(off[w], .5):+0.00;-0.00}); side by side in one frame: middle {At(by[w], .5):+0.00;-0.00} ms, of it handing it over {At(cpu[w], .5):+0.00;-0.00} ms");
         }
 
         static Vector3 Flat2(Vector3 v) { v.y = 0f; return v; }
@@ -109,6 +112,11 @@ namespace PSXRacing.EditorTools
             {
                 Vector3? line = null; for (float l0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - l0 < 60f;) { line = PeopleLife.FinishNow(rm); if (PeopleLife.TheCrowd != null || line == null && Time.realtimeSinceStartup - l0 > 12f) break; yield return null; }
                 var here = PeopleLife.TheCrowd; if (here == null || line == null) { RaceShots.Say(false, "a crowd at the finish", line == null ? "no finish" : "none"); yield break; }
+                {
+                    // (the lie of the land across the finish: height over the road every meter from its edge, left and right, at the line and 12 m before it; what stands there)
+                    var pl = RacePlan.For(rm, rp); var fp = pl.course.points[pl.course.IndexOf(RacePoint.Kind.Finish)]; var rt = Vector3.Cross(Vector3.up, fp.heading); RaceShots.L($"    refused: ground {PeopleLife.FinishNo[0]}, height {PeopleLife.FinishNo[1]}, sign {PeopleLife.FinishNo[2]}, sight {PeopleLife.FinishNo[3]}, camera {PeopleLife.FinishNo[4]}, neighbor {PeopleLife.FinishNo[5]}; road {fp.halfWidth * 2f:0.0} m wide; found in {PeopleLife.FinishMs:0.0} ms, {PeopleLife.FinishSteps} frames, the longest {PeopleLife.FinishOne:0.0} ms");
+                    foreach (float al in new[] { 0f, -12f, 12f }) foreach (int sd in new[] { -1, 1 }) { string s = ""; for (int m = 1; m <= 9; m++) { Vector3 o = fp.pos + fp.heading * al + rt * (sd * (fp.halfWidth + m)); s += Physics.Raycast(o + Vector3.up * 12f, Vector3.down, out var hit, 40f, ~((1 << 2) | (1 << 4)), QueryTriggerInteraction.Ignore) ? $" {hit.point.y - fp.pos.y:+0.0;-0.0}{(RacePlan.Stand(o, fp.pos.y, rt * sd, false, out _) ? "ok" : "")}({hit.collider.name.Substring(0, Mathf.Min(9, hit.collider.name.Length))})" : " none"; } RaceShots.L($"    {al:+0;-0;0} m {(sd < 0 ? "left " : "right")}:{s}"); }
+                }
                 RaceShots.Say(here.Count >= 6, "a crowd at the finish", here.Count); foreach (var g in here) RaceShots.L($"    {g.p.name}: {Vector3.Distance(Flat2(g.home), Flat2(line.Value)):0.0} m from the line's middle, {g.home.y - line.Value.y:+0.00;-0.00} m, doing {g.p.Doing}");
                 if (here.Count > 0) { Vector3 m = Vector3.zero; foreach (var g in here) m += g.home; m /= here.Count; var plan0 = RacePlan.For(rm, rp); var f0 = plan0.course.points[plan0.course.IndexOf(RacePoint.Kind.Finish)]; foreach (var g in here) g.p.Act(g.joy); for (int i = 0; i < 25; i++) yield return null; Shoot($"{n}_lay_drive", f0.pos - f0.heading * 17f + Vector3.up * 2.1f, f0.pos + f0.heading * 4f + Vector3.up * 0.8f, 62f); Shoot($"{n}_lay_people", f0.pos + (f0.pos - m).normalized * 3f + Vector3.up * 1.7f, m + Vector3.up * 0.9f, 60f); }
                 yield break;

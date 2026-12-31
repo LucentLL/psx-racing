@@ -157,6 +157,16 @@ namespace PSXRacing.People
             m.renderQueue = what == 1 ? QAdd : what == 3 ? QOpen : QDepth; mats[(t, what)] = m; return m;
         }
 
+        /// <summary>A figure goes (a new scene lets go of all of them): what a driver was made of with it goes along. (Its picture is taken out of memory, and a
+        /// material kept from the race before went on drawing it: black, from the second race on.)</summary>
+        internal static void Let(PeopleKit.Figure f)
+        {
+            var gone = new List<(Texture, int)>(); foreach (var k in mats.Keys) if (ReferenceEquals(k.Item1, f.color) || ReferenceEquals(k.Item1, f.sheet)) gone.Add(k);
+            void Off(Object o) { if (o == null) return; if (Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
+            foreach (var k in gone) { Off(mats[k]); mats.Remove(k); }
+            if (wholes.TryGetValue(f.id, out var m)) { Off(m); wholes.Remove(f.id); }
+        }
+
         static void Box(List<Vector3> v, List<int> t, Vector3 mid, Vector3 size, Quaternion turn)
         {
             foreach (var n in new[] { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back })
@@ -237,7 +247,7 @@ namespace PSXRacing.People
             sealed class Glass { public Renderer of; public MeshFilter mesh; public readonly MeshRenderer[] r = new MeshRenderer[3]; public readonly MeshFilter[] f = new MeshFilter[3]; public int version = -1; }
             static readonly int[] Panels = { CarParts.DoorL, CarParts.DoorR, CarParts.DoorRL, CarParts.DoorRR, CarParts.Trunk };
             readonly Glass[] glass = new Glass[6]; readonly Material[] pane = new Material[3];
-            Material from; Mesh wornMesh; CarParts up; DamageCabin broken; CockpitInterior cockpit; bool rhd, tried, shown = true, hole, open; int order = -1, layer = -1; uint layers; float scaleY = 1f, wheelDeg = float.NaN, yaw, best = -99f, seen; Vector3 rest, shift;
+            Material from; Mesh wornMesh; CarParts up; DamageCabin broken; CockpitInterior cockpit; bool rhd, tried, shown = true, hole, open; int order = -1, layer = -1, part; uint layers; float scaleY = 1f, wheelDeg = float.NaN, yaw, best = -99f, seen; Vector3 rest, shift;
             /// <summary>How far he, his seat and his wheel stand from where the cockpit view has them.</summary>
             public Vector3 Shift => root != null ? shift : default;
             static MaterialPropertyBlock block; static readonly int UpId = Shader.PropertyToID("_PSXSeatUp"), SeenId = Shader.PropertyToID("_PSXSeatSeen"), ThroughId = Shader.PropertyToID("_Through");
@@ -334,7 +344,7 @@ namespace PSXRacing.People
                 uint ls = b.renderingLayerMask & ~SpeedBlur.MotionMaskLayers; int la = b.gameObject.layer; bool relayer = ls != layers || la != layer || fresh; layers = ls; layer = la;
                 foreach (var g in glass)
                 {
-                    if (g == null || g.of == null || g.mesh == null) continue; var mesh = g.mesh.sharedMesh; bool see = g.of.enabled; int n = Mathf.Max(1, g.of.sharedMaterials.Length); bool wear = anew || g.r[0].sharedMaterial != pane[0];
+                    if (g == null || g.of == null || g.mesh == null) continue; var mesh = g == glass[0] ? Cut(body.Def.key, g.mesh.sharedMesh) : g.mesh.sharedMesh; bool see = g.of.enabled; int n = Mathf.Max(1, g.of.sharedMaterials.Length); bool wear = anew || g.r[0].sharedMaterial != pane[0];
                     bool dents = g.version != DamageLook.BlockVersion; if (dents) { g.version = DamageLook.BlockVersion; g.of.GetPropertyBlock(block); }
                     for (int k = 0; k < 3; k++)
                     {
@@ -378,8 +388,8 @@ namespace PSXRacing.People
 
             void Show(bool on)
             {
-                if (on == shown) return; shown = on; man.forceRenderingOff = !on;
-                foreach (var g in glass) if (g != null) foreach (var r in g.r) if (r != null) r.forceRenderingOff = !on;
+                if (on == shown && part == Part) return; shown = on; part = Part; man.forceRenderingOff = !on || part == 1;
+                foreach (var g in glass) if (g != null) foreach (var r in g.r) if (r != null) r.forceRenderingOff = !on || part == 2;
             }
 
             internal void Tick(float dt)

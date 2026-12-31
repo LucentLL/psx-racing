@@ -356,6 +356,14 @@ namespace PSXRacing
         /// is nothing at all. <paramref name="ok"/>: ground a person can
         /// stand on near the road's level - not water, not a car, not steep,
         /// not a roof or a tall wall top.</summary>
+        static readonly Dictionary<Collider, bool> sides = new Dictionary<Collider, bool>();
+        /// <summary>A side road's own surface (it is not on the road's layer): nobody stands in its mouth.</summary>
+        static bool SideRoad(Collider c)
+        {
+            if (sides.TryGetValue(c, out bool s)) return s; if (sides.Count > 4000) sides.Clear();
+            return sides[c] = c.name.StartsWith("SideRoad", System.StringComparison.Ordinal);
+        }
+
         static bool Ground(Vector3 at, float roadY, out float y, out bool road, out bool ok)
         {
             y = 0f; road = false; ok = false;
@@ -366,7 +374,7 @@ namespace PSXRacing
             int layer = hit.collider.gameObject.layer;
             road = layer == RoadLayer && Mathf.Abs(y - roadY) < 6f;
             ok = layer != RoadLayer && layer != WaterLayer && hit.rigidbody == null && hit.normal.y > 0.75f &&
-                 y > roadY - 3f && y < roadY + 3.5f;
+                 y > roadY - 3f && y < roadY + 3.5f && !(FilmSpots.On && SideRoad(hit.collider));
             return true;
         }
 
