@@ -19,6 +19,7 @@ namespace PSXRacing.EditorTools
     /// And what can be counted there: does anybody stand in the air, in a wall, in another; do they move, and stop moving out of sight.
     ///   Unity.exe -batchmode -psx-mute -projectPath &lt;box&gt; -executeMethod PSXRacing.EditorTools.PeopleShots.Run     (no -quit; it ends itself)
     ///   PSX_PEOPLE_OUT = the folder; PSX_PEOPLE_SETS = "tonys,tonysnight,meet,meetday" (default all)
+    ///   PSX_PEOPLE_COST=1: after the pictures of a set, what the people cost at its fullest view (nobody / as painted / the new look)
     /// </summary>
     public static class PeopleShots
     {
@@ -89,6 +90,7 @@ namespace PSXRacing.EditorTools
                 if (k > 0) { PeopleShots.Ready(set); EditorSceneManager.LoadSceneInPlayMode(PeopleShots.Town, new LoadSceneParameters(LoadSceneMode.Single)); yield return Frames(2); }
                 yield return Until(() => FindFirstObjectByType<TownWorld>() != null && ForecourtMode.Instance != null, 120f); yield return Frames(30);
                 if (set.StartsWith("tonys")) yield return Tonys(set); else yield return Meet(set);
+                if (Environment.GetEnvironmentVariable("PSX_PEOPLE_COST") == "1" && Person.All.Count > 0) yield return Cost(set);
             }
             stopAt = -1f; PeopleShots.End();
         }
@@ -123,6 +125,9 @@ namespace PSXRacing.EditorTools
             Stand(In(0.5f, 6.2f), In(0.3f, 1.4f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_group", 1920, 1080);
             Stand(In(3.0f, 4.6f), In(1.2f, 1.8f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_near", 1920, 1080);
             Stand(In(-6.5f, 5.0f), In(4f, 1.8f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_row", 1920, 1080);
+            // the shoes of two of them, where the shadow begins
+            for (int i = 0; i < Mathf.Min(2, Person.All.Count); i++) { var t = Person.All[i].transform; Vector3 eye = t.position + t.forward * 1.25f + t.right * 0.45f + Vector3.up * 0.75f; feet = new Pose(eye, Quaternion.LookRotation(t.position + Vector3.up * 0.06f - eye, Vector3.up)); yield return Shot(set + "_feet" + i, 1280, 720); }
+            feet = null;
         }
 
         /// <summary>What a picture may hide: floors, walls, neighbours, loops.</summary>
@@ -149,12 +154,30 @@ namespace PSXRacing.EditorTools
         }
         static readonly bool looks = Environment.GetEnvironmentVariable("PSX_PEOPLE_LOOKS") == "1";
 
+        /// <summary>One whole frame of the game and its picture at 1080 lines, waited for: nobody there, everybody as painted, everybody in the new look; in the order A,B,C,C,B,A.</summary>
+        IEnumerator Cost(string set)
+        {
+            var who = new List<Person>(Person.All); bool look = PeopleLife.Look; var ms = new[] { new List<double>(), new List<double>(), new List<double>() }; string[] names = { "nobody", "as painted", "new look" }; var cam = Camera.main; var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32); var dot = new Texture2D(1, 1, TextureFormat.RGB24, false); int posed = 0;
+            for (int round = 0; round < 6; round++)
+                for (int s = 0; s < 3; s++)
+                {
+                    int way = round % 2 == 0 ? s : 2 - s; foreach (var p in who) p.gameObject.SetActive(way > 0); PeopleLife.Look = way == 2; yield return Frames(8);
+                    for (int k = 0; k < 60; k++)
+                    {
+                        var sw = System.Diagnostics.Stopwatch.StartNew(); yield return null; var was = cam.targetTexture; cam.targetTexture = rt; cam.Render(); var on = RenderTexture.active; RenderTexture.active = rt; dot.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); RenderTexture.active = on; cam.targetTexture = was; ms[way].Add(sw.Elapsed.TotalMilliseconds); posed = Mathf.Max(posed, way > 0 ? Person.PosedLast : 0);
+                    }
+                }
+            foreach (var p in who) p.gameObject.SetActive(true); PeopleLife.Look = look; rt.Release(); Destroy(rt); Destroy(dot); foreach (var l in ms) l.Sort(); double At(int w, double q) => ms[w][(int)((ms[w].Count - 1) * q)];
+            PeopleShots.log.AppendLine("  COST at " + set + ", " + who.Count + " people, " + posed + " posed in a frame at most, editor, 1920x1080, a whole frame waited for:"); for (int w = 0; w < 3; w++) PeopleShots.log.AppendLine("    " + names[w].PadRight(11) + " fast tenth " + At(w, .1).ToString("F2") + " ms, middle " + At(w, .5).ToString("F2") + ", slow tenth " + At(w, .9).ToString("F2") + (w > 0 ? "   against nobody: fast " + (At(w, .1) - At(0, .1)).ToString("+0.00;-0.00") + ", middle " + (At(w, .5) - At(0, .5)).ToString("+0.00;-0.00") : ""));
+        }
+
+        Pose? feet;
         IEnumerator One(string name, int w, int h)
         {
             var cam = Camera.main; if (cam == null) { Say(false, name + ": a camera"); yield break; }
             yield return null;   // (WaitForEndOfFrame never comes in -batchmode)
             var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1 }; var was = cam.targetTexture; float aspect = cam.aspect;
-            cam.targetTexture = rt; cam.aspect = w / (float)h; cam.Render(); cam.Render();
+            cam.targetTexture = rt; cam.aspect = w / (float)h; if (feet.HasValue) cam.transform.SetPositionAndRotation(feet.Value.position, feet.Value.rotation); cam.Render(); cam.Render();
             var on = RenderTexture.active; RenderTexture.active = rt; var t = new Texture2D(w, h, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, w, h), 0, 0); t.Apply(); RenderTexture.active = on;
             cam.targetTexture = was; cam.ResetAspect(); File.WriteAllBytes(Path.Combine(PeopleShots.Out, name + ".png"), t.EncodeToPNG()); Destroy(t); rt.Release();
             PeopleShots.log.AppendLine("  picture " + name + ".png  eye " + cam.transform.position.ToString("F2") + " fov " + cam.fieldOfView.ToString("F0") + ", posed " + Person.PosedLast + " of " + Person.All.Count); File.WriteAllText(Path.Combine(PeopleShots.Out, "people_shots.txt"), PeopleShots.log.ToString());
