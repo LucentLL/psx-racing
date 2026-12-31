@@ -71,7 +71,7 @@ namespace PSXRacing.LifeSim
             if (cut < 0) cut = Mathf.Max(name.LastIndexOf(" '"), name.LastIndexOf(" `"));
             if (cut > 0) name = name.Substring(0, cut);
             bool Fits(string n) => EvTextW(n, size, false) * EvSq <= w;
-            string Trim(string n, int least) { while (!Fits(n) && n.Split(' ').Length > least) n = n.Substring(0, n.LastIndexOf(' ')); return WholeNickname(n); }
+            string Trim(string n, int least) { while (!Fits(n) && n.Split(' ').Length > least) n = n.Substring(0, n.LastIndexOf(' ')); n = WholeNickname(n); return n.EndsWith(" Le") ? n.Substring(0, n.Length - 3) : n; }
             // where make and model do not both fit, the model says more than the make alone ("Corvette", not "Chevrolet")
             int make = name.StartsWith("Alfa Romeo ") || name.StartsWith("Aston Martin ") ? 2 : 1; string cutName = Trim(name, make + 1); if (Fits(cutName)) return cutName;
             for (int i = 0; i < make && name.IndexOf(' ') > 0; i++) name = name.Substring(name.IndexOf(' ') + 1);
@@ -137,7 +137,7 @@ namespace PSXRacing.LifeSim
                     float ex = x + 16f + ((r - 1) / half) * (cw + 16f), ey = y - 36f - ((r - 1) % half) * rh;
                     if (you) EvRound(body, "You", ex - 6f, ey - 1f, cw + 12f, rh - 2f, new Color(0.30f, 0.23f, 0.08f, 1f), 7f);
                     Color tone = you ? MenuKit.Active : target ? MenuKit.Accent : r < me ? Color.white : EvSilver;
-                    EvLine("#" + r + " " + (you ? "YOU" : e.alias), 22, ex, ey, cw * 0.36f, rh, tone);
+                    EvLine("#" + r + " " + (you ? "YOU" : e.alias), 22, ex, ey, cw * 0.35f, rh, tone);
                     var spec = you ? null : Clubs.MemberCar(c, e.alias);
                     EvLine(BoardCarName(you ? (S.ActiveCar != null ? S.ActiveCar.displayName : "") : spec != null ? spec.name : "", 20, cw * 0.45f), 20, ex + cw * 0.37f, ey, cw * 0.46f, rh,
                         MenuKit.Dim, TextAnchor.MiddleLeft, false);

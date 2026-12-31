@@ -287,9 +287,9 @@ namespace PSXRacing.LifeSim
         void TrkPicture(TrackCatalog.TrackDef t, float x, float y, float w, float foot)
         {
             float h = Mathf.Min(w * 9f / 16f, y - foot);
-            float pw = pcCompact ? w : Mathf.Min(w, h * 16f / 9f), px = x + (w - pw) * 0.5f;   // (a low window takes a strip out of the picture's middle)
-            var frame = PcRect(body, "TrkPic", px, y, pw, h, new Color(0.03f, 0.04f, 0.06f, 1f));
             var photo = TrkPhoto(t);
+            float pw = pcCompact || photo == null ? w : Mathf.Min(w, h * 16f / 9f), px = x + (w - pw) * 0.5f;   // (a low window takes a strip out of the picture's middle; a map with its facts beside it needs the width)
+            var frame = PcRect(body, "TrkPic", px, y, pw, h, new Color(0.03f, 0.04f, 0.06f, 1f));
             if (photo != null)
             {
                 var go = new GameObject("TrkPhoto", typeof(RectTransform));
