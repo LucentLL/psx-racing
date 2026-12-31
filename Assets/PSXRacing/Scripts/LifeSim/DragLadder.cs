@@ -104,21 +104,18 @@ namespace PSXRacing.LifeSim
             float Roll(float a, float b) => a + (b - a) * (float)rng.NextDouble();
             bool Go(Racer x, out float et, out float at)
             {
-                // (the same seven runs: the best driver 3 % under what his car promises, the worst 7 % over it)
-                et = x.dial * (0.97f + (1f - x.skill) * 0.10f + Roll(-0.005f, 0.005f)); float reaction = Mathf.Clamp(Mathf.Lerp(0.74f, 0.46f, x.skill) + Roll(-0.04f, 0.04f), 0.45f, 0.75f); bool red = rng.NextDouble() < 0.04; if (red) reaction = -Roll(0.02f, 0.12f);
+                et = x.dial * (1f + (1f - x.skill) * 0.012f + Roll(-0.005f, 0.005f)); float reaction = Mathf.Clamp(Mathf.Lerp(0.74f, 0.46f, x.skill) + Roll(-0.04f, 0.04f), 0.45f, 0.75f); bool red = rng.NextDouble() < 0.04; if (red) reaction = -Roll(0.02f, 0.12f);
                 at = red ? 1000f - reaction : reaction + et; return red;   // (a red light loses to anything but an earlier one)
             }
             p.redA = Go(p.a, out p.etA, out float a0); p.redB = Go(p.b, out p.etB, out float b0); p.won = a0 <= b0 ? 0 : 1;
         }
 
         // ---- what a car promises --------------------------------------------------------------------------------------------
-        /// <summary>The quarter mile of a car on this track, s: what its driven tires hold, then what its engine gives (DragLine.Pull). How much of the
-        /// engine reaches the road is measured, 12-31: rivals driven against him ran 0.9 to 2.5 s slower than the 0.76 of the line's own pairs had promised here, at
-        /// the trap speeds of 0.5 to 0.55, and the sheet showed the other pairs too quick beside his slips. A number on paper: nobody drives by it.</summary>
+        /// <summary>The quarter mile of a car on this track, s: what its driven tires hold, then what its engine gives (DragLine.Pull, by which the pairs of the line run too).</summary>
         public static float Quarter(float hp, float kg, string drv)
         {
             const float Dt = 0.02f; float v = 0f, x = 0f, t = 0f; if (hp < 5f || kg < 100f) return 30f; var key = (hp, kg, drv); if (quarters.TryGetValue(key, out float known)) return known;
-            while (x < DragSite.QuarterMile && t < 60f) { v = Mathf.Max(0.5f, v + DragLine.Pull(hp, kg, drv, v, 0.53f) * Dt); x += v * Dt; t += Dt; }
+            while (x < DragSite.QuarterMile && t < 60f) { v = Mathf.Max(0.5f, v + DragLine.Pull(hp, kg, drv, v) * Dt); x += v * Dt; t += Dt; }
             if (quarters.Count > 4000) quarters.Clear(); return quarters[key] = t;
         }
         /// <summary>(worked out once a car: the board's page asks for whole fields of them)</summary>

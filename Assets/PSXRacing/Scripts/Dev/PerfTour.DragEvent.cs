@@ -51,6 +51,7 @@ namespace PSXRacing
                 string step = "row"; Vector2[] way = null; float turnAt = float.NaN, onLine = float.NaN, itsLine = float.NaN, stopAt = float.NaN; int lane = -1; bool asked = false; string info = null; run.rival.skill = man.skill; bool sleeps = lose == round + 1;
                 while (Time.time - t0 < 260f)
                 {
+                    // (so his times in a round that is won say nothing about what his car can do: only a round slept through shows that)
                     yield return null; if (!sleeps) run.rival.car.faultAccelMult = Mathf.Min(run.rival.car.faultAccelMult, 0.6f);
                     var q = dragSite.Strip(car.Body.position.x, car.Body.position.z); float v = car.forwardSpeed, x = (float)DragRival.FrontAxle(dragSite, car), now = Time.time - t0; var f = car.transform.forward; var h = new Vector2(Vector3.Dot(f, dragSite.Down), Vector3.Dot(f, dragSite.Right));
                     string words = (DragRun.Prompt ?? "").Replace("\n", " / "); if (words != said) { said = words; log.Append($"\n      {DN(now)} s, s {DN(q.x)} t {DN(q.y)}: \"{words}\""); } info = info ?? DragRun.Info;

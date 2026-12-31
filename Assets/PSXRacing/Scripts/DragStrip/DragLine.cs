@@ -85,10 +85,10 @@ namespace PSXRacing
         // ---- how one pulls -----------------------------------------------------------------------------------------------------
         /// <summary>Metres per second squared at a speed, foot down: what the driven tires hold, then what the engine gives.</summary>
         public static float Pull(CarSpec s, float v) => Pull(s.hp, s.kg, s.drv, v);
-        public static float Pull(float hp, float weight, string drv, float v, float reaches = 0.76f)
+        public static float Pull(float hp, float weight, string drv, float v)
         {
             float kg = weight + 80f, w = hp * 745.7f, hold = drv == "4WD" || drv == "AWD" ? 0.80f : drv == "FF" ? 0.50f : drv == "FR" ? 0.58f : 0.66f;
-            float full = reaches * w / (kg * Mathf.Max(v, 4f));   // (what is lost in the gears, and by never standing at the best revs)
+            float full = 0.76f * w / (kg * Mathf.Max(v, 4f));   // (what is lost in the gears, and by never standing at the best revs)
             return Mathf.Min(hold * 9.81f, full) - 0.5f * 1.2f * 0.68f * v * v / kg - 0.15f;
         }
 
