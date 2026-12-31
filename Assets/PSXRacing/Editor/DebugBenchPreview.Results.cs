@@ -13,20 +13,21 @@ namespace PSXRacing.EditorTools
     {
         internal static int resultsFaults;
 
-        static List<RaceResults.Came> Field(int cars, int you, bool strip = false, bool dnf = false)
+        static List<RaceResults.Came> Field(int cars, int you, bool strip = false, bool dnf = false, List<string> who = null)
         {
             var list = new List<RaceResults.Came>();
-            var names = new[] { "KENJI", "TASHA", "BIG RON", "SPIDER", "NADIA", "SMOKEY", "ODELL", "MAMA LIZ" };
+            var names = who ?? new List<string> { "KENJI", "TASHA", "BIG RON", "SPIDER", "NADIA", "SMOKEY", "ODELL", "MAMA LIZ" };
+            string one = RaceHandoff.ClubRace ? RaceHandoff.ClubOpponent : RaceHandoff.RivalAlias; int next = 0;
             var all = CarCatalog.All.Where(c => c != null && !string.IsNullOrEmpty(c.name)).OrderByDescending(c => c.name.Length).Take(3).Concat(CarCatalog.All.Where(c => c != null && c.name != null).Skip(20)).ToList();
             var mine = LifeSimManager.State.ActiveCar;
             float t = strip ? 13.412f : 193.204f;
             for (int i = 1; i <= cars; i++)
             {
-                bool me = i == you, last = dnf && i == cars, far = !strip && i == cars - 1 && cars > 4;
+                bool me = i == you, last = dnf && i == cars, far = !strip && i == (dnf ? cars - 1 : cars) && cars > 4;
                 float gap = (i - 1) * (strip ? 0.31f : 2.417f) + (i > 1 ? 0.112f : 0f);
                 list.Add(new RaceResults.Came
                 {
-                    you = me, outOf = last, place = last ? "-" : i.ToString(), driver = me ? "YOU" : names[i - 1],
+                    you = me, outOf = last, place = last ? "-" : i.ToString(), driver = me ? "YOU" : !string.IsNullOrEmpty(one) ? one : names[next++],
                     car = me && mine != null ? mine.displayName.ToUpperInvariant() : all[i].name.ToUpperInvariant(),
                     time = last ? "DNF" : far ? "ON THE ROAD" : strip ? (t + gap).ToString("0.000") : "3:" + (t - 180f + gap).ToString("00.000"),
                     gap = last || far ? "" : strip ? (98 - i * 3) + " MPH" : i > 1 ? "+" + gap.ToString("0.000") : "",
@@ -35,9 +36,25 @@ namespace PSXRacing.EditorTools
             return list;
         }
 
+        static int shot;
+
+        /// <summary>What the race left on the screen: PSX_RESULTS_BACK = pictures, one after the other ("day.jpg|snow.png|night.png").</summary>
+        static GameObject Behind(Transform on, int n)
+        {
+            var files = (Environment.GetEnvironmentVariable("PSX_RESULTS_BACK") ?? "").Split('|').Where(File.Exists).ToArray();
+            if (files.Length == 0) return null;
+            var tex = new Texture2D(2, 2, TextureFormat.RGB24, false);
+            tex.LoadImage(File.ReadAllBytes(files[n / 3 % files.Length]));
+            var c = MenuKit.Canvas(on, "BehindCanvas", 100);
+            var rt = MenuKit.Stretch(c.transform, "Behind", Vector2.zero, Vector2.one, 0f, 0f, 0f, 0f, Color.white);
+            UnityEngine.Object.DestroyImmediate(rt.GetComponent<Image>());
+            rt.gameObject.AddComponent<RawImage>().texture = tex;
+            return c.gameObject;
+        }
+
         internal static void ShootResults(string dir, string his, string older, string only)
         {
-            resultsFaults = 0;
+            resultsFaults = 0; shot = 0;
             Directory.CreateDirectory(dir);
             var sizes = new[] { ("owner", 2572, 1447), ("phone", 2340, 1080), ("4x3", 1280, 960) };
             void Page(string label, string file, Func<LifeState, (List<RaceResults.Came>, bool)> set, bool career = true)
@@ -55,17 +72,19 @@ namespace PSXRacing.EditorTools
                     RaceHandoff.FieldSize = Mathf.Max(1, order.Count);
                     string was = JsonUtility.ToJson(s);
                     var sheet = career ? RaceSheet.Of(s) : null;
+                    RaceResults.Clubs(order, sheet);
                     if (JsonUtility.ToJson(s) != was) { resultsFaults++; Debug.LogError("[Results] " + label + ": the career was written to"); }
                     foreach (var size in sizes)
                     {
                         var cam = NewStage(size.Item2, size.Item3, out var rt);
                         MenuKit.ScreenSizeOverride = new Vector2(size.Item2, size.Item3);
                         var page = RaceResults.Staged(order, sheet, laps);
+                        var behind = Behind(page.transform, shot++);
                         Repoint(cam, size.Item2, size.Item3);
                         Canvas.ForceUpdateCanvases();
                         string where = label + "/" + size.Item1;
                         var off = new List<string>();
-                        foreach (var x in page.GetComponentsInChildren<RectTransform>(false)) if (x.GetComponent<Graphic>() != null && !Inside(x)) off.Add(x.name);
+                        foreach (var x in page.GetComponentsInChildren<RectTransform>(false)) if (x.GetComponent<Graphic>() != null && x.name != "Behind" && !Inside(x)) off.Add(x.name);
                         if (off.Count > 0) { resultsFaults++; Debug.LogError("[Results] " + where + " OFF THE CANVAS - " + string.Join(", ", off)); }
                         int before = LifeHomePreview.clipCount;
                         LifeHomePreview.ReportClippedText(cam, where, size.Item2, size.Item3);
@@ -111,11 +130,11 @@ namespace PSXRacing.EditorTools
                     s.day = m.day; s.slotIndex = am.raceSlot;
                     Clubs.Lineup(s, m); Clubs.TakeStart(s, m);
                     RaceHandoff.ClubRace = true; RaceHandoff.ClubRaceClub = am.id; RaceHandoff.ClubRaceDay = m.day; RaceHandoff.TrackIndex = Clubs.TrackOf(m.road); RaceHandoff.PurseWin = Clubs.PurseFor(am, m.day); RaceHandoff.FinishPos = 1;
-                    if (!squad) return (Field(2, 1), false);
+                    if (!squad) { RaceHandoff.ClubOpponent = m.rows.First(r => r.a == Blacklist.PlayerKey).b; return (Field(2, 1), false); }
                     int side = Clubs.SideOf(m), us = 2, them = side + 1;
                     RaceHandoff.ClubPlaces = m.rows.Where(r => r.a != Blacklist.PlayerKey).Select(r => r.ours ? us++ : them++).ToList();
                     RaceHandoff.FieldSize = 2 * side;
-                    return (Field(2 * side, 1), false);
+                    return (Field(2 * side, 1, who: m.rows.Where(r => r.a != Blacklist.PlayerKey).OrderBy(r => r.ours ? 0 : 1).Select(r => r.a).ToList()), false);
                 });
             foreach (bool won in new[] { true, false })
                 Page(won ? "6_list" : "6_bet", his, s =>

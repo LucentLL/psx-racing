@@ -2135,6 +2135,20 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "profile", group = LabGroup.Tapes, name = "THE PLAYER'S OWN PAGE", when = LabWhen.Now,
+                look = "MAIN has PROFILE, so do the pause menu and the computer: the person, the car, races, clubs, records, trophies and what kind of driver he is. OLD: no such page.",
+                env = new[] { "PSX_PROFILEPAGE" }, members = new[] { "LifeSim.LifeHomeScreen.ProfileOn" },
+                def = () => LifeSim.LifeHomeScreen.ProfileStartsOn,
+            });
+            Register(new LabRow
+            {
+                id = "deskicons", group = LabGroup.Tapes, name = "DESKTOP ICONS CAN BE MOVED", when = LabWhen.Now,
+                look = "On the home computer the icons go where you drag them (SHIFT and arrows, X and d-pad) and stay there. Line Up Icons is in the start menu. OLD: one fixed row.",
+                env = new[] { "PSX_DESKICONS" }, members = new[] { "LifeSim.LifeHomeScreen.DeskIconsOn" },
+                def = () => LifeSim.LifeHomeScreen.DeskIconsStartOn,
+            });
+            Register(new LabRow
+            {
                 id = "magletters", group = LabGroup.Tapes, name = "MAGAZINES WRITE BACK", when = LabWhen.Now,
                 look = "Footage sent to a magazine: they answer in 2 to 4 days, may say no, and the rep comes with the answer. It plays on their site for the month. OLD: in print the same minute.",
                 env = new[] { "PSX_MAGLETTERS" }, members = new[] { "LifeSim.RaceFootage.Letters" },

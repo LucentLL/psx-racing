@@ -31,6 +31,10 @@ namespace PSXRacing.LifeSim
         public readonly List<Stand> rows = new List<Stand>();
         public readonly List<Pay> pay = new List<Pay>();
         public int before, after;
+        /// <summary>Two clubs in ONE race: the club and the points of every driver by name (the player is "YOU"), and the score. Empty in any other race.</summary>
+        public readonly Dictionary<string, (string club, bool ours, int points)> team = new Dictionary<string, (string club, bool ours, int points)>();
+        public string ourName = "", theirName = "";
+        public int us, them;
 
         public static RaceSheet Of(LifeState real)
         {
@@ -122,10 +126,10 @@ namespace PSXRacing.LifeSim
                 var r = m.rows[i];
                 bool you = r.a == Blacklist.PlayerKey;
                 string a = you ? "YOU" : r.a;
-                if (m.form == Clubs.FormTeam) rows.Add(new Stand { place = r.place > 0 ? r.place.ToString() : "-", name = a + "  (" + (r.ours ? c : o).shortName + ")", value = r.points + (r.points == 1 ? " POINT" : " POINTS"), you = you, sign = r.ours ? 1 : -1 });
+                if (m.form == Clubs.FormTeam) team[a] = ((r.ours ? c : o).shortName, r.ours, r.points);
                 else rows.Add(new Stand { place = (i + 1).ToString(), name = a + (r.points > 0 ? " BEAT " : " LOST TO ") + r.b, value = r.points > 0 ? "WON" : "LOST", you = you, sign = r.points > 0 ? 1 : -1 });
             }
-            if (m.form == Clubs.FormTeam) rows.Sort((x, y) => (x.place == "-" ? 99 : int.Parse(x.place)).CompareTo(y.place == "-" ? 99 : int.Parse(y.place)));
+            if (m.form == Clubs.FormTeam) { title = "CLUB MATCH"; us = m.us; them = m.them; ourName = c.shortName; theirName = o.shortName; }
             if (Clubs.AtStake(m))
             {
                 bool ours = m.us != m.them ? m.us > m.them : m.holder == m.club;

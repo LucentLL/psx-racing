@@ -345,6 +345,7 @@ namespace PSXRacing
             else
             {
             HitReportedOn?.Invoke(this, normalSpeed, hard, c.collider);
+            DriveTally.Hit(this, c, normalSpeed, hard);   // (whose fault it was: the driver's own page)
             HitReported?.Invoke(this, normalSpeed, hard, c.collider != null ? c.collider.name : "?");
             Score(normalSpeed * (hard ? 1.6f : 0.4f));
             Damage?.Knock(normalSpeed * (hard ? 1.6f : 0.4f));   // (which hit it was: a hit counts once, 12-26)

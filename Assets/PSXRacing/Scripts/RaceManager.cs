@@ -117,6 +117,7 @@ namespace PSXRacing
             // built for four), so the field has to settle before the progress
             // table is built from it.
             GetComponent<RaceHandoffApplier>()?.Apply(allCars);
+            DriveTally.Begin();
 
             // The replay recorder, on the SETTLED field: Apply can retire
             // cars, and a recording of a car that is not racing is a car
@@ -353,6 +354,7 @@ namespace PSXRacing
             }
 
             RecomputePositions();
+            if (State == RaceState.Racing) DriveTally.Speed(playerCar);
 
             var kb = Keyboard.current;
             var pad = Gamepad.current;

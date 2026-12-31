@@ -499,6 +499,10 @@ namespace PSXRacing.LifeSim
         public string careerId = "";
         /// <summary>What every used recording was used for, one row a use. LISTS (JsonUtility).</summary>
         public List<FootageUse> footage = new List<FootageUse>();
+        /// <summary>v42: what the player's own page counts (DriverFile).</summary>
+        public DriverFile file = new DriverFile();
+        /// <summary>v42: where he put the icons on his computer, "id:column,row" each; one that is not in it stands in its place in the row.</summary>
+        public List<string> pcIcons = new List<string>();
         /// <summary>Burned discs on the desk, until the video store has them.</summary>
         public List<FootageDisc> discs = new List<FootageDisc>();
 

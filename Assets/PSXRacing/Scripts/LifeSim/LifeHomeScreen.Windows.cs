@@ -867,6 +867,7 @@ namespace PSXRacing.LifeSim
             if (PcSetOn && PcFootageUp) list.Add(new PcProgram { id = "footage", label = "Race Footage", run = () => PcOpenOwn("footage") });
             if (PcSetOn && Dyno.Up) list.Add(new PcProgram { id = "dyno", label = "Dyno Runs", run = () => { DynoRead(""); PcOpenOwn("dyno"); } });
             list.Add(new PcProgram { id = "tracks", label = "Track Files", run = () => PcOpenTracks(-1) });
+            if (ProfileOn) list.Add(new PcProgram { id = "profile", label = "My Profile", run = () => OpenProfile("computer") });   // (owner, 12-31: from the computer too)
             if (PcSetOn) list.Add(new PcProgram { id = "web", label = KolNet.Name, run = PcGoWeb });   // every site is an address in it
             else list.AddRange(PcProgramsNew());   // the map, the board, the rankings, the paper
             return list;
@@ -931,9 +932,10 @@ namespace PSXRacing.LifeSim
             float icon = PixSize(pcCompact ? 56f : 60f);
             float cellH = icon + 32f, cellW = 132f;
             int rows = Mathf.Max(1, Mathf.FloorToInt((H - 10f) / (cellH + 8f)));
+            int thrown = S.binned != null ? S.binned.Count : 0;
+            if (DeskIconsOn) { PcDeskIcons(progs, H, icon, cellW, cellH, thrown > 0); return; }   // (owner, 12-31: they go where he drags them - LifeHomeScreen.DeskIcons.cs)
             for (int i = 0; i < progs.Count; i++)
                 PcDeskIcon(progs[i], pcDeskR.x + 2f + (i / rows) * (cellW + 6f), -8f - (i % rows) * (cellH + 8f), cellW, cellH, icon);
-            int thrown = S.binned != null ? S.binned.Count : 0;
             pcIconsRight = pcDeskR.x + 2f + ((progs.Count - 1) / rows) * (cellW + 6f) + cellW;
             pcBinLeft = pcDeskR.x + pcDeskR.width - cellW - 2f;
             float binLeft = pcDeskR.x + pcDeskR.width - cellW - 2f, binTop = -(H - cellH - 8f);
@@ -945,9 +947,9 @@ namespace PSXRacing.LifeSim
             PcDeskIcon(new PcProgram { id = "bin", label = PcBinName, run = () => PcOpenOwn("bin") }, binLeft, binTop, cellW, cellH, icon, thrown > 0 ? "bin" : "bin0");
         }
 
-        void PcDeskIcon(PcProgram pr, float left, float top, float cellW, float cellH, float icon, string pic = null)
+        Button PcDeskIcon(PcProgram pr, float left, float top, float cellW, float cellH, float icon, string pic = null)
         {
-            var b = MenuKit.Button(body, "", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(left, cellW), top), new Vector2(cellW, cellH), () => pr.run(), 20, PcNavy);
+            var b = MenuKit.Button(body, "", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(left, cellW), top), new Vector2(cellW, cellH), () => { if (!iconHeld) pr.run(); }, 20, PcNavy);   // (dragged and let go is no click)
             var ic = b.colors;   // the tile shows only under the cursor: the 1990s selection (LifeHomeScreen.Sites.cs)
             ic.normalColor = new Color(1f, 1f, 1f, 0f);
             ic.highlightedColor = new Color(1f, 1f, 1f, 0.45f);
@@ -960,6 +962,7 @@ namespace PSXRacing.LifeSim
             if (edge != null) edge.gameObject.SetActive(false);
             PixImage(b.transform, pic ?? pr.id, -icon * 0.5f, -1f, icon);
             PcIconCaption(PcText(pr.label, 20, -cellW * 0.5f + 2f, -icon - 3f, cellW - 4f, 26f, Color.white, TextAnchor.MiddleCenter, false, b.transform), cellW - 4f);
+            return b;
         }
 
         // =================== the task bar ===================
@@ -1182,6 +1185,7 @@ namespace PSXRacing.LifeSim
             items.Add(("Btn_start_settings", "", "Desktop Settings", () => PcOpenOwn("mine")));
             items.Add(("Btn_start_theme", "", PcNight ? "Light Colors" : "Dark Colors", () => { PcNight = !PcNight; Rebuild(); }));
             items.Add(("Btn_start_desk", "", "Show the Desktop", PcShowDesk));
+            if (DeskIconsOn) items.Add(("Btn_start_line", "", "Line Up Icons", PcLineUp));
             items.Add(("Btn_start_shutdown", "", "Shut Down", PcShutDown));
 
             const float Pad = 7f, Gap = 3f, HeadH = 36f, Rule = 9f;

@@ -47,7 +47,7 @@ namespace PSXRacing.LifeSim
             return m;
         }
 
-        static bool SpotHas(string page) => page == "viewing" || page == "inspect" || page == "inspectfocus" || page == "wheels";
+        static bool SpotHas(string page) => page == "viewing" || page == "inspect" || page == "inspectfocus" || page == "wheels" || page == "profile";
 
         /// <summary>Rebuild at the seller's: one of his pages, or out.</summary>
         void SpotRebuild()

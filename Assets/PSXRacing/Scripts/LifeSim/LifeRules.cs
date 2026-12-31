@@ -1540,6 +1540,7 @@ namespace PSXRacing.LifeSim
             // 0. and 0b. THE BOARDS (a club's, an event's) are written BEFORE the block is spent below: a NIGHT race rolls the
             // day there, and the rollover scores the fortnight's fixture off this very result and sweeps a signed-up race
             // nothing reported as a NO-SHOW.
+            var told = RaceLedger.Lines = new System.Collections.Generic.List<(string what, int money)>();   // (what it brought, for the driver's own page)
             var got = BankBoards(s, car);
             // 0b2. A DRAG EVENT (dragevent-1230) banks its rounds at the strip; what is open when he comes home is settled here, before the block too.
             bool dragEvent = !string.IsNullOrEmpty(RaceHandoff.DragEvent) && RaceHandoff.FreeRoam && !RaceHandoff.Delivery && !RaceHandoff.CommuteLeg;
@@ -1756,6 +1757,9 @@ namespace PSXRacing.LifeSim
             if (got.eventRace) EventGap.AfterRace(s, RaceHandoff.EventKey, car);
 
             // 7. log + clear
+            RaceLedger.Lines = null;
+            bool against = !RaceHandoff.FreeRoam && !RaceHandoff.Delivery && !RaceHandoff.IsPractice && !got.soloRun;
+            DriverFile.AfterDrive(s, car, meters, against, !RaceHandoff.FreeRoam && !RaceHandoff.Delivery, told);
             s.calendarLog.Add(LifeRules.LogDate(s.day) + (got.soloRun ? ": " : ": race ") + summary);
             RaceHandoff.ClearResult();
             return summary;
@@ -3201,6 +3205,7 @@ namespace PSXRacing.LifeSim
             Events.Tick(s);   // v29: no-shows swept, the day's event races scored for the clubs
             TrackRecords.Tick(s);   // v35: a rival took a time today; on the 1st the month's boards pay
             RaceFootage.Tick(s);   // v42: a magazine answers (RaceFootage.Answer.cs)
+            DriverFile.Of(s);   // v42: the calendar's new lines, and an event's places before the calendar forgets them
 
             // 5. payday (Friday) — flat-rate withheld tax
             if (IsPayday(s.day - 1) && s.pendingSalary > 0)
@@ -3341,6 +3346,7 @@ namespace PSXRacing.LifeSim
                 day = Mathf.Max(1, startDay),
                 playerName = string.IsNullOrEmpty(name) ? "DRIVER" : name,
                 careerId = RaceFootage.NewMark(),
+                file = new DriverFile { since = Mathf.Max(1, startDay) },
                 age = Mathf.Clamp(age, 21, 60),
                 money = debug ? DebugMoney : Random.Range(job.saveMin, job.saveMax + 1),
                 debugMode = debug,

@@ -59,22 +59,63 @@ namespace PSXRacing
             bool career = RaceHandoff.FromLifeSim && !ArcadeMode.Active && Edition.HasCareer && RaceHandoff.ResultReady;
             sheet = career ? RaceSheet.Of(LifeSimManager.State) : null;
             MenuKit.EnsureEventSystem();
-            canvas = MenuKit.Canvas(transform, "ResultsCanvas", 150);   // over the touch controls, under the pause menu
+            canvas = MenuKit.Canvas(transform, "ResultsCanvas", Layer);   // over the touch controls, under the pause menu
+            HideHud();
             Draw(Order());
         }
 
-        void OnDestroy() { if (now == this) now = null; }
+        const int Layer = 150;
+        readonly List<Canvas> hidden = new List<Canvas>();
+
+        /// <summary>The road where the race ended stays in the picture; its dials, its map and its words would only be read through the page.</summary>
+        void HideHud()
+        {
+            foreach (var c in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
+            {
+                if (c == canvas || !c.enabled || !c.isRootCanvas || c.renderMode == RenderMode.WorldSpace || c.sortingOrder >= Layer || GamePicture(c)) continue;
+                c.enabled = false;
+                hidden.Add(c);
+            }
+        }
+
+        /// <summary>The canvas that shows the race itself (PSXCameraOutput's picture) is not a dial.</summary>
+        static bool GamePicture(Canvas c)
+        {
+            foreach (var r in c.GetComponentsInChildren<RawImage>())
+                if (r.texture is RenderTexture && r.rectTransform.rect.width * c.scaleFactor > Screen.width * 0.6f) return true;
+            return false;
+        }
+
+        void OnDestroy()
+        {
+            foreach (var c in hidden) if (c != null) c.enabled = true;
+            if (now == this) now = null;
+        }
 
         void LateUpdate()
         {
             if (canvas == null || Time.unscaledTime < nextLook) return;
             nextLook = Time.unscaledTime + 0.4f;
+            if (sheet != null && TeamRace.On && stagedOrder == null)
+            {   // the match is counted by who came in where: a mate still on the road can lose or win a place
+                var places = TeamRace.Places(rm);
+                if (RaceHandoff.ClubPlaces == null || !System.Linq.Enumerable.SequenceEqual(places, RaceHandoff.ClubPlaces)) { RaceHandoff.ClubPlaces = places; sheet = RaceSheet.Of(LifeSimManager.State); drawn = ""; }
+            }
             Draw(Order());
         }
 
         // =================== who came in when ===================
 
-        public sealed class Came { public string place, driver, car, time, gap; public bool you, outOf; }
+        /// <summary>One car of the field; in a race of two clubs also whose it is (1 = his club's, -1 = the other's) and what the place is worth.</summary>
+        public sealed class Came { public string place, driver, car, time, gap, club = "", points = ""; public bool you, outOf; public int side; }
+
+        /// <summary>Two clubs in one race: every row gets its club and its points.</summary>
+        public static void Clubs(List<Came> list, RaceSheet sheet)
+        {
+            if (sheet == null || sheet.team.Count == 0) return;
+            foreach (var c in list)
+                if (sheet.team.TryGetValue(c.driver, out var t)) { c.club = t.club; c.side = t.ours ? 1 : -1; c.points = c.outOf ? "0" : t.points.ToString(); }
+        }
 
         static readonly string[] Drivers =
         {
@@ -86,7 +127,11 @@ namespace PSXRacing
         static string DriverOf(RaceManager rm, CarController c, int seat)
         {
             string tag = TeamRace.Tag(c);
-            if (tag.Length > 0) { int cut = tag.LastIndexOf(" - ", System.StringComparison.Ordinal); return cut > 0 ? tag.Substring(0, cut) : tag; }
+            if (tag.Length > 0)
+            {
+                int cut = tag.LastIndexOf(" - ", System.StringComparison.Ordinal), from = tag.StartsWith("[") ? tag.IndexOf("] ", System.StringComparison.Ordinal) + 2 : 0;   // "[E] STEFAN - "
+                return cut > from ? tag.Substring(from, cut - from) : tag;
+            }
             foreach (string one in new[] { RaceHandoff.RivalAlias, RaceHandoff.MeetRace ? RaceHandoff.MeetAlias : null, RaceHandoff.ClubRace ? RaceHandoff.ClubOpponent : null })
                 if (!string.IsNullOrEmpty(one)) return one;
             int at = Mathf.Abs(RaceHandoff.TrackIndex * 31 + RaceHandoff.CalendarDay * 7);
@@ -110,7 +155,14 @@ namespace PSXRacing
             var list = new List<Came>();
             var field = new List<RaceManager.CarProgress>();
             foreach (var p in rm.Progress.Values) if (p.car != null) field.Add(p);
-            field.Sort((a, b) => rm.GetPosition(a.car).CompareTo(rm.GetPosition(b.car)));
+            // who has come in stands before who is still on the road, and who is out stands last
+            int Kind(RaceManager.CarProgress p) => p.retired || p.car == rm.playerCar && rm.PlayerOut ? 2 : p.finished ? 0 : 1;
+            field.Sort((a, b) =>
+            {
+                int ka = Kind(a), kb = Kind(b);
+                if (ka != kb) return ka.CompareTo(kb);
+                return ka == 0 && a.finishTime != b.finishTime ? a.finishTime.CompareTo(b.finishTime) : rm.GetPosition(a.car).CompareTo(rm.GetPosition(b.car));
+            });
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             float first = 0f;
             foreach (var p in field) if (p.finished && !p.retired && (first <= 0f || p.finishTime < first)) first = p.finishTime;
@@ -129,12 +181,14 @@ namespace PSXRacing
                     gap = dnf || !p.finished ? "" : strip ? Trap(p) : behind > 0.0005f ? "+" + (behind < 60f ? behind.ToString("0.000", inv) : Clock(behind)) : "",
                 });
             }
+            Clubs(list, sheet);
             return list;
         }
 
         // =================== the page ===================
 
-        static readonly Color Back = new Color(0.045f, 0.045f, 0.05f, 0.95f), Box = new Color(0.10f, 0.10f, 0.108f, 1f), His = new Color(0.30f, 0.23f, 0.08f, 1f), Silver = new Color(0.78f, 0.78f, 0.80f, 1f);
+        static readonly Color Back = new Color(0.02f, 0.02f, 0.025f, 0.55f), Box = new Color(0.055f, 0.055f, 0.062f, 0.93f), His = new Color(0.30f, 0.23f, 0.08f, 1f), Silver = new Color(0.80f, 0.80f, 0.82f, 1f),
+            Ours = new Color(1f, 0.74f, 0.25f, 1f), Theirs = new Color(0.52f, 0.78f, 1f, 1f);
 
         static Color Of(int sign) => sign > 0 ? MenuKit.Good : sign < 0 ? MenuKit.Bad : Color.white;
 
@@ -142,7 +196,7 @@ namespace PSXRacing
         {
             float half = MenuKit.HalfWidth, high = MenuKit.DesignHeight;
             var key = new System.Text.StringBuilder().Append((int)half).Append('/').Append((int)high);
-            foreach (var c in order) key.Append('|').Append(c.driver).Append(c.time).Append(c.gap);
+            foreach (var c in order) key.Append('|').Append(c.driver).Append(c.time).Append(c.gap).Append(c.points);
             if (key.ToString() == drawn && page != null) return;
             drawn = key.ToString();
             if (page != null) { if (Application.isPlaying) Destroy(page.gameObject); else DestroyImmediate(page.gameObject); }
@@ -158,12 +212,13 @@ namespace PSXRacing
             // ---- the head: how it ended, and where ----
             var me = order.Find(c => c.you);
             int cars = order.Count;
-            string head = me == null ? "RESULTS" : me.outOf ? "YOU DID NOT FINISH" : cars < 2 ? "FINISHED" : order.IndexOf(me) == 0 ? "YOU WON" : "YOU CAME " + RaceLedger.Place(order.IndexOf(me) + 1) + " OF " + cars;
+            string head = me == null ? "RESULTS" : me.outOf ? "YOU DID NOT FINISH" : cars < 2 ? "FINISHED" : order.IndexOf(me) == 0 ? "YOU WON" : cars == 2 ? "YOU LOST" : "YOU CAME " + RaceLedger.Place(order.IndexOf(me) + 1) + " OF " + cars;
             var t = TrackCatalog.At(RaceHandoff.TrackIndex);
-            float hh = tight ? 44f : 54f;
-            Line(head, tight ? 36 : 44, left, top, W * 0.5f, hh, me != null && !me.outOf && order.IndexOf(me) == 0 && cars > 1 ? MenuKit.Accent : Color.white);
-            if (t != null) Line(t.name.Replace(" \u2014 ", ", "), 24, left + W * 0.5f, top, W * 0.5f, hh, Silver, TextAnchor.MiddleRight);
-            float y0 = top - hh - 8f, room = high + y0 - foot - btn - 12f, lw = money ? Mathf.Round(W * 0.57f) : W;
+            float hh = tight ? 46f : 58f;
+            LifeHomeScreen.SheetKit.Round(page, "Head", left, top, W, hh, Box, 10f);
+            Line(head, tight ? 34 : 42, left + 14f, top, W * 0.5f - 14f, hh, me != null && !me.outOf && order.IndexOf(me) == 0 && cars > 1 ? MenuKit.Accent : Color.white);
+            if (t != null) Line(t.name.Replace(" \u2014 ", ", "), 24, left + W * 0.5f, top, W * 0.5f - 14f, hh, Silver, TextAnchor.MiddleRight);
+            float y0 = top - hh - 10f, room = high + y0 - foot - btn - 12f, lw = money ? Mathf.Round(W * 0.57f) : W;
 
             // ---- 1. the finishing order ----
             const float Cap = 34f;
@@ -175,6 +230,7 @@ namespace PSXRacing
             if (laps && best > 0f) Line("YOUR BEST LAP  " + Clock(best), 20, left + lw * 0.5f, y0 - 4f, lw * 0.5f - 14f, Cap - 4f, Silver, TextAnchor.MiddleRight);
             bool two = rh >= 47f && lw < 760f;
             float tw = 118f, gw = 96f;
+            bool clubs = order.Exists(c => c.side != 0);
             for (int i = 0; i < cars; i++)
             {
                 var c = order[i];
@@ -185,19 +241,41 @@ namespace PSXRacing
                 Line(c.place, 26, x + 4f, y, 38f, rowH, c.you ? MenuKit.Accent : i == 0 && !c.outOf ? MenuKit.Accent : Silver, TextAnchor.MiddleCenter);
                 if (two)
                 {
-                    float h = (rowH - 4f) * 0.5f;
-                    Line(c.driver, 24, nx, y - 2f, nw - tw - 4f, h, ink);
+                    float h = (rowH - 4f) * 0.5f, pw = clubs ? 100f : 0f;
+                    nw -= pw;
+                    float dn = nw - tw - 4f;
+                    if (c.side != 0)
+                    {
+                        Color of = c.side > 0 ? Ours : Theirs;
+                        LifeHomeScreen.SheetKit.Round(page, "Side_" + i, x, y, 5f, rowH, of, 2f);
+                        float cw = LifeHomeScreen.SheetKit.Wide(c.club, 20, true) + 6f, name = Mathf.Min(LifeHomeScreen.SheetKit.Wide(c.driver, 24, true) + 14f, dn - cw);
+                        Line(c.club, 20, nx + name, y - 3f, cw, h, of);
+                        dn = name;
+                        float px = x + w - 12f - tw - pw;
+                        Line(c.points, 30, px, y, 36f, rowH, of, TextAnchor.MiddleRight);
+                        Line(c.points == "1" ? "POINT" : "POINTS", 20, px + 41f, y, 48f, rowH, Silver, TextAnchor.MiddleLeft, false);
+                    }
+                    Line(c.driver, 24, nx, y - 2f, dn, h, ink);
                     Line(LifeHomeScreen.ShortCar(c.car), 20, nx, y - 2f - h, nw - tw - 4f, h, Silver, TextAnchor.MiddleLeft, false);
                     Line(c.time, 24, x + w - 12f - tw, y - 2f, tw, h, ink, TextAnchor.MiddleRight);
                     Line(c.gap, 20, x + w - 12f - tw, y - 2f - h, tw, h, Silver, TextAnchor.MiddleRight, false);
                 }
                 else
                 {
-                    float names = nw - tw - gw - 10f, dw = Mathf.Min(names * 0.42f, 230f);
-                    Line(c.driver, 24, nx, y, dw - 8f, rowH, ink);
+                    float names = nw - tw - gw - 10f, dw = Mathf.Min(names * (clubs ? 0.55f : 0.42f), clubs ? 300f : 230f), dn = dw - 8f;
+                    if (c.side != 0)
+                    {
+                        Color of = c.side > 0 ? Ours : Theirs;
+                        LifeHomeScreen.SheetKit.Round(page, "Side_" + i, x, y, 5f, rowH, of, 2f);
+                        float cw = LifeHomeScreen.SheetKit.Wide(c.club, 20, true) + 6f, name = Mathf.Min(LifeHomeScreen.SheetKit.Wide(c.driver, 24, true) + 12f, dn - cw);
+                        Line(c.club, 20, nx + name, y, cw, rowH, of);
+                        dn = name;
+                    }
+                    Line(c.driver, 24, nx, y, dn, rowH, ink);
                     Line(LifeHomeScreen.ShortCar(c.car), 22, nx + dw, y, names - dw, rowH, Silver, TextAnchor.MiddleLeft, false);
                     Line(c.time, 24, x + w - 12f - gw - 10f - tw, y, tw, rowH, ink, TextAnchor.MiddleRight);
-                    Line(c.gap, 20, x + w - 12f - gw, y, gw, rowH, Silver, TextAnchor.MiddleRight, false);
+                    if (c.side != 0) Line(c.points + (c.points == "1" ? " POINT" : " POINTS"), 22, x + w - 12f - gw, y, gw, rowH, c.side > 0 ? Ours : Theirs, TextAnchor.MiddleRight);   // (a short screen: the points stand where the gap would)
+                    else Line(c.gap, 20, x + w - 12f - gw, y, gw, rowH, Silver, TextAnchor.MiddleRight, false);
                 }
             }
 
@@ -222,8 +300,21 @@ namespace PSXRacing
         {
             Text Line(string s, int size, float lx, float ly, float lw, float h, Color ink, TextAnchor a = TextAnchor.MiddleLeft, bool bold = true) => LifeHomeScreen.SheetKit.Line(page, s, size, lx, ly, lw, h, ink, a, bold);
             const float Cap = 34f, M = 14f;
+            if (sheet.team.Count > 0)
+            {   // a race of two clubs: the score, large, and what became of the road
+                float bh = Cap + (tight ? 74f : 92f) + (sheet.note.Length > 0 ? 34f : 8f), mid = x + w * 0.5f, sy = y - Cap - 2f, sz = tight ? 40f : 50f;
+                LifeHomeScreen.SheetKit.Round(page, "Stand", x, y, w, bh, Box, 10f);
+                Line(sheet.title, 20, x + M, y - 4f, w - 2f * M, Cap - 4f, MenuKit.Accent);
+                Line(sheet.us.ToString(), tight ? 40 : 52, x + M, sy, w * 0.5f - M - 18f, sz, Ours, TextAnchor.MiddleCenter);
+                Line("-", tight ? 34 : 44, mid - 18f, sy, 36f, sz, Color.white, TextAnchor.MiddleCenter);
+                Line(sheet.them.ToString(), tight ? 40 : 52, mid + 18f, sy, w * 0.5f - M - 18f, sz, Theirs, TextAnchor.MiddleCenter);
+                Line(sheet.ourName, 22, x + M, sy - sz, w * 0.5f - M - 18f, 28f, Ours, TextAnchor.MiddleCenter);
+                Line(sheet.theirName, 22, mid + 18f, sy - sz, w * 0.5f - M - 18f, 28f, Theirs, TextAnchor.MiddleCenter);
+                if (sheet.note.Length > 0) Line(sheet.note, 20, x + M, y - bh + 32f, w - 2f * M, 26f, Color.white, TextAnchor.MiddleCenter);
+                y -= bh + 12f;
+            }
             float ph = tight ? 25f : 30f, bal = tight ? 38f : 46f, payH = Cap + sheet.pay.Count * ph + 10f + bal + 6f;
-            float rowH = tight ? 25f : 30f, noteH = sheet.note.Length > 0 ? 28f : 0f;
+            float rowH = tight ? 25f : 30f, noteH = sheet.team.Count == 0 && sheet.note.Length > 0 ? 28f : 0f;
             int fit = 0;
             if (sheet.rows.Count > 0 || noteH > 0f)
             {
@@ -271,7 +362,7 @@ namespace PSXRacing
             r.stagedOrder = order;
             r.stagedLap = lap ? 97.412f : 0f;
             r.sheet = with;
-            r.canvas = MenuKit.Canvas(r.transform, "ResultsCanvas", 150);
+            r.canvas = MenuKit.Canvas(r.transform, "ResultsCanvas", Layer);
             r.Draw(r.Order());
             return r;
         }

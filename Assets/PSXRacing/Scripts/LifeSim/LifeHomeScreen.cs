@@ -1602,6 +1602,7 @@ namespace PSXRacing.LifeSim
                 case "events": BuildEvents(); break;   // v29: LifeHomeScreen.Events.cs
                 case "eventgap": BuildEventGap(); break;   // life148: LifeHomeScreen.EventGap.cs
                 case "trunk": BuildTrunk(); break;
+                case "profile": BuildProfile(); break;   // v42: LifeHomeScreen.Profile.cs
                 case "records": BuildRecords(); break;   // v35: LifeHomeScreen.Records.cs
                 case "fate": BuildFate(); break;   // R1c-A
                 case "claim": BuildClaim(); break;   // R1c-B: LifeHomeScreen.Insurance.cs
@@ -1808,6 +1809,7 @@ namespace PSXRacing.LifeSim
             if (gapBench && (tab == "inspect" || tab == "inspectfocus")) return "eventgap";
             if (tab == "eventgap" && GapAtTrack) return "options";
             if (tab == "trunk") { trunkThen = null; return trunkFrom; }
+            if (tab == "profile") return pfFrom;
             if (tab == "records") return recFrom;   // the race page it was opened from, or the house
             if (tab == "clubmatch") return matchFrom;
             if (tab == "clubroads") return roadsFrom;
@@ -2884,16 +2886,17 @@ namespace PSXRacing.LifeSim
             // either; a tile can, and that is most of what the fold bought.
             int daysToBills = LifeRules.DaysInMonth(S.day) - LifeRules.DayOfMonth(S.day) + 1;
             const float TileGap = 6f;
-            float tw = (w - TileGap * 4f) / 5f;
+            int tiles = ProfileOn ? 6 : 5;   // (owner, 2026-12-31: the player's own page, from the main menu)
+            float tw = (w - TileGap * (tiles - 1)) / tiles;
             float tileY = y;
             // Five of one width where the longest word fits; on a 4:3 screen "OPTIONS" ran over its tile's edges
             // (12-25), so there each tile is its word and the same room beside it.
-            string[] tileWords = { "EAT", "BILLS", "JOB", "OPTIONS", "HOUSE" };
-            var tileW = new float[5]; var tileX = new float[5];
+            string[] tileWords = { "EAT", "BILLS", "JOB", "OPTIONS", "HOUSE", "PROFILE" };
+            var tileW = new float[tiles]; var tileX = new float[tiles];
             float words = 0f, longest = 0f;
-            for (int i = 0; i < 5; i++) { tileW[i] = EvTextW(tileWords[i], 16, true); words += tileW[i]; longest = Mathf.Max(longest, tileW[i]); }
-            float tilePad = (w - TileGap * 4f - words) / 5f;
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < tiles; i++) { tileW[i] = EvTextW(tileWords[i], 16, true); words += tileW[i]; longest = Mathf.Max(longest, tileW[i]); }
+            float tilePad = (w - TileGap * (tiles - 1) - words) / tiles;
+            for (int i = 0; i < tiles; i++)
             {
                 tileW[i] = longest + 14f <= tw ? tw : tileW[i] + tilePad;
                 tileX[i] = i == 0 ? x : tileX[i - 1] + tileW[i - 1] + TileGap;
@@ -2910,6 +2913,8 @@ namespace PSXRacing.LifeSim
             MenuKit.Button(body, "HOUSE", new Vector2(0.5f, 1f),
                 new Vector2(MenuKit.ColLeft(tileX[4], tileW[4]), tileY),
                 new Vector2(tileW[4], 42f), PSXRacing.OnFoot.HomeWalk.Enter, 16);
+            if (tiles > 5)
+                MenuKit.Button(body, "PROFILE", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(tileX[5], tileW[5]), tileY), new Vector2(tileW[5], 42f), () => OpenProfile("main"), 16);
             y -= 48f;
 
             // ---- sleep ----

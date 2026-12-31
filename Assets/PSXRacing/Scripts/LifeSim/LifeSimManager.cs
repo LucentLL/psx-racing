@@ -1666,6 +1666,9 @@ namespace PSXRacing.LifeSim
         public static void MigrateToDriverFile(LifeState s)
         {
             if (s == null || CodeVersion < 42) return;
+            if (s.file == null) s.file = new DriverFile();
+            if (s.pcIcons == null) s.pcIcons = new System.Collections.Generic.List<string>();
+            DriverFile.Begin(s, true);   // (counts on the road from today; what the calendar knows is read now)
             s.saveVersion = 42;
         }
 
