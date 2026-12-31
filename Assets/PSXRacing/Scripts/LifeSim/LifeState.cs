@@ -1278,7 +1278,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The club whose race day it is, and the other one.</summary>
         public string club = "", other = "";
         public int day;
-        /// <summary>The road at stake and who held it before; both empty for a night at the strip.</summary>
+        /// <summary>The road it is run on, and who held it before; holder empty = that road is not at stake.</summary>
         public string road = "", holder = "";
         /// <summary>DUELS, TEAM, STRIP (Clubs.Form*); PAIRS = the ten pairs of before the roads.</summary>
         public string form = "";

@@ -162,7 +162,7 @@ namespace PSXRacing.LifeSim
         {
             bool Full(ClubDef x) => RoadsOf(s, x).Count >= RoadsEnough;
             int round = WeekIndex(s.day) / FixtureEveryWeeks, week = LifeRules.WeekStart(s.day) + (IsFixtureWeek(s.day) ? 0 : 7 * (FixtureEveryWeeks - 1));
-            bool Known(string road) => s.clubMatches.Exists(m => !m.done && m.road == road);
+            bool Known(string road) => s.clubMatches.Exists(m => !m.done && AtStake(m) && m.road == road);
             // (his own clubs first: what is left over is the others' affair)
             var order = new List<ClubDef>(All);
             order.Sort((a, b) => (IsMember(s, b) ? 1 : 0) != (IsMember(s, a) ? 1 : 0) ? (IsMember(s, b) ? 1 : 0) - (IsMember(s, a) ? 1 : 0) : IndexOf(a) - IndexOf(b));
@@ -184,17 +184,24 @@ namespace PSXRacing.LifeSim
                 ClubMatch drawn = null;
                 foreach (var o in rota)
                 {
+                    if (mine && o != rota[0]) break;   // (the other club of the week is his club's only one)
                     foreach (bool going in new[] { attack, !attack })
                     {
                         if (!going && mine && day - s.day < NoticeDays) continue;   // (his club is never attacked without notice)
                         if (going ? !mine && Full(c) : Full(o)) continue;
                         var pool = RoadsOf(s, going ? o : c); pool.RemoveAll(h => Known(h.road) || !Roads().Exists(r => r.road == h.road));
-                        if (pool.Count == 0) continue;
+                        if (pool.Count < 2) continue;   // NOBODY ASKS A CLUB FOR ITS LAST ROAD (one that is not at stake yet has to be left)
                         var at = pool[new System.Random(Hash("draw:" + week + ":" + c.id)).Next(pool.Count)];
                         drawn = new ClubMatch { club = c.id, other = o.id, day = day, road = at.road, holder = at.club, form = FormOn(TrackOf(at.road)) };
                         break;
                     }
                     if (drawn != null) break;
+                }
+                if (drawn == null && mine)
+                {
+                    // both of them down to the last: a match for the money and his place, on a road of the club's own choice, and nobody can lose it
+                    string on = RoadOf(TrackCatalog.At(RaceVenue(c, day))); if (on == "" && RoadsOf(s, c).Count > 0) on = RoadsOf(s, c)[0].road;
+                    if (on != "") drawn = new ClubMatch { club = c.id, other = rota[0].id, day = day, road = on, form = FormOn(TrackOf(on)) };
                 }
                 if (drawn == null) continue;
                 s.clubMatches.Add(drawn);
@@ -227,17 +234,20 @@ namespace PSXRacing.LifeSim
             return m.form == FormDuels ? "BEST OF THREE, ONE ON ONE" : m.form == FormStrip ? MatchPairs + " PAIRS AT THE STRIP" : "TEN PAIRS";
         }
 
-        /// <summary>His club goes for the road (false: it defends it).</summary>
-        public static bool Attacks(ClubMatch m) => m.holder != m.club;
+        /// <summary>A road goes to the winner (false: a match for the money and his place alone, both clubs being down to their last road).</summary>
+        public static bool AtStake(ClubMatch m) => m != null && !string.IsNullOrEmpty(m.holder);
+        /// <summary>His club goes for the road (false: it defends it, or there is none at stake).</summary>
+        public static bool Attacks(ClubMatch m) => AtStake(m) && m.holder != m.club;
 
         static void Announce(LifeState s, ClubMatch m)
         {
             var c = ById(m.club); var o = ById(m.other);
             string road = PhoneTalk.RoadName(TrackOf(m.road)), when = LifeRules.DateLabel(m.day) + ", " + LifeRules.SlotNames[c.raceSlot].ToLowerInvariant(), form = PhoneTalk.Sentence(FormWords(m));
             Duty.Notice(s, "CLUB MATCH: " + c.shortName + " VS " + o.shortName,
-                (Attacks(m) ? "We go for " + road + ". The " + Said(o) + " club has it."
+                (!AtStake(m) ? "We race the " + Said(o) + " club on " + road + ". Each of us is down to one road, so none is at stake: it is for the purse and your place."
+                    : Attacks(m) ? "We go for " + road + ". The " + Said(o) + " club has it."
                             : "The " + Said(o) + " club wants " + road + " from us.") +
-                " " + when + ". " + char.ToUpperInvariant(form[0]) + form.Substring(1) + ". The winner has the road.");
+                " " + when + ". " + char.ToUpperInvariant(form[0]) + form.Substring(1) + (AtStake(m) ? ". The winner has the road." : "."));
         }
 
         /// <summary>"MATCH VS EURO  ·  FOR BLOWING ROCK  ·  BEST OF THREE, ONE ON ONE"; before the draw the other club alone.</summary>
@@ -245,7 +255,7 @@ namespace PSXRacing.LifeSim
         {
             var m = MatchOf(s, c, day);
             if (m == null) return "MATCH VS " + FixtureOpponent(c, day)?.shortName + "  ·  THE ROAD IS NAMED A WEEK AHEAD";
-            return "MATCH VS " + ById(m.other).shortName + "  ·  " + (Attacks(m) ? "FOR " : "DEFEND ") + RoadShort(m.road) + (form ? "  ·  " + FormWords(m) : "");
+            return "MATCH VS " + ById(m.other).shortName + "  ·  " + (!AtStake(m) ? "NO ROAD AT STAKE" : (Attacks(m) ? "FOR " : "DEFEND ") + RoadShort(m.road)) + (form ? "  ·  " + FormWords(m) : "");
         }
 
         /// <summary>The road of a club's race in this career: the one at stake in a match week, else the club's own choice for the week.</summary>
@@ -409,7 +419,7 @@ namespace PSXRacing.LifeSim
             if (mine) { m.rows = rows ?? Outcome(s, m, place, places); (m.us, m.them) = Score(m, m.rows); }
             else (m.us, m.them) = Without(m, c, o);
             m.done = true;
-            var hold = HoldOf(s, m.road); string had = hold?.club; bool won = m.us > m.them;
+            var hold = AtStake(m) ? HoldOf(s, m.road) : null; string had = hold?.club; bool won = m.us > m.them;
             if (hold != null && m.us != m.them && hold.club != (won ? m.club : m.other)) { hold.club = won ? m.club : m.other; hold.since = m.day; hold.run = 0; m.moved = true; }
             string score = c.shortName + " " + m.us + " - " + m.them + " " + o.shortName, road = hold != null ? RoadShort(m.road) : null;
             string end = hold == null ? "" : m.moved ? ". " + road + " GOES TO THE " + ById(hold.club).shortName + " CLUB" : ". " + road + " STAYS WITH THE " + ById(had).shortName + " CLUB";
@@ -457,7 +467,7 @@ namespace PSXRacing.LifeSim
         public static string ResultLine(ClubMatch m)
         {
             var c = ById(m.club); string score = c.shortName + " " + m.us + " - " + m.them + " " + ById(m.other).shortName;
-            if (string.IsNullOrEmpty(m.road)) return score;
+            if (!AtStake(m)) return score;
             bool ours = m.us != m.them ? m.us > m.them : m.holder == m.club;
             return score + ". " + RoadShort(m.road) + (ours ? Attacks(m) ? " IS OURS" : " STAYS OURS" : Attacks(m) ? " STAYS THEIRS" : " IS LOST");
         }

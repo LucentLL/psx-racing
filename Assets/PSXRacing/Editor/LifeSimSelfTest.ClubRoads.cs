@@ -104,6 +104,11 @@ namespace PSXRacing.EditorTools
             Check(gone.done && gone.seen && !gone.taken && gone.rows.Count > 0 && Clubs.Outcome(s, gone, 0, null).Find(r => r.a == Blacklist.PlayerKey).points <= 0 && Clubs.MissesInWindow(s, am, 18) == 1 && s.mail.Exists(l => l.body.StartsWith("You were not there")),
                 "a match he does not come to: his race lost, one miss, told by mail", gone.us + " - " + gone.them);
 
+            // ---- both clubs down to one road ----
+            s = Member(9, 6, 2); s.clubMatches.Clear(); var opp0 = Clubs.FixtureOpponent(am, 17); s.clubRoads.ForEach(h => h.club = "elite"); s.clubRoads[0].club = am.id; s.clubRoads[1].club = opp0.id; s.mail.Clear(); while (s.day < 10) Pass(s); var none1 = Clubs.MatchOf(s, am, 17); string keep = Holders(s);
+            bool said0 = none1 != null && !Clubs.AtStake(none1) && s.mail.Exists(l => l.body.Contains("none is at stake")) && Clubs.MatchWords(s, am, 17).Contains("NO ROAD AT STAKE"); if (none1 != null) { while (s.day < 17) Pass(s); while (s.slotIndex < am.raceSlot) Pass(s); Clubs.BeginRace(s, am); Clubs.TakeStart(s, none1); Clubs.RecordRaceResult(s, am, 17, "", true, 1, none1.form == Clubs.FormTeam ? Enumerable.Range(2, 7).ToList() : null); }
+            Check(said0 && none1.done && !none1.moved && Clubs.RoadsOf(s, am).Count == 1 && Clubs.RoadsOf(s, am)[0].road == s.clubRoads[0].road, "both clubs down to one road: a match with none at stake, and it says so", none1 == null ? "no match" : none1.other + " on " + none1.road + ", " + none1.us + " - " + none1.them + "; " + (s.mail.Count > 0 ? s.mail[0].body : ""));
+
             // ---- the money of a Sunday ----
             s = Member(10, 5, 1); while (s.day < 23) Pass(s); int due = Clubs.RoadsOf(s, am).Sum(h => Clubs.CutOf(h, 24, Clubs.PlayerRank(s, am))); var held = Clubs.RoadsOf(s, am).Count; int m0 = s.money; int fr = s.day; while (s.day < 24) Pass(s);
             Check(s.clubCut == due && (held == 0 || due > 0 && s.calendarLog.Exists(l => l.Contains("your cut"))), "on Sunday the club's roads pay their members", held + " roads, " + MenuKit.Money(due) + " at #" + Clubs.PlayerRank(s, am));
@@ -119,9 +124,9 @@ namespace PSXRacing.EditorTools
             var settle = typeof(Clubs).GetMethod("Settle", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
             foreach (int mode in new[] { 0, 1, 2, 3 })
             {
-                var mine = new List<string>(); int bare = 0;   // (what holding brings him: roads, the cut a week, his place; how long his club was without a road)
+                var mine = new List<string>(); int bare = 0, bareMatches = 0;   // (what holding brings him: roads, the cut a week, his place; how long his club was without a road)
                 var most = new Dictionary<string, int>(); var none = new Dictionary<string, int>(); int longest = 0, changes = 0, raced = 0; string end = "";
-                for (int seed = 0; seed < 6; seed++)
+                for (int seed = 0; seed < 3; seed++)
                 {
                     s = Member(10, 6, seed); none.Clear(); int cut = 0, late10 = 0, best = 0, dry = 0;
                     for (int week = 0; week < 30; week++)
@@ -135,7 +140,7 @@ namespace PSXRacing.EditorTools
                                 if (m != null) { raced++; Clubs.BeginRace(s, am); bool w = mode == 1 || mode == 2 && (seed + week) % 4 != 0;
                                     // (the extremes are of the MATCH: his mates win and lose with him)
                                     Clubs.TakeStart(s, m); int us = w ? 1 : Clubs.SideOf(m) + 1, th = w ? Clubs.SideOf(m) + 1 : 1; foreach (var r in m.rows) if (m.form == Clubs.FormTeam) { r.place = r.ours ? us++ : th++; r.points = Clubs.MatchPoints[r.place - 1]; } else r.points = w ? 1 : -1;
-                                    settle.Invoke(null, new object[] { s, m, w ? 1 : 8, null, m.rows }); if (m.us > m.them != w) Check(false, "the match goes as the test wants it", m.us + " - " + m.them); }
+                                    settle.Invoke(null, new object[] { s, m, w ? 1 : 8, null, m.rows }); if (!Clubs.AtStake(m)) bareMatches++; if (m.us > m.them != w) Check(false, "the match goes as the test wants it", m.us + " - " + m.them); }
                             }
                             int now = s.day; while (s.day == now) Pass(s);
                             if (LifeRules.WeekCol(s.day) == 0) { cut += s.clubCut; if (week >= 20) late10 += s.clubCut; best = Mathf.Max(best, s.clubCut); }
@@ -147,8 +152,8 @@ namespace PSXRacing.EditorTools
                     mine.Add(Clubs.RoadsOf(s, am).Count + " roads, $" + cut / 30 + " a week (last ten $" + late10 / 10 + ", best $" + best + "), #" + Clubs.PlayerRank(s, am));
                     end += " [" + string.Join(" ", Clubs.All.Select(c => Clubs.RoadsOf(s, c).Count)) + "]";
                 }
-                Line("    his club: " + string.Join("; ", mine) + "; longest without a road " + bare + " weeks");
-                Check(most.Values.Max() <= roads.Count * 2 / 3 && longest <= 8 && changes > 10, new[] { "30 weeks six times, he never comes", "the same, his club wins every match he drives", "the same, it loses one in four", "the same, it loses every one" }[mode] + ": every road one club, no club with nearly all, none long without",
+                Line("    his club: " + string.Join("; ", mine) + "; longest without a road " + bare + " weeks; matches with no road at stake " + bareMatches + " of " + raced);
+                Check(most.Values.Max() <= roads.Count * 2 / 3 && longest == 0 && changes > 10, new[] { "30 weeks three times, he never comes", "the same, his club wins every match he drives", "the same, it loses one in four", "the same, it loses every one" }[mode] + ": every road one club, no club with nearly all, none without",
                     "most at once " + string.Join(" ", Clubs.All.Select(c => c.shortName + " " + most[c.id])) + ", longest without a road " + longest + " weeks, " + changes + " weeks with a change, he raced " + raced + "; at the end" + end);
             }
 

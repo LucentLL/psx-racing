@@ -79,6 +79,7 @@ namespace PSXRacing.LifeSim
             {
                 bool ours = even ? !Clubs.Attacks(m) : won;
                 string name = Clubs.RoadShort(m.road);
+                if (!Clubs.AtStake(m)) Fact("THE ROAD", "NONE WAS AT STAKE", Color.white); else
                 Fact("THE ROAD", name + (ours ? Clubs.Attacks(m) ? " IS OURS NOW" : " STAYS OURS" : Clubs.Attacks(m) ? " STAYS WITH " + o.shortName : " GOES TO " + o.shortName), ours ? MenuKit.Good : MenuKit.Bad);
             }
             if (m.from > 0) Fact("YOUR PLACE IN THE CLUB", m.to < m.from ? "UP FROM #" + m.from + " TO #" + m.to : m.to > m.from ? "DOWN FROM #" + m.from + " TO #" + m.to : "#" + m.to + " OF " + Clubs.BoardSize,
@@ -166,7 +167,7 @@ namespace PSXRacing.LifeSim
                 float rx = x + (i / half) * (cw + G), ry = y - (i % half) * rh;
                 var hold = Clubs.HoldOf(S, roads[i].road); var c = Clubs.ById(hold?.club); if (c == null) continue;
                 bool mine = Clubs.IsMember(S, c);
-                var match = S.clubMatches.Find(m => !m.done && m.road == roads[i].road);
+                var match = S.clubMatches.Find(m => !m.done && Clubs.AtStake(m) && m.road == roads[i].road);
                 CdPanel("Road", rx, ry, cw, rh - 6f, mine ? new Color(0.13f, 0.27f, 0.19f, 1f) : CdPanelBg);
                 float line = two ? (rh - 10f) * 0.5f : rh - 6f, nw = cw * (two ? 0.62f : 0.46f);
                 EvLine(TrackCatalog.At(roads[i].track).name, 22, rx + 14f, ry - (two ? 2f : 0f), nw, line, Color.white);
@@ -224,8 +225,8 @@ namespace PSXRacing.LifeSim
 
         /// <summary>"DEFEND BLOWING ROCK: THREE RACES, TWO WON TAKE IT" / "EURO HOLDS TRYON STREET SINCE JUL 4: 4 AGAINST 4, POINTS BY PLACE".</summary>
         string MatchStake(ClubMatch m) =>
-            (Clubs.Attacks(m) ? Clubs.ById(m.other).shortName + " HOLDS IT " + Clubs.Since(Clubs.HoldOf(S, m.road)) : "OUR ROAD, " + Clubs.ById(m.other).shortName + " WANTS IT") + "  ·  " +
-            (m.form == Clubs.FormTeam ? Clubs.FormWords(m) + ", POINTS BY PLACE" : "THREE RACES, TWO WON TAKE IT") + "  ·  THE WINNER HAS THE ROAD";
+            (!Clubs.AtStake(m) ? "BOTH CLUBS HAVE ONE ROAD LEFT: NONE IS AT STAKE" : Clubs.Attacks(m) ? Clubs.ById(m.other).shortName + " HOLDS IT " + Clubs.Since(Clubs.HoldOf(S, m.road)) : "OUR ROAD, " + Clubs.ById(m.other).shortName + " WANTS IT") + "  ·  " +
+            (m.form == Clubs.FormTeam ? Clubs.FormWords(m) + ", POINTS BY PLACE" : Clubs.AtStake(m) ? "THREE RACES, TWO WON TAKE IT" : "THREE RACES") + (Clubs.AtStake(m) ? "  ·  THE WINNER HAS THE ROAD" : "  ·  FOR THE PURSE AND YOUR PLACE");
 
         /// <summary>The calendar's column for a block a club's match is or was in: what it is about, and once it is run its score and the page.</summary>
         bool PlannerMatch(int day, int slot, ref float y, float x, float w)
@@ -236,7 +237,7 @@ namespace PSXRacing.LifeSim
             var c = Clubs.ById(m.club); var o = Clubs.ById(m.other);
             EvLine(m.done ? c.shortName + "  " + m.us + "  -  " + m.them + "  " + o.shortName : c.shortName + " VS " + o.shortName, 26, x, y, w, 34f, Color.white);
             y -= 36f;
-            string road = string.IsNullOrEmpty(m.road) ? "" : (m.done ? "" : Clubs.Attacks(m) ? "FOR " : "DEFEND ") + TrackCatalog.At(Clubs.TrackOf(m.road)).name + "  ·  ";
+            string road = string.IsNullOrEmpty(m.road) ? "" : (m.done || !Clubs.AtStake(m) ? "" : Clubs.Attacks(m) ? "FOR " : "DEFEND ") + TrackCatalog.At(Clubs.TrackOf(m.road)).name + "  ·  ";
             EvLine(road + Clubs.FormWords(m), 20, x, y, w, 26f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
             y -= 34f;
             string pill = !m.done ? "CLUB MATCH, " + LifeRules.SlotNames[slot] : m.us > m.them ? "WON" : m.us == m.them ? "EVEN" : "LOST";
