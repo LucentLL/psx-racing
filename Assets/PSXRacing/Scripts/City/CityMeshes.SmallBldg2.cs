@@ -221,7 +221,7 @@ namespace PSXRacing.City
             if (houseBrickAt != sb2StreetAt)
             {
                 sb2StreetAt = houseBrickAt; sb2StreetOk = false;
-                if (hwMap.NearestRoadPoint(houseBrickAt, 60f, true, out int ei, out float s, out _))
+                if (FrontStreet(hwMap, houseBrickAt, 60f, out int ei, out float s, out _))
                 {
                     var d = Sb9To(houseBrickAt, hwMap.edges[ei].PointAt(s)) - houseBrickAt;
                     if (d.sqrMagnitude > 0.01f) { sb2StreetDir = d.normalized; sb2StreetOk = true; sb2StreetM = d.magnitude; }

@@ -20,6 +20,14 @@ const nearest = (p, x, z) => { let best = [1e9, 0], acc = 0; for (let i = 1; i <
 const moved = e => { const a = O.edges[e].pts, b = N.edges[e].pts; return a.length !== b.length || a.some((q, i) => Math.hypot(q[0] - b[i][0], q[1] - b[i][1]) > 0.005); };
 // a street that runs between other junctions in the new file cannot be refitted; a race that uses one is routed again, the others do not care
 const other = new Set(); for (let e = 0; e < O.edges.length; e++) if (O.edges[e].a !== N.edges[e].a || O.edges[e].b !== N.edges[e].b) other.add(e);
+// a street that was CUT in two or more (a side street joins it now): its rest lies in new pieces, from its new end to the old one. Refitted as one street, written as its parts
+const parts = new Map(); { const N0 = O.edges.length, from = new Map(); for (let e = N0; e < N.edges.length; e++) { const a = N.edges[e].a; if (!from.has(a)) from.set(a, []); from.get(a).push(e); }
+  const way = (n, goal, seen) => { if (n === goal) return []; for (const e of from.get(n) || []) if (!seen.has(e)) { seen.add(e); const w = way(N.edges[e].b, goal, seen); if (w) return [e, ...w]; } return null; };
+  for (const e of [...other]) { if (O.edges[e].a !== N.edges[e].a) continue; const w = way(N.edges[e].b, O.edges[e].b, new Set()); if (!w) continue;
+    const P = [e, ...w].map(q => N.edges[q].pts), l = P.map(len); parts.set(e, [e, ...w].map((q, i) => ({ e: q, s0: l.slice(0, i).reduce((x, y) => x + y, 0) }))); N.edges[e] = { ...N.edges[e], b: O.edges[e].b, pts: P.flatMap((q, i) => i ? q.slice(1) : q) }; other.delete(e); } }
+if (parts.size) console.log(`streets cut: ${[...parts].map(([e, w]) => e + ' -> ' + w.map(q => q.e).join('+')).join(', ')}`);
+const split = (edges, dirs) => { const E = [], D = []; edges.forEach((e, i) => { const w = (parts.get(e) || [{ e }]).map(q => q.e); if (dirs[i] < 0) w.reverse(); for (const q of w) { E.push(q); D.push(dirs[i]); } }); return { edges: E, dirs: D }; };
+const onPart = g => { const w = parts.get(g.e); if (!w) return; let k = 0; while (k + 1 < w.length && w[k + 1].s0 <= g.s) k++; g.s = +(g.s - w[k].s0).toFixed(2); g.e = w[k].e; };
 if (other.size) console.log(`${other.size} streets run between other junctions in the new file: ${[...other].slice(0, 20).join(' ')}`);
 const uses = (f, L) => { const h = [...new Set(L)].filter(e => other.has(e)); if (h.length) { console.error(`${f}: uses street ${h.join(', ')}, which runs between other junctions now: route this race again (emit_track.mjs, checkpoints.mjs)`); bad++; } return h.length > 0; };
 const f1 = v => +v.toFixed(1), f2 = v => +v.toFixed(2), f4 = v => +v.toFixed(4); let bad = 0;
@@ -43,7 +51,7 @@ for (const f of readdirSync(join(RES, 'CityTracks')).filter(f => f.endsWith('.js
   // the menu's coarse line as emit_track.mjs lays it: every 20 m from the chain's start
   const pts = [f1(poly[0][0]), f1(poly[0][1])]; let c = 0; for (let i = 1; i < poly.length; i++) { const [ax, az] = poly[i - 1], [bx, bz] = poly[i], seg = Math.hypot(bx - ax, bz - az); let t = 20 - c; while (t < seg) { pts.push(f1(ax + (bx - ax) * t / seg), f1(az + (bz - az) * t / seg)); t += 20; } c = (seg - (t - 20)) % 20; }
   const last = poly[poly.length - 1]; pts.push(f1(last[0]), f1(last[1]));
-  const nr = { ...r, lengthM: f1(L), startM: f1(carry(r.edges, r.dirs, a, r.startM).m), finishM: r.finishM ? f1(carry(r.edges, r.dirs, a, r.finishM).m) : r.finishM, pts };
+  const nr = { ...r, lengthM: f1(L), startM: f1(carry(r.edges, r.dirs, a, r.startM).m), finishM: r.finishM ? f1(carry(r.edges, r.dirs, a, r.finishM).m) : r.finishM, pts }; const cutNow = split(r.edges, r.dirs); if (cutNow.edges.length !== r.edges.length) { nr.edges = cutNow.edges; nr.dirs = cutNow.dirs; }
   console.log(`${f}: ${mv.length} streets moved, length ${r.lengthM} -> ${nr.lengthM} m, start ${r.startM} -> ${nr.startM}, finish ${r.finishM} -> ${nr.finishM}, line ${r.pts.length / 2} -> ${pts.length / 2} points`);
   const from = JSON.stringify(r); if (text.split(from).length !== 2) { console.error(`${f}: its route is not written the way emit_track.mjs writes it`); bad++; continue; }
   if (W) writeFileSync(path, text.replace(from, () => JSON.stringify(nr)));
@@ -68,6 +76,7 @@ for (const f of readdirSync(join(RES, 'CityCheckpoints')).filter(f => f.endsWith
     if (c.lengthM) c.lengthM = f1(L); if (c.startM) c.startM = f1(carry(edges, dirs, a, c.startM).m); if (c.finishM) c.finishM = f1(carry(edges, dirs, a, c.finishM).m);
     if (c === j.chains[0]) { j.lengthM = f1(L); j.startM = f1(carry(edges, dirs, a, j.startM).m); if (j.finishM) j.finishM = f1(carry(edges, dirs, a, j.finishM).m); }
   }
+  if (any) for (const c of j.chains) { if (c.edges) Object.assign(c, split(c.edges, c.dirs)); for (const g of c.cps) { onPart(g); for (const q of g.spans || []) onPart(q); } }
   console.log(any ? `${f}: refitted, length ${j.lengthM} m, a gate moved ${most.toFixed(2)} m at most` : `${f}: nothing of it moved`);
   if (any && W) writeFileSync(path, JSON.stringify(j, null, 1) + (text.endsWith('\n') ? '\n' : ''));
 }

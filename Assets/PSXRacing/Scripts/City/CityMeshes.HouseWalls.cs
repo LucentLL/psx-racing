@@ -436,7 +436,7 @@ namespace PSXRacing.City
             sb4DoorSteps = -1;   // (SMALL BUILDINGS 4) this house's own
             sb5GableDoor = false; sb5DoorAt = new Vector2(float.NaN, 0f);
             if (!HouseDoorOn || hwMap == null || float.IsNaN(floor) || houseUnitRow) return;   // (a block of units: a door a unit)
-            if (!hwMap.NearestRoadPoint(centre, 60f, true, out int ei, out float s, out _)) return;
+            if (!FrontStreet(hwMap, centre, 60f, out int ei, out float s, out _)) return;
             var q = Sb9To(centre, hwMap.edges[ei].PointAt(s));   // (SMALL BUILDINGS 3, round 9: its own driveway's street)
             float side = Vector2.Dot(q - centre, v) >= 0f ? 1f : -1f;
             if (Sb3Here)
@@ -748,7 +748,7 @@ namespace PSXRacing.City
         {
             if (hmFrontTried) return;
             hmFrontTried = true; hmFrontOk = false;
-            if (hwMap == null || !hwMap.NearestRoadPoint(hmAt, 80f, true, out int ei, out float s, out _))
+            if (hwMap == null || !FrontStreet(hwMap, hmAt, 80f, out int ei, out float s, out _))
             {
                 if (hm.cls == HmBrickFront || hm.cls == HmStoneFront) HouseMixNoFront++;
                 return;

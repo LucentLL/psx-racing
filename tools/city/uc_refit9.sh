@@ -1,0 +1,4 @@
+# uc/refit9.sh NEWCITY.bytes : the race files on that street file, into PSXWork/ground/races9 (the repository's own files stay as they are)
+W="/d/Claude Code/wt/ground"; T="/d/Claude Code/scratch_1224/ground/refit9"; mkdir -p "$T/Assets/PSXRacing/Resources" "$T/tools/city"
+cp -r "$W/tools/city/tracks" "$W/tools/city/lib" "$T/tools/city/"; cp -r "$W/Assets/PSXRacing/Resources/CityTracks" "$W/Assets/PSXRacing/Resources/CityCheckpoints" "$W/Assets/PSXRacing/Resources/charlotte_city.bytes" "$T/Assets/PSXRacing/Resources/"
+cd "$T" && node tools/city/tracks/refit.mjs "$1" --write && for d in CityTracks CityCheckpoints; do mkdir -p /c/Users/mcgee/PSXWork/ground/races9/$d; for f in Assets/PSXRacing/Resources/$d/*.json; do cmp -s "$f" "$W/$f" || cp "$f" /c/Users/mcgee/PSXWork/ground/races9/$d/; done; done; ls -la /c/Users/mcgee/PSXWork/ground/races9/*

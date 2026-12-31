@@ -70,6 +70,14 @@ namespace PSXRacing.City
             int landmarks = PlaceLandmarks(map, byTile, occupied, scratch);
             int towers = SubstituteTowers(map, byTile);
 
+            // THE HOUSES STAY (PSX_CITY_HOUSESTAY): the listed tiles take today's houses, their streets place none there
+            CityHouses.StayFront(map, (b, left) =>
+            {
+                if (b.kind == 0) occupied.Add((((long)Mathf.FloorToInt(b.pos.x / 18f)) << 24) ^ (Mathf.FloorToInt(b.pos.y / 18f) & 0xFFFFFF)); else ClaimCells(occupied, b.pos, b.w, b.d);
+                var into = left ? LeftOut : byTile; long key = TileKey(Mathf.FloorToInt(b.pos.x / TileSize), Mathf.FloorToInt(b.pos.y / TileSize));
+                if (!into.TryGetValue(key, out var list)) into[key] = list = new List<B>(24); list.Add(b); if (!left) placed++;
+            });
+
             foreach (var e in map.edges)
             {
                 if (e.link) continue;                       // no frontage on a ramp
@@ -123,7 +131,7 @@ namespace PSXRacing.City
                         var c = p + nrm * setback;
 
                         // The real buildings own the core.
-                        if (map.footprintBounds.Contains(c)) { at += step; continue; }
+                        if (map.footprintBounds.Contains(c) || CityHouses.StayTile(c)) { at += step; continue; }
                         // ...and, outside it, their own sites (coverage: a campus, a shopping centre's lot)
                         if (CityHouses.OnRealSite(map, c, Mathf.Max(bw, bd) * 0.6f + 4f)) { at += step; continue; }
                         // LOW-RISE CLASSES (PSX_CITY_LRFRONTAGE): never a block on a house street - none within
@@ -181,10 +189,10 @@ namespace PSXRacing.City
                         if (!b.gable && !CityProps.IsHome(kind) && CityMeshes.Sb12BoxOut(map, c, nrm, bw, bd))
                         {
                             if (!LeftOut.TryGetValue(key, out var gone)) LeftOut[key] = gone = new List<B>(4);
-                            gone.Add(b); at += step; continue;
+                            gone.Add(b); CityHouses.StayLog?.Add((b, true)); at += step; continue;
                         }
                         if (!byTile.TryGetValue(key, out var list)) byTile[key] = list = new List<B>(24);
-                        list.Add(b);
+                        list.Add(b); CityHouses.StayLog?.Add((b, false));
                         placed++;
 
                         at += step;

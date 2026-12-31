@@ -400,7 +400,7 @@ namespace PSXRacing.City
             lrFront = -1; lrDock = -1;
             int n = poly.Count;
             Vector2 toward = Vector2.zero;
-            if (map.NearestRoadPoint(f.centre, 160f, true, out int ei, out float arc, out _)) toward = (map.edges[ei].PointAt(arc) - f.centre).normalized;
+            if (FrontStreet(map, f.centre, 160f, out int ei, out float arc, out _)) toward = (map.edges[ei].PointAt(arc) - f.centre).normalized;
             float bestDot = -2f, bestLen = 0f;
             for (int i = 0; i < n; i++)
             {
@@ -625,7 +625,7 @@ namespace PSXRacing.City
             uint h = LrHash(centre, 53);
             // the street end
             int fe = 1;
-            if (map.NearestRoadPoint(centre, 120f, true, out int ei, out float arc, out _))
+            if (FrontStreet(map, centre, 120f, out int ei, out float arc, out _))
                 fe = Vector2.Dot(map.edges[ei].PointAt(arc) - centre, u) >= 0f ? 1 : -1;
             var v = new Vector2(-u.y, u.x);
             var c1 = centre + u * hu + v * hv; var c2 = centre - u * hu + v * hv;

@@ -25,7 +25,7 @@ namespace PSXRacing.City
         /// next corner is the island's own edge (else a cut of the grid). A corner inside the island has its height from two places of the outline.</summary>
         struct IpV { public Vector2 p, w, a, b; public float k, s, t; public bool curb, inner; }
         /// <summary>A walk through an island (a flat piece) lies this much above the road, its edge going down below the pavement: laid flush it was hidden wherever the junction's own asphalt goes on beneath it (Mallard Creek, 12-26).</summary>
-        const float IpFlatUp = 0.01f;
+        static float IpFlatUp => OnePaintOn ? 0.03f : 0.01f;   // (12-30) 1 cm: between two corners of the plate the crossing's asphalt came up through it (6949,12462; 5494,11803), and the crosswalk's stripes lay in the same plane as the concrete. On the photograph the concrete is bare there
         sealed class IpPiece { public int id, tx, tz; public byte kind, src; public bool flat; public IpV[] v; public Vector2 lo, hi; public int[] tri; public Vector3[] foot; }
         static List<IpPiece> ipAll; static readonly Dictionary<long, List<IpPiece>> ipOf = new Dictionary<long, List<IpPiece>>(); static readonly List<(Vector2 c, float r, Vector2 along)> ipZones = new List<(Vector2, float, Vector2)>(); static readonly Dictionary<long, List<int>> ipZoneAt = new Dictionary<long, List<int>>(); static bool ipEverywhere; static readonly List<(Vector2 marker, Vector2 sign, Vector2 look, int edge)> ipSigns = new List<(Vector2, Vector2, Vector2, int)>(); static bool ipTried; static List<IpPiece> ipNow = new List<IpPiece>();
         const byte IpGrass = 0, IpConcrete = 1, IpMulch = 2, IpPaint = 3;

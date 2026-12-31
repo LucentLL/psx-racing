@@ -10,6 +10,7 @@ namespace PSXRacing.City
     //  THE RULE    the pavement of a ring is ONE junction on its surveyed outline (PSX_CITY_OUTLINE145: all its nodes in one group). What stands in it comes from the plan here:
     //              - the middle: a truck apron of light concrete behind a low sloped curb a wheel can climb (3 in high over 12 in), in the shape the photo shows (a circle, or a teardrop where
     //                no lane runs past on one side), and the grass circle behind a curb of its own on it;
+    //                a small circle in town may be paved from curb to curb instead (Ken Hoffman Drive at East McCullough Drive): bands of concrete and brick paving, no grass;
     //              - the splitter islands in the arms, in the island plan's own format and by its own builder (CityMeshes.IslandPlan.cs); an old island of that plan inside a ring's outline goes, counted and named.
     //  THE PLAN    <project>/CityPlan/charlotte_roundabouts.bytes ("RBTS" v4, tools/city/ring_plan.py). Baking only, never committed, never in a player.
     //              - the curb and gutter on the outer edge, only on the stretches the photo shows one (named by two points; the curb follows the junction's own outline between them);
@@ -20,7 +21,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool RoundaboutOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ROUNDABOUT") == "1";
-        const string RbFile = "charlotte_roundabouts.bytes"; const byte RbSlope = 0, RbApron = 1, RbGrass = 2;
+        const string RbFile = "charlotte_roundabouts.bytes"; const byte RbSlope = 0, RbApron = 1, RbGrass = 2, RbPaver = 3;
         public static int RbLaid, RbTris, RbNoRoad, RbCurbM, RbNoDrives;
         struct RbRun { public bool closed; public Vector2[] p, w; public float[] s, h; }
         sealed class RbPatch { public int ring, tx, tz; public Vector2[] p; public float[] h; public int[] tri; public byte[] mat; public List<RbRun> runs = new List<RbRun>(); public Vector2 lo, hi; }
@@ -122,10 +123,10 @@ namespace PSXRacing.City
             if (spTris.Count > 0) { foreach (var s in new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }) SpClearBucket(buckets[(int)s], "roundabout " + s); SpClearBucket(kerbBucket, "roundabout kerbs"); SpClearBucket(bankBucket, "roundabout banks"); SpClearBucket(structBucket, "roundabout gutters"); MsClearPlants(o); }
             for (int i = 0; i < l.Count; i++)
             {
-                var p = l[i]; var f = feet[i]; if (f == null) continue; RbLaid++; Vector3 V(int k) => f[k] + Vector3.up * p.h[k];
+                var p = l[i]; var f = feet[i]; if (f == null) continue; RbLaid++; Vector3 V(int k) => f[k] + Vector3.up * p.h[k]; RbArrowPlaces(p, tx, tz, V);
                 for (int q = 0; q + 2 < p.tri.Length; q += 3)
                 {
-                    Vector3 a = V(p.tri[q]), b = V(p.tri[q + 1]), c = V(p.tri[q + 2]); if (MsArea(a, b, c) < 1e-5f) continue; int top = p.mat[q / 3] == RbGrass ? MedianTopGrass : MedianTopConcrete; MedianTopBucket(top).Tri(a - o, b - o, c - o, MedianTopUV(top, a.x, a.z), MedianTopUV(top, b.x, b.z), MedianTopUV(top, c.x, c.z)); RbTris++;
+                    Vector3 a = V(p.tri[q]), b = V(p.tri[q + 1]), c = V(p.tri[q + 2]); if (MsArea(a, b, c) < 1e-5f) continue; if (p.mat[q / 3] == RbPaver) { Vector2 U(Vector3 v) => new Vector2(v.x / PaverTexM, v.z / PaverTexM); PaverBucket.Tri(a - o, b - o, c - o, U(a), U(b), U(c)); RbTris++; if (groundLog != null) groundLog.Add((groundTag + " roundabout", a, b, c)); continue; } int top = p.mat[q / 3] == RbGrass ? MedianTopGrass : MedianTopConcrete; MedianTopBucket(top).Tri(a - o, b - o, c - o, MedianTopUV(top, a.x, a.z), MedianTopUV(top, b.x, b.z), MedianTopUV(top, c.x, c.z)); RbTris++;
                     if (groundLog != null) groundLog.Add((groundTag + " roundabout", a, b, c));
                 }
                 foreach (var u in p.runs)
@@ -158,21 +159,21 @@ namespace PSXRacing.City
             return false;
         }
 
-        const float RbTopM = 0.30f, RbLawnM = 1.8f, RbRunOutM = 1.5f;
-        /// <summary>The outer curb of a ring: a 2 ft gutter on the road's edge, a 6 in curb, and the lawn from its top down (or up) to the ground 6 ft out. It runs out to street level over the last 5 ft.</summary>
+        const float RbTopM = 0.30f, RbLawnM = 1.8f, RbRunOutM = 3f;
+        /// <summary>The outer curb of a ring: a 2 ft gutter on the road's edge, a 6 in curb, and the lawn from its top down (or up) to the ground 6 ft out. It runs out to street level over the last 10 ft, and its gutter grows out of the pavement edge over the same length.</summary>
         static void RbCurbs(CityMap map, Trims trims, TileMeshes tm, Vector2 min)
         {
-            var o = tm.origin; var max = min + Vector2.one * TileSize; var runs = new List<(Vector2[] p, Vector2[] w, float[] s, float[] k, float[] gap, float lawn, float walk, bool end0, bool end1)>();
+            var o = tm.origin; var max = min + Vector2.one * TileSize; var runs = new List<(Vector2[] p, Vector2[] w, float[] s, float[] k, float[] gap, float[] pan, float lawn, float walk, bool end0, bool end1)>();
             foreach (var g in rbRings)
             {
                 if (g.hi.x < min.x - 40f || g.hi.y < min.y - 40f || g.lo.x > max.x + 40f || g.lo.y > max.y + 40f) continue;
-                void Cut(List<Vector2> P, Vector2[] W, List<float> S, System.Func<int, float> K, List<float> gap, float lawn, float walk, bool end0, bool end1)
+                void Cut(List<Vector2> P, Vector2[] W, List<float> S, System.Func<int, float> K, List<float> gap, float lawn, float walk, bool end0, bool end1, System.Func<int, float> G = null)
                 {
                     for (int i = 0; i + 1 < P.Count; )
                     {
                         bool In(int q) { var t = 0.5f * (P[q] + P[q + 1]); return t.x >= min.x && t.y >= min.y && t.x < max.x && t.y < max.y; }
-                        if (!In(i)) { i++; continue; } int j = i; while (j + 2 < P.Count && In(j + 1)) j++; int z = j + 2 - i; var rp = new Vector2[z]; var rw = new Vector2[z]; var rs = new float[z]; var rk = new float[z]; var rg = new float[z];
-                        for (int q = 0; q < z; q++) { rg[q] = gap == null ? 0f : gap[i + q]; rp[q] = P[i + q]; rw[q] = W[i + q]; rs[q] = S[i + q]; rk[q] = K(i + q); } runs.Add((rp, rw, rs, rk, rg, lawn, walk, end0 && i == 0, end1 && j + 2 == P.Count)); i = j + 1;
+                        if (!In(i)) { i++; continue; } int j = i; while (j + 2 < P.Count && In(j + 1)) j++; int z = j + 2 - i; var rp = new Vector2[z]; var rw = new Vector2[z]; var rs = new float[z]; var rk = new float[z]; var rg = new float[z]; var rq = new float[z];
+                        for (int q = 0; q < z; q++) { rg[q] = gap == null ? 0f : gap[i + q]; rp[q] = P[i + q]; rw[q] = W[i + q]; rs[q] = S[i + q]; rk[q] = K(i + q); rq[q] = CurbGutterM * (G == null ? 1f : Mathf.Max(0.03f, G(i + q))); } runs.Add((rp, rw, rs, rk, rg, rq, lawn, walk, end0 && i == 0, end1 && j + 2 == P.Count)); i = j + 1;
                     }
                 }
                 foreach (var c0 in g.lines)
@@ -213,14 +214,14 @@ namespace PSXRacing.City
                         for (int i = c - 1; i < P.Count; i++) { var d = (P[Mathf.Min(i + 1, P.Count - 1)] - P[Mathf.Max(i - 1, 0)]).normalized; var w = new Vector2(d.y, -d.x); if (i < W2.Count) W2[i] = w; else W2.Add(w); }
                         c = P.Count; W = W2.ToArray(); len = S[c - 1];
                     }
-                    Cut(P, W, S, q => Mathf.Clamp01(Mathf.Min(S[q], len - S[q]) / RbRunOutM), null, RbLawnM, 0f, false, false);
+                    Cut(P, W, S, q => Mathf.Clamp01(Mathf.Min(S[q], len - S[q]) / RbRunOutM), null, RbLawnM, 0f, false, false, q => Mathf.Clamp01(Mathf.Min(S[q], len - S[q]) / RbRunOutM));   // (12-30: the curb begins flush and its gutter grows out of the pavement's edge, both over 10 ft)
                 }
             }
             if (runs.Count == 0) return; spTris.Clear(); foreach (var q in spGrid.Values) q.Clear(); var Y = new List<(float[] r, float[] n, float[] g)>(); var caps = new List<(Vector3[] a, Vector3[] b)>();
             foreach (var u in runs)
             {
                 int n = u.p.Length; Vector2 lo = Vector2.one * 1e9f, hi = -lo; foreach (var q in u.p) { lo = Vector2.Min(lo, q); hi = Vector2.Max(hi, q); } MsGather(map, trims, lo - Vector2.one * 3f, hi + Vector2.one * 3f); var r = new float[n]; var i6 = new float[n]; var gy = new float[n];
-                for (int k = 0; k < n; k++) { r[k] = CiRoadY(u.p[k] - u.w[k] * 0.04f, 0.05f); i6[k] = CiRoadY(u.p[k] - u.w[k] * CurbGutterM, 0.05f); if (float.IsNaN(i6[k])) i6[k] = r[k]; if (float.IsNaN(r[k])) { RbNoRoad++; continue; } float y = RbGroundY(u.p[k] + u.w[k] * Far(u.lawn, u.gap[k], u.walk), r[k], o); gy[k] = float.IsNaN(y) ? r[k] - 0.02f : y; }
+                for (int k = 0; k < n; k++) { r[k] = CiRoadY(u.p[k] - u.w[k] * 0.04f, 0.05f); i6[k] = CiRoadY(u.p[k] - u.w[k] * u.pan[k], 0.05f); if (float.IsNaN(i6[k])) i6[k] = r[k]; if (float.IsNaN(r[k])) { RbNoRoad++; continue; } float y = RbGroundY(u.p[k] + u.w[k] * Far(u.lawn, u.gap[k], u.walk), r[k], o); gy[k] = float.IsNaN(y) ? r[k] - 0.02f : y; }
                 for (int e = 0; e < 2; e++) if (e == 0 ? u.end0 : u.end1)
                 {
                     // where the walk stops: a slope of grass from its end down to the ground, 3 ft long
@@ -240,7 +241,7 @@ namespace PSXRacing.City
                 {
                     if (float.IsNaN(r[k]) || float.IsNaN(r[k + 1])) continue; float s0 = u.s[k], s1 = u.s[k + 1]; RbCurbM += Mathf.RoundToInt(100f * (s1 - s0));
                     Vector3 F(int q, float off, float up) => V3(u.p[q] + u.w[q] * off, r[q] + up); float T(int q, float full) => Mathf.Lerp(0.004f, full, u.k[q]);
-                    structBucket.Up(F(k, 0f, GutterLiftM) - o, V3(u.p[k] - u.w[k] * CurbGutterM, i6[k] + GutterLiftM) - o, V3(u.p[k + 1] - u.w[k + 1] * CurbGutterM, i6[k + 1] + GutterLiftM) - o, F(k + 1, 0f, GutterLiftM) - o, new Vector2(s0 / 8f, pb.y), new Vector2(s0 / 8f, pb.yMax), new Vector2(s1 / 8f, pb.yMax), new Vector2(s1 / 8f, pb.y));
+                    structBucket.Up(F(k, 0f, GutterLiftM) - o, V3(u.p[k] - u.w[k] * u.pan[k], i6[k] + GutterLiftM) - o, V3(u.p[k + 1] - u.w[k + 1] * u.pan[k + 1], i6[k + 1] + GutterLiftM) - o, F(k + 1, 0f, GutterLiftM) - o, new Vector2(s0 / 8f, pb.y), new Vector2(s0 / 8f, pb.y + pb.height * u.pan[k] / CurbGutterM), new Vector2(s1 / 8f, pb.y + pb.height * u.pan[k + 1] / CurbGutterM), new Vector2(s1 / 8f, pb.y));
                     MsKerb(F(k, 0f, -dn), F(k, CurbFaceOut, T(k, CurbFaceH)), F(k, CurbNoseOut, T(k, CurbH)), F(k + 1, 0f, -dn), F(k + 1, CurbFaceOut, T(k + 1, CurbFaceH)), F(k + 1, CurbNoseOut, T(k + 1, CurbH)), s0 / WalkTexM, s1 / WalkTexM, o);
                     Vector3 a0 = F(k, CurbNoseOut, T(k, CurbH)), a1 = F(k + 1, CurbNoseOut, T(k + 1, CurbH)), b0 = F(k, RbTopM, T(k, CurbH)), b1 = F(k + 1, RbTopM, T(k + 1, CurbH)), c0 = V3(u.p[k] + u.w[k] * Far(u.lawn, u.gap[k], u.walk), gy[k]), c1 = V3(u.p[k + 1] + u.w[k + 1] * Far(u.lawn, u.gap[k + 1], u.walk), gy[k + 1]);
                     if (u.walk > 0f || u.lawn > 1f) RbSkirt(c0, c1, o);

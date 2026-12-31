@@ -2621,6 +2621,7 @@ namespace PSXRacing.City
             if (SealOn) { yield return 0; SealGround(); yield return 0; }   // (GROUND-143) no hairline between a cut sheet and an uncut one (CityMeshes.GroundSeal.cs)
             if (FurnFeetOn && !ToolsGroundOnly) FurnitureStands(map, trims, tm);   // (MEDIANS-145) the main streets' benches, bins and planters, on the walk as it is drawn (CityMeshes.FurnitureFeet.cs)
             CurbOpenAsphalt(tm);   // (LANES 145) no concrete apron where the photo shows asphalt up to the walk (CityMeshes.CurbOpen.cs)
+            CurbCorners(tm, min, max);   // (GROUND 12-30) the round corners of a side street without a piece of its own (CityMeshes.CurbCorners.cs)
             CrSay(map, trims, tx, tz); if (SeamLapOn) { yield return 0; SeamLap(tm.origin); yield return 0; }   // (GROUND 145) no crack under 2 in between two sheets (CityMeshes.GroundSeal.cs)
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);
             tm.groundSlots = gSlots;
@@ -6534,6 +6535,7 @@ namespace PSXRacing.City
                         bool wanted = f.elev || approach || deckRail
                                       || (!f.wedge && ((DropAt(map, trims, tm, e, i - 1, side) | DropAt(map, trims, tm, e, i, side)
                                                         | DropMid(map, trims, tm, e, i, side) | squeeze) & DropWarrant) != 0);
+                        if (wanted && StreetRailOn && !f.elev && SrDrop(map, trims, e, A, B, side, tm.origin, approach ? "bridge approach" : deckRail ? "deck rail" : nb >= 0 ? "road beside" : null)) wanted = false;   // (GROUND 12-29) the land's fall alone sets no parapet beside a small street
                         // A neighbour more than a ledge ABOVE us draws its rail
                         // on its own edge, over our heads: it guards nothing
                         // on ours (WP-04).
@@ -8653,6 +8655,7 @@ namespace PSXRacing.City
             SpSeamStations(map, trims, e, sMin, sMax, sampleS);   // (ROADSALL)
             if (AppStripOn) AsStations(map, trims, e, sMin, sMax, sampleS);   // (MEDIANS-143) CityMeshes.ApproachStrip.cs
             if (MouthSeatOn) MtStations(map, trims, e, sMin, sMax, sampleS);   // (GROUND 145) CityMeshes.MouthSeat.cs
+            if (LandPadOn) LpStations(map, e, sMin, sMax, sampleS);   // (MEDIANS 145) CityMeshes.LandingPads.cs
             for (int k = 0; k < sampleS.Count; k++)
             {
                 list.Add(SectionAt(map, trims, e, sampleS[k], true));
@@ -9402,7 +9405,7 @@ namespace PSXRacing.City
             // reach. A wall only where even the bank cannot fit: it would
             // have to start inside the band, over the road's own level.
             float band = RoadsideRules.CityCutStartM(e.cls, e.link);
-            float sMid = (A.s + B.s) * 0.5f;
+            float sMid = (A.s + B.s) * 0.5f; if (WalkBankOn) band += WalkBankShift(map, e, -e.SideAt(sMid, p + outward), sMid, band);
             float reach = CityElevation.SectionReachM(e.PaveEdgeM(sMid, e.SideAt(sMid, p + outward)));
             var rq = p + outward * reach;
             float atReach = CityElevation.BaseY(rq.x, rq.y);
@@ -10457,6 +10460,7 @@ namespace PSXRacing.City
             // (lot entrances, 11-15) behind an entrance's curb cut the strip is the apron's ramp to the lot
             float fillSlope = RoadsideRules.CityFillSlope;
             if (!sh.flat) LotEntRamp(map, s0, outw, y0, run, ref shoulder, ref crossFall, ref fillSlope);
+            if (!sh.flat && fillSlope == RoadsideRules.CityFillSlope) LotBank(map, s0, outw, y0, run, crossFall, ref shoulder, ref fillSlope);   // (GROUND 12-30) a lower lot beside the street
             float Yv(float e) => sh.flat ? y0
                 : y0 - crossFall * Mathf.Min(e, shoulder)
                      - fillSlope * Mathf.Max(0f, e - shoulder);
@@ -13131,7 +13135,7 @@ namespace PSXRacing.City
                              NearestLotPoint(map, f.centre, 90f, out lotQ);
                 int rei = -1; float rs = 0f;
                 if ((retail || sb3Far) && f.h > ShopFloorH + 1.5f &&
-                    (byLot || map.NearestRoadPoint(f.centre, 70f, skipLinks: true, out rei, out rs, out _)))
+                    (byLot || FrontStreet(map, f.centre, 70f, out rei, out rs, out _)))
                 {
                     var q = byLot ? lotQ : map.edges[rei].PointAt(rs);
                     var toRoad = (q - f.centre).normalized;

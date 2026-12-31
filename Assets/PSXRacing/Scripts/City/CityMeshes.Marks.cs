@@ -162,6 +162,8 @@ namespace PSXRacing.City
             ReadArrowsAhead(map, t);
             FreeYellow(map, t);   // (MEDIANS 145) CityMeshes.FreeYellow.cs: the yellow line where the photograph has it
             if (AppStripOn) AsCentreMarks(map, true);   // (MEDIANS-143) CityMeshes.ApproachStrip.cs
+            OpWalks(map);   // CityMeshes.OnePaint.cs
+            LsGather(map);   // (MEDIANS 145) CityMeshes.LineOnSheets.cs
             MarkStats.buildMs = (float)sw.Elapsed.TotalMilliseconds;
             MarkStats.partsMs = $"zones {t0:0} / mouths {t1 - t0:0} / turn-only {t2 - t1:0} / yields {MarkStats.buildMs - t2:0} ms";
             Debug.Log($"[City] lane-use paint (L6): {MarkStats.auxZones} aux lanes dotted ({MarkStats.auxM:0} m), {MarkStats.goreZones} gores white to their nose, " +
@@ -2114,6 +2116,7 @@ namespace PSXRacing.City
                         if (!Cross(pc, ra9, out float a0, out float a1) || !Cross(pc, rb9, out float b0, out float b1)) continue;
                         if (m.line != null) { PwSeat(m.line, P(ta, loA, out _), P(ta, hiA, out _), loA, hiA, ref a0, ref a1); PwSeat(m.line, P(tb, loB, out _), P(tb, hiB, out _), loB, hiB, ref b0, ref b1); }
                         a0 = Mathf.Max(a0, loA); a1 = Mathf.Min(a1, hiA); b0 = Mathf.Max(b0, loB); b1 = Mathf.Min(b1, hiB);
+                        if (OnePaintOn && m.line != null && sb - sa < 0.5f && (a0 - a1 > 0.3f || b0 - b1 > 0.3f)) continue;   // (MEDIANS 145) a row of an inch or two where the columns jump by a lane's width: the line lies in this column at one end only, and was drawn as a hair across the lane
                         if (a1 - a0 < 1e-3f && b1 - b0 < 1e-3f) continue;
                         if (a1 < a0) a1 = a0;
                         if (b1 < b0) b1 = b0;

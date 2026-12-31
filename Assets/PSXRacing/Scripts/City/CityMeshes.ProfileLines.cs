@@ -106,25 +106,32 @@ namespace PSXRacing.City
         static void ProfileLines(CityMap map, Trims t)
         {
             PwPieces = PwLines = 0; PwMetres = 0f; if (pwPhase.Count == 0 || YcPlanless(map)) return;
-            var bars = new Dictionary<int, float>();   // piece * 2 + (1 toward b): where its stop bar stands
-            foreach (var j in CitySignals.All(map, t)) { if (j.approaches == null) continue; foreach (var a in j.approaches) if ((j.signal || a.ctl == 2) && pwPhase.ContainsKey(a.edge)) bars[a.edge * 2 + (map.edges[a.edge].b == a.node ? 1 : 0)] = a.sStop; }
+            OpBars(map, t); var bars = new Dictionary<int, float>();   // piece * 2 + (1 toward b): where its stop bar stands
+            foreach (var j in CitySignals.All(map, t)) { if (j.approaches == null) continue; foreach (var a in j.approaches) if ((j.signal || a.ctl == 2) && pwPhase.ContainsKey(a.edge) && !OpSecond(map, a.edge, a.node)) bars[a.edge * 2 + (map.edges[a.edge].b == a.node ? 1 : 0)] = a.sStop; }
             var ids = new List<int>(pwPhase.Keys); ids.Sort();
             foreach (int ei in ids)
             {
                 if (ei < 0 || ei >= map.edges.Length) continue; var e = map.edges[ei]; if (e.a == e.b || e.length < 0.5f) continue; var lay = LineModel.LayoutOf(e); if (lay == null) continue;
                 if (!Marks.TryGetValue(ei, out var ms)) Marks[ei] = ms = new List<PaintMark>(8);
                 var gaps = new List<Vector2>(4); foreach (var m in ms) if (m.style == MkOff && (m.what == "crosswalk" || m.what == "stop bar" || m.what == "rail crossing")) gaps.Add(new Vector2(Mathf.Min(m.s0, m.s1), Mathf.Max(m.s0, m.s1)));
-                var add = new List<PaintMark>(16); bool ownYellow = pwYellow.Contains(ei); if (ownYellow) ms.RemoveAll(m => m.style == MkGlyph && m.yellow && m.zone == SpSplitZone); for (int k = 0; k < lay.kind.Length; k++) if (ownYellow || !YcIsYellow(e, k)) add.Add(new PaintMark { style = MkOff, edge = ei, s0 = -1f, s1 = e.length + 1f, k = k, what = "laid from the profile" });
+                var add = new List<PaintMark>(16); bool ownYellow = pwYellow.Contains(ei); if (ownYellow) ms.RemoveAll(m => m.style == MkGlyph && m.yellow && m.zone == SpSplitZone); if (OnePaintOn && (ownYellow || FyWhole(e))) ms.RemoveAll(m => m.style == MkCH && m.k >= 0 && YcIsYellow(e, m.k));   // (MEDIANS 12-30) no rule paints the left line of a street with a profile white: the ramp off Harris had a white line on its yellow one for 57 m
+                 for (int k = 0; k < lay.kind.Length; k++) if (ownYellow || !YcIsYellow(e, k)) add.Add(new PaintMark { style = MkOff, edge = ei, s0 = -1f, s1 = e.length + 1f, k = k, what = "laid from the profile" });
                 if (pwRows.TryGetValue(ei, out var by)) foreach (var q in by)
                 {
-                    var l = q.Value; if (l.Count < 2) continue; l.Sort((a, b) => a.x.CompareTo(b.x)); int style = q.Key / 256; bool bar9 = style > 4, yel = style == 3 || style == 4 || style == 6; if (bar9) style = 0; else if (yel) style -= 3; float s0 = Mathf.Max(0f, l[0].x), s1 = Mathf.Min(e.length, l[l.Count - 1].x);
-                    float bar = 0f; if (!bar9 && bars.TryGetValue(ei * 2 + 1, out bar) && Mathf.Abs(s1 - bar) < PwBarReachM) s1 = Mathf.Min(e.length, bar); if (!bar9 && !e.oneway && bars.TryGetValue(ei * 2, out bar) && Mathf.Abs(s0 - bar) < PwBarReachM && s0 > 0.5f) s0 = Mathf.Max(0f, bar);
+                    var l = q.Value; if (l.Count < 2) continue; l.Sort((a, b) => a.x.CompareTo(b.x)); int style = q.Key / 256; bool bar9 = style > 4; if (bar9 && OpHasStrokes()) continue; bool yel = style == 3 || style == 4 || style == 6; if (bar9) style = 0; else if (yel) style -= 3; float s0 = Mathf.Max(0f, l[0].x), s1 = Mathf.Min(e.length, l[l.Count - 1].x);
+                    float bar = 0f; if (!bar9 && bars.TryGetValue(ei * 2 + 1, out bar) && Mathf.Abs(s1 - bar) < PwBarReachM && Beside(s1, -1f)) s1 = Mathf.Min(e.length, bar); if (!bar9 && !e.oneway && bars.TryGetValue(ei * 2, out bar) && Mathf.Abs(s0 - bar) < PwBarReachM && s0 > 0.5f && Beside(s0, 1f)) s0 = Mathf.Max(0f, bar);
+                    int atBar = 0; if (!bar9 && opTraced.Count > 0) { atBar = OpEndAtBar(e, At, ref s0, ref s1); if (s1 - s0 < 0.3f) continue; }
                     float At(float s) { if (s <= l[0].x) return l[0].y; for (int k = 1; k < l.Count; k++) if (s <= l[k].x) return Mathf.Lerp(l[k - 1].y, l[k].y, Mathf.InverseLerp(l[k - 1].x, l[k].x, s)); return l[l.Count - 1].y; }
+                    bool Beside(float s, float sign)   // (MEDIANS 12-30) a line runs up to the bar of its own direction only: on Sanctuary Place the entering side's edge line was drawn 12 m on to the leaving side's bar
+                    {
+                        if (!OnePaintOn || e.oneway) return true; float mid = 0f, near = float.MaxValue; var y0 = LineModel.LaneYellowRows(ei, 0); if (y0 != null) foreach (var v in y0) if (v.y < 90f && Mathf.Abs(v.x - s) < near) { near = Mathf.Abs(v.x - s); mid = v.y; }
+                        return (At(s) - mid) * sign > -0.4f;
+                    }
                     var world = PwWorld(e, l); var turn = PwTurns(world, l);
                     var pcs = new List<Vector2[]>(16); var bp = new List<float>(64);
                     void Lay(float a, float b)
                     {
-                        if (b - a < 0.15f) return; foreach (var g in gaps) if (g.x < b - 0.02f && g.y > a + 0.02f) { Lay(a, Mathf.Min(b, g.x)); Lay(Mathf.Max(a, g.y), b); return; }
+                        if (b - a < 0.15f) return; foreach (var g in gaps) if (g.x < b - 0.02f && g.y > a + 0.02f && !((atBar & 1) != 0 && g.y > s1 - PwBarReachM) && !((atBar & 2) != 0 && g.x < s0 + PwBarReachM)) { Lay(a, Mathf.Min(b, g.x)); Lay(Mathf.Max(a, g.y), b); return; }
                         float la = At(a), lb = At(b), hw = (bar9 ? PwBarHalfW : style == 2 ? DWHalf : PwHalfW) * Mathf.Clamp(Mathf.Sqrt((b - a) * (b - a) + (lb - la) * (lb - la)) / (b - a), 1f, 2f);
                         pcs.Add(new[] { new Vector2(la - hw, a), new Vector2(la + hw, a), new Vector2(lb + hw, b), new Vector2(lb - hw, b) }); bp.Add(a); bp.Add(b); PwMetres += b - a;
                     }

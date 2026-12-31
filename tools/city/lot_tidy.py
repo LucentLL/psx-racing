@@ -25,6 +25,11 @@ SHORT, CORNER, CHANGES, SHARE, TOL = 6.5, 45.0, 5, 0.62, 2.5
 ARM_W, ARM_L, REACH, ROAD = 9.0, 9.0, 2.0, 14.0
 
 
+class Trims(list):
+    """the trims, and behind them what soft_lots.py wrote ("FILL"): carried along, so that no writer loses it (12-30: one did, for the whole city)"""
+    tail = b""
+
+
 def read(path):
     d = open(path, "rb").read(); p = 0
 
@@ -45,12 +50,18 @@ def read(path):
     for _ in range(u("i")[0]):
         k, nr = u("BH"); R = rings(nr); a = p; n, = u("B"); p += 17 * n; polys.append([k, R, d[a:p]])
     a = p; mouths = [list(u("iifbffffB")) for _ in range(u("i")[0])]
-    trims = []
+    trims = Trims()
     for _ in range(u("i")[0]):
         li, n = u("iH"); P = []
         for _ in range(n):
             nr, = u("H"); P.append(rings(nr))
         trims.append([li, P])
+    a = p
+    if d[p:p + 4] == b"FILL":
+        p += 4
+        for _ in range(u("i")[0]):
+            rings(u("BH")[1])
+    trims.tail = d[a:p]
     if p != len(d):
         raise SystemExit("read %d of %d bytes" % (p, len(d)))
     return head, polys, mouths, trims
@@ -73,6 +84,9 @@ def write(path, head, polys, mouths, trims):
         o += struct.pack("<iH", li, len(P))
         for R in P:
             o += struct.pack("<H", len(R)); rings(R)
+    if not isinstance(trims, Trims):
+        raise SystemExit("write the trims that read() gave: the fill pieces behind them would be lost")
+    o += trims.tail
     open(path, "wb").write(o); return len(o)
 
 

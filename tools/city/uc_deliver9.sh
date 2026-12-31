@@ -1,0 +1,10 @@
+# uc/deliver.sh N SET NAME BUILD "note" : data folder dataN + outline set SET -> batch1\from_ground\NAME (complete data folder, race files fitted to its street file, md5.txt, CHANGED.txt against lap 8's set uc_set5 and against LANES' folder)
+set -e; cd /c/Users/mcgee/PSXWork/ground/j145; D="/d/Claude Code/scratch_1224/ground/t145/data$1"; R=/c/Users/mcgee/PSXWork/batch1/from_ground/$3; L=${LF:-/c/Users/mcgee/PSXWork/batch1/from_lanes/uc_profile41}; [ ! -e $R ]
+bash uc/refit9.sh "D:/Claude Code/scratch_1224/ground/t145/data$1/Assets/PSXRacing/Resources/charlotte_city.bytes" > uc/refit$1.log 2>&1; for d in CityTracks CityCheckpoints; do cp /c/Users/mcgee/PSXWork/ground/races9/$d/*.json "$D/Assets/PSXRacing/Resources/$d/"; done
+mkdir -p $R; cp -r "$D/Assets" "$D/CityPlan" $R/; cp $2/outlines145.json $2/rows145.tsv $R/; for f in medians_c7.json new_medians.json new_streets.json; do [ -f $L/$f ] && cp $L/$f $R/ || true; done
+(cd /c/Users/mcgee/PSXWork/city1; py -3 -B sections.py "$(cygpath -m $R)" C:/Users/mcgee/PSXLab) > uc/sections$1.txt 2>&1 || { cat uc/sections$1.txt; echo "STOP: a file has lost a section or is smaller than the game's"; exit 1; }; tail -1 uc/sections$1.txt
+py -3 -W ignore uc/offcity.py "D:/Claude Code/scratch_1224/ground/t145/data$1" t/listUC15.txt | tee uc/offcity$1.txt | cut -c1-200; grep -q "^0 finds" uc/offcity$1.txt
+(cd $R; find . -type f ! -name md5.txt ! -name CHANGED.txt | sort | xargs -d '\n' md5sum > md5.txt)
+set +e; { echo "program: branch outline145-1226 at $4 or later. $5"; echo "== files that differ from LANES' folder (same name)"; (cd $R; find . -name "charlotte_*.bytes" | while read f; do b=$(basename $f); [ -f $L/$b ] && { cmp -s $f $L/$b && echo "same    $b" || echo "DIFFERS $b"; }; done)
+echo "== against uc_streets12"; (cd $R; find . -name "charlotte_*" -type f | while read f; do b=$(basename $f); if [ -f ../uc_streets12/$f ]; then cmp -s $f ../uc_streets12/$f && echo "same    $b" || echo "DIFFERS $b"; else echo "NEW     $b"; fi; done); } > $R/CHANGED.txt
+cat $R/CHANGED.txt; du -sm $R | cut -f1; tail -12 uc/refit$1.log | cut -c1-200

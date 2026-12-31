@@ -116,7 +116,7 @@ namespace PSXRacing.City
                     for (int r = 0; r < lot.runFoot.Length; r++)
                     {
                         Vector2 u = lot.runU != null ? lot.runU[r] : lot.u, v = new Vector2(-u.y, u.x);
-                        for (int i = 0; i < lot.runN[r]; i++) { Vector2 m = lot.runFoot[r] + u * ((i + 0.5f) * StallW) + v * (StallD * 0.5f); sb18At.Add(new Vector4(m.x, m.y, v.x, v.y)); }
+                        for (int i = 0; i < lot.runN[r]; i++) { Vector2 m = lot.runFoot[r] + u * ((i + 0.5f) * StallW) + v * (StallD * 0.5f); if (WayHere(m)) continue; sb18At.Add(new Vector4(m.x, m.y, v.x, v.y)); }
                     }
                 }
             int N = sb18At.Count; if (N < 41) return;
@@ -217,7 +217,7 @@ namespace PSXRacing.City
                 for (int k = 0; k < cells.Count; k += Mathf.Max(1, cells.Count / 40))
                 {
                     Vector2 p = fdMin + new Vector2((cells[k] % Sb15N + 0.5f) * Sb15Cell, (cells[k] / Sb15N + 0.5f) * Sb15Cell);
-                    if (!map.NearestRoadPoint(p, 60f, true, out int ei, out float s, out float d)) continue;
+                    if (!FrontStreet(map, p, 60f, out int ei, out float s, out float d)) continue;
                     var e = map.edges[ei]; if (e.tunnel || e.bridge || e.cls >= 7) continue;
                     float q = (e.cls >= 3 ? 3f : e.cls == 2 ? 2f : 1f) / (d + 12f);
                     if (q > bq) { bq = q; be = ei; bs = s; near = p; }
@@ -355,7 +355,7 @@ namespace PSXRacing.City
 
         static bool Sb15StallOk(CityMap map, Vector2 m, Vector2 t, Vector2 nose)
         {
-            if (m.x < fdMin.x + 3f || m.y < fdMin.y + 3f || m.x > fdMin.x + TileSize - 3f || m.y > fdMin.y + TileSize - 3f || !Sb15Bare(map, m)) return false;
+            if (m.x < fdMin.x + 3f || m.y < fdMin.y + 3f || m.x > fdMin.x + TileSize - 3f || m.y > fdMin.y + TileSize - 3f || !Sb15Bare(map, m) || WayHere(m)) return false;
             if (Sb15Taken(m, 0.6f) || Sb15Taken(m + nose * 2.4f, 0.3f) || Sb15Taken(m - nose * (StallD * 0.5f + 2f), 0f) || Sb15ByMapped(map, m, t, nose)) return false;
             if (CityStations.Near(map, m, 3f)) return false;
             float lo = float.MaxValue, hi = float.MinValue;

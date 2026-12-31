@@ -232,7 +232,7 @@ namespace PSXRacing.City
             // (a big building's street can be more than 70 m from its middle: the reach grows with its plan)
             float reach = 70f + Mathf.Max(f.hu, f.hv);
             if (cov && NearestLotPoint(map, f.centre, 90f, out q)) { }
-            else if (map.NearestRoadPoint(f.centre, reach, true, out int ei, out float s, out _)) q = map.edges[ei].PointAt(s);
+            else if (FrontStreet(map, f.centre, reach, out int ei, out float s, out _)) q = map.edges[ei].PointAt(s);
             else return false;
             var to = q - f.centre;
             if (to.sqrMagnitude < 1e-4f) return false;
@@ -714,7 +714,7 @@ namespace PSXRacing.City
         static int AuditFrontWall(CityMap map, Vector2 centre, List<Vector2> poly)
         {
             if (FloorAudit == null || floorAuditId == int.MinValue) return -1;
-            if (!map.NearestRoadPoint(centre, 70f, true, out int ei, out float s, out _)) return -1;
+            if (!FrontStreet(map, centre, 70f, out int ei, out float s, out _)) return -1;
             var to = (map.edges[ei].PointAt(s) - centre).normalized;
             int best = -1; float bestDot = 0.5f;
             for (int i = 0; i < poly.Count; i++)

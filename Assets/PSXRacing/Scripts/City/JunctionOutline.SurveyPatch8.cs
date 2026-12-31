@@ -782,9 +782,10 @@ namespace PSXRacing.City
                 foreach (var a in j.approaches)
                 {
                     if (!js.nodes.Contains(a.node) || (!j.signal && a.ctl != 2) || !js.inside.Contains(a.edge)) continue;
+                    float bL = a.inL, bR = a.inR; if (!OpBar(map, a, ref bL, ref bR)) continue;   // (MEDIANS 145) CityMeshes.OnePaint.cs
                     var e = map.edges[a.edge]; RsPaintU(e, false, out int slot, out float uR, out float uL); var r = a.Right; var nl = new Vector2(-r.y, r.x).normalized;
                     var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = a.edge; st.armB = -1; st.half = 0.225f; st.slot = slot; st.uR = uR; st.uL = uL;
-                    var p0 = a.at + r * a.inL; var p1 = a.at + r * a.inR; var q0 = new Vector2(p0.x - origin.x, p0.y - origin.z); var q1 = new Vector2(p1.x - origin.x, p1.y - origin.z);
+                    var p0 = a.at + r * bL; var p1 = a.at + r * bR; var q0 = new Vector2(p0.x - origin.x, p0.y - origin.z); var q1 = new Vector2(p1.x - origin.x, p1.y - origin.z);
                     st.c.Add(q0); st.c.Add(q1); st.n.Add(nl); st.n.Add(nl); st.v.Add(0f); st.v.Add(0f); st.paint.Add(true);
                     st.x0 = Mathf.Min(q0.x, q1.x) - 0.5f; st.x1 = Mathf.Max(q0.x, q1.x) + 0.5f; st.z0 = Mathf.Min(q0.y, q1.y) - 0.5f; st.z1 = Mathf.Max(q0.y, q1.y) + 0.5f;
                     throughStrips.Add(st); SpBars++;

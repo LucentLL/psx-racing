@@ -188,6 +188,28 @@ namespace PSXRacing.City
             return float.NaN;
         }
 
+        /// <summary>(GROUND 12-30, PSX_CITY_WALKBANK=1) THE BANK ENDS AT A PARKING LOT'S EDGE. Behind a walk or a curb the grass falls 1 in 4 until it meets the land; a lot that lies lower and nearer than
+        /// four times the drop was run over (a planted strip moves the walk out, and its bank with it: along North Tryon Street a lot's curb lay 28 in under the grass, and 10 ft of its asphalt).
+        /// There the bank keeps a foot of level ground and falls as steeply as it must to reach the lot's edge, 1 in 2 at the most (where that is not enough the bank lies on the lot's first feet as before). A driveway and a lot's
+        /// entrance have their own ramps and stay.</summary>
+        static void LotBank(CityMap map, Vector2 s0, Vector2 outw, float y0, float run, float crossFall, ref float shoulder, ref float slope)
+        {
+            if (!WalkBankOn || !LotsOn || !WalkBackRayLots(map, s0, s0 + outw * run) || rayLots.Count == 0) return;
+            for (float e = LotBankStepM; e <= run + 1e-3f; e += LotBankStepM)
+            {
+                var q = s0 + outw * e; float l = LatticeY(map, q.x, q.y);
+                if (y0 - crossFall * Mathf.Min(e, shoulder) - slope * Mathf.Max(0f, e - shoulder) <= l) return;
+                bool on = false; foreach (int li in rayLots) { var b = map.lots[li].box; if (q.x >= b.x && q.x <= b.z && q.y >= b.y && q.y <= b.w && InRing(map.lots[li].ring, q)) { on = true; break; } }
+                if (!on) continue;
+                float room = e - LotBankStepM, drop = y0 - l; if (room < 0.5f || drop < 0.03f) return;
+                float lv = Mathf.Min(shoulder, 0.3f), t = drop / (room - lv); if (t > RoadsideRules.CityBankSlope) { lv = 0f; t = drop / room; }
+                if (t <= slope) { shoulder = Mathf.Max(0f, room - drop / slope); return; }   // (only the level run was too long)
+                LotBanks++; if (t > RoadsideRules.CityBankSlope) { t = RoadsideRules.CityBankSlope; LotBanksOver++; }
+                shoulder = lv; slope = t; return;
+            }
+        }
+        const float LotBankStepM = 0.25f; public static int LotBanks, LotBanksOver;
+
         /// <summary>Is the plan point on a parking lot (its ring) or a lot
         /// entrance's apron?</summary>
         /// (Of the lots and aprons <see cref="WalkBackRayLots"/> gathered.)

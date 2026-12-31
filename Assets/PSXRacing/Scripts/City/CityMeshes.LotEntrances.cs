@@ -639,6 +639,7 @@ namespace PSXRacing.City
             var by = new Dictionary<long, List<int>>();
             for (int i = 0; i < na; i++)
             {
+                if (ShutWaysOn && CurbShutEntrance(map, i)) continue;   // (GROUND 12-30) the photo shows a closed curb here: no ramp either. The verge still ran up to it as asphalt, a star on the lawn (Harris at 5990,13670)
                 var en = map.lotEntrances[i];
                 LotEntFrame(map.edges[en.edge], en.s, en.side, out var mouth, out var n, out var t);
                 // (the asphalt the throat is laid in: the lot's own, new or old)
@@ -1202,6 +1203,8 @@ namespace PSXRacing.City
         static void LotEntCorridor(CityMap map, CityMap.Edge e, float s, int side, float half, int li, float gap, List<CityMap.Lot> lots)
         {
             LotEntFrame(e, s, side, out var mouth, out var n, out var t);
+            // (GROUND 12-30) the photo shows a closed curb here: no way is paved over the grass either (its entrance is left out already, CurbShutEntrance)
+            if (ShutWaysOn && CurbShutMouth(mouth, n)) { CurbShutWays++; Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture, "[City] SHUTWAYS: no way paved to lot {0} at ({1:0.0}, {2:0.0}), the curb is closed there", li, mouth.x, mouth.y)); return; }
             var lot = map.lots[li];
             // from INSIDE the pavement as this pass reads it: the road's eases (a turn bay, a taper: after
             // ComputeTrims) move its drawn edge a lane either way, and the tile cuts the lot along the

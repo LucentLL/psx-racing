@@ -694,6 +694,31 @@ namespace PSXRacing.City
                 foreach (int i in map.nodeEdges[o]) { var h = map.edges[i]; if (h == e || h.link) continue; float r = ArmRank(h); if (r > best) { best = r; host = h; } }
                 if (host != null) mergeAgeHost[e.index] = host;
             }
+            // (12-30, W.T. Harris to University City Boulevard: gray lanes ran into a black road at a straight edge) a road that splits off a street, without a turn, was paved with it: its pieces wear that street's asphalt to the far end
+            var go = new Queue<(CityMap.Edge e, CityMap.Edge host, int deep)>();
+            foreach (var e in map.edges)
+            {
+                if (!e.link || !e.oneway || e.cls > 3 || e.a == e.b || mergeAgeHost.ContainsKey(e.index)) continue; CityMap.Edge host = null; float best = 0.77f; var way = OutDir(e, e.a);
+                foreach (int i in map.nodeEdges[e.a]) { var h = map.edges[i]; if (h == e || h.link || h.cls > 3 || h.bridge || string.IsNullOrEmpty(h.name)) continue; float d = -Vector2.Dot(OutDir(h, e.a), way); if (d > best) { best = d; host = h; } }
+                if (host != null) go.Enqueue((e, host, 0));
+            }
+            while (go.Count > 0)
+            {
+                var (e, host, deep) = go.Dequeue(); if (mergeAgeHost.ContainsKey(e.index)) continue; mergeAgeHost[e.index] = host; if (deep > 8) continue; var way = -OutDir(e, e.b);
+                foreach (int i in map.nodeEdges[e.b]) { var h = map.edges[i]; if (h != e && h.link && h.oneway && h.a == e.b && h.cls <= 3 && Vector2.Dot(OutDir(h, e.b), way) > 0.77f) go.Enqueue((h, host, deep + 1)); }
+            }
+            // and one that starts at a crossing and joins a street without a turn wears the street's it joins, back to that crossing: a straight edge between two asphalts belongs at a stop line, not beside the lanes one drives in
+            foreach (var e in map.edges)
+            {
+                if (!e.link || !e.oneway || e.cls > 3 || e.a == e.b || mergeAgeHost.ContainsKey(e.index)) continue; CityMap.Edge host = null; float best = 0.77f; var way = OutDir(e, e.b);
+                foreach (int i in map.nodeEdges[e.b]) { var h = map.edges[i]; if (h == e || h.link || h.cls > 3 || h.bridge || string.IsNullOrEmpty(h.name)) continue; float d = -Vector2.Dot(OutDir(h, e.b), way); if (d > best) { best = d; host = h; } }
+                if (host != null) go.Enqueue((e, host, 0));
+            }
+            while (go.Count > 0)
+            {
+                var (e, host, deep) = go.Dequeue(); if (mergeAgeHost.ContainsKey(e.index)) continue; mergeAgeHost[e.index] = host; if (deep > 8) continue; var way = -OutDir(e, e.a);
+                foreach (int i in map.nodeEdges[e.a]) { var h = map.edges[i]; if (h != e && h.link && h.oneway && h.b == e.a && h.cls <= 3 && Vector2.Dot(OutDir(h, e.a), way) > 0.77f) go.Enqueue((h, host, deep + 1)); }
+            }
         }
         static bool ThruSeen(CityMap map, Trims t, int n, Surface now, out Surface s)
         {
