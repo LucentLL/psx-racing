@@ -591,6 +591,15 @@ namespace PSXRacing.EditorTools
                 s.pendingParts.Add(new PendingPart { carId = car.id, label = "Paint", stat = "paint", readyDay = s.day + 2, readySlot = 1, venue = CarWhere.VenuePaint, paintSkin = "x" });
                 Call("91_paint_booth", PhoneTalk.Call(s, P("paint")));
 
+                // ---- PC152: which car the parts are for, and the color said back (one car at Delmar, one at home) ----
+                Hired();
+                Friend("mechanic", 8, 6, 0); Friend("paint", 8, 6, 0);
+                Towed();
+                t1 = PhoneTalk.Call(s, P("mechanic"));
+                Pick(t1, "parts");
+                Call("93_parts_which", t1);
+                Call("93_paint_color", PhoneTalk.Open(s, new PhoneCall { place = "paint", matter = PhoneTalk.AboutColor, id = other.id + "|" + PaintMix.Code(new Color32(170, 24, 20, 255)) }));
+
                 // ---- everybody with news at once ----
                 Hired();
                 s.streetRep = 60f; s.blInvited = true; Blacklist.SeedBoard(s);

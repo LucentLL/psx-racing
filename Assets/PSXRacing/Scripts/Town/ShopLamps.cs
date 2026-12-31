@@ -11,7 +11,8 @@ namespace PSXRacing.Town
     /// before the counter, one in the kitchen). Panels that hang together share one lamp of the lamp table
     /// (StreetLights, kind Point: every wall, prop and person is lit by it like by any other), so three lamps in all.
     /// At DUSK and NIGHT only, and only while the eye is inside the room: from the street the table's places belong to
-    /// the cars. LAB row "tonyslights", live. By day nothing here is on, and the picture is the one it was.
+    /// the cars; what the street sees of the open shop is ShopWindow's. LAB row "tonyslights", live. By day nothing here
+    /// is on, and the picture is the one it was.
     /// </summary>
     public sealed class ShopLamps : MonoBehaviour
     {
@@ -33,7 +34,13 @@ namespace PSXRacing.Town
         readonly List<int> lamps = new List<int>();
         MaterialPropertyBlock glow;
         Bounds room;
+        ShopWindow window;
         float level, shown = -1f;
+
+        /// <summary>The room behind the glass, wall to wall, and its floor.</summary>
+        public Bounds Room => room;
+        public float Floor { get; private set; }
+        public bool IsPanel(Renderer r) => panels.Contains(r);
 
         /// <summary>Panels found, lamps they share, and how far they are up, 0 to 1 (the picture tool).</summary>
         public int Panels => panels.Count;
@@ -47,7 +54,7 @@ namespace PSXRacing.Town
                 foreach (var r in shop.GetComponentsInChildren<MeshRenderer>())
                     if (r.name == "Light" || r.name.StartsWith("Light.")) panels.Add(r);
             if (panels.Count == 0) { enabled = false; return; }
-            room = panels[0].bounds;
+            room = panels[0].bounds; Floor = room.min.y - 3.55f;   // (the panels hang 3.58 m over the shop's floor)
             var sum = new List<Vector4>();
             foreach (var r in panels)
             {
@@ -63,24 +70,28 @@ namespace PSXRacing.Town
             room.Expand(new Vector3(deep ? 1.9f : 5.4f, 0f, deep ? 5.4f : 1.9f));
             room.Encapsulate(new Vector3(room.center.x, room.max.y - 3.9f, room.center.z));
             glow = new MaterialPropertyBlock();
+            window = ShopWindow.Begin(this, shop);
         }
 
         void LateUpdate()
         {
             var cam = Camera.main;
-            bool want = On && cam != null && Shader.GetGlobalFloat(NightId) >= FromNight && room.Contains(cam.transform.position);
+            bool dark = Shader.GetGlobalFloat(NightId) >= FromNight;
+            bool want = On && dark && cam != null && room.Contains(cam.transform.position);
             level = Mathf.MoveTowards(level, want ? 1f : 0f, Time.unscaledDeltaTime / Seconds);
+            window.Tick(dark, level);
+            float up = window.Open ? 1f : level;
+            if (shown != up)
+            {
+                shown = up;
+                glow.SetFloat(EmissionId, up);
+                foreach (var r in panels) if (r != null) r.SetPropertyBlock(up > 0f ? glow : null);
+            }
             if (level <= 0f && lamps.Count == 0) return;
             for (int i = 0; i < at.Count; i++)
             {
                 if (lamps.Count <= i) lamps.Add(StreetLights.Add(this, at[i], Radius, Tube, 0f, StreetLights.Kind.Point));
                 StreetLights.Set(lamps[i], at[i], Intensity * level, level > 0f);
-            }
-            if (shown != level)
-            {
-                shown = level;
-                glow.SetFloat(EmissionId, level);
-                foreach (var r in panels) if (r != null) r.SetPropertyBlock(level > 0f ? glow : null);
             }
             if (level <= 0f) Out();
         }

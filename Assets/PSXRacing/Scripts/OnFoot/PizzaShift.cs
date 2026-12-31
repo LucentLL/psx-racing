@@ -319,7 +319,9 @@ namespace PSXRacing.OnFoot
 
             var car = S.ActiveCar;
             if (car == null) { screen?.Toast("no car to deliver in"); return; }
+            if (car.engineBlown) { screen?.Toast(LifeRules.BlownLine); return; }   // life152: he came by cab, and the car he owns is a shell
             if (car.noWheels) { screen?.Toast(LifeRules.NoWheelsLine); return; }
+            if (CrashFates.Undrivable(car)) { screen?.Toast(CrashFates.WreckLine); return; }
             if (car.fuel <= 5f) { screen?.Toast("not enough fuel — the tank is dry"); return; }
             if (SkipPrompt.Ask(S, WorkSchedule.BlocksToSpend(S), SkipPrompt.Takes("THE SHIFT", "WORK ANYWAY", "shift", blocks: WorkSchedule.BlocksToSpend(S)), Drive, SkipAsk.Shift)) return;
             // Belt and braces: the venue is rolled at the counter, and carrying

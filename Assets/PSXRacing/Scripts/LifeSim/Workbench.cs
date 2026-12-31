@@ -688,7 +688,7 @@ namespace PSXRacing.LifeSim
                 {
                     job.partInHand = false;
                     r.line = "You ruin the new part. " + lost + " Another costs " + MenuKit.Money(job.partCost) + ".";
-                    s.calendarLog.Add(LifeRules.LogDate(s.day) + ": ruined a part working on " + f.label + " (your own work)");
+                    s.calendarLog.Add(LifeRules.CarLine(s, car) + "ruined a part working on " + f.label + " (your own work)");
                 }
                 return r;
             }

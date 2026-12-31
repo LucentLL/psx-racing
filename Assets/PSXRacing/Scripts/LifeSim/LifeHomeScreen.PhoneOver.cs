@@ -706,14 +706,18 @@ namespace PSXRacing.LifeSim
                 if (pill == "REGULAR" && lv != 2) pill = Relations.LevelNames[lv] + ", REGULAR";
                 pillBg = lv >= 3 ? StGoodBg : lv <= 1 ? StBadBg : pill == "REGULAR" ? StGoodBg : StNoneBg;
             }
-            float nameW = inner - hangW - 14f, pw = pill != null ? CdPillW(pill) : 0f, wants = EvTextW(who, low ? 24 : 28, true) * EvSq;
+            // life152: the car they talk about, to see: he has two Chevrolets, and one of them got the other's parts
+            const float PhotoW = 109f;
+            bool photo = car != null && caller == null && talkProof == null && inner - hangW - 14f - PhotoW - 12f >= 230f;
+            if (photo) CarPhotoBox(body, car, x + inner - hangW - 14f - PhotoW, top, PhotoW, headH - 4f);
+            float nameW = inner - hangW - 14f - (photo ? PhotoW + 12f : 0f), pw = pill != null ? CdPillW(pill) : 0f, wants = EvTextW(who, low ? 24 : 28, true) * EvSq;
             bool pillUp = pill != null && wants + pw + 14f <= nameW;
             EvLine(who, low ? 24 : 28, x, y, pillUp ? nameW - pw - 14f : nameW, nameH, MenuKit.Accent);
             if (pillUp) CdPill(null, pill, x + Mathf.Min(wants, nameW - pw - 14f) + 14f + pw, y - (nameH - 28f) * 0.5f, pillBg);
             y -= nameH;
-            string sub = caller != null ? "ON TONY'S LINE" : p != null ? PlaceKindLine(p) + (pill != null && !pillUp ? "  ·  " + pill : "") + (car != null ? "  ·  " + LifeRules.ShortName(car) : "")
+            string sub = caller != null ? "ON TONY'S LINE" : p != null ? PlaceKindLine(p) + (pill != null && !pillUp ? "  ·  " + pill : "") + (car != null ? "  ·  " + PhoneTalk.CarTold(S.cars, car).ToUpperInvariant() : "")
                        : machineList.Count > 0 ? "MESSAGE " + (machineAt + 1) + " OF " + machineList.Count : "";
-            EvLine(sub, 20, x, y, inner, subH, MenuKit.Dim, TextAnchor.MiddleLeft, false);
+            EvLine(sub, 20, x, y, photo ? nameW : inner, subH, MenuKit.Dim, TextAnchor.MiddleLeft, false);
             y = top - headH;
 
             // ---- what they say ----

@@ -67,6 +67,7 @@ namespace PSXRacing.EditorTools
                 {
                     s.newspaper.Clear(); s.viewings.Clear();
                     CarMarket.RefreshListings(s);
+                    s.newspaper.RemoveAll(l => l.shell);   // (life152: every one of them is towed: TestShells)
                     foreach (var l in s.newspaper) if (!l.isNew && l.problem.Length > 0 && i % 2 == 0) l.problem = "Bad transmission";
                     foreach (var l in s.newspaper)
                     {

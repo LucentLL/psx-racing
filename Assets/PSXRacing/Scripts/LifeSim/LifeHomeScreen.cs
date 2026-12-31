@@ -314,6 +314,7 @@ namespace PSXRacing.LifeSim
             if (tab == "tapes") ToRecordings();   // footage144: a recording was watched; its folder is on the computer
             if (PendingClub != null) { if (tab == "club") clubView = PendingClub; PendingClub = null; }
             if (PendingPartsCall != null) { if (tab == "tune") partsCall = PendingPartsCall; PendingPartsCall = null; }
+            if (PendingColorCall != null) { if (tab == "paint") colorCall = PendingColorCall; PendingColorCall = null; }
 
             // A TOWN ERRAND'S WAY BACK ONLY SURVIVES THE HOP THAT ARMED IT.
             // TownReturn is a static, so without this a shop visit three
@@ -1449,6 +1450,7 @@ namespace PSXRacing.LifeSim
                 PhoneLine.HangUp();
             }
             if (partsCall != "" && !PartsPage(tab)) partsCall = "";   // life151: he went to another page, so he has hung up
+            if (colorCall != "" && tab != "paint") colorCall = "";    // life152: the same with the paint shop
             DynoGate();   // LifeHomeScreen.DynoShop.cs: his car stands on the rollers
             GapGate();   // life148: he waits at a track for the next race (LifeHomeScreen.EventGap.cs)
             if (FateDue()) tab = "fate";   // R1c-A: the hospital, a write-off, the obituary come first
@@ -1570,6 +1572,7 @@ namespace PSXRacing.LifeSim
                 case "enginepaths": BuildEnginePaths(); break;
                 case "partline": BuildPartLine(); break;
                 case "workorder": BuildWorkOrder(); break;
+                case "workcar": BuildWorkCar(); break;
                 case "repairs": BuildRepairs(); break;
                 case "market": BuildMarket(); break;
                 case "dealer": BuildDealer(); break;
@@ -1806,6 +1809,7 @@ namespace PSXRacing.LifeSim
             {
                 var v = Viewings.ByKey(S, S.activeViewing);
                 if (v != null && v.source == "lot") return "dealer";
+                if (v != null && v.source == "yard") return "junkyard";
             }
             return ParentTabOf(tab);
         }
@@ -1850,6 +1854,7 @@ namespace PSXRacing.LifeSim
                 case "enginepaths":
                 case "partline":
                 case "workorder":
+                case "workcar":
                 case "repairs": return "tune";   // (PartsParentOf knows the step between)
                 // Everything you can do to ONE car backs out to that car's page,
                 // not to the list: the player picked a car and then picked an
@@ -1990,6 +1995,7 @@ namespace PSXRacing.LifeSim
             if (CardViewsBack()) return;   // MENUS-1222: a card of BILLS or THE JOB backs out to its page
             if (HomePcBack()) return;   // a web page backs out to the map, a call to the list
             if (partsCall != "" && tab == "tune") { PartsCallBack(false); return; }   // life151: they are still on the line
+            if (colorCall != "" && tab == "paint") { ColorCallBack(false); return; }
             FlushSetup();
             bool toCar = (tab == "service" || tab == "paint") &&
                          Town.TownReturn.Pending && CarWhere.Available(S, S.ActiveCar);
@@ -4119,7 +4125,7 @@ namespace PSXRacing.LifeSim
             EngineJobBlock(car, ref y, away);
             if (car.engineBlown)
             {
-                MenuKit.Label(body, "It let go out on the road. Nothing else on this car " +
+                MenuKit.Label(body, (car.engineStory == Shells.Story ? "" : "It let go out on the road. ") + "Nothing else on this car " +
                     "matters until there is an engine in it.", MenuKit.Tiny,
                     new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                     MenuKit.Dim, ColW, height: 22f);

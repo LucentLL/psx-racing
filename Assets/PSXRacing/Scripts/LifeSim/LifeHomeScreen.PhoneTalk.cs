@@ -140,9 +140,10 @@ namespace PSXRacing.LifeSim
             if (phonePlace != t.place.id) { phonePlace = t.place.id; phoneFrom = ""; }   // the paper gave him the seller's number; the insurer put him through
             if (door == "maps") { PrintEventMaps(t.ev); LifeSimManager.Save(); }   // signed up: the roads' maps come off the printer
             if (ground != null && door == "seller" && !OverOut) { buyTarget = t.ad; tab = "buy"; Rebuild(); return; }   // (from the street: the ad's own page has the way there)
-            if ((door == "market" || door == "dyno" || door == "club" || door == "seller" || door == "cab" || door == "parts") && OverOutSays()) { Rebuild(); return; }
+            if ((door == "market" || door == "dyno" || door == "club" || door == "seller" || door == "cab" || door == "parts" || door == "color") && OverOutSays()) { Rebuild(); return; }
             if (door == "market") { buyTarget = null; PhoneDoor("market"); return; }
             if (door == "parts") { PartsCallOpen(t.place, t.car); return; }   // life151: the parts shop's pages, they stay on the line
+            if (door == "color") { ColorCallOpen(t.place, t.car); return; }   // life152: the paint page's colors, they stay on the line
             if (door == "club") { clubView = t.place.club.id; confirmLeaveClub = false; PhoneDoor("club"); return; }
             if (door == "dyno") { TalkDrop(); phonePlace = ""; if (OverUp) PhoneLine.HangUp(); DynoGo(); return; }
             if (door == "seller") { var ad = t.ad; TalkDrop(); phonePlace = ""; DriveToSeller(ad); if (OverUp && tab == lineTab) PhoneLine.HangUp(); return; }

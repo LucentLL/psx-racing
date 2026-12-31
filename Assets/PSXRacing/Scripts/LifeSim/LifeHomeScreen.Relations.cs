@@ -227,6 +227,7 @@ namespace PSXRacing.LifeSim
             }
             var sale = tab == "viewing" ? Viewings.ByKey(S, S.activeViewing)
                      : (tab == "inspect" || tab == "inspectfocus") && InspectingAVisit ? Viewings.VisitOf(S, InspectTarget) : null;
+            if (sale != null && sale.source == "yard") return "AT " + Junkyard.YardName.ToUpperInvariant();
             if (sale != null && sale.source != "lot") return "AT A PRIVATE SELLER'S";
             if (sale != null || tab == "dealer") return "AT " + CarWhere.DealerName;
             if (tab == "dyno" && DynoShop.There(S)) return "AT THE DYNO";

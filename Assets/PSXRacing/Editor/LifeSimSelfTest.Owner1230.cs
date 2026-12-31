@@ -50,6 +50,8 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestWorkOrderOldSave), TestWorkOrderOldSave);
                 Guard(nameof(TestWorkOrderPage), () => { bool menuWas = HomeMenu.On; HomeMenu.On = true; try { TestWorkOrderPage(); } finally { HomeMenu.On = menuWas; } });   // (as the game has it: the suite runs with the house menu off)
                 Guard(nameof(TestPartsAnswer), TestPartsAnswer);
+                Guard(nameof(RunPc152Tests), RunPc152Tests);   // 12-31: LifeSimSelfTest.Pc152.cs
+                LifeSimManager.UseScratchSave("selftest.owner1230");
                 Guard(nameof(TestFreeSeats), TestFreeSeats);
                 Guard(nameof(TestFreeWeight), TestFreeWeight);
                 Guard(nameof(TestBrakeWear), TestBrakeWear);
@@ -90,7 +92,11 @@ namespace PSXRacing.EditorTools
                 if (f == null) Check(false, "the page has a field " + name); else f.SetValue(screen, v);
             }
             public T Get<T>(string name) => (T)typeof(LifeHomeScreen).GetField(name, Any).GetValue(screen);
-            public object Call(string name, params object[] args) => typeof(LifeHomeScreen).GetMethod(name, Any).Invoke(screen, args);
+            public object Call(string name, params object[] args)
+            {
+                try { return typeof(LifeHomeScreen).GetMethod(name, Any).Invoke(screen, args); }
+                catch (TargetInvocationException e) { throw new System.Exception(name + ": " + e.InnerException); }   // (what went wrong on the page, not that something did)
+            }
 
             IEnumerable<T> All<T>() where T : Component =>
                 scene.GetRootGameObjects().Where(g => !before.Contains(g)).SelectMany(g => g.GetComponentsInChildren<T>(false));

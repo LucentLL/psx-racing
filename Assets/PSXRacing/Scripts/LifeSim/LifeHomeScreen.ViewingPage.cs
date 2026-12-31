@@ -17,7 +17,7 @@ namespace PSXRacing.LifeSim
         void BuildViewingCards(Viewing v, CarListing listing, CarSpec spec, bool lot)
         {
             const float G = 8f;
-            StripName("CAR FOR SALE");   // (whose it is, is in the header: HeaderWhere)
+            StripName(v.shell ? "CAR FOR SALE: IT DOES NOT RUN" : "CAR FOR SALE");   // (whose it is, is in the header: HeaderWhere)
             float y = CdTop, room = CdTop - CdFloor, lw = Mathf.Round(ColW * 0.47f), rx = ColL + lw + 16f, rw = ColR - rx;
 
             // ---- left: the car ----
@@ -25,8 +25,8 @@ namespace PSXRacing.LifeSim
             float sy = y - 34f, sh = Mathf.Round(room * 0.52f);
             if (spec != null)
             {
-                Viewer.Show(spec);
-                Viewer.Dress(v.car);
+                if (v.shell) Viewer.ShowOwned(v.car, spec);   // life152: its own primer, and no wheels on it where it has none
+                else { Viewer.Show(spec); Viewer.Dress(v.car); }
                 if (lot) Viewer.DealerPlate(CarWhere.DealerName);
                 if (Viewer.Shown != null) Viewer.AttachStudio(CdPanel("ViewCar", ColL, sy, lw, sh));
             }
@@ -38,10 +38,19 @@ namespace PSXRacing.LifeSim
 
             // ---- what is wrong with it, as far as anybody has found ----
             var known = new List<CarFault>(FaultView.KnownList(v.car));
+            bool opened = Shells.EngineSeen(v);   // life152: before he looks, what the seller says and what stands there for all to see
+            if (v.shell)
+            {
+                if (v.car.noWheels) known.Insert(0, new CarFault { id = "", label = "No wheels: a used set, from the yard", cost = Shells.WheelSetPrice(v.car) });
+                known.Insert(0, opened ? new CarFault { id = "", label = "Seized engine: a rebuild", cost = LifeRules.EngineJobPrice(v.car, LifeRules.JobRebuild) }
+                                       : new CarFault { id = "", label = "It does not run: they do not know why" });
+            }
             float kh = ly - CdFloor;
             CdPanel("ViewKnown", ColL, ly, lw, kh);
             bool looked = v.lookedOver || v.testDrove;
             string head = known.Count == 0 ? (looked ? "NOTHING WRONG THAT YOU HAVE FOUND" : "YOU HAVE NOT LOOKED AT IT YET")
+                        : v.shell ? !opened ? "YOU HAVE NOT LOOKED AT IT YET. WORTH ABOUT " + MenuKit.Money(Shells.Done(spec, v.car.odoMiles)) + " FINISHED"
+                                                       : "FOUND SO FAR, WITH BODY AND PAINT: " + MenuKit.Money(Shells.Work(S, v.car, false, false)) + ". WORTH ABOUT " + MenuKit.Money(Shells.Done(spec, v.car.odoMiles)) + " FINISHED"
                                            : known.Count + (known.Count == 1 ? " PROBLEM" : " PROBLEMS") + " OUT IN THE OPEN";
             EvLine(head, 20, ColL + 14f, ly - 6f, lw - 28f, 24f, known.Count > 0 ? MenuKit.Bad : looked ? Color.white : EvSilver, TextAnchor.MiddleLeft, true, null, 0.9f);   // HIDDEN-1222: not green, nothing promises it is sound
             float fy = ly - 34f;
@@ -52,7 +61,7 @@ namespace PSXRacing.LifeSim
                 bool last = i == rows * cols - 1 && known.Count > rows * cols;
                 float fx = ColL + 14f + (i / rows) * (fw + 16f), ty = fy - (i % rows) * 26f;
                 if (last) { EvLine("AND " + (known.Count - i) + " MORE: GET UNDER IT", 20, fx, ty, fw, 24f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, 0.86f); break; }
-                string cost = MenuKit.Money(known[i].cost), fx2 = S.debugMode ? FaultCatalog.EffectSummary(known[i].id) : "";   // R0b: no effect numbers
+                string cost = known[i].cost > 0 || !v.shell ? MenuKit.Money(known[i].cost) : "?", fx2 = S.debugMode ? FaultCatalog.EffectSummary(known[i].id) : "";   // R0b: no effect numbers
                 float cw = Mathf.Ceil(EvTextW(cost, 20, true) * EvSq) + 4f;
                 EvLine(known[i].label + (fx2.Length > 0 ? "  ·  " + fx2 : ""), 20, fx, ty, fw - cw - 8f, 24f, Color.white, TextAnchor.MiddleLeft, false, null, 0.9f);
                 EvLine(cost, 20, fx + fw - cw, ty, cw, 24f, MenuKit.Bad, TextAnchor.MiddleRight, true, null, 0.9f);
@@ -71,7 +80,7 @@ namespace PSXRacing.LifeSim
                     walkAwayArmed = null;
                     S.activeViewing = "";
                     LifeSimManager.Save();
-                    tab = lot ? "dealer" : "market"; Rebuild();
+                    tab = lot ? "dealer" : v.source == "yard" ? "junkyard" : "market"; Rebuild();
                 }, null, 24);
                 footY += 26f;
             }
@@ -114,7 +123,7 @@ namespace PSXRacing.LifeSim
             Pays(ways, opt =>
             {
                 string no = full ? "THE GARAGE IS FULL (" + Room.GarageSlots(S) + ")" : S.money < opt.downPayment ? "YOU HAVE " + MenuKit.Money(S.money) : null;
-                return (opt.isCash ? "BUY IT  " + MenuKit.Money(v.offerPrice) : MenuKit.Money(opt.downPayment) + " DOWN", opt.isCash ? "CASH" : Terms(opt), no, () =>
+                return (opt.isCash ? "BUY IT  " + MenuKit.Money(v.offerPrice) : MenuKit.Money(opt.downPayment) + " DOWN", v.shell ? "CASH, THE TRUCK HOME INCLUDED" : opt.isCash ? "CASH" : Terms(opt), no, () =>
                 {
                     string err = Viewings.Adopt(S, v, opt);
                     LifeSimManager.Save();

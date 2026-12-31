@@ -79,6 +79,6 @@ namespace PSXRacing.LifeSim
         }
 
         bool lineGone;
-        void OnDestroy() { lineGone = true; PhoneSounds.Quiet(); PhoneLine.ClearHost(this); }
+        void OnDestroy() { lineGone = true; PhotosAway(); PhoneSounds.Quiet(); PhoneLine.ClearHost(this); }
     }
 }

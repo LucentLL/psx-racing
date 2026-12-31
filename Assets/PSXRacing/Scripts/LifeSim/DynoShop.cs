@@ -15,6 +15,8 @@ namespace PSXRacing.LifeSim
         public string where = DynoShop.AtShop;
         /// <summary>The block it is booked for, and the price they said on the phone.</summary>
         public int day, slot, price;
+        /// <summary>life152: paid when the car was strapped down, the sheet and the file with it; a session of an older save has not.</summary>
+        public bool paid;
         /// <summary>How hot the engine stood after the last pull, C. 0: as the drive over left it.</summary>
         public float heatC;
         public List<DynoRun> pulls = new List<DynoRun>();
@@ -32,7 +34,7 @@ namespace PSXRacing.LifeSim
     {
         public const string AtShop = "shop";
         // ---------------- the numbers, all of them ----------------
-        /// <summary>For the visit, in cash, whatever number of pulls. (A mechanic's inspection starts at $120.)</summary>
+        /// <summary>For the session, in cash, before the first pull: whatever number of pulls, the printed sheet and the file with it. (A mechanic's inspection starts at $120.)</summary>
         public const int Price = 75;
         public const int Pulls = 3;
         /// <summary>He does not strap down a car with less than this in the tank, or in the cooling system (percent).</summary>
@@ -98,7 +100,7 @@ namespace PSXRacing.LifeSim
             if (v.state == 0) return false;
             bool gone = CarOf(s) == null, late = v.state == 1 && Ord(v) < Duty.NowOrd(s);
             if (!gone && !late) return false;
-            if (late) s.calendarLog.Add(LifeRules.LogDate(v.day) + ": never showed up at the dyno");
+            if (late) s.calendarLog.Add(LifeRules.LogDate(v.day) + ": never showed up at the dyno with the " + PhoneTalk.CarTold(s.cars, CarOf(s)));
             Forget(s);
             return true;
         }
@@ -111,6 +113,21 @@ namespace PSXRacing.LifeSim
             v.heatC = 0f;
             v.pulls.Clear();
             s.activeCar = v.carId;
+            Charge(s);
+        }
+
+        /// <summary>
+        /// THE SESSION IS PAID ONCE (life152; owner, 12-31, slide 8: "The printout should be complementary after paying for the dyno
+        /// session"): when the car is strapped down. Nothing at the end costs anything. (He was asked for the cash before he set out;
+        /// should some be missing now, they take what there is.)
+        /// </summary>
+        public static void Charge(LifeState s)
+        {
+            var v = Of(s);
+            if (v.state != 2 || v.paid) return;
+            v.price = Mathf.Clamp(s.money, 0, v.price);
+            s.money -= v.price;
+            v.paid = true;
         }
 
         /// <summary>This visit's last pull, or the car's last one in the folder.</summary>
@@ -147,27 +164,27 @@ namespace PSXRacing.LifeSim
             return l;
         }
 
-        /// <summary>Paid at the counter: the files go to the computer, the sheet to the printed pages, the block is gone. (He was
-        /// asked for the cash before he set out; should some be missing now, they take what there is and he is not held there.)</summary>
-        public static Printout Pay(LifeState s)
+        /// <summary>Done: the files go to the computer, the sheet to the printed pages, the block is gone. All of it was in the price.</summary>
+        public static Printout Done(LifeState s)
         {
             var v = Of(s);
             if (v.state != 2 || v.pulls.Count == 0) return null;
-            int bill = Mathf.Clamp(s.money, 0, v.price);
+            Charge(s);
             var paper = Dyno.Sheet(s, OnSheet(s));
             LifeHomeScreen.KeepPrint(s, paper);
             foreach (var r in Files(v)) Dyno.Keep(s, r);
             var last = v.pulls[v.pulls.Count - 1];
-            s.money -= bill;
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + last.car + " on the dyno, " + last.Hp + " hp and " + last.Lbft + " lb-ft at the wheels, " + MenuKit.Money(bill));
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + last.car + " on the dyno, " + last.Hp + " hp and " + last.Lbft + " lb-ft at the wheels, " + MenuKit.Money(v.price));
             Forget(s);
             LifeRules.SpendActivitySlot(s);
             return paper;
         }
 
-        /// <summary>Rolled off again without a pull: nothing to pay, the block is gone all the same.</summary>
+        /// <summary>Rolled off again without a pull: he has his money back, the block is gone all the same.</summary>
         public static void Leave(LifeState s)
         {
+            var v = Of(s);
+            if (v.state == 2 && v.paid && v.pulls.Count == 0) s.money += v.price;
             Forget(s);
             LifeRules.SpendActivitySlot(s);
         }

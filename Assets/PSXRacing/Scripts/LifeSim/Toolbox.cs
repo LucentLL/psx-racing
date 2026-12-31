@@ -149,6 +149,8 @@ namespace PSXRacing.LifeSim
         public struct Access
         {
             public bool lift, impact, scope, lamp;
+            /// <summary>No wheels on it: nothing to take off to see the brakes.</summary>
+            public bool bare;
             /// <summary>Whether the car is actually off the ground. Distinct
             /// from <see cref="lift"/>, which only says the player owns one.
             /// </summary>
@@ -166,6 +168,7 @@ namespace PSXRacing.LifeSim
             // (life148) between two races, at the track: what he packed
             var a = EventGap.AccessAt(s, car, EventGap.Out(s) ? EventGap.Place.Track : EventGap.Place.Home);
             a.raise = RaiseOf(s, car);
+            a.bare = car != null && car.noWheels;
             return a;
         }
 

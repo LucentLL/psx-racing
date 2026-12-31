@@ -645,7 +645,7 @@ namespace PSXRacing.EditorTools
                 PtCareer(Random.Range(0, 4) == 0 ? Random.Range(60, 500) : Random.Range(500, 12000), pick.ToArray());
                 ptS.day = Random.Range(20, 200);
                 ptS.mechSkill = Random.Range(0, 80); ptS.streetRep = Random.Range(0, 80); ptS.racingRep = Random.Range(0, 80);
-                ShopTalk.FullDayOverride = -1;
+                ShopTalk.FullDayOverride = g % 10 == 9 ? 1 : -1;   // (now and then the day IS full: left to chance alone, that moment was missed)
                 if (Random.value < 0.15f) { ptCar.engineBlown = true; ptCar.engine = 0f; }
                 if (Random.value < 0.3f) ptCar.insCover = Insurance.Full;
                 if (Random.value < 0.4f) foreach (var f in ptCar.faults) if (Random.value < 0.5f) { f.cause = FaultCause.Impact; f.hitId = 3; }

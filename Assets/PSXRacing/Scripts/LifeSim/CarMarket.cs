@@ -134,7 +134,8 @@ namespace PSXRacing.LifeSim
             float mileMult = Mathf.Max(0.20f, 1f - car.odoMiles / 200000f);
             int basePrice = car.catalogPrice > 0 ? car.catalogPrice : car.paidPrice;
             float whole = basePrice * condMult * mileMult;
-            return Mathf.RoundToInt(whole * DamageHomes.ValueMult(car) - VisualOnly.PriceOff(car, whole));   // R1a part 2: damage a buyer sees
+            int worth = Mathf.RoundToInt(whole * DamageHomes.ValueMult(car) - VisualOnly.PriceOff(car, whole));   // R1a part 2: damage a buyer sees
+            return Shells.StillDead(car) ? Mathf.Min(Mathf.RoundToInt(worth * Shells.DeadShare), car.shellIn) : worth;
         }
 
         public static int LoanPayoff(LifeState s, string carId)
@@ -195,7 +196,7 @@ namespace PSXRacing.LifeSim
                 // just the price. See CondWithProblem.
                 cond = CondWithProblem(cond, hasProblem);
 
-                s.newspaper.Add(new CarListing
+                var l = new CarListing
                 {
                     specId = spec.id,
                     displayName = spec.name,
@@ -205,7 +206,9 @@ namespace PSXRacing.LifeSim
                     isNew = isNew,
                     problem = hasProblem ? AdProblem() : "",
                     expiresDay = s.day + 3 + Random.Range(0, 5),
-                });
+                };
+                Shells.InThePaper(s, l, spec);   // life152: now and then one that does not run
+                s.newspaper.Add(l);
                 listed.Add(spec.id);
             }
         }
@@ -384,7 +387,7 @@ namespace PSXRacing.LifeSim
             // SeedHidden re-rolls its problems from scratch, so the thing the
             // player drove home is not the thing they looked at. Nothing
             // errors and nothing on screen says so.
-            var seen = Viewings.Find(s, listing);
+            var seen = Viewings.Find(s, listing) ?? (listing != null && listing.shell ? Viewings.Open(s, listing, listing.yard ? "yard" : "paper") : null);
             if (seen != null) return Viewings.Adopt(s, seen, opt);
 
             if (s.cars.Count >= Room.GarageSlots(s))

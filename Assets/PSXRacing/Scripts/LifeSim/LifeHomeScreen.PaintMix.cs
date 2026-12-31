@@ -26,13 +26,13 @@ namespace PSXRacing.LifeSim
         {
             const float G = 8f;
             var spec = CarCatalog.Get(car);
-            StripName(CarWhere.PaintShopName(S, car).ToUpperInvariant());
+            StripName(colorCall != "" ? "ON THE PHONE: " + (Places.ById(colorCall)?.name ?? "") : CarWhere.PaintShopName(S, car).ToUpperInvariant());
             StripExit();
             var booth = Paint.InBooth(S, car);
             string elsewhere = CarWhere.RefuseWork(S, car, CarWhere.VenuePaint);
             int price = Clubs.PaintPrice(S, car, Paint.Cost(car));
             float y = CdTop, bh = CdTight ? 60f : 72f;
-            CounterPanel(ref y, car, CarWhere.VenuePaint);
+            if (colorCall == "") CounterPanel(ref y, car, CarWhere.VenuePaint);
             if (mixCar != car.id || paintPick < 0) { PaintMix.ToSliders(PaintMix.PaintOf(def, show), out mixH, out mixS, out mixB); mixCar = car.id; }
             mixDone = show != worn;
 
@@ -45,8 +45,7 @@ namespace PSXRacing.LifeSim
                 : S.money < price ? "YOU HAVE " + MenuKit.Money(S.money)
                 : dents ? "THE DENTS STAY IN IT  ·  SEE THE BODY WORK FIRST"
                 : "THEY KEEP IT OVERNIGHT  ·  BACK WASHED, PANELS LIKE NEW";
-            float sprayW = BodyDoor(car, CdFloor + bh, bh);
-            CdAction("Btn_SPRAY", label, under, ColL, CdFloor + bh, sprayW, bh, MenuKit.Accent, can && dents ? () => OpenBody(car, true) : can ? BookIt(car, () =>
+            if (!ColorCallFoot(car, price, CdFloor + bh, bh)) CdAction("Btn_SPRAY", label, under, ColL, CdFloor + bh, BodyDoor(car, CdFloor + bh, bh), bh, MenuKit.Accent, can && dents ? () => OpenBody(car, true) : can ? BookIt(car, () =>
             {
                 int pick = paintPick >= 0 ? paintPick : worn;
                 string err = Paint.Respray(S, car, pick);

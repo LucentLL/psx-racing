@@ -235,6 +235,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         public static void RefreshStock(LifeState s)
         {
+            Shells.AtTheYard(s);   // life152: a whole car that does not run, some weeks
             if (s.junkyard == null) s.junkyard = new List<YardPart>();
             // A hold lapses first (v34); a part still held stays on its rack past its day.
             TickHolds(s);
@@ -642,7 +643,7 @@ namespace PSXRacing.LifeSim
             if (q.isUpgrade && IsTurboPull(part)) Upgrades.StartKit(s, car, spec);
             s.junkyard.Remove(part);
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": bought " + Shown.Of(part.label) +
-                              " at the yard (" + MenuKit.Money(q.price) + ", " +
+                              " at the yard for the " + PhoneTalk.CarTold(s.cars, car) + " (" + MenuKit.Money(q.price) + ", " +
                               GradeWord(part.grade).ToLowerInvariant() + ", " + q.days + "d)");
             return null;
         }
@@ -913,7 +914,7 @@ namespace PSXRacing.LifeSim
             s.yardPulls.Add(PullKey(s, wreck, slot));
 
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": pulled " + Shown.Of(o.part.label) +
-                              " off a wreck at the yard (" + MenuKit.Money(o.price) +
+                              " off a wreck at the yard for the " + PhoneTalk.CarTold(s.cars, car) + " (" + MenuKit.Money(o.price) +
                               (o.rental > 0 ? " incl. tool rental" : "") + ", " +
                               GradeWord(o.part.grade).ToLowerInvariant() + ", " +
                               o.quote.days + "d)");

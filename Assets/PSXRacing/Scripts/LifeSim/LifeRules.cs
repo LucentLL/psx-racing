@@ -1958,7 +1958,7 @@ namespace PSXRacing.LifeSim
                 // car itself: it drives worse, and INSPECT finds why.
                 return;
             }
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": DIAGNOSED — " + f.label +
+            s.calendarLog.Add(CarLine(s, car) + "DIAGNOSED — " + f.label +
                               " ($" + f.cost + ")");
             lastDiagnosed = f.label;
         }
@@ -2060,6 +2060,9 @@ namespace PSXRacing.LifeSim
 
         public static bool CanDrive(LifeState s, OwnedCar car) => DriveRefusal(s, car) == null;
 
+        /// <summary>life152: it does not move by itself, wherever it stands: a dead engine, no wheels, or a wreck.</summary>
+        public static bool CannotMove(OwnedCar car) => car != null && (car.engineBlown || car.noWheels || CrashFates.Undrivable(car));
+
         /// <summary>
         /// Book a repair. Every venue queues into pendingParts now: DIY and the
         /// mechanic for the days they quote, done first thing on the morning
@@ -2090,6 +2093,7 @@ namespace PSXRacing.LifeSim
                 q.price += CrashFates.TowIn(car);
             string unpaid = ShopTalk.Pay(s, car, (int)venue, q.price, Shown.Of(f.label).ToUpperInvariant());   // v36: cash, or the bill of a job ordered by phone
             if (unpaid != null) return unpaid;
+            if (venue == FaultCatalog.Venue.Diy && BodyShop.Sends(f.id)) Shells.PutIn(car, q.price);   // life152
             if (venue == FaultCatalog.Venue.Diy)
                 s.mechSkill = Mathf.Min(100f, s.mechSkill +
                                         FaultCatalog.DiySkillGain(s.mechSkill, q.difficulty));
@@ -2111,7 +2115,7 @@ namespace PSXRacing.LifeSim
                 venue = (int)venue,
                 paid = venue == FaultCatalog.Venue.Diy ? 0 : q.price,
             });
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": booked " + f.label +
+            s.calendarLog.Add(CarLine(s, car) + "booked " + f.label +
                               " (" + MenuKit.Money(q.price) + ", " +
                               (q.days > 0 ? q.days + "d" : "back next block") + ")");
             if (venue == FaultCatalog.Venue.Paint) BodyShop.Dry(s, car);   // life148: a repaint booked before waits for the metal
@@ -2139,9 +2143,9 @@ namespace PSXRacing.LifeSim
             }
             ShopTalk.Booked(s, car);   // v36
             var next = CarWhere.HandOver(s, car);
-            lastDropOff = ShortName(car) + " LEFT AT " + CarWhere.ShopNameOf(venue) + " — " +
+            lastDropOff = PhoneTalk.CarTold(s.cars, car).ToUpperInvariant() + " LEFT AT " + (CarWhere.StandPlace(s, car)?.name ?? CarWhere.ShopNameOf(venue)) + " — " +
                           CarWhere.ReadyLabel(s, car) +
-                          (next != null ? "  ·  NOW DRIVING " + ShortName(next) : "");
+                          (next != null ? "  ·  NOW DRIVING " + PhoneTalk.CarTold(s.cars, next).ToUpperInvariant() : "");
         }
 
         /// <summary>Set by the last <see cref="DropOff"/>, for whichever screen
@@ -2159,6 +2163,13 @@ namespace PSXRacing.LifeSim
         /// change and a car coming home with an engine in it are not the same
         /// news.</summary>
         public static string lastEngineJobDone;
+
+        /// <summary>
+        /// The beginning of a diary line about one car: "JUN 9: '69 Chevrolet Camaro, " (life152; owner, 12-31: he had ordered
+        /// $64,142 of parts for one Chevrolet and the line did not say that they went on the other).
+        /// </summary>
+        public static string CarLine(LifeState s, OwnedCar car) =>
+            LogDate(s.day) + ": " + (car == null ? "" : PhoneTalk.CarTold(s.cars, car) + ", ");
 
         /// <summary>"Mazda RX-7 Type RS (FD) '98" → "MAZDA RX-7". A toast has
         /// one line and a catalog name is most of it.</summary>
@@ -2237,7 +2248,7 @@ namespace PSXRacing.LifeSim
                         // colour change (see Paint.Respray).
                         car.paintSkin = p.paintSkin ?? "";
                         Paint.Finish(car);   // paint-1225: fresh panels, washed, the finish's faults gone; rust stays
-                        s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + p.label + " finished");
+                        s.calendarLog.Add(CarLine(s, car) + p.label + " finished");
                     }
                     else if (p.IsEngineJob)
                     {
@@ -2246,6 +2257,7 @@ namespace PSXRacing.LifeSim
                         // clear the BLOWN state — which is the only thing that
                         // clears it, anywhere.
                         car.engineBlown = false;
+                        car.shellIn = 0;   // life152: it runs; from now on it is a car like any other
                         car.engine = Mathf.Clamp(p.engineCondAfter, 1f, 100f);
                         // R0b: the insides and the long block (new gaskets,
                         // belt, plugs and fluids) - not the gearbox, the
@@ -2275,7 +2287,7 @@ namespace PSXRacing.LifeSim
                             Upgrades.SetMod(car, mod, true);
                             if (p.turboOff) car.turboOff = true;
                         }
-                        s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + p.label + " installed");
+                        s.calendarLog.Add(CarLine(s, car) + p.label + " installed");
                     }
                     else if (p.IsUpgrade)
                     {
@@ -2292,7 +2304,7 @@ namespace PSXRacing.LifeSim
                             Upgrades.Finish(s, car, CarCatalog.Get(car), kind, p.upgradeStage);
                             if (p.turboOff && kind == Upgrades.Kind.Power) car.turboOff = true;   // (the factory's turbo came off for it)
                         }
-                        s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + p.label + " installed");
+                        s.calendarLog.Add(CarLine(s, car) + p.label + " installed");
                     }
                     else
                     {
@@ -2306,7 +2318,7 @@ namespace PSXRacing.LifeSim
                         // describe as "I paid $400 and nothing happened".
                         if (p.faultId == "cooling_fail") CoolingModel.RenewNamedParts(car);
                         if (p.venue == CarWhere.VenuePaint) BodyShop.Done(car, p);   // life148: straight, not only paid for
-                        s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + p.label + (string.IsNullOrEmpty(p.faultId) ? " done" : " repaired"));
+                        s.calendarLog.Add(CarLine(s, car) + p.label + (string.IsNullOrEmpty(p.faultId) ? " done" : " repaired"));
                     }
 
                     // A used part off the salvage yard can bring something with
@@ -2445,7 +2457,7 @@ namespace PSXRacing.LifeSim
                                           (byPart ? FaultClass.ServiceClears(svc.name, p.faultId)
                                                   : p.stat == svc.stat) &&
                                           !p.IsUpgrade && !p.IsYardPart && !p.IsEngineJob);
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + svc.name + " " + MenuKit.Money(price));
+            s.calendarLog.Add(CarLine(s, car) + svc.name + " " + MenuKit.Money(price));
             return null;
         }
 
@@ -2524,7 +2536,7 @@ namespace PSXRacing.LifeSim
                 if (car.radiator > 95f && car.hoses > 95f)
                     car.faults.RemoveAll(f => f.id == "cooling_fail");
             }
-            s.calendarLog.Add(LogDate(s.day) + ": " + svc.name + " " + MenuKit.Money(price));
+            s.calendarLog.Add(CarLine(s, car) + svc.name + " " + MenuKit.Money(price));
             return null;
         }
 

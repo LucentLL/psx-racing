@@ -41,6 +41,8 @@ namespace PSXRacing.LifeSim
         /// Kept because the two differ in what they will let you do, not just
         /// in where they are.</summary>
         public string source = "paper";
+        /// <summary>life152: a car that does not run (Shells): sold as it lies, all that is wrong with it already in the price.</summary>
+        public bool shell;
         /// <summary>The advert's number. NEVER written to — the sticker is the
         /// sticker, and a discount you talked them into is not a price cut for
         /// the next person to read the paper.</summary>
@@ -150,6 +152,7 @@ namespace PSXRacing.LifeSim
             if (s == null || v == null) return null;
             foreach (var l in s.newspaper) if (KeyOf(l) == v.key) return l;
             foreach (var l in s.dealerLot) if (KeyOf(l) == v.key) return l;
+            if (s.yardShells != null) foreach (var l in s.yardShells) if (l != null && KeyOf(l) == v.key) return l;
             return null;
         }
 
@@ -163,6 +166,13 @@ namespace PSXRacing.LifeSim
             var v = Find(s, l);
             if (v != null) return v;
 
+            if (l.shell)
+            {
+                v = new Viewing { key = KeyOf(l), source = source, askPrice = l.price, shell = true, car = Shells.Car(s, l, "view#" + KeyOf(l)) };
+                v.offerPrice = Reprice(v);
+                s.viewings.Add(v);
+                return v;
+            }
             var spec = CarCatalog.Get(l.specId);
             var car = new OwnedCar
             {
@@ -272,9 +282,10 @@ namespace PSXRacing.LifeSim
         public static int LookOver(LifeState s, Viewing v)
         {
             if (v == null || v.car == null || LookedOverToday(s, v)) return 0;
+            bool why = v.shell && !Shells.EngineSeen(v);   // life152: the hood is up, and that is why it does not run
             v.lookedOver = true;
             v.lookDay = s != null ? s.day : 0;
-            int found = 0, was = Reprice(v);
+            int found = why ? 1 : 0, was = Reprice(v);
             foreach (var f in v.car.faults)
             {
                 if (!f.hidden) continue;
@@ -310,6 +321,7 @@ namespace PSXRacing.LifeSim
             int now = Reprice(v), offer = v.offerPrice;
             if (now >= was) return 0;
             v.offerPrice = Mathf.Max(200, Mathf.Min(now, Mathf.RoundToInt(offer * (now / (float)was))));
+            if (v.shell) v.offerPrice = Mathf.Clamp(v.offerPrice, Mathf.Min(offer, Shells.Floor(v.car)), offer);
             return Mathf.Max(0, offer - v.offerPrice);
         }
 
@@ -368,7 +380,7 @@ namespace PSXRacing.LifeSim
         /// tired cars in a hundred. It is not offered for a drive: he says so, and the tow home is in the price.
         /// </summary>
         public static string TowOnly(Viewing v) =>
-            v == null || !Town.CityVisit.On || v.source == "lot" || !WontPullAway(v.car) ? null :
+            v != null && v.shell ? "IT GOES HOME ON A TRUCK" : v == null || !Town.CityVisit.On || v.source == "lot" || !WontPullAway(v.car) ? null :
             (HasClutchRow(v.car) ? "CLUTCH" : "ENGINE") + " IS GONE: IT LEAVES ON A TOW TRUCK";
 
         public static bool WontPullAway(OwnedCar car) =>
@@ -377,11 +389,11 @@ namespace PSXRacing.LifeSim
         static bool HasClutchRow(OwnedCar car) => car.faults.Exists(f => f != null && f.id == "trans_slip");
 
         /// <summary>What the advert says is wrong. Two in five of the bad gearboxes do not move at all, and the advert says so.</summary>
-        public static string AdSays(CarListing l) => NeedsTow(l) ? "Needs clutch, tow it home" : l.problem;
+        public static string AdSays(CarListing l) => l != null && l.shell ? Shells.Problem + ", tow it home" : NeedsTow(l) ? "Needs clutch, tow it home" : l.problem;
 
         /// <summary>An advert for a car that does not move under its own power (it stands at a house, never on a lot: CitySpots.Of).</summary>
         public static bool NeedsTow(CarListing l) =>
-            Town.CityVisit.On && l != null && !l.isNew && l.problem == "Bad transmission" && Town.CitySpots.Hash(KeyOf(l)) % 5 < 2;
+            l != null && l.shell || Town.CityVisit.On && l != null && !l.isNew && l.problem == "Bad transmission" && Town.CitySpots.Hash(KeyOf(l)) % 5 < 2;
 
         /// <summary>The car keeps to what the advert and the place say: one that needs a tow does not pull away, one that its seller drove
         /// to a car park does (its worst row that he has not told goes).</summary>
@@ -564,6 +576,11 @@ namespace PSXRacing.LifeSim
             float disc = 0.80f + Random.value * 0.15f - 0.04f * Mathf.Min(v.leverage, 3);
             int was = v.offerPrice;
             v.offerPrice = Mathf.Max(200, Mathf.RoundToInt(v.offerPrice * Mathf.Max(0.68f, disc)));
+            if (v.shell)
+            {
+                v.offerPrice = Mathf.Max(v.offerPrice, Shells.Floor(v.car));   // life152: a seller knows what one is worth when it is done
+                if (v.offerPrice >= was) { v.offerPrice = was; return "they will not budge on the price"; }
+            }
             string line = "down to " + MenuKit.Money(v.offerPrice) +
                           " (" + MenuKit.Money(was - v.offerPrice) + " off)";
             if (v.leverage > 0)
@@ -600,7 +617,7 @@ namespace PSXRacing.LifeSim
         {
             if (v == null) return 0;
             float mult = 1f;
-            if (v.car != null)
+            if (v.car != null && !v.shell)
                 foreach (var f in v.car.faults)
                 {
                     // R0b: the advert's own problem is already in the asking
@@ -616,7 +633,12 @@ namespace PSXRacing.LifeSim
                     if (FaultView.Known(f) || (v.felt != null && v.felt.Contains(f.id)))
                         mult *= Leaves(f, v.askPrice * mult);
                 }
-            int price = Mathf.Max(200, Mathf.RoundToInt(v.askPrice * Mathf.Max(0.35f, mult)));
+            // A SHELL (life152): that it does not run and what everybody sees is in the price. What he finds inside takes its own
+            // repair off, down to a third.
+            int found = 0;
+            if (v.shell && v.car != null)
+                foreach (var f in v.car.faults) if (f != null && f.cause == FaultCause.PreviousOwner && FaultView.Known(f)) found += f.cost;
+            int price = v.shell ? Mathf.Min(v.askPrice, Mathf.Max(200, v.askPrice - found, Mathf.RoundToInt(v.askPrice * 0.35f))) : Mathf.Max(200, Mathf.RoundToInt(v.askPrice * Mathf.Max(0.35f, mult)));
             // ON THE DEALER'S LOT the salesman's price follows the standing with
             // the dealership (round RELATIONS); a private seller has none.
             return v.source == "lot" ? Relations.PriceNow("dealer", price) : price;
@@ -647,6 +669,7 @@ namespace PSXRacing.LifeSim
             s.money -= opt.downPayment;
             var car = v.car;
             car.paidPrice = price;
+            car.shellIn = v.shell ? Mathf.Max(1, price) : 0;   // life152
             // A real instance id at last. The "view#" prefix exists so nothing
             // can mistake a phantom for a car in the garage, and the moment it
             // IS one, that has to stop being true — the id is what every loan,
@@ -679,8 +702,11 @@ namespace PSXRacing.LifeSim
             {
                 s.newspaper.Remove(listing);
                 s.dealerLot.Remove(listing);
+                s.yardShells?.Remove(listing);
             }
             s.viewings.Remove(v);
+            if (car.noWheels && Toolbox.RaiseOf(s, car) == Toolbox.Raise.Ground) Toolbox.SetRaise(s, car, Toolbox.Raise.Stands);   // life152: a shell with no wheels stands on stands
+            if (v.shell) s.calendarLog.Add(LifeRules.CarLine(s, car) + "does not run, a truck brought it home");
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": bought " + car.displayName + " " +
                               MenuKit.Money(opt.downPayment) + " down" +
                               (price < v.askPrice
@@ -699,7 +725,9 @@ namespace PSXRacing.LifeSim
                 price = v != null ? v.offerPrice : 0,
                 isNew = v != null && v.car != null && v.car.odoMiles < 100f,
             };
-            return CarMarket.FinanceOptions(s, listing);
+            var ways = CarMarket.FinanceOptions(s, listing);
+            if (v != null && v.shell) ways.RemoveAll(o => !o.isCash);   // (no bank lends on a car that does not run)
+            return ways;
         }
 
         /// <summary>Drop visits whose advert has gone. Called from the daily

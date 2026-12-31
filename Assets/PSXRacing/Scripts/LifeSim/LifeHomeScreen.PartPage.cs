@@ -437,10 +437,10 @@ namespace PSXRacing.LifeSim
             ways.Add(new PartWay
             {
                 how = 1, icon = "shop", title = partsCall != "" ? Places.ById(partsCall)?.name ?? "THE SHOP" : "LEAVE IT AT THE SHOP", price = MenuKit.Money(shop.total),
-                line1 = shop.parts <= 0 ? "LABOR ONLY, NO PARTS" : "PARTS " + MenuKit.Money(shop.parts) + ", LABOR " + MenuKit.Money(shop.labor), line2 = steps + PsDays(shop.days) + "  ·  THEY KEEP THE CAR",
+                line1 = (shop.parts <= 0 ? "LABOR " + MenuKit.Money(shop.labor) + ", NO PARTS" : "PARTS " + MenuKit.Money(shop.parts) + ", LABOR " + MenuKit.Money(shop.labor)) + (shop.tow > 0 ? ", TOW " + MenuKit.Money(shop.tow) : ""), line2 = steps + PsDays(shop.days) + "  ·  THEY KEEP THE CAR",
                 no = PsUpper(shop.no),
                 button = "BOOK THE SHOP   " + MenuKit.Money(shop.total), brief = "THE SHOP   " + MenuKit.Money(shop.total),
-                under = CarWhere.MechanicName + " keeps the car for " + PsDays(shop.days).ToLowerInvariant() + (HomeMenu.On ? "; you pick it up there." : "."),
+                under = (WorkOrder.ShopFor(S, car, partsCall != "" ? Places.ById(partsCall) : null)?.name ?? CarWhere.MechanicName) + " keeps the " + PhoneTalk.CarTold(S.cars, car) + " for " + PsDays(shop.days).ToLowerInvariant() + ".",
                 soon = "Ready in " + PsDays(shop.days).ToLowerInvariant() + ".",
                 go = BookIt(car, () => PsOrdered(WorkOrder.Place(S, car, given, one, true), name + " ordered")),
             });
