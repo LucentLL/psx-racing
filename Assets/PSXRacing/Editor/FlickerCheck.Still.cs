@@ -480,6 +480,7 @@ namespace PSXRacing.EditorTools
                 rp.ToolPause(false);
                 yield return null; yield return null;
             }
+            if (pairs > 0) { rp.Seek(6f, hard: true); rp.ToolLens(RaceReplay.CamMode.Chase); rp.ToolPause(false); yield return null; yield return null; heldGround.Clear(); yield return Pairs(pairs, false, rm, car, rp, "replaypair"); rp.ToolLens(RaceReplay.CamMode.Camcorder); yield return null; }
             float full = EnvF("PSX_FLK_REPLAY", 0f);
             if (full > 0f)
             {

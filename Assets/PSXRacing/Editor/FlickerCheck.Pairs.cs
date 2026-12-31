@@ -58,7 +58,7 @@ namespace PSXRacing.EditorTools
             yield return null;
         }
 
-        IEnumerator Pairs(int wanted, bool jump, RaceManager rm, CarController player)
+        IEnumerator Pairs(int wanted, bool jump, RaceManager rm, CarController player, RaceReplay rp = null, string prefix = "pair")
         {
             if (fFollows == null) { FlickerCheck.Line("PAIRS: this code has no cure in it"); yield break; }
             stage = "pairs"; float t0 = Time.time, last = -9f; int got = 0;
@@ -81,19 +81,22 @@ namespace PSXRacing.EditorTools
                 }
                 return best;
             }
-            while (got < wanted && Time.time - t0 < 90f && rm.State != RaceManager.RaceState.Finished)
+            bool On() => rp != null ? rp.ReplayTime < Mathf.Min(rp.Duration - 0.5f, 45f) : rm.State != RaceManager.RaceState.Finished;
+            while (got < wanted && Time.time - t0 < 90f && On())
             {
                 CarLights hit = null; float o = 0f, n = 0f, d = 0f; bool done = false;
-                lateWork = () => { if (Camera.main != null) GroundLog("hunt", Camera.main.transform.position, rm, player); if (Time.time - last > 4f) hit = Best(out o, out n, out d, false); done = true; };
+                lateWork = () => { if (Camera.main != null) GroundLog("hunt", Camera.main.transform.position, rm, player); if (Time.time - last > 3f) hit = Best(out o, out n, out d, false); done = true; };
                 yield return null; while (!done) yield return null;
                 if (hit == null) continue;
                 last = Time.time; got++;
                 var cc = hit.car != null ? hit.car : hit.GetComponent<CarController>();
-                FlickerCheck.Line("PAIR " + got + ": place " + rm.GetPosition(cc) + ", " + d.ToString("0", Inv) + " m from the lens, " + cc.speedKmh.ToString("0", Inv) + " km/h: his pool 10 m ahead has " + (o * 100f).ToString("0", Inv) + " % of its light by the held ground, " + (n * 100f).ToString("0", Inv) + " % by the game's rule");
-                yield return Pair("pair" + got);
+                if (rp != null) { rp.ToolPause(true); d = Vector3.Distance(hit.transform.position, Camera.main.transform.position); }
+                FlickerCheck.Line((rp != null ? "PAIR IN THE REPLAY at tape " + rp.ReplayTime.ToString("0.00", Inv) + " s, " : "PAIR ") + got + ": place " + rm.GetPosition(cc) + ", " + d.ToString("0", Inv) + " m from the lens, " + cc.speedKmh.ToString("0", Inv) + " km/h: his pool 10 m ahead has " + (o * 100f).ToString("0", Inv) + " % of its light by the held ground, " + (n * 100f).ToString("0", Inv) + " % by the game's rule");
+                yield return Pair(prefix + got);
+                if (rp != null) rp.ToolPause(false);
             }
             if (got < wanted) FlickerCheck.Line("PAIRS: " + got + " of " + wanted + " in " + (Time.time - t0).ToString("0") + " s");
-            if (!jump || rm.State == RaceManager.RaceState.Finished) yield break;
+            if (!jump || rp != null || rm.State == RaceManager.RaceState.Finished) yield break;
             {
                 stage = "a jump"; CarLights who = null; float o = 0f, n = 0f, d = 0f, t1 = Time.time;
                 while (who == null && Time.time - t1 < 60f) { bool done = false; lateWork = () => { if (Camera.main != null) GroundLog("hunt", Camera.main.transform.position, rm, player); who = Best(out o, out n, out d, true); done = true; }; yield return null; while (!done) yield return null; }
