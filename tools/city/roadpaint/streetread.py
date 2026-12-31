@@ -57,9 +57,10 @@ for o in O:
     if o['kind']=='yellow' and done:
         far=cKDTree(np.concatenate(done)).query(p)[0]>.35
         if not far.all():
+            k=RL.cum(p); g=np.arange(0,k[-1],.05); far=cKDTree(np.concatenate(done)).query(RL.at(p,k,g))[0]>.35   # every 5 cm: a steep nose lost up to 2 m of its tip at whole meters
             e=np.flatnonzero(np.diff(np.r_[0,far.astype(int),0])); a_=max(zip(e[::2],e[1::2]),key=lambda q:q[1]-q[0],default=None)
-            if a_ is None or a_[1]-a_[0]<3: continue
-            p=p[a_[0]:a_[1]]
+            if a_ is None or a_[1]-a_[0]<60: continue
+            u,v=g[a_[0]],g[a_[1]-1]; v=k[-1] if a_[1]==len(g) else v; p=RL.at(p,k,np.r_[u,k[(k>u+.2)&(k<v-.2)],v])
     if o['kind']=='yellow': k=RL.cum(p); done.append(RL.at(p,k,np.arange(0,k[-1],.1)))
     if o['style'] in('broken','dots') and len(p)>2:
         k=RL.cum(p); on,per=(3.05,12.19) if o['style']=='broken' else (.91,3.66); rest=k[-1]%per
