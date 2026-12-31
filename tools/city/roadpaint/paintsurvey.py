@@ -1,7 +1,7 @@
 # paintsurvey.py DUMP.pkl OUT.pkl : the county's pavement along the roads of the dump: polygons as they are, and per road and metre where the pavement ends left and right of the through lanes
 import sys,pickle,time,collections; A=sys.argv[1:]; sys.dont_write_bytecode=True; sys.path[:0]=['.','C:/Users/mcgee/PSXWork/pc152/trace']; sys.argv=['x']; t0=time.time()
 import survey as SV,numpy as np,json; from shapely import ops,geometry as G,prepared
-D=pickle.load(open(A[0],'rb')); R=[d for d in D if d['name'].startswith('Albemarle Road') and ('1911' in d['name'] or '5930' in d['name'] or '25518' in d['name'])]
+D=pickle.load(open(A[0],'rb')); R=[d for d in D if d['name'].startswith('Albemarle Road') and ('1911' in d['name'] or '5930' in d['name'] or '25518' in d['name'] or ' 2370' in d['name'] or '11512' in d['name'])]
 X=np.vstack([d['M'] for d in R]); x0,z0=X.min(0)-60; x1,z1=X.max(0)+60; W='C:/Users/mcgee/PSXWork/county_pavement_2026-11-27/Impervious_RightOfWay.gpkg'
 Q=SV.load(W,'Impervious_RightOfWay',x0,z0,x1,z1,('subtheme',)); L=G.LineString(R[1]['M'][::20] if len(R[1]['M'])>1000 else X[::20])
 near=ops.unary_union([G.LineString(d['M'][::10]).buffer(70) for d in R]); q=prepared.prep(near); Q=[(g,s) for g,s in Q if q.intersects(g)]; print(collections.Counter(s for _,s in Q),round(time.time()-t0,1))

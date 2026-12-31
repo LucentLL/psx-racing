@@ -70,15 +70,20 @@ def half(nm,other,boxes):
             dT,dR=int(s.nT[c_])-int(s.nT[c_-1]),int(s.nR[c_])-int(s.nR[c_-1])
             if dT*dR<0 and not s.J[c_-3:c_+3].any(): sh[c_:b]+=np.sign(dR)*min(abs(dT),abs(dR))*s.w[c_]; s.c[c_:b]+=np.sign(dR)*min(abs(dT),abs(dR))
         wz=np.zeros(n)
+        full=np.zeros(n,bool)
+        for t_ in TL:
+            if t_['nm']==nm and t_['side']=='L': [full.__setitem__(slice(int(u_),int(v_)+1),True) for u_,v_ in t_['solid']]
         for w_ in WEDGE:
             if w_['nm']==nm: on_=(s.g>=w_['at'][0])&(s.g<=w_['at'][-1]); wz[on_]=np.interp(s.g[on_],w_['at'],w_['w'])
         C1=np.full((b-a,2),np.nan); W=np.zeros(b-a); sure=np.zeros(b-a,bool); lo_=np.full(b-a,np.nan); hi_=np.full(b-a,np.nan); soft=np.full(b-a,np.nan)
         for j in range(a,b):
             if s.J[j]: continue
+            if np.isfinite(FIX[nm][j]): C1[j-a]=FIX[nm][j]-s.nT[j]*s.w[j]-sh[j]; W[j-a]=1.; sure[j-a]=True; continue
             q=j-a; R=s.yc[j]+G-sh[j]; L=s.yl[j]-G-s.nT[j]*s.w[j]-sh[j] if not s.flush[j] else np.nan; e=L-R; l_,r_=bool(s.nL[j]),bool(s.nR[j])
             if EDGES[nm][j]:
                 if not l_ and not zL[j] and np.isfinite(L): C1[q]=L; W[q]=1.; sure[q]=True
-                if np.isfinite(e): lo_[q],hi_[q]=R,L-2.9*s.nL[j]
+                elif full[j] and np.isfinite(L): C1[q]=L-3.3*s.nL[j]; W[q]=.5; sure[q]=True   # beside a shoulder nothing holds the lines but the turn lane where it has its full width
+                if np.isfinite(e): lo_[q],hi_[q]=R,L-2.9*s.nL[j]*full[j]   # not where the turn lane still opens
                 continue
             if np.isfinite(e) and not s.ch0[j]:   # the through lanes stand between both curbs, and leave a read turn lane its 9.5 ft
                 u_,v_=R+2.9*s.nR[j],L-2.9*s.nL[j]
@@ -166,7 +171,7 @@ def paint(s,nm):
                 on=(g>=wg['at'][0])&(g<=wg['at'][-1]); buf=np.where(on,np.interp(g,wg['at'],wg['w']),np.where(s.ch,np.nan_to_num(s.i0-s.tl),0.)); hatched=True
             bay=np.minimum(m-buf,N*wd) if not hatched else m-buf; sol=max(a,b-60) if b-a>75 else a
             while sol<b-8 and m[sol]<.8*min(full,wd): sol+=1
-            if hatched and (buf>0).any(): isl and grow(s,buf,a,b); h0=int(np.flatnonzero(buf>0)[0]); sol=min(sol,h0)
+            if hatched and (buf>0).any(): isl and not wg and grow(s,buf,a,b); h0=int(np.flatnonzero(buf>0)[0]); sol=min(sol,h0)
             if side=='R' and EXITS[nm][a:b].any(): sol=b-1; j=max(j,a-1)
             row=next((t for t in TL if t['nm']==nm and t['side']==side and any(u<b and w>a for u,w in t['solid'])),None); dt=np.zeros(n,bool); v=np.zeros(n,bool)
             if row: row['used']=True
@@ -257,6 +262,12 @@ for f in('rd10/strips_10e.txt','rd10/city_all.txt'):
                     k=slice(int(round(a+float(q[1]))),int(round(a+float(q[2])))+1); 
                     if 'Y' in q[3] and 'l' in q[3]: HATCH[nm][k]|=~SEEN[nm][k]
                     SEEN[nm][k]=True
+FIX={EB:np.full(len(E1['g']),np.nan),WB:np.full(len(W1['g']),np.nan)}
+for l in open('rd10/strip_fix.txt',encoding='utf-8'):   # left edge of the through lanes read on the photo
+    if l[0]=='#' or not l.strip(): continue
+    h_,p_=l.strip().split('|'); p_=[[float(v) for v in q.split(':')] for q in p_.split(',')]; nm=EB if h_=='o' else WB; d=D[nm]; at=[]
+    for st,o in p_: j=toE(st) if h_=='o' else toW(st); P=E1['M'][toE(st)]+E1['N'][toE(st)]*o; at.append((j,float((P-d['M'][j])@d['N'][j])))
+    at.sort(); u_=np.arange(at[0][0],at[-1][0]+1); FIX[nm][u_]=np.interp(u_,[q[0] for q in at],[q[1] for q in at])
 S_={}
 for nm,o,bx in((EB,W1,be),(WB,E1,bw)): S_[nm]=half(nm,o,bx)
 limit(S_[EB],S_[WB]); limit(S_[WB],S_[EB])
@@ -296,7 +307,7 @@ for kd,st_,co,P in json.load(open('rd10/strip_extra.json')):
     if kd=='word':   # a word on the road: its middle, read against the half it lies in
         m,o_=P[0]; b_=toE(m); t_=E1['T'][b_]*(1 if o_<8 else -1); OUT.append(dict(road='read on the photo',kind=kd,style=st_,col=co,width=0,from_m=int(m),to_m=int(m),pts=[np.round(E1['M'][b_]+E1['N'][b_]*o_,2).tolist()],dir=np.round(t_,4).tolist())); continue
     P=np.array(P); q=np.array([E1['M'][toE(m)]+E1['N'][toE(m)]*o_ for m,o_ in P]); u=np.r_[0,np.cumsum(np.hypot(*np.diff(q,axis=0).T))]; t=np.linspace(0,u[-1],max(2,int(u[-1])+1)); q=np.c_[PC_(u,q[:,0])(t),PC_(u,q[:,1])(t)]
-    OUT.append(dict(road='read on the photo',kind=kd,style=st_,col=co,width={'gore line':.2,'school line':.6,'diagonal':.3}.get(kd,.1),from_m=int(P[0,0]),to_m=int(P[-1,0]),pts=np.round(q,2).tolist()))
+    OUT.append(dict(road='read on the photo',kind=kd,style=st_,col=co,width={'gore line':.2,'school line':.6,'diagonal':.3,'yellow hatching':.3,'mouth line':.2,'railroad line':.6,'railroad X':.4}.get(kd,.1),from_m=int(P[0,0]),to_m=int(P[-1,0]),pts=np.round(q,2).tolist()))
 for t_ in TL:
     if not t_['used']: LOG['read turn lane without a lane'].append((t_['nm'][15:],t_['side'],t_['solid']))
 # nothing outside the surveyed pavement or on a median: what lies there is cut off, and counted
