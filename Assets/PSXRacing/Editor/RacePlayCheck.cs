@@ -301,6 +301,7 @@ namespace PSXRacing.EditorTools
                 RaceHandoff.OpponentSpecIds = string.Join(";", ids, 1, ids.Length - 1);
                 log.AppendLine("  field " + pick);
             }
+            if (ClubMatchRace.On) ClubMatchRace.Hand(index);   // PSX_RACE_CLUBMATCH=1: two clubs, four against four (ClubMatchRace.cs)
             // PSX_RACE_SOLO=1: the field retired (a deck run's TIME TRIAL),
             // with the deck's best wiped so the run has to record one.
             if (System.Environment.GetEnvironmentVariable("PSX_RACE_SOLO") == "1")
@@ -756,6 +757,7 @@ namespace PSXRacing.EditorTools
                 }
                 return false;
             }
+            if (ClubMatchRace.On) StartCoroutine(ClubMatchRace.Watch(rm, car));
             StartCoroutine(FlipOne());
             // PSX_RACE_RESETS=20: his reset in front of the field, that many times (Scripts/Dev/ResetDrill.cs)
             if (int.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_RESETS") ?? "", out int resets) && resets > 0)
@@ -964,6 +966,7 @@ namespace PSXRacing.EditorTools
                                         "the time trial keeps the deck's best", PSXRacing.City.DeckRun.Clock(best));
                 }
             }
+            if (ClubMatchRace.On) ClubMatchRace.End(rm, car);
             Done();
         }
 
