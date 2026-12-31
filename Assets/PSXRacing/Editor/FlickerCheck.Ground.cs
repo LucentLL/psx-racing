@@ -21,7 +21,7 @@ namespace PSXRacing.EditorTools
     public partial class FlickerCheckRunner
     {
         static bool Ground => Env("PSX_FLK_GROUND", "0") == "1";
-        sealed class Held { public float at, old = float.NaN, h = float.NaN, to; }
+        sealed class Held { public float at, old = float.NaN; public CarLights.PoolLamp lamp = CarLights.PoolLamp.None; }
         readonly Dictionary<int, Held> heldGround = new Dictionary<int, Held>();
         StringBuilder groundCsv = new StringBuilder();
         // (its own flags: a static of the class's other file may not be set yet when these are read, and every car counted as without a pool)
@@ -73,10 +73,9 @@ namespace PSXRacing.EditorTools
                 {
                     if (float.IsNaN(k.old) || now - k.at > 0.3f)
                     {
-                        measured = true; k.at = now; k.old = ground; k.to = Mathf.Clamp(top.y - ground, 0.3f, 1.5f);
-                        if (float.IsNaN(k.h)) k.h = k.to;
+                        measured = true; k.at = now; k.old = ground;
                     }
-                    k.h = Mathf.Lerp(k.h, k.to, 1f - Mathf.Exp(-PictureClock.delta / 0.7f));
+                    k.lamp.Measured(met ? top.y - ground : float.NaN, now, PictureClock.delta);   // (the game's own rule, CarLights.Pools.cs)
                 }
                 int wheels = 0;
                 if (cc != null) for (int w = 0; w < 4; w++) if (cc.wheelContacts[w].grounded) wheels++;
@@ -87,7 +86,7 @@ namespace PSXRacing.EditorTools
                  .Append(cc != null ? cc.speedKmh.ToString("0.0", Inv) : "0").Append(',').Append(cc != null ? wheels : -1).Append(',').Append(tr.position.x.ToString("0.00", Inv)).Append(',').Append(tr.position.y.ToString("0.000", Inv)).Append(',').Append(tr.position.z.ToString("0.00", Inv)).Append(',')
                  .Append(tr.up.y.ToString("0.000", Inv)).Append(',').Append(tr.forward.y.ToString("0.000", Inv)).Append(',').Append(pr.lit ? 1 : 0).Append(',').Append(pr.tableW.ToString("0.000", Inv)).Append(',').Append(pool ? 1 : 0).Append(',').Append(measured ? 1 : 0).Append(',')
                  .Append(top.y.ToString("0.000", Inv)).Append(',').Append(ground.ToString("0.000", Inv)).Append(',').Append(met ? h.collider.name.Replace(',', ' ') : "nothing").Append(',').Append(met ? h.collider.gameObject.layer : -1).Append(',')
-                 .Append(pool ? k.old.ToString("0.000", Inv) : "").Append(',').Append(pool ? (top.y - k.h).ToString("0.000", Inv) : "");
+                 .Append(pool ? k.old.ToString("0.000", Inv) : "").Append(',').Append(pool ? (top.y - k.lamp.h).ToString("0.000", Inv) : "");
                 foreach (float ahead in new[] { 5f, 10f, 20f })
                 {
                     if (!pool || lamp == null) { c.Append(",,,"); continue; }
@@ -95,7 +94,7 @@ namespace PSXRacing.EditorTools
                     float road = Physics.Raycast(top + fh * ahead + Vector3.up * 2.5f, Vector3.down, out var rh, 9f, ~(1 << 2), QueryTriggerInteraction.Ignore) ? rh.point.y : ground;
                     c.Append(',').Append(PoolOnRoad(top, lamp.forward, lamp.right, ahead, ground, road).ToString("0.000", Inv))
                      .Append(',').Append(PoolOnRoad(top, lamp.forward, lamp.right, ahead, k.old, road).ToString("0.000", Inv))
-                     .Append(',').Append(PoolOnRoad(top, lamp.forward, lamp.right, ahead, top.y - k.h, road).ToString("0.000", Inv));
+                     .Append(',').Append(PoolOnRoad(top, lamp.forward, lamp.right, ahead, top.y - k.lamp.h, road).ToString("0.000", Inv));
                 }
                 c.Append('\n');
             }

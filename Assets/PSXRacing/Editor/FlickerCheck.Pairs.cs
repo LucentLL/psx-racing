@@ -1,0 +1,110 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using UnityEngine;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// ONE MOMENT, TWO RULES (round LAMPSTILL-1230). PSX_FLK_PAIRS=3: the race runs on until a racer 30 to 120 m ahead of the lens, on
+    /// the screen and with nothing but his pool, would have lost most of it by PC150's rule (the ground held for 0.3 s); the clock is
+    /// stopped there and the picture taken with that rule and with the game's. PSX_FLK_JUMP=1: then the nearest such racer is thrown
+    /// upwards and the same is done at the top of his jump.
+    /// </summary>
+    public partial class FlickerCheckRunner
+    {
+        /// <summary>The game's own rule on made-up roads: what is left of the pool 10 m ahead at the worst moment, and one-frame steps.</summary>
+        static void PoolLampCases()
+        {
+            string Case(string name, System.Func<float, int, float> lampY, System.Func<float, int, float> groundY)
+            {
+                var p = CarLights.PoolLamp.None; float worst = 9f, was = -1f; int steps = 0;
+                for (int k = 0; k < 240; k++)
+                {
+                    float t = k / 60f, lamp = lampY(t, k), g = groundY(t, k), dip = Mathf.Sin(1.5f * Mathf.Deg2Rad);
+                    p.Measured(lamp - g, t, k == 0 ? 0f : 1f / 60f);
+                    var f = new Vector3(0f, -dip, Mathf.Sqrt(1f - dip * dip));
+                    float v = PoolOnRoad(new Vector3(0f, lamp, 0f), f, Vector3.right, 10f, lamp - p.h, 0f) / Mathf.Max(0.5f, PoolOnRoad(new Vector3(0f, lamp, 0f), f, Vector3.right, 10f, 0f, 0f));
+                    worst = Mathf.Min(worst, v); if (was >= 0f && Mathf.Abs(v - was) > 0.25f) steps++; was = v;
+                }
+                return "; " + name + " " + worst.ToString("0.00", Inv) + " (" + steps + " steps)";
+            }
+            float Up(float t, float m) => 0.96f + m * Mathf.Clamp01(1f - (t - 2f) * (t - 2f) / 0.2025f);
+            FlickerCheck.Line("THE RULE on made-up roads, least of the pool left:" + Case("flat", (t, k) => 0.96f, (t, k) => 0f) + Case("a jump of 1 m", (t, k) => Up(t, 1f), (t, k) => 0f) + Case("a jump of 2 m", (t, k) => Up(t, 2f), (t, k) => 0f)
+                + Case("a kerb", (t, k) => 0.96f, (t, k) => t > 1.5f && t < 1.9f ? 0.15f : 0f) + Case("a gap in the deck for one frame", (t, k) => 0.96f, (t, k) => k == 100 || k == 170 ? -5f : 0f));
+        }
+
+        static readonly FieldInfo fGroundAt = typeof(CarLights).GetField("poolGroundAt", AnyField), fFollows = typeof(CarLights).GetField("PoolFollows", BindingFlags.Static | BindingFlags.Public);
+
+        /// <summary>The same standing moment by both rules: NAME_old.jpg, NAME_new.jpg.</summary>
+        IEnumerator Pair(string name)
+        {
+            float scale = Time.timeScale; Time.timeScale = 0f;
+            yield return null; yield return null;
+            foreach (bool now in new[] { false, true })
+            {
+                fFollows.SetValue(null, now);
+                if (!now) foreach (var l in CarLights.ProbeAll)
+                    if (l != null && heldGround.TryGetValue(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(l), out var k) && !float.IsNaN(k.old)) { fPoolGround.SetValue(l, k.old); fGroundAt.SetValue(l, PictureClock.time); }
+                for (int i = 0; i < 2; i++)
+                {
+                    bool done = false; lateWork = () => { if (Camera.main != null) Render(Camera.main); done = true; };
+                    yield return null; while (!done) yield return null;
+                }
+                SaveJpg(name + (now ? "_new" : "_old"), 94);
+            }
+            fFollows.SetValue(null, true);
+            Time.timeScale = scale;
+            yield return null;
+        }
+
+        IEnumerator Pairs(int wanted, bool jump, RaceManager rm, CarController player)
+        {
+            if (fFollows == null) { FlickerCheck.Line("PAIRS: this code has no cure in it"); yield break; }
+            stage = "pairs"; float t0 = Time.time, last = -9f; int got = 0;
+            CarLights Best(out float old, out float now, out float far, bool any)
+            {
+                CarLights best = null; old = now = far = 0f; float worst = any ? 9f : 0.35f; var cam = Camera.main; if (cam == null) return null;
+                foreach (var l in CarLights.ProbeAll)
+                {
+                    if (l == null || !l.isActiveAndEnabled) continue;
+                    var cc = l.car != null ? l.car : l.GetComponent<CarController>(); if (cc == null || cc == player || !rm.allCars.Contains(cc)) continue;
+                    var pr = l.ProbeNow(); float d = Vector3.Distance(l.transform.position, cam.transform.position); if (d < 30f || d > 120f || !pr.lit || pr.tableW > 0.5f) continue;
+                    if (!OnScreen(cam.WorldToViewportPoint(l.transform.position + Vector3.up))) continue;
+                    if (!heldGround.TryGetValue(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(l), out var k) || float.IsNaN(k.old)) continue;
+                    var b = fBeams.GetValue(l) as Light[]; if (b == null || b[0] == null) continue; var lamp = b[0].transform;
+                    if (!Physics.Raycast(lamp.position + Vector3.up * 0.2f, Vector3.down, out var h, 6f, ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
+                    var fh = new Vector3(lamp.forward.x, 0f, lamp.forward.z).normalized; float road = Physics.Raycast(lamp.position + fh * 10f + Vector3.up * 2.5f, Vector3.down, out var rh, 9f, ~(1 << 2), QueryTriggerInteraction.Ignore) ? rh.point.y : h.point.y;
+                    float t = PoolOnRoad(lamp.position, lamp.forward, lamp.right, 10f, h.point.y, road); if (t < 0.4f) continue;
+                    float o = PoolOnRoad(lamp.position, lamp.forward, lamp.right, 10f, k.old, road) / t, n = PoolOnRoad(lamp.position, lamp.forward, lamp.right, 10f, lamp.position.y - k.lamp.h, road) / t;
+                    if (any ? d < worst * 40f && (best == null || d < far) : o < worst) { best = l; old = o; now = n; far = d; if (!any) worst = o; }
+                }
+                return best;
+            }
+            while (got < wanted && Time.time - t0 < 90f && rm.State != RaceManager.RaceState.Finished)
+            {
+                CarLights hit = null; float o = 0f, n = 0f, d = 0f; bool done = false;
+                lateWork = () => { if (Camera.main != null) GroundLog("hunt", Camera.main.transform.position, rm, player); if (Time.time - last > 4f) hit = Best(out o, out n, out d, false); done = true; };
+                yield return null; while (!done) yield return null;
+                if (hit == null) continue;
+                last = Time.time; got++;
+                var cc = hit.car != null ? hit.car : hit.GetComponent<CarController>();
+                FlickerCheck.Line("PAIR " + got + ": place " + rm.GetPosition(cc) + ", " + d.ToString("0", Inv) + " m from the lens, " + cc.speedKmh.ToString("0", Inv) + " km/h: his pool 10 m ahead has " + (o * 100f).ToString("0", Inv) + " % of its light by the held ground, " + (n * 100f).ToString("0", Inv) + " % by the game's rule");
+                yield return Pair("pair" + got);
+            }
+            if (got < wanted) FlickerCheck.Line("PAIRS: " + got + " of " + wanted + " in " + (Time.time - t0).ToString("0") + " s");
+            if (!jump || rm.State == RaceManager.RaceState.Finished) yield break;
+            {
+                stage = "a jump"; CarLights who = null; float o = 0f, n = 0f, d = 0f, t1 = Time.time;
+                while (who == null && Time.time - t1 < 60f) { bool done = false; lateWork = () => { if (Camera.main != null) GroundLog("hunt", Camera.main.transform.position, rm, player); who = Best(out o, out n, out d, true); done = true; }; yield return null; while (!done) yield return null; }
+                if (who == null) { FlickerCheck.Line("JUMP: nobody 30 to 120 m ahead on the screen"); yield break; }
+                var cc = who.car != null ? who.car : who.GetComponent<CarController>(); var rb = cc.Body; float y0 = rb.position.y;
+                rb.linearVelocity += Vector3.up * 5.5f; t1 = Time.time; bool top = false;
+                while (!top && Time.time - t1 < 2f) { bool done = false; lateWork = () => { if (Camera.main != null) GroundLog("hunt", Camera.main.transform.position, rm, player); done = true; }; yield return null; while (!done) yield return null; top = Time.time - t1 > 0.15f && rb.linearVelocity.y <= 0.3f; }
+                var k = heldGround[System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(who)];
+                FlickerCheck.Line("JUMP: place " + rm.GetPosition(cc) + ", " + Vector3.Distance(cc.transform.position, Camera.main.transform.position).ToString("0", Inv) + " m from the lens, " + (rb.position.y - y0).ToString("0.00", Inv) + " m up after " + (Time.time - t1).ToString("0.00", Inv) + " s, lamps held to be " + k.lamp.h.ToString("0.00", Inv) + " m over the road");
+                yield return Pair("jump");
+            }
+        }
+    }
+}

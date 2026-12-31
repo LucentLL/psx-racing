@@ -436,6 +436,9 @@ namespace PSXRacing.EditorTools
             float free = Draw ? EnvF("PSX_FLK_FREE", 0f) : 0f;
             if (Draw && Env("PSX_FLK_COST", "0") == "1") Cost();
             if (free > 0f) yield return Free("race", free);
+            if (Ground) PoolLampCases();
+            int pairs = Draw ? (int)EnvF("PSX_FLK_PAIRS", 0f) : 0;
+            if (pairs > 0) yield return Pairs(pairs, Env("PSX_FLK_JUMP", "0") == "1", rm, car);
             if (lead > 0f)
             {
                 Fresh();
