@@ -104,7 +104,7 @@ namespace PSXRacing.LifeSim
         }
 
         static Material shadowMat;
-        static Material ShadowMat
+        internal static Material ShadowMat
         {
             get
             {

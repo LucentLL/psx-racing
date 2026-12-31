@@ -2171,6 +2171,27 @@ namespace PSXRacing
                 look = "At Tony's the orders are on a computer: today's list, a map with the way, PRINT, then take it out. OFF: the counter hands it over.",
                 env = new[] { "PSX_SHOPPC" }, members = new[] { "Town.ShopScreen.On" },
             });
+            // PEOPLE (owner, 2026-12-30: "Yes, add them to the drag strip, car meets and Tony's"; people151-1230): ON at Tony's and the meets; the strip comes later and its name then goes in here.
+            Register(new LabRow
+            {
+                id = "people", group = LabGroup.World, name = "PEOPLE AT TONY'S AND THE MEETS", when = LabWhen.Now, option = true, pcOnly = true,
+                look = "The cook and the counter at Tony's, groups by the cars at a meet. They stand, talk and look at you. OFF: nobody there.",
+                env = new[] { "PSX_PEOPLE" }, members = new[] { "People.PeopleLife.On" }, def = () => PlatformProfile.PC,
+            });
+            // ... and their look (owner, 2026-12-30: "slightly more realistic and less cartoonish with improved lighting"): from light and surface, the figures stay.
+            Register(new LabRow
+            {
+                id = "peoplelook", group = LabGroup.World, name = "PEOPLE: LIGHT AND SURFACE", when = LabWhen.Now, pcOnly = true,
+                look = "Sleeves, legs and faces lit round, calmer colors, shade under chin and arms, a soft sheen on leather, skin and shoes. OLD: as painted.",
+                env = new[] { "PSX_PEOPLELOOK" }, members = new[] { "People.PeopleLife.Look" }, def = () => false,
+            });
+            // WHO ARE YOU? (owner, 2026-12-30: "add to New Game character select"; people151-1230). ON: he saw the page beside the car pick and said "I think it looks great".
+            Register(new LabRow
+            {
+                id = "personpick", group = LabGroup.Tapes, name = "NEW GAME: PICK YOUR PERSON", when = LabWhen.Now, option = true, pcOnly = true,
+                look = "A page after the name: 36 figures, one at a time on a stage, turned by hand. The career keeps your pick. OFF: straight to the license question.",
+                env = new[] { "PSX_PERSONPICK" }, members = new[] { "People.PersonLook.On" }, def = () => PlatformProfile.PC,
+            });
             // GO AND SEE A CAR IN CHARLOTTE (owner, 2026-12-26; cltlife145-1226): OFF until he has seen it.
             Register(new LabRow
             {
