@@ -6,7 +6,7 @@ namespace PSXRacing.LifeSim
 {
     /// <summary>
     /// NEW GAME, WHO ARE YOU? (owner, 2026-12-30: "add to New Game character select"): one figure at a time on a stage, 36 of his 100, between the name
-    /// and the license question. LEFT / RIGHT, the shoulders, PageUp / PageDown, the wheel and the &lt; &gt; buttons step; a drag, the right stick and , .
+    /// and the license question. LEFT / RIGHT, the shoulders, PageUp / PageDown, the wheel and the &lt; &gt; buttons step, a head of the row under him goes there; a drag, the right stick and , .
     /// turn. Somebody is there from the start, so one press goes on. Nothing is written before the career itself is (AskLicense, Begin).
     /// LAB row "personpick"; without the figures' kit there is no page.
     /// </summary>
@@ -25,9 +25,11 @@ namespace PSXRacing.LifeSim
             var page = MenuKit.Stretch(root, "Person", Vector2.zero, Vector2.one, 0f, 0f, 0f, 0f, tunnelBlack ? new Color(0.045f, 0.045f, 0.045f, 1f) : new Color(0.08f, 0.08f, 0.08f, 1f));
             MenuKit.Label(page, "WHO ARE YOU?", MenuKit.Title, new Vector2(0.5f, 1f), new Vector2(0f, -18f), TextAnchor.MiddleCenter, MenuKit.Accent, 700f, bold: true).rectTransform.pivot = new Vector2(0.5f, 1f);
 
-            // The stage takes what the column on the right leaves, on every screen.
-            float colW = MenuKit.HalfWidth * 2f < 1100f ? 250f : 300f; const float Side = 40f, Gap = 22f, Foot = 24f, Head = 84f;
-            var stage = MenuKit.Stretch(page, "PersonStage", Vector2.zero, Vector2.one, Side, Side + colW + Gap, Foot, -Head, new Color(0.016f, 0.016f, 0.02f, 1f));
+            // The stage takes what the column on the right and the row of heads under it leave, on every screen.
+            float colW = MenuKit.HalfWidth * 2f < 1100f ? 250f : 300f; const float Side = 40f, Gap = 22f, Foot = 24f, Head = 84f, Between = 6f; const int Near = 3;
+            var heads = Resources.Load<Texture2D>("People/faces"); var order = Resources.Load<TextAsset>("People/facelist"); if (order == null) heads = null;   // (a kit from before: no row)
+            float cell = Mathf.Min(MenuKit.DesignHeight < 700f ? 58f : 72f, (MenuKit.HalfWidth * 2f - 160f - Side - colW - Gap - Between * Near * 2f) / (Near * 2 + 1)), row = heads != null ? cell + 10f : 0f;
+            var stage = MenuKit.Stretch(page, "PersonStage", Vector2.zero, Vector2.one, Side, Side + colW + Gap, Foot + row, -Head, new Color(0.016f, 0.016f, 0.02f, 1f));
             var glass = MenuKit.Stretch(stage, "View", Vector2.zero, Vector2.one, 0f, 0f, 0f, 0f); glass.gameObject.AddComponent<RawImage>(); var figure = glass.gameObject.AddComponent<PersonStage>();
             foreach (float edge in new[] { 0f, 1f }) MenuKit.Stretch(stage, "Rule", new Vector2(0f, edge), new Vector2(1f, edge), 0f, 0f, edge > 0.5f ? -2f : 0f, edge > 0.5f ? 0f : 2f, MenuKit.Line).GetComponent<Image>().raycastTarget = false;
             MenuKit.Label(stage, "DRAG TO TURN", 14, new Vector2(0f, 1f), new Vector2(16f, -6f), TextAnchor.MiddleLeft, new Color(0.50f, 0.50f, 0.53f), 200f, height: 26f);
@@ -37,16 +39,36 @@ namespace PSXRacing.LifeSim
             var number = MenuKit.Label(page, "", MenuKit.Title, new Vector2(1f, 1f), new Vector2(x, y - 34f), TextAnchor.MiddleLeft, Color.white, colW, height: 54f, bold: true);
             var count = MenuKit.Label(page, "", MenuKit.Small, new Vector2(1f, 1f), new Vector2(x, y - 92f), TextAnchor.MiddleLeft, MenuKit.Dim, colW, height: 30f);
 
+            var faces = new RawImage[Near * 2 + 1]; var places = order != null ? new System.Collections.Generic.List<string>(order.text.Split(new[] { ' ', '\n', '\r' }, System.StringSplitOptions.RemoveEmptyEntries)) : null;
             void Stand()
             {
+                // the three before and the three after him: one sheet that is loaded with the page, so a step only moves its windows
+                if (heads != null) for (int i = 0; i < faces.Length; i++)
+                {
+                    int k = places.IndexOf(list[(wizPerson + i - Near + list.Length) % list.Length].ToString()), n = Mathf.CeilToInt(Mathf.Sqrt(places.Count));
+                    faces[i].enabled = k >= 0; if (k >= 0) faces[i].uvRect = new Rect(k % n / (float)n, 1f - (k / n + 1f) / n, 1f / n, 1f / n);
+                }
                 number.text = list[wizPerson].ToString("000"); count.text = (wizPerson + 1) + " / " + list.Length;
                 if (!figure.Show(list[wizPerson])) Debug.LogWarning("NEW GAME: no figure " + list[wizPerson]);
             }
-            void Step(int d) { wizPerson = (wizPerson + d + list.Length) % list.Length; Stand(); }
+            void Step(int d) { if (d == 0) return; wizPerson = (wizPerson + d + list.Length) % list.Length; Stand(); }
 
             var none = new Navigation { mode = Navigation.Mode.None };   // (the mouse's and the finger's: the keys step from any place of the page)
             MenuKit.Button(stage, "<", new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(60f, 104f), () => Step(-1), MenuKit.Head, new Color(0.10f, 0.10f, 0.11f, 0.92f)).navigation = none;
             MenuKit.Button(stage, ">", new Vector2(1f, 0.5f), new Vector2(-10f, 0f), new Vector2(60f, 104f), () => Step(1), MenuKit.Head, new Color(0.10f, 0.10f, 0.11f, 0.92f)).navigation = none;
+
+            if (heads != null)
+            {
+                var line = MenuKit.Stretch(page, "Heads", Vector2.zero, new Vector2(1f, 0f), Side, Side + colW + Gap, Foot, Foot + cell);
+                for (int i = 0; i < faces.Length; i++)
+                {
+                    int d = i - Near; bool him = d == 0;
+                    var box = MenuKit.Rect(line, "Head " + d, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(d * (cell + Between), 0f), new Vector2(cell, cell), him ? MenuKit.Accent : new Color(0.20f, 0.20f, 0.21f, 1f));
+                    float edge = him ? 3f : 1f; faces[i] = MenuKit.Stretch(box, "Face", Vector2.zero, Vector2.one, edge, edge, edge, -edge).gameObject.AddComponent<RawImage>();
+                    faces[i].texture = heads; faces[i].color = him ? Color.white : new Color(0.72f, 0.72f, 0.72f, 1f); faces[i].raycastTarget = false;
+                    var b = box.gameObject.AddComponent<Button>(); b.targetGraphic = box.GetComponent<Image>(); b.navigation = none; b.onClick.AddListener(() => Step(d));
+                }
+            }
 
             Button next = null, back = null;
             void Cursor(Selectable on)
@@ -67,7 +89,7 @@ namespace PSXRacing.LifeSim
             }, MenuKit.Body, new Color(0.62f, 0.48f, 0.12f, 1f));
             back = MenuKit.Button(page, "<  BACK", new Vector2(1f, 0f), new Vector2(-Side, Foot), new Vector2(colW, 52f), Back, MenuKit.Small);
             foreach (var b in new[] { next, back }) b.gameObject.AddComponent<ShowroomBrowseKeys>().browse = Step;
-            var keys = page.gameObject.AddComponent<PersonPageKeys>(); keys.step = Step; keys.back = Back;
+            var keys = page.gameObject.AddComponent<PersonPageKeys>(); keys.step = Step; keys.back = Back; keys.heads = heads;
             Cursor(next); Stand();
         }
 
@@ -84,9 +106,11 @@ namespace PSXRacing.LifeSim
     {
         public System.Action<int> step;
         public System.Action back;
+        public Texture2D heads;
         float wheelAt; int bornAt;
 
         void OnEnable() { bornAt = Time.frameCount; }
+        void OnDestroy() { if (heads != null) Resources.UnloadAsset(heads); }
 
         void Update()
         {

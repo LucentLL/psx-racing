@@ -120,7 +120,7 @@ namespace PSXRacing.EditorTools
         {
             Rect On(RectTransform r) { var c = new Vector3[4]; r.GetWorldCorners(c); Vector2 a = RectTransformUtility.WorldToScreenPoint(eye, c[0]), b = RectTransformUtility.WorldToScreenPoint(eye, c[2]); return Rect.MinMaxRect(a.x, a.y, b.x, b.y); }
             Rect Words(Text t) { var r = On(t.rectTransform); float k = eye.pixelHeight / MenuKit.DesignHeight, w = t.preferredWidth * k, h = t.preferredHeight * k; float x = t.alignment == TextAnchor.MiddleCenter ? r.center.x - w * 0.5f : r.xMin; return new Rect(x, r.center.y - h * 0.5f, w, h); }
-            var parts = new List<(string, Rect)>(); foreach (Transform c in page) { if (c.name == "PersonStage" || c.GetComponent<Button>() != null) parts.Add((c.name, On((RectTransform)c))); else { var t = c.GetComponent<Text>(); if (t != null) parts.Add(("\"" + t.text + "\"", Words(t))); } }
+            var parts = new List<(string, Rect)>(); foreach (Transform c in page) { if (c.name == "PersonStage" || c.name == "Heads" || c.GetComponent<Button>() != null) parts.Add((c.name, On((RectTransform)c))); else { var t = c.GetComponent<Text>(); if (t != null) parts.Add(("\"" + t.text + "\"", Words(t))); } }
             var screen = new Rect(-0.5f, -0.5f, size.w + 1f, size.h + 1f); string bad = ""; int n = 0;
             for (int i = 0; i < parts.Count; i++)
             {
@@ -152,6 +152,7 @@ namespace PSXRacing.EditorTools
             foreach (var (dir, d) in new[] { (MoveDirection.Right, 1), (MoveDirection.Left, -1), (MoveDirection.Left, -1) })
             { int want = Near(d); EventSystem.current.SetSelectedGameObject(next.gameObject); ExecuteEvents.Execute(next.gameObject, new AxisEventData(EventSystem.current) { moveDir = dir, selectedObject = next.gameObject }, ExecuteEvents.moveHandler); yield return Frames(3); Say(Now() == want && Cursor() == "Btn_NEXT", dir + " on NEXT steps and the cursor stays", Now()); }
             Say(next.navigation.selectOnDown != null && next.navigation.selectOnDown.name == "Btn_<  BACK", "DOWN from NEXT is BACK"); Say(Named(page, "<  BACK").navigation.selectOnUp == next, "UP from BACK is NEXT");
+            var line = page.Find("Heads"); Say(line != null && line.childCount == 7, "three heads on either side of his"); if (line != null) { int want = Near(2); line.GetChild(5).GetComponent<Button>().onClick.Invoke(); yield return Frames(3); Say(Now() == want, "a head goes there", Now()); Photo("person_16x9_two_on"); }
             if (pad != null)
             {
                 foreach (var (b, d) in new[] { (GamepadButton.RightShoulder, 1), (GamepadButton.LeftShoulder, -1), (GamepadButton.DpadRight, 1) }) { int want = Near(d); yield return Press(b); Say(Now() == want, b + " steps once", Now()); }
