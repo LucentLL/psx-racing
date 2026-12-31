@@ -334,7 +334,7 @@ namespace PSXRacing.EditorTools
 
         // =================== what it earns ===================
 
-        class ShellSum { public string name; public int buy, best, rebuild, swap, worthR, worthS, halfCost, halfWorth; }
+        class ShellSum { public string name; public int buy, best, rebuild, swap, worthR, worthS, halfCost, halfWorth, floor; }
 
         /// <summary>How long an advert stands until an offer of at least this share comes, and what it is: the game's own offers.</summary>
         static (float days, float share) OfferAfter(float least)
@@ -369,7 +369,7 @@ namespace PSXRacing.EditorTools
                 int half = BodyShop.Price(s, car, BodyShop.Index(BodyShop.Full)) + Paint.Cost(car) + 2 * HomeCalls.TowFee;
                 float tires = car.noWheels ? 45f : car.tires;
                 int Worth(float engine) { var c = JsonUtility.FromJson<OwnedCar>(JsonUtility.ToJson(car)); c.engine = engine; c.engineBlown = engine <= 0f; c.tires = tires; c.carHP = Mathf.Max(BodyShop.Straight, c.carHP); c.paint = 100f; c.faults.Clear(); return CarMarket.CarValue(c); }
-                into.Add(new ShellSum { name = l.displayName + ", " + (l.odoMiles / 1000f).ToString("0") + "k mi, " + (l.yard ? "yard" : "paper"), buy = l.price, best = best, rebuild = engR + rest + tows, swap = engS + rest + tows,
+                into.Add(new ShellSum { name = l.displayName + ", " + (l.odoMiles / 1000f).ToString("0") + "k mi, " + (l.yard ? "yard" : "paper"), buy = l.price, best = best, floor = Shells.Floor(car), rebuild = engR + rest + tows, swap = engS + rest + tows,
                                         worthR = Worth(100f), worthS = Worth(68f), halfCost = half, halfWorth = Worth(0f) });
             }
             for (int i = 0; i < 260; i++) { s.yardShells.Clear(); var l = Shells.Roll(s, new System.Random(i * 31 + 5), s.day + 5); if (l != null) One(l, yard); }
@@ -401,7 +401,7 @@ namespace PSXRacing.EditorTools
             }
             Tell("yard, all found, a good offer", yard, a => Left(a, wait.share), Work + wait.days);
             Tell("paper, all found, a good offer", paper, a => Left(a, wait.share), Work + wait.days);
-            Tell("all, and haggled down a fifth", all, a => Left(a, wait.share) + a.best / 5, Work + wait.days);
+            Tell("all, and haggled down as far as it goes (32 %)", all, a => Left(a, wait.share) + a.best - Mathf.Min(a.best, Mathf.Max(200, Mathf.RoundToInt(a.best * 0.68f), a.floor)), Work + wait.days);
             Tell("all, the first offer", all, a => Left(a, first.share), Work + first.days);
             Tell("all, to the dealer", all, a => Left(a, 0.5f), Work);
             int finished = mostADay; mostADay = 0;

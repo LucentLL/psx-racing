@@ -126,10 +126,33 @@ namespace PSXRacing.LifeSim
         static int Ask(LifeState s, CarListing l, CarSpec spec)
         {
             var car = Car(s, l, "shell#");
-            int done = Done(spec, l.odoMiles), seen = Work(s, car, false, false), least = Mathf.Max(Room.ScrapValue(car) + 40, Mathf.RoundToInt(done * 0.08f));
-            float ask = Mathf.Min(done * 0.8f - seen, done * 0.32f) * (l.yard ? 0.85f : 1f);   // (at the yard you take it as it lies)
-            int price = Mathf.RoundToInt(Mathf.Max(least, ask, done * GoodOffer - seen - MostEarned) / 25f) * 25;
+            int done = Done(spec, l.odoMiles), least = Mathf.Max(Room.ScrapValue(car) + 40, Mathf.RoundToInt(done * 0.08f)), price = Mathf.RoundToInt(done * 0.3f);
+            // The paint and body bill goes by what he PAID for the car (LifeRules.ServiceListCost), so the price and the bill are found together.
+            for (int i = 0; i < 4; i++)
+            {
+                car.paidPrice = price;
+                int seen = Work(s, car, false, false);
+                float ask = Mathf.Min(done * 0.8f - seen, done * 0.32f) * (l.yard ? 0.85f : 1f);   // (at the yard you take it as it lies)
+                price = Mathf.RoundToInt(Mathf.Max(least, ask, done * GoodOffer - seen - MostEarned) / 25f) * 25;
+            }
+            car.paidPrice = price;
             return price + Work(s, car, true, true) <= done * GoodOffer ? price : 0;
+        }
+
+        /// <summary>The least a shell is let go for, haggled down and with every fault found: what still leaves <see cref="MostEarned"/> when all
+        /// the work is done (a club's own price at a shop comes on top of that). A fifth off a dear one would be more than all the work.</summary>
+        public static int Floor(OwnedCar car)
+        {
+            var spec = car != null ? CarCatalog.Get(car.specId) : null;
+            if (spec == null) return 0;
+            int paid = car.paidPrice, done = Done(spec, car.odoMiles), price = paid;
+            for (int i = 0; i < 4; i++)
+            {
+                car.paidPrice = price;
+                price = Mathf.Max(0, Mathf.RoundToInt(done * GoodOffer) - Work(null, car, false, true) - MostEarned);
+            }
+            car.paidPrice = paid;
+            return price;
         }
 
         /// <summary>This advert is a shell, if one can be made of it at a price that makes sense.</summary>

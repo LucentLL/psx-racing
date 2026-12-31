@@ -321,6 +321,7 @@ namespace PSXRacing.LifeSim
             int now = Reprice(v), offer = v.offerPrice;
             if (now >= was) return 0;
             v.offerPrice = Mathf.Max(200, Mathf.Min(now, Mathf.RoundToInt(offer * (now / (float)was))));
+            if (v.shell) v.offerPrice = Mathf.Clamp(v.offerPrice, Mathf.Min(offer, Shells.Floor(v.car)), offer);
             return Mathf.Max(0, offer - v.offerPrice);
         }
 
@@ -379,7 +380,7 @@ namespace PSXRacing.LifeSim
         /// tired cars in a hundred. It is not offered for a drive: he says so, and the tow home is in the price.
         /// </summary>
         public static string TowOnly(Viewing v) =>
-            v != null && v.shell ? "IT DOES NOT RUN: IT LEAVES ON A TOW TRUCK" : v == null || !Town.CityVisit.On || v.source == "lot" || !WontPullAway(v.car) ? null :
+            v != null && v.shell ? "IT GOES HOME ON A TRUCK" : v == null || !Town.CityVisit.On || v.source == "lot" || !WontPullAway(v.car) ? null :
             (HasClutchRow(v.car) ? "CLUTCH" : "ENGINE") + " IS GONE: IT LEAVES ON A TOW TRUCK";
 
         public static bool WontPullAway(OwnedCar car) =>
@@ -575,6 +576,11 @@ namespace PSXRacing.LifeSim
             float disc = 0.80f + Random.value * 0.15f - 0.04f * Mathf.Min(v.leverage, 3);
             int was = v.offerPrice;
             v.offerPrice = Mathf.Max(200, Mathf.RoundToInt(v.offerPrice * Mathf.Max(0.68f, disc)));
+            if (v.shell)
+            {
+                v.offerPrice = Mathf.Max(v.offerPrice, Shells.Floor(v.car));   // life152: a seller knows what one is worth when it is done
+                if (v.offerPrice >= was) { v.offerPrice = was; return "they will not budge on the price"; }
+            }
             string line = "down to " + MenuKit.Money(v.offerPrice) +
                           " (" + MenuKit.Money(was - v.offerPrice) + " off)";
             if (v.leverage > 0)

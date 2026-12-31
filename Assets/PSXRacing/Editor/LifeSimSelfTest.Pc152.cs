@@ -205,6 +205,30 @@ namespace PSXRacing.EditorTools
                 if (n == 0 && s.yardShells.Count == 1) { yards++; bad = bad ?? ShellFault(s, s.yardShells[0], sample, yards <= 4); s.yardShells.Clear(); }
             }
             Line(sample.ToString().TrimEnd());
+            // Every car of the catalog, from the paper and from the yard, at four ages: the draw above meets only some of them.
+            var make = typeof(Shells).GetMethod("Make", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            int tried = 0, made = 0, pressed = 0; string over = null, cheap = null;
+            foreach (var spec in CarCatalog.All)
+                foreach (float miles in new[] { 41000f, 88000f, 152000f, 260000f })
+                    foreach (bool yard in new[] { false, true })
+                    {
+                        var l = new CarListing { specId = spec.id, displayName = spec.name, price = spec.price / 2, cond = 50, odoMiles = miles + tried % 97, yard = yard, problem = "", expiresDay = s.day + 5 };
+                        tried++;
+                        if (!(bool)make.Invoke(null, new object[] { s, l, spec })) continue;
+                        made++; over = over ?? ShellFault(s, l, sample, false);
+                        // he finds everything and presses as hard as one can, before the finds and after them
+                        var v = new Viewing { shell = true, car = Shells.Car(s, l, "x"), askPrice = l.price, offerPrice = l.price, leverage = 3 };
+                        if (tried % 3 == 0) Viewings.Haggle(s, v);
+                        int was = Viewings.Reprice(v);
+                        foreach (var f in v.car.faults) { f.hidden = false; f.diagnosed = true; }
+                        Viewings.ComeDown(v, was);
+                        v.haggled = false; Viewings.Haggle(s, v);
+                        v.car.paidPrice = v.offerPrice; pressed += v.offerPrice < l.price ? 1 : 0;
+                        float left = Shells.Done(spec, l.odoMiles) * 0.9f - v.offerPrice - Shells.Work(s, v.car, false, true);
+                        if (left > Shells.MostEarned + 60) cheap = cheap ?? l.displayName + ": " + MenuKit.Money(l.price) + " down to " + MenuKit.Money(v.offerPrice) + " leaves " + left;
+                    }
+            Check(made > 200 && over == null, "the whole catalog, paper and yard, four ages: each of them as well", over ?? made + " shells of " + tried);
+            Check(pressed > made / 2 && cheap == null, "everything found and haggled as hard as one can: still never more than the set sum to earn", cheap ?? pressed + " of " + made + " came down");
             Check(bad == null, "every one: dead engine, worth finishing, and never more than the set sum to earn", bad);
             Check(shells > 5 && shells < ads / 6 && yards > 15 && yards < 50, "now and then: in 420 days", shells + " of " + ads + " adverts, " + yards + " of 60 weeks at the yard");
 
