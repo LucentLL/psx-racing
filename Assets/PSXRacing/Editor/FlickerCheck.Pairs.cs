@@ -29,22 +29,33 @@ namespace PSXRacing.EditorTools
                 }
                 return "; " + name + " " + worst.ToString("0.00", Inv) + " (" + steps + " steps)";
             }
-            float Up(float t, float m) => 0.96f + m * Mathf.Clamp01(1f - (t - 2f) * (t - 2f) / 0.2025f);
-            FlickerCheck.Line("THE RULE on made-up roads, least of the pool left:" + Case("flat", (t, k) => 0.96f, (t, k) => 0f) + Case("a jump of 1 m", (t, k) => Up(t, 1f), (t, k) => 0f) + Case("a jump of 2 m", (t, k) => Up(t, 2f), (t, k) => 0f)
-                + Case("a kerb", (t, k) => 0.96f, (t, k) => t > 1.5f && t < 1.9f ? 0.15f : 0f) + Case("a gap in the deck for one frame", (t, k) => 0.96f, (t, k) => k == 100 || k == 170 ? -5f : 0f));
+            float Up(float t, float m) => 0.65f + m * Mathf.Clamp01(1f - (t - 2f) * (t - 2f) / 0.2025f);
+            FlickerCheck.Line("THE RULE on made-up roads, least of the pool left:" + Case("flat", (t, k) => 0.65f, (t, k) => 0f) + Case("a jump of 1 m", (t, k) => Up(t, 1f), (t, k) => 0f) + Case("a jump of 2 m", (t, k) => Up(t, 2f), (t, k) => 0f)
+                + Case("a kerb", (t, k) => 0.65f, (t, k) => t > 1.5f && t < 1.9f ? 0.15f : 0f) + Case("a gap in the deck for one frame", (t, k) => 0.65f, (t, k) => k == 100 || k == 170 ? -5f : 0f));
         }
 
-        static readonly FieldInfo fGroundAt = typeof(CarLights).GetField("poolGroundAt", AnyField), fFollows = typeof(CarLights).GetField("PoolFollows", BindingFlags.Static | BindingFlags.Public);
+        static readonly FieldInfo fGroundAt = typeof(CarLights).GetField("poolGroundAt", AnyField), fFollows = typeof(CarLights).GetField("PoolFollows", BindingFlags.Static | BindingFlags.Public), fOnce = typeof(CarLights).GetField("PoolOnce", BindingFlags.Static | BindingFlags.Public);
 
-        /// <summary>The same standing moment by both rules: NAME_old.jpg, NAME_new.jpg.</summary>
+        /// <summary>How far two pictures of one standing moment are apart.</summary>
+        static string Apart(byte[] a, byte[] b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return "-";
+            int most = 0, over2 = 0; for (int i = 0; i < a.Length; i++) { if ((i & 3) == 3) continue; int d = Mathf.Abs(a[i] - b[i]); if (d > most) most = d; if (d > 2) over2++; }
+            return "at most " + most + " levels, " + over2 + " values over 2";
+        }
+
+        /// <summary>The same standing moment by both rules: NAME_old.jpg, NAME_new.jpg; and by the new one with STEADY MAP: NAME_steady.jpg,
+        /// held against a second picture of the same (what changes by itself).</summary>
         IEnumerator Pair(string name)
         {
             if (!Draw) yield break;   // (without a card: does the hunt find anybody?)
             float scale = Time.timeScale; Time.timeScale = 0f;
             yield return null; yield return null;
-            foreach (bool now in new[] { false, true })
+            object once0 = fOnce?.GetValue(null); byte[] first = null, again = null;
+            for (int arm = 0; arm < (fOnce != null ? 4 : 2); arm++)
             {
-                fFollows.SetValue(null, now);
+                bool now = arm > 0;
+                fFollows.SetValue(null, now); fOnce?.SetValue(null, arm == 3);
                 if (!now) foreach (var l in CarLights.ProbeAll)
                     if (l != null && heldGround.TryGetValue(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(l), out var k) && !float.IsNaN(k.old)) { fPoolGround.SetValue(l, k.old); fGroundAt.SetValue(l, PictureClock.time); }
                 for (int i = 0; i < 2; i++)
@@ -52,9 +63,11 @@ namespace PSXRacing.EditorTools
                     bool done = false; lateWork = () => { if (Camera.main != null) Render(Camera.main); done = true; };
                     yield return null; while (!done) yield return null;
                 }
-                SaveJpg(name + (now ? "_new" : "_old"), 94);
+                if (arm != 2) SaveJpg(name + (arm == 0 ? "_old" : arm == 1 ? "_new" : "_steady"), 94);
+                if (arm == 1) first = (byte[])pix.Clone(); else if (arm == 2) again = (byte[])pix.Clone();
+                if (arm == 3) FlickerCheck.Line("STEADY MAP " + name + ": off against on " + Apart(first, pix) + "; off against off again " + Apart(first, again));
             }
-            fFollows.SetValue(null, true);
+            fFollows.SetValue(null, true); fOnce?.SetValue(null, once0);
             Time.timeScale = scale;
             yield return null;
         }

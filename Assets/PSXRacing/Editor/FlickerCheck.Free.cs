@@ -90,25 +90,28 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>PushGlobals on the main thread, 400 times for each setting in turns, the median: PC150's ground, the ground that
-        /// follows, and with it the map that stands (what the second push of a frame costs with the row on).</summary>
+        /// follows; and with STEADY MAP the view's push that finds its map as it was (a pause) and the push after the cars have moved,
+        /// which leaves the pools to the view's.</summary>
         void Cost()
         {
             const BindingFlags S = BindingFlags.Static | BindingFlags.Public;
             var follow = typeof(CarLights).GetField("PoolFollows", S); var once = typeof(CarLights).GetField("PoolOnce", S); var frame = typeof(CarLights).GetField("poolLampFrame", AnyField);
             if (follow == null) { FlickerCheck.Line("COST: this code has no cure in it"); return; }
             object f0 = follow.GetValue(null), o0 = once?.GetValue(null);
-            var t = new[] { new List<double>(), new List<double>(), new List<double>() }; var w = new System.Diagnostics.Stopwatch();
-            for (int k = 0; k < 1200; k++)
+            var view = typeof(CarLights).GetMethod("PushForView", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+            System.Action push = CarLights.PushGlobals, look = view != null ? (System.Action)System.Delegate.CreateDelegate(typeof(System.Action), view) : push;
+            var t = new[] { new List<double>(), new List<double>(), new List<double>(), new List<double>() }; var w = new System.Diagnostics.Stopwatch();
+            for (int k = 0; k < 1600; k++)
             {
-                int m = k % 3; if (m == 2 && once == null) continue;
-                follow.SetValue(null, m > 0); once?.SetValue(null, m == 2);
-                if (m == 2) CarLights.PushGlobals();   // (the frame's first push draws, this one finds it as it is)
+                int m = k % 4; if (m >= 2 && once == null) continue;
+                follow.SetValue(null, m > 0); once?.SetValue(null, m >= 2);
+                if (m >= 2) look();   // (this one may draw)
                 if (frame != null) foreach (var l in CarLights.ProbeAll) if (l != null) frame.SetValue(l, -1);
-                w.Restart(); CarLights.PushGlobals(); w.Stop(); t[m].Add(w.Elapsed.TotalMilliseconds * 1000.0);
+                var now = m == 2 ? look : push; w.Restart(); now(); w.Stop(); t[m].Add(w.Elapsed.TotalMilliseconds * 1000.0);
             }
             follow.SetValue(null, f0); once?.SetValue(null, o0);
             string M(List<double> l) { if (l.Count == 0) return "-"; l.Sort(); return l[l.Count / 2].ToString("0.0", Inv) + " us (10th " + l[l.Count / 10].ToString("0.0", Inv) + ")"; }
-            FlickerCheck.Line("COST of one push on the main thread, median of 400, " + CarLights.PoolLamps + " pool lamps: ground held " + M(t[0]) + ", ground follows " + M(t[1]) + ", the map stands " + M(t[2]));
+            FlickerCheck.Line("COST of one push on the main thread, median of 400, " + CarLights.PoolLamps + " pool lamps: ground held " + M(t[0]) + ", ground follows " + M(t[1]) + ", STEADY MAP: the view's push when nothing has changed " + M(t[2]) + ", the push before it " + M(t[3]));
         }
     }
 }

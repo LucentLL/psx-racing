@@ -435,7 +435,8 @@ namespace PSXRacing.EditorTools
             FlickerCheck.Line("raced " + (Time.time - g0).ToString("0") + " s; player at " + car.transform.position.ToString("F0") + " " + car.speedKmh.ToString("0") + " km/h, place " + rm.GetPosition(car));
             float free = Draw ? EnvF("PSX_FLK_FREE", 0f) : 0f;
             if (Draw && Env("PSX_FLK_COST", "0") == "1") Cost();
-            if (free > 0f) yield return Free("race", free);
+            bool pairsFirst = Env("PSX_FLK_PAIRSFIRST", "0") == "1";   // (while the field is together)
+            if (free > 0f && !pairsFirst) yield return Free("race", free);
             if (Ground) PoolLampCases();
             if (lead > 0f)
             {
@@ -447,6 +448,7 @@ namespace PSXRacing.EditorTools
             }
             int pairs = (int)EnvF("PSX_FLK_PAIRS", 0f);
             if (pairs > 0) yield return Pairs(pairs, Env("PSX_FLK_JUMP", "0") != "0", rm, car);
+            if (free > 0f && pairsFirst) yield return Free("race", free);
             // the flag, STAGED (CamcorderShots' way), and the live replay from the grid, as he opened it on the results page
             if (rm.State == RaceManager.RaceState.Finished) { t0 = Time.realtimeSinceStartup; while (!rp.Available && Time.realtimeSinceStartup - t0 < 60f) yield return null; FlickerCheck.Line("the race is over"); }
             else typeof(RaceReplay).GetField("recording", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(rp, false);
