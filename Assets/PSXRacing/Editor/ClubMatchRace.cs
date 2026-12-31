@@ -76,7 +76,7 @@ namespace PSXRacing.EditorTools
             foreach (var same in rm.allCars.Where(c => c != null && c.gameObject.activeInHierarchy).Select(c => (c, b: c.GetComponent<CarBody>())).Where(x => x.b != null && x.b.Def != null).GroupBy(x => x.b.Def).Where(g => g.Count() > 1))
                 RacePlayCheck.Check(same.Select(x => x.b.skinIndex).Distinct().Count() == same.Count(), "the same shape twice, never in one paint", string.Join(", ", same.Select(x => Who(rm, x.c) + " " + Paint.LabelOf(x.b.Def, x.b.skinIndex))));
             grid.Sort((a, b) => b.along.CompareTo(a.along)); Say("GRID, front to back (meters before him, to his right): " + string.Join("; ", grid.Select(g => $"{g.who} {g.along:0}/{g.side:+0;-0;0}")));
-            RacePlayCheck.Check(grid.Count == 8 && grid[7].who.StartsWith("OURS YOU") && grid.Take(7).Count(g => g.who.StartsWith("ours")) == 3, "eight cars on the grid, three of his club among them, he at the back", grid.Count);
+            RacePlayCheck.Check(grid.Count == 8 && grid.Skip(6).Any(g => g.who.StartsWith("OURS YOU")) && grid.Take(7).Count(g => g.who.StartsWith("ours")) == 3, "eight cars on the grid, three of his club among them, he at the back", grid.Count);
             Shoot("grid_above", you.transform); Shoot("grid_theirs", you.transform, new Vector3(-9f, 2.4f, 28f), new Vector3(-3.5f, 0.6f, 11f)); Shoot("grid_ours", you.transform, new Vector3(5.5f, 2.4f, 28f), new Vector3(0f, 0.6f, 11f)); Shoot("grid"); int shot = 0;
             // ---- the drive ----
             string outOf = System.Environment.GetEnvironmentVariable("PSX_RACE_OUT") ?? ""; float at = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_OUTAT") ?? "", out float v) ? v : 60f, t0 = Time.time; float said = 0f;

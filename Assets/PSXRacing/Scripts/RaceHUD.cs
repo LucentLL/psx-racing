@@ -1114,7 +1114,7 @@ namespace PSXRacing
                         ? DeliverySheet(p != null ? p.finishTime : 0f)
                         : ladder + (clubSheet ?? (clubSheet = RaceHandoff.ClubRace && RaceHandoff.FromLifeSim ? LifeSim.Clubs.FinishSheet(LifeSim.LifeSimManager.State, RaceHandoff.FinishPos, RaceHandoff.ClubPlaces, RaceHandoff.PurseWin) : "")) +
                           "FINISH!  P" + pos + sheet +
-                          (rm.RetiredCount > 0 ? "\n" + rm.RetiredCount + " RIVAL" +
+                          (rm.RetiredCount > 0 ? "\n" + rm.RetiredCount + (TeamRace.On ? " CAR" : " RIVAL") +
                                                  (rm.RetiredCount > 1 ? "S" : "") + " OUT (DNF)" : "");
                     center = head +
                              "\n\n" + how +
