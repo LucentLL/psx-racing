@@ -24,7 +24,8 @@ namespace PSXRacing
         IEnumerator HomePerson()
         {
             var lines = new List<string>(); void Tell(string s) { lines.Add(s); Say("PERSONPAGE " + s); }
-            bool was = PersonLook.On; Tell((was ? "ok" : "FAIL") + ": the page is on by itself; " + (PeopleLife.On ? "ok" : "FAIL") + ": the people of Tony's and the meets are too"); PersonLook.On = true; LifeSimManager.UseScratchSave("perftour_person"); SceneManager.LoadScene(0); Transform page = null; PersonStage stage = null;
+            string OnOff(bool b) => b ? "on" : "off"; Tell("as started: page " + OnOff(PersonLook.On) + ", people " + OnOff(PeopleLife.On) + ", look " + OnOff(PeopleLife.Look) + (PersonLook.On && PeopleLife.On ? "" : "  FAIL"));   // (nothing is switched on here)
+            LifeSimManager.UseScratchSave("perftour_person"); SceneManager.LoadScene(0); Transform page = null; PersonStage stage = null;
             for (float t0 = Time.realtimeSinceStartup; stage == null && Time.realtimeSinceStartup - t0 < 60f;)
             {
                 yield return null; var root = GameObject.Find("Wizard"); if (root == null) continue;
@@ -62,7 +63,7 @@ namespace PSXRacing
             }
             yield return PersonPlace(true, Tell); yield return PersonPlace(false, Tell);
             Post("person.txt", string.Join("\n", lines) + "\n");
-            PersonLook.On = was; LifeSimManager.UseScratchSave("perftour"); SeedCareer(); SceneManager.LoadScene(0); yield return null; yield return null;
+            LifeSimManager.UseScratchSave("perftour"); SeedCareer(); SceneManager.LoadScene(0); yield return null; yield return null;
         }
 
         /// <summary>The whole screen, in tag_person_WHAT.png.</summary>
@@ -77,14 +78,18 @@ namespace PSXRacing
             string what = meet ? "meet" : "tonys"; if (TrackCatalog.TownSceneIndex <= 0) { tell("FAIL: no town in this build"); yield break; }
             bool talk = ShopTalk.On, line = PhoneLine.On, shop = Town.ShopScreen.On; ShopTalk.On = PhoneLine.On = Town.ShopScreen.On = false;   // (nobody calls into the picture)
             LifeSimManager.UseScratchSave("perftour_people"); LifeSimManager.StartNewGame("People Check", 24, LifeRules.DefaultJobIndex); RaceHandoff.ClearAll(); Town.TownReturn.Clear();
-            var S = LifeSimManager.State; S.money = 9000; S.health = 100f; int slot = meet ? CarMeets.MeetSlot : 2; S.slotIndex = slot;
-            for (int d = 100; d < 460; d++) { if (meet && !CarMeets.MeetOn(d)) continue; S.day = d; if (Seasons.WeatherFor(d) == Weather.Clear) break; }
+            // (PSX_TOUR_SAVE = a copy of a real career, read into this scratch one, as TourSave does)
+            string file = Environment.GetEnvironmentVariable("PSX_TOUR_SAVE"); bool his = !string.IsNullOrEmpty(file) && LifeSimManager.SaveKey.EndsWith(".perftour_people");
+            if (his) { PlayerPrefs.SetString(LifeSimManager.SaveKey, System.IO.File.ReadAllText(file)); LifeSimManager.Reload(); RaceHandoff.ClearAll(); Town.TownReturn.Clear(); }
+            var S = LifeSimManager.State; int from = Mathf.Max(100, S.day); S.money = 9000; S.health = 100f; int slot = meet ? CarMeets.MeetSlot : 2; S.slotIndex = slot;
+            for (int d = from; d < from + 360; d++) { if (meet && !CarMeets.MeetOn(d)) continue; S.day = d; if (Seasons.WeatherFor(d) == Weather.Clear) break; }
             LifeSimManager.Save(); PizzaRun.GoingToWork = !meet; RaceHandoff.TimeOfDayIndex = TimeOfDay.ForSlot(slot, S.day); SceneManager.LoadScene(TrackCatalog.TownSceneIndex); yield return null; yield return null;
             float t0 = Time.realtimeSinceStartup; Town.TownWorld town = null; while ((town = FindFirstObjectByType<Town.TownWorld>()) == null || ForecourtMode.Instance == null || Person.All.Count == 0) { if (Time.realtimeSinceStartup - t0 > 60f) break; yield return null; }
             for (int i = 0; i < 30; i++) yield return null; tell((Person.All.Count > 0 ? "ok" : "FAIL") + ": " + what + ", " + Person.All.Count + " people in the town, " + TimeOfDay.Label(TimeOfDay.ForSlot(slot, S.day)));
+            { int me = S.person != null ? S.person.Figure : 0, twin = 0; string all = ""; foreach (var q in Person.All) { if (q.fig.id == me) twin++; all += (all == "" ? "" : ", ") + q.fig.id.ToString("000") + " " + q.role; } tell((his ? "his career" : "a new career") + ": figure " + me + ", chosen " + (S.person != null && S.person.Chosen ? "yes" : "no") + ", standing here too: " + twin + (twin > 0 ? "  FAIL" : "") + "  [" + all + "]"); }
             Vector3 eye = Vector3.zero, to = Vector3.zero; bool there = false;
             if (meet && town != null && town.meetSpots != null && town.meetSpots.Length > 0) { var spot = town.meetSpots[0]; eye = spot.TransformPoint(new Vector3(0.5f, 0f, 6.2f)); to = spot.TransformPoint(new Vector3(0.3f, 0f, 1.4f)); ForecourtMode.Instance.BeginAfoot(eye, spot.rotation * Quaternion.Euler(0f, 180f, 0f)); there = true; }
-            else if (!meet) { while (!ForecourtMode.OnFoot && Time.realtimeSinceStartup - t0 < 60f) yield return null; var house = GameObject.Find("Pizzeria"); if (house != null && ForecourtMode.OnFoot) { eye = house.transform.position + new Vector3(2.15f, 0f, 8.0f); to = house.transform.position + new Vector3(3.05f, 0f, 0f); there = true; } }
+            else if (!meet) { for (float t1 = Time.realtimeSinceStartup; !ForecourtMode.OnFoot && Time.realtimeSinceStartup - t1 < 8f;) yield return null; var house = GameObject.Find("Pizzeria"); if (house != null && ForecourtMode.Instance != null) { eye = house.transform.position + new Vector3(2.15f, 0f, 8.0f); to = house.transform.position + new Vector3(3.05f, 0f, 0f); if (!ForecourtMode.OnFoot) ForecourtMode.Instance.BeginAfoot(eye, Quaternion.Euler(0f, 180f, 0f)); there = true; } }
             for (int i = 0; i < 5; i++) yield return null; var w = FindFirstObjectByType<FirstPersonWalk>(FindObjectsInactive.Include);
             if (there && w != null)
             {
