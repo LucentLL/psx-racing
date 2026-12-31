@@ -50,7 +50,7 @@ namespace PSXRacing.LifeSim
             new Tool { id = Scope, name = "BORESCOPE CAMERA", price = 260,
                        blurb = "+15% inside the engine. Sees what the outside of a block hides." },
             new Tool { id = Lift, name = "TWO-POST LIFT", price = 2200,
-                       blurb = "+15% underneath, and the only way to reach the frame rails." },
+                       blurb = "+15% underneath and a third quicker, and the only way to weld a frame rail." },
         };
 
         public static Tool Get(string id)
@@ -120,7 +120,7 @@ namespace PSXRacing.LifeSim
             var r = (Raise)Mathf.Clamp(car.raised, 0, 2);
             // A save that says LIFT while the toolbox says otherwise is not a
             // car in the air, it is a save that has been edited. Clamp rather
-            // than trust it — this value gates the frame rails.
+            // than trust it — this value gates the frame rails' repair.
             if (r == Raise.Lift && !LiftHere(s)) r = Raise.Stands;
             return r;
         }

@@ -58,11 +58,16 @@ namespace PSXRacing.LifeSim
             /// <summary>Hidden-fault ids this check can surface. EMPTY is a
             /// deliberate, common case — see the class note.</summary>
             public string[] ids = new string[0];
-            /// <summary>Needs the car off the ground. A jack gets you a look
-            /// and a penalty; a lift gets you a bonus.</summary>
+            /// <summary>Under the car: how it stands decides the chance and the time
+            /// (Workbench.StandsPct). Stands get you a look and a penalty; a lift gets
+            /// you a bonus.</summary>
             public bool underside;
-            /// <summary>Refuses outright without a lift. Only the frame rails.</summary>
-            public bool liftOnly;
+            /// <summary>Can be tried with the car on its wheels too, lying beside it:
+            /// hard. The rest of the underside needs it up.</summary>
+            public bool fromGround;
+            /// <summary>The frame rails (owner, 2026-12-31: "I should be able to inspect
+            /// the frame rails on stands or lift"): LOOKED at on either, welded on a lift.</summary>
+            public bool fixOnLift;
             /// <summary>Inside the engine — the borescope earns its money here.</summary>
             public bool scope;
             /// <summary>Wheel has to come off. Without an impact wrench (or a
@@ -134,14 +139,14 @@ namespace PSXRacing.LifeSim
                     ids = new[] { "trans_hesitation", "trans_slip" },
                     found = "The transmission needs real work.",
                     clean = "Fluid level looks right from the dipstick." },
-                new Sub { key = "clutch", label = "CLUTCH & LINKAGE",
+                new Sub { key = "clutch", label = "CLUTCH & LINKAGE", underside = true, fromGround = true,
                     clean = "Linkage moves cleanly through the gates." },
-                new Sub { key = "mounts", label = "MOUNTS",
+                new Sub { key = "mounts", label = "MOUNTS", underside = true, fromGround = true,
                     clean = "Mounts show normal cracking, nothing loose." },
             },
             [Comp.Driveline] = new[]
             {
-                new Sub { key = "propshaft", label = "PROP SHAFT & U-JOINTS",
+                new Sub { key = "propshaft", label = "PROP SHAFT & U-JOINTS", underside = true, fromGround = true,
                     clean = "No play in the U-joints." },
                 new Sub { key = "diff", label = "DIFFERENTIAL", underside = true,
                     clean = "Diff housing is dry, no whine on the last drive." },
@@ -172,13 +177,13 @@ namespace PSXRacing.LifeSim
             },
             [Comp.Steering] = new[]
             {
-                new Sub { key = "tierods", label = "TIE ROD ENDS",
+                new Sub { key = "tierods", label = "TIE ROD ENDS", underside = true, fromGround = true,
                     clean = "No play in the tie rod ends." },
                 new Sub { key = "pslines", label = "PS PUMP & LINES", underside = true,
                     ids = new[] { "ps_leak" },
                     found = "Power steering fluid tracks down the lines.",
                     clean = "Lines are damp with road film but nothing is leaking." },
-                new Sub { key = "rackboots", label = "RACK BOOTS", ids = new[] { "alignment" },
+                new Sub { key = "rackboots", label = "RACK BOOTS", underside = true, fromGround = true, ids = new[] { "alignment" },
                     found = "The rack has been knocked out of true — it will pull.",
                     clean = "Rack boots are intact." },
             },
@@ -221,7 +226,7 @@ namespace PSXRacing.LifeSim
                     ids = new[] { "rotor_warp" },
                     found = "Rotors are scored and lipped.",
                     clean = "Rotor faces look smooth." },
-                new Sub { key = "bearings", label = "WHEEL BEARINGS",
+                new Sub { key = "bearings", label = "WHEEL BEARINGS", underside = true, fromGround = true,
                     clean = "No growl or play at the bearings." },
             },
             [Comp.Body] = new[]
@@ -236,7 +241,7 @@ namespace PSXRacing.LifeSim
                                   VisualOnly.PanelId, VisualOnly.LampId, VisualOnly.GlassId },
                     found = "Panel damage, and rot along the seams.",
                     clean = "Panels line up, no filler rings when you knock." },
-                new Sub { key = "framerails", label = "FRAME RAILS", liftOnly = true, underside = true,
+                new Sub { key = "framerails", label = "FRAME RAILS", underside = true, fixOnLift = true,
                     ids = new[] { "frame_rust", "frame_bent", "subframe_failed" },
                     found = "The frame rails are rotten — structural.",
                     clean = "Rails look solid where you can reach." },
@@ -311,8 +316,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         public static bool Reachable(Sub sub, Toolbox.Access acc)
         {
-            if (sub.liftOnly) return acc.raise == Toolbox.Raise.Lift;
-            if (sub.underside) return acc.raise != Toolbox.Raise.Ground;
+            if (sub.underside && !sub.fromGround) return acc.raise != Toolbox.Raise.Ground;
             return true;
         }
 
@@ -330,12 +334,8 @@ namespace PSXRacing.LifeSim
         /// Every refusal in the game names the thing that would fix it.</summary>
         public static string RefusalFor(Sub sub, Toolbox.Access acc)
         {
-            if (sub.liftOnly && acc.raise != Toolbox.Raise.Lift)
-                return acc.lift
-                    ? "You cannot get at the rails from under a jack. Put it on the lift."
-                    : "You cannot get at the rails on a jack. That needs the lift.";
-            if (sub.underside && acc.raise == Toolbox.Raise.Ground)
-                return "Nothing to see under a car sitting on its wheels. Get it up on stands first.";
+            if (!Reachable(sub, acc))
+                return "Nothing to see under a car sitting on its wheels. Get it up on stands or a lift first.";
             return null;
         }
 
@@ -456,7 +456,7 @@ namespace PSXRacing.LifeSim
             // your back with a torch. Those are the two numbers the spec had,
             // and they now key off where the car IS rather than off what is
             // hanging on the tool board.
-            if (sub.underside) p += acc.raise == Toolbox.Raise.Lift ? 0.15f : -0.10f;
+            if (sub.underside) p += acc.raise == Toolbox.Raise.Lift ? 0.15f : acc.raise == Toolbox.Raise.Stands ? -0.10f : -0.20f;
             p = Mathf.Clamp(p, 0.05f, 0.95f);
             // A wheel that never came off caps what you can honestly claim to
             // have seen, whatever the rest of the maths says.
@@ -503,12 +503,11 @@ namespace PSXRacing.LifeSim
         public static string AccessLine(LifeState s, OwnedCar car, Comp c)
         {
             var acc = Toolbox.AccessFor(s, car);
-            bool anyUnder = false, anyWheel = false, anyRails = false, anyScope = false;
+            bool anyUnder = false, anyWheel = false, anyScope = false;
             foreach (var sub in SubsOf(c))
             {
                 if (sub.underside) anyUnder = true;
                 if (sub.wheelOff) anyWheel = true;
-                if (sub.liftOnly) anyRails = true;
                 if (sub.scope) anyScope = true;
             }
 
@@ -523,9 +522,6 @@ namespace PSXRacing.LifeSim
                 parts.Add(acc.impact
                     ? "The wheels stay on with the car sat on them — you are guessing at the brakes."
                     : "Without an impact wrench the wheels stay on — you are guessing at the brakes.");
-            if (anyRails && acc.raise != Toolbox.Raise.Lift)
-                parts.Add(acc.lift ? "The frame rails need it up on the lift."
-                                   : "The frame rails are out of reach on a jack.");
             if (anyScope && !acc.scope)
                 parts.Add("No borescope, so the inside of the engine stays the engine's business.");
             return parts.Count == 0 ? "Everything here is in plain sight." : string.Join(" ", parts);
