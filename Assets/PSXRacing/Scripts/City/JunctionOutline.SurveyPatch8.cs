@@ -749,6 +749,7 @@ namespace PSXRacing.City
                 SpRibbonLines(e, 0.5f * (lo + hi), spCarry); var ks = new List<LineModel.LineAt>(spCarry);
                 foreach (var la in ks)
                 {
+                    if (PwInsideOn && PwOff(e, la.k)) continue;   // (LANES 145, 12-30) its lines come from the street's profile, laid below with the marks: the ribbon's own edge line lay beside them and ran on into the median's nose (Cameron Boulevard, e11652)
                     var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = e.index; st.armB = -1;
                     float PH = lay.half, srcM = lay.srcM[la.k];
                     // (a turning lane round an island has white lines on both sides, not a ramp's yellow on its left)
