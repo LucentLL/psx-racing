@@ -19,7 +19,10 @@ def counts(d):
         for j in range(int(np.ceil(a)),min(n,int(np.ceil(b)))): v[j]=V[min(m-1,max(0,int((j-a)/max(1e-6,b-a)*m)))]
     last=None; o=[]
     for x in v: last=x if x not in(None,'J') else last; o.append(last)
-    nx=next(x for x in o if x); o=[x or nx for x in o]; return np.array(o)
+    nx=next(x for x in o if x); o=[x or nx for x in o]
+    for a,b,x in runs([tuple(x) for x in o]):   # a count over less than 4 m is a seam between two tables, not a lane
+        if a and b-a<4: o[a:b]=[o[a-1]]*(b-a)
+    return np.array(o)
 class Half: pass
 def clear(s):   # a turn lane ends at the crossing it leads to; what the table carries on behind it is not one
     for cnt in(s.nL,s.nR):
@@ -34,7 +37,7 @@ def half(nm,other,boxes):
     cy=np.nan_to_num(other['r0']-(other['p0']+np.array(other['nT'])/2.)*other['w']); H=other['M']+other['N']*cy[:,None]; q,k=cKDTree(H).query(d['M']+d['N']*d['hi'][:,None],distance_upper_bound=60); far=np.array([float((H[min(j,len(H)-1)]-m)@t) if j<len(H) else np.inf for j,m,t in zip(k,d['M'],d['N'])])
     s.flush=s.yl>far-.5   # nothing raised between the halves: the pavement reaches the middle of the other half's lanes
     s.box=boxes
-    s.w=np.zeros(n); s.tr=np.full(n,np.nan); w2=s.y2[:,1]-s.y2[:,0]; s.ch0=np.isfinite(w2)&(w2<9)&(s.nL>0)&~s.flush   # a guide island between the lanes and their turn lane
+    s.w=np.zeros(n); s.tr=np.full(n,np.nan); sh=np.zeros(n); s.c=np.zeros(n,int); w2=s.y2[:,1]-s.y2[:,0]; s.ch0=np.isfinite(w2)&(w2<9)&(s.nL>0)&~s.flush   # a guide island between the lanes and their turn lane
     # one lane width between two crossings where the count stays
     near=lambda x,f,b: MX(x.astype(float),1+f+b,origin=int((f-b)//2)*-1)>0
     zL=np.zeros(n,bool); zR=np.zeros(n,bool)
@@ -52,17 +55,26 @@ def half(nm,other,boxes):
             if len(rb_)>25: w=float(np.clip(min(w,np.percentile(rb_,30)),3.0,3.66))
             s.w[u:v]=w
             if len(r) and np.median(r)<3.0: LOG['narrow'].append((nm,u,v,round(float(np.median(r))/FT,1)))
+        s.w[a:b]=GF(s.w[a:b],12.,mode='nearest')   # a new width comes in over some 100 ft, never by a step
         # the right edge of the through lanes, smooth from crossing to crossing
         # RULE: every metre offers the places the curbs allow; the one nearest to the line so far counts. So lanes run straight past a paved shoulder, a pocket or a bay nobody has read
+        # a through lane that goes on as a right-turn or exit lane: the others keep their place, so the line that is fitted moves over by a lane there
+        for c_ in range(a+1,b):
+            dT,dR=int(s.nT[c_])-int(s.nT[c_-1]),int(s.nR[c_])-int(s.nR[c_-1])
+            if dT*dR<0 and not s.J[c_-3:c_+3].any(): sh[c_:b]+=np.sign(dR)*min(abs(dT),abs(dR))*s.w[c_]; s.c[c_:b]+=np.sign(dR)*min(abs(dT),abs(dR))
         C1=np.full((b-a,2),np.nan); W=np.zeros(b-a); sure=np.zeros(b-a,bool); lo_=np.full(b-a,np.nan); hi_=np.full(b-a,np.nan); soft=np.full(b-a,np.nan)
         for j in range(a,b):
             if s.J[j]: continue
-            q=j-a; R=s.yc[j]+G; L=s.yl[j]-G-s.nT[j]*s.w[j] if not s.flush[j] else np.nan; e=L-R; l_,r_=bool(s.nL[j]),bool(s.nR[j])
+            q=j-a; R=s.yc[j]+G-sh[j]; L=s.yl[j]-G-s.nT[j]*s.w[j]-sh[j] if not s.flush[j] else np.nan; e=L-R; l_,r_=bool(s.nL[j]),bool(s.nR[j])
+            if EDGES[nm][j]:
+                if not l_ and not zL[j] and np.isfinite(L): C1[q]=L; W[q]=1.; sure[q]=True
+                if np.isfinite(e): lo_[q],hi_[q]=R,L-2.9*s.nL[j]
+                continue
             if np.isfinite(e) and not s.ch0[j]:   # the through lanes stand between both curbs, and leave a read turn lane its 9.5 ft
                 u_,v_=R+2.9*s.nR[j],L-2.9*s.nL[j]
                 if u_>v_: u_=v_=R+max(0.,e)*(s.nR[j]/(s.nR[j]+s.nL[j]) if l_ or r_ else .5)
                 lo_[q],hi_[q]=u_,v_
-            if np.isfinite(e) and abs(e)<.6 and not l_ and not r_: C1[q]=(L+R)/2; W[q]=1.; sure[q]=True
+            if np.isfinite(e) and -.6<e<1.3 and not l_ and not r_: C1[q]=(L+R)/2; W[q]=1.; sure[q]=True
             elif l_ and r_:   # between two turn lanes: each gets its share, 11 ft at most at the right
                 if np.isfinite(e) and e>2.4*(s.nL[j]+s.nR[j]) and not s.ch0[j]: soft[q]=R+min(3.35*s.nR[j],e*s.nR[j]/(s.nR[j]+s.nL[j]))
             elif l_: C1[q]=R; W[q]=1.
@@ -83,7 +95,7 @@ def half(nm,other,boxes):
             if it>1:
                 k_=np.nan_to_num(lo_-F)>0; Wg[k_]+=.6; Yg[k_]+=.6*lo_[k_]; k_=np.nan_to_num(F-hi_)>0; Wg[k_]+=.6; Yg[k_]+=.6*hi_[k_]
             np.add.at(Wg,st,w0*rb); np.add.at(Yg,st,w0*rb*y); F=RL.smooth(Yg/Wg,1.,160.*np.mean(Wg)**(1/6.),w=Wg)
-        e=y-F[st]; s.tr[a:b]=F; s.fit=getattr(s,'fit',[])+[(a,b,round(float(np.median(np.abs(e))),2),round(float(np.percentile(np.abs(e),90)),2))]
+        e=y-F[st]; s.tr[a:b]=F+sh[a:b]; s.fit=getattr(s,'fit',[])+[(a,b,round(float(np.median(np.abs(e))),2),round(float(np.percentile(np.abs(e),90)),2))]
     s.tl=s.tr+s.nT*s.w; return s
 def world(s,y,a,b): j=np.arange(max(0,int(a)),min(s.n,int(b)+1)); y=np.broadcast_to(y,(s.n,)); return (s.d['M'][j]+s.d['N'][j]*np.asarray(y)[j][:,None])
 def put(s,nm,kind,style,y,on,col='w',wd=.1,least=2):
@@ -99,7 +111,7 @@ def limit(s,o):   # the left limit of the pavement that belongs to this half
     s.ch=near&(m<2.3)&(w2>2.2)&(w2<9)&~s.flush; [s.ch.__setitem__(slice(a,b),False) for a,b,x in runs(list(s.ch)) if x and b-a<12]; s.i0=np.where(s.ch,s.y2[:,0]+G,np.nan); s.i1=np.where(s.ch,s.y2[:,1]-G,np.nan)
 def paint(s,nm):
     n,g=s.n,s.g; lb=s.lb; rb=s.yc+G; top=int(s.nT.max())
-    for k in range(1,top): put(s,nm,'lane line','broken',s.tr+k*s.w,s.nT>k)
+    for k in range(int(s.c.min())+1,int(s.c.max())+top): put(s,nm,'lane line','broken',s.tr+(k-s.c)*s.w,(s.nT>k-s.c)&(k>s.c))   # counted from the same lane all along, also when the right one leaves
     # a through lane that opens at the left: short dots until it is there
     for a,b,N in runs(list(s.nT)):
         if a and N>s.nT[a-1] and not s.J[max(0,a-3):a+3].any():
@@ -110,8 +122,13 @@ def paint(s,nm):
     def grow(s,buf,a,b):   # before the nose of a guide island the hatched strip opens like its line on the photo: over 40 m, or as far as the turn lane is there
         q=a+int(np.flatnonzero(s.ch[a:b])[0]); u=max(a,q-40); h=buf[min(b-1,q+1)]; j=np.arange(u,q+1); buf[u:q+1]=h*(j-u)/max(1,q-u); buf[a:u]=0.
     for side,cnt in(('L',s.nL),('R',s.nR)):
-        room=(np.where(s.ch,s.i1,lb)-s.tl) if side=='L' else s.tr-rb; edge=s.tl if side=='L' else s.tr; sg=1 if side=='L' else -1
+        room=(np.where(s.ch,s.i1,lb)-s.tl) if side=='L' else s.tr-rb; edge=s.tl if side=='L' else s.tr; eid=s.c+s.nT if side=='L' else s.c; sg=1 if side=='L' else -1
         zz=[]
+        if side=='L':
+            for a,b,x in runs(list(cnt)):   # behind the end of the median beside it a turn lane keeps the room it had
+                if x and s.flush[a:b].any():
+                    q=a+int(np.flatnonzero(s.flush[a:b])[0]); 
+                    if q>a+5: room[q:b]=np.minimum(np.where(np.isfinite(room[q:b]),room[q:b],99.),np.nanmedian(room[max(a,q-6):q]))
         for a,b,x in runs(list(cnt)):
             if not x: continue
             if zz and a-zz[-1][1]<12 and not s.J[zz[-1][1]:a+1].any() : zz[-1][1]=b; zz[-1][2].append((a,b,int(x)))
@@ -127,7 +144,8 @@ def paint(s,nm):
             if not np.isfinite(full) or full<2.6: LOG['turn lane without room'].append((nm,side,a,b,N,None if not np.isfinite(full) else round(full/FT,1)))
             if not np.isfinite(full) or full<1.8: continue
             m=np.where(np.isfinite(room),room,full); j=a; ms=GF(m,4.)
-            while j>0 and m[j]>.4 and not s.J[j] and a-j<110 and not(side=='L' and s.flush[j]) and not(side=='R' and s.mouth[j]) and (a-j<12 or ms[j]-ms[max(0,j-45):j].min()>.15): j-=1     # back to where the curb comes to the lane line, or to where it runs beside it again, or to the opening before
+            while j>0 and m[j]>.4 and not s.J[j] and a-j<110 and not(side=='L' and s.flush[j]) and not(side=='R' and s.mouth[j]) and eid[j]==eid[a] and (a-j<12 or ms[j]-ms[max(0,j-45):j].min()>.15): j-=1     # back to where the curb comes to the lane line, or to where it runs beside it again, or to the opening before
+            if side=='R' and a and s.c[a]!=s.c[a-1]: j=a-1   # a through lane goes on as the turn lane: it has no taper
             wd=max(2.9,min(3.5,full/N)); buf=np.where(s.ch,np.nan_to_num(s.i0-s.tl),np.maximum(0.,m-N*wd)) if side=='L' else np.zeros(n)
             isl=s.ch[a:b].any() and side=='L'; hatched=side=='L' and (isl or any(HATCH[nm][u:v].any() for u,v,_ in parts)); buf=np.where(buf>.45,buf,0.) if hatched else np.zeros(n)
             if hatched:   # the strip grows from its first metre, never by a jump
@@ -135,7 +153,8 @@ def paint(s,nm):
             bay=np.minimum(m-buf,N*wd) if not hatched else m-buf; sol=max(a,b-60) if b-a>75 else a
             while sol<b-8 and m[sol]<.8*min(full,wd): sol+=1
             if hatched and (buf>0).any(): isl and grow(s,buf,a,b); h0=int(np.flatnonzero(buf>0)[0]); sol=min(sol,h0)
-            v=np.zeros(n,bool); v[j+1:sol]=True; put(s,nm,'turn lane opens','dots',edge,v); v[:]=False; v[sol:b]=True; put(s,nm,'turn lane','solid',edge,v)
+            if side=='R' and EXITS[nm][a:b].any(): sol=b-1; j=max(j,a-1)
+            v=np.zeros(n,bool); v[j+1:sol]=True; put(s,nm,'turn lane opens','dots',edge,v); v[:]=False; v[sol:b]=True; put(s,nm,'turn lane','solid',np.where((side=='L')&(edge>lb)&(edge<lb+.6),lb,edge),v)
             if hatched and (buf>0).any():
                 v=v&(buf>0); put(s,nm,'strip beside the turn lane','solid',edge+buf,v); q=np.flatnonzero(v); t=float(q[-1])-2
                 while t>q[0]+4:
@@ -144,9 +163,10 @@ def paint(s,nm):
                     if h>.7: y=edge[int(t)]; P=[world(s,y+h/2,t,t)[0],world(s,y,t+h/2,t+h/2)[0],world(s,y+h,t+h/2,t+h/2)[0]]; [OUT.append(dict(road=nm,kind='chevron',style='solid',col='w',width=.3,from_m=int(t),to_m=int(t),pts=np.round([P[0],p],2).tolist())) for p in P[1:]]
                     t-=13.
             for q in range(1,N):
-                y=edge+sg*(buf+(m-buf)*q/N); v=np.zeros(n,bool); on=[p for p in parts if p[2]>q]; v[max(j,on[0][0]-0):b]=True; put(s,nm,'between turn lanes','solid',y,v&(m-buf>N*2.6))
+                y=edge+sg*(buf+(m-buf)*q/N); v=np.zeros(n,bool); on=[p for p in parts if p[2]>q]; v[max(j,on[0][0]-0):b]=True; v&=m-buf>N*2.6; u_=v.copy(); u_[sol:]=False; v[:sol]=False; put(s,nm,'between turn lanes','dots',y,u_); put(s,nm,'between turn lanes','solid',y,v)
             for q in range(N):
                 for t in(b-17,b-45):
+                    if side=='R' and EXITS[nm][int(max(0,t))]: continue
                     if t<a+2 and not(t==b-17): continue
                     if t<max(j,0) or s.J[int(t)] or m[int(t)]<2.4: continue
                     if q and not any(p[0]<=t<p[1] and p[2]>q for p in parts): continue
@@ -158,7 +178,7 @@ def paint(s,nm):
     wide=(s.tr-rb>.9)&~zR; far=MN(MX((wide|s.mouth|s.J).astype(int),41),41)>0
     for a,b,x in runs(list(far)):
         if x and wide[a:b].sum()<150: far[a:b]=False
-    put(s,nm,'edge line','solid',s.tr,wide&far&~s.mouth,least=15)
+    put(s,nm,'edge line','solid',s.tr,(wide&far&~s.mouth)|EDGES[nm],least=15)
     zl=np.zeros(n,bool); [zl.__setitem__(slice(max(0,j-20),b+8),True) for sd,a,b,j,*_ in LB if sd=='L']; opn=MX(s.flush.astype(int),25)>0
     for side,ex in(('left',(lb-s.tl>1.5)&~opn&~zl),('right',(s.tr-rb>1.5)&~zR&~far&(MX(s.mouth.astype(int),31)==0))):
         for a,b,x in runs(list(ex&~s.J)):
@@ -180,6 +200,10 @@ def paint(s,nm):
 E1,W1=D[EB],D[WB]; te,tw=cKDTree(E1['M']),cKDTree(W1['M'])
 def toW(x): return int(tw.query(E1['M'][min(len(E1['M'])-1,int(x))])[1])
 be=[(q[0],q[2],q[3]) for q in BOX]; bw=[(None if q[1] is None else toW(q[1]),toW(q[3]),toW(q[2])) for q in BOX]
+EDGES={EB:np.zeros(len(E1['g']),bool),WB:np.zeros(len(W1['g']),bool)}
+for h_,a_,b_ in json.load(open('rd10/strip_edges.json')): q_=sorted((a_,b_) if h_=='o' else (toW(a_),toW(b_))); EDGES[EB if h_=='o' else WB][int(q_[0]):int(q_[1])]=True   # white edge line seen on the photo
+EXITS={EB:np.zeros(len(E1['g']),bool),WB:np.zeros(len(W1['g']),bool)}
+for h_,a_,b_ in json.load(open('rd10/strip_exits.json')): q_=sorted((a_,b_) if h_=='o' else (toW(a_),toW(b_))); EXITS[EB if h_=='o' else WB][int(q_[0])-3:int(q_[1])+4]=True   # a lane that leaves for a ramp: dots, no arrow
 HATCH={EB:np.zeros(len(E1['g']),bool),WB:np.zeros(len(W1['g']),bool)}; SEEN={k:np.zeros(len(v),bool) for k,v in HATCH.items()}
 for f in('rd10/strips_10e.txt','rd10/city_all.txt'):
     for l in open(f):
@@ -222,7 +246,7 @@ for q in json.load(open('rd10/strip_two.json')): both(*q)   # name, lanes along,
 # nothing outside the surveyed pavement or on a median: what lies there is cut off, and counted
 from shapely import geometry as G_,prepared
 from shapely.strtree import STRtree
-U_=Z['Um'].buffer(-.05); cells={}; off=collections.Counter(); KEEP=[]
+U_=Z['Um'].buffer(.06).buffer(-.11); cells={}; off=collections.Counter(); KEEP=[]
 def around(q):
     k=tuple((q.mean(0)//200).astype(int))
     if k not in cells: x,y=k[0]*200,k[1]*200; cells[k]=U_.intersection(G_.box(x-260,y-260,x+460,y+460))
@@ -232,7 +256,7 @@ for o in OUT:
     if len(q)<2: (KEEP.append(o) if around(q).contains(G_.Point(q[0])) else off.update({o['kind']+' (count)':1})); continue
     parts=[q[i:i+201] for i in range(0,len(q)-1,200)]; got=[]
     for t in parts:
-        l=G_.LineString(t); g_=l.intersection(around(t)); off[o['kind']]+=l.length-g_.length; got+=[np.array(x.coords) for x in getattr(g_,'geoms',[g_]) if x.geom_type=='LineString' and x.length>.25]
+        l=G_.LineString(t); g_=l.intersection(around(t)); off[o['kind']]+=l.length-g_.length; l.length-g_.length>1.5 and LOG['cut there'].append((o['road'][15:],o['kind'],o['from_m'],o['to_m'],round(l.length-g_.length,1),tuple(np.round(l.difference(around(t)).centroid.coords[0]).astype(int).tolist()))); got+=[np.array(x.coords) for x in getattr(g_,'geoms',[g_]) if x.geom_type=='LineString' and x.length>.25]
     J_=[]
     for t in got:   # in one piece again, so that the dashes keep their beat
         if J_ and np.hypot(*(J_[-1][-1]-t[0]))<.02: J_[-1]=np.vstack([J_[-1],t[1:]])
