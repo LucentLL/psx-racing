@@ -304,10 +304,12 @@ def find_mid(rgb):
 #                 roll over TRANSOM glass and are not windows): SHOP each
 SHOP_FRONTS = [
     (SHOP, [(10, 238, 95, 243)], []),
-    (OFFICE, [(281, 360, 67, 243), (374, 487, 67, 243)], [(369, 400, 63, 107)]),
-    (OFFICE, [(643, 760, 124, 219)], []),
-    (SHOP, [(800, 818, 141, 244), (832, 879, 126, 229)], []),
-    (SHOP, [(915, 941, 141, 244), (948, 998, 135, 229)], []),
+    # (glass 12-31, owner: "Light from inside building tints the air conditioner") pane by pane: the posts, the solid
+    # foot, the door frames and the unit in the transom keep the street's light
+    (OFFICE, [(285, 321, 67, 218), (325, 361, 67, 218), (368, 401, 109, 236), (408, 444, 67, 218), (449, 486, 67, 218)], []),
+    (OFFICE, [(649, 670, 140, 240), (677, 694, 125, 218), (700, 710, 125, 218), (715, 748, 125, 218)], []),
+    (SHOP, [(800, 815, 141, 199), (800, 815, 204, 239), (832, 879, 126, 229)], []),
+    (SHOP, [(915, 930, 142, 202), (915, 930, 206, 241), (947, 995, 137, 229)], []),
 ]
 
 

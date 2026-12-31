@@ -149,6 +149,19 @@ namespace PSXRacing.EditorTools
             var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
             if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, req)) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req); else cam.Render();
             var prev = RenderTexture.active; RenderTexture.active = rt; var tex = new Texture2D(w, h, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, w, h), 0, 0); tex.Apply();
+            // (glass 12-31) CFX_COST=1: what this view costs, thirty times over, the card waited for every time
+            if (CityFixShots.Env("CFX_COST", "0") == "1")
+            {
+                var ms = new List<double>(); var watch = new System.Diagnostics.Stopwatch();
+                for (int i = 0; i < 34; i++)
+                {
+                    watch.Restart(); UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req);
+                    RenderTexture.active = rt; tex.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); watch.Stop();
+                    if (i > 3) ms.Add(watch.Elapsed.TotalMilliseconds);
+                }
+                ms.Sort(); CityFixShots.Line($"{name}: a picture takes {ms[ms.Count / 2]:0.00} ms (middle of {ms.Count}; quickest {ms[0]:0.00})");
+                RenderTexture.active = rt; tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            }
             RenderTexture.active = prev; cam.targetTexture = target; RenderTexture.ReleaseTemporary(rt);
             File.WriteAllBytes(Path.Combine(CityFixShots.dir, name + "_" + CityFixShots.tag + ".jpg"), tex.EncodeToJPG(90)); Destroy(tex);
         }

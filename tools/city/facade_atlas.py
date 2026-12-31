@@ -474,6 +474,9 @@ def main():
     # (cityfix-1231) and no window air conditioners in the photographs' columns
     import facade_no_ac
     facade_no_ac.run()
+    # (2026-12-31) and the mask: light from inside on the GLASS alone, at twice the atlas
+    import facade_glass
+    facade_glass.main()
     if sheet_dir:
         S = Image.new("RGB", (COLS * W, H * 2 + 16), (20, 20, 20))
         for k in range(COLS):

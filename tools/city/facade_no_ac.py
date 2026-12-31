@@ -53,6 +53,7 @@ def feather(h, w, n):
 def run(sheet=None):
     twin = np.asarray(Image.open(TWIN).convert("RGB")).copy(); atlas = np.asarray(Image.open(ATLAS).convert("RGB")).copy()
     night = np.asarray(Image.open(NIGHT).convert("RGBA")).copy(); was = twin.copy()
+    assert night.shape[1] == 2048, "facade_atlas.py's own mask (2048 x 256); facade_glass.py runs after this"
     for c, swaps in SWAPS.items():
         T, A, N = twin[:, c * 256:c * 256 + 256], atlas[:, c * 128:c * 128 + 128], night[:, c * 128:c * 128 + 128]
         t0, a0, n0 = T.copy(), A.copy(), N.copy()
