@@ -44,7 +44,7 @@ namespace PSXRacing.City
                 }
             }
             catch (System.Exception ex) { Debug.LogWarning("[City] charlotte_curbopen.bytes not used: " + ex.Message); return; }
-            for (int k = 0; k < all.Count; k++) { int q = k < kind.Count ? kind[k] : 0; if (q == 2) copnShut.Add(all[k]); else { copnFile.Add(all[k]); copnFileBlack.Add(q == 1 || q == 3); if (q == 3 && StreetOpenOn) copnStreet.Add(all[k]); } }
+            for (int k = 0; k < all.Count; k++) { int q = k < kind.Count ? kind[k] : 0; if (q == 2) copnShut.Add(all[k]); else if (q == 4) { if (StreetOpenOn) copnCorner.Add(all[k]); } else if (q == 5) { if (StreetOpenOn) copnWay.Add(all[k]); } else { copnFile.Add(all[k]); copnFileBlack.Add(q == 1 || q == 3); if (q == 3 && StreetOpenOn) copnStreet.Add(all[k]); } }
         }
         static bool CoIn(Vector2[] Q, Vector2 p)
         {

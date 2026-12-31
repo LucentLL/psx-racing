@@ -2621,6 +2621,7 @@ namespace PSXRacing.City
             if (SealOn) { yield return 0; SealGround(); yield return 0; }   // (GROUND-143) no hairline between a cut sheet and an uncut one (CityMeshes.GroundSeal.cs)
             if (FurnFeetOn && !ToolsGroundOnly) FurnitureStands(map, trims, tm);   // (MEDIANS-145) the main streets' benches, bins and planters, on the walk as it is drawn (CityMeshes.FurnitureFeet.cs)
             CurbOpenAsphalt(tm);   // (LANES 145) no concrete apron where the photo shows asphalt up to the walk (CityMeshes.CurbOpen.cs)
+            CurbCorners(tm, min, max);   // (GROUND 12-30) the round corners of a side street without a piece of its own (CityMeshes.CurbCorners.cs)
             CrSay(map, trims, tx, tz); if (SeamLapOn) { yield return 0; SeamLap(tm.origin); yield return 0; }   // (GROUND 145) no crack under 2 in between two sheets (CityMeshes.GroundSeal.cs)
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);
             tm.groundSlots = gSlots;
