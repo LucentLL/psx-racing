@@ -69,6 +69,9 @@ def half(nm,other,boxes):
         for c_ in range(a+1,b):
             dT,dR=int(s.nT[c_])-int(s.nT[c_-1]),int(s.nR[c_])-int(s.nR[c_-1])
             if dT*dR<0 and not s.J[c_-3:c_+3].any(): sh[c_:b]+=np.sign(dR)*min(abs(dT),abs(dR))*s.w[c_]; s.c[c_:b]+=np.sign(dR)*min(abs(dT),abs(dR))
+        wz=np.zeros(n)
+        for w_ in WEDGE:
+            if w_['nm']==nm: on_=(s.g>=w_['at'][0])&(s.g<=w_['at'][-1]); wz[on_]=np.interp(s.g[on_],w_['at'],w_['w'])
         C1=np.full((b-a,2),np.nan); W=np.zeros(b-a); sure=np.zeros(b-a,bool); lo_=np.full(b-a,np.nan); hi_=np.full(b-a,np.nan); soft=np.full(b-a,np.nan)
         for j in range(a,b):
             if s.J[j]: continue
@@ -82,8 +85,8 @@ def half(nm,other,boxes):
                 if u_>v_: u_=v_=R+max(0.,e)*(s.nR[j]/(s.nR[j]+s.nL[j]) if l_ or r_ else .5)
                 lo_[q],hi_[q]=u_,v_
             if np.isfinite(e) and -.6<e<1.3 and not l_ and not r_: C1[q]=(L+R)/2; W[q]=1.; sure[q]=True
-            elif l_ and r_:   # between two turn lanes: each gets its share, 11 ft at most at the right
-                if np.isfinite(e) and e>2.4*(s.nL[j]+s.nR[j]) and not s.ch0[j]: soft[q]=R+min(3.35*s.nR[j],e*s.nR[j]/(s.nR[j]+s.nL[j]))
+            elif l_ and r_:   # between two turn lanes: each gets its share of what the hatched wedge read there leaves
+                if np.isfinite(e) and e>2.4*(s.nL[j]+s.nR[j]) and not s.ch0[j]: soft[q]=R+max(0.,e-wz[j])*s.nR[j]/(s.nR[j]+s.nL[j])
             elif l_: C1[q]=R; W[q]=1.
             elif r_: C1[q]=L; W[q]=1.*np.isfinite(L)
             elif zL[j] and zR[j]:   # both curbs may be on their way out: only where both still agree
@@ -166,6 +169,7 @@ def paint(s,nm):
             if hatched and (buf>0).any(): isl and grow(s,buf,a,b); h0=int(np.flatnonzero(buf>0)[0]); sol=min(sol,h0)
             if side=='R' and EXITS[nm][a:b].any(): sol=b-1; j=max(j,a-1)
             row=next((t for t in TL if t['nm']==nm and t['side']==side and any(u<b and w>a for u,w in t['solid'])),None); dt=np.zeros(n,bool); v=np.zeros(n,bool)
+            if row: row['used']=True
             if row:   # solid and dotted exactly as long as on the photo
                 [v.__setitem__(slice(u,w+1),True) for u,w in row['solid']]; [dt.__setitem__(slice(u,w+1),True) for u,w in row['dots']+row['broken']]; sol=min(u for u,w in row['solid']); b=max(b,max(w for u,w in row['solid'])+1)
                 if not row['dots']+row['broken']: dt[j+1:sol]=True
@@ -183,7 +187,11 @@ def paint(s,nm):
                     if h>.7: y=edge[int(t)]; P=[world(s,y+h/2,t,t)[0],world(s,y,t+h/2,t+h/2)[0],world(s,y+h,t+h/2,t+h/2)[0]]; [OUT.append(dict(road=nm,kind='chevron',style='solid',col='w',width=.3,from_m=int(t),to_m=int(t),pts=np.round([P[0],p],2).tolist())) for p in P[1:]]
                     t-=13.
             for q in range(1,N):
-                y=edge+sg*(buf+(m-buf)*q/N); v=np.zeros(n,bool); on=[p for p in parts if p[2]>q]; v[max(j,on[0][0]-0):b]=True; v&=m-buf>N*2.6; u_=v.copy(); u_[sol:]=False; v[:sol]=False; put(s,nm,'between turn lanes','dots',y,u_); put(s,nm,'between turn lanes','solid',y,v)
+                y=edge+sg*(buf+(m-buf)*q/N); v=np.zeros(n,bool); on=[p for p in parts if p[2]>q]; v[max(j,on[0][0]-0):b]=True; v&=m-buf>N*2.6; u_=v.copy(); u_[sol:]=False; v[:sol]=False; 
+                if row and row['btw']:
+                    for st_,rs in zip(('solid','dots','broken'),row['btw']): v=np.zeros(n,bool); [v.__setitem__(slice(u0,w0+1),True) for u0,w0 in rs]; put(s,nm,'between turn lanes',st_,y,v)
+                    continue
+                put(s,nm,'between turn lanes','dots',y,u_); put(s,nm,'between turn lanes','solid',y,v)
             for q in range(N):
                 own=row['arrows'] if row else []
                 for t in(own if row else(b-17,b-45)):
@@ -192,7 +200,7 @@ def paint(s,nm):
                     if not row and (t<max(j,0) or s.J[int(t)] or m[int(t)]<2.4): continue
                     if q and not any(p[0]<=t<p[1] and p[2]>q for p in parts): continue
                     y=edge[int(t)]+sg*(buf[int(t)]+(m[int(t)]-buf[int(t)])*(q+.5)/N) if side=='L' else edge[int(t)]-min(m[int(t)],3.66)*(q+.5)/N
-                    p=world(s,y,t,t)[0]; OUT.append(dict(road=nm,kind='arrow',style='left' if side=='L' else 'right',col='w',width=0,from_m=int(t),to_m=int(t),pts=[np.round(p,2).tolist()],dir=np.round(s.d['T'][int(t)],4).tolist()))
+                    p=world(s,y,t,t)[0]; OUT.append(dict(road=nm,kind='arrow',style=('u-turn' if row and row['uturn'] else 'left') if side=='L' else 'right',col='w',width=0,from_m=int(t),to_m=int(t),pts=[np.round(p,2).tolist()],dir=np.round(s.d['T'][int(t)],4).tolist()))
             for t in(row['words'] if row else []):
                 y=edge[t]+sg*(max(buf[t],0)+(m[t]-buf[t])/2) if side=='L' else edge[t]-min(m[t],3.66)/2; OUT.append(dict(road=nm,kind='word',style='ONLY',col='w',width=0,from_m=t,to_m=t,pts=[np.round(world(s,y,t,t)[0],2).tolist()],dir=np.round(s.d['T'][t],4).tolist()))
             LB.append((side,a,b,j,round(full/FT,1),N,hatched))
@@ -232,8 +240,8 @@ def rng(h,t): q=[toE(x) if h=='o' else toW(x) for x in t]; return (min(q),max(q)
 TL=[]
 for l in open('rd10/strip_tl.txt',encoding='utf-8'):   # turn lanes read on the photo with the paint laid over it
     if l[0]=='#' or not l.strip(): continue
-    h_,sd,so,do,ar,wo=l.rstrip('\n').split('|'); g_=lambda x:[rng(h_,[float(u) for u in p.split('-')]) for p in x.split(',') if p]; p_=lambda x:[toE(float(u)) if h_=='o' else toW(float(u)) for u in x.split(',') if u]
-    TL.append(dict(nm=EB if h_=='o' else WB,side=sd,solid=g_(so),dots=g_(','.join(q for q in do.split(',') if q[:1]!='b')),broken=g_(','.join(q[1:] for q in do.split(',') if q[:1]=='b')),arrows=p_(ar),words=p_(wo)))
+    h_,sd,so,do,ar,wo,*bt=l.rstrip('\n').split('|'); ut='u' in ar; ar=ar.replace('u',''); g_=lambda x:[rng(h_,[float(u) for u in p.split('-')]) for p in x.split(',') if p]; p_=lambda x:[toE(float(u)) if h_=='o' else toW(float(u)) for u in x.split(',') if u]
+    TL.append(dict(nm=EB if h_=='o' else WB,side=sd,solid=g_(so),dots=g_(','.join(q for q in do.split(',') if q[:1]!='b')),broken=g_(','.join(q[1:] for q in do.split(',') if q[:1]=='b')),arrows=p_(ar),words=p_(wo),uturn=ut,btw=[g_(x) for x in(bt[0]+';;').split(';')[:3]] if bt else None,used=False))
 WEDGE=[]
 for l in open('rd10/strip_wedge.txt',encoding='utf-8'):
     if l[0]=='#' or not l.strip(): continue
@@ -285,8 +293,12 @@ for b,h in zip(C_['stop_bars'],hb):
 # lines read on the photo beside the road itself, like a slip lane: [kind, style, color, [[metre on 5930, metres to the left], ...]]
 from scipy.interpolate import PchipInterpolator as PC_
 for kd,st_,co,P in json.load(open('rd10/strip_extra.json')):
+    if kd=='word':   # a word on the road: its middle, read against the half it lies in
+        m,o_=P[0]; b_=toE(m); t_=E1['T'][b_]*(1 if o_<8 else -1); OUT.append(dict(road='read on the photo',kind=kd,style=st_,col=co,width=0,from_m=int(m),to_m=int(m),pts=[np.round(E1['M'][b_]+E1['N'][b_]*o_,2).tolist()],dir=np.round(t_,4).tolist())); continue
     P=np.array(P); q=np.array([E1['M'][toE(m)]+E1['N'][toE(m)]*o_ for m,o_ in P]); u=np.r_[0,np.cumsum(np.hypot(*np.diff(q,axis=0).T))]; t=np.linspace(0,u[-1],max(2,int(u[-1])+1)); q=np.c_[PC_(u,q[:,0])(t),PC_(u,q[:,1])(t)]
-    OUT.append(dict(road='read on the photo',kind=kd,style=st_,col=co,width=.2 if kd=='gore line' else .1,from_m=int(P[0,0]),to_m=int(P[-1,0]),pts=np.round(q,2).tolist()))
+    OUT.append(dict(road='read on the photo',kind=kd,style=st_,col=co,width={'gore line':.2,'school line':.6,'diagonal':.3}.get(kd,.1),from_m=int(P[0,0]),to_m=int(P[-1,0]),pts=np.round(q,2).tolist()))
+for t_ in TL:
+    if not t_['used']: LOG['read turn lane without a lane'].append((t_['nm'][15:],t_['side'],t_['solid']))
 # nothing outside the surveyed pavement or on a median: what lies there is cut off, and counted
 from shapely import geometry as G_,prepared,ops
 from shapely.strtree import STRtree

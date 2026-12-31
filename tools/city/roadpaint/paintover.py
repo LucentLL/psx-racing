@@ -4,7 +4,7 @@ import lapview as V,street as St,numpy as np,roadline as RL; from scipy.spatial 
 c=St.City('C:/Users/mcgee/PSXWork/batch1/from_ground/uc_set10e/Assets/PSXRacing/Resources/charlotte_city.bytes'); CH,P=RL.chains(c); h=next(h for h in CH if h[0][0]==int(A[3])); Q,s0=RL.line(P,h); K=RL.cum(Q); g,g2=float(A[4]),min(float(A[5]),K[-1])
 PX=float(A[6]) if len(A)>6 else 8.; LO=float(A[7]) if len(A)>7 else -15.; HI=float(A[8]) if len(A)>8 else 29.; V.PX=PX; ROW=1600./PX; F=ImageFont.truetype('arialbd.ttf',13); ST=json.load(open(A[0])); Z=pickle.load(open(A[1],'rb'))
 gg=np.arange(0,K[-1],1.); MM=RL.at(Q,K,gg); TT=RL.at(Q,K,np.clip(gg+15,0,K[-1]))-RL.at(Q,K,np.clip(gg-15,0,K[-1])); TT/=np.hypot(*TT.T)[:,None]+1e-9; NN=np.c_[-TT[:,1],TT[:,0]]; tr=cKDTree(MM)
-AR={'left':[(0,-1.6),(0,.2),(.9,1.3)],'right':[(0,-1.6),(0,.2),(-.9,1.3)],'through':[(0,-1.8),(0,1.2)]}
+AR={'u-turn':[(0,-1.6),(0,1.0),(1.1,1.0),(1.1,-.2)],'left':[(0,-1.6),(0,.2),(.9,1.3)],'right':[(0,-1.6),(0,.2),(-.9,1.3)],'through':[(0,-1.8),(0,1.2)]}
 def sy(p): p=np.atleast_2d(np.array(p,float)); k=tr.query(p)[1]; d=p-MM[k]; return np.c_[gg[k]+(d*TT[k]).sum(1),(d*NN[k]).sum(1)]
 def dash(p,on,off):
     p=np.array(p,float); k=RL.cum(p); o=[]; t=0.
@@ -27,7 +27,7 @@ while g<g2-3:
             for sty in o['style'].split():
                 w0=np.array(o['pts'][0]); t=np.array(o['dir']); nn=np.array([-t[1],t[0]]); d.line(pt(sy([w0+t*b+nn*a for a,b in AR.get(sty,AR['through'])])),fill=(255,0,255),width=5)
             continue
-        if k_=='word': d.text(pt(q)[0],'ONLY',fill=(255,0,255),font=F); continue
+        if k_=='word': d.text(pt(q)[0],o['style'],fill=(255,0,255),font=F); continue
         col={'broken':(0,255,255),'dots':(150,255,0)}.get(o['style'],(255,40,40)); col=(255,160,0) if k_ in('chevron','yellow','yellow hatching') else (60,120,255) if k_=='stop bar' else col
         for s in({'broken':lambda:dash(o['pts'],3.05,9.14),'dots':lambda:dash(o['pts'],.91,2.74)}.get(o['style'],lambda:[o['pts']])()): d.line(pt(sy(s)),fill=col,width=3)
     o=Image.new('RGB',(n,2*m+20)); o.paste(ph,(0,17)); o.paste(ov.resize((n,m),Image.LANCZOS),(0,17+m+3)); d=ImageDraw.Draw(o)

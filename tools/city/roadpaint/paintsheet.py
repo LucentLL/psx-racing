@@ -3,7 +3,7 @@ import sys,json,pickle,os; A=sys.argv[1:]; sys.dont_write_bytecode=True; sys.pat
 import lapview as V,street as St,numpy as np,roadline as RL,survey as SV; from PIL import Image,ImageDraw,ImageFont
 c=St.City('C:/Users/mcgee/PSXWork/batch1/from_ground/uc_set10e/Assets/PSXRacing/Resources/charlotte_city.bytes'); CH,P=RL.chains(c); h=next(h for h in CH if h[0][0]==int(A[3])); Q,s0=RL.line(P,h); K=RL.cum(Q); g,g2=float(A[4]),min(float(A[5]),K[-1])
 PX=float(A[6]) if len(A)>6 else 4.; LO=float(A[7]) if len(A)>7 else -16.; HI=float(A[8]) if len(A)>8 else 38.; V.PX=PX; ROW=1600./PX; F=ImageFont.truetype('arialbd.ttf',13); ST=json.load(open(A[0])); Z=pickle.load(open(A[1],'rb')); D='C:/Users/mcgee/PSXWork/dd/county_impervious_2026-12-20/'
-AR={'left':[(0,-1.6),(0,.2),(.9,1.3)],'right':[(0,-1.6),(0,.2),(-.9,1.3)],'through':[(0,-1.8),(0,1.2)]}
+AR={'left':[(0,-1.6),(0,.2),(.9,1.3)],'right':[(0,-1.6),(0,.2),(-.9,1.3)],'through':[(0,-1.8),(0,1.2)],'u-turn':[(0,-1.6),(0,1.0),(1.1,1.0),(1.1,-.2)]}
 def dash(p,on,off):
     p=np.array(p,float); k=RL.cum(p); o=[]; t=0.
     while t<k[-1]-.3:
@@ -36,9 +36,9 @@ def draw(X):
             for sty in o['style'].split():
                 t=np.array(o['dir']); n=np.array([-t[1],t[0]]); L=[tuple(q[0]+t*b+n*a) for a,b in AR[sty]]; d.line(T(L),fill=col,width=int(.35*k)); e=np.array(L[-1]); u=e-np.array(L[-2]); u/=np.hypot(*u); v=np.array([-u[1],u[0]]); d.polygon(T([e+u*.9,e+v*.75-u*.1,e-v*.75-u*.1]),fill=col)
         elif o['kind']=='word':
-            t=np.array(o['dir']); n=np.array([-t[1],t[0]]); w1=.42
-            for i_,ch in enumerate(['0,0 0,1 1,1 1,0 0,0','0,0 0,1 1,0 1,1','0,1 0,0 1,0','.5,0 .5,.5 0,1 .5,.5 1,1']):
-                L=np.array([[float(v) for v in e.split(',')] for e in ch.split()]); a=(i_-1.5)*(w1+.16)+(L[:,0]-.5)*w1; b=(L[:,1]-.5)*2.4; d.line(T(q[0]+t*b[:,None]-n*a[:,None]),fill=col,width=max(1,int(.13*k)))
+            t=np.array(o['dir']); n=np.array([-t[1],t[0]]); w1,h1=(.42,2.4) if o['style']=='ONLY' else (.75,3.2); LT={'O':'0,0 0,1 1,1 1,0 0,0','N':'0,0 0,1 1,0 1,1','L':'0,1 0,0 1,0','Y':'.5,0 .5,.5 0,1 .5,.5 1,1','S':'0,0 1,0 1,.5 0,.5 0,1 1,1','C':'1,0 0,0 0,1 1,1','H':'0,0 0,1 0,.5 1,.5 1,1 1,0'}; W_=o['style']
+            for i_,ch in enumerate(LT[c_] for c_ in W_):
+                L=np.array([[float(v) for v in e.split(',')] for e in ch.split()]); a=(i_-(len(W_)-1)/2)*(w1+.16)+(L[:,0]-.5)*w1; b=(L[:,1]-.5)*h1; d.line(T(q[0]+t*b[:,None]-n*a[:,None]),fill=col,width=max(1,int(.13*k)))
         else:
             for s in({'broken':lambda:dash(q,3.05,9.14),'dots':lambda:dash(q,.91,2.74)}.get(o['style'],lambda:[q])()): d.line(T(s),fill=col,width=w)
     return np.array(I),x0,z1,k

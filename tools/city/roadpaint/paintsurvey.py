@@ -10,7 +10,10 @@ MB=[(m['kind'],G.Polygon(m['ring']).buffer(0)) for m in med];
 E_=[d for d in R if d['name']=='Albemarle Road 5930'][0]
 for a_,b_ in json.load(open('rd10/strip_fill.json')):   # a gap the photo does not have: both ends joined
     c_=G.LineString([E_['M'][a_],E_['M'][b_]]).buffer(16,cap_style=2); q_=[p.intersection(c_) for _,p in MB if p.intersects(c_) and p.intersection(c_).area>.5]; print('joined',a_,b_,len(q_),[round(x.area,1) for x in q_]); MB.append(('concrete',ops.unary_union(q_).convex_hull))
-PL=[G.Polygon(r).buffer(0) for m in med for r in (m.get('planted') or [])]; Um=U.difference(ops.unary_union([p for _,p in MB])); pickle.dump(dict(U=U,Um=Um,side=[g for g,s in Q if s=='Sidewalk'],med=MB,raw=med,planted=PL),open(A[1],'wb')); 
+import os
+if os.path.exists('tmp/eye_med.json'):   # the stretch the coordinator traced: his medians and islands stand there instead
+    e_=json.load(open('tmp/eye_med.json')); bd=G.Polygon(e_['band']).buffer(0); n_=sum(p.intersects(bd) for _,p in MB); MB=[(k,p.difference(bd)) for k,p in MB]; MB=[(k,p) for k,p in MB if p.area>.05]+[(k,G.Polygon(r).buffer(0)) for k,r in e_['med']]; print('traced stretch: cut',n_,'put',len(e_['med']))
+PL=[G.Polygon(r).buffer(0) for m in med for r in (m.get('planted') or [])]; PL=[p.difference(bd) for p in PL] if os.path.exists('tmp/eye_med.json') else PL; Um=U.difference(ops.unary_union([p for _,p in MB])); pickle.dump(dict(U=U,Um=Um,side=[g for g,s in Q if s=='Sidewalk'],med=MB,raw=med,planted=PL),open(A[1],'wb')); 
 geo=[g for g in getattr(Um,'geoms',[Um])]; from shapely.strtree import STRtree
 # small squares, so that a ray meets few points
 S=100.; cells={}
