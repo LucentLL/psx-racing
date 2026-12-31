@@ -1,0 +1,53 @@
+# RoofShots.Run (PSX_ROOF_PLAN): the owner's demo picture of 12-30, the six spots he was shown from:
+# sun_A sun_B sun_C and day_A day_B day_C on the big deck 120628264, west_D west_E west_F on deck 90480727. A staged picture: the game has no meet there.
+hour sunset
+deck 120628264
+sky partly 176
+fov 42
+car gtr_99 0 18.92 24.1 180.5
+car flatsix_coupe_87 0 13.44 24.2 179
+car viper_gts 1 10.70 24.1 180
+car civic_eg 0 7.96 24.4 181
+person 047 stand 15.28 20.21 139
+person 016 fold 15.92 21.10 157
+person 003 stand 16.80 21.52 169
+person 001 talk 17.66 21.03 163
+person 025 talk 18.57 20.29 277
+person 012 hips 12.05 21.3 68
+mirror 15.50 17
+audit
+cam 17.00 12.50 1.30 12.84 32.06 3.23
+shot sun_A 1920 1080
+cam 14.20 12.70 1.30 14.55 32.70 3.23
+shot sun_B 1920 1080
+cam 19.60 13.60 1.30 12.11 32.14 3.23
+shot sun_C 1920 1080
+hour afternoon
+cam 17.00 12.50 1.30 12.84 32.06 3.23
+shot day_A 1920 1080
+cam 14.20 12.70 1.30 14.55 32.70 3.23
+shot day_B 1920 1080
+cam 19.60 13.60 1.30 12.11 32.14 3.23
+shot day_C 1920 1080
+clear
+hour sunset
+deck 90480727
+sky partly 176
+car gtr_99 0 7.79 24.1 180.5
+car flatsix_coupe_87 0 2.31 24.2 179
+car viper_gts 1 -0.43 24.1 180
+car civic_eg 0 -3.17 24.4 181
+person 047 stand 4.08 20.30 143
+person 016 fold 4.78 21.14 161
+person 003 stand 5.69 21.50 173
+person 001 talk 6.52 20.95 167
+person 025 talk 7.37 20.15 281
+person 012 hips 0.92 21.3 68
+mirror 4.37 17
+audit
+cam 6.10 12.60 1.30 3.32 32.41 3.23
+shot west_D 1920 1080
+cam 8.20 13.40 1.30 1.36 32.19 3.23
+shot west_E 1920 1080
+cam 3.20 12.70 1.30 4.60 32.65 3.23
+shot west_F 1920 1080

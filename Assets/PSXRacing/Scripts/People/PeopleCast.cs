@@ -1,0 +1,36 @@
+using System.Collections.Generic;
+
+namespace PSXRacing.People
+{
+    /// <summary>
+    /// WHO IS WHO, by the figure's number in the owner's pack. Lists only: to strike a figure, take its number out (the owner has the two cast
+    /// sheets and may do that at any time). Nothing else in the game knows a number.
+    /// </summary>
+    public static class PeopleCast
+    {
+        // Tony's Pizza
+        public const int Cook = 28, OvenHand = 46, Waitress = 26, Clerk = 23, Rider = 44;
+        public static readonly int[] Guests = { 13, 4, 21 };
+
+        /// <summary>The meet's crowd: the young ones, the rockers, two bikers' jackets, a mechanic, an old regular.</summary>
+        public static readonly int[] Meet = { 1, 8, 14, 25, 47, 12, 5, 3, 16, 48, 20, 2, 19 };
+
+        // Concord: who works there, who races, who watches
+        public const int Starter = 75, LaneOfficial = 71, Gate = 17, Deputy = 67, Medic = 52, CrewChief = 36, Cleanup = 60;
+        public static readonly int[] Crew = { 68, 11 }, Racers = { 10, 31 }, Watching = { 15, 65, 6 };
+
+        /// <summary>Everyday clothes only: the new-game page (part 2) and who sits in the cars.</summary>
+        public static readonly int[] Select =
+        {
+            1, 2, 3, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 22, 23, 25, 29, 31, 33, 34, 36, 40, 45, 47, 48, 65, 68, 76, 79, 80, 81, 87,
+        };
+
+        /// <summary>The figures of a list in this visit's order: the same for one day, another the next.</summary>
+        public static List<int> Shuffled(int[] from, int seed)
+        {
+            var l = new List<int>(from); var r = new System.Random(seed);
+            for (int i = l.Count - 1; i > 0; i--) { int j = r.Next(i + 1); (l[i], l[j]) = (l[j], l[i]); }
+            return l;
+        }
+    }
+}

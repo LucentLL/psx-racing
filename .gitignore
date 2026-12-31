@@ -210,3 +210,7 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 # dragstrip145-1226: the pits' things, made from the owner's bought garage pack (tools/dragstrip/pitkit.py, staged by tools/drag-kit.ps1)
 /Assets/PSXRacing/Resources/DragStrip/Kit/
 /Assets/PSXRacing/Resources/DragStrip/Kit.meta
+
+# people151-1230: the people's figures, made from the owner's bought character pack (staged by tools/people-kit.ps1), never in the repo
+/Assets/PSXRacing/Resources/People/
+/Assets/PSXRacing/Resources/People.meta

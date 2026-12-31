@@ -1,0 +1,139 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PSXRacing.People
+{
+    /// <summary>
+    /// ONE PERSON standing somewhere: a figure of the kit in one loop at its own pace, a soft dark spot under the shoes, a still body for the sun's
+    /// map, and a capsule nobody walks through. The bones are flat children of the root and set from the kit's frames; there is no Animator.
+    /// Out of view or far away nothing is computed (PeopleLife.Tick).
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class Person : MonoBehaviour
+    {
+        /// <summary>Who is here now, for the tick and for the checks.</summary>
+        public static readonly List<Person> All = new List<Person>();
+        /// <summary>He looks at a walker this near (m), and turns the head this far (degrees).</summary>
+        public const float LookM = 5f, LookDeg = 62f;
+
+        public PeopleKit.Figure fig;
+        public int loop;
+        public string role;
+        /// <summary>The place's material he is drawn like.</summary>
+        public Material like;
+        SkinnedMeshRenderer skin;
+        MeshRenderer caster;
+        Transform[] bones;
+        float phase, pace, yaw, pitch, lastAt = -1f;
+        int turn;
+        static Vector3[] p = new Vector3[25];
+        static Quaternion[] q = new Quaternion[25];
+
+        /// <summary>How far the head is turned now (for the checks).</summary>
+        public float HeadYaw => yaw;
+        public SkinnedMeshRenderer Skin => skin;
+        public static int PosedLast;
+
+        /// <summary>
+        /// Put a person at <paramref name="at"/> (the floor under the shoes), looking along <paramref name="facing"/>.
+        /// </summary>
+        /// <param name="like">A material of the place he is drawn like (PeopleLife.Cloth).</param>
+        /// <param name="shade">The dark spot's material, or null.</param>
+        /// <param name="seed">His own pace and the moment he starts at: the same person is the same for a whole visit.</param>
+        public static Person Put(Transform parent, PeopleKit.Figure f, int kind, Vector3 at, Quaternion facing, Material like, Material shade, int seed, string role)
+        {
+            var cloth = PeopleLife.Cloth(f, like); if (f == null || cloth == null) return null;
+            int l = f.LoopOf(kind); if (l < 0) l = f.LoopOf(PeopleKit.Stand); if (l < 0) return null;
+            var go = new GameObject("Person " + f.id.ToString("000") + " " + role) { layer = 2 };   // (Ignore Raycast: he blocks the walker's body, never his sight of a prompt)
+            go.transform.SetParent(parent, false); go.transform.SetPositionAndRotation(at, facing);
+            var me = go.AddComponent<Person>(); me.fig = f; me.like = like; me.loop = l; me.role = role;
+            var rnd = new System.Random(seed * 7919 + f.id); me.pace = 0.9f + 0.2f * (float)rnd.NextDouble(); me.phase = (float)rnd.NextDouble() * f.loops[l].frames / f.loops[l].fps;
+
+            me.bones = new Transform[f.bones];
+            for (int i = 0; i < f.bones; i++) { var b = new GameObject("b" + i).transform; b.SetParent(go.transform, false); me.bones[i] = b; }
+            var body = new GameObject("Body") { layer = 0 }; body.transform.SetParent(go.transform, false);
+            var r = body.AddComponent<SkinnedMeshRenderer>(); me.skin = r;
+            r.sharedMesh = PeopleLife.Look && f.HasLook ? f.meshNew : f.mesh; r.bones = me.bones; r.rootBone = go.transform; r.sharedMaterial = cloth; r.quality = SkinQuality.Bone4;
+            r.localBounds = new Bounds(new Vector3(0f, f.top * 0.5f, 0f), new Vector3(1.3f, f.top + 0.1f, 1.3f)); r.updateWhenOffscreen = false; r.skinnedMotionVectors = false;
+            r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+
+            var sun = new GameObject("Sun"); sun.transform.SetParent(go.transform, false);
+            sun.AddComponent<MeshFilter>().sharedMesh = f.Still(l); me.caster = sun.AddComponent<MeshRenderer>();
+            me.caster.sharedMaterial = cloth; me.caster.enabled = false; SunShadows.ShadowStandIns.Add(me.caster); SunShadows.Register(sun);
+
+            if (shade != null)
+            {
+                var s = new GameObject("Shade"); s.transform.SetParent(go.transform, false); s.transform.localPosition = new Vector3(0f, 0.008f, 0f);
+                // (it lies on the floor he stands on: a lot drains, a parking deck's roof climbs 1 in 15)
+                if (Physics.Raycast(at + Vector3.up * 0.3f, Vector3.down, out var floor, 0.6f, ~(1 << 2), QueryTriggerInteraction.Ignore) && floor.normal.y > 0.9f) s.transform.rotation = Quaternion.FromToRotation(Vector3.up, floor.normal) * facing;
+                if (!f.shades.TryGetValue(l, out var under) || under == null) f.shades[l] = under = Spot(f, l);
+                s.AddComponent<MeshFilter>().sharedMesh = under; var sr = s.AddComponent<MeshRenderer>(); sr.sharedMaterial = shade;
+                sr.shadowCastingMode = ShadowCastingMode.Off; sr.receiveShadows = false; sr.lightProbeUsage = LightProbeUsage.Off; sr.reflectionProbeUsage = ReflectionProbeUsage.Off; SunShadows.Exclude(s);
+            }
+            var c = go.AddComponent<CapsuleCollider>(); c.radius = 0.24f; c.height = f.top; c.center = new Vector3(0f, f.top * 0.5f, 0f);
+            me.Set(0f);
+            return me;
+        }
+
+        /// <summary>The look's row was moved: the same person, dressed the other way, at once.</summary>
+        internal void Dress(Material cloth) { skin.sharedMesh = PeopleLife.Look && fig.HasLook ? fig.meshNew : fig.mesh; skin.sharedMaterial = cloth; }
+
+        void OnEnable() { turn = All.Count; All.Add(this); }
+        void OnDisable() { All.Remove(this); }
+        void OnDestroy() { if (caster != null) SunShadows.ShadowStandIns.Remove(caster); }
+
+        /// <summary>One frame of him. <paramref name="walker"/>: the player's eye when he is on foot, else null.</summary>
+        internal void Tick(float now, float dt, float eyeM, Vector3? walker)
+        {
+            if (!skin.isVisible || eyeM > PeopleLife.MoveM) return;
+            // (past twenty meters every third frame is enough: a hand's breadth is then two pixels)
+            if (eyeM > 20f && (Time.frameCount + turn) % 3 != 0) return;
+            float wantYaw = 0f, wantPitch = 0f;
+            if (walker.HasValue)
+            {
+                var d = transform.InverseTransformPoint(walker.Value) - new Vector3(0f, fig.crown - 0.12f, 0f); float flat = new Vector2(d.x, d.z).magnitude;
+                float a = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                if (flat < LookM && flat > 0.3f && Mathf.Abs(a) < 105f) { wantYaw = Mathf.Clamp(a, -LookDeg, LookDeg); wantPitch = Mathf.Clamp(-Mathf.Atan2(d.y, flat) * Mathf.Rad2Deg, -18f, 18f); }
+            }
+            float k = lastAt < 0f ? 1f : 1f - Mathf.Exp(-3.5f * Mathf.Min(0.1f, now - lastAt)); lastAt = now;
+            yaw += (wantYaw - yaw) * k; pitch += (wantPitch - pitch) * k;
+            Set(now);
+        }
+
+        /// <summary>For the tools: he looks where he would after a while of standing there.</summary>
+        public void LookNow(Vector3 eye) { lastAt = -1f; Tick(Time.time, 0f, 0f, eye); }
+
+        void Set(float now)
+        {
+            fig.Pose(loop, phase + now * pace, p, q);
+            if (Mathf.Abs(yaw) > 0.2f || Mathf.Abs(pitch) > 0.2f)
+            {
+                // half in the neck, the rest in the head: the figure's own frame, about the figure's own upright
+                var half = Quaternion.Euler(pitch * 0.35f, yaw * 0.45f, 0f); var all = Quaternion.Euler(pitch, yaw, 0f);
+                p[fig.head] = p[fig.neck] + half * (p[fig.head] - p[fig.neck]); q[fig.head] = all * q[fig.head]; q[fig.neck] = half * q[fig.neck];
+            }
+            for (int i = 0; i < bones.Length; i++) bones[i].SetLocalPositionAndRotation(p[i], q[i]);
+            PosedLast++;
+        }
+
+        /// <summary>
+        /// What lies in the dark under somebody who stands there: tight and dark round each sole, wide and faint under the whole of him. The mask is the
+        /// round one of the cars (dark in its middle, nothing at its rim); each patch is that mask pulled long.
+        /// </summary>
+        static Mesh Spot(PeopleKit.Figure f, int loop)
+        {
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var c = new List<Color32>(); var tri = new List<int>();
+            void Patch(Vector2 mid, Vector2 ahead, float wide, float longer)
+            {
+                var a = ahead.normalized; var r = new Vector2(a.y, -a.x); int n = v.Count;
+                for (int k = 0; k < 4; k++) { float x = k == 0 || k == 3 ? -1f : 1f, z = k < 2 ? -1f : 1f; var q = mid + r * (x * wide) + a * (z * longer); v.Add(new Vector3(q.x, 0f, q.y)); uv.Add(new Vector2(x * 0.5f + 0.5f, z * 0.5f + 0.5f)); c.Add(new Color32(255, 255, 255, 255)); }
+                tri.Add(n); tri.Add(n + 2); tri.Add(n + 1); tri.Add(n); tri.Add(n + 3); tri.Add(n + 2);
+            }
+            f.Soles(loop, out var left, out var right); var all = (left.mid + right.mid) * 0.5f;
+            Patch(all, new Vector2(0f, 1f), Mathf.Max(0.40f, Mathf.Abs(left.mid.x - right.mid.x) * 0.5f + 0.32f), 0.40f);
+            foreach (var s in new[] { left, right }) { Patch(s.mid, s.ahead, s.half.x + 0.085f, s.half.y + 0.095f); Patch(s.mid, s.ahead, s.half.x + 0.045f, s.half.y + 0.05f); }
+            var m = new Mesh { name = "Person shade " + f.id, hideFlags = HideFlags.DontSave }; m.SetVertices(v); m.SetUVs(0, uv); m.SetColors(c); m.SetTriangles(tri, 0); m.RecalculateBounds(); return m;
+        }
+    }
+}

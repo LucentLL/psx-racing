@@ -2163,6 +2163,20 @@ namespace PSXRacing
                 look = "At Tony's the orders are on a computer: today's list, a map with the way, PRINT, then take it out. OFF: the counter hands it over.",
                 env = new[] { "PSX_SHOPPC" }, members = new[] { "Town.ShopScreen.On" },
             });
+            // PEOPLE (owner, 2026-12-30: "Yes, add them to the drag strip, car meets and Tony's"; people151-1230): OFF until he has seen the pictures.
+            Register(new LabRow
+            {
+                id = "people", group = LabGroup.World, name = "PEOPLE AT THE STRIP, MEETS AND TONY'S", when = LabWhen.Now, option = true, pcOnly = true,
+                look = "The cook and the counter at Tony's, groups by the cars at a meet, officials and crews at Concord. They stand, talk and look at you.",
+                env = new[] { "PSX_PEOPLE" }, members = new[] { "People.PeopleLife.On" }, def = () => false,
+            });
+            // ... and their look (owner, 2026-12-30: "slightly more realistic and less cartoonish with improved lighting"): from light and surface, the figures stay.
+            Register(new LabRow
+            {
+                id = "peoplelook", group = LabGroup.World, name = "PEOPLE: LIGHT AND SURFACE", when = LabWhen.Now, pcOnly = true,
+                look = "Sleeves, legs and faces lit round, calmer colors, shade under chin and arms, a soft sheen on leather, skin and shoes. OLD: as painted.",
+                env = new[] { "PSX_PEOPLELOOK" }, members = new[] { "People.PeopleLife.Look" }, def = () => false,
+            });
             // GO AND SEE A CAR IN CHARLOTTE (owner, 2026-12-26; cltlife145-1226): OFF until he has seen it.
             Register(new LabRow
             {
