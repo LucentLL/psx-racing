@@ -21,7 +21,6 @@ namespace PSXRacing
             ("RACES, PLACES", "streetracers", "STREET RACERS", null),
             ("RACES, PLACES", "eventgap", "EVENT TIMELINE", "Between two races of a cup: the hours to the next start, what you know is wrong with the car, and what you can still do. OFF: straight home."),
             ("RACES, PLACES", "camcorder", "CAMCORDER REPLAYS", "Replays filmed by bystanders, from the next one on. OFF: trackside cameras."),
-            ("RACES, PLACES", "uptownr2", "UPTOWN LOOK", "The towers' new stone, glass and metal, lit rooms and lobbies. OFF: the walls and even lamps of before."),
 
             ("THE CAR", Damage, "CAR DAMAGE: WHAT IT DOES", null),
             ("THE CAR", "crashbody", "BODY BENDS WHERE HIT", "The metal gives way where you hit it; ten of the cars you can own still have the older dents. OFF: the older dents on all."),

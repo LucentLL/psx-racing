@@ -2369,6 +2369,9 @@ Shader "PSX/Lit"
                 float4 facade : TEXCOORD7;
                 // the wall, as given (full float: metres along a 200 m wall)
                 float4 fac : TEXCOORD8;
+                // (cityfix-1231, slide 2) the way from the eye. World metres 5 km out come in steps of half a millimetre, a sixth of a pixel up
+                // close: the parallax into a window, solved from their derivatives, jumped from pixel to pixel, and the edge of a lit room was ragged
+                float3 eyeTo : TEXCOORD13;
             #endif
                 // CITY POP-IN: xy the fade table's texel, z 1 = a proxy of a tile
                 // the proxies wholly draw
@@ -2839,6 +2842,9 @@ Shader "PSX/Lit"
             #endif
                 o.sun = sunL;
                 o.wpos = wpos;
+            #ifdef PSX_FACADE
+                o.eyeTo = wpos - _WorldSpaceCameraPos;
+            #endif
                 o.wnrm = n;
 
                 // Manual fog by view distance: a linear band, bent by a curve
@@ -2966,8 +2972,13 @@ Shader "PSX/Lit"
                 float3 gy = ddy(float3(i.wpos.xz, uv.x));
                 // ...and the world position's own, for the terrain detail's
                 // fetch (taken here for the same reason)
+              #ifdef PSX_FACADE
+                float3 dWx = ddx(i.eyeTo);
+                float3 dWy = ddy(i.eyeTo);
+              #else
                 float3 dWx = ddx(i.wpos);
                 float3 dWy = ddy(i.wpos);
+              #endif
             #ifdef PSX_HD
                 // ...and the uv's, for the HD normal's frame (taken here too)
                 float2 uvDx = ddx(uv), uvDy = ddy(uv);
