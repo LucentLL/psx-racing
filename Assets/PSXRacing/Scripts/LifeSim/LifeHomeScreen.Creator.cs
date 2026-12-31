@@ -59,20 +59,21 @@ namespace PSXRacing.LifeSim
         {
             page = root; done = yes; back = no; look = start; Wear.Draft = drawn = look; bornAt = Time.frameCount; float all = page.rect.width > 100f ? page.rect.width : MenuKit.HalfWidth * 2f, tall = page.rect.height > 100f ? page.rect.height : MenuKit.DesignHeight;
             float head = Low ? 62f : 84f, foot = Low ? 14f : 24f, side = Low ? 24f : 40f; line = Low ? 40f : 46f; gap = Low ? 5f : 8f; wide = Mathf.Clamp(all * 0.42f, 430f, 560f); x0 = -(side + wide);
-            MenuKit.Label(page, "CREATE YOUR OWN", Low ? MenuKit.Head : MenuKit.Title, new Vector2(0.5f, 1f), new Vector2(0f, Low ? -10f : -18f), TextAnchor.MiddleCenter, MenuKit.Accent, 700f, height: Low ? 40f : 56f, bold: true).rectTransform.pivot = new Vector2(0.5f, 1f);
-            var st = MenuKit.Stretch(page, "PersonStage", Vector2.zero, Vector2.one, side, side + wide + 22f, foot, -head, new Color(0.016f, 0.016f, 0.02f, 1f)); var glass = MenuKit.Stretch(st, "View", Vector2.zero, Vector2.one, 0f, 0f, 0f, 0f); glass.gameObject.AddComponent<RawImage>(); stage = glass.gameObject.AddComponent<PersonStage>();
+            // (the title stands over the controls, so that he has the page's whole height)
+            var title = MenuKit.Label(page, "CREATE YOUR OWN", Low ? MenuKit.Head : MenuKit.Title, new Vector2(1f, 1f), new Vector2(x0, Low ? -12f : -20f), TextAnchor.MiddleLeft, MenuKit.Accent, wide, height: Low ? 40f : 56f, bold: true); Fits(title, wide);
+            var st = MenuKit.Stretch(page, "PersonStage", Vector2.zero, Vector2.one, side, side + wide + 22f, foot, -foot, new Color(0.016f, 0.016f, 0.02f, 1f)); var glass = MenuKit.Stretch(st, "View", Vector2.zero, Vector2.one, 0f, 0f, 0f, 0f); glass.gameObject.AddComponent<RawImage>(); stage = glass.gameObject.AddComponent<PersonStage>();
             foreach (float edge in new[] { 0f, 1f }) MenuKit.Stretch(st, "Rule", new Vector2(0f, edge), new Vector2(1f, edge), 0f, 0f, edge > 0.5f ? -2f : 0f, edge > 0.5f ? 0f : 2f, MenuKit.Line).GetComponent<Image>().raycastTarget = false;
-            MenuKit.Label(st, "DRAG TO TURN", 14, new Vector2(0f, 1f), new Vector2(16f, -6f), TextAnchor.MiddleLeft, new Color(0.50f, 0.50f, 0.53f), 200f, height: 26f);
+            bool slim = all - wide - side * 2f < 480f; MenuKit.Label(st, slim ? "DRAG TO\nTURN" : "DRAG TO TURN", 14, new Vector2(0f, 1f), new Vector2(slim ? 10f : 16f, -6f), TextAnchor.MiddleLeft, new Color(0.50f, 0.50f, 0.53f), slim ? 110f : 200f, height: slim ? 46f : 26f);   // (4:3: beside his hat, not under it)
             note = MenuKit.Label(st, "", MenuKit.Small, new Vector2(0.5f, 0f), new Vector2(0f, 14f), TextAnchor.MiddleCenter, MenuKit.Dim, 400f, height: 30f); note.rectTransform.pivot = new Vector2(0.5f, 0f);
 
             // nine groups in three lines, the group's own rows, and four buttons that stay
             float th = Low ? 34f : 40f, tw = (wide - 2f * 6f) / 3f, y = -head; for (int i = 0; i < 9; i++) { int g = i; var b = MenuKit.Button(page, LifeGroups[i], new Vector2(1f, 1f), new Vector2(x0 + (i % 3) * (tw + 6f) + tw, y - (i / 3) * (th + 6f)), new Vector2(tw, th), () => Go(g, true), MenuKit.Small); b.name = "Tab " + i; tabs.Add(b); }
             y -= 3f * (th + 6f) + 6f; float bh = Low ? 40f : 46f, dh = Low ? 44f : 52f, half = (wide - 8f) * 0.5f;
-            leave = MenuKit.Button(page, "<  BACK", new Vector2(1f, 0f), new Vector2(x0 + half, foot), new Vector2(half, dh), Leave, MenuKit.Small); finish = MenuKit.Button(page, "DONE", new Vector2(1f, 0f), new Vector2(x0 + wide, foot), new Vector2(half, dh), Finish, MenuKit.Body, new Color(0.62f, 0.48f, 0.12f, 1f));
+            leave = MenuKit.Button(page, "<  BACK", new Vector2(1f, 0f), new Vector2(x0 + half, foot), new Vector2(half, dh), Leave, MenuKit.Small); finish = MenuKit.Button(page, "DONE", new Vector2(1f, 0f), new Vector2(x0 + wide, foot), new Vector2(half, dh), Finish, MenuKit.Body, new Color(0.84f, 0.62f, 0.13f, 1f));
             shuffle = MenuKit.Button(page, "SHUFFLE", new Vector2(1f, 0f), new Vector2(x0 + half, foot + dh + gap), new Vector2(half, bh), Shuffle, MenuKit.Small); undo = MenuKit.Button(page, "UNDO", new Vector2(1f, 0f), new Vector2(x0 + wide, foot + dh + gap), new Vector2(half, bh), Undo, MenuKit.Small);
             // (a phone: the four in one line)
             if (Low) { var four = new[] { leave, shuffle, undo, finish }; float w4 = (wide - 3f * 6f) / 4f; for (int i = 0; i < 4; i++) { var r = (RectTransform)four[i].transform; r.sizeDelta = new Vector2(w4, dh); r.anchoredPosition = new Vector2(x0 + i * (w4 + 6f) + w4, foot); var t = four[i].GetComponentInChildren<Text>(); t.fontSize = 20; MenuKit.FitOneLine(t, w4 - 6f); } }
-            float bottom = foot + dh + gap + (Low ? 0f : bh + gap); room = tall + y - bottom; box = MenuKit.Stretch(page, "Rows", new Vector2(1f, 0f), new Vector2(1f, 1f), x0, -(x0 + wide), bottom, y);
+            float bottom = foot + dh + gap + (Low ? 6f : bh + gap + 14f); room = tall + y - bottom; box = MenuKit.Stretch(page, "Rows", new Vector2(1f, 0f), new Vector2(1f, 1f), x0, -(x0 + wide), bottom, y);
             files = LifeHomeScreen.LookFiles(); note.text = "GETTING THE WARDROBE"; Show(); stage.Near(false); Rows("Tab 1");
         }
         static readonly string[] LifeGroups = { "LOOKS", "FACE", "HAIR", "TOP", "BOTTOM", "SHOES", "HAT", "EXTRA", "BODY" };
@@ -114,7 +115,7 @@ namespace PSXRacing.LifeSim
         void Rows(string focus)
         {
             if (focus == null) focus = Focus(); dye = Low ? 29f : 35f; Clear(); if (bare != (group == 2 && look.hat != "")) Show(); note.text = waiting ? note.text : bare ? "WITHOUT THE HAT" : "";
-            for (int i = 0; i < 9; i++) MenuKit.MarkTab(tabs[i], i == group); undo.interactable = past.Count > 0; stage.Near(group == 1 || group == 2 || group == 6);
+            for (int i = 0; i < 9; i++) MenuKit.MarkTab(tabs[i], i == group); undo.interactable = past.Count > 0; stage.Near(group == 1 || group == 2 || group == 6); stage.Fill(group != 8);
             Fill(); float over = -at - gap - room; if (over > 0.5f && dyeLines > 0) { dye = Mathf.Max(18f, dye - over / dyeLines - 0.5f); Clear(); Fill(); }   // (a page that is too tall gives it up at the dyes)
             var l = new List<Selectable>(); foreach (var t in tabs) l.Add(t); l.AddRange(items); foreach (var b in new[] { shuffle, undo, leave, finish }) l.Add(b);
             MenuNav.Column(l); Selectable on = null; if (focus != null) foreach (var q in l) if (q.name == focus && q.interactable) on = q; if (on == null) on = items.Count > 0 && focus != null && !focus.StartsWith("Tab") ? items[0] : tabs[group];
@@ -133,6 +134,8 @@ namespace PSXRacing.LifeSim
             }
         }
 
+        /// <summary>On one line, whole: smaller letters before three dots.</summary>
+        static void Fits(Text t, float w) { while (t.fontSize > 17 && t.preferredWidth > w) t.fontSize--; MenuKit.FitOneLine(t, w); }
         static readonly Navigation NoKeys = new Navigation { mode = Navigation.Mode.None };
         /// <summary>One line of "&lt; name &gt;". <paramref name="wheel"/>: the mouse wheel steps this one.</summary>
         void Pager(string key, string label, string text, string count, System.Action<int> step, bool wheel)
@@ -140,7 +143,7 @@ namespace PSXRacing.LifeSim
             float bw = 54f, lw = label != null ? wide * 0.30f : 0f, y = at, mid = wide - lw - 2f * (bw + 4f); if (label != null) MenuKit.Label(box, label, MenuKit.Small, new Vector2(0f, 1f), new Vector2(0f, y - (line - 30f) * 0.5f), TextAnchor.MiddleLeft, MenuKit.Dim, lw, height: 30f);
             MenuKit.Button(box, "<", new Vector2(0f, 1f), new Vector2(lw, y), new Vector2(bw, line), () => step(-1), MenuKit.Body).navigation = NoKeys;
             var b = MenuKit.Button(box, text, new Vector2(0f, 1f), new Vector2(lw + bw + 4f, y), new Vector2(mid, line), () => step(1), MenuKit.Small); b.name = key; b.gameObject.AddComponent<ShowroomBrowseKeys>().browse = step; items.Add(b); var t = b.GetComponentInChildren<Text>();
-            if (count != null) { t.rectTransform.offsetMin = new Vector2(12f, 0f); t.rectTransform.offsetMax = new Vector2(-84f, 0f); t.alignment = TextAnchor.MiddleLeft; MenuKit.FitOneLine(t, mid - 96f); var n = MenuKit.Label(b.transform, count, 20, new Vector2(1f, 0.5f), new Vector2(-10f, 0f), TextAnchor.MiddleRight, MenuKit.Dim, 80f, height: 30f); n.raycastTarget = false; } else MenuKit.FitOneLine(t, mid - 12f);
+            if (count != null) { t.rectTransform.offsetMin = new Vector2(12f, 0f); t.rectTransform.offsetMax = new Vector2(-84f, 0f); t.alignment = TextAnchor.MiddleLeft; Fits(t, mid - 98f); var n = MenuKit.Label(b.transform, count, 20, new Vector2(1f, 0.5f), new Vector2(-10f, 0f), TextAnchor.MiddleRight, MenuKit.Dim, 80f, height: 30f); n.raycastTarget = false; } else Fits(t, mid - 12f);
             MenuKit.Button(box, ">", new Vector2(0f, 1f), new Vector2(wide - bw, y), new Vector2(bw, line), () => step(1), MenuKit.Body).navigation = NoKeys;
             if (wheel) wheelStep = step; at -= line + gap;
         }
@@ -175,17 +178,24 @@ namespace PSXRacing.LifeSim
             at -= th; for (int i = 0; i < n; i++)
             {
                 bool mix = i == n - 1; string hex = mix ? (mixed ? now : "") : dyes[i]; bool on = mix ? mixed : now == dyes[i]; string id = key + " " + i; var p = new Vector2(i % across * (w + 4f), at - i / across * (h + 4f));
-                var b = MenuKit.Button(box, mix ? "MIX" : "", new Vector2(0f, 1f), p, new Vector2(w, h), () =>
+                var b = Swatch(mix ? "MIX" : null, p, new Vector2(w, h), () =>
                 {
                     if (mix) { mixing = id; mixName = name; mixSet = set; mixFrom = now != "" ? now : !string.IsNullOrEmpty(own) ? own : "#808080"; Rows("mix0"); return; }
                     if (now == hex) return; Keep(null); set(hex); Show(); Rows(id);
-                }, 20, on ? new Color(0.92f, 0.92f, 0.92f, 1f) : new Color(0.17f, 0.17f, 0.18f, 1f)); b.name = id; items.Add(b); var e = b.transform.Find("Edge"); if (e != null) e.gameObject.SetActive(false);
+                }, on ? new Color(0.92f, 0.92f, 0.92f, 1f) : new Color(0.17f, 0.17f, 0.18f, 1f)); b.name = id; items.Add(b); var e = b.transform.Find("Edge"); if (e != null) e.gameObject.SetActive(false);
                 if (mix && !mixed) { b.GetComponentInChildren<Text>().rectTransform.offsetMin = Vector2.zero; b.GetComponentInChildren<Text>().rectTransform.offsetMax = Vector2.zero; continue; }
                 // (the dye lies in the button: the cursor's gold is on the rim alone and never changes the color he looks at)
                 float rim = on ? 4f : 2f; var ink = hex == "" ? Wear.Ink(own, new Color(0.4f, 0.4f, 0.4f)) : Wear.Ink(hex, Color.gray); var f = MenuKit.Stretch(b.transform, "Dye", Vector2.zero, Vector2.one, rim, rim, rim, -rim, ink); f.GetComponent<Image>().raycastTarget = false; f.SetAsFirstSibling();
                 if (hex == "" && !mix) { var s = MenuKit.Stretch(f, "Own", new Vector2(0f, 0f), new Vector2(1f, 0f), 0f, 0f, 0f, h * 0.34f, new Color(0.92f, 0.92f, 0.92f, 1f)); s.GetComponent<Image>().raycastTarget = false; }
             }
             at -= rows * (h + 4f) - 4f + gap;
+        }
+
+        /// <summary>A button of the menu's own kind; one without a word has no text and no edge in it (40 of them are laid anew with every piece, and that has to fit into a frame).</summary>
+        Button Swatch(string word, Vector2 at, Vector2 size, UnityEngine.Events.UnityAction press, Color ground)
+        {
+            if (word != null) return MenuKit.Button(box, word, new Vector2(0f, 1f), at, size, press, 20, ground);
+            var r = MenuKit.Rect(box, "Dye", new Vector2(0f, 1f), new Vector2(0f, 1f), at, size, ground); var b = r.gameObject.AddComponent<Button>(); b.targetGraphic = r.GetComponent<Image>(); b.colors = undo.colors; b.onClick.AddListener(press); return b;
         }
 
         void Mix()

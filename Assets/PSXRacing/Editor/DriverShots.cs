@@ -328,13 +328,13 @@ namespace PSXRacing.EditorTools
             Drivers.Clear(); Hour("day"); var t = mine.transform; var cars = new List<CarController> { mine }; cars.AddRange(field.Take(7)); var before = Shader.Find("PSX/CarPaintBefore"); var now = Shader.Find("PSX/CarPaint"); if (before == null) L("  (the paint as it was before is not in the project: row OFF and ON only)");
             for (int i = 0; i < cars.Count; i++) { cars[i].gameObject.SetActive(true); Shell(cars[i], pairs[i % pairs.Length].key); if (i > 0) cars[i].transform.SetPositionAndRotation(t.position + t.right * ((i % 2) * 3.2f) + t.forward * (i / 2 * 6.0f), t.rotation); } Physics.SyncTransforms();
             Vector3 eye = t.TransformPoint(new Vector3(-7f, 3.2f, -3f)); var rot = Quaternion.LookRotation(t.TransformPoint(new Vector3(1.5f, 0.6f, 8f)) - eye); cam.fieldOfView = 55f; var figs = PeopleCast.Select; var mats = cars.SelectMany(c => c.GetComponentsInChildren<Renderer>()).SelectMany(r => r.sharedMaterials).Where(m => m != null && m.shader == now).Distinct().ToList();
-            string[] ways = before != null ? new[] { "before", "off", "on" } : new[] { "off", "on" }; var ms = ways.ToDictionary(w => w, w => new List<double>());
-            void Way(string w) { foreach (var m in mats) { var s = w == "before" ? before : now; if (m.shader != s) { int q = m.renderQueue; m.shader = s; m.renderQueue = q; } } if (w == "on") { for (int i = 0; i < cars.Count; i++) Drivers.Put(cars[i], figs[i * 4 % figs.Length]); Drivers.Step(0f); } else Drivers.Clear(); }
+            string[] ways = before != null ? new[] { "before", "off", "on", "made" } : new[] { "off", "on", "made" }; MadeOnes(); var ms = ways.ToDictionary(w => w, w => new List<double>());
+            void Way(string w) { foreach (var m in mats) { var s = w == "before" ? before : now; if (m.shader != s) { int q = m.renderQueue; m.shader = s; m.renderQueue = q; } } if (w == "on" || w == "made") { for (int i = 0; i < cars.Count; i++) Drivers.Put(cars[i], i == 0 && w == "made" && PeopleKit.Has(Wear.Id + 3) ? Wear.Id + 3 : figs[i * 4 % figs.Length]); Drivers.Step(0f); } else Drivers.Clear(); }
             for (int round = 0; round < 8; round++)
                 foreach (var w in round % 2 == 0 ? ways : ways.Reverse().ToArray())
                 {
                     Way(w); for (int k = 0; k < 4; k++) Pixels(eye, rot, 1920, 1080, false);
-                    for (int k = 0; k < 40; k++) { if (w == "on") Drivers.Step(0.016f); var sw = System.Diagnostics.Stopwatch.StartNew(); Pixels(eye, rot, 1920, 1080, false); ms[w].Add(sw.Elapsed.TotalMilliseconds); }
+                    for (int k = 0; k < 40; k++) { if (w == "on" || w == "made") Drivers.Step(0.016f); var sw = System.Diagnostics.Stopwatch.StartNew(); Pixels(eye, rot, 1920, 1080, false); ms[w].Add(sw.Elapsed.TotalMilliseconds); }
                     if (round == 0) File.WriteAllBytes(Path.Combine(dir, "cost_" + w + ".png"), Pixels(eye, rot, 1920, 1080));
                 }
             double At(List<double> l, double q) { var a = l.OrderBy(x => x).ToList(); return a[(int)((a.Count - 1) * q)]; }

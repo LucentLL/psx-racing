@@ -52,7 +52,7 @@ namespace PSXRacing.People
 
         public sealed class Piece
         {
-            public int slot, at, corners, turns, topAt = -1; public string id, name, first, second, firstDye, secondDye; public Vector3 tone; public float mid, mid2, bridge; public bool two, tucks, drapes;
+            public int slot, at, corners, turns, topAt = -1; public string id, name, first, second, firstDye, secondDye; public Vector3 tone; public float mid, mid2, bridge; public bool two, tucks, drapes, legs;
             internal Vector3[] v, n, tuck; internal Vector2[] uv; internal float[] grow; internal BoneWeight[] w; internal ushort[] idx; internal float[][] drape;
         }
 
@@ -98,7 +98,7 @@ namespace PSXRacing.People
                 for (int i = 0; i < n; i++)
                 {
                     var p = new Piece { slot = r.ReadInt32(), id = r.ReadString(), name = r.ReadString(), first = r.ReadString(), second = r.ReadString(), firstDye = r.ReadString(), secondDye = r.ReadString(), tone = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()), mid = r.ReadSingle(), mid2 = r.ReadSingle(), bridge = r.ReadSingle(), corners = r.ReadInt32(), turns = r.ReadInt32() };
-                    int flags = r.ReadInt32(); p.tucks = (flags & 1) != 0; p.drapes = (flags & 2) != 0; p.two = p.mid2 > 0f; p.at = r.ReadInt32(); if (p.slot == Top) p.topAt = tops++;
+                    int flags = r.ReadInt32(); p.tucks = (flags & 1) != 0; p.drapes = (flags & 2) != 0; p.legs = (flags & 4) != 0; p.two = p.mid2 > 0f; p.at = r.ReadInt32(); if (p.slot == Top) p.topAt = tops++;
                     pieces.Add(p); byId[p.id] = p; rack[p.slot].Add(p);
                 }
                 topCount = tops;
@@ -132,6 +132,7 @@ namespace PSXRacing.People
             { "bottom_NPC08", "bottom_036" }, { "bottom_NPC13", "bottom_012" }, { "bottom_NPC04", "bottom_052" }, { "bottom_NPC01", "bottom_080" }, { "bottom_NPC07", "bottom_005" }, { "bottom_NPC09", "bottom_025" }, { "bottom_NPC12", "bottom_014" },
             { "shoes_NPC13", "shoes_036" }, { "shoes_NPC08", "shoes_036" }, { "shoes_NPC04", "shoes_020" }, { "shoes_NPC09", "shoes_001" }, { "shoes_NPC11", "shoes_047" }, { "shoes_NPC12", "shoes_014" },
             { "hat_NPC16", "hat_017" }, { "hat_NPC16back", "hat_017" }, { "hat_NPC15", "hat_beanie" }, { "hat_NPC18", "hat_beanie" }, { "extra_NPC06", "extra_006" }, { "extra_NPC09", "extra_087" },
+            { "face_029", "face_041" }, { "face_036", "face_023" },   // (the wardrobe's own, left out until the patch round their mouth is cured)
             { "face_NPC03", "face_058" }, { "face_NPC04", "face_008" }, { "face_NPC06", "face_067" }, { "face_NPC08", "face_016" }, { "face_NPC09", "face_037" }, { "face_NPC12", "face_038" },
         };
         public static readonly string[] Beards = { "", "stubble", "moustache", "goatee", "beard" }, BeardNames = { "CLEAN-SHAVEN", "STUBBLE", "MOUSTACHE", "GOATEE", "FULL BEARD" };
@@ -213,7 +214,7 @@ namespace PSXRacing.People
             try
             {
                 if (!Open(now)) return false; var l = Fit(Now()); bool all = true; for (int s = 0; s < Slots; s++) if (l.Piece(s) != "") all &= Fetch(l.Piece(s), now);
-                if (!all && !now) return false; Dress(l); Trim(l, Draft != null ? KeepCloths : 0); if (Draft == null) Shut(); return true;
+                if (!all && !now) return false; var w = System.Diagnostics.Stopwatch.StartNew(); Dress(l); DressMs = (float)w.Elapsed.TotalMilliseconds; Trim(l, Draft != null ? KeepCloths : 0); if (Draft == null) Shut(); return true;
             }
             catch (Exception e) { Debug.LogWarning("People: the made person cannot be put together (" + e.Message + ")"); PeopleKit.Give(Id, null); return true; }
         }
@@ -259,7 +260,7 @@ namespace PSXRacing.People
             var v = new Vector3[nv]; var n = new Vector3[nv]; var uv = new Vector2[nv]; var w = new BoneWeight[nv]; var tri = new int[ni]; int a = 0, t = 0; float top = 0f;
             for (int s = 0; s < Slots; s++)
             {
-                var p = worn[s]; if (p == null) continue; bool tuck = s == Hair && worn[Hat] != null && p.tuck != null; var drape = p.drape != null && worn[Top] != null ? p.drape[worn[Top].topAt] : null; int cx = s % WideCells, cy = HighCells - 1 - s / WideCells;
+                var p = worn[s]; if (p == null) continue; bool tuck = p.tuck != null && (s == Hair ? worn[Hat] != null : s == Shoes && worn[Bottom] != null && worn[Bottom].legs); var drape = p.drape != null && worn[Top] != null ? p.drape[worn[Top].topAt] : null; int cx = s % WideCells, cy = HighCells - 1 - s / WideCells;
                 for (int i = 0; i < p.corners; i++)
                 {
                     var q = Place(p.v[i], p.grow, i * 6, l, wide, tuck ? p.tuck[i].z : 0f); if (tuck) { q.x -= wide * p.tuck[i].x; q.z -= wide * p.tuck[i].y; }
@@ -338,6 +339,8 @@ namespace PSXRacing.People
         }
         /// <summary>For the checks: pieces drawn the last time.</summary>
         public static int Drawn;
+        /// <summary>For the checks: how long this machine's processor took to put him together the last time (one frame of it).</summary>
+        public static float DressMs;
         /// <summary>For the checks: his pictures in memory, MB.</summary>
         public static float PicturesMB { get { float b = 0f; foreach (var t in sheet) if (t != null) b += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(t); return b / 1048576f; } }
 

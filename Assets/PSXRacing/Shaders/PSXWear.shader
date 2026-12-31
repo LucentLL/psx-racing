@@ -2,6 +2,7 @@
 // The dye rule is the wardrobe's own (Codex, Creator_v06, ModularDriver.Dye), in the values as painted (gamma), with soft edges between the parts.
 Shader "Hidden/PSX/Wear"
 {
+    Properties { _Beard ("Beard", Vector) = (0,0,0,0) }
     SubShader
     {
         Cull Off ZWrite Off ZTest Always
@@ -22,6 +23,8 @@ Shader "Hidden/PSX/Wear"
         float3 ToPaint(float3 c) { c = max(c, 0); return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(max(c, 1e-6), 1 / 2.4) - 0.055; }
         float3 ToLight(float3 c) { c = saturate(c); return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
         float Cloth(float3 c, float mid) { float v = (c.r + c.g + c.b) / (3 * mid); return v <= 1 ? pow(max(v, 1e-4), 0.78) : 1 + 0.65 * (v - 1) / (1 + 0.48 * (v - 1)); }
+        // (white and cream keep their folds and laces: what would run over full white is bent under it, all three by the same share)
+        float3 Bright(float3 c) { float m = max(c.r, max(c.g, c.b)); return m > 0.6 ? c * ((0.6 + 0.33 * (1 - exp((0.6 - m) / 0.33))) / m) : c; }
         ENDCG
 
         Pass
@@ -40,8 +43,8 @@ Shader "Hidden/PSX/Wear"
                 if (_Kind > 0.5) o = lerp(o, _BeardInk.rgb, saturate(dot(m.gba, _Beard.xyz)));
                 else
                 {
-                    o = lerp(o, _Dye.rgb * Cloth(c, _Mid.x), m.b * _Dye.a);
-                    o = lerp(o, _Dye2.rgb * Cloth(c, _Mid.y), m.a * _Dye2.a);
+                    o = lerp(o, Bright(_Dye.rgb * Cloth(c, _Mid.x)), m.b * _Dye.a);
+                    o = lerp(o, Bright(_Dye2.rgb * Cloth(c, _Mid.y)), m.a * _Dye2.a);
                 }
                 return float4(ToLight(o), 1);
             }

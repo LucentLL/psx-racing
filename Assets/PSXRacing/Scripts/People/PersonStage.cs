@@ -59,6 +59,8 @@ namespace PSXRacing.People
         /// <summary>The head from near (hair, face, a hat), or the whole figure: a soft move of the eye.</summary>
         public void Near(bool head) => nearWant = head ? 1f : 0f;
         float near, nearWant;
+        /// <summary>He fills the stage from his soles to his hat, whatever his size (the page where he is made; the group BODY shows sizes as they are): 0 to 1.</summary>
+        public void Fill(bool all) { fillWant = all ? 1f : 0f; if (who == null) fill = fillWant; } float fill, fillWant;
         /// <summary>The head alone, standing still (a card's picture).</summary>
         public void Portrait() { portrait = true; near = nearWant = 1f; } bool portrait;
 
@@ -158,8 +160,8 @@ namespace PSXRacing.People
             float k = Mathf.Min(s, MaxPx / Mathf.Max(r.width, r.height)); Targets(Mathf.RoundToInt(r.width * k), Mathf.RoundToInt(r.height * k));
 
             table.localRotation = Quaternion.Euler(0f, yaw, 0f);
-            float aspect = (float)shown.width / shown.height, half = Mathf.Tan(Fov * 0.5f * Mathf.Deg2Rad), high = Mathf.Max(ShownM, who.fig.top + UnderM + 0.12f);
-            float away = Mathf.Max(high * 0.5f / half, WideM * 0.5f / (half * aspect)); var mid = table.position + Vector3.up * (high * 0.5f - UnderM);
+            float aspect = (float)shown.width / shown.height, half = Mathf.Tan(Fov * 0.5f * Mathf.Deg2Rad), high = Mathf.Max(ShownM, who.fig.top + UnderM + 0.12f), under = UnderM, breadth = WideM; fill = Mathf.MoveTowards(fill, fillWant, Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f) * 3.2f); if (fill > 0f) { float e = fill * fill * (3f - 2f * fill); high = Mathf.Lerp(high, who.fig.top + 0.13f, e); breadth = Mathf.Lerp(breadth, 0.95f, e); under = Mathf.Lerp(under, 0.075f, e); }
+            float away = Mathf.Max(high * 0.5f / half, breadth * 0.5f / (half * aspect)); var mid = table.position + Vector3.up * (high * 0.5f - under);
             near = Mathf.MoveTowards(near, nearWant, Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f) * 3.2f);
             if (near > 0f) { float e = near * near * (3f - 2f * near); away = Mathf.Lerp(away, Mathf.Max(0.56f * 0.5f / half, 0.44f * 0.5f / (half * aspect)), e); mid = Vector3.Lerp(mid, table.position + Vector3.up * (who.fig.crown - 0.18f), e); }
             if (closeM > 0f) { away = Mathf.Max(0.6f, closeM * 0.5f / half); mid = table.position + Vector3.up * (who.fig.top - closeM * 0.46f); }
