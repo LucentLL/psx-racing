@@ -253,7 +253,7 @@ namespace PSXRacing
         public enum Step { Line, ToBox, Burn, ToBeam, Staged, Race, Home }
         public sealed class Duo
         {
-            public readonly Shown[] car = new Shown[2]; public Step step; public int side = -1; public float t; public readonly DragClock clock = new DragClock(); internal double[] go = new double[2]; internal bool posted, player, off; internal float asleep;
+            public readonly Shown[] car = new Shown[2]; public Step step; public int side = -1; public float t; public readonly DragClock clock = new DragClock(); internal double[] go = new double[2]; internal bool posted, player, off; internal float asleep, held;
             internal void Now(Step s) { step = s; t = 0f; foreach (var c in car) if (c != null && c.lights != null) c.lights.HeadsOff = s == Step.Line; }   // (who waits stands on his parking lights)
         }
         readonly List<Duo> duos = new List<Duo>(), order = new List<Duo>(); readonly Duo his = new Duo { player = true };
@@ -363,7 +363,7 @@ namespace PSXRacing
             if (asleep) return; var pp = me.transform.position; var q = site.Strip(pp.x, pp.z);
             // (three hundred yards outside the grounds every fourth step will do)
             bool far = Off(q) > 300f; if (far && (++beat & 3) != 0) return; float dt = tick = Time.fixedDeltaTime * (far ? 4f : 1f); double now = Time.fixedTimeAsDouble, then = before > 0 && now - before < 0.2 ? before : now - dt; before = now;
-            sinceCall += dt; Player(q, dt); if (!Hold(q)) Call();
+            sinceCall += dt; Player(q, dt); InOrder(); if (!Hold(q)) Call();
             for (int k = 0; k < duos.Count; k++) Drive(duos[k], k, then, now, dt, pp);
         }
 
@@ -372,14 +372,14 @@ namespace PSXRacing
         {
             if (!greeted && q.x > -560f && q.x < 900f && Mathf.Abs(q.y) < 170f) { greeted = true; if (!Shut) run.Say(DragRun.Place + "\nGET IN LINE BY THE TOWER, OR TAKE A FREE LANE", 6f); }
             var f = me.transform.forward; bool stands = q.x > -64f && q.x < -44f && q.y > -108f && q.y < -54f && Vector3.Dot(f, site.Right) > 0.6f; bool inside = order.Contains(his);
-            inT = stands ? inT + dt : 0f; outT = stands ? 0f : outT + (Still ? dt : 0.4f * dt); if (!inside) { told = -1; if (run.lane < 0) run.kept = 0f; }
+            inT = stands ? inT + dt : 0f; outT = stands ? 0f : outT + (Still ? dt : 0.4f * dt); if (!inside) { told = -1; ahead = false; if (run.lane < 0) run.kept = 0f; }
             if (!inside && inT > 0.4f && run.phase == DragRun.Phase.Open) order.Add(his);
             // (his place is where he stands: a pair with a longer way to the front than his comes after him, however the two were called)
-            if (InRows()) for (int i = order.IndexOf(his); i > 0; i--) { var d = order[i - 1]; float mine = Front - q.y + 3f; if (d.player || d.car[0].Left <= mine && d.car[1].Left <= mine) break; order[i - 1] = his; order[i] = d; }
+            if (!ahead) { if (InRows()) for (int i = order.IndexOf(his); i > 0; i--) { var d = order[i - 1]; float mine = Front - q.y + 3f; if (d.player || d.car[0].Left <= mine && d.car[1].Left <= mine) break; order[i - 1] = his; order[i] = d; }
             // (and who stands or drives in before him runs before him: he backed up, or came into the row behind a pair that was still rolling up to its place)
-            if (InRows()) for (int i = order.IndexOf(his); i >= 0 && i < order.Count - 1; i++) { var d = order[i + 1]; float mine = Front - q.y - 3f; if (d.player || d.step != Step.Line || d.car[0].Left > mine || d.car[1].Left > mine) break; order[i + 1] = his; order[i] = d; told = -1; }
+            if (InRows()) for (int i = order.IndexOf(his); i >= 0 && i < order.Count - 1; i++) { var d = order[i + 1]; float mine = Front - q.y - 3f; if (d.player || d.step != Step.Line || d.car[0].Left > mine || d.car[1].Left > mine) break; order[i + 1] = his; order[i] = d; told = -1; } }
             bool near = q.x > -76f && q.x < -8f && q.y > -126f && q.y < 22f; gone = near ? 0f : gone + dt;   // (the rows, and the way from them into the lanes)
-            if (inside && (run.lane >= 0 || outT > 25f || gone > 1.2f)) { order.Remove(his); if (run.lane >= 0) { lastSide = run.lane >> 1; sinceCall = 0f; } }
+            if (inside && (run.lane >= 0 || outT > 25f || gone > 1.2f)) { ahead = false; order.Remove(his); if (run.lane >= 0) { lastSide = run.lane >> 1; sinceCall = 0f; } }
         }
         /// <summary>He is driving in from the boulevard, or on his way back from a run: the last two pairs wait, so that he finds a line. Only so long: who
         /// looks on from the pits sees them go again.</summary>
@@ -392,6 +392,19 @@ namespace PSXRacing
             int wait = 0; foreach (var d in order) if (!d.player && d.step == Step.Line) wait++; if (wait > 2) return false;
             holdLeft -= tick; return true;
         }
+        /// <summary>A pair's place in the line is where it stands. Two pairs that came home by the two sides were counted in the order they were seen coming; where the ways meet the
+        /// other one got in front, kept the second place free for nobody, and both stood there for good, and he behind them (12-30, the queue test after nine runs).</summary>
+        void InOrder()
+        {
+            float Far(Duo d) => Mathf.Max(d.car[0].Left, d.car[1].Left);
+            for (int i = 0; i < order.Count - 1; i++)
+            {
+                var a = order[i]; if (a.player) continue; int j = i + 1; if (order[j].player) { if (InRows()) continue; j++; } if (j >= order.Count) return;
+                var b = order[j]; if (Far(b) > 45f || Far(a) < Far(b) + 3f) continue; order[i] = b; order[j] = a; a.held = b.held = 0f; Debug.Log($"[DragLine] pair {duos.IndexOf(b)} stands before pair {duos.IndexOf(a)}: it goes first ({Far(b):0} and {Far(a):0} m to the front)");
+            }
+        }
+        /// <summary>The pair at the front could go and does not come: after this long he goes before it, s.</summary>
+        const float HeldS = 45f; bool ahead;
         /// <summary>The front of the line drives in.</summary>
         void Call()
         {
@@ -405,7 +418,12 @@ namespace PSXRacing
                 if (!InRows() && (his.t > 25f || !run.rival.Ready && !run.Enough && side >= 0) && order.Count > 1 && !order[1].player && order[1].step == Step.Line) { order[0] = order[1]; order[1] = his; his.t = 0f; }   // (he sleeps beside the rows, or his other car is not back yet: the next pair goes first; not when he has been sent on without it. In the rows nobody gets past him)
                 return;
             }
-            his.t = 0f; told = -1; if (side < 0) return; foreach (var c in d.car) if (c.Left > 1.2f || c.loose) return;
+            his.t = 0f; told = -1; if (side < 0) return; bool ready = true; foreach (var c in d.car) if (c.Left > 1.2f || c.loose) ready = false;
+            if (!ready)
+            {
+                if ((d.held += tick) < HeldS || !order.Contains(his)) return; Debug.LogWarning("[DragLine] the front of the line does not come, he goes first. " + Tell()); d.held = 0f; order.Remove(his); order.Insert(0, his); ahead = true; return;
+            }
+            d.held = 0f;
             order.RemoveAt(0); d.side = side; lastSide = side; sinceCall = 0f; d.clock.Reset(); d.posted = false; d.Now(Step.ToBox); for (int i = 0; i < 2; i++) d.car[i].Take(ways[side * 2 + i], 0f);
             sign.Post(side == 0 ? "<12" : "34>"); signT = 7f;
         }
