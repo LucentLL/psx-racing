@@ -244,7 +244,10 @@ namespace PSXRacing.EditorTools
                 string tow = HomeCalls.Tow(ptS, ptCar, "mechanic");
                 Check(tow == null, "(the car is towed there)", tow);
                 t = PhoneTalk.Call(ptS, ptShop);
-                Check(t.node == "shop.here" && Offered(t, "parts") && Say(t, "parts") && t.door == "parts" && t.car == ptCar, "the car stands there: parts for that one", Offers(t));
+                Check(t.node == "shop.here" && Offered(t, "parts") && Say(t, "parts") && t.node == "parts.which" && Say(t, "car") && t.door == "parts" && t.car == ptCar, "one there, one at home: which one (life152), the one that stands there first", Offers(t));
+                ptS.cars.Remove(ptOther);
+                t = PhoneTalk.Call(ptS, ptShop);
+                Check(Say(t, "parts") && t.door == "parts" && t.car == ptCar, "his only car stands there: parts for that one", Offers(t));
                 WorkOrder.Pick(ptCar, WoLine("brakes"), 2);
                 Check(WorkOrder.Place(ptS, ptCar, CarCatalog.Get(ptCar), WorkOrder.Items(ptS, ptCar, CarCatalog.Get(ptCar)), true, ptShop) == null, "booked there");
                 t = PhoneTalk.Call(ptS, ptShop);

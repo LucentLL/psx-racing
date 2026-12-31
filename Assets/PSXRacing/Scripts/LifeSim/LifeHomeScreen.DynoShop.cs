@@ -84,14 +84,14 @@ namespace PSXRacing.LifeSim
         {
             if (tab != "dyno" || !DynoShop.There(S)) return false;
             if (dynoPhase == DynoPulling || dynoPhase == DynoSpool) { DynoLift(); return true; }
-            if (DynoShop.Of(S).pulls.Count > 0) { Toast("PAY AT THE COUNTER FIRST"); return true; }
+            if (DynoShop.Of(S).pulls.Count > 0) { Toast("TAKE YOUR SHEET FIRST. IT IS PAID FOR."); return true; }
             DynoLeave();
             return true;
         }
 
         void DynoLeave()
         {
-            if (!dynoLeaveArmed) { dynoLeaveArmed = true; Toast("PRESS AGAIN TO LEAVE. NOTHING TO PAY."); return; }
+            if (!dynoLeaveArmed) { dynoLeaveArmed = true; Toast("PRESS AGAIN TO LEAVE. YOU GET YOUR " + MenuKit.Money(DynoShop.Of(S).price) + " BACK."); return; }
             dynoLeaveArmed = false;
             DynoShop.Leave(S);
             LifeSimManager.Save();
@@ -100,9 +100,9 @@ namespace PSXRacing.LifeSim
             Rebuild();
         }
 
-        void DynoPay()
+        void DynoDone()
         {
-            var p = DynoShop.Pay(S);
+            var p = DynoShop.Done(S);
             if (p == null) return;
             LifeSimManager.Save();
             DynoStop();
@@ -110,7 +110,7 @@ namespace PSXRacing.LifeSim
             invDoor = "print";
             tab = "print";
             Rebuild();
-            Toast("PAID. THE FILE IS ON YOUR COMPUTER, IN DYNO RUNS.");
+            Toast("YOUR SHEET. THE FILE IS ON YOUR COMPUTER, IN DYNO RUNS.");
         }
 
         // =================== the pages ===================
@@ -139,14 +139,14 @@ namespace PSXRacing.LifeSim
             EvLine(!booked ? "NOTHING BOOKED" : due ? "YOU ARE DUE NOW" : PhoneTalk.WhenSay(S, ord).ToUpperInvariant(), 30, l, y, tw, 38f, due ? MenuKit.Accent : Color.white);
             y -= 44f;
             var place = Places.ById(Dyno.PlaceId);
-            string says = booked ? "Your " + ShortCarName(car) + " goes on the rollers for up to three full-throttle pulls. You go home with the sheet, and the file is on your computer. "
+            string says = booked ? "Your " + ShortCarName(car) + " goes on the rollers for up to three full-throttle pulls. "
                                  : "They put a car on the rollers and read its horsepower and torque at the wheels. Call " + place.phone + " and tell them which car and when. ";
-            y -= CdPara(null, says + "It is " + MenuKit.Money(booked ? v.price : DynoShop.Price) + ", in cash, at the counter.", l, y, tw, EvSilver) + 12f;
+            y -= CdPara(null, says + MenuKit.Money(booked ? v.price : DynoShop.Price) + " in cash is all of it: the session, the printed sheet and the file for your computer.", l, y, tw, EvSilver) + 12f;
             float bh = CdTight ? 58f : 72f, by = top - h + 12f + bh;
             if (booked)
             {
                 string no = due ? DynoGoNo(car) : null;
-                CdAction("Btn_dyno_go", "DRIVE IT THERE", no ?? (due ? "TAKES ONE BLOCK" : "OPENS " + PhoneTalk.WhenSay(S, ord).ToUpperInvariant()), l, by + bh + 8f, tw, bh, MenuKit.Accent,
+                CdAction("Btn_dyno_go", "DRIVE IT THERE", no ?? (due ? MenuKit.Money(v.price) + ", SHEET INCLUDED  ·  TAKES ONE BLOCK" : "OPENS " + PhoneTalk.WhenSay(S, ord).ToUpperInvariant()), l, by + bh + 8f, tw, bh, MenuKit.Accent,
                     due && no == null ? (UnityEngine.Events.UnityAction)DynoGo : null, null, 28);
             }
             CdAction("Btn_dyno_call", booked ? "CALL THEM" : "CALL " + place.phone, booked ? "ANOTHER TIME, OR CANCEL" : null, l, by, tw, bh, booked ? CdPressBg : MenuKit.Accent, () => PcCall(place), null, 26);
@@ -156,6 +156,7 @@ namespace PSXRacing.LifeSim
         void BuildDynoRollers()
         {
             var v = DynoShop.Of(S);
+            if (!v.paid) { DynoShop.Charge(S); LifeSimManager.Save(); }   // (a visit begun in an older build)
             var car = DynoShop.CarOf(S);
             var spec = CarCatalog.Get(car);
             DynoEngineOn(v, car, spec);
@@ -230,8 +231,8 @@ namespace PSXRacing.LifeSim
             var b = CdAction("Btn_dyno_hold", "HOLD THE THROTTLE", under && more ? "THIS BUTTON, W OR RT" : null, bx, b1, bw, bh, DynoAmber, more ? (UnityEngine.Events.UnityAction)(() => { }) : null, null, 24);
             dynoHold = b.gameObject.AddComponent<DynoHold>();
             CdAction("Btn_dyno_auto", "LET THE OPERATOR DO IT", under && more ? "O OR Y" : null, bx, b1 - bh - Gap, bw, bh, CdPressBg, more ? (UnityEngine.Events.UnityAction)DynoAuto : null, null, 24);
-            string third = dynoPhase == DynoSpool || dynoPhase == DynoPulling ? "SKIP TO THE END" : made > 0 ? "PAY " + MenuKit.Money(v.price) + ", GET THE SHEET" : "LEAVE";
-            var c3 = CdAction("Btn_dyno_third", "PAY $00, GET THE SHEET", null, bx, b1 - 2f * (bh + Gap), bw, bh, made > 0 && !more ? DynoAmber : CdPressBg, DynoThird, null, 24);
+            string third = dynoPhase == DynoSpool || dynoPhase == DynoPulling ? "SKIP TO THE END" : made > 0 ? "DONE, TAKE THE SHEET" : "LEAVE";
+            var c3 = CdAction("Btn_dyno_third", "DONE, TAKE THE SHEET", null, bx, b1 - 2f * (bh + Gap), bw, bh, made > 0 && !more ? DynoAmber : CdPressBg, DynoThird, null, 24);
             var texts = c3.GetComponentsInChildren<Text>();   // (the one with the words: CdButton's own is off)
             dynoThirdT = texts[texts.Length - 1];
             dynoThirdT.text = third;
@@ -305,7 +306,7 @@ namespace PSXRacing.LifeSim
         void DynoThird()
         {
             if (dynoPhase == DynoSpool || dynoPhase == DynoPulling) { DynoSkip(); return; }
-            if (DynoShop.Of(S).pulls.Count > 0) DynoPay(); else DynoLeave();
+            if (DynoShop.Of(S).pulls.Count > 0) DynoDone(); else DynoLeave();
         }
 
         void DynoStart()
@@ -493,7 +494,7 @@ namespace PSXRacing.LifeSim
         {
             PcTable(ref y, px, pw, new[] { "WHAT YOU GET", "PRICE" }, new[] { 0.72f, 0.28f }, new List<string[]>
             {
-                new[] { "UP TO THREE PULLS ON THE ROLLERS", MenuKit.Money(DynoShop.Price) },
+                new[] { "THREE PULLS, THE SHEET AND THE FILE", MenuKit.Money(DynoShop.Price) },
                 new[] { "THE SHEET: HORSEPOWER AND TORQUE AT THE WHEELS", "INCLUDED" },
                 new[] { "THE FILE, SENT TO YOUR COMPUTER", "INCLUDED" },
             }, new Color(0.13f, 0.16f, 0.19f, 1f), "");
@@ -507,7 +508,7 @@ namespace PSXRacing.LifeSim
             bool booked = DynoShop.Booked(S);
             var v = DynoShop.Of(S);
             PcPara(booked ? "You are booked for " + PhoneTalk.WhenSay(S, Duty.Ord(v.day, v.slot)) + ". The run will be here after that."
-                          : "To get one, call " + Dyno.ShopName + " at " + place.phone + " and bring them a car. It is " + MenuKit.Money(DynoShop.Price) + ".", 20, x, ref y, cw, PcInk);
+                          : "To get one, call " + Dyno.ShopName + " at " + place.phone + " and bring them a car. It is " + MenuKit.Money(DynoShop.Price) + ", sheet and file included.", 20, x, ref y, cw, PcInk);
             float bw = Mathf.Min(300f, cw * 0.6f);
             if (booked) PcButton("OPEN THE APPOINTMENT", x, y - 4f, bw, 38f, () => { tab = "dyno"; Rebuild(); }).gameObject.name = "Btn_dyno_open";
             else PcButton("CALL THEM", x, y - 4f, bw, 38f, () => PcCall(place)).gameObject.name = "Btn_dyno_callthem";

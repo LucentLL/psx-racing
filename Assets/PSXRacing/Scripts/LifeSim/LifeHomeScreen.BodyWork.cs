@@ -42,7 +42,7 @@ namespace PSXRacing.LifeSim
             if (CarWhere.RefuseWork(S, car, CarWhere.VenuePaint) == null && here != null)
             {
                 var c = ShopTalk.AtCounter(S, car, here);
-                if (c != null) c.paintPick = paintPick;
+                if (c != null && (paintPick >= 0 || !c.colorAsked)) c.paintPick = paintPick;   // (life152: the color he gave them on the phone stays)
                 LifeSimManager.Save();
             }
             Rebuild();

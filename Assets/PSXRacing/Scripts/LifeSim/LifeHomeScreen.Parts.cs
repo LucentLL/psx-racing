@@ -62,7 +62,8 @@ namespace PSXRacing.LifeSim
                 var spec = GarageCar != null ? CarCatalog.Get(GarageCar) : null;
                 return PartShop.LinesOf(spec, partGroup).Count > 1 ? "partgroup" : "tune";
             }
-            if (t == "workorder" && PartsPage(workFrom) && workFrom != "workorder") return workFrom;
+            if (t == "workorder" && PartsPage(workFrom) && workFrom != "workorder" && workFrom != "workcar") return workFrom;
+            if (t == "workcar") return workCarFrom;
             if (t == "tune" && partsFrom != "") return partsFrom;
             if (t == "repairs" && repairsFrom != "") return repairsFrom;   // MENUS-1222: opened at a counter
             if (t == "claim") return string.IsNullOrEmpty(claimBack) ? "garage" : claimBack;
@@ -162,7 +163,7 @@ namespace PSXRacing.LifeSim
             EvLine(title, 26, x + 54f, y, tw - 70f, H, PsInk, TextAnchor.MiddleLeft, true, null, PsSq);
             float right = ColR - x - tw - 14f;
             if (order) right -= PsOrderKey(car, y, H, right * 0.62f) + 10f;
-            if (right > 90f) EvLine(car.displayName, 22, x + tw + 14f, y, right, H, Color.white, TextAnchor.MiddleRight, true, null, PsSq);
+            if (right > 90f && car != null) EvLine(car.displayName, 22, x + tw + 14f, y, right, H, Color.white, TextAnchor.MiddleRight, true, null, PsSq);
             return y - H - 6f;
         }
 
@@ -276,16 +277,31 @@ namespace PSXRacing.LifeSim
                 ("HP", hp, hp0, false), (Upgrades.TorqueUnit.ToUpperInvariant(), tq, tq0, false), (Upgrades.WeightUnit.ToUpperInvariant(), Upgrades.WeightIn(kg), Upgrades.WeightIn(kg0), true),
                 (Upgrades.PowerToWeightUnit.ToUpperInvariant(), pt, pt0, false), ("TOP " + PartShop.SpeedUnit, vm, vm0, false),
             };
-            float cw = Mathf.Clamp(ColW * 0.125f, 112f, 156f);
-            float nameW = ColW - cells.Length * cw - 24f;
-            EvLine(car.displayName, 26, ColL + 14f, y - 4f, nameW - 8f, 32f, Color.white, TextAnchor.MiddleLeft, true, null, PsSq);
+            float cw = Mathf.Clamp(ColW * 0.105f, 96f, 140f);
+            float nameW = ColW - cells.Length * cw - 24f, nx = ColL + 14f;
+            // life152: which car this is, to see and not only to read, and the way to another one
+            if (nameW > 380f)
+            {
+                CarPhotoBox(body, car, ColL + 6f, y - 5f, 83f, H - 10f);
+                nx += 84f; nameW -= 84f;
+            }
+            if (S.cars.Count > 1)
+            {
+                bool wide = nameW > 420f;
+                float bw = wide ? 158f : 98f;
+                var other = PsButton("othercar", nx + nameW - bw - 8f, y - 9f, bw, H - 18f, 10f, PsCard, () => OpenWorkCar("tune"));
+                EvLine(wide ? "ANOTHER CAR" : "CHANGE", 20, 6f - bw * 0.5f, 0f, bw - 12f, H - 18f, MenuKit.Accent, TextAnchor.MiddleCenter, true, other.transform, PsSq);
+                nameW -= bw + 14f;
+            }
+            EvLine(car.displayName, 26, nx, y - 4f, nameW - 8f, 32f, Color.white, TextAnchor.MiddleLeft, true, null, PsSq);
             string path = spec.IsBuiltToTune ? "BUILT FOR RACING" : spec.IsTurbo ? "FACTORY TURBO" : spec.IsSupercharged ? "FACTORY BLOWER"
                         : car.turbo ? "TURBO BUILD" : car.supercharged ? "NA + BLOWER" : spec.TurboOff ? "NA, TURBO OFF" : "NA";
             // A car that is not home says where it is: that decides who can work on it.
             bool away = CarWhere.Away(S, car);
             string line = partsCall != "" ? Places.ById(partsCall)?.name : null;   // (life151: the shop waits on the line while he picks)
-            EvLine(line != null ? "ON THE PHONE: " + line + ". PICK THE WORK" : away ? "AT " + CarWhere.WhereName(S, car).ToUpperInvariant() + "  ·  " + CarWhere.ReadyLabel(S, car).ToUpperInvariant()
-                        : spec.drv + "  ·  " + path + "  ·  YOUR SKILL " + Mathf.FloorToInt(S.mechSkill), 20, ColL + 14f, y - 33f, nameW - 8f, 24f,
+            EvLine(line != null ? EvFit(nameW - 8f, 20, false, "ON THE PHONE: " + line + ". PICK THE WORK", "ON THE PHONE: " + line) : away ? "AT " + CarWhere.WhereName(S, car).ToUpperInvariant() + "  ·  " + CarWhere.ReadyLabel(S, car).ToUpperInvariant()
+                        : EvFit(nameW - 8f, 20, false, "AT HOME  ·  " + spec.drv + "  ·  " + path + "  ·  YOUR SKILL " + Mathf.FloorToInt(S.mechSkill),
+                                "AT HOME  ·  " + spec.drv + "  ·  YOUR SKILL " + Mathf.FloorToInt(S.mechSkill), "AT HOME  ·  " + spec.drv), 20, nx, y - 33f, nameW - 8f, 24f,
                 line != null ? MenuKit.Good : away ? MenuKit.Accent : MenuKit.Dim, TextAnchor.MiddleLeft, false, null, PsSq);
             float x = ColR - cells.Length * cw - 6f;
             foreach (var c in cells)

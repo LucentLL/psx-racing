@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace PSXRacing.LifeSim
 {
@@ -16,19 +17,30 @@ namespace PSXRacing.LifeSim
 
         static string Parts(Talk t, OwnedCar car) { t.car = car; t.door = "parts"; return t.node; }
 
-        /// <summary>With nothing of his there: one of the cars at home.</summary>
-        static TalkAnswer PartsHello => new TalkAnswer
+        /// <summary>
+        /// The cars he can order parts for here: the ones that stand there (the one the call is about first), then those at home.
+        /// life152 (owner, 12-31, slide 7): with a car of his at the shop the answer meant that car and never asked. He had his other
+        /// Chevrolet in mind, and $64,142 of parts went on the wrong one.
+        /// </summary>
+        static List<OwnedCar> PartsCars(Talk t)
         {
-            key = "parts", live = true, when = t => Builds(t.place) && AtHome(t.s).Count > 0,
-            go = t => { var h = AtHome(t.s); return h.Count == 1 ? Parts(t, h[0]) : "parts.which"; },
-        };
+            var l = new List<OwnedCar>();
+            void Add(OwnedCar x)
+            {
+                var at = CarWhere.StandPlace(t.s, x);
+                if (x != null && !l.Contains(x) && CarCatalog.Get(x) != null && (at == null || at.id == t.place.id) && CarWhere.RefuseWork(t.s, x, CarWhere.VenueMechanic, counter: false) == null) l.Add(x);
+            }
+            if (t.car != null) Add(t.car);
+            foreach (var x in t.s.cars) if (x != null && CarWhere.Away(t.s, x)) Add(x);
+            foreach (var x in AtHome(t.s)) Add(x);
+            return l;
+        }
 
-        /// <summary>About the car that stands there.</summary>
-        static TalkAnswer PartsHere => new TalkAnswer
-        {
-            key = "parts", live = true, spare = 2, when = t => Builds(t.place) && t.car != null && CarWhere.RefuseWork(t.s, t.car, CarWhere.VenueMechanic, counter: false) == null,
-            go = t => Parts(t, t.car),
-        };
+        static string PartsAsk(Talk t) { var l = PartsCars(t); t.page = 0; return l.Count == 1 ? Parts(t, l[0]) : "parts.which"; }
+
+        static TalkAnswer PartsHello => new TalkAnswer { key = "parts", live = true, when = t => Builds(t.place) && PartsCars(t).Count > 0, go = PartsAsk };
+
+        static TalkAnswer PartsHere => new TalkAnswer { key = "parts", live = true, spare = 2, when = t => Builds(t.place) && PartsCars(t).Count > 0, go = PartsAsk };
 
         static void BuildParts(Action<TalkNode> N)
         {
@@ -45,20 +57,27 @@ namespace PSXRacing.LifeSim
                 more = t =>
                 {
                     var l = new List<TalkAnswer>();
-                    foreach (var x in AtHome(t.s))
+                    var cars = PartsCars(t);
+                    int fit = cars.Count > MaxAnswers - 1 ? MaxAnswers - 2 : MaxAnswers - 1, pages = Mathf.Max(1, (cars.Count + fit - 1) / fit);
+                    for (int i = t.page % pages * fit; i < cars.Count && l.Count < fit; i++)
                     {
-                        if (l.Count >= MaxAnswers - 1) break;
-                        var car = x;
-                        l.Add(new TalkAnswer { key = "car", words = tt => CarToldFirst(AtHome(tt.s), car), go = tt => Parts(tt, car) });
+                        var car = cars[i];
+                        l.Add(new TalkAnswer
+                        {
+                            key = "car", words = tt => CarToldFirst(tt.s.cars, car), go = tt => Parts(tt, car),
+                            under = tt => CarWhere.Away(tt.s, car) ? "IT IS THERE" : WorkOrder.TowFor(tt.s, car) > 0 ? "AT HOME  ·  TRUCK " + MenuKit.Money(WorkOrder.TowFor(tt.s, car)) : "OUTSIDE",
+                        });
                     }
+                    if (pages > 1) l.Add(new TalkAnswer { key = "pick.more", go = tt => { tt.page++; return tt.node; } });
                     return l;
                 },
                 answers = new[] { new TalkAnswer { key = "never", go = t => null } },
             });
             var thanks = new TalkAnswer { key = "thanks", go = t => null };
             var more = new TalkAnswer { key = "parts.more", when = t => t.car != null, go = t => Parts(t, t.car) };
-            N(new TalkNode { id = "parts.booked", line = t => "shop.parts.booked", answers = new[] { thanks, more } });
-            N(new TalkNode { id = "parts.none", line = t => "shop.parts.none", answers = new[] { more, thanks } });
+            var another = new TalkAnswer { key = "parts.other", when = t => PartsCars(t).Count > 1, go = t => { t.page = 0; return "parts.which"; } };
+            N(new TalkNode { id = "parts.booked", line = t => "shop.parts.booked", answers = new[] { thanks, more, another } });
+            N(new TalkNode { id = "parts.none", line = t => "shop.parts.none", answers = new[] { more, another, thanks } });
         }
 
         /// <summary>"Friday morning": when all of the work on this car is done.</summary>

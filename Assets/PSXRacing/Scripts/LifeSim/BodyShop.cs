@@ -136,7 +136,7 @@ namespace PSXRacing.LifeSim
                 readyDay = s.day + days, readySlot = LifeRules.MorningSlot, venue = CarWhere.VenuePaint,
             });
             Dry(s, car);
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": booked " + PhoneTalk.Sentence(svc.name) + " (" + MenuKit.Money(price) + ", " + days + "d)");
+            s.calendarLog.Add(LifeRules.CarLine(s, car) + "booked " + PhoneTalk.Sentence(svc.name) + " (" + MenuKit.Money(price) + ", " + days + "d)");
             LifeRules.DropOff(s, car, CarWhere.VenuePaint);
             return null;
         }
@@ -206,6 +206,12 @@ namespace PSXRacing.LifeSim
             if (Paint.InBooth(s, car) == null && CanPaint(car) && (metal || car.paint < WantsPaint || known.Exists(f => f.id == "paint_fade"))) l.Add(PaintCode);
             else if (known.Exists(f => f.id == "paint_fade") && Paint.InBooth(s, car) == null) l.Add("f:paint_fade");   // (a shell with no book of colors)
             return l;
+        }
+
+        /// <summary>life152: he asked for a color, so the paint is on the list whatever the old one looks like.</summary>
+        public static void AddColor(LifeState s, OwnedCar car, ShopCase c)
+        {
+            if (c.colorAsked && !c.jobs.Contains(PaintCode) && CanPaint(car) && Paint.InBooth(s, car) == null) c.jobs.Add(PaintCode);
         }
 
         public static bool CanPaint(OwnedCar car)

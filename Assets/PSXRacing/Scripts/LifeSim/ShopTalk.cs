@@ -51,6 +51,8 @@ namespace PSXRacing.LifeSim
         public string sendOn = "";
         /// <summary>life148: the color picked at the paint shop's counter for the paint after the body work; -1 the one it wears.</summary>
         public int paintPick = -1;
+        /// <summary>life152: that color was given to them on the phone: a look at the car does not forget it, and the paint is on the list.</summary>
+        public bool colorAsked;
     }
 
     /// <summary>What the player has had done at a place, and how the bills were paid.</summary>
@@ -440,7 +442,7 @@ namespace PSXRacing.LifeSim
             var found = IsBody(p) ? BodyShop.Look(s, car) : Inspection.ProLook(s, car, Who(p), c.hint);
             c.looked = true;
             c.priced = false;
-            c.paintPick = -1;
+            if (!c.colorAsked) c.paintPick = -1;
             NameTheWork(s, c);
             To(s, c, Estimate);
             return found;
@@ -481,7 +483,7 @@ namespace PSXRacing.LifeSim
             c.dropped.Clear();
             c.dropWhy = "";
             if (car == null || p == null) return;
-            if (IsBody(p)) { c.jobs.AddRange(BodyShop.Jobs(s, car)); c.jobs.Sort((a, b) => Urgency(car, b).CompareTo(Urgency(car, a))); return; }
+            if (IsBody(p)) { c.jobs.AddRange(BodyShop.Jobs(s, car)); BodyShop.AddColor(s, car, c); c.jobs.Sort((a, b) => Urgency(car, b).CompareTo(Urgency(car, a))); return; }
             bool mech = p.kind == PlaceKind.Mechanic;
             bool engine = mech && LifeRules.EngineJobOffered(car) && !s.pendingParts.Exists(x => x.carId == car.id && x.IsEngineJob);
             if (engine) c.jobs.Add("eng");

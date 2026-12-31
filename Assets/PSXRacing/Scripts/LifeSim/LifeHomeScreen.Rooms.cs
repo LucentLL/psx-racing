@@ -38,6 +38,7 @@ namespace PSXRacing.LifeSim
                 case "enginepaths":
                 case "partline":
                 case "workorder":
+                case "workcar":
                 case "partfit":
                 case "plate": return RoomOf(GarageCar);
                 case "main": return RoomOf(S.ActiveCar);

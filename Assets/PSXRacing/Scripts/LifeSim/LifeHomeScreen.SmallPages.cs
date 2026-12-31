@@ -18,13 +18,13 @@ namespace PSXRacing.LifeSim
             if (BodyShop.On && paintView == "body") { BuildBodyWork(car, def, worn); return; }   // life148: LifeHomeScreen.BodyWork.cs
             if (PaintMix.On && PaintMix.Can(def)) { BuildPaintMix(car, def, worn, show); return; }   // paint-1224 (LAB "paintmix")
             const float G = 8f;
-            StripName(CarWhere.PaintShopName(S, car).ToUpperInvariant());
+            StripName(colorCall != "" ? "ON THE PHONE: " + (Places.ById(colorCall)?.name ?? "") : CarWhere.PaintShopName(S, car).ToUpperInvariant());
             StripExit();
             var booth = Paint.InBooth(S, car);
             string elsewhere = CarWhere.RefuseWork(S, car, CarWhere.VenuePaint);
             int price = Clubs.PaintPrice(S, car, Paint.Cost(car));
             float y = CdTop, bh = CdTight ? 62f : 72f;
-            CounterPanel(ref y, car, CarWhere.VenuePaint);
+            if (colorCall == "") CounterPanel(ref y, car, CarWhere.VenuePaint);
 
             // the one button, at the foot
             bool can = S.money >= price && booth == null && elsewhere == null;
@@ -36,8 +36,7 @@ namespace PSXRacing.LifeSim
                 : S.money < price ? "YOU HAVE " + MenuKit.Money(S.money)
                 : dents ? "THE DENTS STAY IN IT  ·  SEE THE BODY WORK FIRST"
                 : "THEY KEEP IT OVERNIGHT  ·  BACK WASHED, PANELS LIKE NEW";
-            float sw = BodyDoor(car, CdFloor + bh, bh);
-            CdAction("Btn_SPRAY", label, under, ColL, CdFloor + bh, sw, bh, MenuKit.Accent, can && dents ? () => OpenBody(car, true) : can ? BookIt(car, () =>
+            if (!ColorCallFoot(car, price, CdFloor + bh, bh)) CdAction("Btn_SPRAY", label, under, ColL, CdFloor + bh, BodyDoor(car, CdFloor + bh, bh), bh, MenuKit.Accent, can && dents ? () => OpenBody(car, true) : can ? BookIt(car, () =>
             {
                 string err = Paint.Respray(S, car, show);
                 if (err == null) paintPick = -1;
@@ -85,8 +84,8 @@ namespace PSXRacing.LifeSim
             EvLine(listing.displayName, 26, ColL, y, lw, 32f, MenuKit.Accent);
             if (spec != null)
             {
-                Viewer.Show(spec);
-                Viewer.Dress(VisitCar());   // a car already looked over: as the visit holds it
+                if (listing.shell) Viewer.ShowOwned(VisitCar() ?? Shells.Car(S, listing, "view#"), spec);
+                else { Viewer.Show(spec); Viewer.Dress(VisitCar()); }   // a car already looked over: as the visit holds it
                 if (Viewer.Shown != null) Viewer.AttachStudio(CdPanel("ViewCar", ColL, y - 34f, lw, room - 34f));
             }
 
@@ -116,7 +115,7 @@ namespace PSXRacing.LifeSim
                 ny += hh + 4f;
                 CdPanel("Problem", rx, ny, rw, hh, new Color(0.30f, 0.10f, 0.09f, 1f));
                 EvLine("THE SELLER SAYS: " + Viewings.AdSays(listing).ToUpperInvariant(), 20, rx + 14f, ny - 4f, rw - 28f, 26f, Color.white);
-                EvLine("PRICED 45% UNDER BOOK, YOU FIX IT", 20, rx + 14f, ny - 29f, rw - 28f, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
+                EvLine(listing.shell ? "ABOUT " + MenuKit.Money(Shells.Work(S, Shells.Car(S, listing, "view#"), false)) + " OF WORK. A GOOD ONE ASKS " + MenuKit.Money(Shells.Running(spec)) : "PRICED 45% UNDER BOOK, YOU FIX IT", 20, rx + 14f, ny - 29f, rw - 28f, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
             }
 
             // ---- the figures ----

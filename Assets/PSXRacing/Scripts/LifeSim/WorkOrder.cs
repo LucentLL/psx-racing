@@ -47,6 +47,8 @@ namespace PSXRacing.LifeSim
         public struct Quote
         {
             public int parts, labor, total;
+            /// <summary>The truck that fetches the car from home; 0 = it is there.</summary>
+            public int tow;
             /// <summary>Days from today until all of it is ready; the same jobs one after the other.</summary>
             public int days, apart;
             /// <summary>Why it cannot be ordered this way now; null = it can. The line that is in the way, if it is one.</summary>
@@ -98,6 +100,50 @@ namespace PSXRacing.LifeSim
             if (Power(a) && Power(b)) return true;
             if (a.mod == Upgrades.Mod.Supercharger && Boost(b) || b.mod == Upgrades.Mod.Supercharger && Boost(a)) return true;
             return a.mod == Upgrades.Mod.LimitedSlip && b.mod == Upgrades.Mod.WeldedDiff || a.mod == Upgrades.Mod.WeldedDiff && b.mod == Upgrades.Mod.LimitedSlip;
+        }
+
+        /// <summary>
+        /// The list is for another car after all (life152, the page's ANOTHER CAR): what that one can have goes over to it, the
+        /// rest comes off. Returns how many lines fell off.
+        /// </summary>
+        public static int Move(LifeState s, OwnedCar from, OwnedCar to)
+        {
+            if (from == null || to == null || from == to) return 0;
+            var spec = CarCatalog.Get(to);
+            int was = Items(s, from, CarCatalog.Get(from)).Count, now = 0;
+            foreach (var l in PartShop.AllLines)
+            {
+                int st = Picked(from, l);
+                if (st <= 0) continue;
+                Pick(from, l, 0);
+                if (spec != null && For(s, to, spec, l, st) != null) Pick(to, l, st);
+            }
+            foreach (var i in Items(s, to, spec)) if (i != null) now++;
+            return Mathf.Max(0, was - now);
+        }
+
+        /// <summary>
+        /// The shop an order for this car goes to: the one on the line, the one it stands at, the one he stands in, the town's.
+        /// </summary>
+        public static LifeSim.Place ShopFor(LifeState s, OwnedCar car, LifeSim.Place at = null)
+        {
+            if (at != null) return at;
+            bool Fits(LifeSim.Place p) => p != null && CarWhere.VenueOfKind(p.kind) == CarWhere.VenueMechanic;
+            var p1 = CarWhere.StandPlace(s, car);
+            if (Fits(p1)) return p1;
+            p1 = CarWhere.HerePlace(s);
+            return Fits(p1) ? p1 : Places.ById(CarWhere.DefaultPlaceId(CarWhere.VenueMechanic));
+        }
+
+        /// <summary>
+        /// THE TRUCK IS PART OF THE ORDER (life152): a car that stands at home does not get to the shop by itself. 0 when it is there
+        /// already, or he has it with him outside. (It used to be at the shop for nothing, without a word.)
+        /// </summary>
+        public static int TowFor(LifeState s, OwnedCar car)
+        {
+            if (!HomeMenu.On || s == null || car == null || CarWhere.Away(s, car)) return 0;
+            var here = CarWhere.HerePlace(s);
+            return here != null && CarWhere.CarAt(s, car, here) ? 0 : HomeCalls.TowFee;
         }
 
         /// <summary>The stage a line has: fitted, or booked and on its way.</summary>
@@ -220,7 +266,8 @@ namespace PSXRacing.LifeSim
                          && !items.Exists(x => x.line.mod == Upgrades.Mod.LowPistons)) { q.no = "order the pistons with it"; q.at = i; }
                 else if (!shop && !i.canDiy) { q.no = "needs skill " + i.skill + ", yours " + Mathf.FloorToInt(s.mechSkill); q.at = i; }
             }
-            q.total = q.parts + q.labor;
+            q.tow = shop && items.Count > 0 ? TowFor(s, car) : 0;
+            q.total = q.parts + q.labor + q.tow;
             q.days = DaysOf(s, car, items, shop);
             q.apart = Mathf.Max(q.apart, q.days);
             if (items.Count == 0) q.no = "nothing on the order";
@@ -262,8 +309,9 @@ namespace PSXRacing.LifeSim
                 });
             }
             foreach (var i in items) Pick(car, i.line, 0);
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + (shop ? ": booked " : ": started on ") + string.Join(", ", said.ToArray()).ToLowerInvariant() +
-                              " (" + MenuKit.Money(q.total) + (q.days > 0 ? ", " + q.days + "d)" : ")"));
+            if (q.tow > 0) s.calendarLog.Add(LifeRules.CarLine(s, car) + "towed to " + PhoneTalk.Sentence(ShopFor(s, car, at)?.name ?? CarWhere.MechanicName) + " - " + MenuKit.Money(q.tow));
+            s.calendarLog.Add(LifeRules.CarLine(s, car) + (shop ? "booked " : "started on ") + string.Join(", ", said.ToArray()).ToLowerInvariant() +
+                              " (" + MenuKit.Money(q.total - q.tow) + (q.days > 0 ? ", " + q.days + "d)" : ")"));
             if (shop) LifeRules.DropOff(s, car, CarWhere.VenueMechanic, at);
             return null;
         }

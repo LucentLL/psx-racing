@@ -50,6 +50,8 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestWorkOrderOldSave), TestWorkOrderOldSave);
                 Guard(nameof(TestWorkOrderPage), () => { bool menuWas = HomeMenu.On; HomeMenu.On = true; try { TestWorkOrderPage(); } finally { HomeMenu.On = menuWas; } });   // (as the game has it: the suite runs with the house menu off)
                 Guard(nameof(TestPartsAnswer), TestPartsAnswer);
+                Guard(nameof(RunPc152Tests), RunPc152Tests);   // 12-31: LifeSimSelfTest.Pc152.cs
+                LifeSimManager.UseScratchSave("selftest.owner1230");
                 Guard(nameof(TestFreeSeats), TestFreeSeats);
                 Guard(nameof(TestFreeWeight), TestFreeWeight);
                 Guard(nameof(TestBrakeWear), TestBrakeWear);

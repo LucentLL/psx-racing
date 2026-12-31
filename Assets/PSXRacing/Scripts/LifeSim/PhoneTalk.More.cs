@@ -400,7 +400,8 @@ namespace PSXRacing.LifeSim
                 case "partprice": { var p = t.part ?? Junkyard.Held(s); return p != null ? MenuKit.Money(PartPrice(s, p)) : ""; }
                 case "partgrade": { var p = t.part ?? Junkyard.Held(s); return p != null ? Junkyard.GradeWord(p.grade).ToLowerInvariant() : ""; }
                 case "helduntil": { var p = Junkyard.Held(s); return p != null ? DaySay(s, p.heldUntil) : ""; }
-                case "paint": return MenuKit.Money(Paint.Cost(t.car ?? s.ActiveCar));
+                case "paint": return MenuKit.Money(BodyShop.PaintPrice(s, t.car ?? s.ActiveCar));   // (what the page takes, a club's perk in it)
+                case "color": return ColorName(t);
             }
             return null;
         }
@@ -1014,6 +1015,7 @@ namespace PSXRacing.LifeSim
                 answers = new[]
                 {
                     PaintSoon,
+                    ColorHello,
                     new TalkAnswer
                     {
                         key = "paint.tow", when = t => t.car != null && Booth(t) == null && CarWhere.FirstAt(t.s, t.place) != t.car && HomeCalls.TowRefusal(t.s, t.car, t.place.id) == null,

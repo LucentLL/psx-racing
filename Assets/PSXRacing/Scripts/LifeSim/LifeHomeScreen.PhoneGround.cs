@@ -95,6 +95,7 @@ namespace PSXRacing.LifeSim
             if (to == "service" || to == "paint" || to == "dealer") PendingGarageCar = garageCarId;
             if (to == "club") PendingClub = clubView;
             if (to == "tune") { PendingGarageCar = garageCarId; PendingPartsCall = partsCall; }
+            if (to == "paint" && colorCall != "") PendingColorCall = colorCall;
             if (to == "buy" && buyTarget != null) { PendingListing = buyTarget.specId; to = "market"; }
             PhoneLine.HangUp();
             ground.Leave(to);

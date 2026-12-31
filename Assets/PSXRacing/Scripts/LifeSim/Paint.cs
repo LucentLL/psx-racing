@@ -247,7 +247,7 @@ namespace PSXRacing.LifeSim
                 paintSkin = mix ? PaintMix.SaveName(skin) : def.skinNames != null && skin < def.skinNames.Length
                     ? def.skinNames[skin] : "",
             });
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": booked a repaint, " +
+            s.calendarLog.Add(LifeRules.CarLine(s, car) + "booked a repaint, " +
                               LabelOf(def, skin).ToLowerInvariant() + " — " +
                               MenuKit.Money(price));
             LifeRules.DropOff(s, car, CarWhere.VenuePaint);

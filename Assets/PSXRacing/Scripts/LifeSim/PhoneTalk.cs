@@ -56,6 +56,8 @@ namespace PSXRacing.LifeSim
         // what the player has said about a car that is not there yet
         public string hint = "";
         public bool blank;
+        /// <summary>The color he picked for a car that is not there yet (PhoneTalk.Color.cs).</summary>
+        public int color = -1;
         // ---- the people who are not a shop (PhoneTalk.More.cs) ----
         /// <summary>The ad the call is about, and the visit that holds the car itself (its faults, what the seller will take).</summary>
         public CarListing ad;
@@ -857,6 +859,7 @@ namespace PSXRacing.LifeSim
                 {
                     new TalkAnswer { key = "onway", go = t => null },
                     new TalkAnswer { key = "truck", under = t => HomeCalls.TowName + "  ·  " + MenuKit.Money(HomeCalls.TowFee), go = t => { t.door = "tow"; return t.node; } },
+                    ColorAnswer,
                     new TalkAnswer { key = "notcoming", go = t => { ShopTalk.NotComing(t.s, t.car); t.say = "shop.notcoming"; if (Body(t)) return "paint.hello"; t.car = null; return "shop.hello"; } },
                     other,
                 },
@@ -873,7 +876,8 @@ namespace PSXRacing.LifeSim
                         key = "look",
                         go = t => !t.machine && Body(t) ? BodyLook(t) : !t.machine && ShopTalk.FullDay(t.s, t.place) ? "shop.full" : Look(t, null),
                     },
-                    new TalkAnswer { key = "paint.only", live = true, when = CanPaint, go = t => PaintOnly(t, false), under = t => MenuKit.Money(BodyShop.PaintPrice(t.s, t.car)) },
+                    new TalkAnswer { key = "paint.only", live = true, when = CanPaint, words = PaintOnlyWords, go = t => PaintOnly(t, false), under = t => MenuKit.Money(BodyShop.PaintPrice(t.s, t.car)) },
+                    ColorAnswer,
                     new TalkAnswer
                     {
                         key = "known", spare = 1, when = t => !Body(t) && Known(t).Count > 0,
@@ -916,7 +920,7 @@ namespace PSXRacing.LifeSim
                 id = "shop.estimate", sheet = true,
                 line = t => ShopTalk.Listed(t.Case).Count == 0 ? "shop.estimate.none" : t.Case.looked ? "shop.estimate" : "shop.known",
                 note = t => t.Case.padding.Count > 0 && ShopTalk.Knows(t.s) && ShopTalk.Listed(t.Case).Contains(t.Case.padding[0]) ? "note.padding"
-                          : t.Case.claim ? "note.claim" : DealerOnly(t) ? "note.dealeronly" : BodyNote(t) ?? (Body(t) && ShopTalk.Listed(t.Case).Contains(BodyShop.PaintCode) ? "note.paint.color" : null),
+                          : t.Case.claim ? "note.claim" : DealerOnly(t) ? "note.dealeronly" : BodyNote(t) ?? (Body(t) && ShopTalk.Listed(t.Case).Contains(BodyShop.PaintCode) ? ColorNote(t) : null),
                 answers = new[]
                 {
                     new TalkAnswer
@@ -946,19 +950,21 @@ namespace PSXRacing.LifeSim
                     new TalkAnswer { key = "much.one", live = true, when = t => !t.Case.priced && ShopTalk.Listed(t.Case).Count == 1, go = t => { t.Case.priced = true; t.say = "shop.prices.one"; return t.node; } },
                     new TalkAnswer { key = "pick", spare = 3, when = t => t.Case.priced && t.Case.jobs.Count > 1, go = t => "shop.pick" },
                     new TalkAnswer { key = "whatever", when = t => !Body(t) && ShopTalk.Listed(t.Case).Count > 0, go = Whatever },
-                    new TalkAnswer { key = "paint.only", live = true, spare = 4, when = t => CanPaint(t) && ShopTalk.Listed(t.Case).Exists(j => j != BodyShop.PaintCode), go = t => PaintOnly(t, false) },
+                    ColorAnswer,
+                    new TalkAnswer { key = "paint.only", live = true, spare = 4, words = PaintOnlyWords, when = t => CanPaint(t) && ShopTalk.Listed(t.Case).Exists(j => j != BodyShop.PaintCode), go = t => PaintOnly(t, false) },
                     new TalkAnswer { key = "asis.estimate", go = AsIs },
                 },
             });
             // life148: paint on a dent is still a dent. He is told once, with both prices, and it is his car.
             N(new TalkNode
             {
-                id = "shop.dents", sheet = true, line = t => "shop.dents", note = t => "note.paint.color",
+                id = "shop.dents", sheet = true, line = t => "shop.dents", note = ColorNote,
                 answers = new[]
                 {
                     new TalkAnswer { key = "paint.first", go = t => { t.Case.leftOut.Clear(); return Do(t, ShopTalk.Listed(t.Case), null); }, under = t => MenuKit.Money(ShopTalk.Total(t.s, t.Case, t.Case.jobs)) },
                     new TalkAnswer { key = "pick", when = t => t.Case.jobs.Count > 2, go = t => "shop.pick" },
                     new TalkAnswer { key = "paint.just", go = t => PaintOnly(t, true), under = t => MenuKit.Money(BodyShop.PaintPrice(t.s, t.car)) },
+                    ColorAnswer,
                     new TalkAnswer { key = "asis.estimate", go = AsIs },
                 },
             });

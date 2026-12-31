@@ -356,6 +356,9 @@ namespace PSXRacing.LifeSim
             if (Application.isPlaying) Destroy(rt); else DestroyImmediate(rt);
         }
 
+        /// <summary>Where the turntable stands, far under everything; a second one (LifeHomeScreen.WorkCar.cs) stands beside it.</summary>
+        public Vector3 RigAt = new Vector3(0f, -2000f, 0f);
+
         void BuildRig()
         {
             // 24 bits: a depth buffer WITH a stencil, which the cockpit seen
@@ -370,7 +373,7 @@ namespace PSXRacing.LifeSim
 
             var root = new GameObject("CarViewerRig");
             root.transform.SetParent(transform, false);
-            root.transform.position = new Vector3(0f, -2000f, 0f);
+            root.transform.position = RigAt;
 
             rig = new GameObject("Turntable").transform;
             rig.SetParent(root.transform, false);
@@ -792,11 +795,16 @@ namespace PSXRacing.LifeSim
         /// hold one car. The caller owns the texture (Destroy it with the panel).
         /// Leaves the rig hidden.
         /// </summary>
-        public RenderTexture Snapshot(CarSpec spec)
+        public RenderTexture Snapshot(CarSpec spec) => Still(() => Show(spec));
+
+        /// <summary>The same of a car of the player's: its own paint, its wheels, its dents (life152).</summary>
+        public RenderTexture Snapshot(OwnedCar car, CarSpec spec) => Still(() => ShowOwned(car, spec));
+
+        RenderTexture Still(System.Action put)
         {
             EnsureRig();
             SetVisible(true);
-            Show(spec);
+            put();
             float keep = yaw;
             yaw = 215f;
             RenderClassic();   // the thumbnail's frame, even beside a showroom

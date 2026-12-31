@@ -125,7 +125,7 @@ namespace PSXRacing.LifeSim
                 {
                     int got = PlanStep(s, car, spec, kind, old - 1, false).diyPrice / 2;
                     s.money += got;
-                    s.calendarLog.Add(LifeRules.LogDate(s.day) + ": the old " + StageNames[(int)kind][old].ToLowerInvariant() + " sold (" + MenuKit.Money(got) + ")");
+                    s.calendarLog.Add(LifeRules.CarLine(s, car) + "the old " + StageNames[(int)kind][old].ToLowerInvariant() + " sold (" + MenuKit.Money(got) + ")");
                 }
                 SetStage(car, kind, stage);
                 return;
@@ -297,7 +297,7 @@ namespace PSXRacing.LifeSim
             if (got > 0 && s != null)
             {
                 s.money += got;
-                s.calendarLog.Add(LifeRules.LogDate(s.day) + ": the NA parts came off for the turbo and sold (" + MenuKit.Money(got) + ")");
+                s.calendarLog.Add(LifeRules.CarLine(s, car) + "the NA parts came off for the turbo and sold (" + MenuKit.Money(got) + ")");
             }
             return got;
         }
@@ -750,7 +750,7 @@ namespace PSXRacing.LifeSim
                 upgradeStage = plan.toStage,
                 turboOff = kind == Kind.Power && spec.TurboOff,
             });
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": booked " + KindLabels[(int)kind] +
+            s.calendarLog.Add(LifeRules.CarLine(s, car) + "booked " + KindLabels[(int)kind] +
                               " stage " + plan.toStage + " (" + MenuKit.Money(price) + ", " +
                               days + "d)");
             // A shop build keeps the car for as long as it takes: it is on
@@ -1085,7 +1085,7 @@ namespace PSXRacing.LifeSim
                                     FaultCatalog.DiySkillGain(s.mechSkill, o.skillReq));
             SetMod(car, mod, true);
             if (mod == Mod.Supercharger && spec != null && spec.TurboOff) car.turboOff = true;   // (it goes where the turbo was)
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": installed " + o.name + " (" +
+            s.calendarLog.Add(LifeRules.CarLine(s, car) + "installed " + o.name + " (" +
                               MenuKit.Money(o.price) + ")");
             return null;
         }

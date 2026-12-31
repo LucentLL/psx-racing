@@ -267,6 +267,7 @@ namespace PSXRacing.LifeSim
             if (junk) CdAction("Btn_YARD_JUNK", "JUNK A CAR", null, ColR - jw, y, jw, 46f, CdPressBg, () => { yardView = "junk"; Rebuild(); }, null, 22);
             y -= 52f;
             RelationsDealLine("junkyard", ref y);   // why the prices are what they are (round RELATIONS)
+            YardShellRow(ref y);
 
             int shelves = Junkyard.ShelfNames.Length, all2 = 0, all3 = 0;
             for (int sh = 0; sh < shelves; sh++)
@@ -292,6 +293,31 @@ namespace PSXRacing.LifeSim
                 for (int i = 0; i < rows.Count; i++) YardCard(car, spec, rows[i], ColL + (i % cols) * (w + G), y - (i / cols) * (h + G), w, h);
                 y -= Mathf.CeilToInt(rows.Count / (float)cols) * (h + G);
             }
+        }
+
+        /// <summary>life152 (slide 9): the whole car out back that does not run, and a used set of wheels for one of his that has none.</summary>
+        void YardShellRow(ref float y)
+        {
+            var bare = Shells.NeedsWheels(S);
+            var shell = S.yardShells != null ? S.yardShells.Find(l => l != null && l.LastDay >= S.day) : null;
+            if (shell == null && bare == null) return;
+            const float G = 7f;
+            float h = CdTight ? 50f : 56f, w = shell != null && bare != null ? (ColW - G) * 0.5f : ColW;
+            if (shell != null)
+                CdAction("Btn_YARD_SHELL", "A WHOLE CAR OUT BACK  ·  " + shell.displayName.ToUpperInvariant() + "  ·  " + MenuKit.Money(shell.price), "DOES NOT RUN: THEIR TRUCK BRINGS IT HOME. LOOK IT OVER.", ColL, y, w, h, CdAmberBg, () =>
+                {
+                    var v = Viewings.Open(S, shell, "yard");
+                    S.activeViewing = v.key;
+                    LifeSimManager.Save();
+                    tab = "viewing"; Rebuild();
+                }, null, 24);
+            if (bare != null)
+            {
+                int price = Shells.WheelSetPrice(bare);
+                CdAction("Btn_YARD_WHEELS", "A USED SET OF WHEELS  ·  " + MenuKit.Money(price), S.money < price ? "YOU HAVE " + MenuKit.Money(S.money) : "FOR " + PhoneTalk.CarTold(S.cars, bare).ToUpperInvariant() + ", TIRES ON. THEY HANG IN YOUR GARAGE.", ColR - w, y, w, h, CdPressBg,
+                    S.money < price ? null : (UnityEngine.Events.UnityAction)(() => { string err = Shells.BuyWheelSet(S, bare); LifeSimManager.Save(); Rebuild(); Toast(err ?? "PUT THEM ON AT HOME: STORED WHEELS"); }), null, 24);
+            }
+            y -= h + G;
         }
 
         /// <summary>One pull: what it is and how rough, what it does to this car, its price; a part that does not fit this

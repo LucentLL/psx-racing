@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.LifeSim
+{
+    /// <summary>
+    /// SHELLS (life152; owner, 2026-12-31, slide 9: "There should be opportunities to buy 'shells' from junkyard or Classifieds.
+    /// Cars that do not run and need to be fixed up, parts replaced (or added) and body repaired and painted").
+    ///
+    /// Now and then a used car in the paper, and in about half the weeks one behind the salvage yard, is a car whose engine is
+    /// dead. It leaves on a truck, whoever sells it. Everything wrong with it is something the game already knows and already
+    /// repairs: the engine (a rebuild or a swap at the shop), the cooling, brakes, a worn-out gearbox, crushed ends with their
+    /// lamps, a caved-in roof with its glass, rust, bare primer, and at the yard often no wheels (a used set is sold there).
+    /// NOT in it, because nothing in the game could put them back: a missing gearbox, seats, doors.
+    /// THE PRICE is what a running one asks, less the work, and never more than a third of a running one.
+    /// </summary>
+    public static class Shells
+    {
+        public static bool On = Environment.GetEnvironmentVariable("PSX_SHELLS") != "0";
+        /// <summary>The advert's word, which the page, the paper and the seller on the phone repeat.</summary>
+        public const string Problem = "Does not run";
+        /// <summary>One used advert in so many that could be one is one; a week in so many hundred for the yard.</summary>
+        const int PaperOneIn = 6, YardPercent = 55;
+        const float MinMiles = 45000f;
+        /// <summary>Primer: gray, red oxide, dark gray. Matte, as every worn-out finish is (PaintGloss).</summary>
+        static readonly string[] Primers = { "#8A8A86", "#7A4334", "#4C4C4E" };
+
+        static int Of(CarListing l) => Town.CitySpots.Hash(l.specId + "@" + l.expiresDay + "@" + Mathf.RoundToInt(l.odoMiles));
+
+        /// <summary>The car behind the advert: the same one every time it is asked for.</summary>
+        public static OwnedCar Car(LifeState s, CarListing l, string id)
+        {
+            var spec = CarCatalog.Get(l.specId);
+            string family = FaultCatalog.Family(spec != null && !string.IsNullOrEmpty(spec.origin) ? spec.origin : "jpn");
+            var r = new System.Random(Of(l));
+            int today = s != null ? s.day : 0;
+            var car = new OwnedCar
+            {
+                id = id, displayName = l.displayName, specId = l.specId, catalogPrice = spec != null ? spec.price : l.price,
+                paidPrice = l.price, odoMiles = l.odoMiles, fuel = 2f,
+                engine = 0f, tires = 8f + r.Next(12), carHP = 14f + r.Next(16), paint = 2f + r.Next(8),
+                engineBlown = true, engineStory = "Seized. It was dead before you bought it.",
+                noWheels = l.yard && r.Next(100) < 60, dirt = 0.6f, coolant = 0f, radiator = 12f, hoses = 15f, fan = 40f,
+            };
+            if (r.Next(100) < 65) car.paintSkin = Primers[r.Next(Primers.Length)];
+
+            void Row(string faultId)
+            {
+                if (faultId == null || car.faults.Exists(f => f.id == faultId)) return;
+                var f = FaultCatalog.MakeById(faultId, family);
+                if (f == null) return;
+                f.hidden = false; f.diagnosed = true;
+                FaultCause.Stamp(f, FaultCause.Seller, today, l.odoMiles, Problem);
+                car.faults.Add(f);
+            }
+            Row("cooling_fail");
+            if (r.Next(100) < 45) Row("trans_slip");
+            Row(family == "usa" ? "rotor_warp" : "sport_brake_wear");
+            Row(FaultIds.ForProblem("Rusty bodywork", family));
+            if (r.Next(100) < 35) Row("exhaust_damage");
+
+            // the blow that took it off the road: rows as any crash writes them, so the picture, the body shop and the yard's panels know them
+            int side = r.Next(2) == 0 ? -1 : 1, hit = r.Next(100);
+            var c = new DamageBank.IncidentRec { hitId = 1 + (Of(l) & 0x3fffffff), kind = DamageModel.KHit, side = side, corner = -1, band = 2, dv = 11f, what = "before you had it" };
+            void Hurt(string rowId, int stage, float mag, int zone, int sd) => c.rows.Add(new DamageBank.RowRec { id = rowId, stage = stage, mag = mag, zone = zone, side = sd, corner = -1 });
+            if (hit < 45)
+            {
+                c.zone = DamageModel.ZFront;
+                Hurt(DamageModel.PanelId, 3, 7f, c.zone, side);
+                Hurt(DamageModel.LampId, 1, 0f, c.zone, side);
+            }
+            else if (hit < 70)
+            {
+                c.zone = DamageModel.ZRear;
+                Hurt(DamageModel.PanelId, 3, 7f, c.zone, side);
+                Hurt(DamageModel.LampId, 1, 0f, c.zone, side);
+            }
+            else if (hit < 88)
+            {
+                c.zone = DamageModel.ZSide;
+                Hurt(DamageModel.PanelId, 3, 7f, c.zone, side);
+            }
+            else
+            {
+                c.zone = DamageModel.ZRoof;
+                Hurt(DamageModel.GlassId, 2, 15f, c.zone, side);
+            }
+            DamageBank.ApplyIncident(null, car, c);
+            return car;
+        }
+
+        /// <summary>What it takes to have it on the road again, at the shops' prices.</summary>
+        public static int Work(LifeState s, OwnedCar car, bool swap)
+        {
+            int sum = LifeRules.EngineJobPrice(car, swap ? LifeRules.JobSwap : LifeRules.JobRebuild) + BodyShop.Price(s, car, BodyShop.Index(BodyShop.Full)) + Paint.Cost(car);
+            foreach (var f in car.faults) if (f != null && !f.hidden) sum += f.cost;
+            if (car.noWheels) sum += WheelSetPrice(car);
+            return sum;
+        }
+
+        /// <summary>What the paper asks for the same car in a fair state.</summary>
+        public static int Running(CarSpec spec) => spec == null ? 0 : CarMarket.ListingPrice(spec.price, 60, false);
+
+        /// <summary>This advert is a shell, if one can be made of it at a price that makes sense.</summary>
+        static bool Make(LifeState s, CarListing l, CarSpec spec)
+        {
+            string was = l.problem; int cond = l.cond, price = l.price;
+            l.shell = true; l.problem = Problem; l.cond = 5 + Of(l) % 9;
+            var car = Car(s, l, "shell#");
+            int run = Running(spec), least = Mathf.Max(Room.ScrapValue(car) + 40, Mathf.RoundToInt(run * 0.08f));
+            l.price = Mathf.Max(least, Mathf.Min(Mathf.RoundToInt(run * 0.8f) - Work(s, car, false), Mathf.RoundToInt(run * 0.32f)));
+            l.price = Mathf.RoundToInt(l.price / 25f) * 25;
+            if (l.price + Work(s, car, true) <= run) return true;
+            l.shell = false; l.problem = was; l.cond = cond; l.price = price;
+            return false;
+        }
+
+        /// <summary>A used advert on its way into the paper. No draw of the game's dice: the advert's own figures decide.</summary>
+        public static void InThePaper(LifeState s, CarListing l, CarSpec spec)
+        {
+            if (!On || l == null || spec == null || l.isNew || l.odoMiles < MinMiles || Of(l) / 7 % PaperOneIn != 0) return;
+            if (s.newspaper.Exists(x => x != null && x.shell)) return;
+            Make(s, l, spec);
+        }
+
+        /// <summary>The yard's one, for the week (the same clock its wrecks turn over on).</summary>
+        public static void AtTheYard(LifeState s)
+        {
+            if (!On || s == null || !CarCatalog.Ready) return;
+            if (s.yardShells == null) s.yardShells = new List<CarListing>();
+            s.yardShells.RemoveAll(l => l == null || l.LastDay < s.day);
+            int week = s.day / 7 + 1;
+            if (s.yardShellWeek == week) return;
+            s.yardShellWeek = week;
+            if (s.yardShells.Count > 0) return;
+            var r = new System.Random(week * 104729 + Town.CitySpots.Hash(s.cars.Count > 0 ? s.cars[0].id : ""));
+            if (r.Next(100) >= YardPercent) return;
+            Roll(s, r, week * 7 - 1);
+        }
+
+        /// <summary>One car for the yard (also the checks' way to have one there).</summary>
+        public static CarListing Roll(LifeState s, System.Random r, int lastDay)
+        {
+            int year = CarMarket.GameYear(s.day);
+            for (int i = 0; i < 80; i++)
+            {
+                var spec = CarCatalog.All[r.Next(CarCatalog.All.Count)];
+                if (spec.IsRaceCar || CarFacts.MarketOn && !CarFacts.CareerSells(spec) || spec.modelYear > year - 4) continue;
+                var l = new CarListing
+                {
+                    specId = spec.id, displayName = spec.name, yard = true, expiresDay = lastDay,
+                    odoMiles = Mathf.Max(MinMiles, Mathf.Round((year - spec.modelYear) * 12000f * (0.7f + 0.6f * (float)r.NextDouble()))),
+                };
+                if (!Make(s, l, spec)) continue;
+                l.price = Mathf.Max(Room.ScrapValue(Car(s, l, "shell#")) + 40, Mathf.RoundToInt(l.price * 0.85f / 25f) * 25);   // (you come to them, and take it as it lies)
+                s.yardShells.Add(l);
+                return l;
+            }
+            return null;
+        }
+
+        // ---- a used set of wheels: a car must never be stuck without ----
+        public static int WheelSetPrice(OwnedCar car) => 180 + Mathf.Clamp(Mathf.RoundToInt((car != null ? car.catalogPrice : 0) * 0.008f / 5f) * 5, 0, 420);
+
+        /// <summary>His own car without wheels, and no set in storage.</summary>
+        public static OwnedCar NeedsWheels(LifeState s) => !On || s.wheelRack.Count > 0 ? null : s.cars.Find(c => c != null && c.noWheels);
+
+        public static string BuyWheelSet(LifeState s, OwnedCar car)
+        {
+            int price = WheelSetPrice(car);
+            if (s.money < price) return "need " + MenuKit.Money(price);
+            s.money -= price;
+            s.wheelRack.Add(CarModelLibrary.KeyFor(CarCatalog.Get(car)));
+            car.tires = Mathf.Max(car.tires, 45f);
+            s.calendarLog.Add(LifeRules.CarLine(s, car) + "a used set of wheels from the yard " + MenuKit.Money(price));
+            return null;
+        }
+    }
+}

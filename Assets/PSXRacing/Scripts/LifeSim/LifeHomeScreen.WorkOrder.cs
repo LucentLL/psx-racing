@@ -28,13 +28,13 @@ namespace PSXRacing.LifeSim
         /// <summary>The same for the house's menu, when he called from his own garage or yard on foot.</summary>
         static string PendingPartsCall;
 
-        static bool PartsPage(string t) => t == "tune" || t == "enginepaths" || t == "partgroup" || t == "partline" || t == "workorder" || t == "setup" || t == "repairs";
+        static bool PartsPage(string t) => t == "tune" || t == "enginepaths" || t == "partgroup" || t == "partline" || t == "workorder" || t == "workcar" || t == "setup" || t == "repairs";
 
         // ---------------- the door to it ----------------
 
         void OpenWorkOrder()
         {
-            if (tab != "workorder") workFrom = tab;
+            if (tab != "workorder" && tab != "workcar") workFrom = tab;
             workPage = 0;
             tab = "workorder";
             Rebuild();
@@ -79,7 +79,8 @@ namespace PSXRacing.LifeSim
             var spec = CarCatalog.Get(car);
             if (spec == null) { tab = "tune"; Rebuild(); return; }
             var items = WorkOrder.Items(S, car, spec);
-            float y = PsTitle("order", "WORK ORDER", "PARTS  >", car);
+            float y = PsTitle("order", "WORK ORDER", "PARTS  >", null);
+            y = PsForCar(car, y);   // life152: whose order it is, first of all
             const float Bh = 62f;
             if (items.Count == 0)
             {
@@ -138,11 +139,12 @@ namespace PSXRacing.LifeSim
             ry -= 3f;
             if (call) Who(1, "shop", Places.ById(partsCall)?.name ?? "THE SHOP", shop, x + 3f);
             else { Who(0, "hands", "DO IT MYSELF", own, x + 3f); Who(1, "shop", "THE SHOP", shop, x + 13f + cw); }
-            ry -= cardH + 12f;
+            ry -= cardH + 10f;
 
-            float bTop = floor + Bh, boxH = ry - bTop - 10f, step = Mathf.Min(34f, (boxH - 20f) / 6f);
+            int sums = q.tow > 0 ? 7 : 6;
+            float bTop = floor + Bh, boxH = ry - bTop - 10f, step = Mathf.Min(34f, (boxH - 12f) / sums);
             EvRound(body, "OrderTotals", x, ry, w, boxH, EvCardBg, 12f);
-            float ty = ry - (boxH - step * 6f) * 0.5f;
+            float ty = ry - (boxH - step * sums) * 0.5f;
             void Sum(string label, string value, int size, Color c, bool bold = true)
             {
                 float vw = Mathf.Min(w * 0.62f, EvTextW(value, size, bold) * PsSq + 6f);
@@ -152,14 +154,15 @@ namespace PSXRacing.LifeSim
             }
             Sum("PARTS", MenuKit.Money(q.parts), 24, Color.white);
             Sum("LABOR", how == 1 ? MenuKit.Money(q.labor) : "YOUR OWN TIME", how == 1 ? 24 : 20, how == 1 ? Color.white : MenuKit.Good);
+            if (q.tow > 0) Sum("THE TRUCK THERE", MenuKit.Money(q.tow), 24, Color.white);
             Sum("ALL OF IT", MenuKit.Money(q.total), 28, q.total <= S.money ? MenuKit.Good : MenuKit.Bad);
             Sum("YOU HAVE", MenuKit.Money(S.money), 20, MenuKit.Dim, false);
             Sum("READY", q.days <= 0 ? "TODAY" : CarWhere.WhenLabel(S, S.day + q.days, 0).ToUpperInvariant(), 24, MenuKit.Accent);
             if (q.apart > q.days) Sum("ALL TOGETHER SAVES", PsDays(q.apart - q.days), 20, Color.white, false);
 
             string what = how == 1 ? call ? "TELL THEM TO DO IT" : "BOOK THE SHOP" : "START ON IT MYSELF";
-            string under = q.no != null ? PsUpper(q.no) : how == 1 ? HomeMenu.On ? "They keep the car; you pick it up there." : "They keep the car until then."
-                         : q.days <= 0 ? "Done the same day." : "The car stays home. You learn from the job.";
+            string told = PhoneTalk.CarTold(S.cars, car);   // life152: the button that takes the money says whose it is
+            string under = q.no != null ? PsUpper(q.no) : "On the " + told + (how == 1 ? HomeMenu.On ? ". You pick it up there." : ". They keep it until then." : q.days <= 0 ? ". Done the same day." : ". It stays home.");
             int fHow = how;
             PsBig(what + "   " + PsMoney(q.total), under, x, bTop, w, Bh, q.no != null ? null : how == 1 ? BookIt(car, () => WorkPlace(car, spec, fHow)) : (UnityEngine.Events.UnityAction)(() => WorkPlace(car, spec, fHow)), true);
         }

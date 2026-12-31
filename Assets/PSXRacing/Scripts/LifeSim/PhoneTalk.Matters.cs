@@ -37,6 +37,7 @@ namespace PSXRacing.LifeSim
             BuildEvents(N);
             BuildOrders(N);
             BuildParts(N);
+            BuildColor(N);
             About(PhoneLine.AboutAd, id => SellerId, t =>
             {
                 var ad = t.s.newspaper != null ? t.s.newspaper.Find(l => l != null && Viewings.KeyOf(l) == t.call.id) : null;

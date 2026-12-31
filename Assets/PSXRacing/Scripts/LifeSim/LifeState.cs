@@ -340,6 +340,9 @@ namespace PSXRacing.LifeSim
         /// same reason (generateNewspaper vs generateCarLot).
         /// </summary>
         public List<CarListing> dealerLot = new List<CarListing>();
+        /// <summary>life152: the whole car that does not run, behind the salvage yard, and the week it was last looked for (Shells).</summary>
+        public List<CarListing> yardShells = new List<CarListing>();
+        public int yardShellWeek;
 
         /// <summary>
         /// Cars the player has gone to LOOK at but does not own.
@@ -1058,6 +1061,8 @@ namespace PSXRacing.LifeSim
         public int heldUntil;
         /// <summary>Where in Charlotte it can be seen (Town.CitySpots, from 1); 0 = not chosen yet.</summary>
         public int citySpot;
+        /// <summary>life152: it does not run (Shells); and it stands behind the salvage yard, not at a seller's.</summary>
+        public bool shell, yard;
         /// <summary>The last day it is there to be bought.</summary>
         public int LastDay => Math.Max(expiresDay, heldUntil);
     }
