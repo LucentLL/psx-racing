@@ -19,6 +19,8 @@ namespace PSXRacing.EditorTools
     ///   broken  the left glass shattered (DamageCabin's own way) with him in it; a door open.
     ///   cost    eight cars at one venue: the paint shader as it was before (PSX/CarPaintBefore, laid into the test project only), row OFF, row ON.
     ///   all     every shell with a glass mask, by day: somebody at its wheel from the side and from the front, then the player's own figure; the measures.
+    ///   panes   in numbers, no card needed: where the side glass of every shell begins and ends along the car at the driver's height, where his eye is,
+    ///           which of the mesh's parts have glass at all, and how much air is over the hair or the hat of everybody who can sit there.
     ///   list    every shell without a glass mask: nobody is seen in those.
     /// </summary>
     public static class DriverShots
@@ -80,6 +82,75 @@ namespace PSXRacing.EditorTools
                 }
             if (parts.Contains("cost")) Cost(mine, field, pairs);
             if (parts.Contains("all")) All(mine);
+            if (parts.Contains("panes")) foreach (var key in Keys()) Panes(mine, key);
+        }
+
+        static IEnumerable<string> Keys() => CarCatalog.All.Select(s => CarModelLibrary.KeyFor(s)).Where(k => !string.IsNullOrEmpty(k)).Distinct().OrderBy(k => k);
+
+        /// <summary>The side glass on his side along the car, at a hand under his eye, in 1 cm steps, read off the shell's own mask; the roof over everybody's head.</summary>
+        static void Panes(CarController car, string key)
+        {
+            var mask = new Texture2D(2, 2, TextureFormat.RGBA32, false, true); var baked = new Mesh();
+            try
+            {
+                var body = Shell(car, key); if (body == null || !Drivers.Masked(body)) return; Steer(car, 0f); var seat = Drivers.Put(car, 8); if (seat == null || seat.Root == null) { L("FAIL nobody sits in " + key); return; } Drivers.Step(0f); var eye = seat.Root.localPosition; float side = DriveSide.IsRHD(car) ? 1f : -1f;
+                mask.LoadImage(File.ReadAllBytes(Path.Combine(Application.dataPath, "PSXRacing/Resources/CarMatMask/" + key + "_matmask.png")));
+                var m = body.bodyFilter.sharedMesh; var v = m.vertices; var uv = m.uv; var t = m.triangles; var at = car.transform.worldToLocalMatrix * body.bodyFilter.transform.localToWorldMatrix; for (int i = 0; i < v.Length; i++) v[i] = at.MultiplyPoint3x4(v[i]);
+                var line = new System.Text.StringBuilder();
+                foreach (float down in new[] { 0.05f, 0.15f, 0.25f })
+                {
+                    float y = eye.y - down; var glass = new bool[500]; var outer = new float[500];   // z from -2.5 m, the outermost skin on his side wins
+                    for (int k = 0; k < t.Length; k += 3)
+                    {
+                        Vector3 a = v[t[k]], b = v[t[k + 1]], c = v[t[k + 2]]; if (Mathf.Min(a.y, Mathf.Min(b.y, c.y)) > y || Mathf.Max(a.y, Mathf.Max(b.y, c.y)) < y) continue; float z0 = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), z1 = Mathf.Max(a.z, Mathf.Max(b.z, c.z)); float d = (b.z - c.z) * (a.y - c.y) + (c.y - b.y) * (a.z - c.z); if (Mathf.Abs(d) < 1e-9f) continue;
+                        for (int i = Mathf.Max(0, Mathf.CeilToInt((z0 + 2.5f) * 100f)); i < 500 && i * 0.01f - 2.5f <= z1; i++)
+                        {
+                            float z = i * 0.01f - 2.5f, p = ((b.z - c.z) * (y - c.y) + (c.y - b.y) * (z - c.z)) / d, q = ((c.z - a.z) * (y - c.y) + (a.y - c.y) * (z - c.z)) / d; if (p < 0f || q < 0f || p + q > 1f) continue; float x = (p * a.x + q * b.x + (1f - p - q) * c.x) * side; if (x < 0.3f || x <= outer[i]) continue;
+                            outer[i] = x; var w = p * uv[t[k]] + q * uv[t[k + 1]] + (1f - p - q) * uv[t[k + 2]]; glass[i] = mask.GetPixelBilinear(w.x, w.y).r > 0.5f;
+                        }
+                    }
+                    var runs = new List<string>(); int s0 = -1; for (int i = 0; i <= 500; i++) { bool g = i < 500 && glass[i]; if (g && s0 < 0) s0 = i; else if (!g && s0 >= 0) { if (i - s0 >= 5) runs.Add($"{s0 * 0.01f - 2.5f:0.00}..{i * 0.01f - 2.5f:0.00}"); s0 = -1; } }
+                    line.Append($" | {down * 100f:0} cm under: {string.Join(" ", runs)}");
+                }
+                L($"panes {key}: eye z {eye.z:0.00} y {eye.y:0.00}, moved {seat.Shift:F3}{line}");
+                // the parts of the mesh: how much glass each has
+                var parts = new List<string>(); for (int s = 0; s < m.subMeshCount; s++) { var ts = m.GetTriangles(s); int n = 0; for (int k = 0; k < ts.Length; k += 3) foreach (var (p, q) in new[] { (0.34f, 0.33f), (0.6f, 0.2f), (0.2f, 0.6f), (0.2f, 0.2f) }) { var w = p * uv[ts[k]] + q * uv[ts[k + 1]] + (1f - p - q) * uv[ts[k + 2]]; if (mask.GetPixelBilinear(w.x, w.y).r > 0.5f) { n++; break; } } parts.Add($"{s}: {ts.Length / 3} triangles, {n} with glass"); }
+                L($"  parts: {string.Join("; ", parts)}; materials {body.bodyRenderer.sharedMaterials.Length}, all parts one sheet {body.bodyRenderer.sharedMaterials.Distinct().Count() == 1}");
+                // the shell's highest skin over the cabin, on a 2 cm grid
+                const int GX = 100, GZ = 200; var roof = new float[GX * GZ];
+                for (int k = 0; k < t.Length; k += 3)
+                {
+                    Vector3 a = v[t[k]], b = v[t[k + 1]], c = v[t[k + 2]]; if (Mathf.Max(a.y, Mathf.Max(b.y, c.y)) < eye.y - 0.15f) continue; float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z); if (Mathf.Abs(d) < 1e-9f) continue;
+                    int x0 = Mathf.Max(0, Mathf.CeilToInt((Mathf.Min(a.x, Mathf.Min(b.x, c.x)) + 1f) * 50f)), x1 = Mathf.Min(GX - 1, Mathf.FloorToInt((Mathf.Max(a.x, Mathf.Max(b.x, c.x)) + 1f) * 50f)), z0 = Mathf.Max(0, Mathf.CeilToInt((Mathf.Min(a.z, Mathf.Min(b.z, c.z)) + 2f) * 50f)), z1 = Mathf.Min(GZ - 1, Mathf.FloorToInt((Mathf.Max(a.z, Mathf.Max(b.z, c.z)) + 2f) * 50f));
+                    for (int xi = x0; xi <= x1; xi++) for (int zi = z0; zi <= z1; zi++) { float x = xi * 0.02f - 1f, z = zi * 0.02f - 2f, p = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d, q = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d; if (p < -0.001f || q < -0.001f || p + q > 1.001f) continue; float y = p * a.y + q * b.y + (1f - p - q) * c.y; if (y > roof[xi * GZ + zi]) roof[xi * GZ + zi] = y; }
+                }
+                // the row of Drivers.Table.cs: where the front side window begins behind him, its upper edge at his brow, the roof over his head (the shell's own metres, before the car's stretch and lift)
+                {
+                    var e0 = seat.Fit.eye; bool Glass(float z, float y, out float x0)
+                    {
+                        x0 = 0f; bool g = false; for (int k = 0; k < t.Length; k += 3)
+                        {
+                            Vector3 a = v[t[k]], b = v[t[k + 1]], c = v[t[k + 2]]; if (Mathf.Min(a.y, Mathf.Min(b.y, c.y)) > y || Mathf.Max(a.y, Mathf.Max(b.y, c.y)) < y || Mathf.Min(a.z, Mathf.Min(b.z, c.z)) > z || Mathf.Max(a.z, Mathf.Max(b.z, c.z)) < z) continue; float d = (b.z - c.z) * (a.y - c.y) + (c.y - b.y) * (a.z - c.z); if (Mathf.Abs(d) < 1e-9f) continue;
+                            float p = ((b.z - c.z) * (y - c.y) + (c.y - b.y) * (z - c.z)) / d, q = ((c.z - a.z) * (y - c.y) + (a.y - c.y) * (z - c.z)) / d; if (p < 0f || q < 0f || p + q > 1f) continue; float x = (p * a.x + q * b.x + (1f - p - q) * c.x) * side; if (x < 0.3f || x <= x0) continue; x0 = x; var w = p * uv[t[k]] + q * uv[t[k + 1]] + (1f - p - q) * uv[t[k + 2]]; g = mask.GetPixelBilinear(w.x, w.y).r > 0.5f;
+                        }
+                        return g;
+                    }
+                    float y0 = e0.y - 0.05f, z0 = e0.z + 0.2f; while (z0 < e0.z + 0.45f && !Glass(z0, y0, out _)) z0 += 0.01f; float rear = z0; int gap = 0; for (float z = z0; z > e0.z - 0.8f && gap < 2; z -= 0.01f) if (Glass(z, y0, out _)) { rear = z; gap = 0; } else gap++;
+                    float ez = Mathf.Max(e0.z, rear + Drivers.BehindM), top = 9f; foreach (float dz in new[] { 0f, -0.05f, -0.1f }) { float y = e0.y - 0.05f, last = y; int miss = 0; for (; y < e0.y + 0.3f && miss < 3; y += 0.01f) if (Glass(ez + dz, y, out _)) { last = y; miss = 0; } else miss++; top = Mathf.Min(top, last); }
+                    float over = 9f; for (float x = e0.x - 0.09f; x <= e0.x + 0.091f; x += 0.02f) for (float z = ez - 0.2f; z <= ez + 0.021f; z += 0.02f) over = Mathf.Min(over, roof[Mathf.RoundToInt((x + 1f) * 50f) * GZ + Mathf.RoundToInt((z + 2f) * 50f)]);
+                    float ls = body.LengthScale, up = body.BodyLift; L($"TABLE            [\"{key}\"] = new Cab({rear / ls:0.00}f, {top - up:0.00}f, {over - up:0.000}f),   // eye {e0.z:0.00}, {e0.y:0.00}; stretch {ls:0.000}, lift {up:0.000}");
+                }
+                var tight = new List<(float air, int id, float down)>();
+                foreach (int id in PeopleCast.Select)
+                {
+                    var s = Drivers.Put(car, id); if (s == null || s.Root == null) continue; Drivers.Step(0f); s.Man.BakeMesh(baked, true); var to = car.transform.worldToLocalMatrix * s.Man.transform.localToWorldMatrix; var w = baked.vertices; float air = 9f, up = s.Root.localPosition.y - 0.05f;
+                    for (int i = 0; i < s.Corners; i++) { var p = to.MultiplyPoint3x4(w[i]); if (p.y < up) continue; int xi = Mathf.Clamp(Mathf.RoundToInt((p.x + 1f) * 50f), 0, GX - 1), zi = Mathf.Clamp(Mathf.RoundToInt((p.z + 2f) * 50f), 0, GZ - 1); air = Mathf.Min(air, roof[xi * GZ + zi] - p.y); }
+                    tight.Add((air, id, -s.Shift.y));
+                }
+                L($"  air over the head, of {tight.Count}: median {tight.OrderBy(q => q.air).ElementAt(tight.Count / 2).air * 100f:0.0} cm; lowered {tight.Min(q => q.down) * 100f:0}..{tight.Max(q => q.down) * 100f:0} cm; under 0.8 cm: {string.Join(" ", tight.Where(q => q.air < 0.008f).OrderBy(q => q.air).Select(q => $"{q.id:000}({q.air * 100f:0.0})"))}");
+            }
+            catch (System.Exception e) { L("FAIL panes " + key + ": " + e); }
+            finally { Drivers.Clear(); DriveSide.Override = null; Object.DestroyImmediate(mask); Object.DestroyImmediate(baked); }
         }
 
         /// <summary>One look into every car that has a driver.</summary>
@@ -87,7 +158,7 @@ namespace PSXRacing.EditorTools
         {
             foreach (var o in Object.FindObjectsByType<CarController>(FindObjectsSortMode.None)) if (o != car && Vector3.Distance(o.transform.position, car.transform.position) < 30f) o.gameObject.SetActive(false);
             Hour("day"); int n = 0, mine = int.Parse(Env("PSX_DRV_MINE", "8")); var some = Env("PSX_DRV_ONLY", "").Split(',').Where(s => s != "").ToList();
-            foreach (var key in CarCatalog.All.Select(s => CarModelLibrary.KeyFor(s)).Where(k => !string.IsNullOrEmpty(k)).Distinct().OrderBy(k => k))
+            foreach (var key in Keys())
             {
                 if (some.Count > 0 && !some.Contains(key)) continue;
                 try

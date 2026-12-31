@@ -370,6 +370,20 @@ namespace PSXRacing
         static long CellOf(float x, float z) => ((long)Mathf.FloorToInt(x / Cell) << 32) ^ (uint)Mathf.FloorToInt(z / Cell);
         static float Flat(Vector3 a) => a.x * a.x + a.z * a.z;
 
+        /// <summary>Does a sign, a mailbox or a bin stand within this of the line from a to b, on the map (who stands at the roadside, and what he looks at)?</summary>
+        public static bool Between(Vector3 a, Vector3 b, float side)
+        {
+            if (!on || me == null || me.cells.Count == 0) return false; a.y = b.y = 0f; Vector3 d = b - a; float long2 = Mathf.Max(0.01f, d.sqrMagnitude);
+            bool By(Vector3 p) { p.y = 0f; return (p - a - d * Mathf.Clamp01(Vector3.Dot(p - a, d) / long2)).sqrMagnitude < side * side; }
+            var seen = new HashSet<long>(); int n = Mathf.CeilToInt(Mathf.Sqrt(long2) / (Cell * 0.5f)) + 1;
+            for (int i = 0; i <= n; i++) for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++)
+            {
+                var at = a + d * (i / (float)n); long c = CellOf(at.x + x * Cell, at.z + z * Cell); if (!seen.Add(c) || !me.cells.TryGetValue(c, out var l)) continue;
+                foreach (var t in l) if (!t.down && (By(t.foot) || t.two && (By(t.foot2) || By((t.foot + t.foot2) * 0.5f)))) return true;
+            }
+            return false;
+        }
+
         void Add(KnockThing t)
         {
             Put(t, t.foot);

@@ -24,13 +24,15 @@ namespace PSXRacing.People
     /// in the paint's own pictures; no shadows; out of sight nothing is posed.
     /// </summary>
     [DefaultExecutionOrder(1002)]
-    public sealed class Drivers : MonoBehaviour
+    public sealed partial class Drivers : MonoBehaviour
     {
         public static bool On { get; set; }
         /// <summary>How much of him comes through a pane.</summary>
         public static float Through = 0.95f;
         /// <summary>TOOLS: he sits there on foot too (an open door beside him).</summary>
         public static bool AlwaysIn;
+        /// <summary>TOOLS: they sit there and nobody draws them (what a picture takes with and without them, one after the other).</summary>
+        public static bool Unseen;
         public const float ReachM = 42f, FadeM = 30f, MostM = 60f, LensTan = 0.55f;
         public const int MostSeats = 8, StencilBit = 16;
         /// <summary>The kit's loop of a seated body: not time but the wheel, from HandDeg one way to the other.</summary>
@@ -98,6 +100,8 @@ namespace PSXRacing.People
             var b = c.GetComponentInChildren<CarBody>(); if (b == null || !Masked(b)) return null; if (!CockpitModel.Ready) CockpitModel.Request(); if (!CockpitModel.Ready) return null;
             seats.RemoveAll(s => { if (s.car != c) return false; s.Leave(); return true; }); var n = new Seat(c, b, id); seats.Add(n); n.Sit(); return n;
         }
+        /// <summary>The cabin that is drawn behind a broken pane stands where he sits (DamageCabin).</summary>
+        public static Vector3 ShiftOf(CarController c) { if (On && c != null) foreach (var s in seats) if (s.car == c) return s.Shift; return default; }
         /// <summary>TOOLS: everybody out.</summary>
         public static void Clear() => Empty();
 
@@ -111,7 +115,7 @@ namespace PSXRacing.People
         public static int FigureFor(string name, ICollection<int> taken)
         {
             uint h = 2166136261; foreach (char ch in name ?? "") h = (h ^ ch) * 16777619;
-            var l = PeopleCast.Select; int n = (int)(h % (uint)l.Length);
+            var l = PeopleCast.AtTheWheel; int n = (int)(h % (uint)l.Length);
             for (int k = 0; k < l.Length; k++) { int id = l[(n + k) % l.Length]; if (taken == null || !taken.Contains(id)) return id; }
             return l[n];
         }
@@ -130,7 +134,7 @@ namespace PSXRacing.People
         {
             if (seats.Count == 0 || cam == null || SpeedBlur.DrawsHudOnly(cam)) return;
             // (the player's own eye and a replay's: not the mirrors, not the pictures the paint reflects)
-            bool can = (cam.cameraType == CameraType.Game || cam.cameraType == CameraType.SceneView) && DamageCabin.HasStencil(cam) && (!Application.isPlaying || cam.targetTexture == null || cam.CompareTag("MainCamera"));
+            bool can = !Unseen && (cam.cameraType == CameraType.Game || cam.cameraType == CameraType.SceneView) && DamageCabin.HasStencil(cam) && (!Application.isPlaying || cam.targetTexture == null || cam.CompareTag("MainCamera"));
             Vector3 eye = cam.transform.position; float lens = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / LensTan;
             foreach (var s in seats) s.For(eye, can, lens);
             // one car after another, the farthest first, each from its mark to its mended depth: two panes behind each other on the screen
@@ -233,7 +237,9 @@ namespace PSXRacing.People
             sealed class Glass { public Renderer of; public MeshFilter mesh; public readonly MeshRenderer[] r = new MeshRenderer[3]; public readonly MeshFilter[] f = new MeshFilter[3]; public int version = -1; }
             static readonly int[] Panels = { CarParts.DoorL, CarParts.DoorR, CarParts.DoorRL, CarParts.DoorRR, CarParts.Trunk };
             readonly Glass[] glass = new Glass[6]; readonly Material[] pane = new Material[3];
-            Material from; Mesh wornMesh; CarParts up; DamageCabin broken; CockpitInterior cockpit; bool rhd, tried, shown = true, hole, open; int order = -1, layer = -1; uint layers; float scaleY = 1f, wheelDeg = float.NaN, yaw, best = -99f, seen; Vector3 rest;
+            Material from; Mesh wornMesh; CarParts up; DamageCabin broken; CockpitInterior cockpit; bool rhd, tried, shown = true, hole, open; int order = -1, layer = -1; uint layers; float scaleY = 1f, wheelDeg = float.NaN, yaw, best = -99f, seen; Vector3 rest, shift;
+            /// <summary>How far he, his seat and his wheel stand from where the cockpit view has them.</summary>
+            public Vector3 Shift => root != null ? shift : default;
             static MaterialPropertyBlock block; static readonly int UpId = Shader.PropertyToID("_PSXSeatUp"), SeenId = Shader.PropertyToID("_PSXSeatSeen"), ThroughId = Shader.PropertyToID("_Through");
             static readonly Vector3[] p = new Vector3[25]; static readonly Quaternion[] q = new Quaternion[25];
 
@@ -243,6 +249,7 @@ namespace PSXRacing.People
             public Transform Root => root != null ? root.transform : null;
             public SkinnedMeshRenderer Man => man;
             /// <summary>How many of the mesh's corners are his own (the first ones; the seats and the wheel follow).</summary>
+            public bool Drawn => root != null && shown;
             public int Corners => fig != null ? fig.v.Length : 0;
             public float WheelDeg => float.IsNaN(wheelDeg) ? 0f : wheelDeg;
             public CockpitInterior.Fit Fit { get; private set; }
@@ -281,16 +288,26 @@ namespace PSXRacing.People
                 Drop(root); root = null; for (int i = 0; i < glass.Length; i++) { Drop(glass[i]); glass[i] = null; } for (int k = 0; k < 3; k++) { Drop(pane[k]); pane[k] = null; } from = null;
             }
 
-            /// <summary>The top of his hair over his eye, before the fit; how far it stays under the shell's highest point.</summary>
-            const float HeadM = 0.121f, RoofM = 0.075f;
+            /// <summary>The top of his hair or hat over the seated eye, in the kit's own metres (his skin, seated, hands level).</summary>
+            float crown;
+            void Crown()
+            {
+                fig.Pose(fig.LoopOf(SeatKind), HandDeg / HandStep, p, q); float y = 0f; for (int i = 0; i < fig.v.Length; i++) { int b = fig.w[i].boneIndex0; if (b == fig.head) y = Mathf.Max(y, p[b].y + (q[b] * (fig.v[i] - fig.at[b])).y); } crown = y - CockpitModel.L.eye.y;
+            }
             /// <summary>The cockpit view's fit of this shell, at rest (DamageCabin.Place).</summary>
             void Place()
             {
                 var L = CockpitModel.L; var box = car.GetComponent<BoxCollider>(); rhd = DriveSide.IsRHD(car);
                 var f = CockpitInterior.FitFor(box != null ? box.center : new Vector3(0f, 0.72f, 0.05f), box != null ? box.size : new Vector3(1.72f, 1f, 4.1f), body.Def, body.LengthScale, body.BodyLift, rhd);
                 Fit = f = CockpitInterior.Fit3(f, body.Def, body.LengthScale, body.BodyLift, body.WidthScale); rest = f.eye; scaleY = f.ScaleY;
-                // (in a low car the cockpit's eye is a hand under the roof, and from outside his forehead was behind the window's upper edge: he sits lower there)
-                var of = body.bodyRenderer; float top = car.transform.InverseTransformPoint(of.transform.TransformPoint(of.localBounds.max)).y; rest.y -= Mathf.Clamp(rest.y + HeadM * f.ScaleY - (top - RoofM), 0f, 0.06f);
+                // The cockpit's eye is laid out for the view ahead. From outside he belongs in the front side window (in a four-door the eye was behind the pillar between
+                // the doors), his forehead under the window's upper edge and his hair or hat under the roof: this shell's own lines (Drivers.Table.cs)
+                shift = default;
+                if (Cabs.TryGetValue(body.Def.key, out var cab))
+                {
+                    float ls = body.LengthScale, up = body.BodyLift; if (crown <= 0f) Crown();
+                    shift.z = Mathf.Clamp(cab.rear * ls + BehindM - rest.z, 0f, 0.30f); shift.y = -Mathf.Clamp(Mathf.Max(rest.y + BrowM * f.ScaleY - (cab.pane + up), rest.y + crown * f.ScaleY + AirM - (cab.roof + up)), 0f, MostDownM); rest += shift;
+                }
                 // (he is not mirrored with a right-hand cabin: only his seat is, and which side the other seat stands on)
                 var s = new Vector3(f.scale * f.widthFit, f.ScaleY, f.scale); rig.localScale = s; rig.localPosition = -Vector3.Scale(s, new Vector3(0f, L.eye.y, L.eye.z)); other.localPosition = new Vector3(rhd ? -OtherSeatM : OtherSeatM, 0f, 0f);
                 CockpitInterior.WheelFrame(f, out var at, out var size, out _); at.x = 0f; turn.localPosition = at; turn.localScale = new Vector3(Mathf.Abs(size.x), size.y, size.z);
@@ -321,7 +338,8 @@ namespace PSXRacing.People
                     bool dents = g.version != DamageLook.BlockVersion; if (dents) { g.version = DamageLook.BlockVersion; g.of.GetPropertyBlock(block); }
                     for (int k = 0; k < 3; k++)
                     {
-                        if (g.f[k].sharedMesh != mesh) g.f[k].sharedMesh = mesh; if (g.r[k].enabled != see) g.r[k].enabled = see; if (dents) g.r[k].SetPropertyBlock(block);
+                        if (g.f[k].sharedMesh != mesh) g.f[k].sharedMesh = mesh; if (g.r[k].enabled != see) g.r[k].enabled = see; if (dents) g.r[k].SetPropertyBlock(g.of.HasPropertyBlock() ? block : null);   // (a whole car has none: then the three draw in one batch)
+                       
                         if (wear) { var l = new Material[n]; for (int j = 0; j < n; j++) l[j] = pane[k]; g.r[k].sharedMaterials = l; }
                         if (relayer) { g.r[k].renderingLayerMask = ls; g.r[k].gameObject.layer = la; g.r[k].sortingOrder = Mathf.Max(0, order); g.r[k].forceRenderingOff = !shown; }
                     }
@@ -339,7 +357,7 @@ namespace PSXRacing.People
             {
                 var m = new Material(src) { name = "Pane " + mode, hideFlags = HideFlags.HideAndDontSave, renderQueue = queue };
                 m.SetFloat("_PSXHoleMode", mode); m.SetFloat("_PSXStRef", StencilBit); m.SetFloat("_PSXStRead", StencilBit); m.SetFloat("_PSXStWrite", mode == 2f ? 0f : StencilBit); m.SetFloat("_PSXStComp", (float)st); m.SetFloat("_PSXStPass", (float)pass);
-                m.SetFloat("_PSXZWrite", depth ? 1f : 0f); m.SetFloat("_PSXZTest", (float)z); m.SetFloat("_PSXColorMask", 0f); m.SetFloat("_PSXCull", 2f); m.SetFloat("_PSXInside", 0f); return m;
+                m.SetFloat("_PSXZWrite", depth ? 1f : 0f); m.SetFloat("_PSXZTest", (float)z); m.SetFloat("_PSXColorMask", 0f); m.SetFloat("_PSXCull", 2f); m.SetFloat("_PSXInside", 0f); m.SetShaderPassEnabled("PSXCarSeen", false); return m;   // (the car itself says where a car is seen: not three times more)
             }
 
             internal float Far { get; private set; }

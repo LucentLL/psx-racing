@@ -29,6 +29,9 @@ namespace PSXRacing.People
             1, 2, 3, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 22, 23, 25, 29, 31, 33, 34, 36, 40, 45, 47, 48, 65, 68, 76, 79, 80, 81, 87,
         };
 
+        /// <summary>Who drives a rival's car: the same, without the two highest hats (in most cars they would stand in the roof).</summary>
+        public static readonly int[] AtTheWheel = System.Array.FindAll(Select, i => i != 79 && i != 19);
+
         /// <summary>Who does a job today: its own figure, or somebody else when the player looks like that one (PersonLook.Mine).</summary>
         public static int Job(int id) => id != PersonLook.Mine ? id : id == Clerk ? Waitress : Relief;
         const int Relief = 81;

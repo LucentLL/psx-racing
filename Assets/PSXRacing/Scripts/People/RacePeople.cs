@@ -202,6 +202,13 @@ namespace PSXRacing.People
         // ---- the finish --------------------------------------------------------------------------------------------------------------------
         public const float CrowdSeenM = 320f; const int CrowdOne = 6, CrowdOther = 3;
 
+        /// <summary>TOOLS: the people at the finish now, wherever the cars are. Where the line is.</summary>
+        public static Vector3? FinishNow(RaceManager rm)
+        {
+            var plan = rm != null ? PlanOf(rm) : null; int fi = plan != null ? plan.course.IndexOf(RacePoint.Kind.Finish) : -1; if (me == null || fi < 0) return null;
+            if (!me.finishLaid) me.LayFinish(rm, plan.course.points[fi].pos); return plan.course.points[fi].pos;
+        }
+
         void LayFinish(RaceManager rm, Vector3 eye)
         {
             if (Sanctioned || !Dry) { finishLaid = true; return; }
@@ -214,14 +221,16 @@ namespace PSXRacing.People
             Vector3? lens = plan.stations[fi].lenses.Count > 0 ? plan.stations[fi].lenses[0].pos : (Vector3?)null; float lensSide = lens.HasValue ? Mathf.Sign(Vector3.Dot(lens.Value - f.pos, r)) : -1f; int next = 0;
             // Loose groups of two and three, each at its own distance behind the edge of the road, a few steps from the next, turned a little to one another
             // while nothing comes. (The bigger side stands across from the camera; where a wall, a rock or a corner leaves no room, that group stands further along.)
-            float U(float lo, float hi) => lo + (hi - lo) * (float)rnd.NextDouble(); var mids = new List<Vector3>(); int[] idles = { PeopleKit.Stand, PeopleKit.Fold, PeopleKit.Talk, PeopleKit.Hips }; float lastBack = -9f;
+            float U(float lo, float hi) => lo + (hi - lo) * (float)rnd.NextDouble(); var mids = new List<Vector3>(); int[] idles = { PeopleKit.Stand, PeopleKit.Fold, PeopleKit.Talk, PeopleKit.Hips }; float lastBack = -9f; int solid = ~((1 << 2) | (1 << 4));
             for (int k = 0; k < 2; k++)
             {
-                float side = k == 0 ? -lensSide : lensSide; int[] groups = k == 1 ? new[] { CrowdOther } : rnd.Next(2) == 0 ? new[] { 3, 3 } : new[] { 2, 2, 2 };
+                int[] groups = k == 1 ? new[] { CrowdOther } : rnd.Next(2) == 0 ? new[] { 3, 3 } : new[] { 2, 2, 2 };
                 foreach (int size in groups)
                 {
-                    for (int tries = 0; tries < 120 && next < want; tries++)
+                    float side = k == 0 ? -lensSide : lensSide;
+                    for (int tries = 0; tries < 200 && next < want; tries++)
                     {
+                        if (tries == 140) side = -side;   // (no room on that side: with the others)
                         float wide = 5f + tries * 0.12f, along = U(-wide, wide), back = U(1.6f, 5.6f); if (Mathf.Abs(along) < 1.6f || Mathf.Abs(back - lastBack) < 1.1f && tries < 80) continue;
                         Vector3 mid = f.pos + h * along + r * side * (f.halfWidth + back); bool free = true; foreach (var m in mids) free &= (m - mid).sqrMagnitude > 3.2f * 3.2f; if (!free) continue;
                         float turnBy = U(-35f, 35f), far = U(0.56f, 0.74f); var feet = new List<Vector3>();
@@ -229,7 +238,9 @@ namespace PSXRacing.People
                         {
                             // (three: about a triangle with its open side to the road; two: side by side, one half a step back)
                             float a = (size == 3 ? new[] { -70f, 65f, 180f }[i] : new[] { -95f, 80f }[i]) + turnBy + U(-14f, 14f); Vector3 at = mid + Quaternion.Euler(0f, a, 0f) * (r * -side) * (far + (size == 3 && i == 2 ? 0.2f : 0f) + U(-0.06f, 0.1f));
-                            if (!RacePlan.Stand(at, f.pos.y, r * side, false, out var e)) break; at.y = e.y - RacePlan.EyeM;
+                            if (!RacePlan.Stand(at, f.pos.y, r * side, false, out var e)) break; at.y = e.y - RacePlan.EyeM; if (Mathf.Abs(at.y - f.pos.y) > 1f) break;   // (at the road's own height)
+                            // (he sees the line and the cars that come to it, and they see him)
+                            Vector3 brow = at + Vector3.up * 1.55f, line = f.pos + Vector3.up * 1.2f, coming = line - h * 9f; if (KnockWorld.Between(at, f.pos, 0.8f) || KnockWorld.Between(at, f.pos - h * 9f, 0.8f) || Physics.Linecast(brow, line, solid) || Physics.Linecast(brow, coming, solid)) break;
                             if (lens.HasValue && (Off(at, lens.Value, f.pos - h * 80f) < 0.9f || Off(at, lens.Value, f.pos) < 0.9f || Off(at, lens.Value, f.pos + h * 90f) < 0.9f)) break;
                             bool close = false; foreach (var o in feet) close |= (o - at).sqrMagnitude < 0.7f * 0.7f; if (close) break; feet.Add(at);
                         }

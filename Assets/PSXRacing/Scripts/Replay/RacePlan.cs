@@ -332,9 +332,11 @@ namespace PSXRacing
                 if (Mathf.Abs(y - roadY) > LevelM) return false;
                 for (int k = 0; k < 8; k++)
                 {
-                    var d = Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward * 0.7f; if (!Ground(at + d, roadY, out float y2, out _, out _) || Mathf.Abs(y2 - y) > 0.32f) return false;
+                    var d = Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward; if (!Ground(at + d * 0.7f, roadY, out float y2, out _, out _) || Mathf.Abs(y2 - y) > 0.32f) return false;
+                    if (!Ground(at + d * 1.6f, roadY, out y2, out _, out _) || Mathf.Abs(y2 - y) > 0.85f) return false;   // (nor a step from the top of a wall or a rock)
                 }
             }
+            if (FilmSpots.On && KnockWorld.Between(at, at - outward * 7f, 0.8f)) return false;   // (nor behind a sign)
             // Road further out as well: a median between two carriageways, an
             // island in a junction - nobody stands there.
             foreach (float o in new[] { 2.5f, 6f })

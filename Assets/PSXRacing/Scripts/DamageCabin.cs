@@ -599,7 +599,7 @@ namespace PSXRacing
             var rideRot = br.localRotation * Quaternion.Inverse(Quaternion.Euler(0f, carBody.Def.bodyYaw, 0f));
             var ridePos = br.localPosition - rideRot * carBody.SeatPosition;
             var rt = inst.root.transform;
-            rt.localPosition = rideRot * restEye + ridePos;
+            rt.localPosition = rideRot * (restEye + People.Drivers.ShiftOf(car)) + ridePos;
             rt.localRotation = rideRot;
         }
 
