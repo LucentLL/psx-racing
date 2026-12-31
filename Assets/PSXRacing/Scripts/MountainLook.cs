@@ -17,7 +17,8 @@ namespace PSXRacing
         /// <summary>How far a far card is drawn with FarTrees (m): past the longest stage.</summary>
         public const float FarTreesM = 16000f;
         static bool farTrees = Env("PSX_FARTREES"), farFloor = Env("PSX_FARFLOOR"), woodShade = Env("PSX_WOODSHADE");
-        static bool Env(string k) { var v = System.Environment.GetEnvironmentVariable(k); return !string.IsNullOrEmpty(v) && v != "0"; }
+        /// <summary>ON for the PC since PC152 (seen in play 12-31); PSX_...=0 the old look, 1 the new one.</summary>
+        static bool Env(string k) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? PlatformProfile.PC : v != "0"; }
 
         public static bool FarTrees { get => farTrees; [UnityEngine.Scripting.Preserve] set { farTrees = value; Push(); } }
         public static bool FarFloor { get => farFloor; [UnityEngine.Scripting.Preserve] set { farFloor = value; Push(); } }
@@ -32,6 +33,9 @@ namespace PSXRacing
             if (!kept) { lightWas = FoliageLook.Light; shadeWas = FoliageLook.Shade; wrapWas = FoliageLook.Wrap; kept = true; }
             FoliageLook.Light = woodShade ? Light : lightWas; FoliageLook.Shade = woodShade ? Shade : shadeWas; FoliageLook.Wrap = woodShade ? Wrap : wrapWas;
         }
+
+        /// <summary>The city's trees keep the shade they were judged with (FoliageLook.Push in the town).</summary>
+        public static Vector4 TownShade => kept ? shadeWas : FoliageLook.Shade; public static float TownWrap => kept ? wrapWas : FoliageLook.Wrap;
 
         public static void Push() { Shader.SetGlobalFloat(FarTreesId, farTrees ? 1f : 0f); Shader.SetGlobalFloat(FloorId, farFloor ? 1f : 0f); }
 

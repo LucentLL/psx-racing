@@ -1417,26 +1417,26 @@ namespace PSXRacing
             // the mountain stages' three looks of 12-31 (MountainLook.cs): OFF until the owner has seen them
             Register(new LabRow
             {
-                id = "fartrees", group = LabGroup.World, name = "FAR TREES: ALWAYS THERE", when = LabWhen.NextLoad, pcOnly = true, def = () => false,
+                id = "fartrees", group = LabGroup.World, name = "FAR TREES: ALWAYS THERE", when = LabWhen.NextLoad, pcOnly = true, def = () => PlatformProfile.PC,
                 look = "Mountain stages: no tree on a far ridge is see-through or fades in; every one stands there from the start. OLD: they come in as a haze of dots between 0.8 and 1.4 miles.",
                 env = new[] { "PSX_FARTREES" }, members = new[] { "MountainLook.FarTrees" },
             });
             Register(new LabRow
             {
-                id = "farfloor", group = LabGroup.World, name = "FAR GROUND: A WOOD'S FLOOR", when = LabWhen.Now, pcOnly = true, def = () => false,
+                id = "farfloor", group = LabGroup.World, name = "FAR GROUND: A WOOD'S FLOOR", when = LabWhen.Now, pcOnly = true, def = () => PlatformProfile.PC,
                 look = "Mountain stages, past 230 feet: undergrowth, stones, drifts of leaves and the trees' shade on the ground under far trees. OLD: one plain brown.",
                 env = new[] { "PSX_FARFLOOR" }, members = new[] { "MountainLook.FarFloor" },
             });
             Register(new LabRow
             {
-                id = "woodshade", group = LabGroup.World, name = "LEAVES IN THE SHADE: DARK", when = LabWhen.Now, pcOnly = true, def = () => false,
+                id = "woodshade", group = LabGroup.World, name = "LEAVES IN THE SHADE: DARK", when = LabWhen.Now, pcOnly = true, def = () => PlatformProfile.PC,
                 look = "Mountain stages by day, noon most of all: leaves in the shade are dark, only those the sun reaches are bright. OLD: both nearly the same.",
                 env = new[] { "PSX_WOODSHADE" }, members = new[] { "MountainLook.WoodShade" },
             });
             Register(new LabRow
             {
                 id = "shoulders", group = LabGroup.World, name = "MOUNTAIN SHOULDERS: DROP-OFF", when = LabWhen.NextLoad, pcOnly = true, def = () => false,
-                look = "Mountain stages: the gravel beside the asphalt lies 1 to 4 inches lower, from a hand to 5 feet wide, grass and leaves creeping in. Two wheels off feel it. OLD: an even band, level with the road.",
+                look = "Mountain stages: the asphalt breaks off unevenly 4 to 18 inches past the line, dirt, gravel and grass lie 2 to 5 inches lower. Two wheels off feel it. OLD: an even gravel band, level with the road.",
                 env = new[] { "PSX_SHOULDERS" }, members = new[] { "StageShoulders.On" },
             });
             // noise walls round 2 (12-03): the red wall's surface, live on every standing tile
