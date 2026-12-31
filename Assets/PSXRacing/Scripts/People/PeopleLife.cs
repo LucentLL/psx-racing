@@ -16,7 +16,7 @@ namespace PSXRacing.People
         public static bool On { get; set; } = System.Environment.GetEnvironmentVariable("PSX_PEOPLE") is string v ? v == "1" : PlatformProfile.PC;
         /// <summary>The LAB row "peoplelook": round bodies lit round, calmer colors, sheen on leather, skin and shoes. Live.</summary>
         public static bool Look { get => look; set { if (look == value) return; look = value; foreach (var p in Person.All) if (p.like != null) p.Dress(); } }
-        static bool look;
+        static bool look = System.Environment.GetEnvironmentVariable("PSX_PEOPLELOOK") is string v ? v == "1" : PlatformProfile.PC;
         /// <summary>Past this many meters nobody moves (a shoulder's sway is under a pixel there).</summary>
         public const float MoveM = 70f;
 
