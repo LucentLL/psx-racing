@@ -21,7 +21,7 @@ namespace PSXRacing.EditorTools
         IEnumerator Free(string part, float secs)
         {
             stage = part + " (free)";
-            var csv = new StringBuilder("picture,frame,real,tape,standing,mean,low,block,at,pools,pooldraws,dipbefore,peakbefore\n");
+            var csv = new StringBuilder("picture,frame,real,tape,standing,mean,low,block,at,pools,pooldraws,ex,ez,dipbefore,peakbefore\n");
             // (a light that is gone for ONE picture: blocks of the picture before that lie under both its neighbours by over 3 levels; the strongest six
             // are written at the end with both neighbours, whatever the road does meanwhile)
             float[] was2 = null; byte[] picWas2 = null; int noWas = -1; var spikes = new List<(int score, bool dip, int no, byte[] a, byte[] b, byte[] c)>();
@@ -38,7 +38,7 @@ namespace PSXRacing.EditorTools
                     var request = new RenderPipeline.StandardRequest { destination = rt };
                     if (!RenderPipeline.SupportsRenderRequest(cam, request)) return;
                     RenderPipeline.SubmitRenderRequest(cam, request);
-                    int no = asked++, frame = Time.frameCount, pools = CarLights.PoolLamps; float real = Time.unscaledTime; bool stands = PictureClock.Standing;
+                    int no = asked++, frame = Time.frameCount, pools = CarLights.PoolLamps; float real = Time.unscaledTime; var eye = cam.transform.position; bool stands = PictureClock.Standing;
                     string tape = RaceReplay.Playing && RaceReplay.Instance != null ? RaceReplay.Instance.ReplayTime.ToString("0.000", Inv) : "", drawn = draws != null ? draws.GetValue(null).ToString() : "";
                     AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32, r =>
                     {
@@ -55,7 +55,7 @@ namespace PSXRacing.EditorTools
                         if (was != null) for (int i = 0; i < now.Length; i++) { float c = Mathf.Abs(now[i] - was[i]); if (c > best) { best = c; at = i; } }
                         float lo = (float)(low / (bx * (by / 2))); got++; most = Mathf.Max(most, best); lowMin = Mathf.Min(lowMin, lo); lowMax = Mathf.Max(lowMax, lo);
                         csv.Append(no).Append(',').Append(frame).Append(',').Append(real.ToString("0.0000", Inv)).Append(',').Append(tape).Append(',').Append(stands ? 1 : 0).Append(',').Append((all / now.Length).ToString("0.00", Inv)).Append(',')
-                           .Append(lo.ToString("0.00", Inv)).Append(',').Append(best.ToString("0.0", Inv)).Append(',').Append(at % bx).Append(' ').Append(at / bx).Append(',').Append(pools).Append(',').Append(drawn);
+                           .Append(lo.ToString("0.00", Inv)).Append(',').Append(best.ToString("0.0", Inv)).Append(',').Append(at % bx).Append(' ').Append(at / bx).Append(',').Append(pools).Append(',').Append(drawn).Append(',').Append(eye.x.ToString("0.0", Inv)).Append(',').Append(eye.z.ToString("0.0", Inv));
                         int dip = 0, peak = 0;
                         if (was2 != null) for (int i = 0; i < now.Length; i++) { if (was[i] < Mathf.Min(was2[i], now[i]) - 3f) dip++; else if (was[i] > Mathf.Max(was2[i], now[i]) + 3f) peak++; }
                         csv.Append(',').Append(dip).Append(',').Append(peak).Append('\n');

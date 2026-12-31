@@ -7,7 +7,7 @@ namespace PSXRacing.EditorTools
 {
     /// <summary>
     /// ONE MOMENT, TWO RULES (round LAMPSTILL-1230). PSX_FLK_PAIRS=3: the race runs on until a racer 30 to 120 m ahead of the lens, on
-    /// the screen and with nothing but his pool, would have lost most of it by PC150's rule (the ground held for 0.3 s); the clock is
+    /// the screen and with nothing but his pool, would have lost a good part of it by PC150's rule (the ground held for 0.3 s; at first half, later less); the clock is
     /// stopped there and the picture taken with that rule and with the game's. PSX_FLK_JUMP=1: then the nearest such racer is thrown
     /// upwards and the same is done at the top of his jump.
     /// </summary>
@@ -64,7 +64,7 @@ namespace PSXRacing.EditorTools
             stage = "pairs"; float t0 = Time.time, last = -9f; int got = 0;
             CarLights Best(out float old, out float now, out float far, bool any)
             {
-                CarLights best = null; old = now = far = 0f; float worst = any ? 9f : 0.35f; var cam = Camera.main; if (cam == null) return null;
+                CarLights best = null; old = now = far = 0f; float worst = any ? 9f : Time.time - t0 < 30f ? 0.5f : Time.time - t0 < 60f ? 0.7f : 0.8f; var cam = Camera.main; if (cam == null) return null;
                 foreach (var l in CarLights.ProbeAll)
                 {
                     if (l == null || !l.isActiveAndEnabled) continue;

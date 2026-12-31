@@ -437,8 +437,6 @@ namespace PSXRacing.EditorTools
             if (Draw && Env("PSX_FLK_COST", "0") == "1") Cost();
             if (free > 0f) yield return Free("race", free);
             if (Ground) PoolLampCases();
-            int pairs = Draw ? (int)EnvF("PSX_FLK_PAIRS", 0f) : 0;
-            if (pairs > 0) yield return Pairs(pairs, Env("PSX_FLK_JUMP", "0") == "1", rm, car);
             if (lead > 0f)
             {
                 Fresh();
@@ -447,6 +445,8 @@ namespace PSXRacing.EditorTools
                 FlickerCheck.Line(LieLine()); liesCount.Clear();
                 Flush("race");
             }
+            int pairs = Draw ? (int)EnvF("PSX_FLK_PAIRS", 0f) : 0;
+            if (pairs > 0) yield return Pairs(pairs, Env("PSX_FLK_JUMP", "0") == "1", rm, car);
             // the flag, STAGED (CamcorderShots' way), and the live replay from the grid, as he opened it on the results page
             if (rm.State == RaceManager.RaceState.Finished) { t0 = Time.realtimeSinceStartup; while (!rp.Available && Time.realtimeSinceStartup - t0 < 60f) yield return null; FlickerCheck.Line("the race is over"); }
             else typeof(RaceReplay).GetField("recording", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(rp, false);
@@ -465,7 +465,7 @@ namespace PSXRacing.EditorTools
                 else if (at - rp.ReplayTime > 20f) rp.Seek(at - 5f, hard: true);
                 t0 = Time.realtimeSinceStartup;
                 while (rp.ReplayTime < at && Time.realtimeSinceStartup - t0 < 120f) { if (Draw) lateWork = () => { if (Camera.main != null) Render(Camera.main); }; yield return null; }
-                if (free > 0f) { rp.Seek(Mathf.Max(0f, at - 2f), hard: true); yield return null; yield return Free("replay" + p, Mathf.Min(free, 4f)); rp.Seek(at, hard: true); }
+                if (free > 0f) { rp.Seek(Mathf.Max(0f, at - 2f), hard: true); yield return null; yield return Free("replay" + p, EnvF("PSX_FLK_FREEREPLAY", 4f)); rp.Seek(at, hard: true); }
                 rp.ToolPause(true);
                 yield return null; yield return null;
                 if (free > 0f) yield return Free("pause" + p, free);
