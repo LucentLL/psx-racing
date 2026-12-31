@@ -3,16 +3,17 @@
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\flagger-list.ps1 -Project C:\Users\mcgee\PSXLab
 #
-# The project's own code is run, nothing is copied into it (the people kit must be staged: tools\people-kit.ps1). 10 to 15 minutes for ten roads, silent, no window.
+# The project's own code is run, nothing is copied into it (the people kit must be staged: tools\people-kit.ps1). 10 to 15 minutes for ten roads (-Tiles = the baked city), silent, no window.
 # FAILED = a road without its scene, nobody there, a foot on a rail or a wall (layer Solid), a foot more than 10 cm (4 in) off the ground,
 # pavement nearer than 0.61 m (2 ft). Exit code 0 = none failed, 1 = some did, 2 = the editor did not get to the end. The whole report: <Out>\race_shots.txt. Pure ASCII.
-param([Parameter(Mandatory = $true)][string]$Project, [string]$Out = "", [int]$Minutes = 30, [int]$MaxGB = 114, [string]$Unity = "C:\Program Files\Unity\Hub\Editor\6000.5.5f1\Editor\Unity.exe")
+param([Parameter(Mandatory = $true)][string]$Project, [string]$Out = "", [int]$Minutes = 30, [int]$MaxGB = 114, [string]$Tiles = "C:\Users\mcgee\PSXLab\CityTiles", [string]$Unity = "C:\Program Files\Unity\Hub\Editor\6000.5.5f1\Editor\Unity.exe")
 $ErrorActionPreference = "Stop"
 $Project = (Resolve-Path -LiteralPath $Project).Path.TrimEnd("\"); if (-not $Out) { $Out = "$Project\Logs\flagger-list" }
 if (@(Get-Process PSXRacing -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }).Count -gt 0) { Write-Host "his game is open: nothing started"; exit 2 }
 if (Test-Path -LiteralPath "$Project\Temp\UnityLockfile") { try { [IO.File]::Open("$Project\Temp\UnityLockfile", "Open", "ReadWrite", "None").Close() } catch { Write-Host "an editor has $Project open: nothing started"; exit 2 } }
 New-Item -ItemType Directory -Force $Out | Out-Null; $report = "$Out\race_shots.txt"; $log = "$Out\editor.log"; Remove-Item -LiteralPath $report -ErrorAction SilentlyContinue
 $set = @{ PSX_RS_PLAN = "cups"; PSX_RS_OUT = $Out; PSX_PROFILE = "PC"; PSX_HD = "1"; PSX_PC_CONTENT = "1" }; $old = @{}
+if (Test-Path -LiteralPath $Tiles) { $set.PSX_TILECACHE_DIR = $Tiles.Replace("\", "/") }   # (the baked city: without it the two city roads build theirs for many minutes)
 foreach ($k in $set.Keys) { $old[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $set[$k]) }
 try { $p = Start-Process $Unity -PassThru -WindowStyle Hidden -ArgumentList @("-batchmode", "-nographics", "-psx-mute", "-projectPath", "`"$Project`"", "-buildTarget", "StandaloneWindows64", "-executeMethod", "PSXRacing.EditorTools.RaceShots.Run", "-logFile", "`"$log`"") }
 finally { foreach ($k in $set.Keys) { [Environment]::SetEnvironmentVariable($k, $old[$k]) } }
