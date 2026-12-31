@@ -42,7 +42,7 @@ def draw(X):
         else:
             for s in({'broken':lambda:dash(q,3.05,9.14),'dots':lambda:dash(q,.91,2.74)}.get(o['style'],lambda:[q])()): d.line(T(s),fill=col,width=w)
     return np.array(I),x0,z1,k
-XW=json.load(open('C:/Users/mcgee/PSXWork/batch1/from_medians/albemarle/crossings.json'))['crosswalks']; rows=[]
+XW=json.load(open(os.environ.get('MEDF','C:/Users/mcgee/PSXWork/batch1/from_medians/albemarle')+'/crossings.json'))['crosswalks']; rows=[]
 while g<g2-3:
     n=int(ROW*PX); y=lambda z:HI-(np.arange(int((HI-LO)*PX*z))+.5)/PX/z
     def grid(z):

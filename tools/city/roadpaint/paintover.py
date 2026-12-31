@@ -10,7 +10,7 @@ def dash(p,on,off):
     p=np.array(p,float); k=RL.cum(p); o=[]; t=0.
     while t<k[-1]-.3: u=np.r_[t,k[(k>t)&(k<t+on)],min(k[-1],t+on)]; o.append(RL.at(p,k,u)); t+=on+off
     return o
-XW=json.load(open('C:/Users/mcgee/PSXWork/batch1/from_medians/albemarle/crossings.json'))['crosswalks']; rows=[]
+XW=json.load(open(os.environ.get('MEDF','C:/Users/mcgee/PSXWork/batch1/from_medians/albemarle')+'/crossings.json'))['crosswalks']; rows=[]
 SYS=[(o,sy(o['pts'])) for o in ST]
 while g<g2-3:
     n=int(ROW*PX); y=HI-(np.arange(int((HI-LO)*PX))+.5)/PX; st=np.clip(g+(np.arange(n)+.5)/PX,0,K[-1]); M=RL.at(Q,K,st); T=RL.at(Q,K,np.clip(st+15,0,K[-1]))-RL.at(Q,K,np.clip(st-15,0,K[-1])); T/=np.hypot(*T.T)[:,None]+1e-9; N=np.c_[-T[:,1],T[:,0]]; X=M[None]+N[None]*y[:,None,None]
