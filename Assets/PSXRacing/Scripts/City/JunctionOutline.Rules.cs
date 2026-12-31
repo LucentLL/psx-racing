@@ -166,7 +166,7 @@ namespace PSXRacing.City
             s.Append($"[JOutline] PSX_CITY_JOUTLINE: {JoTakenT} T and {JoTakenX} crossings built from one outline by rule ({JoShrunk} with a kerb return shrunk to stand before the stop line); at them {JoStops} stop lines ({JoStopsInside} not on their approach beyond the row) and {JoWalks} crosswalks ({JoWalksInside} reaching into the fill); solved in {JoMs / 1000.0:0.0} s; left on the old builder:");
             foreach (var kv in JoFallback) s.Append($" [{kv.Key}] {kv.Value};");
             s.Append($" surveyed outlines used: {JoTruthUsed}"); SpReport(s); foreach (var kv in JoTruthRefused) s.Append($"; surveyed refused [{kv.Key}] {kv.Value}");
-            Debug.Log(s.ToString()); if (RaRows > 0) Debug.Log(RaRefitReport());
+            Debug.Log(s.ToString()); if (RaRows > 0) Debug.Log(RaRefitReport()); if (RowCurbOn) Debug.Log(RcReport());
             return got;
         }
 

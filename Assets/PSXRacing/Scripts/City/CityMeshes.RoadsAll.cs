@@ -27,7 +27,7 @@ namespace PSXRacing.City
         const float RaMoveTol = 0.02f, RaHeightTol = 0.003f, RaGradeTol = 0.003f;
         static readonly System.Text.StringBuilder raDropped = new System.Text.StringBuilder();
         static void RaDropNote(CityMap map, JunctionSurfaces.Built b, string why, float mv, string far) { var q = map.nodes[b.ownerNode]; if (raDropped.Length < 6000) raDropped.Append($" n{b.ownerNode} ({q.x:0},{q.y:0}) corner {mv:0.0} m (arms{far}): {why.Replace("(ROADSALL) ", "")};"); }
-        static void RaReset() { raDropped.Clear(); RaRows = RaRowsMoved = RaPatchesRefilled = RaPatchesDropped = 0; RaRowMax = RaRowYMax = 0f; RaRefitMs = 0; }
+        static void RaReset() { RcReset(); raDropped.Clear(); RaRows = RaRowsMoved = RaPatchesRefilled = RaPatchesDropped = 0; RaRowMax = RaRowYMax = 0f; RaRefitMs = 0; }
 
         static bool RaRefit(CityMap map, JunctionSurfaces.Built b, long[] open, out string why)
         {
@@ -49,13 +49,15 @@ namespace PSXRacing.City
                 mv = Mathf.Max(mv, d); my = Mathf.Max(my, dy); mg = Mathf.Max(mg, Mathf.Abs(ng[i] - r.grade[i]));
             }
             RaRowMax = Mathf.Max(RaRowMax, mv); RaRowYMax = Mathf.Max(RaRowYMax, my);
-            if (mv <= RaMoveTol && my <= RaHeightTol && mg <= RaGradeTol) { RaRefitMs += sw.Elapsed.TotalMilliseconds; return true; }
+            bool rc = RowCurbOn && !rcOff && RcNeeds(map, b, open);   // (GROUND 12-31) CityMeshes.RowCurb.cs
+            if (!rc && mv <= RaMoveTol && my <= RaHeightTol && mg <= RaGradeTol) { RaRefitMs += sw.Elapsed.TotalMilliseconds; return true; }
             // the outline runs R, L of an arm, then the free edge round to the next arm's R: each free run is moved from its two old
             // corners to its two new ones as the solver moves the survey onto the ribbons (PATCH-7's SpShiftRun)
             var o = new List<Vector2>(r.outline.Count + 64); int mo = r.outline.Count;
             int At(Vector2 q) { int bi = -1; float bd = 0.02f; for (int k = 0; k < mo; k++) { float d = (r.outline[k] - q).magnitude; if (d < bd) { bd = d; bi = k; } } return bi; }
             var iL = new int[na]; var iR = new int[na]; var corner = new HashSet<int>();
             for (int i = 0; i < na; i++) { iL[i] = At(r.rowL[i]); iR[i] = At(r.rowR[i]); corner.Add(iL[i]); corner.Add(iR[i]); }
+            int rcSides = RcSides;
             string bad = corner.Contains(-1) ? "a row's corner is not on the patch's outline" : null;
             for (int i = 0; i < na && bad == null; i++)
             {
@@ -69,7 +71,7 @@ namespace PSXRacing.City
                 {
                     // (LANES 144) the stored surface was laid to the road the game had: where the photograph gives a road two or three lanes more, or a half starts beside its road and no longer 5 m out, the row moves by more than 5 m, back to where the survey has the curb
                     spShiftMaxM = LineModel.ReadLanesOn || LineModel.SplitStraightOn ? 9f : 5f;
-                    try { if (!SpShiftRun(S, nL[i], nR[j], tO[i], tO[j], o)) bad = "the patch's edge lies too far off the road's at its row"; } finally { spShiftMaxM = 5f; }
+                    try { int o0 = o.Count; if (!SpShiftRun(S, nL[i], nR[j], tO[i], tO[j], o)) bad = "the patch's edge lies too far off the road's at its row"; else if (RowCurbOn && !rcOff) RcRun(map, b, i, j, nL[i], nR[j], o, o0, true); } finally { spShiftMaxM = 5f; }
                     continue;
                 }
                 float L = 0f; for (int q = 1; q <= cnt; q++) L += (S[q] - S[q - 1]).magnitude;
@@ -90,9 +92,11 @@ namespace PSXRacing.City
             if (!ok)
             {
                 (r.rowR, r.rowL, r.yR, r.yL, r.grade, r.quad, r.qc, r.warp, r.rise, r.cut) = keep;
+                if (RcSides > rcSides) { RcSides = rcSides; RcLeft++; rcOff = true; try { return RaRefit(map, b, open, out why); } finally { rcOff = false; } }   // the crossing with its curb put back does not fill: as it was
                 why = "(ROADSALL) " + fit; RaPatchesDropped++; RaDropNote(map, b, why, mv, far); RaRefitMs += sw.Elapsed.TotalMilliseconds; return false;
             }
             b.min = b.max = r.outline[0]; foreach (var q in r.outline) { b.min = Vector2.Min(b.min, q); b.max = Vector2.Max(b.max, q); }
+            if (RcSides > rcSides) RcCrossings++;
             b.floor = null; RaPatchesRefilled++; RaRefitMs += sw.Elapsed.TotalMilliseconds;
             return true;
         }
