@@ -422,6 +422,10 @@ namespace PSXRacing.LifeSim
         // ---- THE ROADS AND THE MATCHES (Clubs.Roads.cs): every number of them ----
         /// <summary>A road narrower than this is raced one against one, a wider one in teams.</summary>
         public const float NarrowRoadM = 9f;
+        /// <summary>So is one shorter than this (the quarter and the half mile Uptown).</summary>
+        public const float ShortRoadM = 1200f;
+        /// <summary>A club run by the computer that has this many roads goes for no more: it is only asked for them. His own club has no such limit.</summary>
+        public const int RoadsEnough = 6;
         /// <summary>The races of a match one against one, and the cars a side of one in teams (fewer where the grid is smaller).</summary>
         public const int MatchDuels = 3, MatchTeam = 4;
         /// <summary>Four against four: what each place is worth. All of them together are an odd number, so eight cars home are never a draw.</summary>

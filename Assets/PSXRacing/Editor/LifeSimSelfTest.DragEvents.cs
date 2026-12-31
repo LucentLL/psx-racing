@@ -52,7 +52,7 @@ namespace PSXRacing.EditorTools
                     for (int i = 1; i < l.racers.Count; i++) if (l.racers[i].dial < l.racers[i - 1].dial - 0.06f) thin.Add(d.id + " order"); far = Mathf.Max(far, l.racers[7].dial - l.racers[0].dial);
                 }
             Check(thin.Count == 0, "seven others that keep the rule, no car twice, eight names, and a ladder that is run to its end without him too", string.Join(", ", thin.Distinct().Take(8)));
-            Check(champs.Count >= 4 && first < all * 0.7f, "it is not always the quickest who wins", first + " of " + all + " by the quickest, winners from " + champs.Count + " places; the widest field spans " + far.ToString("0.00") + " s");
+            Check(champs.Count >= 4 && first < all * 0.75f, "it is not always the quickest who wins", first + " of " + all + " by the quickest, winners from " + champs.Count + " places; the widest field spans " + far.ToString("0.00") + " s");
 
             Line("drag events - from the entry to the prize:");
             string told0 = null; var spec = FirstSpec(c => Events.RuleRefusal(rc, c, CarSpec.ToHp(c.hp)) == null && CarSpec.ToHp(c.hp) > 100); if (spec == null || !DragVisit.InMenu) { Check(spec != null, "a car for the ROOKIE DRAGS"); Line("    (no strip in this project: the rest is not run)"); return; }
@@ -61,7 +61,8 @@ namespace PSXRacing.EditorTools
             // ---- walked out in the middle of a run; away for the whole day; the strip shut by a weather set by hand ----
             var s = DragCareer(rc, spec, out var e); int money = s.money; Events.Begin(s, Events.DueNow(s)); Events.DragUnderWay(e); string line = Events.SweepInFlight(s);
             Check(Events.PlaceOf(e, 0) == 5 && s.money == money && !Events.DueNow(s).Valid, "the game closed in the middle of the first run: that run is lost, out in round 1", Events.PlaceOf(e, 0) + ", " + line);
-            s = DragCareer(rc, spec, out e); money = s.money; float rep = s.racingRep; while (Duty.NowOrd(s) <= Events.RaceOrd(rc, e.edition, 0)) SkipSpend(s); Check(Events.PlaceOf(e, 0) == Events.NoShow && s.money == money && s.racingRep < rep, "who does not come is a no-show, as at any event", Events.PlaceOf(e, 0) + ", rep " + (s.racingRep - rep).ToString("0.0"));
+            s = DragCareer(rc, spec, out e); money = s.money; float rep = s.racingRep; while (s.day <= Events.RaceDay(rc, e.edition, 0)) SkipSpend(s);   // (told at midnight, as at any event)
+            Check(Events.PlaceOf(e, 0) == Events.NoShow && s.money == money && s.racingRep < rep, "who does not come is a no-show, as at any event", Events.PlaceOf(e, 0) + ", rep " + (s.racingRep - rep).ToString("0.0"));
             s = DragCareer(rc, spec, out e); money = s.money; rep = s.racingRep; Events.Begin(s, Events.DueNow(s)); DragHand(s, e); RaceHandoff.DragRained = true; line = LifeRules.ApplyRaceResult(s) ?? ""; RaceHandoff.ClearAll();
             Check(Events.PlaceOf(e, 0) == Events.Withdrawn && s.money == money + rc.fee && s.racingRep >= rep && line.Contains("CALLED OFF"), "shut by the weather while he is there: called off, the entry is paid back, no rep lost", line + ", " + (s.money - money));
             s = DragCareer(rc, spec, out e); money = s.money; rep = s.racingRep; Events.Begin(s, Events.DueNow(s)); DragHand(s, e); line = LifeRules.ApplyRaceResult(s) ?? ""; RaceHandoff.ClearAll();

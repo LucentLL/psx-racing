@@ -363,7 +363,7 @@ namespace PSXRacing.LifeSim
         {
             var race = ev.races[Mathf.Clamp(r, 0, ev.races.Length - 1)];
             int k = ev.phase + Mathf.Max(0, edition) * ev.period + race.week, day = 1 + 7 * k + race.dow;
-            return ev.drag ? DryDay(day, race.slot) : day;
+            return ev.drag ? DryDay(ev, day, race.slot) : day;
         }
 
         public static int RaceSlot(EventDef ev, int r) => ev.races[Mathf.Clamp(r, 0, ev.races.Length - 1)].slot;

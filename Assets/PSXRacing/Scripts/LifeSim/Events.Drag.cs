@@ -44,16 +44,23 @@ namespace PSXRacing.LifeSim
         }
 
         // ---------------- the day ----------------
-        static readonly Dictionary<int, int> dryDays = new Dictionary<int, int>();
-        /// <summary>The written day, or its rain date.</summary>
-        static int DryDay(int day, int slot)
+        static readonly Dictionary<(string, int), int> dryDays = new Dictionary<(string, int), int>();
+        /// <summary>Its own cup runs in that block: no rain date there, he may be in both.</summary>
+        static bool CupThen(EventDef ev, int day, int slot)
         {
-            int key = day * 8 + slot; if (dryDays.TryGetValue(key, out int d)) return d;
+            var c = ById(ev.id.Substring(5)); if (c == null) return false;
+            foreach (var r in c.races) { int from = 1 + 7 * (c.phase + r.week) + r.dow; if (r.slot == slot && day >= from && (day - from) % (7 * c.period) == 0) return true; }
+            return false;
+        }
+        /// <summary>The written day, or its rain date.</summary>
+        static int DryDay(EventDef ev, int day, int slot)
+        {
+            var key = (ev.id, day); if (dryDays.TryGetValue(key, out int d)) return d;
             // (the calendar's own weather, whatever the bench or a menu has put over the drive that is on)
             var keep = (RaceHandoff.WeatherOverride, RaceHandoff.SkyOverride, RaceHandoff.RoadOverride, RaceHandoff.RainRateOverride, RaceHandoff.Picks, RaceHandoff.ClimateDay);
             RaceHandoff.WeatherOverride = RaceHandoff.SkyOverride = RaceHandoff.RoadOverride = -1; RaceHandoff.RainRateOverride = -1f; RaceHandoff.Picks = default; RaceHandoff.ClimateDay = 0;
             d = day;
-            try { foreach (int off in LifeRules.Dow(day) == Sat ? new[] { 0, 1, 7, 8 } : new[] { 0, 6, 7, 13 }) if (DragWeather.At(day + off, TimeOfDay.ForSlot(slot, day + off)) == DragWeather.Shut.No) { d = day + off; break; } }
+            try { foreach (int off in LifeRules.Dow(day) == Sat ? new[] { 0, 1, 7, 8 } : new[] { 0, 6, 7, 13 }) if (!CupThen(ev, day + off, slot) && DragWeather.At(day + off, TimeOfDay.ForSlot(slot, day + off)) == DragWeather.Shut.No) { d = day + off; break; } }
             finally { (RaceHandoff.WeatherOverride, RaceHandoff.SkyOverride, RaceHandoff.RoadOverride, RaceHandoff.RainRateOverride, RaceHandoff.Picks, RaceHandoff.ClimateDay) = keep; }
             return dryDays[key] = d;
         }

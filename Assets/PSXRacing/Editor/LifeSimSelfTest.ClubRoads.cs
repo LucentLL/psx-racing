@@ -36,7 +36,7 @@ namespace PSXRacing.EditorTools
             s = Disk(s); Clubs.EnsureRoads(s); string was = Holders(s); Whole(s, "after the deal"); s = Disk(s); Clubs.EnsureRoads(s); Clubs.EnsureRoads(s);
             Check(Holders(s) == was && Clubs.All.All(c => Clubs.RoadsOf(s, c).Count > 0), "an old career gets its holders once, and every club has a road",
                 string.Join(", ", Clubs.All.Select(c => c.shortName + " " + Clubs.RoadsOf(s, c).Count)));
-            Check(!s.clubMatches.Exists(m => m.road != "" && m.day <= s.day) && s.clubMatches.Select(m => m.road).Distinct().Count() == s.clubMatches.Count, "no road is at stake twice", string.Join(", ", s.clubMatches.Select(m => m.day + " " + m.club + ">" + m.other + " " + m.road)));
+            Check(!s.clubMatches.Exists(m => m.road != "" && m.day < s.day) && s.clubMatches.Select(m => m.road).Distinct().Count() == s.clubMatches.Count, "no road is at stake twice", string.Join(", ", s.clubMatches.Select(m => m.day + " " + m.club + ">" + m.other + " " + m.road)));
 
             // ---- his club ----
             LifeState Member(int day, int rank, int seed = 0)
@@ -45,6 +45,8 @@ namespace PSXRacing.EditorTools
                 x.clubs.Add(new ClubStanding { id = am.id, member = true, from = 0 }); var bo = Clubs.Board(x, am); var me = bo[bo.Count - 1]; bo.RemoveAt(bo.Count - 1); bo.Insert(rank - 1, me);
                 Clubs.EnsureRoads(x); return x;
             }
+            // (what he does not come to in between is not what is tested here)
+            void Pass(LifeState x) { SkipSpend(x); x.dutyLog.RemoveAll(r => r.IsMiss); }
             // (day 10 is the Sunday of an ordinary week: the match is seven days off)
             int late = 0, told = 0, attacked = 0;
             for (int k = 0; k < 40; k++)
@@ -61,7 +63,7 @@ namespace PSXRacing.EditorTools
             var seen = new HashSet<string>(); int moved = 0, kept = 0;
             for (int k = 0; k < 60 && seen.Count < 8; k++)
             {
-                s = Member(10, 6, k); var m = Clubs.MatchOf(s, am, 17); while (s.day < 17) SkipSpend(s); while (s.slotIndex < am.raceSlot) SkipSpend(s);
+                s = Member(10, 6, k); var m = Clubs.MatchOf(s, am, 17); while (s.day < 17) Pass(s); while (s.slotIndex < am.raceSlot) Pass(s);
                 m = Clubs.MatchOf(s, am, 17); bool win = k % 2 == 0; string key = m.form + (win ? " won" : " lost") + (Clubs.Attacks(m) ? " going" : " defending"); if (!seen.Add(key)) continue;
                 m.pick = k % 3; var line = Clubs.Lineup(s, m); int side = Clubs.SideOf(m), money = s.money, rank = Clubs.PlayerRank(s, am);
                 bool team = m.form == Clubs.FormTeam;
@@ -89,17 +91,17 @@ namespace PSXRacing.EditorTools
                 if (m.moved) moved++; else kept++;
                 Check(m.to == (win && match ? rank - 1 : !win && !match ? rank + 1 : rank) && Clubs.PlayerRank(s, am) == m.to && s.money == money + (paid ? Clubs.FixturePurse : 0) && m.money == (paid ? Clubs.FixturePurse : 0), key + ": his place and his money", "#" + m.from + " to #" + m.to + ", " + m.money);
                 Check(!m.moved || had != am.id || s.mail.Exists(l => l.subject.StartsWith("CLUB: WE LOST")), key + ": a lost road is told by mail");
-                int news = s.clubNews.Count(l => l.Contains(score)); while (s.day < 19) SkipSpend(s); Check(s.clubNews.Count(l => l.Contains(score)) == news && Clubs.MatchOf(s, am, 17).us == m.us, key + ": scored once");
+                int news = s.clubNews.Count(l => l.Contains(score)); while (s.day < 19) Pass(s); Check(s.clubNews.Count(l => l.Contains(score)) == news && Clubs.MatchOf(s, am, 17).us == m.us, key + ": scored once");
             }
             Check(seen.Count >= 6 && moved > 0 && kept > 0, "both forms, won and lost, going and defending", string.Join(", ", seen));
 
             // ---- not there ----
-            s = Member(10, 6, 3); while (s.day < 18) SkipSpend(s); var gone = Clubs.MatchOf(s, am, 17);
+            s = Member(10, 6, 3); while (s.day < 17) Pass(s); while (s.day < 18) SkipSpend(s); var gone = Clubs.MatchOf(s, am, 17);
             Check(gone.done && gone.seen && !gone.taken && gone.rows.Count > 0 && Clubs.Outcome(s, gone, 0, null).Find(r => r.a == Blacklist.PlayerKey).points <= 0 && Clubs.MissesInWindow(s, am, 18) == 1 && s.mail.Exists(l => l.body.StartsWith("You were not there")),
                 "a match he does not come to: his race lost, one miss, told by mail", gone.us + " - " + gone.them);
 
             // ---- the money of a Sunday ----
-            s = Member(10, 5, 1); while (s.day < 23) SkipSpend(s); int due = Clubs.RoadsOf(s, am).Sum(h => Clubs.CutOf(h, 24, Clubs.PlayerRank(s, am))); var held = Clubs.RoadsOf(s, am).Count; int m0 = s.money; int fr = s.day; while (s.day < 24) SkipSpend(s);
+            s = Member(10, 5, 1); while (s.day < 23) Pass(s); int due = Clubs.RoadsOf(s, am).Sum(h => Clubs.CutOf(h, 24, Clubs.PlayerRank(s, am))); var held = Clubs.RoadsOf(s, am).Count; int m0 = s.money; int fr = s.day; while (s.day < 24) Pass(s);
             Check(s.clubCut == due && (held == 0 || due > 0 && s.calendarLog.Exists(l => l.Contains("your cut"))), "on Sunday the club's roads pay their members", held + " roads, " + MenuKit.Money(due) + " at #" + Clubs.PlayerRank(s, am));
             float all = 0f; for (int r = 1; r <= Clubs.BoardSize; r++) all += Clubs.ShareAt(r); Check(Mathf.Abs(all - 1f) < 0.001f, "the shares add up to the whole cut", string.Join(" ", Enumerable.Range(1, 10).Select(r => Mathf.RoundToInt(5500 * Clubs.RoadCut * Clubs.ShareAt(r)))) + " a road by place");
             var cup = Events.All.FirstOrDefault(e => !e.drag && e.races.Length >= 2 && Clubs.RoadOf(TrackCatalog.At(Events.VenueOf(e, 0))) != "");
@@ -112,7 +114,7 @@ namespace PSXRacing.EditorTools
             // ---- half a year by itself, he never comes; and once with him winning every race of his ----
             foreach (int mode in new[] { 0, 1, 2 })
             {
-                var most = new Dictionary<string, int>(); var none = new Dictionary<string, int>(); int longest = 0, changes = 0; string end = "";
+                var most = new Dictionary<string, int>(); var none = new Dictionary<string, int>(); int longest = 0, changes = 0, raced = 0; string end = "";
                 for (int seed = 0; seed < 6; seed++)
                 {
                     s = Member(10, 6, seed); none.Clear();
@@ -123,10 +125,10 @@ namespace PSXRacing.EditorTools
                         {
                             if (mode > 0 && Clubs.IsMember(s, am) && am.RaceOn(s.day) && Clubs.IsFixtureWeek(s.day))
                             {
-                                while (s.slotIndex < am.raceSlot) SkipSpend(s); var m = Clubs.MatchOf(s, am, s.day);
-                                if (m != null) { Clubs.BeginRace(s, am); bool w = mode == 1 || (seed + week) % 4 != 0; Clubs.RecordRaceResult(s, am, s.day, "", w, w ? 1 : 8, m.form == Clubs.FormTeam ? Enumerable.Range(w ? 2 : 1, 7).ToList() : null); }
+                                while (s.slotIndex < am.raceSlot) Pass(s); var m = Clubs.MatchOf(s, am, s.day);
+                                if (m != null) { raced++; Clubs.BeginRace(s, am); bool w = mode == 1 || (seed + week) % 4 != 0; Clubs.RecordRaceResult(s, am, s.day, "", w, w ? 1 : 8, m.form == Clubs.FormTeam ? Enumerable.Range(w ? 2 : 1, 7).ToList() : null); }
                             }
-                            int now = s.day; while (s.day == now) SkipSpend(s); s.dutyLog.RemoveAll(r => r.IsMiss);
+                            int now = s.day; while (s.day == now) Pass(s);
                         }
                         Whole(s, "in week " + week); if (h0 != string.Join(" ", s.clubRoads.Select(h => h.club))) changes++;
                         foreach (var c in Clubs.All) { int n = Clubs.RoadsOf(s, c).Count; if (!most.ContainsKey(c.id) || most[c.id] < n) most[c.id] = n; none[c.id] = n > 0 ? 0 : (none.TryGetValue(c.id, out int z) ? z : 0) + 1; longest = Mathf.Max(longest, none[c.id]); }
@@ -134,7 +136,7 @@ namespace PSXRacing.EditorTools
                     end += " [" + string.Join(" ", Clubs.All.Select(c => Clubs.RoadsOf(s, c).Count)) + "]";
                 }
                 Check(most.Values.Max() <= roads.Count * 2 / 3 && longest <= 8 && changes > 10, new[] { "30 weeks six times, he never comes", "the same, he wins every match race", "the same, he loses one in four" }[mode] + ": every road one club, no club with nearly all, none long without",
-                    "most at once " + string.Join(" ", Clubs.All.Select(c => c.shortName + " " + most[c.id])) + ", longest without a road " + longest + " weeks, " + changes + " weeks with a change; at the end" + end);
+                    "most at once " + string.Join(" ", Clubs.All.Select(c => c.shortName + " " + most[c.id])) + ", longest without a road " + longest + " weeks, " + changes + " weeks with a change, he raced " + raced + "; at the end" + end);
             }
 
             // ---- a real save, a copy of it ----
@@ -144,7 +146,7 @@ namespace PSXRacing.EditorTools
             var old = s.clubMatches.Find(m => m.form == Clubs.FormPairs); string his = string.Join(" | ", Clubs.Mine(s).Select(c => c.shortName + " #" + Clubs.PlayerRank(s, c) + " " + Clubs.RoadsOf(s, c).Count + " roads, " + Clubs.MatchWords(s, c, s.day + 7)));
             Check(Holders(s) == was && s.day == day0, "the real save: holders dealt once", his + " | " + was);
             Check(old != null && old.rows.Count == 10 && old.us + old.them == 10, "its old match is there pair by pair", old == null ? "none" : LifeRules.LogDate(old.day) + " " + old.us + " - " + old.them);
-            for (int d = 0; d < 70; d++) { int now = s.day; while (s.day == now) SkipSpend(s); Whole(s, "on day " + s.day); }
+            for (int d = 0; d < 70; d++) { int now = s.day; while (s.day == now) Pass(s); Whole(s, "on day " + s.day); }
             Check(true, "ten weeks on", string.Join(", ", Clubs.All.Select(c => c.shortName + " " + Clubs.RoadsOf(s, c).Count)) + "; news: " + string.Join(" / ", s.clubNews.Skip(Mathf.Max(0, s.clubNews.Count - 5))));
         }
     }

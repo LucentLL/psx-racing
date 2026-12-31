@@ -124,6 +124,23 @@ namespace PSXRacing.LifeSim
             return false;
         }
 
+        /// <summary>
+        /// THE CLUB'S OWN PEOPLE AT THE START OF ITS ROAD: which members stand there today and the car each came in, <see cref="MembersAtStart"/> at most. The
+        /// same all day, others another day; never him, and nobody who is in this race. Empty where nobody holds (deck, strip, open city). Only the list:
+        /// where they stand is the placing code's business (PeopleLife).
+        /// </summary>
+        public static List<(string alias, CarSpec car)> AtTheStart(LifeState s, int track, out ClubDef club)
+        {
+            var list = new List<(string, CarSpec)>(); string road = RoadOf(TrackCatalog.At(track)); club = HolderOf(s, road); if (club == null) return list;
+            var racing = new HashSet<string>((RaceHandoff.ClubNames ?? "").Split(';')) { RaceHandoff.ClubOpponent ?? "" };
+            var who = Board(s, club).FindAll(e => !e.IsPlayer && !racing.Contains(e.alias)); var rng = new System.Random(Hash("start:" + road + ":" + s.day));
+            while (who.Count > 0 && list.Count < MembersAtStart)
+            {
+                int i = rng.Next(who.Count); var car = MemberCar(club, who[i].alias); if (car != null) list.Add((who[i].alias, car)); who.RemoveAt(i);
+            }
+            return list;
+        }
+
         // =================== the draw ===================
 
         /// <summary>The match of this club in the week of that day, drawn or run; null when it is not known yet (or the week has none).</summary>
@@ -143,6 +160,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         static void DrawMatches(LifeState s)
         {
+            bool Full(ClubDef x) => RoadsOf(s, x).Count >= RoadsEnough;
             int round = WeekIndex(s.day) / FixtureEveryWeeks, week = LifeRules.WeekStart(s.day) + (IsFixtureWeek(s.day) ? 0 : 7 * (FixtureEveryWeeks - 1));
             bool Known(string road) => s.clubMatches.Exists(m => !m.done && m.road == road);
             // (his own clubs first: what is left over is the others' affair)
@@ -169,6 +187,7 @@ namespace PSXRacing.LifeSim
                     foreach (bool going in new[] { attack, !attack })
                     {
                         if (!going && mine && day - s.day < NoticeDays) continue;   // (his club is never attacked without notice)
+                        if (going ? !mine && Full(c) : Full(o)) continue;
                         var pool = RoadsOf(s, going ? o : c); pool.RemoveAll(h => Known(h.road) || !Roads().Exists(r => r.road == h.road));
                         if (pool.Count == 0) continue;
                         var at = pool[new System.Random(Hash("draw:" + week + ":" + c.id)).Next(pool.Count)];
@@ -192,11 +211,13 @@ namespace PSXRacing.LifeSim
 
         public static int TrackOf(string road) { int k = Roads().FindIndex(r => r.road == road); return k < 0 ? TrackCatalog.FirstOffered() : Roads()[k].track; }
 
-        /// <summary>How a match on this course is run: by its width.</summary>
+        static string Said(ClubDef c) => c.shortName.Substring(0, 1) + c.shortName.Substring(1).ToLowerInvariant();
+
+        /// <summary>How a match on this course is run: by its width, and one against one where it is over in half a minute.</summary>
         public static string FormOn(int track)
         {
             var t = TrackCatalog.At(track);
-            return t.IsDragEvent || t.roadWidth < NarrowRoadM ? FormDuels : FormTeam;
+            return t.IsDragEvent || t.roadWidth < NarrowRoadM || t.RaceMeters < ShortRoadM ? FormDuels : FormTeam;
         }
         /// <summary>How many a side, where the match is one race.</summary>
         public static int SideOf(ClubMatch m) => Mathf.Min(MatchTeam, RaceField.MaxFor(TrackCatalog.At(TrackOf(m.road))) / 2);
@@ -212,11 +233,11 @@ namespace PSXRacing.LifeSim
         static void Announce(LifeState s, ClubMatch m)
         {
             var c = ById(m.club); var o = ById(m.other);
-            string road = PhoneTalk.RoadName(TrackOf(m.road)), when = LifeRules.DateLabel(m.day) + ", " + LifeRules.SlotNames[c.raceSlot];
+            string road = PhoneTalk.RoadName(TrackOf(m.road)), when = LifeRules.DateLabel(m.day) + ", " + LifeRules.SlotNames[c.raceSlot].ToLowerInvariant(), form = PhoneTalk.Sentence(FormWords(m));
             Duty.Notice(s, "CLUB MATCH: " + c.shortName + " VS " + o.shortName,
-                (Attacks(m) ? "We go for " + road + ". The " + PhoneTalk.Sentence(o.shortName) + " club has it."
-                            : "The " + PhoneTalk.Sentence(o.shortName) + " club wants " + road + " from us.") +
-                " " + PhoneTalk.Sentence(when) + ". " + PhoneTalk.Sentence(FormWords(m)) + ". The winner has the road.");
+                (Attacks(m) ? "We go for " + road + ". The " + Said(o) + " club has it."
+                            : "The " + Said(o) + " club wants " + road + " from us.") +
+                " " + when + ". " + char.ToUpperInvariant(form[0]) + form.Substring(1) + ". The winner has the road.");
         }
 
         /// <summary>"MATCH VS EURO  ·  FOR BLOWING ROCK  ·  BEST OF THREE, ONE ON ONE"; before the draw the other club alone.</summary>
@@ -404,13 +425,14 @@ namespace PSXRacing.LifeSim
                 m.to = good && won ? Mathf.Max(1, me - PlacesPerMatch) : !good && m.us < m.them ? Mathf.Min(b.Count, me + PlacesPerMatch) : me;
                 var you = b[me - 1]; b.RemoveAt(me - 1); b.Insert(m.to - 1, you);
             }
-            s.calendarLog.Add(LifeRules.LogDate(m.day) + ": club match " + PhoneTalk.Sentence(score + end));
             // told by mail: what he did not see himself, and a road lost
+            string told = Said(c) + " " + m.us + " - " + m.them + " " + Said(o);
+            s.calendarLog.Add(LifeRules.LogDate(m.day) + ": club match " + told + (hold == null ? "" : ". " + PhoneTalk.RoadName(TrackOf(m.road)) + (m.moved ? " goes to the " : " stays with the ") + Said(ById(hold.club)) + " club"));
             bool lost = m.moved && had == c.id;
             if (!m.taken || lost)
                 Duty.Notice(s, lost ? "CLUB: WE LOST " + road : "CLUB MATCH: " + score,
-                    (m.taken ? "" : "You were not there. ") + PhoneTalk.Sentence(score) + ". " +
-                    (hold == null ? "" : lost ? "The " + PhoneTalk.Sentence(o.shortName) + " club has " + PhoneTalk.RoadName(TrackOf(m.road)) + " now, and our cut of its purses with it."
+                    (m.taken ? "" : "You were not there. ") + told + ". " +
+                    (hold == null ? "" : lost ? "The " + Said(o) + " club has " + PhoneTalk.RoadName(TrackOf(m.road)) + " now, and our cut of its purses with it."
                         : PhoneTalk.RoadName(TrackOf(m.road)) + (ById(hold.club) == c ? " is ours." : " is theirs.")));
             m.seen = !m.taken;   // the page opens by itself only for a match he drove in
         }
@@ -467,7 +489,7 @@ namespace PSXRacing.LifeSim
                 int rank = PlayerRank(s, c), sum = 0; var roads = RoadsOf(s, c);
                 foreach (var h in roads) sum += CutOf(h, s.day, rank);
                 if (sum <= 0) continue;
-                all += sum; said.Add(MenuKit.Money(sum) + " from the " + PhoneTalk.Sentence(c.shortName) + " club's " + roads.Count + (roads.Count == 1 ? " road" : " roads"));
+                all += sum; said.Add(MenuKit.Money(sum) + " from the " + Said(c) + " club's " + roads.Count + (roads.Count == 1 ? " road" : " roads"));
             }
             foreach (var h in s.clubRoads) h.run = 0;
             s.clubCut = all;
