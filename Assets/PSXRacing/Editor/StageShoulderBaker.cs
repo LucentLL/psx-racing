@@ -49,37 +49,51 @@ namespace PSXRacing.EditorTools
                 return ok;
             }
             float Look(float[] a, float al) { int lo = 0, hi = s.Count - 1; while (hi - lo > 1) { int m = (lo + hi) / 2; if (s[m] <= al) lo = m; else hi = m; } return Mathf.Lerp(a[lo], a[hi], Mathf.InverseLerp(s[lo], s[hi], al)); }
-            public float M(float al) => Look(mask, al);
-            public float Bend(float al) => Look(bend, al);
+            // (every line that depends on the metres along only: once every 5 cm, then read)
+            const float Step = 0.05f; float[] tM, tBend, tWide, tRim, tLoose, tBorder, tH; float t0;
+            float Read(float[] a, float al) { float u = Mathf.Max(0f, (al - t0) / Step); int i = (int)u; if (i > a.Length - 2) return a[a.Length - 1]; return a[i] + (a[i + 1] - a[i]) * (u - i); }
+            public void Tables()
+            {
+                t0 = s[0]; int n = Mathf.CeilToInt((s[s.Count - 1] - t0) / Step) + 3; float[] Of(System.Func<float, float> F) { var a = new float[n]; for (int i = 0; i < n; i++) a[i] = F(t0 + i * Step); return a; }
+                var m = Of(q => Look(mask, q)); var b = Of(q => Look(bend, q)); var w = Of(q => Look(wide, q)); tM = m; tBend = b; tWide = w; tRim = Of(Rim0); tLoose = Of(Loose0); tBorder = Of(Border0); tH = Of(H0);
+            }
+            public float M(float al) => Read(tM, al);
+            public float Bend(float al) => Read(tBend, al);
+            public float Rim(float al) => Read(tRim, al);
+            public float Loose(float al) => Read(tLoose, al);
+            public float Border(float al) => Read(tBorder, al);
             /// <summary>How far out the ground beside the road can be lowered, metres past the asphalt.</summary>
-            public float Wide(float al) => Look(wide, al);
+            public float Wide(float al) => Read(tWide, al);
             float N(float x, float k) => Mathf.PerlinNoise(x + seed, k) * 2f - 1f;
             /// <summary>Where the asphalt breaks off, metres past the painted line: 4 to 18 inches, with bites out of it.</summary>
-            public float Rim(float al)
+            float Rim0(float al)
             {
                 float m = M(al); if (m <= 0f) return 0f;
-                float w = 0.26f + 0.17f * N(al / 7.3f, 91.7f) + 0.11f * N(al / 1.9f, 95.3f) + 0.08f * N(al / 0.75f, 99.1f) - 0.16f * Mathf.Clamp01(N(al / 2.7f, 103.9f) * 3f - 1.2f);
+                float w = 0.27f + 0.20f * N(al / 7.3f, 91.7f) + 0.22f * N(al / 1.9f, 95.3f) + 0.20f * N(al / 0.8f, 99.1f) - 0.22f * Mathf.Clamp01(N(al / 2.7f, 103.9f) * 4f - 1.2f);
                 return m * Mathf.Clamp(w, 0.09f, 0.46f);
             }
             /// <summary>How much gravel lies at a place, 0 (grass or leaves up to the asphalt) to 1: in stretches, and outside of bends.</summary>
-            float Patch(float al) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.38f, N(al / 47f, 3.1f) + 0.45f * N(al / 17f, 9.7f) + 0.8f * Bend(al) - 0.05f));
+            float Patch(float al) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.38f, N(al / 47f, 3.1f) + 0.45f * N(al / 17f, 9.7f) + 0.8f * Bend(al) + 0.08f));
+            /// <summary>How far the dirt is worn into the grass from the asphalt on, metres: uneven, in places nothing.</summary>
+            public float Dirt(float al) => Mathf.Clamp(0.24f + 0.42f * N(al / 11f, 131.3f) + 0.36f * N(al / 3.7f, 137.9f) + 0.22f * N(al / 1.2f, 141.1f), 0.01f, 0.75f);
             /// <summary>The gravel's outer line before it is held to the asphalt and to the verge (its picture runs in from here).</summary>
-            public float Loose(float al)
+            float Loose0(float al)
             {
                 float b = Mathf.Lerp(0.20f + 0.16f * N(al / 5.3f, 15.7f), 0.95f + 0.60f * N(al / 23f, 27.9f) + 0.30f * Bend(al), Patch(al)) + 0.12f * N(al / 2.9f, 21.3f) + 0.05f * N(al / 1.1f, 33.7f);
                 return Mathf.Lerp(Strip, b, M(al));
             }
-            public float Border(float al) => Mathf.Lerp(Strip, Mathf.Clamp(Loose(al), Rim(al) + 0.012f, Mathf.Max(Strip * 0.98f, Mathf.Min(Wide(al) - 0.2f, MaxB))), M(al));
+            float Border0(float al) => Mathf.Lerp(Strip, Mathf.Clamp(Loose(al), Rim(al) + 0.012f, Mathf.Max(Strip * 0.98f, Mathf.Min(Wide(al) - 0.2f, MaxB))), M(al));
             /// <summary>How far the ground beside the asphalt lies under the level it had: 2 to 5 inches, changing slowly along the road, a little rough, gone where the verge ends.</summary>
             public float Low(float e, float al)
             {
                 float m = M(al), w = Wide(al); if (m <= 0f || e >= w) return 0f; float b = Border(al), x = Mathf.Max(0f, e - Rim(al));
-                float h = Mathf.Clamp(0.092f + 0.075f * N(al / 61f, 41.1f) + 0.050f * N(al / 17f, 57.9f) + 0.015f * Bend(al), 0.050f, 0.132f);
+                float h = Read(tH, al);
                 float rough = 0.018f * N(al / 1.7f, 63.1f + e * 1.3f) + 0.010f * N(al / 0.8f, 71.7f + e * 2.1f), rut = 0.020f * Mathf.Exp(-(x - 0.22f) * (x - 0.22f) / 0.03f) * Mathf.Clamp01(N(al / 15f, 83.3f) + 0.35f);
                 float outw = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(Mathf.Min(Mathf.Clamp(b, 0.55f, 1.5f), w * 0.5f), w, e));
                 float sod = w - b > 0.6f && e > b + 0.3f ? 0.05f * Mathf.Clamp01(N(al / 23f, 117.3f) * 1.1f + 0.35f) * Mathf.Sin(Mathf.PI * Mathf.Clamp01(Mathf.InverseLerp(b + 0.3f, w, e))) : 0f;
                 return m * Mathf.Max(0.035f, h + rough + rut) * outw - m * sod;
             }
+            float H0(float al) => Mathf.Clamp(0.092f + 0.075f * N(al / 61f, 41.1f) + 0.050f * N(al / 17f, 57.9f) + 0.015f * Bend(al), 0.050f, 0.132f);
             /// <summary>The drawn ground: under the asphalt's broken edge at once.</summary>
             public float Sink(float e, float al) => e < Rim(al) - 0.001f ? 0f : Low(e, al);
             /// <summary>What the wheels stand on: the same, over a foot instead of a face (a wheel's ray would strike an upright one).</summary>
@@ -125,6 +139,7 @@ namespace PSXRacing.EditorTools
                 // 6 m clear of anything, then 7 m to come in
                 R.mask = new float[nr]; for (int i = 0; i < nr; i++) { float d = 99f; for (int j = i; j >= 0 && R.s[i] - R.s[j] < 14f; j--) if (free[j] < 0.5f || !R.joined[j]) { d = Mathf.Min(d, R.s[i] - R.s[j]); break; } for (int j = i; j < nr && R.s[j] - R.s[i] < 14f; j++) if (free[j] < 0.5f || !R.joined[j]) { d = Mathf.Min(d, R.s[j] - R.s[i]); break; } R.mask[i] = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(4f, 11f, Mathf.Min(d, Mathf.Min(R.s[i] - R.s[0] , R.s[nr - 1] - R.s[i])))); if (i > 0) { len += R.s[i] - R.s[i - 1]; held += (R.s[i] - R.s[i - 1]) * R.mask[i]; } }
             }
+            foreach (var R in rails) R.Tables(); var clock = System.Diagnostics.Stopwatch.StartNew(); void Tick(string w) => Debug.Log("[Shoulders] " + id + " " + w + " after " + (clock.ElapsedMilliseconds / 1000f).ToString("0.0") + " s");
             // the verge's own ground: its picture by the metre
             float tile = 13f, ux = 0f, uz = 0f; { var m = verges[0].sharedMesh; var v = m.vertices; var uv = m.uv; int a = 0, b = 0; float far = 0f; for (int i = 1; i < v.Length; i++) if (Mathf.Abs(v[i].x - v[0].x) > far) { far = Mathf.Abs(v[i].x - v[0].x); b = i; } tile = (v[b].x - v[a].x) / (uv[b].x - uv[a].x); ux = v[a].x - uv[a].x * tile; uz = v[a].z - uv[a].y * tile; }
             foreach (var f in verges) { var m = f.sharedMesh; var v = m.vertices; var c = m.colors; if (c.Length != v.Length) continue; for (int i = 0; i < v.Length; i++) for (int k = 0; k < 2; k++) if (rails[k].At(v[i], out float e, out float al) && Mathf.Abs(e - Strip) < 0.08f) rails[k].verge.Add((al, c[i])); }
@@ -133,11 +148,11 @@ namespace PSXRacing.EditorTools
             var dips = new SortedDictionary<int, byte>(); foreach (var R in rails) for (int i = 0; i + 1 < R.s.Count; i++) { if (!R.joined[i]) continue; Vector3 o = (R.outp[i] - R.inn[i]); o.y = 0f; o.Normalize(); float L1 = R.s[i + 1] - R.s[i]; for (float t = 0f; t < L1; t += 0.24f) for (float e = 0.06f; e < Reach; e += 0.24f) { float d = R.Low(e, R.s[i] + t); if (d < 0.004f) continue; var p = Vector3.Lerp(R.inn[i], R.inn[i + 1], t / L1) + o * e; int key = StageShoulders.Cell(p.x, p.z); byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(d * 1000f), 0, 255); if (!dips.TryGetValue(key, out byte was) || was < b) dips[key] = b; } }
             if (!AssetDatabase.IsValidFolder("Assets/PSXRacing/Resources/StageShoulders")) AssetDatabase.CreateFolder("Assets/PSXRacing/Resources", "StageShoulders");
             string file = Dir + "/" + id + ".asset"; var asset = ScriptableObject.CreateInstance<StageShoulders>(); AssetDatabase.CreateAsset(asset, file); int tb = 0, ta = 0, got = 0; float low = 0f; string warn = "";
-            for (int k = 0; k < 2; k++) Do(strips[k], rails[k], null, true);
-            foreach (var f in verges) Do(f, rails[0], rails[1], false);
+            Tick("ready"); for (int k = 0; k < 2; k++) { Do(strips[k], rails[k], null, true); Tick("strip " + k); }
+            foreach (var f in verges) Do(f, rails[0], rails[1], false); Tick("verges");
             void Do(MeshFilter f, Rail A, Rail B, bool strip)
             {
-                var src = f.sharedMesh; var cut = Cut(src, f.transform.localToWorldMatrix, A, B, strip, tile, ux, uz, ref low, ref warn); tb += src.triangles.Length / 3; if (cut == null) return; got++;
+                var src = f.sharedMesh; var cut = Cut(src, f.transform.localToWorldMatrix, A, B, strip, tile, ux, uz, ref low, ref warn); if (strip) Tick("cut " + cut?.Count); tb += src.triangles.Length / 3; if (cut == null) return; got++;
                 foreach (var made in cut) { if (!made.name.StartsWith("SC")) for (int q = 0; q < made.subMeshCount; q++) ta += (int)made.GetIndexCount(q) / 3; made.name = made.name + "_" + src.name; AssetDatabase.AddObjectToAsset(made, asset); from.Add(src.name); to.Add(made); }
             }
             asset.from = from.ToArray(); asset.to = to.ToArray(); asset.dipAt = System.Linq.Enumerable.ToArray(dips.Keys); asset.dip = System.Linq.Enumerable.ToArray(dips.Values); EditorUtility.SetDirty(asset); AssetDatabase.SaveAssets(); Object.DestroyImmediate(root);
@@ -160,7 +175,7 @@ namespace PSXRacing.EditorTools
             for (int pass = 0; pass < 7; pass++)
             {
                 var mid = new Dictionary<long, int>(); var next = new List<int>(tri.Count * 2); bool any = false;
-                int Mid(int a, int b) { long k = a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a; if (mid.TryGetValue(k, out int m)) return m; m = -1; float fine = strip && Mathf.Min(v[a].e, v[b].e) < 0.48f ? 0.30f : Fine; if ((v[a].p - v[b].p).sqrMagnitude > fine * fine && Live(a, b) && Near(a, b)) { m = v.Count; v.Add(a < b ? Mix(v[a], v[b], 0.5f) : Mix(v[b], v[a], 0.5f)); any = true; } mid[k] = m; return m; }
+                int Mid(int a, int b) { long k = Pair(a, b); if (mid.TryGetValue(k, out int m)) return m; m = -1; float fine = strip && Mathf.Min(v[a].e, v[b].e) < 0.48f ? 0.30f : Fine; if ((v[a].p - v[b].p).sqrMagnitude > fine * fine && Live(a, b) && Near(a, b)) { m = v.Count; v.Add(a < b ? Mix(v[a], v[b], 0.5f) : Mix(v[b], v[a], 0.5f)); any = true; } mid[k] = m; return m; }
                 for (int q = 0; q < tri.Count; q += 3)
                 {
                     int a = tri[q], b = tri[q + 1], c = tri[q + 2], x = Mid(a, b), y = Mid(b, c), z = Mid(c, a); int cnt = (x >= 0 ? 1 : 0) + (y >= 0 ? 1 : 0) + (z >= 0 ? 1 : 0);
@@ -177,7 +192,7 @@ namespace PSXRacing.EditorTools
             void Split(List<int> src3, System.Func<V, float> F, List<int> under, List<int> over)
             {
                 var f = new List<float>(v.Count); for (int i = 0; i < v.Count; i++) f.Add(F(v[i]));
-                var cut = new Dictionary<long, int>(); int On(int a, int b) { long k = a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a; if (cut.TryGetValue(k, out int m)) return m; int lo = a < b ? a : b, hi = a < b ? b : a; m = v.Count; v.Add(Mix(v[lo], v[hi], f[lo] / (f[lo] - f[hi]))); f.Add(0f); cut[k] = m; return m; }
+                var cut = new Dictionary<long, int>(); int On(int a, int b) { long k = Pair(a, b); if (cut.TryGetValue(k, out int m)) return m; int lo = a < b ? a : b, hi = a < b ? b : a; m = v.Count; v.Add(Mix(v[lo], v[hi], f[lo] / (f[lo] - f[hi]))); f.Add(0f); cut[k] = m; return m; }
                 void Out(int a, int b, int c) { float g = f[a] + f[b] + f[c]; if (g == 0f) g = F(new V { p = (v[a].p + v[b].p + v[c].p) / 3f, e = (v[a].e + v[b].e + v[c].e) / 3f, s = (v[a].s + v[b].s + v[c].s) / 3f, rail = v[a].rail }); var l = g < 0f ? under : over; l.Add(a); l.Add(b); l.Add(c); }
                 for (int q = 0; q < src3.Count; q += 3)
                 {
@@ -206,7 +221,8 @@ namespace PSXRacing.EditorTools
                 foreach (int i in l)
                 {
                     if (!map.TryGetValue(i, out int o)) { var q = v[i]; var nn = (q.n + (n1[id[i]].normalized - n0[id[i]].normalized)).normalized; var kt = q.rail >= 0 ? Ra(q.rail).kTile : 1f; var u = k == 0 && q.rail >= 0 ? new Vector2(q.s / kt, 1f - (Ra(q.rail).Loose(q.s) - q.e) / Strip) : !strip ? q.uv : new Vector2((q.p.x - ux) / tile, (q.p.z - uz) / tile);      // (v 1 = the gravel's outer line: the shader's grass creeps in from there)
-                        var col1 = q.c; if (q.rail >= 0) { var R = Ra(q.rail); if (strip && k == 1) col1 = Color.Lerp(col1, R.Verge(q.s, col1), 1f); col1.r *= Mathf.Lerp(1f, Mathf.Lerp(0.50f, 1f, Mathf.InverseLerp(0f, 0.34f, Edge(q) - R.Rim(q.s))), R.M(q.s)); } map[i] = o = Put(np[i], nn, col1, u); }      // (r: the sky it sees; less of it under the asphalt's edge)
+                        var col1 = q.c; if (q.rail >= 0) { var R = Ra(q.rail); if (strip && k == 1) col1 = Color.Lerp(col1, R.Verge(q.s, col1), 1f); float past = Mathf.Max(0f, Edge(q) - R.Rim(q.s)), mk = R.M(q.s); col1.r *= Mathf.Lerp(1f, Mathf.Lerp(0.50f, 1f, Mathf.InverseLerp(0f, 0.34f, past)), mk);
+                            if (strip || k == 0) { col1.b = Mathf.Lerp(1f, Mathf.Lerp(0.42f, 1f, Mathf.SmoothStep(0f, 1f, past / 0.26f)), mk); col1.g = k == 0 ? 1f : Mathf.Lerp(1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 1.15f, past / R.Dirt(q.s))), mk); } } map[i] = o = Put(np[i], nn, col1, u); }      // (r: the sky it sees; less of it under the asphalt's edge)
                     parts[k].Add(o);
                 }
             }
@@ -231,7 +247,7 @@ namespace PSXRacing.EditorTools
             {
                 var map = new Dictionary<int, int>(); var vp = new List<Vector3>(); var vn = new List<Vector3>(); var vc = new List<Color32>(); var vu = new List<Vector2>(); int My(int i) { if (map.TryGetValue(i, out int o)) return o; map[i] = o = vp.Count; vp.Add(op[i]); vn.Add(on[i]); vc.Add(oc[i]); vu.Add(ou[i]); return o; }
                 for (int k = 0; k < 3; k++) for (int i = 0; i < l[k].Count; i++) l[k][i] = My(l[k][i]);
-                var m = new Mesh { indexFormat = vp.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 }; m.SetVertices(vp); m.SetNormals(vn); if (hasC) m.SetColors(vc); m.SetUVs(0, vu); m.subMeshCount = 2; m.SetTriangles(l[0], 0, false); m.SetTriangles(l[strip ? 2 : 1], 1, false); m.RecalculateBounds(); m.name = strip ? "SK" : "SH"; all.Add(m);
+                var m = new Mesh { indexFormat = vp.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 }; Fill(m, vp, vn, vc, vu); m.subMeshCount = 2; m.SetTriangles(l[0], 0, false); m.SetTriangles(l[strip ? 2 : 1], 1, false); m.RecalculateBounds(); m.name = strip ? "SK" : "SH"; all.Add(m);
             }
             if (strip)
             {   // the ground on the strip as pieces of their own (the live grass stands on what is called RoadEdge), and the solid under all of it
@@ -241,13 +257,23 @@ namespace PSXRacing.EditorTools
                     foreach (var l in by.Values)
                     {
                         var map = new Dictionary<int, int>(); var vp = new List<Vector3>(); var vn = new List<Vector3>(); var vc = new List<Color32>(); var vu = new List<Vector2>(); var ix = new List<int>(l.Count); foreach (int i in l) { if (!map.TryGetValue(i, out int o)) { map[i] = o = vp.Count; vp.Add(P1(i)); if (!bare) { vn.Add(on[i]); vc.Add(oc[i]); vu.Add(ou[i]); } } ix.Add(o); }
-                        var m = new Mesh { name = name, indexFormat = vp.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 }; m.SetVertices(vp); if (!bare) { m.SetNormals(vn); if (hasC) m.SetColors(vc); m.SetUVs(0, vu); } m.SetTriangles(ix, 0, false); m.RecalculateBounds(); all.Add(m);
+                        var m = new Mesh { name = name, indexFormat = vp.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 }; if (bare) m.SetVertices(vp); else Fill(m, vp, vn, vc, vu); m.SetTriangles(ix, 0, false); m.RecalculateBounds(); all.Add(m);
                     }
                 }
                 Piece("SG", parts[1], i => op[i], false); Piece("SC", solid, i => v[i].p + Vector3.down * A.Solid(v[i].e, v[i].s), true);
             }
             return all;
         }
+        // (28 bytes a corner: the light's normal in four)
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Raw { public Vector3 p; public sbyte x, y, z, w; public Color32 c; public Vector2 uv; }
+        static void Fill(Mesh m, List<Vector3> p, List<Vector3> n, List<Color32> c, List<Vector2> uv)
+        {
+            var a = new Raw[p.Count]; for (int i = 0; i < a.Length; i++) { var d = n[i].normalized * 127f; a[i] = new Raw { p = p[i], x = (sbyte)Mathf.RoundToInt(d.x), y = (sbyte)Mathf.RoundToInt(d.y), z = (sbyte)Mathf.RoundToInt(d.z), c = c[i], uv = uv[i] }; }
+            m.SetVertexBufferParams(a.Length, new UnityEngine.Rendering.VertexAttributeDescriptor(UnityEngine.Rendering.VertexAttribute.Position, UnityEngine.Rendering.VertexAttributeFormat.Float32, 3), new UnityEngine.Rendering.VertexAttributeDescriptor(UnityEngine.Rendering.VertexAttribute.Normal, UnityEngine.Rendering.VertexAttributeFormat.SNorm8, 4),
+                new UnityEngine.Rendering.VertexAttributeDescriptor(UnityEngine.Rendering.VertexAttribute.Color, UnityEngine.Rendering.VertexAttributeFormat.UNorm8, 4), new UnityEngine.Rendering.VertexAttributeDescriptor(UnityEngine.Rendering.VertexAttribute.TexCoord0, UnityEngine.Rendering.VertexAttributeFormat.Float32, 2)); m.SetVertexBufferData(a, 0, 0, a.Length);
+        }
+        /// <summary>An edge's key, well stirred: a long's own hash is low ^ high, and neighbours along a strip would all fall into a few heaps.</summary>
+        static long Pair(int a, int b) => unchecked((((long)Mathf.Min(a, b) << 32) | (uint)Mathf.Max(a, b)) * -7046029254386353131L);
         static Vector3 Outw(Rail R, float s, ref int hint) { int lo = 0, hi = R.s.Count - 1; while (hi - lo > 1) { int m = (lo + hi) / 2; if (R.s[m] <= s) lo = m; else hi = m; } var o = Vector3.Lerp(R.outp[lo] - R.inn[lo], R.outp[hi] - R.inn[hi], Mathf.InverseLerp(R.s[lo], R.s[hi], s)); o.y = 0f; return o.normalized; }
     }
 }

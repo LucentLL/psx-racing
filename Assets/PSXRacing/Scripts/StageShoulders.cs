@@ -86,13 +86,18 @@ namespace PSXRacing
             List<MeshRenderer> me; MeshRenderer gravel, ground; Material road, g, e;
             /// <summary>The gravel with the road's dirt in it: the built one is the asphalt's own gray, and the two ran together into one band.</summary>
             static readonly Dictionary<Material, Material> stones = new Dictionary<Material, Material>();
-            static Material Stone(Material m) { if (stones.TryGetValue(m, out var o) && o != null) return o; o = new Material(m) { name = m.name }; var c = m.GetColor("_Color"); o.SetColor("_Color", new Color(c.r * 1.42f, c.g * 1.16f, c.b * 0.88f, c.a)); stones[m] = o; return o; }
+            static readonly int ColorId = Shader.PropertyToID("_Color"), TintId = Shader.PropertyToID("_HouseTint");
+            static Material Stone(Material m, bool dirt) { if (stones.TryGetValue(m, out var o) && o != null) return o; o = new Material(m) { name = m.name }; Tint(m, o, dirt); stones[m] = o; return o; }
+            /// <summary>What the season, the weather and the LAB rows write into the scene's own materials goes over too; on top of it the dirt and the shade per corner (PSX/Lit _HouseTint 3).</summary>
+            static void Tint(Material m, Material o, bool dirt) { o.CopyPropertiesFromMaterial(m); if (dirt) { var c = m.GetColor(ColorId); o.SetColor(ColorId, new Color(c.r * 1.12f, c.g * 1.02f, c.b * 0.90f, c.a)); } o.SetFloat(TintId, 3f); }
+            static int nextTint;
             public void Of(List<MeshRenderer> m, MeshRenderer gr, MeshRenderer ed, Material rd) { me = m; gravel = gr; ground = ed; road = rd; LateUpdate(); }
             void LateUpdate()
             {
-                if (gravel == null || ground == null || (gravel.sharedMaterial == g && ground.sharedMaterial == e)) return;
-                g = gravel.sharedMaterial; e = ground.sharedMaterial; var stone = Stone(g);
-                foreach (var r in me) { string n = r.GetComponent<MeshFilter>().sharedMesh.name; r.sharedMaterials = n.StartsWith("SK_", System.StringComparison.Ordinal) ? new[] { stone, road } : n.StartsWith("SG_", System.StringComparison.Ordinal) ? new[] { e } : new[] { stone, e }; }
+                if (gravel == null || ground == null) return;
+                if (gravel.sharedMaterial == g && ground.sharedMaterial == e) { if (Time.frameCount >= nextTint) { nextTint = Time.frameCount + 90; if (g != null) Tint(g, Stone(g, true), true); if (e != null) Tint(e, Stone(e, false), false); } return; }
+                g = gravel.sharedMaterial; e = ground.sharedMaterial; if (g == null || e == null) return; Material stone = Stone(g, true), sod = Stone(e, false);
+                foreach (var r in me) { string n = r.GetComponent<MeshFilter>().sharedMesh.name; r.sharedMaterials = n.StartsWith("SK_", System.StringComparison.Ordinal) ? new[] { stone, road } : n.StartsWith("SG_", System.StringComparison.Ordinal) ? new[] { sod } : new[] { stone, e }; }
             }
         }
     }

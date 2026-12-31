@@ -2855,7 +2855,9 @@ Shader "PSX/Lit"
                 // HOUSE WALLS (CityMeshes.HouseWalls.cs): a house's siding colour, x2 the vertex colour (128 grey = as painted)
                 // (houses round 3: 2 = the roof shingles - only vertices marked alpha 1 by the house roofs take it)
                 half3 hkL = half3(1, 1, 1);
-                if (_HouseTint > 0.5 && (_HouseTint < 1.5 || v.color.a > 0.99)) { half3 hk = (half3)(v.color.rgb * 2.0); amb *= hk; sunL *= hk; if (_PSXPaintLamp > 0.5) hkL = hk; }
+                // (12-31, StageShoulders) 3 = the ground beside the asphalt: g 0 = dirt worn into the grass, b = the shade under the broken edge
+                if (_HouseTint > 2.5) { half3 sk = lerp(half3(1.10, 0.84, 1.20), half3(1, 1, 1), (half3)v.color.g) * (half3)v.color.b; amb *= sk; sunL *= sk; }
+                else if (_HouseTint > 0.5 && (_HouseTint < 1.5 || v.color.a > 0.99)) { half3 hk = (half3)(v.color.rgb * 2.0); amb *= hk; sunL *= hk; if (_PSXPaintLamp > 0.5) hkL = hk; }
             #ifdef PSX_PAINTVARY
                 o.paint = hkL;
             #endif
