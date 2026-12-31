@@ -907,8 +907,9 @@ namespace PSXRacing.LifeSim
         /// career is made, so backing out of it changes nothing.</summary>
         void AskLicense(RectTransform root, string chosen)
         {
+            // Solid: at 92 % the name page's words stood behind the question (2026-12-30).
             var ask = MenuKit.Stretch(root, "License", new Vector2(0f, 0f), new Vector2(1f, 1f), 0f, 0f, 0f, 0f,
-                tunnelBlack ? WizardBg : new Color(0.08f, 0.08f, 0.08f, 1f));
+                tunnelBlack ? new Color(0.045f, 0.045f, 0.045f, 1f) : new Color(0.08f, 0.08f, 0.08f, 1f));
             void Begin(bool firstDrive)
             {
                 wizFirstDrive = firstDrive;
