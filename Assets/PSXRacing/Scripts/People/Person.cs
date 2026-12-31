@@ -15,7 +15,7 @@ namespace PSXRacing.People
         /// <summary>Who is here now, for the tick and for the checks.</summary>
         public static readonly List<Person> All = new List<Person>();
         /// <summary>He looks at a walker this near (m), and turns the head this far (degrees).</summary>
-        public const float LookM = 5f, LookDeg = 62f;
+        public const float LookM = 5f, LookDeg = 45f, TryDeg = 80f;
 
         public PeopleKit.Figure fig;
         public int loop;
@@ -107,7 +107,7 @@ namespace PSXRacing.People
             {
                 var d = transform.InverseTransformPoint(walker.Value) - new Vector3(0f, fig.crown - 0.12f, 0f); float flat = new Vector2(d.x, d.z).magnitude;
                 float a = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
-                if (flat < LookM && flat > 0.3f && Mathf.Abs(a) < 105f) { wantYaw = Mathf.Clamp(a, -LookDeg, LookDeg); wantPitch = Mathf.Clamp(-Mathf.Atan2(d.y, flat) * Mathf.Rad2Deg, -18f, 18f); }
+                if (flat < LookM && flat > 0.3f && Mathf.Abs(a) < TryDeg) { wantYaw = Mathf.Clamp(a, -LookDeg, LookDeg); wantPitch = Mathf.Clamp(-Mathf.Atan2(d.y, flat) * Mathf.Rad2Deg, -18f, 18f); }
             }
             float k = lastAt < 0f ? 1f : 1f - Mathf.Exp(-3.5f * Mathf.Min(0.1f, now - lastAt)); lastAt = now;
             yaw += (wantYaw - yaw) * k; pitch += (wantPitch - pitch) * k;
