@@ -49,10 +49,34 @@ namespace PSXRacing
         // (P1 11-23, "lights are flickering on ground and trees while driving") the lamps' height over
         // the ground, measured now and then; the ground itself follows the car every frame
         [System.NonSerialized] float poolLampH = float.NaN;
-        [System.NonSerialized] float poolLampTo;    // (lampstill-1230) what the last ray measured: poolLampH goes there a little every frame
+        [System.NonSerialized] PoolLamp poolLamp = PoolLamp.None;   // (lampstill-1230) the same, measured in every frame
         [System.NonSerialized] int poolLampFrame = -1;
-        /// <summary>The time the height takes to follow a measured one (s): 35 % in 0.3 s, as it was, but not in one step.</summary>
-        const float PoolLampEaseS = 0.7f;
+
+        /// <summary>(lampstill-1230) How high a car's lamps are over the ground, from one ray a frame. A kerb or a pothole is eased over
+        /// <see cref="EaseS"/>, but the height kept is never further than <see cref="Band"/> from the measured one: a car that takes off
+        /// keeps its light on the road it left. A step of over <see cref="Big"/> has to last <see cref="Wait"/>: a gap in a bridge's deck
+        /// under the ray for one frame is no ground six metres down. On the picture's clock: in a pause nothing moves.</summary>
+        public struct PoolLamp
+        {
+            public const float EaseS = 0.7f, Band = 0.25f, Big = 0.5f, Wait = 0.05f, Least = 0.3f, Unknown = 0.65f;
+            public float h, last, since;
+            public static PoolLamp None => new PoolLamp { h = float.NaN, last = float.NaN, since = -1f };
+
+            /// <summary><paramref name="now"/>: the height the ray says (NaN: it met nothing, the last one stays); <paramref name="delta"/>
+            /// under 0: no easing (the tools' pictures outside play).</summary>
+            public void Measured(float now, float clock, float delta)
+            {
+                if (!float.IsNaN(now)) now = Mathf.Max(now, Least);
+                if (float.IsNaN(last) || delta < 0f) { h = last = float.IsNaN(now) ? Unknown : now; since = -1f; return; }
+                if (!float.IsNaN(now))
+                {
+                    if (Mathf.Abs(now - last) <= Big) { last = now; since = -1f; }
+                    else if (since < 0f) since = clock;
+                    else if (clock - since >= Wait) { last = now; since = -1f; }
+                }
+                h = Mathf.Clamp(Mathf.Lerp(h, last, 1f - Mathf.Exp(-delta / EaseS)), last - Band, last + Band);
+            }
+        }
 
         static bool PoolsSupported
         {
@@ -93,27 +117,36 @@ namespace PSXRacing
                 if ((cp - eye).sqrMagnitude > far2) continue;
                 // the ground under the car (a ray now and then: layer 2 is the cars)
                 var top = l.beams[0] != null ? l.beams[0].transform.position : cp + Vector3.up;
-                if (float.IsNaN(l.poolGroundY) || now - l.poolGroundAt > 0.3f || !Application.isPlaying)
+                float groundNow;
+                if (PoolFollows)
                 {
-                    l.poolGroundAt = now;
-                    l.poolGroundY = Physics.Raycast(top + Vector3.up * 0.2f, Vector3.down, out var hit, 6f, ~(1 << 2), QueryTriggerInteraction.Ignore)
-                        ? hit.point.y : top.y - 0.65f;
-                    // P1: the lamp's height over its ground, eased (a kerb or a pothole under the ray is no step)
-                    float hNow = Mathf.Clamp(top.y - l.poolGroundY, 0.3f, 1.5f);
-                    l.poolLampTo = hNow;
-                    if (float.IsNaN(l.poolLampH) || !Application.isPlaying) l.poolLampH = hNow;
+                    // (lampstill-1230) measured in EVERY frame, once (two pushes a frame), and the ground under the lamps is where that
+                    // says it is. It was measured every 0.3 s and stood still in between unless NIGHT 4 was on, which is off in the
+                    // game: on a grade a car's light jumped by over a quarter in one frame about once a second in a race of Uptown
+                    // Loop, and went out now and then. Whoever has no place in the per-pixel table (four cars) has nothing but this.
+                    if (l.poolLampFrame != Time.frameCount || !Application.isPlaying)
+                    {
+                        l.poolLampFrame = Time.frameCount;
+                        bool met = Physics.Raycast(top + Vector3.up * 0.2f, Vector3.down, out var hit, 6f, ~(1 << 2), QueryTriggerInteraction.Ignore);
+                        l.poolLamp.Measured(met ? top.y - hit.point.y : float.NaN, now, Application.isPlaying ? PictureClock.delta : -1f);
+                    }
+                    groundNow = top.y - l.poolLamp.h;
                 }
-                if (l.poolLampFrame != Time.frameCount)   // (two pushes a frame)
+                else
                 {
-                    l.poolLampFrame = Time.frameCount;
-                    l.poolLampH = Mathf.Lerp(l.poolLampH, l.poolLampTo, 1f - Mathf.Exp(-PictureClock.delta / PoolLampEaseS));
+                    if (float.IsNaN(l.poolGroundY) || now - l.poolGroundAt > 0.3f || !Application.isPlaying)
+                    {
+                        l.poolGroundAt = now;
+                        l.poolGroundY = Physics.Raycast(top + Vector3.up * 0.2f, Vector3.down, out var hit, 6f, ~(1 << 2), QueryTriggerInteraction.Ignore)
+                            ? hit.point.y : top.y - 0.65f;
+                        // P1: the lamp's height over its ground, eased (a kerb or a pothole under the ray is no step)
+                        float hNow = Mathf.Clamp(top.y - l.poolGroundY, 0.3f, 1.5f);
+                        l.poolLampH = float.IsNaN(l.poolLampH) || !Application.isPlaying ? hNow : Mathf.Lerp(l.poolLampH, hNow, 0.35f);
+                    }
+                    // P1: the ground under the lamps THIS frame (it stood still for 0.3 s while the car climbed: the
+                    // pool's height gate cut the light on a grade in steps - the flicker on the ground and the trees)
+                    groundNow = StreetLights.OccOn && !float.IsNaN(l.poolLampH) ? top.y - l.poolLampH : l.poolGroundY;
                 }
-                // P1: the ground under the lamps THIS frame (it stood still for 0.3 s while the car climbed: the
-                // pool's height gate cut the light on a grade in steps - the flicker on the ground and the trees)
-                // (lampstill-1230) ALWAYS. This cure of 11-23 asked for NIGHT 4, which is off in the game: a car's light
-                // jumped by over a quarter in one frame about once a second in a race of Uptown Loop, and went out now and then.
-                // Whoever has no place in the per-pixel table (four cars) has nothing but his pool: the leader, from 30 m on.
-                float groundNow = (StreetLights.OccOn || PoolFollows) && !float.IsNaN(l.poolLampH) ? top.y - l.poolLampH : l.poolGroundY;
                 // and the ground's slope under the car (its own floor): a pool on a grade lies on the grade
                 var upC = l.transform.up;
                 float gx = 0f, gz = 0f;
