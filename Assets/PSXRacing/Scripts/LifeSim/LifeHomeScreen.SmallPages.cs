@@ -225,7 +225,7 @@ namespace PSXRacing.LifeSim
         {
             const float G = 12f;
             StripName("OPTIONS");
-            float y = CdTop, h = Mathf.Min(y - CdFloor, 250f), w0 = Mathf.Round(ColW * 0.44f), w = (ColW - w0 - 2f * G) * 0.5f;
+            float y = PersonPageOn ? PersonCard(CdTop) : CdTop, h = Mathf.Min(y - CdFloor, 250f), w0 = Mathf.Round(ColW * 0.44f), w = (ColW - w0 - 2f * G) * 0.5f;
             void Card(string name, string icon, string title, string says, float x, float cw, Color bg, UnityEngine.Events.UnityAction act)
             {
                 var b = CdButton(name, x, y, cw, h, bg, act);
