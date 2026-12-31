@@ -23,7 +23,7 @@ namespace PSXRacing.EditorTools
         internal const float Kink = 2f;     // degrees within 10 ft that count as a corner
         const float Joint = 62f, Most = 122f, Inside = 14f;      // the curve across a joint (200 ft) and elsewhere at least, at most (m)
         const float Look = StageMends.ShiftReach;                // read to 15 m from the race line
-        const float EdgeIn = 0.32f;         // the lap's edge line, its middle that far inside the strip's edge
+        const float EdgeIn = 0.065f;        // the lap's edge line, its middle that far inside the strip's edge (city_road_track_*: 0 to 0.0195 of the width)
 
         /// <summary>Where the photo has a curb and no edge line, and the lap's strip paints one: stage, side (-1 left), from, to (m).
         /// Blowing Rock (NC OneMap, read 12-28 and again 12-31): walk and curb on the left as far as the joint at 7,756 m, the line ends at the lot's mouth at 7,504 m;
@@ -216,7 +216,7 @@ namespace PSXRacing.EditorTools
             foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)) if (r.name.StartsWith("SideRoad_W") && !r.name.Contains("Land")) { var m = r.GetComponent<MeshFilter>()?.sharedMesh; if (m != null) laid.Add((r, m)); }
             if (path.HasWide) for (int i = 0; i < path.Count; i++) if (path.WideFlags(i) != 0 != (path.WideFlags(i + 1) != 0) && !(path.HasEnds && i == path.Count - 1)) joints.Add(Mathf.RoundToInt((path.WideFlags(i) != 0 ? i : i + 1) * path.spacing / Step));
             Unpaint(id, lap, sb); Round(id, sb);
-            var o = Read(path, lap, half, laid, joints); int N = o.N; var dY = new float[N]; var dL = new float[N]; var dR = new float[N]; float[] y0 = (float[])o.Y.Clone(), l0 = (float[])o.L.Clone(), r0 = (float[])o.R.Clone();
+            var o = Read(path, lap, half, laid, joints); if (Meet(id, lap, o, joints, laid, sb)) o = Read(path, lap, half, laid, joints); int N = o.N; var dY = new float[N]; var dL = new float[N]; var dR = new float[N]; float[] y0 = (float[])o.Y.Clone(), l0 = (float[])o.L.Clone(), r0 = (float[])o.R.Clone();
             for (int k = 0; k < N; k++) { if (float.IsNaN(l0[k])) l0[k] = y0[k] - (half - EdgeIn); if (float.IsNaN(r0[k])) r0[k] = y0[k] + (half - EdgeIn); }
             var spans = new List<(int a, int b)>(); var names = new[] { "middle", "left line", "right line" };
             for (int pass = 0; pass < 4; pass++)
@@ -257,6 +257,38 @@ namespace PSXRacing.EditorTools
             }
             if (spans.Count > 0) Move(id, path, lap, o, y0, l0, r0, dY, dL, dR, spans, half, lanes, sb);
             Close(id, lap, joints, laid, sb); Age(id, lap, o, laid, half, sb); AssetDatabase.SaveAssets(); return lanes;
+        }
+
+        /// <summary>The laid edge lines were drawn for a lap line 0.32 m inside its strip; the texture has it 0.065 inside: a sidestep of a foot at each joint. The PAINT of
+        /// each such line is led to the lap's own over 200 ft (the asphalt under it lies right).</summary>
+        static bool Meet(string id, Lap lap, Lines o, List<int> joints, List<(MeshRenderer r, Mesh m)> laid, StringBuilder sb)
+        {
+            bool any = false; int far = Mathf.RoundToInt(Joint / Step);
+            foreach (int j in joints) foreach (int dir in new[] { 1, -1 })
+            {
+                if (o.ring[o.I(j + 2 * dir)]) continue;      // (that way lies the lap's own)
+                foreach (var (a, name) in new[] { (o.L, "left"), (o.R, "right") })
+                {
+                    float own = float.NaN, his = float.NaN; for (int q = 0; q < 6 && float.IsNaN(own); q++) if (o.ring[o.I(j - q * dir)]) own = a[o.I(j - q * dir)]; for (int q = 2; q < 8 && float.IsNaN(his); q++) his = a[o.I(j + q * dir)];
+                    if (float.IsNaN(own) || float.IsNaN(his)) continue; float gap = own - his; { float s2 = a[o.I(j + 8 * dir)]; if (!float.IsNaN(s2)) gap += (s2 - his) / 3f; } if (Mathf.Abs(gap) < 0.03f || Mathf.Abs(gap) > 0.6f) continue; int n = 0;
+                    foreach (var (r, m) in laid)
+                    {
+                        var mats = r.sharedMaterials; Vector3[] V = null; bool put = false; var U = m.uv;
+                        for (int g = 0; g < m.subMeshCount && g < mats.Length; g++)
+                        {
+                            if (mats[g] == null || !mats[g].name.Contains("SidePaint")) continue; V = V ?? m.vertices;
+                            foreach (int k in m.GetTriangles(g).Distinct())
+                            {
+                                if (U[k].x > 0.25f) continue; var p = r.transform.TransformPoint(V[k]); if (!lap.Of(p, Look, out float s, out float lat)) continue; float d = (s / Step - j) * dir; if (!lap.ends) d = Mathf.Repeat(d + o.N * 0.5f, o.N) - o.N * 0.5f; if (d < -1f || d > far) continue; int at = o.I(j + dir * Mathf.Max(2, Mathf.RoundToInt(d))); if (float.IsNaN(a[at]) || Mathf.Abs(a[at] - lat) > 0.25f) continue;
+                                lap.At(s, out _, out var rt); V[k] = r.transform.InverseTransformPoint(p + rt * (gap * (1f - Mathf.SmoothStep(0f, 1f, d / far)))); put = true; n++;
+                            }
+                        }
+                        if (put) { m.vertices = V; m.RecalculateBounds(); EditorUtility.SetDirty(m); any = true; }
+                    }
+                    if (n > 0) sb.AppendLine($"{id} {j * Step:0} m: the laid {name} line stood {Mathf.Abs(gap) * 100f:0} cm beside the lap's, led to it over 200 ft (paint only)");
+                }
+            }
+            return any;
         }
 
         static float Arc(Lines o, int a, int b) { float m = 0f; var p = o.X(o.Y, a); for (int k = a + 4; k <= b; k += 4) { var q = o.X(o.Y, k); m += (q - p).magnitude; p = q; } return m; }
@@ -334,10 +366,10 @@ namespace PSXRacing.EditorTools
         static Vector2 Flat(Vector3 v) => new Vector2(v.x, v.z);
 
         /// <summary>Takes an edge line off one side of the lap's strip: that half of its rungs a second time, the texture beginning inside its painted line
-        /// (the line lies at 0.05 of the width; what is left is a sixth narrower across, plain asphalt).</summary>
+        /// (the line lies on the first 0.0195 of the width; what is left is plain asphalt).</summary>
         static void Unpaint(string id, Lap lap, StringBuilder sb)
         {
-            const float Clear = 0.08f;
+            const float Clear = 0.03f;
             foreach (var w in NoLine)
             {
                 if (w.id != id) continue; int n = 0, was = 0;
@@ -433,11 +465,11 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>PSX/Lit builds a road's age, tone, wheel tracks and cracks from where on its road a place lies (PSXAsphalt.cginc). The laid pavement said nothing
-        /// and was drawn as an old slab. Now: metres along the lap / 4, no joint of its own, the race road's number, its width (two lanes beside the yellow line;
-        /// where it has more, so wide that no wheel track falls on a line), and its coordinate across counted from the yellow line.</summary>
+        /// and was drawn as an old slab. Now: metres along the lap / 4, no joint of its own, the race road's number, 1024 (the race road itself: its full traffic) and
+        /// its width; the coordinate across counts from the yellow line, the one along like the lap's own.</summary>
         static void Age(string id, Lap lap, Lines o, List<(MeshRenderer r, Mesh m)> laid, float half, StringBuilder sb)
         {
-            int n = 0, two = 0;
+            int n = 0;
             foreach (var (r, m) in laid)
             {
                 var mats = r.sharedMaterials; Vector3[] V = null; List<Vector4> say = null; Vector2[] U = null; var tf = r.transform;
@@ -446,14 +478,14 @@ namespace PSXRacing.EditorTools
                     if (mats[g] == null || !mats[g].name.Contains("SideAsphalt")) continue; V = V ?? m.vertices; U = U ?? m.uv; if (say == null) { say = new List<Vector4>(); m.GetUVs(2, say); if (say.Count != V.Length) say = new List<Vector4>(new Vector4[V.Length]); }
                     foreach (int k in m.GetTriangles(g).Distinct())
                     {
-                        if (say[k].w > 255.5f || !lap.Of(tf.TransformPoint(V[k]), 90f, out float s, out float lat)) continue; float y = o.At(o.Y, s); bool have = !float.IsNaN(y); float l = o.At(o.L, s), rr = o.At(o.R, s); bool pair = have && !float.IsNaN(l) && !float.IsNaN(rr) && y - l < 5f && rr - y < 5f;
+                        if (say[k].w > 255.5f || !lap.Of(tf.TransformPoint(V[k]), 90f, out float s, out float lat)) continue; float y = o.At(o.Y, s); bool have = !float.IsNaN(y); { float v = s / 12.192f; U[k].y += Mathf.Round(v - U[k].y); }
                         if (have && Mathf.Abs(U[k].x * AsphaltLook.SideWidthM - lat) < 0.8f) U[k].x = ((Mathf.Abs(lat) < 12f ? lat : U[k].x * AsphaltLook.SideWidthM) - y) / AsphaltLook.SideWidthM;
-                        say[k] = new Vector4(Mathf.Round(s) / 4f, 9999f, 0f, 512f + (pair ? Mathf.Round(half * 20f) : 255f)); n++; if (pair) two++;
+                        say[k] = new Vector4(Mathf.Round(s) / 4f, 9999f, 0f, 1024f + Mathf.Round(half * 20f)); n++;
                     }
                 }
                 if (say == null) continue; m.uv = U; m.SetUVs(2, say); EditorUtility.SetDirty(m);
             }
-            if (n > 0) sb.AppendLine($"{id}: {n} points of the laid pavement say where on the lap they lie, {two} of them on two lanes");
+            if (n > 0) sb.AppendLine($"{id}: {n} points of the laid pavement say where on the lap they lie");
         }
     }
 }

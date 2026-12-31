@@ -80,8 +80,8 @@ def raceline(lap,half,M,flags):
             P0=[];P1=[]
             for a,b in seg:
                 if not all(x in rows[a] and x in rows[b] for x in((.5,) if u else (0.,.5) if key=='L' else (.5,1.))): continue       # (0.08: the edge line taken off there)
-                f=(half-.32)/half; g=lambda r:r[.5] if u else r[.5]+(r[0.]-r[.5])*f if key=='L' else r[.5]+(r[1.]-r[.5])*f; P0.append(g(rows[a])); P1.append(g(rows[b]))
-            if P0: s0,v0=lap.of(np.array(P0)); s1,v1=lap.of(np.array(P1)); c0=0 if u else half-.32; k=(np.abs(np.abs(v0)-c0)<1)&(np.abs(np.abs(v1)-c0)<1); put(A[key],s0[k],v0[k],s1[k],v1[k],key=='Y')
+                f=(half-.065)/half; g=lambda r:r[.5] if u else r[.5]+(r[0.]-r[.5])*f if key=='L' else r[.5]+(r[1.]-r[.5])*f; P0.append(g(rows[a])); P1.append(g(rows[b]))
+            if P0: s0,v0=lap.of(np.array(P0)); s1,v1=lap.of(np.array(P1)); c0=0 if u else half-.065; k=(np.abs(np.abs(v0)-c0)<1)&(np.abs(np.abs(v1)-c0)<1); put(A[key],s0[k],v0[k],s1[k],v1[k],key=='Y')
     if flags is None: return A,ring,[]
     fl=np.array([f[0] for f in flags]); J=[(i if fl[i] else i+1)*lap.sp for i in range(lap.n-(0 if lap.loop else 1)) if (fl[i]!=0)!=(fl[(i+1)%lap.n]!=0)]
     X={'y':collections.defaultdict(list),'w':collections.defaultdict(list)}
