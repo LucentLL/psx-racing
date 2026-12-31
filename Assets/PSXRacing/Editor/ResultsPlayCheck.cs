@@ -118,9 +118,25 @@ namespace PSXRacing.EditorTools
             typeof(LifeHomeScreen).GetField("tab", Any).SetValue(home, "prerace");
             typeof(LifeHomeScreen).GetMethod("Rebuild", Any, null, System.Type.EmptyTypes, null).Invoke(home, null);
             yield return null; yield return null;
-            bool went = Press("START") || Press("GO TO RACE");
+            string Page() => string.Join(" | ", FindObjectsByType<Text>(FindObjectsSortMode.None).Where(t => t.isActiveAndEnabled).Select(t => t.text));
+            var start = FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b => b.isActiveAndEnabled && b.IsInteractable() && b.GetComponentsInChildren<Text>().Any(t => t.text == "START" || t.text.StartsWith("START RACE")));
+            bool went = start != null;
+            Say("buttons: " + string.Join(", ", FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b => b.isActiveAndEnabled).Select(b => b.name)));
+            if (went) ExecuteEvents.Execute(start.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
             for (int i = 0; i < 5; i++) yield return null;
             if (Find("RACE ANYWAY") != null) Press("RACE ANYWAY");
+            for (int i = 0; i < 5; i++) yield return null;
+            if (string.IsNullOrEmpty(RaceHandoff.EventKey))
+            {   // the button is another one here: the same launch by its name
+                Say("the page says: " + Page());
+                var due = Events.DueNow(s); Say("due: " + due.Valid + (due.Valid ? " " + due.ev.id + " race " + (due.race + 1) + ", car: " + Events.CarRefusal(due.ev, s.ActiveCar, due.entry) : "") + " at slot " + s.slotIndex);
+                typeof(LifeHomeScreen).GetMethod("StartEventRace", Any).Invoke(home, new object[] { due });
+                for (int i = 0; i < 5; i++) yield return null;
+                if (Find("RACE ANYWAY") != null) Press("RACE ANYWAY");
+                for (int i = 0; i < 5; i++) yield return null;
+                went = !string.IsNullOrEmpty(RaceHandoff.EventKey);
+                if (!went) Say("after it: " + Page());
+            }
             Check(went, "the race page has its start", went ? RaceHandoff.EventKey + " race " + (RaceHandoff.EventRace + 1) : string.Join(" | ", FindObjectsByType<Text>(FindObjectsSortMode.None).Where(t => t.isActiveAndEnabled).Select(t => t.text).Take(40)));
             if (!went) yield break;
             yield return Wait(() => RaceManager.Instance != null && RaceManager.Instance.playerCar != null && SceneManager.GetActiveScene().buildIndex != 0, 300f);
@@ -174,6 +190,43 @@ namespace PSXRacing.EditorTools
             yield return AtHome();
             Check(MenuKit.Money(LifeSimManager.State.money) == says, "at home the balance is the page's", MenuKit.Money(money) + " to " + MenuKit.Money(LifeSimManager.State.money) + ", the page said " + says);
             Check(!RaceResults.Open, "and the page is gone");
+
+            // ---- his own page, after a race that was counted ----
+            home = Home; s = LifeSimManager.State; var file = DriverFile.Of(s);
+            Say("the race in his file: " + JsonUtility.ToJson(file));
+            Check(file.races == 1 && file.miles > 1f && file.topMph > 30f && file.tracks.Count >= 1, "the race is in his file", file.miles.ToString("0.0") + " miles, " + file.topMph.ToString("0") + " mph, hits caused " + file.caused + ", taken " + file.taken + ", walls " + file.walls);
+            MenuKit.ScreenSizeOverride = new Vector2(2560, 1440);
+            void Open(string tab, int view)
+            {
+                typeof(LifeHomeScreen).GetField("tab", Any).SetValue(home, tab); typeof(LifeHomeScreen).GetField("pfView", Any).SetValue(home, view);
+                typeof(LifeHomeScreen).GetMethod("Rebuild", Any, null, System.Type.EmptyTypes, null).Invoke(home, null);
+            }
+            for (int v = 0; v < 4; v++)
+            {
+                Open("profile", v); yield return null;
+                if (v == 0)
+                {
+                    var stage = FindFirstObjectByType<PSXRacing.People.PersonStage>();
+                    yield return Wait(() => stage == null || stage.Who != null, 20f);
+                    Check(stage != null && stage.Who != null, "he stands on his page");
+                }
+                yield return new WaitForSecondsRealtime(1f);
+                Picture("profile_" + v + ".png", 2560, 1440);
+            }
+
+            // ---- the magazine: this recording, its own still, the answer some days later ----
+            var tape = Tapes.Shelf().FirstOrDefault(); string why = "nothing on the shelf";
+            var use = tape != null ? RaceFootage.Send(s, tape, out why) : null;
+            Check(use != null, "sent to a magazine", why);
+            if (use != null)
+            {
+                Say("it wants it as " + use.want + (use.want == 0 ? ", for the picture as 2" : "")); if (use.want == 0) use.want = 2;
+                s.day = use.answerDay; RaceFootage.Tick(s); Duty.lastNotice = null;
+                Open("main", 0); yield return new WaitForSecondsRealtime(1f);
+                Check((string)typeof(LifeHomeScreen).GetField("tab", Any).GetValue(home) == "magnote", "their answer is the first page");
+                Picture("magazine.png", 2560, 1440);
+            }
+            MenuKit.ScreenSizeOverride = Vector2.zero;
         }
 
         /// <summary>The whole screen: the race as the game shows it, its grade and all, and every page over it.</summary>

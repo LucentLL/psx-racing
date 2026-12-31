@@ -832,6 +832,11 @@ namespace PSXRacing
             for (int i = afterReset; i < panel.transform.childCount; i++) underReset.Add(panel.transform.GetChild(i) as RectTransform);
 
             MenuNav.Column(menuItems);
+            if (profileBtn != null)
+            {   // side by side: LEFT and RIGHT too
+                var a = optionsBtn.navigation; a.selectOnRight = profileBtn; optionsBtn.navigation = a;
+                var b = profileBtn.navigation; b.selectOnLeft = optionsBtn; profileBtn.navigation = b;
+            }
             navWatch = MenuNav.Watch(gameObject, menuItems[0]);
             MenuNav.Defer(navWatch, null, menuItems, null);
             // Debug readout lives outside the panel so it stays up while driving

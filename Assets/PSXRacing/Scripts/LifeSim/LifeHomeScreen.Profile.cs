@@ -63,11 +63,11 @@ namespace PSXRacing.LifeSim
         {
             CdPanel("PfCard_" + what, x, y, w, h);
             const float M = 14f;
-            float head = 28f, foot = string.IsNullOrEmpty(under) ? 0f : 28f, room = h - head - foot - 12f;
+            float head = 28f, foot = 28f, room = h - head - foot - 12f;   // (the word under the number has its row also when there is none: the numbers stand in line)
             CdName(what, x + M, y - 6f, w - 2f * M);
             int size = Mathf.Clamp(Mathf.RoundToInt(room * 0.72f), 26, 54);
             EvLine(big, size, x + M, y - 6f - head, w - 2f * M, room, ink ?? Color.white, TextAnchor.MiddleLeft, true);
-            if (foot > 0f) EvLine(under, 20, x + M, y - h + foot + 4f, w - 2f * M, foot, EvSilver, TextAnchor.MiddleLeft, false);
+            if (!string.IsNullOrEmpty(under)) EvLine(under, 20, x + M, y - h + foot + 4f, w - 2f * M, foot, EvSilver, TextAnchor.MiddleLeft, false);
         }
 
         /// <summary>Cards in rows of <paramref name="cols"/>; returns the top of what comes under them.</summary>
@@ -83,7 +83,7 @@ namespace PSXRacing.LifeSim
 
         void PfOverview(DriverFile f, float top, float h)
         {
-            float lw = Mathf.Floor(ColW * 0.31f), mw = Mathf.Floor(ColW * 0.32f), rw = ColW - lw - mw - 2f * CdGap, mx = ColL + lw + CdGap, rx = mx + mw + CdGap;
+            float lw = Mathf.Floor(ColW * 0.29f), mw = Mathf.Floor(ColW * 0.39f), rw = ColW - lw - mw - 2f * CdGap, mx = ColL + lw + CdGap, rx = mx + mw + CdGap;
             const float M = 16f;
 
             // ---- left: the facts ----
@@ -113,6 +113,11 @@ namespace PSXRacing.LifeSim
             left = y - (top - h) - 8f;
             var clubs = S.clubs.FindAll(c => c != null && c.member);
             if (left > 34f) Fact(clubs.Count > 1 ? "CLUBS" : "CLUB", clubs.Count == 0 ? "NONE" : clubs.Count == 1 ? Clubs.ById(clubs[0].id)?.shortName ?? "" : clubs.Count.ToString());
+            left = y - (top - h) - 8f;
+            string likes = DriverFile.Likes(S);
+            if (left > 34f && likes.Length > 0) Fact("LIKES", likes);
+            left = y - (top - h) - 8f;
+            if (left > 34f) Fact("EVENTS WON", f.cups.FindAll(DriverFile.Swept).Count.ToString());
 
             // ---- the middle: the person, in his clothes ----
             var stage = EvRound(body, "PersonStage", mx, top, mw, h, new Color(0.016f, 0.016f, 0.02f, 1f), 12f);
@@ -147,7 +152,7 @@ namespace PSXRacing.LifeSim
             CdPara(body, why + (f.late ? ". COUNTED " + PfSince(f) : ""), cx, sy - 84f, cw, Color.white, 20);
         }
 
-        static string PfMiles(float mi) => mi < 10f ? DriverFile.One(mi) : Mathf.RoundToInt(mi).ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+        static string PfMiles(float mi) => mi < 0.05f ? "0" : mi < 10f ? DriverFile.One(mi) : Mathf.RoundToInt(mi).ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
 
         // =================== racing ===================
 
@@ -169,15 +174,16 @@ namespace PSXRacing.LifeSim
                     var rec = TrackRecords.Record(S, id, cls);
                     if (rec != null && rec.player) records++;
                 }
-            string list = "OFF", listUnder = "NOT ON THE LIST";
+            string list = "\u2013", listUnder = "NOT ON THE LIST YET";
+            if (S.blInvited)
             {
                 int rank = Blacklist.PlayerRank(S); var board = Blacklist.Board(S);
-                if (rank >= 1 && rank <= board.Count) { list = "#" + rank; listUnder = "OF " + board.Count + ", " + board[rank - 1].wins + " WON, " + board[rank - 1].losses + " LOST"; }
+                if (rank >= 1 && rank <= board.Count) { list = "#" + rank; int bw = board[rank - 1].wins, bl = board[rank - 1].losses; listUnder = bw + bl == 0 ? "OF " + board.Count + ", NO CHALLENGE YET" : "OF " + board.Count + ", " + bw + " WON, " + bl + " LOST"; }
             }
             float y = PfGrid(top, card, 4,
                 ("RACES", all.ToString(), f.quits > 0 ? f.quits + " NOT FINISHED" : "", null),
                 ("WINS", won.ToString(), all > 0 ? Mathf.RoundToInt(100f * won / all) + " % OF THEM" : "", null),
-                ("PODIUMS", f.podiums.ToString(), "TOP THREE OF A FULL GRID", null),
+                ("PODIUMS", Mathf.Max(f.podiums, won).ToString(), "WINS INCLUDED", null),
                 ("BLACKLIST", list, listUnder, null),
                 ("TRACKS RACED", f.tracks.Count.ToString(), "OF " + open + (f.late ? ", " + PfSince(f) : ""), null),
                 ("MONTHLY RECORDS", held.ToString(), records == 0 ? "NO TRACK RECORD YET" : records == 1 ? "AND ONE TRACK RECORD" : "AND " + records + " TRACK RECORDS", held > 0 ? RecGold : (Color?)null),
@@ -207,7 +213,7 @@ namespace PSXRacing.LifeSim
 
         void PfCars(DriverFile f, float top, float h)
         {
-            float foot = CdTight ? 170f : 214f, card = Mathf.Min((h - foot - 2f * CdGap) / 2f, 170f);
+            float foot = CdTight ? 152f : 214f, card = Mathf.Min((h - foot - 2f * CdGap) / 2f, 170f);
             int salvage = S.cars.FindAll(c => c != null && c.title == CrashFates.TitleSalvage).Count, owed = 0;
             foreach (var l in S.carLoans) if (l != null) owed += l.monthlyPayment;
             float y = PfGrid(top, card, 4,
@@ -215,7 +221,7 @@ namespace PSXRacing.LifeSim
                 ("IN THE GARAGE", S.cars.Count.ToString(), S.cars.Count == 1 ? "CAR" : "CARS", null),
                 ("BOUGHT", f.bought.ToString(), f.bought == 0 ? "" : "THE FIRST ON " + f.When("car"), null),
                 ("SOLD", f.sold.ToString(), f.junked > 0 ? "AND " + f.junked + " TO THE YARD" : "", null),
-                ("TOTALED", f.totaled.ToString(), f.totaled == 0 ? "KNOCK ON WOOD" : f.kept > 0 ? f.kept + " KEPT ALL THE SAME" : "", f.totaled > 0 ? MenuKit.Bad : (Color?)null),
+                ("TOTALED", f.totaled.ToString(), f.totaled == 0 ? "KNOCK ON WOOD" : f.kept > 0 ? f.kept + " KEPT, SALVAGE TITLE" : "", f.totaled > 0 ? MenuKit.Bad : (Color?)null),
                 ("SALVAGE TITLES", salvage.ToString(), "IN THE GARAGE NOW", null),
                 ("CAR LOANS", S.carLoans.Count.ToString(), S.carLoans.Count == 0 ? "ALL PAID FOR" : MenuKit.Money(owed) + " A MONTH", null),
                 ("CARS DRIVEN", f.cars.Count.ToString(), f.late ? PfSince(f) : "", null));

@@ -75,6 +75,7 @@ namespace PSXRacing.EditorTools
                 SaveGuardBackup();
                 SaveGuardNewer();
                 SaveGuardPc151();
+                SaveGuardPc152();
                 SaveGuardFailed();
                 SaveGuardRewritten();
                 SaveGuardNewGameLast();
@@ -331,6 +332,34 @@ namespace PSXRacing.EditorTools
         /// keeps a copy first.</summary>
         /// <summary>PC152 (v40): a career of this build, with a shell at the yard, opened by PC151 (v39, whose loading
         /// code is the same): shown, and never written back. A v39 career comes through this build with what it had.</summary>
+        /// <summary>Step 42 (PC153): PC152 shows such a career and never writes it; a PC152 career comes up with its calendar read into the driver's file.</summary>
+        static void SaveGuardPc152()
+        {
+            string raw = GuardCareer("PC153", 60, 8888);
+            var s = JsonUtility.FromJson<LifeState>(raw);
+            s.pcIcons.Add("bin:1,1"); DriverFile.Of(s).miles = 12.5f; s.file.races = 3;
+            string mine = JsonUtility.ToJson(s);
+            Check(s.saveVersion == 42 && mine.Contains("pcIcons") && mine.Contains("\"miles\":12.5"), "PC153 writes version 42", s.saveVersion);
+            PlayerPrefs.SetString(GuardKey, mine);
+            LifeSimManager.SimulateCodeVersion(41);
+            try
+            {
+                var st = LifeSimManager.Reload();
+                Check(LifeSimManager.ReadOnly && LifeSimManager.TroubleVersion == 42 && st.money == 8888, "PC152 shows it, READ-ONLY", LifeSimManager.Trouble + " v" + LifeSimManager.TroubleVersion);
+                st.money -= 500; LifeRules.SleepUntilMorning(st); LifeSimManager.Save();
+                Check(Stored == mine, "and never writes it");
+            }
+            finally { LifeSimManager.SimulateCodeVersion(0); }
+            var back = LifeSimManager.Reload();
+            Check(!LifeSimManager.ReadOnly && back.file.miles == 12.5f && back.file.races == 3 && back.pcIcons.Count == 1, "back in PC153: all there");
+            var was = JsonUtility.FromJson<LifeState>(raw); was.file = null; was.pcIcons = null; was.saveVersion = 41; was.writerVersion = 41;
+            was.calendarLog.Add("JUN 3: race P2/8 - won $150");
+            PlayerPrefs.SetString(GuardKey, JsonUtility.ToJson(was));
+            back = LifeSimManager.Reload();
+            Check(!LifeSimManager.ReadOnly && back.saveVersion == 42 && back.money == 8888 && back.file.late && back.file.since == 60 && back.file.placed == 1 && back.file.won == 150 && back.pcIcons.Count == 0,
+                  "a PC152 career comes up to 42: its races read from the calendar, the road counted from today", back.saveVersion + " since " + back.file.since + ", " + back.file.placed + " race, $" + back.file.won);
+        }
+
         static void SaveGuardPc151()
         {
             const int pc151 = 39;
@@ -342,13 +371,13 @@ namespace PSXRacing.EditorTools
             s.cars[0].engineBlown = true; s.cars[0].shellIn = 1234;   // one he bought and has not brought to life
             s.writerVersion = s.saveVersion;
             string mine = JsonUtility.ToJson(s);
-            Check(s.saveVersion == 40 && mine.Contains("yardShells") && mine.Contains("\"shellIn\":1234"), "PC152 writes version 40", s.saveVersion);
+            Check(s.saveVersion == LifeSimManager.CodeVersion && mine.Contains("yardShells") && mine.Contains("\"shellIn\":1234"), "PC152 writes version 40", s.saveVersion);
             PlayerPrefs.SetString(GuardKey, mine);
             LifeSimManager.SimulateCodeVersion(pc151);
             try
             {
                 var st = LifeSimManager.Reload();
-                Check(LifeSimManager.ReadOnly && LifeSimManager.TroubleVersion == 40 && st.playerName == "PC152" && st.day == 60 && st.money == 7777 && st.cars.Count == s.cars.Count,
+                Check(LifeSimManager.ReadOnly && LifeSimManager.TroubleVersion == s.saveVersion && st.playerName == "PC152" && st.day == 60 && st.money == 7777 && st.cars.Count == s.cars.Count,
                       "PC151 shows it, READ-ONLY", LifeSimManager.Trouble + " v" + LifeSimManager.TroubleVersion);
                 st.money -= 500; LifeRules.SleepUntilMorning(st); LifeSimManager.Save();
                 Check(Stored == mine, "and never writes it: byte for byte the same after a day and its saves");
@@ -359,7 +388,7 @@ namespace PSXRacing.EditorTools
             string old = AsWrittenAt(raw, pc151);
             PlayerPrefs.SetString(GuardKey, old);
             back = LifeSimManager.Reload();
-            Check(!LifeSimManager.ReadOnly && back.saveVersion == 40 && back.money == 7777 && back.yardShells != null && back.cars.TrueForAll(c => c.shellIn == 0), "a PC151 career comes up to 40 with what it had", back.saveVersion);
+            Check(!LifeSimManager.ReadOnly && back.saveVersion == LifeSimManager.CodeVersion && back.money == 7777 && back.yardShells != null && back.cars.TrueForAll(c => c.shellIn == 0), "a PC151 career comes up to 40 with what it had", back.saveVersion);
         }
 
         static void SaveGuardNewer()

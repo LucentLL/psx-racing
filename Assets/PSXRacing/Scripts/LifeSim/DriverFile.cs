@@ -145,7 +145,8 @@ namespace PSXRacing.LifeSim
                     First("race", when);
                     placed++;
                     if (place == 1) First("win", when);
-                    if (field > 3 && place <= 3) { podiums++; First("podium", when); }
+                    if (place == 1 || field > 3 && place <= 3) { podiums++;   // (a race of two won is one too: more wins than podiums would read as a mistake)
+                        First("podium", when); }
                 }
                 if (money) { var m = Won.Match(t); if (m.Success) won += int.Parse(m.Groups[1].Value.Replace(",", "")); }
             }

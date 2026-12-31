@@ -73,7 +73,7 @@ namespace PSXRacing.LifeSim
             if (spotLeft) return;
             TickToast();
             TickScreenWatch();
-            if (spotLeft || PauseMenu.IsOpen) return;
+            if (spotLeft || PauseMenu.IsOpen && !(spot is ProfileOver)) return;   // (his own page stands over the pause menu)
             var pad = UnityEngine.InputSystem.Gamepad.current;
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (viewer != null && viewer.Visible)

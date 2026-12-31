@@ -12,7 +12,7 @@ namespace PSXRacing.EditorTools
         {
             var f = DriverFile.Of(s);
             f.races = 23; f.clean = 17; f.caused = 11; f.taken = 19; f.walls = 9; f.miles = 412.6f; f.topMph = 151f; f.topCar = s.ActiveCar.displayName; f.won += 38450;
-            f.sold = 2; f.totaled = 1; f.kept = 1; f.podiums = 15; f.quits = 2; f.bought = 7;
+            f.sold = 2; f.totaled = 1; f.kept = 1; f.podiums = 19; f.quits = 2; f.bought = 7;
             s.streetRacesTotal = 28; s.streetRacesWon = 16; s.streetRep = 47f; s.racingRep = 31f;
             f.cars.Add(new DriverCar { id = s.activeCar, spec = s.ActiveCar.specId, name = s.ActiveCar.displayName, miles = 268.2f, races = 15, wins = 11 });
             f.tracks.Clear(); for (int i = 0; i < TrackCatalog.Count && f.tracks.Count < 14; i++) if (TrackCatalog.Offered(i)) f.tracks.Add(TrackCatalog.At(i).id);
@@ -88,7 +88,22 @@ namespace PSXRacing.EditorTools
             LifeSimManager.UseScratchSave("Life148");
             LifeHomePreview.afterStart = (screen, name) =>
             {
-                foreach (var p in screen.GetComponentsInChildren<PSXRacing.People.PersonStage>(true)) { Canvas.ForceUpdateCanvases(); p.Show(PSXRacing.People.PersonLook.Default); p.Draw(); }
+                foreach (var p in screen.GetComponentsInChildren<PSXRacing.People.PersonStage>(true)) {
+                    Canvas.ForceUpdateCanvases();
+                    bool stands = p.Show(LifeSimManager.State.person != null ? LifeSimManager.State.person.Figure : PSXRacing.People.PersonLook.Default); p.Draw();
+                    var r = ((RectTransform)p.transform).rect; Color mid = default;
+                    if (p.Picture != null)
+                    {
+                        var had = RenderTexture.active; RenderTexture.active = p.Picture; var t = new Texture2D(p.Picture.width, p.Picture.height); t.ReadPixels(new Rect(0, 0, t.width, t.height), 0, 0); t.Apply(); RenderTexture.active = had;
+                        foreach (var c in t.GetPixels()) mid += c / (t.width * (float)t.height); UnityEngine.Object.DestroyImmediate(t);
+                    }
+                    if (!stands)
+                    {
+                        int who = LifeSimManager.State.person != null ? LifeSimManager.State.person.Figure : 0; var fig = PSXRacing.People.PeopleKit.Load(who); var raw = Resources.Load<TextAsset>("People/p" + who.ToString("000"));
+                        Debug.Log("[LifePc148] nobody: figure " + who + (fig == null ? " is not loaded" : " stands loop " + fig.LoopOf(PSXRacing.People.PeopleKit.Stand) + " look " + fig.HasLook) + ", file " + (raw != null ? raw.bytes.Length + " bytes" : "missing") + ", shader " + (Shader.Find("PSX/Lit") != null));
+                    }
+                    Debug.Log("[LifePc148] the person on the page: stands " + stands + ", field " + r.size + ", picture " + (p.Picture != null ? p.Picture.width + "x" + p.Picture.height + " mean " + mid : "none"));
+                }
             };
             try
             {
@@ -103,6 +118,10 @@ namespace PSXRacing.EditorTools
                     Page("7_later_" + n, "profile", s => { Later(s); return View(k); }, old);
                 }
                 Page("7_desk", "computer", s => new (string, object)[] { ("pcView", "desk") });
+                // (12) icons dragged about, and the way to line them up again
+                void Moved(LifeState s) => s.pcIcons = new System.Collections.Generic.List<string> { "mine:0,0", "web:0,0.143", "footage:0.5,0", "tracks:0.625,0", "dyno:1,0.4", "profile:1,0", "bin:1,1" };
+                Page("12_moved", "computer", s => { Moved(s); return new (string, object)[] { ("pcView", "desk") }; });
+                Page("12_start", "computer", s => { Moved(s); return new (string, object)[] { ("pcView", "desk"), ("pcStart", true) }; });
                 if (only == "" || only.Contains("7_"))
                 {
                     PauseMenu.PreviewProfileRow = true;

@@ -29,6 +29,8 @@ namespace PSXRacing.EditorTools
             LifeSimManager.UseScratchSave("selftest.pc153");
             BenchWorld(50f);
             Guard(nameof(TestMagazineAnswers), TestMagazineAnswers);
+            Guard(nameof(TestDriverFile), TestDriverFile);
+            Guard(nameof(TestDeskIcons), TestDeskIcons);
         }
 
         static void TestMagazineAnswers()

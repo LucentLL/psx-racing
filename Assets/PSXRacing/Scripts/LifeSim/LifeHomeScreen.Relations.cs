@@ -220,6 +220,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         string HeaderWhere()
         {
+            if (tab == "profile") return "PROFILE";   // (over the pause menu he is not at home)
             if (tab == "fate" && S.fate != null)
             {
                 if (S.fate.dead) return "GAME OVER";
