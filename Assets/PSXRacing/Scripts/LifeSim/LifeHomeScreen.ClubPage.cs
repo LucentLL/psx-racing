@@ -70,8 +70,12 @@ namespace PSXRacing.LifeSim
             int cut = name.IndexOf(" (");
             if (cut < 0) cut = Mathf.Max(name.LastIndexOf(" '"), name.LastIndexOf(" `"));
             if (cut > 0) name = name.Substring(0, cut);
-            while (EvTextW(name, size, false) * EvSq > w && name.LastIndexOf(' ') > 0) name = name.Substring(0, name.LastIndexOf(' '));
-            return WholeNickname(name);
+            bool Fits(string n) => EvTextW(n, size, false) * EvSq <= w;
+            string Trim(string n, int least) { while (!Fits(n) && n.Split(' ').Length > least) n = n.Substring(0, n.LastIndexOf(' ')); return WholeNickname(n); }
+            // where make and model do not both fit, the model says more than the make alone ("Corvette", not "Chevrolet")
+            int make = name.StartsWith("Alfa Romeo ") || name.StartsWith("Aston Martin ") ? 2 : 1; string cutName = Trim(name, make + 1); if (Fits(cutName)) return cutName;
+            for (int i = 0; i < make && name.IndexOf(' ') > 0; i++) name = name.Substring(name.IndexOf(' ') + 1);
+            return Trim(name, 1);
         }
         /// <summary>A nickname cut in half ('RUF CTR "Yellow') goes as a whole.</summary>
         static string WholeNickname(string name) { int q = name.LastIndexOf('"'); return q > 0 && name.Split('"').Length % 2 == 0 ? name.Substring(0, q).TrimEnd() : name; }

@@ -64,7 +64,7 @@ namespace PSXRacing.EditorTools
         static void Reached(LifeHomeScreen screen, string where)
         {
             var body = typeof(LifeHomeScreen).GetField("body", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(screen) as RectTransform; if (body == null) return;
-            var all = body.root.GetComponentsInChildren<UnityEngine.UI.Selectable>(false).Where(b => b.IsInteractable() && b.navigation.mode != UnityEngine.UI.Navigation.Mode.None).ToList(); if (all.Count < 2) return;
+            var all = body.root.GetComponentsInChildren<UnityEngine.UI.Selectable>(false).Where(b => b.IsInteractable() && b.navigation.mode != UnityEngine.UI.Navigation.Mode.None && !b.name.StartsWith("Btn_icon_")).ToList(); if (all.Count < 2) return;   // (the home PC keeps the cursor in its open windows)
             var seen = new HashSet<UnityEngine.UI.Selectable> { all[0] }; var todo = new Queue<UnityEngine.UI.Selectable>(seen);
             while (todo.Count > 0) { var b = todo.Dequeue(); foreach (var o in new[] { b.FindSelectableOnDown(), b.FindSelectableOnUp(), b.FindSelectableOnLeft(), b.FindSelectableOnRight() }) if (o != null && seen.Add(o)) todo.Enqueue(o); }
             var missed = all.Where(b => !seen.Contains(b)).Select(b => b.name).ToList(); reachedPages++; reachedButtons += all.Count;
