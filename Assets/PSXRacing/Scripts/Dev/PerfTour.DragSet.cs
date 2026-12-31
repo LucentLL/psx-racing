@@ -104,6 +104,36 @@ namespace PSXRacing
             }
         }
 
+        /// <summary>The light concrete beside the start (the coordinator, 12-30: stripes like a bar code near the camera). One place, one eye, and one after
+        /// the other what could draw them left out.</summary>
+        IEnumerator DragSlab(CityWorld world, OffscreenView off)
+        {
+            if (off == null) { DragSay("SLAB needs a picture"); yield break; }
+            DebugWorldOps.SetHour(2); var keeper = new GameObject("shadow keeper").AddComponent<DragShadowKeeper>(); ChaseCamera.PreviewView(ChaseCamera.View.Chase);
+            yield return DragStand(world, -1.6f, DragSite.Lanes[2], 0f, 1.5f); var run = DragRun.Active; if (run != null) run.Tool = () => { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; };
+            for (float w = Time.realtimeSinceStartup; Time.realtimeSinceStartup - w < 8f;) yield return null;
+            string cut = null; int Id(string n) => Shader.PropertyToID(n); void Zero(string n) { var v = Shader.GetGlobalVector(Id(n)); v.x = 0f; Shader.SetGlobalVector(Id(n), v); }
+            System.Action<UnityEngine.Rendering.ScriptableRenderContext, Camera> hook = (c, cam) => { if (cut == "sun") { Zero("_PSXShadowParams"); Zero("_PSXCarShadowParams"); } else if (cut == "sky") Zero("_PSXSkyParams"); else if (cut == "cars") Zero("_PSXCarShadowParams"); else if (cut == "all three") { Zero("_PSXShadowParams"); Zero("_PSXCarShadowParams"); Zero("_PSXSkyParams"); } };
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += hook;
+            Material slab = null; var at = dragSite.World(0f, 9.3f, 0f); foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) if (r.bounds.Contains(new Vector3(at.x, r.bounds.center.y, at.z)) && r.name.StartsWith("Drag Paving")) foreach (var m in r.sharedMaterials) if (m != null && m == DragStrip.MaterialOf(DragSite.Mat.Launch)) slab = m;
+            DragSay($"SLAB {SystemInfo.graphicsDeviceName}, sun map level {SunShadows.Level}, sun {SunShadows.Strength:0.00}, sky {SunShadows.SkyStrength:0.00}, drawn {SunShadows.DrawnLast}, sky drawn {SunShadows.SkyDrawnLast}, material {(slab != null ? slab.name + " " + string.Join(" ", slab.shaderKeywords) : "not found")}");
+            // (what stands right over the slab for the sun, and for the sky)
+            var over = new List<string>(); foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                bool stand = SunShadows.ShadowStandIns.Contains(r); if (!stand && !(r.enabled && r.gameObject.activeInHierarchy && SunShadows.WouldCast(r))) continue; var b = r.bounds; b.Expand(new Vector3(2f, 400f, 2f)); if (!b.Contains(new Vector3(at.x, b.center.y, at.z))) continue;
+                over.Add($"{r.name}{(stand ? " (stand-in)" : "")} {r.bounds.min.y - car.transform.position.y:0.00} to {r.bounds.max.y - car.transform.position.y:0.00} m, {r.bounds.size.x:0} x {r.bounds.size.z:0}");
+            }
+            DragSay("SLAB over it: " + (over.Count == 0 ? "nothing" : string.Join("; ", over)));
+            IEnumerator Two(string name)
+            {
+                if (dragStills) { yield return DragStill(off, "slab_" + name); yield return DragStill(off, "slab_" + name + "_near", new Vector3(-6f, 6.6f, 2.2f), new Vector3(0f, 9.6f, -0.3f)); }
+                else { for (int i = 0; i < 8; i++) yield return null; DragShot(off, "slab_" + name); yield return DragStill(off, "slab_" + name + "_near", new Vector3(-6f, 6.6f, 2.2f), new Vector3(0f, 9.6f, -0.3f)); off.enabled = true; }
+            }
+            foreach (var (name, what) in new[] { ("as_it_is", (string)null), ("no_sun_map", "sun"), ("no_car_map", "cars"), ("no_sky_map", "sky"), ("no_maps", "all three") }) { cut = what; yield return Two(name); DragSay($"SLAB {name}: level {SunShadows.Level}"); }
+            cut = null; bool rel = HDRelief.On; HDRelief.On = !rel; yield return Two("relief_other"); HDRelief.On = rel;
+            if (slab != null && slab.IsKeywordEnabled("PSX_HD")) { slab.DisableKeyword("PSX_HD"); yield return Two("no_hd"); slab.EnableKeyword("PSX_HD"); }
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= hook; if (run != null) run.Tool = null; Destroy(keeper.gameObject);
+        }
         IEnumerator DragStill(CityWorld world, OffscreenView off)
         {
             var run = DragRun.Active; var watch = car.GetComponent<StuckRecovery>(); if (run == null || watch == null) { DragSay("STILL no tree or no watch on the car"); yield break; }

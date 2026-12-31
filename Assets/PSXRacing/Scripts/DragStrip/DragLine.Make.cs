@@ -114,6 +114,13 @@ namespace PSXRacing
         /// <summary>What the sign ahead of the line says while the strip is shut; "" = it is the line's again.</summary>
         internal static void Bulbs(string s) { var l = Active; if (l == null) return; l.sign.Post(s); l.signT = 0f; }
         bool Stands(CityWorld w, Shown c) { var q = c.Here; var p = site.World(q.x, q.y, 0f); return w.TileLive(new Vector2(p.x, p.z)); }
+        /// <summary>For the tools: who stands where, and what the front of the line waits for.</summary>
+        public static string Tell()
+        {
+            var l = Active; if (l == null) return "no line"; string s = $"asleep {l.asleep} quiet {l.quiet} shut {l.Shut} works {l.isActiveAndEnabled}, his run {l.run.phase} lane {l.run.lane}, other car {(l.run.rival != null ? l.run.rival.job + " lane " + l.run.rival.lane + " on track " + l.run.rival.OnTrack : "none")}, last call {l.sinceCall:0} s ago, sides {l.Box(0)}/{l.HisSide(0)} {l.Box(1)}/{l.HisSide(1)}, order ";
+            foreach (var d in l.order) s += d.player ? "HE " : l.duos.IndexOf(d) + " "; for (int k = 0; k < l.duos.Count; k++) { var d = l.duos[k]; s += $"| {k}: {d.step} {d.t:0} s side {d.side} left {d.car[0].Left:0.0}/{d.car[1].Left:0.0} v {d.car[0].v:0.0}/{d.car[1].v:0.0} loose {d.car[0].loose}/{d.car[1].loose} up {d.car[0].up}/{d.car[1].up} tree {d.clock.Running}"; }
+            return s;
+        }
         /// <summary>For the tools: the line is as it will be (made, and awake if he is near).</summary>
         public static bool Settled => Active == null || !Active.isActiveAndEnabled || !Filling && !Active.turning;
         /// <summary>For the tools: how near the player's car is to ground of the strip that stands without the car that belongs on it (metres; far = none).</summary>

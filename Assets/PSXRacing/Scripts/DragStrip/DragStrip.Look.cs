@@ -216,6 +216,8 @@ namespace PSXRacing
             t.SetPixels32(px); t.Apply(true, true); return t;
         }
 
+        /// <summary>For the tools.</summary>
+        internal static Material MaterialOf(DragSite.Mat m) => mats[(int)m];
         static Material[] MaterialsOf(DragSite.Piece p)
         {
             var a = new Material[p.subs.Length];
