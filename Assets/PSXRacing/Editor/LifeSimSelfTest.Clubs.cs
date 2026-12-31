@@ -230,8 +230,9 @@ namespace PSXRacing.EditorTools
             AdvanceTo(s, 3, LifeRules.EveningSlot);
             Check(Clubs.RaceDueNow(s) == jp, "the club race is due Sunday EVENING");
             var opp = Clubs.RaceOpponent(s, jp, 3);
-            Check(opp.Valid && opp.club != null && opp.club != jp && opp.rank == 10,
-                  "a fixture pairs the player with the other club's #10", opp.alias + " " + opp.rank);
+            var match = Clubs.MatchOf(s, jp, 3);
+            Check(match != null && opp.Valid && opp.club != null && opp.club.id == match.other && opp.club != jp && Clubs.HoldOf(s, match.road) != null,
+                  "a match for a road, against a driver of the other club", opp.alias + " " + opp.rank + ", " + match?.road);
             Check(Clubs.RaceCarRefusal(s, jp) == null && Clubs.BeginRace(s, jp)?.outcome == Duty.Done,
                   "started in a Japanese car: attended");
             Check(Clubs.RaceDueNow(s) == null, "and no longer due");
@@ -239,12 +240,10 @@ namespace PSXRacing.EditorTools
             var before = Clubs.Board(s, jp).Select(e => e.alias).ToArray();
             LifeRules.SpendActivitySlot(s, LifeRules.ActRace);
             LifeRules.SpendActivitySlot(s, LifeRules.ActDrive);   // rolls into MON
-            Check(Clubs.Board(s, jp).Select(e => e.alias).SequenceEqual(before), "a fixture does not move the board");
-            Check(s.clubNews.Exists(l => l.StartsWith(LifeRules.LogDate(3)) && l.Contains("JAPANESE ") &&
-                                         l.Contains("(YOU WON YOUR PAIR)")),
-                  "the fixture's score is in the club news, dated the race day", s.clubNews.LastOrDefault());
-            var (us, them) = Clubs.ScoreFixture(s, jp, 3);
-            Check(us + them == Clubs.BoardSize, "ten pairs, summed", us + "-" + them);
+            Check(Clubs.Board(s, jp).Select(e => e.alias).SequenceEqual(before) && match.done && match.to == Clubs.PlayerRank(s, jp), "the match moves nobody but him, at the finish", match.from + " > " + match.to);
+            Check(s.clubNews.Exists(l => l.StartsWith(LifeRules.LogDate(3)) && l.Contains("JAPANESE " + match.us + " - " + match.them)),
+                  "the match's score is in the club news, dated the race day", s.clubNews.LastOrDefault());
+            { var bo = Clubs.Board(s, jp); var himself = bo.Find(e => e.IsPlayer); bo.Remove(himself); bo.Add(himself); }   // (what follows is told from the bottom)
 
             // ---- an ordinary week (week 2) ----
             AdvanceTo(s, 9, LifeRules.NightSlot);

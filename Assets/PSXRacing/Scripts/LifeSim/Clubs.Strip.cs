@@ -5,10 +5,10 @@ namespace PSXRacing.LifeSim
 {
     /// <summary>
     /// A CLUB'S DRAG NIGHT (dragnight-1230; the owner, 2026-12-30: "Car meets can be at a "drag night" where you race against your crew or crew vs crew").
-    /// The race day of a club that has <see cref="ClubDef.strip"/> is at the strip whenever the strip runs that day; on a wet one the club is on its road as
-    /// before. It is the same required day, with the same board, purse and match every second week:
-    ///   an ordinary week - the crew is in the pits. He picks whom he runs, three runs at most. Beat the one above him and he has the place, as on the road.
-    ///   a match week     - five pairs, one of them his, set by what the cars can run. Three pairs won take the match.
+    /// The race day of a club that has <see cref="ClubDef.strip"/> is at the strip in every week without a match for a road (Clubs.Roads.cs), whenever the
+    /// strip runs that day; on a wet one the club is on its road as before. No road is at stake: it is an evening for money and a place in the club, in turn
+    ///   crew night  - the crew is in the pits. He picks whom he runs, three runs at most. Beat the one above him and he has the place, as on the road.
+    ///   club night  - five pairs against another club, one of them his, set by what the cars can run. Three pairs won take the night.
     /// What he has run is written down after every run (<see cref="ClubNight"/>), so a career closed between two runs goes on at the next one.
     /// </summary>
     public static partial class Clubs
@@ -20,9 +20,11 @@ namespace PSXRacing.LifeSim
         /// <summary>That week's race day is at the strip.</summary>
         public static bool AtStrip(ClubDef c, int day)
         {
-            if (c == null || !c.strip || day < 1 || StripRoad < 0) return false; int d = RaceDayOf(c, day);
+            if (c == null || !c.strip || day < 1 || StripRoad < 0 || IsFixtureWeek(day)) return false; int d = RaceDayOf(c, day);
             return DragWeather.At(d, TimeOfDay.ForSlot(c.raceSlot, d)) == DragWeather.Shut.No;
         }
+        /// <summary>That week's night is against another club.</summary>
+        public static bool NightMatch(ClubDef c, int day) => WeekIndex(day) % (2 * FixtureEveryWeeks) == FixtureEveryWeeks && AtStrip(c, day);
         static int StripRoad => DragVisit.InMenu ? TrackCatalog.StripIndex : -1;
 
         // ---------------- the night ----------------
@@ -36,7 +38,7 @@ namespace PSXRacing.LifeSim
         {
             if (s == null || c == null || !IsMember(s, c)) return null; var had = NightOf(s, c, s.day); if (had != null) return had;
             var rec = BeginRace(s, c); if (rec == null || rec.IsMiss) return null; var opp = RaceOpponent(s, c, s.day);
-            return s.clubNight = new ClubNight { club = c.id, day = s.day, match = IsFixtureWeek(s.day), pick = opp.alias ?? "" };
+            return s.clubNight = new ClubNight { club = c.id, day = s.day, match = NightMatch(c, s.day), pick = opp.alias ?? "" };
         }
         /// <summary>Whom he may still run tonight, for the club's board: every member once, the match only the one he was given.</summary>
         public static bool CanPick(LifeState s, ClubDef c, ClubNight n, string alias) => NightLive(n) && !n.match && !string.IsNullOrEmpty(alias) && alias != Blacklist.PlayerKey && !n.who.Contains(alias) && RankOf(s, c, alias) > 0;
@@ -49,8 +51,8 @@ namespace PSXRacing.LifeSim
         {
             if (!NightLive(n)) return null; string alias = n.pick; bool placed = n.match || alias == Target(s, c); var rec = Duty.RecordFor(s, n.day, c.raceSlot, Duty.KindRace, c.id); bool had = rec != null && rec.result == "WON";
             string line = RecordRaceResult(s, c, n.day, alias, won); if (had) rec.result = "WON"; n.who.Add(alias); n.won.Add(won); n.et.Add(et > 0f ? et : 0f); n.his.Add(his > 0f ? his : 0f); n.on = false;
-            if (placed && !n.paid) { LifeRules.CountRace(s, won); if (won) { int purse = PurseFor(n.day); n.paid = true; s.money += purse; n.money += purse; line += " - " + MenuKit.Money(purse); } }
-            n.pick = "";
+            if (placed && !n.paid) { LifeRules.CountRace(s, won); if (won) { int purse = PurseFor(c, n.day); n.paid = true; s.money += purse; n.money += purse; line += " - " + MenuKit.Money(purse); } }
+            n.pick = ""; if (n.match) SettleNight(s, c, n.day);
             if (!n.match && n.who.Count < NightRuns)
             {
                 string t = Target(s, c); if (t != null && !n.who.Contains(t)) n.pick = t;
@@ -100,6 +102,15 @@ namespace PSXRacing.LifeSim
                 DragLadder.Race(p, new System.Random(day * 7919 + IndexOf(c) * 131 + IndexOf(other) * 17 + 3 + 31 * list.Count)); list.Add(p);
             }
             list.Add(his); return list;
+        }
+        /// <summary>The night against another club is over: scored, kept for the page at home, told. Once; without him his pair is lost.</summary>
+        static void SettleNight(LifeState s, ClubDef c, int day)
+        {
+            var other = FixtureOpponent(c, day); if (other == null || s.clubMatches.Exists(m => m.form == FormStrip && m.club == c.id && m.day == day)) return;
+            var n = NightOf(s, c, day); var rows = new List<ClubMatchRow>();
+            foreach (var p in StripMatch(s, c, day)) rows.Add(new ClubMatchRow { a = p.a.you ? Blacklist.PlayerKey : p.a.name, b = p.b.name, ours = true, points = p.won == 0 ? 1 : -1, ta = p.etA, tb = p.etB });
+            var night = new ClubMatch { club = c.id, other = other.id, day = day, form = FormStrip, taken = n != null && n.won.Count > 0, money = n != null ? n.money : 0 };
+            s.clubMatches.Add(night); Settle(s, night, 0, null, rows);
         }
         /// <summary>The match as it stands: pairs won by us and by them.</summary>
         public static (int us, int them) MatchStands(List<DragLadder.Pair> pairs) { int us = 0, them = 0; foreach (var p in pairs) if (p.won == 0) us++; else if (p.won == 1) them++; return (us, them); }

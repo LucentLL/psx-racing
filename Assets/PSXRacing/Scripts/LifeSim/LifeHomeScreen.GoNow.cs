@@ -220,7 +220,7 @@ namespace PSXRacing.LifeSim
             {
                 key = "club",
                 tag = "REQUIRED NOW  ·  " + LifeRules.SlotNames[S.slotIndex],
-                title = c.shortName + (t.strip ? Clubs.IsFixtureWeek(S.day) ? " CLUB MATCH" : " DRAG NIGHT" : " CLUB RACE") + "  ·  VS #" + opp.rank + " " + opp.alias,
+                title = c.shortName + (t.strip ? Clubs.NightMatch(c, S.day) ? " CLUB NIGHT" : " DRAG NIGHT" : Clubs.IsFixtureWeek(S.day) ? " CLUB MATCH" : " CLUB RACE") + "  ·  VS #" + opp.rank + " " + opp.alias,
                 line = t.name + "  ·  THE CLUB RUNS " + c.rule,
                 refusal = car => CarStays(car) ?? (Clubs.Fits(c, car) ? CarStays(car, LifeRules.RequiredFuelPct(t, car)) : "WRONG CAR") ??
                                  (!opp.Valid || opp.spec == null ? "NOBODY TURNED UP" : null),

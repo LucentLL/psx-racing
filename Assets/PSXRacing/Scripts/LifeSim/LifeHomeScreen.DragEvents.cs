@@ -41,7 +41,7 @@ namespace PSXRacing.LifeSim
             StartFreeRoam(() => { RaceHandoff.TimeOfDayIndex = RaceHour(); DragVisit.Ask(DragVisit.InLine, byRoad); if (!byRoad) RaceHandoff.DragClub = c.id; });   // (signed in there: DragNight.Take, or ComeBy at the gate)
         }
         /// <summary>What the club does there this week, for its cards.</summary>
-        static string NightWords(int day) => Clubs.IsFixtureWeek(day) ? "FIVE PAIRS, ONE OF THEM IS YOURS" : "PICK WHOM YOU RUN, THREE RUNS";
+        static string NightWords(ClubDef c, int day) => Clubs.NightMatch(c, day) ? "FIVE PAIRS, ONE OF THEM IS YOURS" : "PICK WHOM YOU RUN, THREE RUNS";
 
         /// <summary>How a day at the strip goes, where the page of a road race has the maps of its roads.</summary>
         void DragWords(EventDef ev, float px, ref float y, float w, float room)

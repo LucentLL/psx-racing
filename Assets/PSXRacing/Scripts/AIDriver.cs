@@ -1712,6 +1712,7 @@ namespace PSXRacing
             float planned = PlanSpeed(speed, out bool zone, out float planDecel, out float bendSpeed, out float bendAtM);
             DebugBendSpeed = bendSpeed; DebugBendAt = bendAtM;
             float freeSpeed = Mathf.Min(Mathf.Min(planned, TargetSpeedCap(skill, playerVmax)), speedCapMps);
+            if (TeamRace.On) freeSpeed = Mathf.Min(freeSpeed, MateCap(rmNow, speed));
             float targetSpeed = Mathf.Min(freeSpeed, TrafficCap());
             if (JunctionTrafficOn && InJunctionZone) targetSpeed = Mathf.Min(targetSpeed, JunctionTrafficCap(speed));
             lastFreeSpeed = freeSpeed;
@@ -2641,7 +2642,7 @@ namespace PSXRacing
                     if (SideBySideOn && !OldRules && PlaceOn && !OnDeck && car.forwardSpeed > 3f &&
                         Mathf.Abs(local.x) < HalfAcrossOf(other) + MyHalfW - 0.15f)
                     {
-                        float air = local.z - TailTouchM - TailAirM;
+                        float air = local.z - TailTouchM - TailAirM - (TeamRace.Mate(car) && other == RaceManager.Instance.playerCar ? 2f * MateAirM : 0f);
                         float over = closing - (air > 0f ? Mathf.Sqrt(2f * TailEaseMps2 * air) : -0.4f);
                         if (over > 0f)
                         {
@@ -3390,6 +3391,21 @@ namespace PSXRacing
         /// <summary>For the harness: seconds spent keeping off another racer's tail.</summary>
         public float TailKeptS { get; private set; }
 
+        /// <summary>A driver of the player's own club (TeamRace): the extra air he leaves him, how near behind the player has to be and closing for the way
+        /// to be given, and at what share of the speed.</summary>
+        const float MateAirM = 0.6f, MateBehindM = 16f, MateLift = 0.94f;
+        /// <summary>
+        /// ONE OF HIS OWN LETS HIM BY: with the player close behind and faster, or level with it, this car goes a little under its own speed, so that he is
+        /// past in a moment. No limit in any other case.
+        /// </summary>
+        float MateCap(RaceManager rm, float speed)
+        {
+            if (rm == null || rm.playerCar == null || !TeamRace.Mate(car)) return float.PositiveInfinity;
+            Vector3 l = transform.InverseTransformPoint(rm.playerCar.transform.position);
+            if (l.z > 2f || l.z < -MateBehindM || Mathf.Abs(l.x) > 7f || OtherFloor(l)) return float.PositiveInfinity;
+            return rm.playerCar.forwardSpeed > speed - 0.5f ? Mathf.Max(speed, 8f) * MateLift : float.PositiveInfinity;
+        }
+
         void SideBySide(RaceManager rm, float roadHalf, ref float wanted, ref float slew, ref float throttleLift, ref float trafficBrake,
                         ref bool alongsideHold, ref float alongsideZ)
         {
@@ -3400,7 +3416,7 @@ namespace PSXRacing
             float reach = 2f * CarHalfLenM + SideLevelM;
             // least and most this car's line may be, and the rival that says so
             float lo = float.NegativeInfinity, hi = float.PositiveInfinity, loZ = 0f, hiZ = 0f, loGap = 9f, hiGap = 9f;
-            CarController loCar = null, hiCar = null;
+            CarController loCar = null, hiCar = null; bool hisBeside = false;
             var others = rm.allCars;
             for (int i = 0; i < others.Count; i++)
             {
@@ -3416,6 +3432,7 @@ namespace PSXRacing
                 float lat = Vector3.Dot(o.transform.position - path.GetPoint(oi), r);
                 float side = me - lat;
                 float h = HalfAcrossOf(o) + MyHalfW;
+                bool his = o == rm.playerCar && TeamRace.Mate(car); if (his) { h += MateAirM; hisBeside |= Mathf.Abs(l.z) <= reach; }   // (his own club: more air, and it is this car that gives way)
                 // nose to tail in one line is following: the rules above
                 if (Mathf.Abs(l.z) > CarHalfLenM * 1.6f && Mathf.Abs(side) < h * 0.6f) continue;
                 float drift = o.Body != null ? Vector3.Dot(o.Body.linearVelocity, r) * SideDriftS : 0f;
@@ -3467,7 +3484,7 @@ namespace PSXRacing
             Leaning(loGap < hiGap ? loCar : hiCar, Mathf.Min(loGap, hiGap), loGap < hiGap ? loZ : hiZ, hiGap <= loGap, left && right, me, room, v, ref wanted, ref slew, ref throttleLift);
             // NO ROOM for two: the car whose nose is behind (level: the one on the left) gives way, the harder the nearer.
             // The one in front keeps its foot in and its line.
-            if (noRoom && v > DropBehindMinMps && (zOf > 0.4f || (zOf > -0.4f && right)))
+            if (noRoom && v > DropBehindMinMps && (hisBeside || zOf > 0.4f || (zOf > -0.4f && right)))
             {
                 throttleLift = 1f;
                 trafficBrake = Mathf.Max(trafficBrake, gap < 0.3f ? 0.35f : 0.15f);

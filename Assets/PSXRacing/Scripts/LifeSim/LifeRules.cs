@@ -1387,7 +1387,9 @@ namespace PSXRacing.LifeSim
             if (RaceHandoff.ClubRace && !RaceHandoff.FreeRoam && !RaceHandoff.Delivery)
                 clubLine = Clubs.RecordRaceResult(s, Clubs.ById(RaceHandoff.ClubRaceClub),
                                                   RaceHandoff.ClubRaceDay, RaceHandoff.ClubOpponent,
-                                                  RaceHandoff.FinishPos == 1);
+                                                  RaceHandoff.FinishPos == 1, RaceHandoff.FinishPos, RaceHandoff.ClubPlaces);
+            // (a match for a road, four against four, pays every driver of the club that wins; one against one the winner)
+            var clubMatch = clubLine != null ? Clubs.MatchOf(s, Clubs.ById(RaceHandoff.ClubRaceClub), RaceHandoff.ClubRaceDay) : null;
             // 0b. An EVENT race (v29) is banked the same way, before the block
             // is spent: a NIGHT race rolls the day there, and the rollover
             // sweeps a signed-up race nothing reported as a NO-SHOW.
@@ -1632,7 +1634,9 @@ namespace PSXRacing.LifeSim
                 // is played standalone and nothing filled the handoff.
                 int purse = RaceHandoff.PurseWin > 0 ? RaceHandoff.PurseWin : WinPrize[tier];
                 int payout = 0;
-                if (RaceHandoff.FinishPos == 1)
+                Clubs.PurseRun(s, RaceHandoff.TrackIndex, purse);   // (the club that holds the road gets its cut on Sunday)
+                bool team = clubMatch != null && clubMatch.form == Clubs.FormTeam;
+                if (team ? clubMatch.us > clubMatch.them : RaceHandoff.FinishPos == 1)
                 {
                     payout = purse;
                     s.streetRacesWon++;
@@ -1653,6 +1657,7 @@ namespace PSXRacing.LifeSim
                     s.streetRep = Mathf.Min(100f, s.streetRep + LossRepGain);
                 }
                 s.money += payout;
+                if (clubMatch != null) clubMatch.money = payout;
                 // A blacklist challenge does NOT burn the one-purse-race-a-day
                 // cap. A series is three races on a three-day deadline, and a
                 // player who could only run one of them a day would lose every

@@ -21,7 +21,7 @@ namespace PSXRacing
             // the head: the club, and how it stands for him
             T(c.name + (n.match ? " MATCH" : " AT THE STRIP"), 30, x0, -8f, w * 0.50f, 36f, Ink, bold: true);
             T(DragRun.Place + (n.match ? "  -  FIVE PAIRS, THREE TAKE THE MATCH" : "  -  PICK WHOM YOU RUN, THREE RUNS"), 20, x0, -44f, w * 0.60f, 24f, Pale);
-            string purse = MenuKit.Money(Clubs.PurseFor(n.day)), head, under; int wins = n.won.FindAll(x => x).Count;
+            string purse = MenuKit.Money(Clubs.PurseFor(c, n.day)), head, under; int wins = n.won.FindAll(x => x).Count;
             if (n.match) { var at = Clubs.MatchStands(m.pairs); head = c.shortName + "  " + at.us + " - " + at.them + "  " + Clubs.FixtureOpponent(c, n.day).shortName; under = live ? "YOUR PAIR IS THE LAST: " + purse + " IF YOU WIN IT" : n.money > 0 ? MenuKit.Money(n.money) + " FOR YOUR PAIR" : "YOUR PAIR IS LOST"; }
             else { head = live ? m.RoundName + ": YOU AGAINST " + m.Next.name : wins + " OF " + n.who.Count + " WON"; under = n.money > 0 ? MenuKit.Money(n.money) + " WON" : live ? purse + " FOR THE PLACE ABOVE YOU" : "NO PURSE"; }
             T(head, 26, x0 + w * 0.46f, -8f, w * 0.54f, 36f, Ink, TextAnchor.MiddleRight, true); T(under, 20, x0 + w * 0.62f, -44f, w * 0.38f, 24f, Pale, TextAnchor.MiddleRight); Bar("HeadRule", x0, -72f, w, 2f, Ink);

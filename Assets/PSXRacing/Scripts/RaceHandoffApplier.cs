@@ -586,6 +586,7 @@ namespace PSXRacing
                 if (i >= ids.Length) continue;   // the baked car, as built
                 var spec = CarCatalog.Get(ids[i]);
                 if (spec != null) { ApplyShell(ai, spec); ai.ApplySpec(spec); ApplyVoice(ai, spec); }
+                TeamRace.Seated(ai, i);
 
                 var driver = ai.GetComponent<AIDriver>();
                 if (driver != null && i < skills.Length &&

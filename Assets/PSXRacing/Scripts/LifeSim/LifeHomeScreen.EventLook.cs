@@ -233,7 +233,9 @@ namespace PSXRacing.LifeSim
         /// a club's own night, open to all, and the rep it needs.</summary>
         List<EvChipDef> EvEntryChips(EventDef ev, bool feeWord)
         {
-            var c = new List<EvChipDef> { new EvChipDef((feeWord ? "ENTRY " : "") + MenuKit.Money(ev.fee), MenuKit.Accent, EvInk) };
+            int fee = Events.FeeFor(S, ev, out int home);
+            var c = new List<EvChipDef> { new EvChipDef((feeWord ? "ENTRY " : "") + (fee == 0 && home > 0 ? "FREE" : MenuKit.Money(fee)), MenuKit.Accent, EvInk) };
+            if (home > 0) c.Add(new EvChipDef(home == ev.races.Length ? "YOUR CLUB'S ROAD" : home + " OF " + ev.races.Length + " ON YOUR CLUB'S ROADS", ChipClub, Color.white));
             int rules = 0;
             if (!string.IsNullOrEmpty(ev.drv)) { c.Add(new EvChipDef(ev.drv, ChipDrive, Color.white)); rules++; }
             if (ev.maxHp > 0) { c.Add(new EvChipDef("MAX " + ev.maxHp + " HP", ChipPower, Color.white)); rules++; }
@@ -675,7 +677,7 @@ namespace PSXRacing.LifeSim
             {
                 float t0 = -(gh - 58f) * 0.5f;
                 EvLine(ask ? "CALL THEM" : "SIGN UP", 24, -gw * 0.5f + 8f, t0, gw - 16f, 30f, EvInk, TextAnchor.MiddleCenter, true, gp);
-                EvLine(MenuKit.Money(ev.fee), 28, -gw * 0.5f + 10f, t0 - 28f, gw - 20f, 34f, Color.white, TextAnchor.MiddleCenter, true, gp, 0.9f);
+                EvLine(MenuKit.Money(Events.FeeFor(S, ev)), 28, -gw * 0.5f + 10f, t0 - 28f, gw - 20f, 34f, Color.white, TextAnchor.MiddleCenter, true, gp, 0.9f);
             }
             else if (entry != null)
             {

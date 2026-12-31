@@ -466,7 +466,8 @@ namespace PSXRacing.LifeSim
             float bh = pcCompact ? 40f : 42f, by = foot + bh;
             float room = y - by, name = EvTextW(t.name, 20, true) * 0.87f, line;   // (0.87: down to 17, the smallest letter)
             int cut = name > w - 8f ? t.name.IndexOf(" - ") : -1;   // a name too long for the slip stands on two lines
-            line = Mathf.Min(26f, (room - 48f - 10f) / (cut > 0 ? 4f : 3f));
+            string held = Clubs.HeldLine(S, venue);   // (clubs152: whose road it is)
+            line = Mathf.Min(26f, (room - 48f - 10f) / ((cut > 0 ? 4f : 3f) + (held != null ? 1f : 0f)));
             var bookedNow = LifeRules.BookingAt(S, S.day, S.slotIndex);
             int hour = PreRaceHour(), traffic = PreRaceTraffic();
             int carry = TrafficLevels.VenueHasTraffic(t) ? traffic : -1;
@@ -487,6 +488,7 @@ namespace PSXRacing.LifeSim
             var beat = TrackRecords.On && TrackRecords.HasBoard(t.id) ? TrackRecords.ToBeat(S, t.id, TrackRecords.ClassOf(S.ActiveCar), out _) : null;
             if (beat != null) Line(beat.player ? "YOUR TIME" : "TO BEAT", TrackRecords.Clock(beat.ms) + (beat.player ? "" : "  " + beat.name), PcInk);
             else Line("ROAD", VenueNumbers(t).ToUpperInvariant(), PcInk);
+            if (held != null) Line("CLUB", held.Substring("HELD BY THE ".Length), Clubs.IsMember(S, Clubs.HolderOf(S, venue)) ? PcAccentInk : PcInk);
             y -= 4f;
 
             float half = (w - 5f) * 0.5f, sh = Mathf.Min(50f, y - by - 5f);

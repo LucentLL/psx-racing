@@ -256,6 +256,7 @@ namespace PSXRacing.LifeSim
                 tab = "viewing";
             }
 
+            if (!wizard) Clubs.EnsureRoads(S);   // clubs152: every road has its club and the next match its road (an old save gets them here)
             // Returning from a race? Bank the result, then the race burns a slot.
             string raceSummary = null;
             bool soloRun = false;
@@ -1453,6 +1454,7 @@ namespace PSXRacing.LifeSim
             GapGate();   // life148: he waits at a track for the next race (LifeHomeScreen.EventGap.cs)
             if (FateDue()) tab = "fate";   // R1c-A: the hospital, a write-off, the obituary come first
             PopupGate();   // v31: a waiting notice takes the page (LifeHomeScreen.HomePC.cs)
+            ClubMatchGate();   // clubs152: the result of a club match, once (LifeHomeScreen.ClubMatch.cs)
             RecordsGate();   // v35: a month's track times, once (LifeHomeScreen.Records.cs)
             // Round PCMODEL-1215: the computer's pages are shown on the modelled PC's screen and laid out
             // for it; every other page gets the window back (LifeHomeScreen.Device.cs).
@@ -1585,6 +1587,8 @@ namespace PSXRacing.LifeSim
                 case "bills": BuildBills(); break;
                 case "jobs": BuildJobs(); break;
                 case "club": BuildClub(); break;
+                case "clubmatch": BuildClubMatch(); break;
+                case "clubroads": BuildClubRoads(); break;
                 case "events": BuildEvents(); break;   // v29: LifeHomeScreen.Events.cs
                 case "eventgap": BuildEventGap(); break;   // life148: LifeHomeScreen.EventGap.cs
                 case "trunk": BuildTrunk(); break;
@@ -1795,6 +1799,8 @@ namespace PSXRacing.LifeSim
             if (tab == "eventgap" && GapAtTrack) return "options";
             if (tab == "trunk") { trunkThen = null; return trunkFrom; }
             if (tab == "records") return recFrom;   // the race page it was opened from, or the house
+            if (tab == "clubmatch") return matchFrom;
+            if (tab == "clubroads") return roadsFrom;
             if (tab == "wheels" && wheelsFromInspect) return BenchTab;
             string partsParent = PartsParentOf(tab);   // the parts shop: level by level, and back to the counter it was opened at
             if (partsParent != null) return partsParent;
@@ -2514,9 +2520,9 @@ namespace PSXRacing.LifeSim
                     return (cname + " MEET", MeetInk,
                             rec != null ? (rec.IsMiss ? Duty.MissShort(rec) : "SIGNED IN") : "EASTSIDE LOT",
                             rec != null && rec.IsMiss ? MenuKit.Bad : MenuKit.Dim);
-                int cv = Clubs.RaceVenue(club, day);
+                int cv = Clubs.RaceVenue(S, club, day);
                 var opp = Clubs.RaceOpponent(S, club, day);
-                string vs = Clubs.IsFixtureWeek(day)
+                string vs = Clubs.IsFixtureWeek(day) || Clubs.NightMatch(club, day)
                     ? "VS " + (opp.club != null ? opp.club.shortName : "A CLUB")
                     : opp.Valid ? "VS #" + opp.rank + " " + opp.alias : "RACE";
                 return (cname + " RACE", MenuKit.Good,
@@ -2966,6 +2972,7 @@ namespace PSXRacing.LifeSim
 
             if (PlannerDyno(day, slot, ref y, x, w)) return;   // LifeHomeScreen.DynoShop.cs
             if (PlannerEvent(day, slot, when == BlockWhen.Past, ref y, x, w)) return;   // MENUS-1222: LifeHomeScreen.GoNow.cs
+            if (owed.Count < 2 && PlannerMatch(day, slot, ref y, x, w)) return;   // clubs152: LifeHomeScreen.ClubMatch.cs
 
             // What is on the block. A local copy of y, because a local function
             // cannot capture a ref parameter.
@@ -3018,9 +3025,10 @@ namespace PSXRacing.LifeSim
                     else
                     {
                         var opp = Clubs.RaceOpponent(S, c, day);
-                        Note(c.shortName + " RACE — " + TrackCatalog.At(Clubs.RaceVenue(c, day)).name, MenuKit.Good);
-                        if (owed.Count < 2)
-                            Note((Clubs.IsFixtureWeek(day) ? "MATCH · " : "") + "VS " +
+                        bool match = Clubs.IsFixtureWeek(day);
+                        Note(c.shortName + (match ? " " + Clubs.MatchWords(S, c, day) : " RACE — " + TrackCatalog.At(Clubs.RaceVenue(S, c, day)).name), MenuKit.Good);
+                        if (owed.Count < 2 && !match)
+                            Note((Clubs.NightMatch(c, day) ? "CLUB NIGHT · " : "") + "VS " +
                                  (opp.club != null ? opp.club.shortName + " " : "") + "#" + opp.rank + " " + opp.alias +
                                  "  ·  " + c.rule + " CAR", MenuKit.Good);
                     }
@@ -7801,7 +7809,7 @@ namespace PSXRacing.LifeSim
                 new Vector2(tx, y - 28f), TextAnchor.MiddleLeft, Color.white, tw, height: 24f);
             MenuKit.FitOneLine(nums, tw);
             var purse = MenuKit.Label(body, "WIN " + MenuKit.Money(LifeRules.WinPrize[tier]) + "  ·  " +
-                    LifeRules.StreetTier(S.streetRep).name + " tier",
+                    LifeRules.StreetTier(S.streetRep).name + " tier" + (Clubs.HeldLine(S, venue) is string held ? "  ·  " + held : ""),
                 MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(tx, y - 52f), TextAnchor.MiddleLeft,
                 Color.white, tw, height: 24f);
             MenuKit.FitOneLine(purse, tw);

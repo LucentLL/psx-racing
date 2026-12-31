@@ -440,6 +440,7 @@ namespace PSXRacing
                 // Stamp the result for the LifeSim. Harmless standalone.
                 RaceHandoff.ResultReady = true;
                 RaceHandoff.FinishPos = GetPosition(playerCar);
+                if (TeamRace.On) RaceHandoff.ClubPlaces = TeamRace.Places(this);
                 RaceHandoff.FieldSize = allCars.Count;
                 RaceHandoff.RaceTimeSeconds = p.finishTime;
                 SoloRun.Stamp(p);
@@ -564,6 +565,9 @@ namespace PSXRacing
         public int GetPosition(CarController car) =>
             positionCache.TryGetValue(car, out int pos) ? pos : GridPlace(car);
 
+        /// <summary>The car is out of the race.</summary>
+        public bool IsRetired(CarController car) => car != null && progressMap.TryGetValue(car, out var p) && p.retired;
+
         /// <summary>Before GO nothing has been counted yet, and everybody read POS 1: a place on the grid is the cars standing ahead.</summary>
         int GridPlace(CarController car)
         {
@@ -659,7 +663,7 @@ namespace PSXRacing
             {
                 if (c == null || c == playerCar) continue;
                 var ai = c.GetComponent<AIDriver>();
-                if (ai != null) rivals.Add(ai);
+                if (ai != null && !TeamRace.Mate(c)) rivals.Add(ai);   // (clubs152: not one of his own club)
             }
             // No planned error in a parking deck: running wide in an aisle is
             // the down lane, with the leaders in it.

@@ -419,6 +419,25 @@ namespace PSXRacing.LifeSim
         /// service's "+N" is multiplied by 1 + this).</summary>
         public const float MechanicSkillBonus = 0.25f;
 
+        // ---- THE ROADS AND THE MATCHES (Clubs.Roads.cs): every number of them ----
+        /// <summary>A road narrower than this is raced one against one, a wider one in teams.</summary>
+        public const float NarrowRoadM = 9f;
+        /// <summary>The races of a match one against one, and the cars a side of one in teams (fewer where the grid is smaller).</summary>
+        public const int MatchDuels = 3, MatchTeam = 4;
+        /// <summary>Four against four: what each place is worth. All of them together are an odd number, so eight cars home are never a draw.</summary>
+        public static readonly int[] MatchPoints = { 10, 8, 6, 5, 4, 3, 2, 1 };
+        /// <summary>His club is never attacked with fewer days' notice than this.</summary>
+        public const int NoticeDays = 2;
+        /// <summary>Places in the club for his race and the match both won, or both lost.</summary>
+        public const int PlacesPerMatch = 1;
+        /// <summary>The purses run on one road in a week, between these two; the holding club's part of them; the board shares it by place.</summary>
+        public const int PursesLeast = 4000, PursesMost = 7000;
+        public const float RoadCut = 0.10f;
+        /// <summary>Members who stand at the start of a road their club holds.</summary>
+        public const int MembersAtStart = 3;
+        /// <summary>Results kept.</summary>
+        public const int MatchesKept = 10;
+
         public const string PerkPaint = "PAINT", PerkMechanic = "MECHANIC", PerkLoaner = "LOANER";
 
         /// <summary>CAR-MEET ORDERS (owner, 2026-11-11: "You can receive an
@@ -844,6 +863,7 @@ namespace PSXRacing.LifeSim
                 "Meets " + c.MeetWhen + ", club race " + c.RaceWhen + ". " + c.rule +
                 " cars only. Miss " + MissesToDrop + " in " + MissWindowDays + " days and you are out.");
             Post(s, s.day, "THE " + c.shortName + " CLUB SIGNS A NEW NAME AT #" + BoardSize);
+            if (IsFixtureWeek(s.day + 7) || IsFixtureWeek(s.day)) foreach (var m in new List<ClubMatch>(s.clubMatches)) if (m.club == c.id && !m.done) Announce(s, m);   // (drawn before he came)
             return "YOU ARE IN THE " + c.name + " - #" + PlayerRank(s, c) + " OF " + BoardSize;
         }
 
@@ -946,12 +966,14 @@ namespace PSXRacing.LifeSim
             int r = PlayerRank(s, c);
             if (IsFixtureWeek(day))
             {
-                var other = FixtureOpponent(c, day);
-                if (AtStrip(c, day)) { var his = StripMatch(s, c, day).Find(p => p.a.you); if (his != null) return new Opponent { alias = his.b.name, club = other, rank = System.Array.IndexOf(Roster(other), his.b.name) + 1, spec = his.b.spec, skill = Skill(other, his.b.name) }; }
-                var roster = Roster(other);
-                int k = Mathf.Clamp(r - 1, 0, roster.Length - 1);
-                o.alias = roster[k]; o.club = other; o.rank = k + 1;
-                o.spec = MemberCar(other, o.alias); o.skill = Skill(other, o.alias);
+                var m = MatchOf(s, c, day);
+                if (m != null) return MatchOpponent(s, m);
+                o.club = FixtureOpponent(c, day);   // the road and the drivers are named a week ahead
+                return o;
+            }
+            if (NightMatch(c, day))
+            {
+                var other = FixtureOpponent(c, day); var his = StripMatch(s, c, day).Find(p => p.a.you); if (his != null) return new Opponent { alias = his.b.name, club = other, rank = System.Array.IndexOf(Roster(other), his.b.name) + 1, spec = his.b.spec, skill = Skill(other, his.b.name) };
                 return o;
             }
             var b = Board(s, c);
@@ -999,7 +1021,7 @@ namespace PSXRacing.LifeSim
         public static DutyRecord BeginRace(LifeState s, ClubDef c) =>
             c == null ? null : Duty.Attend(s, Duty.KindRace, c.id);
 
-        public static int PurseFor(int day) => IsFixtureWeek(day) ? FixturePurse : RacePurse;
+        public static int PurseFor(ClubDef c, int day) => IsFixtureWeek(day) || NightMatch(c, day) ? FixturePurse : RacePurse;
 
         /// <summary>
         /// Bank the player's club race. Called BEFORE the apply-back spends
@@ -1007,17 +1029,13 @@ namespace PSXRacing.LifeSim
         /// it for the fixture. In an ordinary week the board moves on the one
         /// rule: finish ahead of the member above you and you swap.
         /// </summary>
-        public static string RecordRaceResult(LifeState s, ClubDef c, int day, string alias, bool won)
+        public static string RecordRaceResult(LifeState s, ClubDef c, int day, string alias, bool won, int place = -1, List<int> places = null)
         {
             if (!IsMember(s, c)) return null;
             var rec = Duty.RecordFor(s, day, c.raceSlot, Duty.KindRace, c.id);
             if (rec != null) rec.result = won ? "WON" : "LOST";
-            if (IsFixtureWeek(day))
-            {
-                var other = FixtureOpponent(c, day);
-                return (won ? "BEAT " : "LOST TO ") + alias + " (" + (other != null ? other.shortName : "") +
-                       ") - CLUB POINT " + (won ? "FOR" : "AGAINST") + " THE " + c.shortName + "S";
-            }
+            var match = IsFixtureWeek(day) ? MatchOf(s, c, day) : null;
+            if (match != null) { TakeStart(s, match); Settle(s, match, place >= 0 ? place : won ? 1 : 2, places); return ResultLine(match); }
             var b = Board(s, c);
             int me = PlayerRank(s, c), them = RankOf(s, c, alias);
             if (me <= 0 || them <= 0) return (won ? "BEAT " : "LOST TO ") + alias;
@@ -1053,11 +1071,11 @@ namespace PSXRacing.LifeSim
             int day = s.day - 1;
             foreach (var c in Mine(s))
             {
-                if (!c.RaceOn(day) || Duty.Ord(day, c.raceSlot) < StandingOf(s, c).from) continue;
-                var opp = RaceOpponent(s, c, day);
-                if (IsFixtureWeek(day)) ScoreFixture(s, c, day);
-                else Churn(s, c, day, opp.alias);
+                if (IsFixtureWeek(day) || !c.RaceOn(day) || Duty.Ord(day, c.raceSlot) < StandingOf(s, c).from) continue;
+                if (NightMatch(c, day)) SettleNight(s, c, day);
+                else Churn(s, c, day, RaceOpponent(s, c, day).alias);
             }
+            TickRoads(s);
             CheckEliteInvite(s);
         }
 
@@ -1080,31 +1098,6 @@ namespace PSXRacing.LifeSim
                 }
                 else { up.wins++; low.losses++; }
             }
-        }
-
-        /// <summary>The fixture's pairs, summed. Public for the self-test.</summary>
-        public static (int us, int them) ScoreFixture(LifeState s, ClubDef c, int day)
-        {
-            var other = FixtureOpponent(c, day);
-            var b = Board(s, c);
-            var theirs = Roster(other);
-            var rec = Duty.RecordFor(s, day, c.raceSlot, Duty.KindRace, c.id);
-            bool playerWon = rec != null && rec.result == "WON"; bool strip = NightOf(s, c, day) != null || AtStrip(c, day);
-            var rng = new System.Random(day * 7919 + IndexOf(c) * 131 + IndexOf(other) * 17 + 3);
-            int us = 0, them = 0;
-            if (strip) { var at = MatchStands(StripMatch(s, c, day).FindAll(p => !p.a.you)); us = at.us + (playerWon ? 1 : 0); them = at.them + (playerWon ? 0 : 1); }
-            else for (int r = 0; r < b.Count && r < theirs.Length; r++)
-            {
-                bool win;
-                if (b[r].IsPlayer) win = playerWon;
-                else win = rng.NextDouble() < Blacklist.LegOdds(Skill(c, b[r].alias), Skill(other, theirs[r]));
-                if (win) us++; else them++;
-            }
-            string line = c.shortName + " " + us + " - " + them + " " + other.shortName +
-                          (playerWon ? " (YOU WON YOUR PAIR)" : " (YOU LOST YOUR PAIR)");
-            Post(s, day, line);
-            s.calendarLog.Add(LifeRules.LogDate(day) + ": club match " + PhoneTalk.Sentence(line));
-            return (us, them);
         }
 
         // ---------------- the elite club ----------------

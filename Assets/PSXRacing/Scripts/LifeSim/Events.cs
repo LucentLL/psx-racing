@@ -706,12 +706,22 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
+        /// <summary>What he pays to enter: the fee, less the races that are on a road one of his clubs holds (Clubs.Roads.cs). <paramref name="home"/> =
+        /// how many of them are.</summary>
+        public static int FeeFor(LifeState s, EventDef ev, out int home)
+        {
+            home = 0; if (ev == null) return 0; if (ev.races == null) return ev.fee;
+            var at = new List<int>(); for (int r = 0; r < ev.races.Length; r++) at.Add(VenueOf(ev, r));
+            return Clubs.EntryFor(s, ev.fee, at, out home);
+        }
+        public static int FeeFor(LifeState s, EventDef ev) => FeeFor(s, ev, out _);
+
         /// <summary>Why SIGN UP is shut, or null.</summary>
         /// <param name="fee">What he would pay, when it is not the event's own fee (-1).</param>
         /// <param name="vouched">The organizer has said his name is good enough (PhoneTalk.Events.cs).</param>
         public static string SignUpRefusal(LifeState s, EventDef ev, int fee = -1, bool vouched = false)
         {
-            if (ev != null && fee < 0) fee = ev.fee;
+            if (ev != null && fee < 0) fee = FeeFor(s, ev);
             if (!On) return "events are off";
             if (s == null || ev == null) return "no event";
             if (ActiveEntry(s, ev) != null) return "you are signed up";
@@ -796,7 +806,7 @@ namespace PSXRacing.LifeSim
         /// calendar. Returns the headline, or the refusal (ok false).</summary>
         public static bool SignUp(LifeState s, EventDef ev, out string line, int fee = -1, bool vouched = false)
         {
-            if (ev != null && fee < 0) fee = ev.fee;
+            if (ev != null && fee < 0) fee = FeeFor(s, ev);
             line = SignUpRefusal(s, ev, fee, vouched);
             if (line != null) return false;
             int n = OpenEdition(ev, Duty.NowOrd(s));

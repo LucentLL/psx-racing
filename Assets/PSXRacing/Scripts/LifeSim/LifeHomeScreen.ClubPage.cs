@@ -92,7 +92,7 @@ namespace PSXRacing.LifeSim
             bool raceNow = member && Clubs.RacesDueNow(S).Contains(c);
             bool meetNow = c.MeetOn(S.day) && S.slotIndex == c.meetSlot;
             if (raceNow)
-                NowCard(ClubRaceNow(c, TrackCatalog.At(Clubs.RaceVenue(c, S.day)), Clubs.RaceOpponent(S, c, S.day)), x, ref y, w);
+                NowCard(ClubRaceNow(c, TrackCatalog.At(Clubs.RaceVenue(S, c, S.day)), Clubs.RaceOpponent(S, c, S.day)), x, ref y, w);
             else if (meetNow)
                 NowCard(MeetNow(c.name + " MEET", member ? "SIGN IN WITH A CAR IT TAKES" : "WALK UP TO ONE OF THEIR CARS TO JOIN", car => Clubs.Fits(c, car) ? null : "WRONG CAR"), x, ref y, w);
             else if (member)
@@ -104,8 +104,8 @@ namespace PSXRacing.LifeSim
                 string tag = "NEXT RACE  ·  " + InDays(next - S.day);
                 float tw = CdPillW(tag);
                 CdPill(null, tag, x + 12f + tw, y - 13f, StWaitBg);
-                EvLine(LifeRules.DateLabel(next) + " " + LifeRules.SlotNames[c.raceSlot] + "  ·  " + (Clubs.IsFixtureWeek(next) ? "MATCH VS " + (opp.club != null ? opp.club.shortName + " " : "") : "VS ") +
-                       "#" + opp.rank + " " + opp.alias, 24, x + tw + 28f, y, w - tw - 44f, H, Color.white);
+                EvLine(LifeRules.DateLabel(next) + " " + LifeRules.SlotNames[c.raceSlot] + "  ·  " + (Clubs.IsFixtureWeek(next) ? Clubs.MatchWords(S, c, next)
+                       : (opp.club != null ? "CLUB NIGHT VS " + opp.club.shortName + " " : "VS ") + "#" + opp.rank + " " + opp.alias), 24, x + tw + 28f, y, w - tw - 44f, H, Color.white);
                 y -= H + CdGap;
             }
 
@@ -160,7 +160,7 @@ namespace PSXRacing.LifeSim
 
             // ---- the perks, and the way out ----
             CdName("PERKS ON " + RuleCars(c), rx + 16f, y - 8f, rw - 32f);
-            float ry = y - 36f, foot = member ? 52f : 0f;
+            float ry = y - 36f, foot = member ? 102f : 52f;
             foreach (var p in Clubs.PerksOf(c))
             {
                 bool has = Clubs.HasPerk(S, p);
@@ -180,6 +180,12 @@ namespace PSXRacing.LifeSim
                 ry -= 28f;
             }
             if (small != null && ry - 26f > y - h + foot) EvLine(small, 20, rx + 16f, ry, rw - 32f, 26f, clash != null ? MenuKit.Bad : MenuKit.Dim, TextAnchor.MiddleLeft, false, null, 0.86f);
+            // clubs152: the roads it holds, and its last match
+            var last = Clubs.LastMatch(S, c); int held = Clubs.RoadsOf(S, c).Count;
+            float bw = last != null ? (rw - 32f) * 0.5f : rw - 24f, by = y - h + foot;
+            CdAction("Btn_CLUB_ROADS", held + (held == 1 ? " ROAD" : " ROADS"), null, rx + 12f, by, bw, 44f, CdPressBg, () => { roadsFrom = "club"; tab = "clubroads"; Rebuild(); }, null, 20);
+            if (last != null)
+                CdAction("Btn_CLUB_MATCH", "LAST MATCH " + last.us + " - " + last.them, null, rx + 20f + bw, by, bw, 44f, CdPressBg, () => { OpenMatch(last, "club"); Rebuild(); }, null, 20);
             if (member)
                 CdAction("Btn_CLUB_LEAVE", confirmLeaveClub ? "PRESS AGAIN: HAND YOUR CARD BACK" : "LEAVE THE CLUB", null, rx + 12f, y - h + 54f, rw - 24f, 44f,
                     confirmLeaveClub ? StBadBg : CdPressBg, () =>

@@ -960,7 +960,7 @@ namespace PSXRacing.LifeSim
                 popupPreviewEvent = "";
                 if (pev != null)
                 {
-                    popup = new HomePopup { title = "NO ELIGIBLE CAR", yes = "SIGN UP ANYWAY - " + MenuKit.Money(pev.fee), onYes = () => { }, no = "NOT NOW",
+                    popup = new HomePopup { title = "NO ELIGIBLE CAR", yes = "SIGN UP ANYWAY - " + MenuKit.Money(Events.FeeFor(S, pev)), onYes = () => { }, no = "NOT NOW",
                         text = Events.NoEligibleCarLine(S, pev) ?? "You have a car the " + pev.name + " takes." };
                     popupReturn = tab;
                     tab = "popup";
@@ -1029,7 +1029,7 @@ namespace PSXRacing.LifeSim
             };
             string warn = Events.NoEligibleCarLine(S, ev);
             if (warn == null) { go(); return; }
-            ShowPopup("NO ELIGIBLE CAR", warn, "SIGN UP ANYWAY - " + MenuKit.Money(ev.fee), go, "NOT NOW");
+            ShowPopup("NO ELIGIBLE CAR", warn, "SIGN UP ANYWAY - " + MenuKit.Money(Events.FeeFor(S, ev)), go, "NOT NOW");
         }
 
         // =================== PHONE ===================

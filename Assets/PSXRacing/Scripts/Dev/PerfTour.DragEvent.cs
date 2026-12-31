@@ -25,7 +25,7 @@ namespace PSXRacing
             var am = Clubs.ById("american"); if (night)
             {
                 // (he drives what the test drives: the club looks away. Sixth of the board, on the first dry Sunday of the kind)
-                s.playerJob = ""; s.clubs.Clear(); s.clubs.Add(new ClubStanding { id = am.id, member = true }); var bo = Clubs.Board(s, am); var me = bo[bo.Count - 1]; bo.RemoveAt(bo.Count - 1); bo.Insert(5, me); int d = 9; while (d < 200 && !(am.RaceOn(d) && Clubs.IsFixtureWeek(d) == (want == "match") && Clubs.AtStrip(am, d))) d++;
+                s.playerJob = ""; s.clubs.Clear(); s.clubs.Add(new ClubStanding { id = am.id, member = true }); var bo = Clubs.Board(s, am); var me = bo[bo.Count - 1]; bo.RemoveAt(bo.Count - 1); bo.Insert(5, me); int d = 9; while (d < 200 && !(am.RaceOn(d) && Clubs.NightMatch(am, d) == (want == "match") && Clubs.AtStrip(am, d))) d++;
                 s.day = d; s.slotIndex = am.raceSlot; s.dutyFrom = Duty.Ord(d, 0); s.dutyLog.Clear(); s.dutyLog.Add(new DutyRecord { day = d, slot = am.raceSlot, kind = Duty.KindRace, club = am.id, outcome = Duty.Done });
             }
             else { s.day = Events.RaceDay(ev, entry.edition, 0); s.slotIndex = Events.RaceSlot(ev, 0); Events.Begin(s, Events.DueNow(s)); } int money = s.money; LifeSimManager.Save();
@@ -87,7 +87,7 @@ namespace PSXRacing
             run.OpenLadder(); yield return null; yield return null; Shot("ladder_end"); for (float w0 = Time.time; Time.time - w0 < 1f;) yield return null; if (run.LadderPage != null && run.LadderPage.IsOpen) run.LadderPage.ToolClose();
             if (night)
             {
-                int wins = dn.night.won.FindAll(z => z).Count, want0 = dn.night.match ? 1 : 3, pay = dn.night.paid ? Clubs.PurseFor(s.day) : 0; ok = faults == 0 && !m.Live && dn.night.who.Count == want0 && wins == want0 - (lose > 0 && lose <= want0 ? 1 : 0) && s.money == money + pay && dragHitN == 0;
+                int wins = dn.night.won.FindAll(z => z).Count, want0 = dn.night.match ? 1 : 3, pay = dn.night.paid ? Clubs.PurseFor(am, s.day) : 0; ok = faults == 0 && !m.Live && dn.night.who.Count == want0 && wins == want0 - (lose > 0 && lose <= want0 ? 1 : 0) && s.money == money + pay && dragHitN == 0;
                 DragSay($"EVENT: {(ok ? "PASS" : "FAIL")}: {m.Name}, {wins} of {dn.night.who.Count} won, #{Clubs.PlayerRank(s, am)} on the board, {s.money - money} dollars, {faults} faults, {dragHitN} contacts; {dn.said}");
             }
             else

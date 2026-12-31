@@ -323,6 +323,11 @@
         /// <summary>The day the club race was owed on, which a NIGHT race's
         /// apply-back cannot read off the clock.</summary>
         public static int ClubRaceDay;
+        /// <summary>A match for a road, four against four (TeamRace): for every opponent, in the order of <see cref="OpponentSpecIds"/>, his side (A = the
+        /// player's club, B = the other) and his row in the match, and his name. Empty = no team race.</summary>
+        public static string ClubSides, ClubNames;
+        /// <summary>The places of the match's drivers at the player's finish, in the order of its rows.</summary>
+        public static System.Collections.Generic.List<int> ClubPlaces;
 
         // ---- an EVENT race (LifeSim.Events, v29) ----
         /// <summary>The signed-up running this race belongs to
@@ -644,7 +649,7 @@
             OpponentSpecIds = OpponentSkills = null;
             RivalRank = 0; RivalAlias = null; RivalSeries = null;
             MeetRace = false; MeetAlias = null;
-            ClubRace = false; ClubOpponent = null; ClubRaceDay = 0; ClubRaceClub = null; DeliveryMeetClub = null;
+            ClubRace = false; ClubOpponent = null; ClubRaceDay = 0; ClubRaceClub = null; ClubSides = ClubNames = null; ClubPlaces = null; DeliveryMeetClub = null;
             EventKey = null; EventRace = 0;
             RecordRun = false; RunClass = 0; RunTargetMs = 0; RunTargetName = RunTargetWhat = null; RunTargetSplits = null;
             UpPower = UpWeight = UpBrakes = UpSuspension = UpTires = UpSeat = 0;

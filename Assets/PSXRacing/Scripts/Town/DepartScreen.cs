@@ -272,7 +272,7 @@ namespace PSXRacing.Town
                 Row(panel, ref y, clubDue ? dueClub.shortName + " CLUB RACE"
                                   : eventDue ? dueEvent.ev.shortName + " - RACE " + (dueEvent.race + 1) : "GO RACING",
                     !canDrive ? "Not enough fuel to go anywhere."
-                    : clubDue ? TrackCatalog.At(Clubs.RaceVenue(dueClub, S.day)).name +
+                    : clubDue ? TrackCatalog.At(Clubs.RaceVenue(S, dueClub, S.day)).name +
                                 "  ·  required now, in a " + dueClub.rule.ToLowerInvariant() + " car."
                     : eventDue ? Events.DepartLine(dueEvent)
                     : racedToday ? "One purse a day, and today's is won. Back tomorrow."

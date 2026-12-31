@@ -21,7 +21,7 @@ namespace PSXRacing.LifeSim
         const float EventBuyIn = 0.5f;
 
         /// <summary>What he pays: the fee, less the break, or twice of it.</summary>
-        public static int EventFee(Talk t) => t.ev == null ? 0 : t.fee > 0 ? t.fee : t.ev.fee;
+        public static int EventFee(Talk t) => t.ev == null ? 0 : t.fee > 0 ? t.fee : Events.FeeFor(t.s, t.ev);
 
         /// <summary>The organizer's words: the street's or the track's.</summary>
         static string Ev(Talk t, string key) => (t.ev.street ? "ev.st." : "ev.") + key;

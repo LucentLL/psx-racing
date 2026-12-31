@@ -107,11 +107,12 @@ namespace PSXRacing.LifeSim
         {
             var c = DueRaceClub();
             var due = Clubs.RacesDueNow(S);
-            int venue = Clubs.RaceVenue(c, S.day);
+            int venue = Clubs.RaceVenue(S, c, S.day);
             var t = TrackCatalog.At(venue);
             if (!raceFromLine) { BuildHouseClubRace(c); return; }   // MENUS-1222: at home, GO TO THE RACE / DRIVE THERE
             var opp = Clubs.RaceOpponent(S, c, S.day);
-            bool fixture = Clubs.IsFixtureWeek(S.day);
+            var match = Clubs.IsFixtureWeek(S.day) ? Clubs.MatchOf(S, c, S.day) : null;
+            bool fixture = match != null;
 
             float y = -14f;
             PageHeader(ref y, c.shortName + (fixture ? " CLUB MATCH" : " CLUB RACE"));
@@ -131,15 +132,16 @@ namespace PSXRacing.LifeSim
                 ly -= h + 4f;
             }
             Line(t.name, MenuKit.Accent, 22);
-            Line(t.strip ? NightWords(S.day) : VenueNumbers(t), Color.white);
+            Line(t.strip ? NightWords(c, S.day) : VenueNumbers(t), Color.white);
             Line(c.name + "  ·  " + LifeRules.SlotNames[S.slotIndex] + " " + TimeOfDay.Label(RaceHour()), MenuKit.Accent);
             Line((fixture ? "VS " + (opp.club != null ? opp.club.shortName + " " : "") : "VS ") +
                  "#" + opp.rank + " " + opp.alias, MenuKit.Good);
             if (opp.spec != null) Line(opp.spec.name, MenuKit.Dim);
-            Line("WIN " + MenuKit.Money(Clubs.PurseFor(S.day)) + (t.strip ? "" : "  ·  ONE ON ONE"), Color.white);
-            Line(fixture ? "A POINT FOR THE CLUB" : "BEAT THEM, TAKE THEIR SPOT", Color.white);
+            Line("WIN " + MenuKit.Money(Clubs.PurseFor(c, S.day)) + (t.strip || fixture ? "" : "  ·  ONE ON ONE"), Color.white);
+            Line(fixture ? MatchStake(match) : "BEAT THEM, TAKE THEIR SPOT", Color.white);
             y = ly - 8f;
             y = Mathf.Min(y, top - mapSize - 10f);
+            if (fixture) y -= MatchCard(match, vx, y, vw, 118f) + 10f;
 
             // TWO CLUB RACES AT ONCE: run one, and the other is a miss.
             if (due.Count > 1)
@@ -197,7 +199,7 @@ namespace PSXRacing.LifeSim
             if (Clubs.AtStrip(c, S.day)) { StartClubNight(c, false); return; }
             if (!CarIsHere()) return;
             if (c == null || !Clubs.RacesDueNow(S).Contains(c)) { Rebuild(); return; }
-            int venue = Clubs.RaceVenue(c, S.day);
+            int venue = Clubs.RaceVenue(S, c, S.day);
             if (!VenueHere(venue)) return;
             var opp = Clubs.RaceOpponent(S, c, S.day);
             if (!opp.Valid || opp.spec == null) { Toast("nobody turned up to race"); return; }
@@ -212,7 +214,7 @@ namespace PSXRacing.LifeSim
             RaceHandoff.TimeOfDayIndex = RaceHour();
             RaceHandoff.TrafficLevel = -1;
             RaceHandoff.StartFuelPct = S.ActiveCar != null ? S.ActiveCar.fuel : 100f;
-            RaceHandoff.PurseWin = Clubs.PurseFor(S.day);
+            RaceHandoff.PurseWin = Clubs.PurseFor(c, S.day);
             RaceHandoff.OpponentSpecIds = opp.spec.id;
             RaceHandoff.OpponentSkills = opp.skill.ToString("0.###",
                 System.Globalization.CultureInfo.InvariantCulture);
@@ -220,6 +222,8 @@ namespace PSXRacing.LifeSim
             RaceHandoff.ClubOpponent = opp.alias;
             RaceHandoff.ClubRaceDay = S.day;
             RaceHandoff.ClubRaceClub = c.id;
+            var match = Clubs.IsFixtureWeek(S.day) ? Clubs.MatchOf(S, c, S.day) : null;
+            if (match != null) { Clubs.TakeStart(S, match); Clubs.FillMatch(match); }   // clubs152: the match is his, with these drivers
             // COMMITTED AT THE START LINE: attended, whatever happens next.
             Clubs.BeginRace(S, c);
             FillCarRequest();
