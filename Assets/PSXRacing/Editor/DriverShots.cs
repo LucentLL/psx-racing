@@ -60,9 +60,9 @@ namespace PSXRacing.EditorTools
         {
             string only = Env("PSX_SHOT_VENUE", "BeechGap"); var vdef = TrackCatalog.At(TrackCatalog.CheckVenue); foreach (var d in TrackCatalog.All) if (d.id == only) { vdef = d; break; }
             if (!PSXScreenshotTool.Open(vdef, out cam, out var player)) { L("FAIL the venue did not open"); return; }
-            foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) c.enabled = false;
+            L("the venue is open"); foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) c.enabled = false;
             var output = Object.FindFirstObjectByType<PSXCameraOutput>(); if (output != null) output.height = 1080; globals = Object.FindFirstObjectByType<PSXGlobals>(); sun = GameObject.Find("Sun")?.GetComponent<Light>(); PSXScreenshotTool.AspectOverride = 16f / 9f;
-            CockpitModel.Request(); L($"people kit {PeopleKit.Ready}, cockpit model {CockpitModel.State}, PSX/BehindGlass {(Shader.Find("PSX/BehindGlass") != null ? "there" : "MISSING")}");
+            L("the camera is set"); CockpitModel.Request(); L($"people kit {PeopleKit.Ready}, cockpit model {CockpitModel.State}, PSX/BehindGlass {(Shader.Find("PSX/BehindGlass") != null ? "there" : "MISSING")}");
             var mine = player.GetComponent<CarController>(); var field = Object.FindObjectsByType<CarController>(FindObjectsSortMode.None).Where(c => c != mine && c.GetComponentInChildren<CarBody>() != null).OrderBy(c => c.name).ToList();
             L($"venue {vdef.id}: the player's car and {field.Count} others"); Drivers.On = true; cam.nearClipPlane = 0.05f;
             var pairs = Env("PSX_DRV_CARS", "rx7_fd_93:16,civic_eg:47").Split(',').Select(s => s.Split(':')).Select(s => (key: s[0], id: int.Parse(s[1]))).ToArray();

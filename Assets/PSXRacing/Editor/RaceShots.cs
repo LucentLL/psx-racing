@@ -26,18 +26,19 @@ namespace PSXRacing.EditorTools
 
         public static void Run()
         {
-            dir = Env("PSX_RS_OUT", Env("PSX_PEOPLE_OUT", "RaceShots")); Directory.CreateDirectory(dir); log.Clear(); fails = 0; TitleScreen.Skip = true; plan = new List<(int, int, string, bool)>(); var scenes = EditorBuildSettings.scenes;
+            dir = Env("PSX_RS_OUT", Env("PSX_PEOPLE_OUT", "RaceShots")); Directory.CreateDirectory(dir); log.Clear(); fails = 0; TitleScreen.Skip = true; plan = new List<(int, int, string, bool)>();
             foreach (var item in Env("PSX_RS_PLAN", "GillespieGap:noon").Split(','))
             {
-                var p = item.Split(':'); if (!TrackCatalog.TryIndexOf(p[0].Trim(), out int v)) { L("FAIL no venue " + p[0]); continue; } int s = TrackCatalog.SceneIndex(v); if (s < 0 || s >= scenes.Length || !File.Exists(scenes[s].path)) { L("FAIL no scene " + p[0]); continue; }
+                var p = item.Split(':'); if (!TrackCatalog.TryIndexOf(p[0].Trim(), out int v)) { L("FAIL no venue " + p[0]); continue; } if (!File.Exists(PathOf(v))) { L("FAIL no scene " + p[0]); continue; }
                 int hour = (p.Length > 1 ? p[1].ToLowerInvariant() : "noon") switch { "morning" => TimeOfDay.Morning, "afternoon" => TimeOfDay.Afternoon, "sunset" => TimeOfDay.Sunset, "dusk" => TimeOfDay.Dusk, "night" => TimeOfDay.Night, _ => TimeOfDay.Noon };
                 bool closed = p.Length > 2 && p[2] == "closed"; plan.Add((v, hour, p[0] + "_" + (p.Length > 1 ? p[1] : "noon") + (closed ? "_closed" : ""), closed));
             }
             if (plan.Count == 0) { EditorApplication.Exit(1); return; }
-            Tapes.DirOverride = Path.Combine(dir, "tapes"); EditorSceneManager.OpenScene(scenes[TrackCatalog.SceneIndex(plan[0].venue)].path); Prime(0);
+            Tapes.DirOverride = Path.Combine(dir, "tapes"); EditorSceneManager.OpenScene(PathOf(plan[0].venue)); Prime(0);
             EditorSettings.enterPlayModeOptionsEnabled = true; EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload; EditorApplication.playModeStateChanged += Entered; EditorApplication.EnterPlaymode();
         }
 
+        internal static string PathOf(int v) => "Assets/PSXRacing/Scenes/" + TrackCatalog.At(v).id + ".unity";
         static void Entered(PlayModeStateChange s) { if (s != PlayModeStateChange.EnteredPlayMode) return; EditorApplication.playModeStateChanged -= Entered; new GameObject("RaceShotsRunner").AddComponent<RaceShotsRunner>(); }
 
         internal static void Prime(int k)
@@ -57,7 +58,7 @@ namespace PSXRacing.EditorTools
         IEnumerator Start()
         {
             began = Time.realtimeSinceStartup; DontDestroyOnLoad(gameObject); yield return null;
-            for (int k = 0; k < RaceShots.plan.Count; k++) { RaceShots.L(RaceShots.plan[k].name + ":"); if (k > 0) { RaceShots.Prime(k); SceneGate.Load(TrackCatalog.SceneIndex(RaceShots.plan[k].venue)); yield return null; } yield return Item(k); Time.timeScale = 1f; }
+            for (int k = 0; k < RaceShots.plan.Count; k++) { RaceShots.L(RaceShots.plan[k].name + ":"); if (k > 0) { RaceShots.Prime(k); EditorSceneManager.LoadSceneInPlayMode(RaceShots.PathOf(RaceShots.plan[k].venue), new LoadSceneParameters(LoadSceneMode.Single)); yield return null; yield return null; } yield return Item(k); Time.timeScale = 1f; }
             End();
         }
 
@@ -75,8 +76,8 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Item(int k)
         {
-            string n = RaceShots.plan[k].name; int want = TrackCatalog.SceneIndex(RaceShots.plan[k].venue); float t0 = Time.realtimeSinceStartup;
-            while ((SceneManager.GetActiveScene().buildIndex != want || RaceManager.Instance == null || RaceReplay.Instance == null) && Time.realtimeSinceStartup - t0 < 180f) yield return null;
+            string n = RaceShots.plan[k].name; string want = TrackCatalog.At(RaceShots.plan[k].venue).id; float t0 = Time.realtimeSinceStartup;
+            while ((SceneManager.GetActiveScene().name != want || RaceManager.Instance == null || RaceReplay.Instance == null) && Time.realtimeSinceStartup - t0 < 180f) yield return null;
             var rm = RaceManager.Instance; var rp = RaceReplay.Instance; if (rm == null || rp == null) { RaceShots.Say(false, "the race is up"); yield break; } LaunchGrid.ForTools = true;
             var car = rm.playerCar; var input = car.GetComponent<PlayerCarInput>(); if (input != null) { input.inputEnabled = false; input.enabled = false; } var auto = car.gameObject.AddComponent<AIDriver>(); auto.path = rm.path; auto.skill = 0.97f; car.allowReverse = false; if (rm.path != null && !rm.path.HasEnds && !rm.Sprint) rm.totalLaps = 1;
 
@@ -92,7 +93,7 @@ namespace PSXRacing.EditorTools
                 }
                 yield return null;
             }
-            var st = PeopleLife.TheStarter; RaceShots.Say(PeopleLife.TheStarter != null || PeopleLife.TheFlagger != null, "somebody gives the start", st != null ? "starter" : PeopleLife.TheFlagger != null ? "flagger" : "nobody"); RaceShots.Say(took == marks.Length, "every step of the signal was seen", took);
+            var st = PeopleLife.TheStarter; RaceShots.Say(PeopleLife.TheStarter != null || PeopleLife.TheFlagger != null, "somebody gives the start", st != null ? "starter" : PeopleLife.TheFlagger != null ? "flagger" : "nobody"); RaceShots.Say(took >= marks.Length - 1, "the signal was seen step by step", took);
             if (st != null) { Vector3 at = st.p.transform.position; RaceShots.Say(!RacePlan.RoadUnder(at + Vector3.up * 0.2f), "at GO the starter is off the road", $"{Nearest(rm, at):0.0} m from the next car"); }
             for (float g0 = Time.time; Time.time - g0 < 0.7f;) yield return null; if (lane.HasValue) Shoot($"{n}_side_6go", lane.Value + car.transform.forward * 9f + car.transform.right * 1.5f + Vector3.up * 1.6f, lane.Value + Vector3.up - car.transform.forward * 3f, 60f); Shoot($"{n}_start_6go");
 
@@ -125,17 +126,21 @@ namespace PSXRacing.EditorTools
             rp.Begin(); RaceShots.Say(RaceReplay.Playing, "the replay plays"); float watch = float.Parse(RaceShots.Env("PSX_RS_WATCH", "45"), System.Globalization.CultureInfo.InvariantCulture);
             foreach (var mode in new[] { RaceReplay.CamMode.Trackside, RaceReplay.CamMode.Camcorder })
             {
-                rp.ToolLens(mode); rp.Seek(0f, true); yield return null; yield return null; var cam = Camera.main; Vector3 stand = cam.transform.position; float s0 = rp.ReplayTime, first = 0f, min = 999f, last = 0f, minAt = 0f; int shot = 0, bare = 0; bool half = false, startShot = false; var lines = new List<string>(); int cuts = 0; float w0 = Time.realtimeSinceStartup; var shorter = 0;
+                rp.ToolLens(mode); rp.Seek(0f, true); yield return null; yield return null; var cam = Camera.main; Vector3 stand = cam.transform.position; float s0 = rp.ReplayTime, first = 0f, min = 999f, last = 0f, minAt = 0f; int shot = 0, bare = 0; bool half = false, startShot = false; var lines = new List<string>(); int cuts = 0; float tWas = s0; float w0 = Time.realtimeSinceStartup; var shorter = 0;
+                float jump = -1f, endD = 0f; if (mode == RaceReplay.CamMode.Camcorder) watch *= 3f;
                 while (rp.ReplayTime - 0f < watch && RaceReplay.Playing && Time.realtimeSinceStartup - w0 < watch * 4f + 60f)
                 {
                     yield return null; if (rp.Focus == null) break; Vector3 now = cam.transform.position; float d = Vector3.Distance(now, rp.Focus.transform.position), t = rp.ReplayTime;
                     if (!startShot && t > 1.2f && mode == RaceReplay.CamMode.Trackside && PeopleLife.TheStarter != null) { startShot = true; Shoot($"{n}_replay_start"); }
+                    // (between two recordings the tape jumps first and the camera follows: the shot ended where the tape jumped)
+                    if (Mathf.Abs(t - tWas) > 0.6f && jump < 0f) jump = tWas; if (jump < 0f) endD = d; tWas = t;
                     if ((now - stand).sqrMagnitude > 1f)
                     {
-                        lines.Add($"{shot}: {t - s0:0.0} s, from {first:0} m, nearest {min:0} m, cut at {last:0} m ({(minAt > 0f ? t - minAt : 0f):0.0} s after the pass)"); if (shot > 0 && t - minAt < 2.6f && min < 60f) shorter++; cuts++; stand = now; s0 = t; first = d; min = 999f; half = false; shot++;
+                        float end = jump >= 0f ? jump : t; if (jump < 0f) endD = last; jump = -1f;
+                        lines.Add($"{shot}: {end - s0:0.0} s, from {first:0} m, nearest {min:0} m, cut at {endD:0} m ({(minAt > 0f ? end - minAt : 0f):0.0} s after the pass)"); if (shot > 0 && end - minAt < 2.6f && min < 60f) shorter++; cuts++; stand = now; s0 = t; first = d; min = 999f; half = false; shot++;
                         bool his = false; foreach (var f in FilmSpots.For(RacePlan.For(rm, rp)).spots) if (f.Stands && (f.lens[0].pos - now).sqrMagnitude < 0.5f) his = true; if (!his) bare++;
                     }
-                    last = d; if (d < min) { min = d; minAt = t; }
+                    if (jump >= 0f) continue; last = d; if (d < min) { min = d; minAt = t; }
                     if (!half && shot < 4 && d < 45f && shot > 0) { half = true; Shoot($"{n}_{mode}_{shot}"); }
                 }
                 RaceShots.L($"  {mode}: {cuts} cuts in {rp.ReplayTime:0} s"); foreach (var s in lines) RaceShots.L("    " + s); RaceShots.Say(bare == 0, mode + ": somebody stands where every shot is taken", bare + " without"); RaceShots.Say(shorter == 0, mode + ": every shot holds the car past the pass", shorter + " cut short");

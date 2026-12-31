@@ -83,7 +83,7 @@ namespace PSXRacing.People
 
         void RaceTick()
         {
-            var rm = RaceManager.Instance; if (rm == null || !AtRaces && !FilmSpots.On || DragStrip.Site != null || !PeopleKit.Ready) { if (raceRoot != null) RaceForget(); return; }
+            var rm = RaceManager.Instance; if (rm == null || !AtRaces && !FilmSpots.On || rm.path != null && rm.path.drag || !PeopleKit.Ready) { if (raceRoot != null) RaceForget(); return; }
             if (raceOf != rm) { RaceForget(); raceOf = rm; raceSeed = (RaceHandoff.CalendarDay * 31 + RaceHandoff.TrackIndex * 7) & 0xffff; }
             if (raceRoot == null) raceRoot = new GameObject("People at the race");
             if (raceLike == null) { var sh = Shader.Find("PSX/Lit"); if (sh == null) return; raceLike = new Material(sh) { name = "Race people", hideFlags = HideFlags.DontSave }; }
@@ -99,6 +99,7 @@ namespace PSXRacing.People
                 else track[c] = (at, t, Vector3.zero);
                 cars.Add((at, v));
             }
+            if (RaceHandoff.MeetRace && rm.State == RaceManager.RaceState.Finished && rm.playerCar != null && rm.GetPosition(rm.playerCar) == 1) meetWon = RaceHandoff.CalendarDay;
             if (!RaceReplay.Playing) { if (rm.State == RaceManager.RaceState.Countdown) goAt = double.MaxValue; else if (goAt == double.MaxValue) goAt = t; }
 
             if (AtRaces && IsRace(rm))
@@ -225,6 +226,25 @@ namespace PSXRacing.People
             }
             Debug.Log($"[People] {crowd.Count} at the finish");
         }
+        // ---- back at the meet ----------------------------------------------------------------------------------------------------------------
+        /// <summary>The day he won against somebody from the meet: when he is back at the lot the same night, they cheer for him, once.</summary>
+        static int meetWon = -1; float greetUntil; List<(Person p, int idle, int joy, float late)> greeters;
+        public static bool Greeting => me != null && me.greeters != null && Time.time < me.greetUntil;
+        /// <summary>TOOLS: as after a race won against somebody from the lot.</summary>
+        public static void WonTonight(int day) => meetWon = day;
+
+        void MeetTick()
+        {
+            if (greeters != null)
+            {
+                float left = greetUntil - Time.time; foreach (var g in greeters) if (g.p != null) g.p.Act(left > 0f && GreetS - left > g.late ? g.joy : g.idle); if (left <= -0.5f) greeters = null; return;
+            }
+            if (meetWon < 0 || LifeSimManager.State == null || meetWon != LifeSimManager.State.day || !AtRaces) return; var cam = Camera.main; if (cam == null) return; Vector3 eye = cam.transform.position; bool near = false;
+            foreach (var p in Person.All) near |= p != null && p.role == "meet" && (p.transform.position - eye).sqrMagnitude < 20f * 20f; if (!near) return;
+            meetWon = -1; greetUntil = Time.time + GreetS; greeters = new List<(Person, int, int, float)>(); int n = 0; foreach (var p in Person.All) if (p != null && p.role == "meet") { greeters.Add((p, p.Doing, n % 3 == 1 ? PeopleKit.Clap : PeopleKit.Cheer, 0.15f * (n % 5))); n++; }
+        }
+        const float GreetS = 10f;
+
         /// <summary>How far a point lies from the line between two, on the map.</summary>
         static float Off(Vector3 p, Vector3 a, Vector3 b) { p.y = a.y = b.y = 0f; Vector3 d = b - a; float k = Mathf.Clamp01(Vector3.Dot(p - a, d) / Mathf.Max(0.01f, d.sqrMagnitude)); return (p - a - d * k).magnitude; }
 
