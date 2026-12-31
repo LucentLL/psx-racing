@@ -1,11 +1,11 @@
 # streetread.py OUT.json CHAINFIRST=READING.txt ... : roughly read lines (metres along a chain : metres left of it) become paint strips in world metres; every line is laid on the paint of the photo first (snapline.py)
 # codes in READING.txt: YY double yellow, Y yellow, B broken 10/30, D dots 3/9 (turn lane opens), S turn lane line, K bike lane line, KD its dots, E edge line, ED its dots, G gore line, H yellow stroke, TL TR middle turn lane (its solid line left / right), A arrow, W word, X railroad X, '!' behind the code = laid as read
 import sys,json,os; A=sys.argv[1:]; sys.dont_write_bytecode=True; sys.path[:0]=['.']; sys.argv=['x']
-import snapline as SL,street as St,numpy as np,roadline as RL; from scipy.interpolate import PchipInterpolator as PC
+import snapline as SL,street as St,numpy as np,roadline as RL,frames as FR; from scipy.interpolate import PchipInterpolator as PC
 c=St.City('C:/Users/mcgee/PSXWork/batch1/from_ground/uc_set10e/Assets/PSXRacing/Resources/charlotte_city.bytes'); CH,P=RL.chains(c); O=[]; LOG=[]
 KIND={'B':('lane line','broken','w',.1),'D':('turn lane opens','dots','w',.1),'S':('turn lane','solid','w',.1),'K':('bike lane line','solid','w',.1),'KD':('bike lane line','dots','w',.1),'E':('edge line','solid','w',.1),'ED':('edge line','dots','w',.1),'G':('gore line','solid','w',.2),'H':('yellow hatching','solid','y',.3),'T':('diagonal','solid','w',.3),'YY':('yellow','double','y',.1),'Y':('yellow','solid','y',.1),'TL':('middle turn lane','solid','y',.1),'TR':('middle turn lane','solid','y',.1)}
 for a in A[1:]:
-    first,F=a.split('='); h=next(h for h in CH if h[0][0]==int(first)); Q,s0=RL.line(P,h); K=RL.cum(Q); gg=np.arange(0,K[-1]+1e-6,1.); MM=RL.at(Q,K,gg); TT=RL.at(Q,K,np.clip(gg+15,0,K[-1]))-RL.at(Q,K,np.clip(gg-15,0,K[-1])); TT/=np.hypot(*TT.T)[:,None]+1e-9; NN=np.c_[-TT[:,1],TT[:,0]]
+    first,F=a.split('='); Q,K=FR.line(c,CH,P,first); gg=np.arange(K[0],K[-1]+1e-6,1.); MM=RL.at(Q,K,gg); TT=RL.at(Q,K,np.clip(gg+15,K[0],K[-1]))-RL.at(Q,K,np.clip(gg-15,K[0],K[-1])); TT/=np.hypot(*TT.T)[:,None]+1e-9; NN=np.c_[-TT[:,1],TT[:,0]]
     f=lambda s,Z:np.c_[np.interp(s,gg,Z[:,0]),np.interp(s,gg,Z[:,1])]; w=lambda s,o:f(np.asarray(s,float),MM)+f(np.asarray(s,float),NN)*np.asarray(o,float)[:,None]; name='chain %s'%first
     for ln in open(F,encoding='utf-8'):
         ln=ln.split('#')[0].strip()

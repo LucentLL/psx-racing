@@ -7,4 +7,4 @@ Q=SV.load(W,'Impervious_RightOfWay',x0,z0,x1,z1,('subtheme',)); from shapely imp
 U=ops.unary_union([g for g,s in Q if s=='Edge-of-Pavement']).difference(pl(E['pavement_not_on_photo'])).union(pl(E['pavement_only_on_photo'])).union(pl(E['street_under_or_on_bridge'])).union(pl(E['asphalt_beside_median'])).buffer(.02).intersection(near)
 MB=[(m['kind'],G.Polygon(m['ring']).buffer(0)) for m in med]; PL=[G.Polygon(r).buffer(0) for m in med for r in(m.get('planted') or [])]
 walks=[g for g,s in Q if s=='Sidewalk']; no=pl(E['survey_walks_not_on_photo']); walks=[g.difference(no) for g in walks]+[G.LineString(w['middle']).buffer(w['width']/2,cap_style=2) for w in E['photo_walks']]
-Um=U.difference(ops.unary_union([p for _,p in MB])); pickle.dump(dict(U=U,Um=Um,side=walks,med=MB,raw=med,planted=PL),open(A[2],'wb')); print('pavement',round(U.area),'m2, medians',len(MB))
+Um=U.difference(ops.unary_union([p for _,p in MB])); pickle.dump(dict(U=U,Um=Um,side=walks,med=MB,raw=med,planted=PL,drv=J('driveways') if __import__('os').path.exists(B+'driveways.json') else []),open(A[2],'wb')); print('pavement',round(U.area),'m2, medians',len(MB))

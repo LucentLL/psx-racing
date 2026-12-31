@@ -1,7 +1,7 @@
 # missing.py STRIPS CHAIN FROM TO : bright narrow lines of the photo that no strip of mine covers (10 m windows, at least 3 in a row)
 import sys,os,json; A=sys.argv[1:]; sys.dont_write_bytecode=True; sys.path[:0]=['.']; sys.argv=['x']
-import snapline as SL,street as St,numpy as np,roadline as RL; from scipy.spatial import cKDTree
-c=St.City('C:/Users/mcgee/PSXWork/batch1/from_ground/uc_set10e/Assets/PSXRacing/Resources/charlotte_city.bytes'); CH,P=RL.chains(c); h=next(h for h in CH if h[0][0]==int(A[1])); Q,_=RL.line(P,h); K=RL.cum(Q); gg=np.arange(0,K[-1]+1e-6,1.); MM=RL.at(Q,K,gg); TT=RL.at(Q,K,np.clip(gg+15,0,K[-1]))-RL.at(Q,K,np.clip(gg-15,0,K[-1])); TT/=np.hypot(*TT.T)[:,None]+1e-9; NN=np.c_[-TT[:,1],TT[:,0]]; f=lambda s,Z:np.c_[np.interp(s,gg,Z[:,0]),np.interp(s,gg,Z[:,1])]
+import snapline as SL,street as St,numpy as np,roadline as RL,frames as FR; from scipy.spatial import cKDTree
+c=St.City('C:/Users/mcgee/PSXWork/batch1/from_ground/uc_set10e/Assets/PSXRacing/Resources/charlotte_city.bytes'); CH,P=RL.chains(c); Q,K=FR.line(c,CH,P,A[1]); gg=np.arange(K[0],K[-1]+1e-6,1.); MM=RL.at(Q,K,gg); TT=RL.at(Q,K,np.clip(gg+15,K[0],K[-1]))-RL.at(Q,K,np.clip(gg-15,K[0],K[-1])); TT/=np.hypot(*TT.T)[:,None]+1e-9; NN=np.c_[-TT[:,1],TT[:,0]]; f=lambda s,Z:np.c_[np.interp(s,gg,Z[:,0]),np.interp(s,gg,Z[:,1])]
 pts=[]
 for o in json.load(open(A[0])):
     p=np.array(o['pts'],float)
