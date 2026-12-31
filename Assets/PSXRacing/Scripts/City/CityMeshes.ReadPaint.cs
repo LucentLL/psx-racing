@@ -112,9 +112,9 @@ namespace PSXRacing.City
                     var e = map.edges[kv.Key >> 1]; bool fwd = (kv.Key & 1) == 0; int n = fwd ? (e.hasLset ? e.lsNF : RoadProfiles.All[e.profile].lanes) : e.lsNB;
                     foreach (var r in kv.Value)
                     {
-                        if (r.glyph == 0) continue; bool middle = r.lane == MiddleLane && !e.oneway && e.hasLset && e.lsCentre == 2; if (!middle && r.lane >= n) { RpArrowsLost++; Note($"read arrow of e{e.index}: lane {r.lane} of {n}"); continue; }
-                        int turn = (r.glyph & 1) != 0 && (r.glyph & 4) == 0 ? -1 : (r.glyph & 4) != 0 && (r.glyph & 1) == 0 ? 1 : 0; float half = 0.5f * ArrowH, lat = LaneLatOf(e, fwd, middle ? -1 : r.lane);   // (-1: one lane to the left of the innermost, the middle of the middle lane)
-                        float head = fwd ? r.s + half : r.s - half, room = fwd ? e.length - t.TrimAt(e, e.b) - 1f : t.TrimAt(e, e.a) + 1f, over = fwd ? Mathf.Max(0f, head - room + 0.01f) : Mathf.Min(0f, head - room - 0.01f); bool laid = false;
+                        if (r.glyph == 0 && !r.word) continue; bool middle = r.lane == MiddleLane && !e.oneway && e.hasLset && e.lsCentre == 2; if (!middle && r.lane >= n) { RpArrowsLost++; Note($"read arrow of e{e.index}: lane {r.lane} of {n}"); continue; }
+                        int turn = (r.glyph & 1) != 0 && (r.glyph & 4) == 0 ? -1 : (r.glyph & 4) != 0 && (r.glyph & 1) == 0 ? 1 : 0; float half = 0.5f * (r.glyph == 0 ? WordH : ArrowH), lat = LaneLatOf(e, fwd, middle ? -1 : r.lane);   // (-1: one lane to the left of the innermost, the middle of the middle lane)
+                        float head = fwd ? r.s + half : r.s - half, room = PwStreet(e.index) ? (fwd ? e.length : 0f) : fwd ? e.length - t.TrimAt(e, e.b) - 1f : t.TrimAt(e, e.a) + 1f, over = fwd ? Mathf.Max(0f, head - room + 0.01f) : Mathf.Min(0f, head - room - 0.01f); bool laid = false;
                         for (int q = 0; q < 9 && !laid; q++)
                         {
                             float off = (q + 1) / 2 * ((q & 1) != 0 ? 1f : -1f); if (over != 0f && (fwd ? off > 0f : off < 0f)) continue;
@@ -168,7 +168,7 @@ namespace PSXRacing.City
                 var pcs = new List<Vector2[]>(q.pieces.Count); var bps = new float[q.bps.Length]; for (int i = 0; i < bps.Length; i++) bps[i] = q.bps[i] + d;
                 foreach (var pc in q.pieces) { var o = new Vector2[pc.Length]; for (int i = 0; i < pc.Length; i++) { float s = pc[i].y + d; o[i] = new Vector2(pc[i].x + Mathf.Lerp(at0, at1, Mathf.InverseLerp(s0, s1, s)) - was, s); } pcs.Add(o); }
                 var nw = new PaintMark { style = MkGlyph, edge = q.edge, s0 = s0, s1 = s1, pieces = pcs, bps = bps, side = q.side, what = q.what, hdg = q.hdg, zone = q.zone, k = q.k };
-                ms.Remove(q); if (CpPatched(map, node) || (toB ? e.length - s1 : s0) >= t.TrimAt(e, node) + 0.05f) ms.Add(nw); else { if (!FanArrows.TryGetValue(node, out var l)) FanArrows[node] = l = new List<PaintMark>(4); l.Add(nw); }
+                ms.Remove(q); if (CpPatched(map, node) || PwStreet(q.edge) || (toB ? e.length - s1 : s0) >= t.TrimAt(e, node) + 0.05f) ms.Add(nw); else { if (!FanArrows.TryGetValue(node, out var l)) FanArrows[node] = l = new List<PaintMark>(4); l.Add(nw); }
             }
         }
     }

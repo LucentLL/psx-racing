@@ -11455,7 +11455,7 @@ namespace PSXRacing.City
                 RefineFan(corners, new Vector2(centre.x, centre.z), fanSteinerScratch, fanTris);
                 int centerI = bk.v.Count;
                 // roads pass L8 (plan A13): the through road's lines across the mouth
-                bool through = ThroughLines(map, trims, n, tm.origin, false);
+                bool through = ThroughLines(map, trims, n, tm.origin, false); if (PwFan(map, trims, n, tm.origin)) through = true;
                 int fanTapAt = -1;
                 if (tm.tap != null)
                 {

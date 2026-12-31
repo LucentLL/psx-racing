@@ -112,10 +112,10 @@ namespace PSXRacing.City
                 var ms = MarksOf(e.index); if (ms == null) continue;
                 foreach (var mk in ms)
                 {
-                    if (mk.style != MkGlyph || mk.pieces == null || ((only || spWalksOnly) && mk.what != "crosswalk" && mk.what != ProfileLine)) continue;
-                    bool own145 = mk.what == ProfileLine; rsOnAxis = !own145 && spAxis.ContainsKey(e.index);   // (MEDIANS 145) a line from the profile is smooth as it is: neither bent nor laid along another axis
+                    if (mk.style != MkGlyph || mk.pieces == null || ((only || spWalksOnly) && mk.what != "crosswalk" && !PwMark(mk))) continue;
+                    bool own145 = PwMark(mk); rsOnAxis = !own145 && spAxis.ContainsKey(e.index);   // (MEDIANS 145) a line from the profile is smooth as it is: neither bent nor laid along another axis
                     // (ROADSALL, 12-23) a crosswalk lies where the photograph has it, also within the old mouth: it was cut off along the old mouth's line, its bars shorter and shorter towards one kerb (n914)
-                    float lo0 = lo, hi0 = hi; if (SpWholeWalkOn && mk.what == "crosswalk" || mk.what == ProfileLine) { if (atA) lo0 = 0f; else hi0 = e.length; }
+                    float lo0 = lo, hi0 = hi; if (SpWholeWalkOn && mk.what == "crosswalk" || own145) { if (atA) lo0 = 0f; else hi0 = e.length; }
                     if (Mathf.Max(mk.s0, mk.s1) <= lo0 + 0.01f || Mathf.Min(mk.s0, mk.s1) >= hi0 - 0.01f) continue;
                     foreach (var pc in mk.pieces)
                     {
@@ -138,7 +138,7 @@ namespace PSXRacing.City
                 var ms = js.rowOf.ContainsKey(ei) ? null : MarksOf(ei); if (ms == null) continue; rsOnAxis = spAxis.ContainsKey(ei); bool any = false;
                 foreach (var mk in ms)
                 {
-                    if (mk.style != MkGlyph || mk.pieces == null || mk.what != "crosswalk" && (js.slip || mk.what != ProfileLine)) continue;
+                    if (mk.style != MkGlyph || mk.pieces == null || mk.what != "crosswalk" && (js.slip || !PwMark(mk))) continue;
                     foreach (var pc in mk.pieces) { if (pc == null || (pc.Length != 3 && pc.Length != 4)) continue; int gk0 = throughStrips.Count; RsPoly(origin, map.edges[ei], pc, mk.yellow); SpGlyphPieces++; for (int g2 = gk0; g2 < throughStrips.Count; g2++) throughStrips[g2].armA = ei; any = true; }
                 }
                 if (any && spInnerSeen.Add(ei)) SpInnerBars++;

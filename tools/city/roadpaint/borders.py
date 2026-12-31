@@ -61,12 +61,16 @@ def border(nm,r,end,c,TD,O={}):
         a_,b_=(p,e) if end else (e,p); y1,y2=float((b_-a_)@n0_),float((a_-b_)@n1_); q=min(sg*y1,sg*y2); return 0. if q>=0 else (y1 if sg*y1<=sg*y2 else -y2)
     k=min(len(A),len(E)); o=[(np.mean([off(A[u+z],E[v+z]) for z in range(k)]),u,v) for u in range(len(A)-k+1) for v in range(len(E)-k+1)] if k else []; sh,u,v=min(o,key=lambda q:abs(q[0])) if o else (np.nan,0,0)
     lf=len(E) and off(A[0],E[0]); rt=len(E) and off(A[-1],E[-1]); d_l,d_r=v-u,(len(E)-v)-(len(A)-u); jo=getattr(r,'jo',{}).get(end); mph=r.mph or 35.; need=lambda m:abs(m)*(mph if mph>=45 else mph**2/60)
+    # every line: left yellow or lane line, lane lines, right edge line, then both curbs: mine at the border, the neighbor's (its lanes' borders and the pavement edges of its record), the step in feet
+    w=r.w; ml=[y+w/2 for y in my]+([my[-1]-w/2] if my else []); wn=float(np.median(np.abs(np.diff([float((e-M)@mn) for e in E])))) if len(E)>1 else w; C_=[off(M+N*(A_@N-M@N),e_) for A_,e_ in zip(A[u:u+k],E[v:v+k])] if k else []
+    ln=[round((q)/FT,1) for q in C_]; Lk=r.c.L[i] if hasattr(r.c,'L') else c.L[i]; K_=TD.l.get(i,Lk); at0=(f==bool(end))==bool(end); row=K_[1 if at0 else -2]; fw=1 if f==bool(end) else -1; Pn=np.array(c.P[i],float)[:,:2]; pe=Pn[0] if at0 else Pn[-1]; tn=(Pn[1]-Pn[0] if at0 else Pn[-1]-Pn[-2]); tn=tn/np.hypot(*tn); nn_=np.array([-tn[1],tn[0]]); cu=[pe+nn_*row[1],pe-nn_*abs(row[2])]; cu=cu if fw==1 else cu[::-1]
+    ce=[float('nan')]*2 if not c.E[i]['oneway'] or not np.isfinite(row[1:3]).all() else [round(off(M+N*float(y_[g]),q_)/FT,1) for y_,q_ in zip((r.EL,r.ER),cu)]
     bad=[]
     if abs(sh)>(LIMIT if J else 1.*FT): bad.append('lanes step %.1f ft'%(sh/FT))
     if not J and (d_l or d_r): bad.append('%+d lane(s) at the left, %+d at the right without a taper'%(d_l,d_r))
     if J and ((end and len(E)<len(A)) or (not end and len(E)<len(A))): bad.append('%d lanes run into %d'%((len(A),len(E)) if end else (len(E),len(A))))
     if jo and jo[0]!='crossing' and abs(jo[0])>.3 and jo[3]<.95*need(jo[0]): bad.append('taper %.0f ft of %.0f ft'%(jo[3]/FT,need(jo[0])/FT))
-    return dict(road=nm,end='end' if end else 'start',piece=i,name=(c.E[i]['name'] or 'ramp'),x=round(float(M[0])),z=round(float(M[1])),gap=round(abs(far)),crossing=bool(J),here=len(my),there=len(E),step_ft=round(sh/FT,1),bend=round(ang),taper='%.1f ft over %.0f ft'%(jo[0]/FT,jo[3]/FT) if jo and jo[0]!='crossing' else '-',verdict='FAILS: '+', '.join(bad) if bad else 'ok')
+    return dict(road=nm,end='end' if end else 'start',piece=i,name=(c.E[i]['name'] or 'ramp'),x=round(float(M[0])),z=round(float(M[1])),gap=round(abs(far)),crossing=bool(J),here=len(my),there=len(E),step_ft=round(sh/FT,1),lines_ft=','.join('%+.1f'%q for q in ln),curbs_ft='%+.1f,%+.1f'%tuple(ce),bend=round(ang),taper='%.1f ft over %.0f ft'%(jo[0]/FT,jo[3]/FT) if jo and jo[0]!='crossing' else '-',verdict='FAILS: '+', '.join(bad) if bad else 'ok')
 if __name__=='__main__':
     m=importlib.import_module(AV[1]); O,c,_=m.final()
     if getattr(m,'CITY',None): c=St.City(m.CITY); c.L=[float(St.cum(np.array(p)[:,:2])[-1]) if len(p)>1 else 0. for p in c.P]   # the build's street file

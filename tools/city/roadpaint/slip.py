@@ -38,7 +38,8 @@ def make(O,c,cut,CT,q,rds,lns,P,side,stat,w):
     tR,tL=tab(R),tab(L)
     if q.get('taper'):   # an exit that leaves out of the edge line: its left line begins at the gore, before it the lane is as wide as usual
         a0=tL[0][0]; tL=[(a,b+w+(tL[0][1]-np.interp(a0,*zip(*tR))-w)*a/a0) for a,b in tR if a<a0-3]+tL
-    r.rgt=[ext(tR)]; r.yel=[ext(tL)]; r.edge=bool(q['edge']) if 'edge' in q else True; r.shR=.6 if r.edge else .45
+    r.rgt=[ext(tR)] if 'OWN_R' not in q else [[(float(u),float(v)) for u,v in q['OWN_R']]]; r.yel=[ext(tL)] if 'OWN_L' not in q else [[(float(u),float(v)) for u,v in q['OWN_L']]];   # OWN_R | OWN_L = read in the road's own frame (tmp/roadview.py)
+    r.edge=bool(q['edge']) if 'edge' in q else True; r.shR=.6 if r.edge else .45
     sa=lambda f,a,b=0.:float(r.sy(pt(f,a,b))[0]); e0=float(r.sy(L[-1])[0]) if 'lend' not in q else sa(*q['lend']); e1=float(r.sy(R[-1])[0]) if 'rend' not in q else sa(*q['rend'])
     if out=='out':
         g=sa('h',q['gore'],float(host.lo2[int(q['gore'])])); r.gore=g; hz=next((z for z in host.slots if z.side=='R' and z.kind=='R' and z.c0==z.c1 and getattr(z,'ex',0)==i),None); ns=sa(*q['nose']) if 'nose' in q else e0
@@ -46,6 +47,7 @@ def make(O,c,cut,CT,q,rds,lns,P,side,stat,w):
         if hz is not None: hz.eo=q['gore']-hz.c1
         else: host.eoff=tuple(host.eoff)+((nd,q['gore']),)
         r.wh=((g if q.get('taper') else 0,ns if q['yellow'] else e0,0),); r.wh+=((e0,r.L+1,2),) if q.get('dots') else (); r.blank=((0,g-1),) if q.get('taper') else (); r.noy=not q['yellow']; r.eoff=((e1,r.L+1),) if not q['yellow'] else ()
+        if 'wh' in q: r.wh=tuple((max(0.,sa('p',a_)) if a_ else 0.,sa('p',b_),st_) for a_,b_,st_ in q['wh'])   # its left line as the photo has it: dots beside the through lane, solid from the gore, none on the crosswalk
     elif out=='in':
         t=sa('h',q['tip'],-3.3); r.wh=((float(r.sy(L[0])[0]),t,0),(t,r.L+1,2)); r.noy=True; r.eoff=((0,float(r.sy(R[0])[0])),)
     if out and r.edge: gh=float(host.lo2[j]-host.ER[j])-r.shR; r.xr=-gh*(PF.ease((30.-r.g)/30.) if out=='out' else PF.ease((r.g-(r.L-30.))/30.))   # the paved shoulder runs over from the host's to the ramp's

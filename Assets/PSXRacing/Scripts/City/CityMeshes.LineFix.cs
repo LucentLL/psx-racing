@@ -351,7 +351,7 @@ namespace PSXRacing.City
                 int key = FanKey(trims, node); var kp = map.nodes[key];
                 if (kp.x >= min.x && kp.x < max.x && kp.y >= min.y && kp.y < max.y) continue;   // this tile's own slab: the weld sees it
                 var S = sections[end == 0 ? 0 : n - 1]; var d = new Vector2(S.R.x - S.L.x, S.R.z - S.L.z); float l2 = d.sqrMagnitude; if (l2 < 0.01f) continue;
-                if (ThroughLines(map, trims, key, tm.origin, false))
+                bool pw = ThroughLines(map, trims, key, tm.origin, false); if (PwFan(map, trims, key, tm.origin) || pw)
                     foreach (var s in throughStrips)
                         for (int q = 0; q < 2; q++)
                         {

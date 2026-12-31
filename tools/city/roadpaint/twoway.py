@@ -88,8 +88,11 @@ class Two:
             for a,b in R.J: k=slice(int(a),int(b)+1); (J if R is A else J[::-1])[k]=True
         for a,b in getattr(s,'gaps',()): J[int(a):int(b)+1]=True   # an opening the photo shows and the map has no street for
         hB=-B.hi[::-1]; gap=hB-A.hi; mid=np.array([m=='C' for m in s.mid])&(gap>.8*s.w)
+        # Where both directions run side by side without anything between them the two yellow lines keep their sides and one spacing (8 in), also where the readings of the two lines cross each other by a foot: Ken Hoffman 82 to 121 m, Harris link 241 to 286 m (12-30)
+        from scipy.ndimage import gaussian_filter1d as GF
+        g=hB-A.hi; k0=np.isfinite(g); st_=GF(np.where(k0&(g<.3),-np.nan_to_num(g),0.),4.); st_=np.where(k0&(g+st_<0),-np.nan_to_num(g),st_); mv={A:-st_/2,B:-st_[::-1]/2}   # half of the difference to each side, run in and out over some 25 ft
         for R in(A,B):
-            y=R.hi-.1; k=np.isfinite(y)&~(J if R is A else J[::-1]); [O.append((R,y,a,b,0)) for a,b,x in PF.runs(list(k)) if x and b-a>1]
+            y=R.hi-.1+mv[R]; k=np.isfinite(y)&~(J if R is A else J[::-1]); [O.append((R,y,a,b,0)) for a,b,x in PF.runs(list(k)) if x and b-a>1]
             y=R.hi+.1; k=np.isfinite(y)&(mid if R is A else mid[::-1])&~(J if R is A else J[::-1]); [O.append((R,y,a,b,1)) for a,b,x in PF.runs(list(k)) if x and b-a>4]
         return O
     def report(s):
