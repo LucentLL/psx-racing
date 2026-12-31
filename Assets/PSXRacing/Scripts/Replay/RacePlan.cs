@@ -373,7 +373,7 @@ namespace PSXRacing
             y = hit.point.y;
             int layer = hit.collider.gameObject.layer;
             road = layer == RoadLayer && Mathf.Abs(y - roadY) < 6f;
-            ok = layer != RoadLayer && layer != WaterLayer && hit.rigidbody == null && hit.normal.y > 0.75f &&
+            ok = layer != RoadLayer && layer != WaterLayer && !(FilmSpots.On && layer == TreeTrunks.SolidLayer) && hit.rigidbody == null && hit.normal.y > 0.75f &&
                  y > roadY - 3f && y < roadY + 3.5f && !(FilmSpots.On && SideRoad(hit.collider));
             return true;
         }

@@ -184,6 +184,17 @@ namespace PSXRacing.People
 
         /// <summary>A closed road: he stands behind the barrier (or the wall) at the line, never on the race's side of it.</summary>
         const float OffPavedM = 0.75f;   // his feet are at least two feet and a half off any pavement
+        /// <summary>Ground under both feet and a step around them: not the top of a rail, a wall or a rock (what is only there to be hit is on "Solid"), and no drop.</summary>
+        static bool Footing(Vector3 at)
+        {
+            int mask = ~((1 << 2) | (1 << 4) | (1 << LayerMask.NameToLayer("Foliage"))), wall = LayerMask.NameToLayer("Solid");
+            for (int k = 0; k < 9; k++)
+            {
+                Vector3 q = at + (k == 0 ? Vector3.zero : Quaternion.Euler(0f, k * 45f, 0f) * new Vector3(0f, 0f, 0.3f));
+                if (!Physics.Raycast(q + Vector3.up * 0.9f, Vector3.down, out var hit, 1.6f, mask, QueryTriggerInteraction.Ignore) || hit.rigidbody != null || hit.collider.gameObject.layer == wall || Mathf.Abs(hit.point.y - at.y) > 0.22f) return false;
+            }
+            return true;
+        }
         void LayFlagger(Vector3 centre, Vector3 h, Vector3 r, float half)
         {
             Vector3 at = default; bool found = false; float side = 1f; int solid = ~((1 << 2) | (1 << 4) | (1 << LayerMask.NameToLayer("Foliage")));
@@ -195,14 +206,18 @@ namespace PSXRacing.People
                     if (Physics.Raycast(c + Vector3.up * 0.55f, r * side, out var wall, half + 9f, solid, QueryTriggerInteraction.Ignore) && wall.rigidbody == null && wall.distance > half - 1f)
                     {
                         // (over the wall: from above it down on the other side)
-                        Vector3 b = wall.point + r * side * 0.95f; if (Under(b, cy + 0.3f, out float by) && !RacePlan.PavedWithin(new Vector3(b.x, by, b.z), OffPavedM, out _, out _)   // (a stage's unseen wall runs on across the mouth of a side road)
-                             && Mathf.Abs(by - cy) < 1.2f && !Physics.CheckCapsule(new Vector3(b.x, by + 0.5f, b.z), new Vector3(b.x, by + 1.6f, b.z), 0.28f, solid, QueryTriggerInteraction.Ignore)) { b.y = by; at = b; found = true; }
+                        foreach (float over in new[] { 0.95f, 1.5f, 2.1f })
+                        {
+                            Vector3 b = wall.point + r * side * over; if (Under(b, cy + 0.3f, out float by) && Mathf.Abs(by - cy) < 1.2f && Footing(new Vector3(b.x, by, b.z))
+                                && !RacePlan.PavedWithin(new Vector3(b.x, by, b.z), OffPavedM, out _, out _)   // (a stage's unseen wall runs on across the mouth of a side road)
+                                && !Physics.CheckCapsule(new Vector3(b.x, by + 0.5f, b.z), new Vector3(b.x, by + 1.6f, b.z), 0.28f, solid, QueryTriggerInteraction.Ignore)) { b.y = by; at = b; found = true; break; }
+                        }
                     }
                 }
                 if (found) break;
             }
             string where = "behind the barrier";
-            if (!found) { where = "at the roadside"; foreach (float al in new[] { 5f, 9f, 1f, 14f, 20f, 27f }) foreach (float lat in new[] { 3f, 4f, 5.5f, 7f }) for (int k = 0; k < 2 && !found; k++) { side = k == 0 ? 1f : -1f; Vector3 q = centre + h * (AheadM + al) + r * side * (half + lat); if (RacePlan.Stand(q, centre.y, r * side, false, out var e)) { q.y = e.y - RacePlan.EyeM; if (RacePlan.PavedWithin(q, OffPavedM, out _, out _)) continue; at = q; found = true; } } }
+            if (!found) { where = "at the roadside"; foreach (float al in new[] { 5f, 9f, 1f, 14f, 20f, 27f }) foreach (float lat in new[] { 3f, 4f, 5.5f, 7f }) for (int k = 0; k < 2 && !found; k++) { side = k == 0 ? 1f : -1f; Vector3 q = centre + h * (AheadM + al) + r * side * (half + lat); if (RacePlan.Stand(q, centre.y, r * side, false, out var e)) { q.y = e.y - RacePlan.EyeM; if (RacePlan.PavedWithin(q, OffPavedM, out _, out _) || !Footing(q)) continue; at = q; found = true; } } }
             if (!found) { Debug.Log("[People] no place for a flagger at this line"); return; }
             flagger = Come(PeopleCast.Flagger, PeopleKit.Stand, at, Quaternion.LookRotation(-r * side - h * 0.8f), "flagger"); if (flagger != null) { flagger.holds = Props.Flag(flagger.p, raceLike); Debug.Log($"[People] flagger {where}, {Vector3.Distance(at, centre):0} m from the first cars, on {(Physics.Raycast(at + Vector3.up, Vector3.down, out var on, 3f, solid, QueryTriggerInteraction.Ignore) ? on.collider.name : "nothing")}"); }
         }
