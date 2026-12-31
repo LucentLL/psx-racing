@@ -194,6 +194,7 @@ namespace PSXRacing
             // and a rival, meet or club race never burns the day's race (LifeRules).
             bool meetRace = RaceHandoff.MeetRace, delivery = RaceHandoff.Delivery, clubRace = RaceHandoff.ClubRace;
             bool rivalRace = !string.IsNullOrEmpty(RaceHandoff.RivalAlias);
+            string club = RaceHandoff.ClubRaceClub; int clubDay = RaceHandoff.ClubRaceDay;
             bool soloRun = RaceHandoff.RecordRun;   // v35: a run given up posts no time and costs its block, not the day's race
             RaceHandoff.ResultReady = true;
             RaceHandoff.FreeRoam = true;       // no purse, no rep, no race counted
@@ -220,6 +221,8 @@ namespace PSXRacing
                     (string.IsNullOrEmpty(venue) ? "the race" : venue) + " after " +
                     SpeedUnits.Distance(meters) + (dnf ? " (DNF) — the car could not go on" : " — the car keeps what happened");
             RaceHandoff.CommuteLeg = false;
+            // clubs152: his club runs its match to the end without him, and the result is there when he comes home, not the day after
+            if (clubRace) LifeSim.Clubs.GaveUp(s, LifeSim.Clubs.ById(club), clubDay);
             // Owner 2026-11-12: a quit still uses the time and the day's race (no
             // purse, no rep). The day is stamped first: the block may roll it over.
             if (QuitCostsOn)

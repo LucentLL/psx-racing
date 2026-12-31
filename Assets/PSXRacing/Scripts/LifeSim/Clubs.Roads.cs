@@ -360,6 +360,12 @@ namespace PSXRacing.LifeSim
             var rows = Outcome(s, m, place, places); var at = Score(m, rows); var his = rows.Find(r => r.a == Blacklist.PlayerKey);
             var shown = new ClubMatch { club = m.club, other = m.other, road = m.road, holder = m.holder, form = m.form, us = at.us, them = at.them };
             bool paid = m.form == FormTeam ? at.us > at.them : place == 1;
+            if (m.form == FormDuels)
+            {
+                // (he drove one race of three: the score is no riddle when the sheet says who drove the others)
+                int k = rows.IndexOf(his); var rest = new List<string>(); for (int i = 0; i < rows.Count; i++) if (i != k) rest.Add(rows[i].a + (rows[i].points > 0 ? " WON RACE " : " LOST RACE ") + (i + 1));
+                return ResultLine(shown).Replace(". ", "\n") + "\nYOU " + (place == 1 ? "WON" : "LOST") + " RACE " + (k + 1) + (paid ? ", " + MenuKit.Money(purse) : "") + "\n" + string.Join(", ", rest) + "\n";
+            }
             return ResultLine(shown).Replace(". ", "\n") + "\nYOU: " + (m.form == FormTeam ? his.points + (his.points == 1 ? " POINT" : " POINTS") : place == 1 ? "RACE WON" : "RACE LOST") + (paid ? ", " + MenuKit.Money(purse) : "") + "\n";
         }
 
@@ -398,7 +404,7 @@ namespace PSXRacing.LifeSim
             foreach (var r in rows)
             {
                 bool won = r.a == Blacklist.PlayerKey ? place == 1 : Draw(m, "race:" + r.a + ":" + r.b) < Blacklist.LegOdds(Skill(c, r.a), Skill(o, r.b));
-                r.points = won ? 1 : -1;
+                r.points = won ? 1 : -1; if (m.form == FormDuels && r.a == Blacklist.PlayerKey) r.place = place;
             }
             return rows;
         }
@@ -453,6 +459,15 @@ namespace PSXRacing.LifeSim
                     (hold == null ? "" : lost ? "The " + Said(o) + " club has " + PhoneTalk.RoadName(TrackOf(m.road)) + " now, and our cut of its purses with it."
                         : PhoneTalk.RoadName(TrackOf(m.road)) + (ById(hold.club) == c ? " is ours." : " is theirs.")));
             m.seen = !m.taken;   // the page opens by itself only for a match he drove in
+        }
+
+        /// <summary>He left in the middle of his race, or the car could not go on: that race is lost, the club runs the others, and the match is over the
+        /// same day (it stood open until the next one, and the house said nothing).</summary>
+        public static void GaveUp(LifeState s, ClubDef c, int day)
+        {
+            var m = c != null && IsMember(s, c) && IsFixtureWeek(day) ? MatchOf(s, c, day) : null; if (m == null || m.done) return;
+            var rec = Duty.RecordFor(s, day, c.raceSlot, Duty.KindRace, c.id); if (rec != null) rec.result = "LOST";
+            TakeStart(s, m); Settle(s, m, 0, null);
         }
 
         /// <summary>A match he has nothing to do with: both clubs send their best.</summary>

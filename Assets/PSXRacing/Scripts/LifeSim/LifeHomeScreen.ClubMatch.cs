@@ -73,7 +73,7 @@ namespace PSXRacing.LifeSim
             bool good = his != null && (m.form == Clubs.FormTeam ? his.place > 0 && his.place <= m.rows.Count / 2 : his.points > 0);
             Fact("YOUR RACE", !m.taken || his == null ? "YOU WERE NOT THERE"
                 : m.form == Clubs.FormTeam ? his.place > 0 ? "PLACE " + his.place + " OF " + m.rows.Count + ", " + his.points + (his.points == 1 ? " POINT" : " POINTS") : "YOU DID NOT FINISH"
-                : (his.points > 0 ? "YOU BEAT " : "YOU LOST TO ") + his.b, !m.taken || !good ? MenuKit.Bad : MenuKit.Good);
+                : m.form == Clubs.FormDuels && his.place == 0 ? "YOU DID NOT FINISH" : (his.points > 0 ? "YOU BEAT " : "YOU LOST TO ") + his.b, !m.taken || !good ? MenuKit.Bad : MenuKit.Good);
             Fact("YOUR MONEY", m.money > 0 ? MenuKit.Money(m.money) : "NOTHING", m.money > 0 ? MenuKit.Good : Color.white);
             if (road)
             {
@@ -122,9 +122,16 @@ namespace PSXRacing.LifeSim
                     EvLine(DriverCar(o, r.b, 20, half * 0.44f), 20, x + half + Mid + 2f, ry, half * 0.44f, nh, MenuKit.Dim, TextAnchor.MiddleRight, false);
                 }
                 string word = m.form == Clubs.FormStrip && r.ta > 0f && r.tb > 0f && rh >= 30f ? (ours ? "< WON" : "LOST >") : ours ? "< WON" : "LOST >";
-                float ph = Mathf.Min(28f, rh - 8f);
-                CdPill(null, word, x + half + (Mid + CdPillW(word)) * 0.5f, ry - 1f - (rh - 4f - ph) * 0.5f, ours ? StGoodBg : StBadBg, ph);
+                float ph = Mathf.Min(28f, rh - 8f); bool named = m.form == Clubs.FormDuels && rh >= 60f;
+                if (named) EvLine("RACE " + (i + 1), 20, x + half, ry - 5f, Mid, 24f, Color.white, TextAnchor.MiddleCenter);
+                CdPill(null, word, x + half + (Mid + CdPillW(word)) * 0.5f, named ? ry - 31f : ry - 1f - (rh - 4f - ph) * 0.5f, ours ? StGoodBg : StBadBg, ph);
             }
+            // Three races and he drove one: who drove the others, said in words (it is not to look as if two were skipped).
+            float left = h - Head - m.rows.Count * rh; int me = m.rows.FindIndex(r => r.a == Blacklist.PlayerKey);
+            if (m.form != Clubs.FormDuels || me < 0 || left < 58f) return;
+            var mates = m.rows.FindAll(r => r.a != Blacklist.PlayerKey).ConvertAll(r => r.a);
+            CdPara(null, (!m.taken ? "Race " + (me + 1) + " was yours, and you were not there. " : "You drove race " + (me + 1) + ". ") + string.Join(" and ", mates) + " drove the other two for the " + c.shortName + " club.",
+                x, y - Head - m.rows.Count * rh - 8f, w, Color.white);
         }
 
         /// <summary>One race of both clubs: the cars by their places, each with its club's mark and its points.</summary>
