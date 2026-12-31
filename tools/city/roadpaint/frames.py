@@ -9,7 +9,8 @@ def way(c,name,EXT=100.):
     if name.startswith('gl_'):   # a side leg by GROUND's line (from_ground/albemarle_legs_lines.json, number in the list), metre 0 = start of his line
         P=np.array(json.load(open('tmp/gl_lines.json'))[int(name[3:])]['P'],float); a=P[0]-P[1]; a/=np.hypot(*a); P=np.r_[[P[0]+a*EXT],P]; k=RL.cum(P); m=np.arange(0,k[-1],.5); X=RL.at(P,k,m); return np.c_[[UF(X[:,j],21,mode='nearest') for j in(0,1)]].T
     if os.path.exists(f): return np.load(f)
-    E=c.E; W=json.load(open(WAY%name)); Pt=lambda e:np.asarray(E[e]['pts'],float)[:,:2]; use=set(); P=[]
+    E=c.E; L_=json.load(open('tmp/ownlegs.json')) if os.path.exists('tmp/ownlegs.json') else {}; W=L_[name] if name in L_ else json.load(open(WAY%name));   # legs of my own as city pieces: tmp/ownlegs.json
+    Pt=lambda e:np.asarray(E[e]['pts'],float)[:,:2]; use=set(); P=[]
     for i,k in W:
         if i in use: continue
         use.add(i); P.append(Pt(i)[::k])

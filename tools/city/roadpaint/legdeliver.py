@@ -13,4 +13,4 @@ for f in sys.argv[2:]:
         else: o['leg']=k.split('_')[-1]; o['road']=(NAME.get(k) or 'entrance at '+k)+', '+W[k[-1]]+' leg'
         if o['kind']=='word' and o['style']!='BIKE': o.update(letter_height=2.4,letter_width=.42 if o['style']=='ONLY' else .46,letter_gap=.24)
         O.append(o)
-D='C:/Users/mcgee/PSXWork/batch1/from_lanes/%s_paint/%s_legs.json'%(sys.argv[1],sys.argv[1]); json.dump(O,open(D,'w')); print(D,len(O)); [print('  ',k,v) for k,v in collections.Counter(o['leg']+' '+o['road'] for o in O).items()]
+D=__import__('os').environ.get('OUT') or 'C:/Users/mcgee/PSXWork/batch1/from_lanes/%s_paint/%s_legs.json'%(sys.argv[1],sys.argv[1]); json.dump(O,open(D,'w')); print(D,len(O)); [print('  ',k,v) for k,v in collections.Counter(o['leg']+' '+o['road'] for o in O).items()]
