@@ -1,5 +1,6 @@
 using PSXRacing.OnFoot;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace PSXRacing.People
 {
@@ -10,7 +11,7 @@ namespace PSXRacing.People
     /// </summary>
     public sealed partial class PeopleLife
     {
-        const float CarLongM = 4.7f, CarWideM = 1.85f, CarOffM = 1.1f; const int CarsMost = 2;
+        const float CarLongM = 4.7f, CarWideM = 1.85f; const int CarsMost = 2;
         /// <summary>TOOLS: at every place with room.</summary>
         public static bool CarsForTools;
         int filmCars; public static int TheFilmCars => me != null ? me.filmCars : 0;
@@ -21,26 +22,54 @@ namespace PSXRacing.People
             var def = TrafficModels.Load(TrafficModels.CityKey(i + raceSeed)); if (def == null) return; var go = new GameObject("Film car"); go.transform.SetParent(transform, false); go.transform.SetPositionAndRotation(at, turn); CarShell.Spawn(go.transform, def, (i + raceSeed) % 4, out _); f.car = go; filmCars++;
         }
 
-        /// <summary>Room beside the person for a car along the road: behind him, then ahead or back of him.</summary>
+        /// <summary>Room for his car, pulled over as one does: parallel to the road, its near side 5 to 8 feet off the pavement, on ground as level as the road, bumper
+        /// to him, and nothing in its own footprint: no rock, trunk, bush or fern, no rail or wall between it and the road.</summary>
         public static bool RoomFor(Vector3 foot, RacePlan plan, out Vector3 at, out Quaternion turn)
         {
-            at = default; turn = Quaternion.identity; var path = plan.Path; if (path == null || path.Count < 4) return false; int k = path.NearestIndex(foot); Vector3 h = Flat(path.GetTangent(k)), c = path.GetPoint(k); if (h.sqrMagnitude < 0.5f) return false; h.Normalize(); var r = new Vector3(h.z, 0f, -h.x); float sd = Vector3.Dot(foot - c, r) >= 0f ? 1f : -1f;
-            // (he pulled over on his side of the road: the car points the way that side goes)
-            var ahead = sd > 0f ? h : -h; int solid = RacePlan.SolidMask | (1 << LayerMask.NameToLayer("Foliage"));
-            foreach (var (outM, alongM) in new[] { (1.75f, 0.3f), (1.75f, -1.9f), (1.75f, 2.3f), (0.2f, -3.3f), (0.2f, 3.3f) })
+            at = default; turn = Quaternion.identity; var path = plan.Path; if (path == null || path.Count < 4) return false; int solid = RacePlan.SolidMask | (1 << LayerMask.NameToLayer("Foliage")); float best = float.MaxValue;
+            foreach (float along in new[] { 3.2f, -3.2f, 4.2f, -4.2f, 5.4f, -5.4f })
             {
-                Vector3 mid = foot + r * (sd * outM) + ahead * alongM; float lo = float.MaxValue, hi = float.MinValue; bool ok = true; var y = new float[9];
-                for (int n = 0; n < 9 && ok; n++)
+                int k = path.NearestIndex(foot + Flat(path.GetTangent(path.NearestIndex(foot))).normalized * along); Vector3 h = Flat(path.GetTangent(k)), c = path.GetPoint(k); if (h.sqrMagnitude < 0.5f) continue; h.Normalize(); var r = new Vector3(h.z, 0f, -h.x); float sd = Vector3.Dot(foot - c, r) >= 0f ? 1f : -1f;
+                // (his own side of the road: the car points the way that side goes)
+                var ahead = sd > 0f ? h : -h; var outward = r * sd; Vector3 beside = foot + h * along; float off = Off(beside, outward); if (off > 9f) continue;
+                foreach (float gap in new[] { 1.9f, 1.6f, 2.35f })
                 {
-                    Vector3 q = mid + ahead * ((n / 3 - 1) * CarLongM * 0.5f) + r * ((n % 3 - 1) * CarWideM * 0.5f); ok = Physics.Raycast(q + Vector3.up * 2.4f, Vector3.down, out var hit, 4f, RacePlan.GroundMask, QueryTriggerInteraction.Ignore) && hit.normal.y > 0.95f; if (!ok) break; y[n] = hit.point.y; lo = Mathf.Min(lo, y[n]); hi = Mathf.Max(hi, y[n]);
+                    Vector3 mid = beside + outward * (gap + CarWideM * 0.5f - off); float nose = Off(mid + ahead * (CarLongM * 0.46f), outward) - CarWideM * 0.5f, tail = Off(mid - ahead * (CarLongM * 0.46f), outward) - CarWideM * 0.5f; if (Mathf.Min(nose, tail) < 1.45f || Mathf.Max(nose, tail) > 2.75f) continue;
+                    if (Flat2(mid, foot) < CarLongM * 0.5f + 0.45f) continue; bool ok = true; var y = new float[9];
+                    for (int n = 0; n < 9 && ok; n++) { Vector3 q = mid + ahead * ((n / 3 - 1) * CarLongM * 0.5f) + r * ((n % 3 - 1) * CarWideM * 0.5f); ok = Physics.Raycast(q + Vector3.up * 2.4f, Vector3.down, out var hit, 4f, RacePlan.GroundMask, QueryTriggerInteraction.Ignore) && hit.normal.y > 0.965f; y[n] = hit.point.y; }
+                    if (!ok || Mathf.Abs(y[4] - c.y) > 0.45f) continue;
+                    // one plane through the four corners, the ground nowhere far from it, hardly leaning to the side
+                    float rise = (y[6] + y[8]) * 0.5f - (y[0] + y[2]) * 0.5f, side = (y[2] + y[5] + y[8] - y[0] - y[3] - y[6]) / 3f, mean = (y[0] + y[2] + y[6] + y[8]) * 0.25f; if (Mathf.Abs(side) > 0.19f || Mathf.Abs(rise) > 0.50f || Mathf.Abs(side) >= best) continue;
+                    for (int n = 0; n < 9; n++) ok &= Mathf.Abs(mean + rise * (n / 3 - 1) * 0.5f + side * (n % 3 - 1) * 0.5f - y[n]) < 0.07f; if (!ok) continue;
+                    var f = (ahead * CarLongM + Vector3.up * rise).normalized; var up = Vector3.Cross(f, (r * CarWideM + Vector3.up * side).normalized); if (up.y < 0f) up = -up; var rot = Quaternion.LookRotation(f, up); mid.y = mean;
+                    if (Physics.CheckBox(mid + up * 0.90f, new Vector3(CarWideM * 0.5f + 0.05f, 0.65f, CarLongM * 0.5f + 0.05f), rot, solid, QueryTriggerInteraction.Ignore)) continue;
+                    if (Physics.CheckBox(mid - outward * (CarWideM * 0.5f + gap * 0.5f) + up * 0.70f, new Vector3(gap * 0.5f, 0.30f, CarLongM * 0.5f), rot, solid, QueryTriggerInteraction.Ignore)) continue;
+                    if (Grown(mid, ahead)) continue; best = Mathf.Abs(side); at = mid; turn = rot;
                 }
-                if (!ok || hi - lo > 0.55f || Mathf.Abs(y[4] - foot.y) > 0.5f) continue;
-                // one plane through the four corners, and the ground nowhere far from it
-                float nose = (y[6] + y[8]) * 0.5f - (y[0] + y[2]) * 0.5f, side = (y[2] + y[5] + y[8] - y[0] - y[3] - y[6]) / 3f, mean = (y[0] + y[2] + y[6] + y[8]) * 0.25f; for (int n = 0; n < 9; n++) ok &= Mathf.Abs(mean + nose * (n / 3 - 1) * 0.5f + side * (n % 3 - 1) * 0.5f - y[n]) < 0.10f; if (!ok) continue;
-                var f = (ahead * CarLongM + Vector3.up * nose).normalized; var up = Vector3.Cross(f, (r * CarWideM + Vector3.up * side).normalized); if (up.y < 0f) up = -up; var rot = Quaternion.LookRotation(f, up); mid.y = mean;
-                if (Physics.CheckBox(mid + up * 0.95f, new Vector3(CarWideM * 0.5f, 0.55f, CarLongM * 0.5f), rot, solid, QueryTriggerInteraction.Ignore)) continue; bool far = true;
-                for (int n = -1; n <= 1 && far; n++) far = !RacePlan.PavedWithin(mid + ahead * (n * CarLongM * 0.45f), CarWideM * 0.5f + CarOffM, out _, out _); if (!far) continue;
-                at = mid; turn = rot; return true;
+            }
+            return best < 1f;
+        }
+
+        /// <summary>How far the pavement's edge is from there, straight across the road.</summary>
+        static float Off(Vector3 q, Vector3 outward) { for (float d = 0f; d < 8f; d += 0.1f) if (RacePlan.RoadUnder(q - outward * d)) return d; return 99f; }
+
+        static MeshForest[] woods; static SceneHandle woodsOf;
+        /// <summary>Anything of the woods where the car would stand (what grows and lies there has no body: rocks, ferns, bushes, young trees; leaves and twigs may stay).</summary>
+        static bool Grown(Vector3 mid, Vector3 ahead)
+        {
+            var scene = SceneManager.GetActiveScene().handle; if (woods == null || woodsOf != scene) { woods = FindObjectsByType<MeshForest>(FindObjectsSortMode.None); woodsOf = scene; }
+            var r = new Vector3(ahead.z, 0f, -ahead.x);
+            foreach (var w in woods)
+            {
+                if (w == null || w.inst == null || w.variants == null || w.instScaleVar == null) continue; var home = w.transform; var here = home.InverseTransformPoint(mid);
+                bool Stands(int i)
+                {
+                    if (i >= w.inst.Length || i >= w.instScaleVar.Length) return false; var p = w.inst[i]; float dx = p.x - here.x, dz = p.z - here.z; if (dx * dx + dz * dz > 36f || Mathf.Abs(p.y - here.y) > 6f) return false; var sv = w.instScaleVar[i]; int v = (int)sv.y; if (sv.x <= 0f || v < 0 || v >= w.variants.Length || w.variants[v] == null) return false;
+                    Mesh m = null; foreach (var l in w.variants[v].lods) if (l != null) { m = l; break; } if (m == null) return false; var b = m.bounds; var pre = w.variants[v].pre; Vector3 half = pre.MultiplyVector(b.extents), top = pre.MultiplyPoint3x4(b.center); float high = (top.y + Mathf.Abs(half.y)) * sv.x, wide = Mathf.Max(Mathf.Abs(half.x), Mathf.Abs(half.z)) * sv.x;
+                    if (high < 0.14f) return false; wide = high > 3f ? 0.45f : Mathf.Min(wide * 0.9f, 1.6f); var d = home.TransformPoint(p) - mid; float x = Mathf.Max(0f, Mathf.Abs(Vector3.Dot(d, r)) - CarWideM * 0.5f), z = Mathf.Max(0f, Mathf.Abs(Vector3.Dot(d, ahead)) - CarLongM * 0.5f); return x * x + z * z < wide * wide;
+                }
+                if (w.chunks != null && w.chunks.Length > 0) { foreach (var c in w.chunks) { if (c == null) continue; float dx = c.centre.x - here.x, dz = c.centre.z - here.z, far = c.radius + 8f; if (dx * dx + dz * dz > far * far) continue; for (int i = c.start; i < c.start + c.count; i++) if (Stands(i)) return true; } }
+                else for (int i = 0; i < w.inst.Length; i++) if (Stands(i)) return true;
             }
             return false;
         }

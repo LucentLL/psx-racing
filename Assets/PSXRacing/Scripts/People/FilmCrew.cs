@@ -33,7 +33,7 @@ namespace PSXRacing.People
                     g.holds = Props.Camcorder(g.p, raceLike); film[s] = f = new Filming { g = g, eye = lens, waits = waits }; ParkBy(f, s, plan, i); continue;
                 }
                 if (f.g.p == null) continue; if ((f.eye - eye).sqrMagnitude > FilmOutM * FilmOutM) { Destroy(f.g.p.gameObject); if (f.car != null) { Destroy(f.car); filmCars--; } filmGone.Add(s); continue; }
-                bool his = Flat2(eye, f.eye) < 0.8f && Mathf.Abs(eye.y - f.eye.y) < 0.8f; f.g.p.Unseen(his); if (f.g.holds != null && f.g.holds.activeSelf == his) f.g.holds.SetActive(!his);
+                bool his = Flat2(eye, f.eye) < 0.8f && Mathf.Abs(eye.y - f.eye.y) < 0.8f; f.g.p.Unseen(his); if (f.g.holds != null && f.g.holds.activeSelf == his) f.g.holds.SetActive(!his); if (f.car != null && f.car.activeSelf == his) f.car.SetActive(!his);   // (his car stands beside him and would fill half his picture)
                 if (f.g.Mind(cars, dt)) { if (f.g.holds != null) f.g.holds.SetActive(!his); continue; }
                 // the player's car while it is near, else the nearest that moves, else he waits for them
                 Vector3? what = null; float least = FilmCarM * FilmCarM; Vector3 mine = rm.playerCar != null ? rm.playerCar.transform.position : Vector3.positiveInfinity; if (rm.playerCar != null && (mine - f.eye).sqrMagnitude < least) what = mine;

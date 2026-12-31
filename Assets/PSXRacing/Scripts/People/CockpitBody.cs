@@ -135,6 +135,8 @@ namespace PSXRacing.People
             if (faces == 0 || face / faces < 0.12f) return;   // (gloves)
             // from the wrist up while it is skin; a watch or a band on it does not end the arm
             int e = 20, skinny = 0, other = 0; for (int b = 19; b >= 0; b--) { if (many[b] == 0) continue; if (share[b] / many[b] > 0.4f) { skinny++; other = 0; e = b; } else if (++other > (b >= 14 && skinny < 4 ? 3 : 0)) break; }
+            // bare up to the shoulder, and his chest has the same color: that is no skin, it is a jacket as tan as his hands
+            if (e <= 3) { float chest = 0f; int all = 0; for (int t = 0; t < tn; t++) if (bone[t] == Limbs.Spine || bone[t] == Limbs.Spine + 1 || bone[t] == Limbs.Chest) { chest += Like(t); all++; } if (all > 0 && chest / all > 0.35f) return; }
             Sleeve = e >= 16 || skinny < 3 ? 20 : e;
         }
     }

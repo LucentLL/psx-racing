@@ -12,6 +12,8 @@
 // hour's sky, as if he sat on the roof, and the seats' gray was read as light and not as paint: three to five times too much of both. Now what goes in
 // through a tinted pane, comes round under a roof and goes out through the pane again is left (CAB_AMB), more on the side that is turned to the eye's
 // own window, less on what faces the roof; and through the far windows one sees the world behind the car (the paint's own panorama), not a gray.
+// He sits deeper in it than the seat's own back, and is no lamp beside it: his bright parts most of all (CAB_SELF, CAB_SKIN). Through the far
+// windows comes the gray of the world out there and little of its colors: a red car ahead stood as a red band in the windshield.
 // _PSXCabinOld 1 = as in PC152.
 Shader "PSX/BehindGlass"
 {
@@ -102,7 +104,9 @@ Shader "PSX/BehindGlass"
             #define CAB_SUN   0.30    // a patch of sun, through two panes
             #define CAB_LAMP  0.45    // street lamps and other cars' beams
             #define CAB_PANE  0.50    // the world behind the car, through the far window and the near one
-            #define CAB_CLOTH 1.6     // the seats' and the wheel's corner colors are paint, near sRGB
+            #define CAB_CLOTH 1.35    // the seats' and the wheel's corner colors are paint, near sRGB
+            #define CAB_SELF  0.62    // he, beside the seat
+            #define CAB_SKIN  1.60    // and his bright parts (skin, a white shirt) less again
             #define LAP_Y0    0.40    // the light ends between the wheel's hub and the seat: door cards and dash stand in its way
             #define LAP_Y1    0.66
 
@@ -132,11 +136,11 @@ Shader "PSX/BehindGlass"
                 if (i.color.a > 0.25 && i.color.a < 0.75)
                 {
                     float3 beyond = sky * (_FarWindow * PSXExposureGain());
-                    if (_PSXCabinOld < 0.5) beyond = _PSXEnvOn > 0.5 ? PSXEnvIn(PSXEnvRay(i.wpos, -V), 2.5) * CAB_PANE : beyond * 0.6;
+                    if (_PSXCabinOld < 0.5) { beyond = _PSXEnvOn > 0.5 ? PSXEnvIn(PSXEnvRay(i.wpos, -V), 5.0) * CAB_PANE : beyond * 0.6; beyond = lerp(dot(beyond, float3(0.30, 0.59, 0.11)).xxx, beyond, 0.30); }
                     return fixed4(PSXTone(beyond * i.color.r) * seen, 0.0);
                 }
                 bool he = i.color.a > 0.5; float3 base = he ? tex2D(_MainTex, i.uv).rgb * _Color.rgb : _PSXCabinOld > 0.5 ? i.color.rgb : pow(i.color.rgb, CAB_CLOTH);
-                if (he) { float most = max(max(base.r, max(base.g, base.b)), 1e-3); base = base * (pow(most, _OwnLift - 1.0) * (1.0 - _OwnFloor)) + _OwnFloor; }
+                if (he) { float most = max(max(base.r, max(base.g, base.b)), 1e-3); base = base * (pow(most, _OwnLift - 1.0) * (1.0 - _OwnFloor)) + _OwnFloor; if (_PSXCabinOld < 0.5) base *= CAB_SELF / (1.0 + CAB_SKIN * max(base.r, max(base.g, base.b))); }
                 float ndl = saturate(dot(N, normalize(_PSXLightDir.xyz)));
                 float3 amb = lerp(_PSXAmbient.rgb, _PSXSkyAmbient.rgb, saturate(N.y)), sunL = _PSXLightColor.rgb * ndl; float lampKeep = 1.0, sunMost = SEAT_SUN;
                 if (_PSXCabinOld < 0.5)

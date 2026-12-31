@@ -29,6 +29,8 @@ namespace PSXRacing.EditorTools
             {
                 PeopleLife.Light = k == 1; yield return null; yield return null; string w = k == 0 ? "before" : "after"; Shoot($"{n}_{w}_chase"); Vector3 lp = left.transform.position, lf = left.transform.forward, lr = left.transform.right;
                 Shoot($"{n}_{w}_side", lp + lr * 2.6f + Vector3.up * 1.5f - lf * 1.6f, lp + Vector3.up * 0.95f, 42f); Shoot($"{n}_{w}_front", lp + lr * 1.9f + lf * 4.2f + Vector3.up * 1.35f, lp + Vector3.up * 0.9f, 34f); Shoot($"{n}_{w}_behind", at - f * 4.6f + Vector3.up * 1.45f, at + Vector3.up * 0.95f, 30f);
+                var next = rm.allCars.Where(c => c != me && Vector3.Dot(c.transform.position - at, f) > 2f && Mathf.Abs(Vector3.Dot(c.transform.position - at, r)) < 1.4f).OrderBy(c => (c.transform.position - at).sqrMagnitude).FirstOrDefault();
+                if (next != null) { Vector3 np = next.transform.position, nr = next.transform.right, nf = next.transform.forward; Shoot($"{n}_{w}_lit", np + nr * 2.5f + Vector3.up * 1.45f - nf * 1.7f, np + Vector3.up * 0.95f, 42f); Shoot($"{n}_{w}_litbehind", np - nf * 3.4f + Vector3.up * 1.5f, np + Vector3.up * 1f, 34f); }
                 if (st != null) { var s = st.p.transform.position; Shoot($"{n}_{w}_starter", s - f * 5.5f + r * 1.0f + Vector3.up * 1.5f, s + Vector3.up * 1.2f, 32f); }
             }
             PeopleLife.Light = true; Time.timeScale = 1f;
@@ -41,6 +43,20 @@ namespace PSXRacing.EditorTools
                 RaceShots.L($"  starter {(smooth ? "NEW" : "OLD")}: in {frames} frames he did not move at all in {stood}; farthest in one frame {most * 1000f:0} mm, mean {mean / Mathf.Max(1, frames) * 1000f:0.0} mm, fastest {fast:0.0} m/s");
             }
         }
+
+        /// <summary>GO: the starter's arms come down and he leaves, from a place that does not move, a picture every fourth of 60 frames a second; as in PC152 or as now.</summary>
+        IEnumerator Go153(RaceManager rm, string n, bool now)
+        {
+            PeopleLife.Smooth = now; PeopleLife.Light = now; Drivers.On = true; float w0 = Time.realtimeSinceStartup; while ((PeopleLife.TheStarter == null || rm.CountdownRemaining > 1.12f) && Time.realtimeSinceStartup - w0 < 90f && rm.State != RaceManager.RaceState.Racing) yield return null;
+            var st = PeopleLife.TheStarter; if (st == null || st.p == null) { RaceShots.Say(false, "a starter"); yield break; } var me = rm.playerCar; Vector3 f = me.transform.forward, r = me.transform.right, s = st.p.transform.position; float side = 0f; foreach (var c in rm.allCars) side += Vector3.Dot(s - c.transform.position, r); side = side >= 0f ? 1f : -1f;
+            Vector3 eye = Floor(s - r * side * 3.7f + f * 2.4f, 1.35f), at = s + Vector3.up * 1.15f; Time.captureDeltaTime = 1f / 60f; var was = new Vector3[25]; int stood = 0;
+            for (int i = 0; i < 48; i++)
+            {
+                if (i % 4 == 0) Shoot($"{n}_{(now ? "new" : "old")}_{i / 4:00}", eye, at, 40f); float d = 0f; for (int b = 0; b < 25 && st.p != null; b++) { var q = st.p.Bone(b) != null ? st.p.Bone(b).position : Vector3.zero; d = Mathf.Max(d, (q - was[b]).magnitude); was[b] = q; } if (i > 0 && d < 1e-5f) stood++; yield return null;
+            }
+            Time.captureDeltaTime = 0f; RaceShots.L($"  GO {(now ? "NEW" : "OLD")}: in 47 frames he stood still in {stood}"); PeopleLife.Smooth = PeopleLife.Light = true;
+        }
+        static Vector3 Floor(Vector3 v, float h) { if (Physics.Raycast(v + Vector3.up * 5f, Vector3.down, out var hit, 20f, ~((1 << 2) | (1 << LayerMask.NameToLayer("Foliage"))), QueryTriggerInteraction.Ignore)) v.y = hit.point.y; v.y += h; return v; }
 
         /// <summary>Somebody on his way, eight pictures an eighth of a second apart, from beside him and going along.</summary>
         IEnumerator Steps153(Person p, string n, float wait)
@@ -84,14 +100,15 @@ namespace PSXRacing.EditorTools
             // the first few as one sees them from the road, by day
             int shot = 0; Time.timeScale = 0.2f; var car = rm.playerCar; foreach (var s in all.spots)
             {
-                if (!s.Stands || shot >= int.Parse(RaceShots.Env("PSX_RS_FILMSHOTS", "4"))) continue; Vector3 e = s.lens[0].pos, c = s.p.pos, h = s.p.heading; Vector3 from = c - h * 7f + Vector3.up * 1.5f; var cam = Camera.main; var keep = cam.transform.position; float w1 = Time.realtimeSinceStartup; Vector3 there = c + h * Vector3.Dot(e - c, h) - h * 11f + Vector3.up * 1.6f;
+                if (!s.Stands || shot >= int.Parse(RaceShots.Env("PSX_RS_FILMSHOTS", "4"))) continue; Vector3 e = s.lens[0].pos, c = s.p.pos, h = s.p.heading; Vector3 from = c - h * 7f + Vector3.up * 1.5f; var cam = Camera.main; var keep = cam.transform.position; float w1 = Time.realtimeSinceStartup; Vector3 there = Floor(c + h * Vector3.Dot(e - c, h) - h * 11f, 1.6f);
                 while (Time.realtimeSinceStartup - w1 < 6f && !(PeopleLife.TheFilmers != null && PeopleLife.TheFilmers.TryGetValue(s, out var g) && g.g.p != null)) { cam.transform.position = there; yield return null; }
                 Shoot($"{n}_film_{shot++}", there, e - Vector3.up * 0.5f, 50f); cam.transform.position = keep;
             }
             if (byCar != null)
             {
-                Vector3 e = byCar.lens[0].pos, c = byCar.p.pos, h = byCar.p.heading, there = c + h * Vector3.Dot(e - c, h) - h * 12f + Vector3.up * 1.7f; var cam = Camera.main; float w1 = Time.realtimeSinceStartup; PeopleLife.CarsForTools = true;
-                while (Time.realtimeSinceStartup - w1 < 8f && PeopleLife.TheFilmCars == 0) { cam.transform.position = there; yield return null; } yield return null; Shoot($"{n}_filmcar", there, e, 46f); Shoot($"{n}_filmcar2", c + h * (Vector3.Dot(e - c, h) + 9f) + Vector3.up * 1.7f, e, 46f); RaceShots.L($"  film cars standing: {PeopleLife.TheFilmCars}");
+                Vector3 e = byCar.lens[0].pos, c = byCar.p.pos, h = byCar.p.heading, there = Floor(c + h * Vector3.Dot(e - c, h) - h * 12f, 1.7f); var cam = Camera.main; float w1 = Time.realtimeSinceStartup; PeopleLife.CarsForTools = true;
+                while (Time.realtimeSinceStartup - w1 < 8f && PeopleLife.TheFilmCars == 0) { cam.transform.position = there; yield return null; } yield return null; Shoot($"{n}_filmcar", there, e, 46f); Shoot($"{n}_filmcar2", Floor(c + h * (Vector3.Dot(e - c, h) + 9f), 1.7f), e, 46f);
+                Vector3 foot = e - Vector3.up * RacePlan.EyeM, mid = c + h * Vector3.Dot(e - c, h), to = mid - foot; to.y = 0f; to.Normalize(); Shoot($"{n}_filmclose", Floor(foot + to * 2.6f - h * 2.2f, 1.5f), foot + Vector3.up * 1.15f, 50f); Shoot($"{n}_filmclose2", Floor(foot + to * 4.2f + h * 1.2f, 1.5f), foot + Vector3.up * 0.9f, 60f); RaceShots.L($"  film cars standing: {PeopleLife.TheFilmCars}");
             }
             Time.timeScale = 1f;
         }

@@ -113,6 +113,7 @@ namespace PSXRacing.EditorTools
             // ---- only the finish: who stands there and where, no race driven ----
             if (RaceShots.plan[k].only == "look") { yield return Look153(rm, rp, n); yield break; }
             if (RaceShots.plan[k].only == "cabin") { yield return Cabin153(rm, n); yield break; }
+            if (RaceShots.plan[k].only == "goold" || RaceShots.plan[k].only == "gonew") { yield return Go153(rm, n, RaceShots.plan[k].only == "gonew"); yield break; }
             if (RaceShots.plan[k].only == "film") { yield return Film153(rm, rp, n); yield break; }
             if (RaceShots.plan[k].only == "lay")
             {
