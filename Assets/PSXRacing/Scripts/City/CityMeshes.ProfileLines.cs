@@ -28,6 +28,13 @@ namespace PSXRacing.City
         }
         /// <summary>This street's lines come from its profile, read on the photograph: the rules add none of their own guesses to it (dots through the box: CityMeshes.JunctionMarks.cs).</summary>
         internal static bool PwStreet(int edge) => pwPhase.Count > 0 && pwPhase.ContainsKey(edge);
+        /// <summary>PSX_CITY_PWOWNEND=1: on a slip road of one lane a line that ends while the one on its other side runs on ends there on the photograph: it is not carried on to the bar. Off: as before. (Cameron Boulevard e11652, 12-30: its left line
+        /// ended at the island and was drawn 25 ft on, into the median's nose.)</summary>
+        internal static readonly bool PwOwnEndOn = System.Environment.GetEnvironmentVariable("PSX_CITY_PWOWNEND") == "1"; const float PwOwnEndM = 4f;
+        static bool PwEndsFirst(CityMap.Edge e, SortedDictionary<int, List<Vector2>> by, int key, float end)
+        {
+            if (!e.oneway || RoadProfiles.All[e.profile].lanes != 1) return false; foreach (var o in by) if (o.Key != key && o.Key / 256 < 5) foreach (var v in o.Value) if (v.x > end + PwOwnEndM) return true; return false;
+        }
         /// <summary>This piece's line k is not painted by the rules: its lines come from the street's profile (a yellow one only where the profile has the yellow line).</summary>
         internal static bool PwOff(CityMap.Edge e, int k) => pwPhase.Count > 0 && k >= 0 && pwPhase.ContainsKey(e.index) && (pwYellow.Contains(e.index) || !YcIsYellow(e, k));
         /// <summary>(MEDIANS 145) Both pieces of a through road have all their lines from the profile: the patch between them carries none of its own (it drew the same line twice over 17 m at University City Boulevard's opening).</summary>
@@ -117,7 +124,7 @@ namespace PSXRacing.City
                 if (pwRows.TryGetValue(ei, out var by)) foreach (var q in by)
                 {
                     var l = q.Value; if (l.Count < 2) continue; l.Sort((a, b) => a.x.CompareTo(b.x)); int style = q.Key / 256; bool bar9 = style > 4; if (bar9 && OpHasStrokes()) continue; bool yel = style == 3 || style == 4 || style == 6; if (bar9) style = 0; else if (yel) style -= 3; float s0 = Mathf.Max(0f, l[0].x), s1 = Mathf.Min(e.length, l[l.Count - 1].x);
-                    float bar = 0f; if (!bar9 && bars.TryGetValue(ei * 2 + 1, out bar) && Mathf.Abs(s1 - bar) < PwBarReachM && Beside(s1, -1f)) s1 = Mathf.Min(e.length, bar); if (!bar9 && !e.oneway && bars.TryGetValue(ei * 2, out bar) && Mathf.Abs(s0 - bar) < PwBarReachM && s0 > 0.5f && Beside(s0, 1f)) s0 = Mathf.Max(0f, bar);
+                    float bar = 0f; if (!bar9 && bars.TryGetValue(ei * 2 + 1, out bar) && Mathf.Abs(s1 - bar) < PwBarReachM && Beside(s1, -1f) && !(PwOwnEndOn && PwEndsFirst(e, by, q.Key, s1))) s1 = Mathf.Min(e.length, bar); if (!bar9 && !e.oneway && bars.TryGetValue(ei * 2, out bar) && Mathf.Abs(s0 - bar) < PwBarReachM && s0 > 0.5f && Beside(s0, 1f)) s0 = Mathf.Max(0f, bar);
                     int atBar = 0; if (!bar9 && opTraced.Count > 0) { atBar = OpEndAtBar(e, At, ref s0, ref s1); if (s1 - s0 < 0.3f) continue; }
                     float At(float s) { if (s <= l[0].x) return l[0].y; for (int k = 1; k < l.Count; k++) if (s <= l[k].x) return Mathf.Lerp(l[k - 1].y, l[k].y, Mathf.InverseLerp(l[k - 1].x, l[k].x, s)); return l[l.Count - 1].y; }
                     bool Beside(float s, float sign)   // (MEDIANS 12-30) a line runs up to the bar of its own direction only: on Sanctuary Place the entering side's edge line was drawn 12 m on to the leaving side's bar
