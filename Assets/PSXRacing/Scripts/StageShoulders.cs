@@ -7,9 +7,9 @@ namespace PSXRacing
     /// <summary>
     /// A MOUNTAIN ROAD'S SHOULDER AS IT IS (owner 12-30, Little Switzerland: "The sides of the road feel strange to me. They're very
     /// consistent width, don't add a drop off feel from the asphalt, are very consistent height"). The gravel beside the asphalt was one
-    /// band 0.9 m wide, level with the road from the first metre to the last. Here it is a hand to five feet wide with grass and leaves
-    /// creeping in, wider outside a bend, and lies one to four inches under the asphalt's edge, whose side is seen; washed out in places.
-    /// The wheels feel it: the solid is the drawn mesh.
+    /// band 0.9 m wide, level with the road from the first metre to the last. Here, as in the photographs of these roads (Little Switzerland's
+    /// tunnel, US 64 at Lake Lure): the asphalt breaks off 4 to 18 inches past the painted line, the ground behind it lies 2 to 5 inches
+    /// lower, grass and leaves come up to it, and gravel lies in stretches and outside of bends. The wheels feel it, over a foot's slope.
     ///
     /// One Resources asset a stage (Editor/StageShoulderBaker), swapped in when the stage loads: no stage is built again. LAB row
     /// "shoulders", OFF until the owner has seen it; off = nothing is loaded, the scene as it was built.
@@ -18,9 +18,23 @@ namespace PSXRacing
     public class StageShoulders : ScriptableObject
     {
         public const string Folder = "StageShoulders/";
-        /// <summary>The scene's mesh by name, and a piece of what stands in for it (128 m each, the name repeated): slot 0 the gravel, 1 the ground, 2 the asphalt's side.</summary>
+        /// <summary>The scene's mesh by name, and a piece of what stands in for it (128 m each, the name repeated). SK_ the strip: gravel, asphalt; SG_ the
+        /// ground on the strip; SC_ the strip's solid, not drawn; SH_ the verge: gravel, ground, solid as drawn.</summary>
         public string[] from = new string[0];
         public Mesh[] to = new Mesh[0];
+        /// <summary>How far the ground went down, by half metre: the place's key and the millimetres. Plants go down with it.</summary>
+        public int[] dipAt = new int[0]; public byte[] dip = new byte[0];
+        public static int Cell(float x, float z) => (Mathf.FloorToInt(x * 2f) << 16) ^ (Mathf.FloorToInt(z * 2f) & 0xffff);
+
+        /// <summary>Before a stage's forest makes its tables: what grows beside the road stands on the lowered ground.</summary>
+        public static int Lower(MeshForest f)
+        {
+            if (!on || f == null || f.pooled || f.inst == null) return 0; var all = Resources.Load<StageShoulders>(Folder + f.gameObject.scene.name); if (all == null || all.dipAt.Length == 0) return 0;
+            var by = new Dictionary<int, byte>(all.dipAt.Length); for (int i = 0; i < all.dipAt.Length; i++) by[all.dipAt[i]] = all.dip[i];
+            Vector4[] inst = null; int n = 0; for (int i = 0; i < f.inst.Length; i++) { var p = f.inst[i]; if (!by.TryGetValue(Cell(p.x, p.z), out byte d)) continue; if (inst == null) inst = (Vector4[])f.inst.Clone(); inst[i].y -= d * 0.001f; n++; }
+            if (n > 0) { f.inst = inst; Debug.Log($"[MeshForest] {n} plants let down with the shoulder (StageShoulders)"); }
+            return n;
+        }
 
         static bool on = Read();
         static bool Read() { var v = System.Environment.GetEnvironmentVariable("PSX_SHOULDERS"); return !string.IsNullOrEmpty(v) && v != "0"; }
@@ -33,7 +47,7 @@ namespace PSXRacing
         /// <summary>The scene's strips and verges replaced; how many.</summary>
         public static int Swap(Scene s)
         {
-            var all = Resources.Load<StageShoulders>(Folder + s.name); if (all == null) return 0;
+            float t0 = Time.realtimeSinceStartup; var all = Resources.Load<StageShoulders>(Folder + s.name); if (all == null) return 0;
             var by = new Dictionary<string, List<Mesh>>(); for (int i = 0; i < all.from.Length && i < all.to.Length; i++) if (all.to[i] != null) { if (!by.TryGetValue(all.from[i], out var l)) by[all.from[i]] = l = new List<Mesh>(); l.Add(all.to[i]); }
             var old = new List<(MeshRenderer r, MeshCollider c, List<Mesh> m)>(); Material gravel = null, ground = null, road = null;
             foreach (var root in s.GetRootGameObjects())
@@ -50,15 +64,19 @@ namespace PSXRacing
             int pieces = 0; foreach (var (r, c, ms) in old)
             {
                 var mine = new List<MeshRenderer>(); foreach (var m in ms)
-                {   // (the same name: the live grass, the snow and the shadows find it as they found the old one)
-                    var go = new GameObject(r.name) { layer = r.gameObject.layer }; go.transform.SetParent(r.transform, false); pieces++;
-                    go.AddComponent<MeshFilter>().sharedMesh = m; var n = go.AddComponent<MeshRenderer>(); mine.Add(n);
-                    n.shadowCastingMode = r.shadowCastingMode; n.receiveShadows = r.receiveShadows; n.lightProbeUsage = r.lightProbeUsage; n.reflectionProbeUsage = r.reflectionProbeUsage;
-                    var k = go.AddComponent<MeshCollider>(); k.sharedMaterial = c.sharedMaterial; k.sharedMesh = m;
+                {   // (the same name: the live grass, the snow and the shadows find it as they found the old one; the strip's ground is called as the verge is)
+                    bool bare = m.name.StartsWith("SC_", System.StringComparison.Ordinal), floor = m.name.StartsWith("SG_", System.StringComparison.Ordinal), skin = m.name.StartsWith("SK_", System.StringComparison.Ordinal);
+                    var go = new GameObject(floor ? "RoadEdge" : r.name) { layer = r.gameObject.layer }; go.transform.SetParent(r.transform, false); if (!bare) pieces++;
+                    if (!bare)
+                    {
+                        go.AddComponent<MeshFilter>().sharedMesh = m; var n = go.AddComponent<MeshRenderer>(); mine.Add(n);
+                        n.shadowCastingMode = r.shadowCastingMode; n.receiveShadows = r.receiveShadows; n.lightProbeUsage = r.lightProbeUsage; n.reflectionProbeUsage = r.reflectionProbeUsage;
+                    }
+                    if (!floor && !skin) { var k = go.AddComponent<MeshCollider>(); k.sharedMaterial = c.sharedMaterial; k.sharedMesh = m; }
                 }
                 r.gameObject.AddComponent<Dress>().Of(mine, g0 != null ? g0 : r, e0 != null ? e0 : r, road); r.enabled = false; c.enabled = false;
             }
-            if (old.Count > 0) Debug.Log($"[StageShoulders] {s.name}: {old.Count} strips and verges with a drop at the asphalt, {pieces} pieces");
+            if (old.Count > 0) Debug.Log($"[StageShoulders] {s.name}: {old.Count} strips and verges with a drop at the asphalt, {pieces} pieces, {Time.realtimeSinceStartup - t0:0.0} s");
             return old.Count;
         }
 
@@ -66,12 +84,15 @@ namespace PSXRacing
         class Dress : MonoBehaviour
         {
             List<MeshRenderer> me; MeshRenderer gravel, ground; Material road, g, e;
+            /// <summary>The gravel with the road's dirt in it: the built one is the asphalt's own gray, and the two ran together into one band.</summary>
+            static readonly Dictionary<Material, Material> stones = new Dictionary<Material, Material>();
+            static Material Stone(Material m) { if (stones.TryGetValue(m, out var o) && o != null) return o; o = new Material(m) { name = m.name }; var c = m.GetColor("_Color"); o.SetColor("_Color", new Color(c.r * 1.42f, c.g * 1.16f, c.b * 0.88f, c.a)); stones[m] = o; return o; }
             public void Of(List<MeshRenderer> m, MeshRenderer gr, MeshRenderer ed, Material rd) { me = m; gravel = gr; ground = ed; road = rd; LateUpdate(); }
             void LateUpdate()
             {
                 if (gravel == null || ground == null || (gravel.sharedMaterial == g && ground.sharedMaterial == e)) return;
-                g = gravel.sharedMaterial; e = ground.sharedMaterial; var three = new[] { g, e, road }; var two = new[] { g, e };
-                foreach (var r in me) r.sharedMaterials = r.GetComponent<MeshFilter>().sharedMesh.subMeshCount == 3 ? three : two;
+                g = gravel.sharedMaterial; e = ground.sharedMaterial; var stone = Stone(g);
+                foreach (var r in me) { string n = r.GetComponent<MeshFilter>().sharedMesh.name; r.sharedMaterials = n.StartsWith("SK_", System.StringComparison.Ordinal) ? new[] { stone, road } : n.StartsWith("SG_", System.StringComparison.Ordinal) ? new[] { e } : new[] { stone, e }; }
             }
         }
     }
