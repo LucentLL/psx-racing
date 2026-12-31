@@ -3,12 +3,16 @@
 import numpy as np, collections
 from scipy.sparse import diags,identity,csc_matrix
 from scipy.sparse.linalg import spsolve
+from scipy.linalg import solveh_banded
 def cum(P): return np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]
 def at(P,s,q): return np.c_[np.interp(q,s,P[:,0]),np.interp(q,s,P[:,1])]
 def smooth(R,h,wl,w=None,D0=3):   # smoothest line near points R (every h metres): bends slower than wl metres stay, faster ones go. Third differences are fined: a steady curve costs nothing. w = weights
     n=len(R)
     if n<8: return R.copy()
-    D=diags([-1.,3.,-3.,1.],[0,1,2,3],shape=(n-3,n)); lam=(wl/(2*np.pi*h))**6; W=diags(np.ones(n) if w is None else w); A=(W+lam*(D.T@D)).tocsc(); y=W@R; return np.c_[tuple(spsolve(A,y[:,k]) for k in range(R.shape[1]))] if R.ndim>1 else spsolve(A,y)
+    lam=(wl/(2*np.pi*h))**6; m=n-3; B=np.zeros((4,n)); d=(-1.,3.,-3.,1.)   # the matrix has seven diagonals: solved as such, about ten times faster than the general solver (12-31)
+    for i in range(4):
+        for j in range(i,4): B[3-(j-i),j:j+m]+=lam*d[i]*d[j]   # upper form: B[3-(q-p),q] = A[p,q]
+    ww=np.ones(n) if w is None else np.asarray(w,float); B[3]+=ww; return solveh_banded(B,(ww*R.T).T,check_finite=False)
 def head(P,end,fwd,d=15.):   # heading (unit) of a piece where it starts (end=0) or ends (end=1) when driven fwd
     Q=P if fwd else P[::-1]; s=cum(Q); L=s[-1]; d=min(d,L); a,b=((0,d) if end==0 else (L-d,L)); v=at(Q,s,np.array([a,b])); v=v[1]-v[0]; n=np.hypot(*v); return v/n if n>1e-6 else np.array([1.,0])
 def chains(c,ids=None,names=True):

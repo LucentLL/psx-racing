@@ -43,7 +43,7 @@ for nm,r in O.items():   # arrows: every turn lane 18 m before its end and 37 m 
                 else: WARN.append((r.ch[0][0],'arrow without its lane',g_,k_))
                 continue
             z=(L_ or T_)[0] if cd in(1,3) else (R_ or T_[::-1])[0] if cd in(4,6,8) else T_[0]; q.append((z,g_,cd))
-    ARR[nm]=q
+    ARR[nm]=lap7.arrowfix(r,q) if hasattr(lap7,'arrowfix') else q
 def own(y,a,b):   # a line's place outside its own stretch: straight on (the profile's value there may belong to the next lane: 12 ft hooks at stop bars)
     y=np.array(y,float); n=len(y); a,b=int(max(0,a)),int(min(n,b)); k=np.arange(n); ok=np.flatnonzero(np.isfinite(y[a:b]))+a
     if len(ok)<2: return y
@@ -203,6 +203,19 @@ def side_rows(P,L,r,on,p0,p1,a,b,x,dr):   # rows of kind 38 for one direction of
         w=np.nan_to_num(u-v); w[w<.15]=0; g_=[(x(k),float(w[k])) for k in range(int(max(0,a)),int(min(n,b+1))) if w[k]>0]
         if len(g_)>2: g_=sorted((min(L,max(0.,s)),z) for s,z in g_); R_+=[(dr,p-p0,39,round(float(s),2),round(float(z),3)) for s,z in thin(np.array([(g_[0][0]-.5,0.)]+g_+[(g_[-1][0]+.5,0.)]),tol=.05)]
     return R_
+def yel34(r,P,L,a,b,x):   # the yellow line of a one-way road at this piece, from the profile (rows of kind 34, every 2 m; 98 = none): without them the game's own rule draws it along the pavement's left side, also between a turn road and the street it leaves (12-31)
+    n=len(r.g); hi=r.hi.copy(); [hi.__setitem__(slice(max(0,int(z.c1)-2),int(z.c1)+2),hi[max(0,int(z.c1)-3)]) for z in r.slots if z.kind=='L' and z.side=='L' and z.c0==z.c1 and 5<z.c1<n-3 and hi[int(z.c1)-3]-hi[int(z.c1)+2]>1.]; Y=r.xy(hi-.05); off=r.noy|r.iJ|~np.isfinite(r.hi) if np.ndim(r.iJ) else np.zeros(n,bool)|r.noy|~np.isfinite(r.hi); off=off.copy()
+    if r.gap is not None: off|=r.gap
+    for u,v,*_ in tuple(getattr(r,'blank',()))+tuple(r.open): off[int(max(0,u)):int(v)+1]=True
+    for u,v,*_ in r.wh: off[int(max(0,u-2)):int(v)+1]=True   # the line jumps where the turn lane ends
+    J=np.unique(np.r_[int(np.ceil(a)),np.arange(int(np.ceil(a)),int(b)+1,2),int(b)]); J=J[(J>=0)&(J<n)]; o=[]; last=None
+    for j in J:
+        s=float(min(L,max(0.,x(j)))); z=np.nan if off[j] else across(P,min(max(s,.05),L-.05),Y[max(0,j-14):j+15]); z=float(z) if np.isfinite(z) else 98.
+        if last and z<90 and last[1]<90 and abs(z-last[1])>.5: m_=sorted((s,last[0])); o+=[(0,0,34,round(m_[0]+.05,2),98.),(0,0,34,round(m_[1]-.05,2),98.)]   # it never jumps
+        o.append((0,0,34,round(s,2),round(z,3))); last=(s,z)
+    if len(o)>1 and o[0][3]!=o[-1][3]:
+        q=sorted(o,key=lambda v:v[3]); q[0]=q[0][:3]+(0.,q[0][4]); q[-1]=q[-1][:3]+(round(L,2),q[-1][4]); return q
+    return o
 i_=[0]
 for nm,r in O.items():
     if getattr(r,'two',None): continue
@@ -230,6 +243,11 @@ for nm,r in O.items():
         for q in range(3):
             ok=np.isfinite(A[:,q]); 
             if not ok.all(): WARN.append((i,'no place at %d of %d knots'%((~ok).sum(),len(ok)))); A[:,q]=np.interp(kn,kn[ok],A[ok,q]) if ok.any() else 0
+        for z in on:   # RULE (12-31): a turn lane that ends full at an opening keeps the pavement's edge to the end of the piece; the drop stands at the joint, not in the last 5 m before it
+            q=0 if z.side=='L' else 1; sg=1 if q==0 else -1
+            if z.kind!='T' and z.c0==z.c1 and b-8<z.c1<b+3:
+                t=(z.c1-a)*k-1.5; u=np.flatnonzero(kn<t)
+                if len(u) and sg*(A[u[-1],q]-A[-1,q])>1.: A[u[-1]+1:,q]=A[u[-1],q]
         l.put(i,L,np.c_[kn,A[:,2]],np.c_[kn,A[:,0]],np.c_[kn,-A[:,1]],step=5.); rw=[(0,0,16,0.,0.)]; TO_,TC_=[],[]
         # closed lanes, per side: how many of the outer lanes are not there from where to where. A lane that begins behind another one: the rows overlap over the taper (two closed goes to one closed)
         x=lambda s:round((s-a)*k,2); tO=tC=None; openA=openB=True; J=r.iJ; inJ=lambda u,v:v-u<1.5 or J[int(max(0,u+1)):int(max(u+2,v-1))].all()
@@ -273,12 +291,12 @@ for nm,r in O.items():
         for z,st,gl in ARR[nm]:
             if a<=st<b and z in on: ar.append((0,z.k-p0+(16 if (i,z.kind) in ONLY and z.c0-st<30 or gl==8 or gl==4 and word(r,z,st) else 0),30,inp(x(st+(AHEAD if gl==4 and word(r,z,st) else 0.)),gl,L),float(gl%8)))
         rw+=ar or [(0,0,30,round(L/2,1),0.)]
-        rw+=whites(nm,r,P,L,a,b,x); rw+=side_rows(P,L,r,on,p0,p1,a,b,x,0)
+        rw+=whites(nm,r,P,L,a,b,x); rw+=side_rows(P,L,r,on,p0,p1,a,b,x,0); rw+=yel34(r,P,L,a,b,x) if getattr(lap7,'YEL34',False) else []
         ROWS[i]=[(i,)+q for q in rw]; LOG.append((nm,i,round(L,1),N,bin(mk)[2:],' '.join('%d/%d/%d:%.0f-%.0f'%(q[2],q[0],q[1],q[3],q[4]) for q in rw),' '.join(map(str,on))))
 # two-way streets (twoway.py): both directions on every piece
 TWP={2:0,3:1,4:2,5:3,6:4,7:20}
 for T in TWO:
-    na,nb=[next(k for k,v in O.items() if v is R_) for R_ in(T.A,T.B)]; cb={i:(a,b) for i,a,b in cut[nb]}; mids=np.array([m is not None for m in T.mid])
+    na,nb=[next(k for k,v in O.items() if v is R_) for R_ in(T.A,T.B)]; cb={i:(a,b) for i,a,b in cut[nb]}; mids=np.array([m=='C' if getattr(T,'yfr',None) is not None else m is not None for m in T.mid])
     for (i,a,b),(i2,f) in zip(cut[na],T.ch):
         assert i==i2 and not c.E[i]['oneway']; P=np.array(c.P[i],float)[:,:2]; L=float(St.cum(P)[-1]); i_[0]=i; a2,b2=cb[i]
         D=[]   # the direction a>b of the piece first
@@ -328,4 +346,4 @@ for i,(to,n,S) in getattr(lap7,'PLAIN',{}).items():   # side streets at the lap 
 l.t=b'TRNS'+struct.pack('<i',len(rows))+b''.join(struct.pack('<iBBBff',*q) for q in rows)+rest; l.write(OUT); z=St.Lanes(OUT); assert len(z.r)==len(l.r)
 print(len(ROWS),'pieces from the profile,',len(gone),'old rows gone; of these pieces still rows of other kinds:',sorted({q[3] for q in R if q[0] in ROWS and q[3] not in OWN}))
 for q in LOG: print(*q,sep=' | ')
-print('white lines from the profile:',NLN); print('WARN',WARN)
+[print('ARROW toward a street that is not there:',*q_) for q_ in getattr(lap7,'ARROWS',())]; print('white lines from the profile:',NLN); print('WARN',WARN)

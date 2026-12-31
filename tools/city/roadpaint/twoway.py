@@ -2,6 +2,10 @@
 #   the left side of the through lanes of the one lies at Y - fA, of the other at Y + fB; fA + fB = the room between them: nothing, a middle lane, a turn lane or a painted strip. Where that room begins or ends, each side moves
 #   over once, over lane width x speed squared / 60 (45 mph and more: x speed); which side moves (the one, the other or both by half) is the answer that lets one calm curve run through all lines read on the photo.
 import itertools,numpy as np,profile as PF,roadline as RL
+def fit(R,m,n):   # a street of 144.995 m has 145 stations one way and 144 the other way: the shorter tables go on by their last value (from new6.py, 12-31)
+    if m==n: return
+    f=lambda v: ([*v]+[v[-1]]*(n-m))[:n] if isinstance(v,list) and len(v)==m else np.r_[v,[v[-1]]*max(0,n-m)][:n].astype(v.dtype) if isinstance(v,np.ndarray) and v.ndim==1 and len(v)==m else {k:f(x) for k,x in v.items()} if isinstance(v,dict) and R.own is not v else v
+    for k,v in list(R.__dict__.items()): R.__dict__[k]=f(v)
 class Mid:   # middle lane of a piece, metre by metre, in its own direction: 'C' a middle lane for both, 'Y' a painted strip, None
     def __init__(s,rd): s.rd=rd
     def piece(s,i):
@@ -16,7 +20,7 @@ def mirror(R,A):   # R gets A's base line, run through the other way
 class Two:
     own={}   # {street: {'share':{station: part of the room the first direction gives}, 'mid':[(from,to,'C'|'Y'|None)], 'at':[(station,y of the middle)]}}
     def __init__(s,c,ch,P,rd,LN,mph,name,outer=((),()),edge=True):
-        s.name=name; s.A=A=PF.Road(c,ch,P,rd,LN,mph,name+' >'); s.B=B=PF.Road(c,[(i,not f) for i,f in ch[::-1]],P,rd,LN,mph,name+' <'); A.B.L_=A.L; assert len(A.g)==len(B.g),(len(A.g),len(B.g))
+        s.name=name; s.A=A=PF.Road(c,ch,P,rd,LN,mph,name+' >'); s.B=B=PF.Road(c,[(i,not f) for i,f in ch[::-1]],P,rd,LN,mph,name+' <'); A.B.L_=A.L; assert abs(len(A.g)-len(B.g))<=3,(len(A.g),len(B.g)); fit(B,len(B.g),len(A.g))
         mirror(B,A); B.smp=B.samples(LN,c); s.w=s.own.get(name,{}).get('w') or (round((A.w+B.w)/2/PF.FT*2)/2*PF.FT if A.wm and B.wm else A.w if A.wm else B.w if B.wm else 12*PF.FT); n=s.n=len(A.g); rv=lambda v:np.asarray(v)[::-1]; s.g=A.g; s.L=A.L; A.w=B.w=A.wt=B.wt=s.w; A.two=B.two=s; A.edge=B.edge=edge; s.outer=outer; s.LN=LN; s.ch=ch; s.c=c; s.mph=mph or 35.
         for R in(A,B): R.lk=[q for q in R.lk if 5<q[0]<R.L-5]   # at the ends of the street the others belong to the crossing or circle there
         for R in(A,B): R.chg_=R.chg; R.side=[('R',0.,0) for _ in R.chg]   # a through lane that begins or ends does so at the outside, never in the middle
@@ -25,7 +29,8 @@ class Two:
             v=M.piece(i); v=v if f else v[::-1]
             for q in range(int(np.ceil(a)),min(n,int(np.ceil(b)))): s.mid[q]=v[min(len(v)-1,max(0,int(q-a)))]
         o=s.own.get(name,{}); [s.mid.__setitem__(slice(a,b),[v]*(b-a)) for a,b,v in o.get('mid',())]
-        kn=A.known|rv(B.known); J=A.iJ|rv(B.iJ); r=np.maximum(np.maximum(A.nX['L'],rv(B.nX['L'])),[1 if m else 0 for m in s.mid]).astype(int); r=[int(x) if k and not j else None for x,k,j in zip(r,kn,J)]
+        kn=A.known|rv(B.known); J=A.iJ|rv(B.iJ); yf=s.yfr=o.get('yfr'); r=np.maximum(np.maximum(A.nX['L'],rv(B.nX['L'])),[1 if m else 0 for m in s.mid] if yf is None else [1. if m=='C' else float(yf[min(q,len(yf)-1)]) if m=='Y' else 0. for q,m in enumerate(s.mid)]); r=r.astype(int) if yf is None else r; r=[(int(x) if yf is None else float(x)) if k and not j else None for x,k,j in zip(r,kn,J)]   # own['yfr'] = how wide a painted strip in the middle is, in lanes, per metre (12-31: the strip at (5445,2010) is 4 ft, not 12)
+        
         last=next((x for x in r if x is not None),0); v=[]
         for x in r: last=last if x is None else x; v.append(last)
         # over a crossing the room before it goes on to its far side; short gaps are none
