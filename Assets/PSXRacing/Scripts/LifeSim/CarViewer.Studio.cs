@@ -405,7 +405,7 @@ namespace PSXRacing.LifeSim
         /// <summary>A unit disc in the XZ plane, white with its alpha falling
         /// from the middle to nothing at the rim: the pool of light, and the
         /// glow behind the car.</summary>
-        static Mesh DiscMesh
+        internal static Mesh DiscMesh
         {
             get
             {

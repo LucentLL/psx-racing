@@ -804,7 +804,7 @@ namespace PSXRacing.LifeSim
             bool under = WizardScrollOn && n == 1;
             bool nextLeft = under && !wizTight;   // (the tight canvas: bottom-right, beside the plan row)
             float nextW = wizTight ? WizNextW : under ? Mathf.Min(4f * 150f + 3f * 8f, MenuKit.HalfWidth * 2f - 200f) : 380f;
-            MenuKit.Button(root, "NEXT: PICK A CAR", nextLeft ? new Vector2(0f, 0f) : new Vector2(1f, 0f),
+            var toNext = MenuKit.Button(root, "NEXT: PICK A CAR", nextLeft ? new Vector2(0f, 0f) : new Vector2(1f, 0f),
                 nextLeft ? new Vector2(60f, 20f) : new Vector2(-40f, 20f),
                 new Vector2(nextW, 62f), () =>
                 {
@@ -815,8 +815,9 @@ namespace PSXRacing.LifeSim
                     // cannot type into the field at all.
                     string chosen = wizNameField.text.Trim().ToUpper();
                     if (chosen.Length == 0) chosen = "DRIVER";
-                    AskLicense(root, chosen);
+                    if (PersonPageOn) AskPerson(root, chosen); else { licenseBack = null; AskLicense(root, chosen); }   // LifeHomeScreen.Person.cs
                 }, MenuKit.Body, new Color(0.62f, 0.48f, 0.12f, 1f));
+            if (PersonPageOn) toNext.GetComponentInChildren<Text>().text = "NEXT";   // (its object keeps the name the plan links know)
 
             WirePanelNavigation(root);
             if (under)
@@ -914,6 +915,7 @@ namespace PSXRacing.LifeSim
                 LifeSimManager.StartNewGame(chosen, wizAge, wizJob, LifeRules.NewGameDay);   // (12-13) 1 June
                 // R1c-B: the plan picked on the job card, at hire.
                 if (Insurance.HealthOn) Insurance.ChoosePlan(LifeSimManager.State, wizPlan);
+                KeepPerson();
                 Destroy(root.gameObject);
                 BuildCarPick();
             }
@@ -945,7 +947,7 @@ namespace PSXRacing.LifeSim
                 {
                     ask.SetParent(null);
                     Destroy(ask.gameObject);
-                    WirePanelNavigation(root);
+                    if (licenseBack != null) licenseBack(); else WirePanelNavigation(root);
                 });
             first();
         }

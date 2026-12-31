@@ -128,6 +128,9 @@ namespace PSXRacing.People
         /// <summary>Meshes and pictures of figures nobody wears any more (a new scene).</summary>
         public static void Clear() { foreach (var f in have.Values) f?.Drop(); have.Clear(); }
 
+        /// <summary>One figure nobody wears any more.</summary>
+        internal static void Free(int id) { if (have.TryGetValue(id, out var f)) { f?.Drop(); have.Remove(id); } }
+
         static Figure Read(byte[] raw)
         {
             using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(raw)))

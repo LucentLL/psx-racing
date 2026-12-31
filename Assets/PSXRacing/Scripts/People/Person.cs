@@ -40,8 +40,9 @@ namespace PSXRacing.People
         /// </summary>
         /// <param name="like">A material of the place he is drawn like (PeopleLife.Cloth).</param>
         /// <param name="shade">The dark spot's material, or null.</param>
+        /// <param name="casts">False: no body for the sun's map and no capsule (NEW GAME's stage).</param>
         /// <param name="seed">His own pace and the moment he starts at: the same person is the same for a whole visit.</param>
-        public static Person Put(Transform parent, PeopleKit.Figure f, int kind, Vector3 at, Quaternion facing, Material like, Material shade, int seed, string role)
+        public static Person Put(Transform parent, PeopleKit.Figure f, int kind, Vector3 at, Quaternion facing, Material like, Material shade, int seed, string role, bool casts = true)
         {
             var cloth = PeopleLife.Cloth(f, like); if (f == null || cloth == null) return null;
             int l = f.LoopOf(kind); if (l < 0) l = f.LoopOf(PeopleKit.Stand); if (l < 0) return null;
@@ -58,9 +59,12 @@ namespace PSXRacing.People
             r.localBounds = new Bounds(new Vector3(0f, f.top * 0.5f, 0f), new Vector3(1.3f, f.top + 0.1f, 1.3f)); r.updateWhenOffscreen = false; r.skinnedMotionVectors = false;
             r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
 
-            var sun = new GameObject("Sun"); sun.transform.SetParent(go.transform, false);
-            sun.AddComponent<MeshFilter>().sharedMesh = f.Still(l); me.caster = sun.AddComponent<MeshRenderer>();
-            me.caster.sharedMaterial = cloth; me.caster.enabled = false; SunShadows.ShadowStandIns.Add(me.caster); SunShadows.Register(sun);
+            if (casts)
+            {
+                var sun = new GameObject("Sun"); sun.transform.SetParent(go.transform, false);
+                sun.AddComponent<MeshFilter>().sharedMesh = f.Still(l); me.caster = sun.AddComponent<MeshRenderer>();
+                me.caster.sharedMaterial = cloth; me.caster.enabled = false; SunShadows.ShadowStandIns.Add(me.caster); SunShadows.Register(sun);
+            }
 
             if (shade != null)
             {
@@ -71,7 +75,7 @@ namespace PSXRacing.People
                 s.AddComponent<MeshFilter>().sharedMesh = under; var sr = s.AddComponent<MeshRenderer>(); sr.sharedMaterial = shade;
                 sr.shadowCastingMode = ShadowCastingMode.Off; sr.receiveShadows = false; sr.lightProbeUsage = LightProbeUsage.Off; sr.reflectionProbeUsage = ReflectionProbeUsage.Off; SunShadows.Exclude(s);
             }
-            var c = go.AddComponent<CapsuleCollider>(); c.radius = 0.24f; c.height = f.top; c.center = new Vector3(0f, f.top * 0.5f, 0f);
+            if (casts) { var c = go.AddComponent<CapsuleCollider>(); c.radius = 0.24f; c.height = f.top; c.center = new Vector3(0f, f.top * 0.5f, 0f); }
             me.Sunward(PeopleLife.ToSun()); me.Set(0f);
             return me;
         }
@@ -107,6 +111,9 @@ namespace PSXRacing.People
             yaw += (wantYaw - yaw) * k; pitch += (wantPitch - pitch) * k;
             Set(now);
         }
+
+        /// <summary>Moved by hand: on a stage nobody else looks after him.</summary>
+        internal void Move(float now) => Set(now);
 
         /// <summary>For the tools: he looks where he would after a while of standing there.</summary>
         public void LookNow(Vector3 eye) { lastAt = -1f; Tick(Time.time, 0f, 0f, eye); }

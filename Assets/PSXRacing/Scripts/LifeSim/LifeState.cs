@@ -153,6 +153,9 @@ namespace PSXRacing.LifeSim
         // === Player identity ===
         public string playerName = "";
         public int age = 25;
+        /// <summary>Who he is to look at (People.PersonLook; NEW GAME's page, LAB "personpick"). An ADDED field: every existing save
+        /// reads the empty record = never asked, the default figure, no migration.</summary>
+        public People.PersonLook person = new People.PersonLook();
         /// <summary>Career created under the TEST name — seeded with enough
         /// money to exercise the market, garage and tuning ladder without
         /// grinding a season first. An ADDED field, so JsonUtility leaves every

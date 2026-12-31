@@ -78,6 +78,14 @@ namespace PSXRacing.People
             PeopleKit.Clear();
         }
 
+        /// <summary>One figure and what it was drawn with (NEW GAME's page holds one at a time).</summary>
+        internal static void Drop(int id)
+        {
+            var gone = new List<(int, Material, bool)>(); foreach (var c in cloths) if (c.Key.Item1 == id) gone.Add(c.Key);
+            foreach (var k in gone) { var m = cloths[k]; if (m != null) { if (Application.isPlaying) Destroy(m); else DestroyImmediate(m); } cloths.Remove(k); }
+            PeopleKit.Free(id);
+        }
+
         /// <summary>A figure's material: a copy of one the place itself is drawn with, so it takes the same light, lamps, fog and grade.</summary>
         internal static Material Cloth(PeopleKit.Figure f, Material like)
         {
