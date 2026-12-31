@@ -55,7 +55,7 @@ namespace PSXRacing.EditorTools
             Check(champs.Count >= 4 && first < all * 0.7f, "it is not always the quickest who wins", first + " of " + all + " by the quickest, winners from " + champs.Count + " places; the widest field spans " + far.ToString("0.00") + " s");
 
             Line("drag events - from the entry to the prize:");
-            var spec = FirstSpec(c => Events.RuleRefusal(rc, c, CarSpec.ToHp(c.hp)) == null && CarSpec.ToHp(c.hp) > 100); if (spec == null || !DragVisit.InMenu) { Check(spec != null, "a car for the ROOKIE DRAGS"); Line("    (no strip in this project: the rest is not run)"); return; }
+            string told0 = null; var spec = FirstSpec(c => Events.RuleRefusal(rc, c, CarSpec.ToHp(c.hp)) == null && CarSpec.ToHp(c.hp) > 100); if (spec == null || !DragVisit.InMenu) { Check(spec != null, "a car for the ROOKIE DRAGS"); Line("    (no strip in this project: the rest is not run)"); return; }
             for (int win = 0; win <= 3; win++) DragEventRun(rc, spec, win);
 
             // ---- walked out in the middle of a run; away for the whole day; the strip shut by a weather set by hand ----
@@ -66,6 +66,11 @@ namespace PSXRacing.EditorTools
             Check(Events.PlaceOf(e, 0) == Events.Withdrawn && s.money == money + rc.fee && s.racingRep >= rep && line.Contains("CALLED OFF"), "shut by the weather while he is there: called off, the entry is paid back, no rep lost", line + ", " + (s.money - money));
             s = DragCareer(rc, spec, out e); money = s.money; rep = s.racingRep; Events.Begin(s, Events.DueNow(s)); DragHand(s, e); line = LifeRules.ApplyRaceResult(s) ?? ""; RaceHandoff.ClearAll();
             Check(Events.PlaceOf(e, 0) < 0 && s.money == money && s.racingRep < rep && line.Contains("LEFT"), "gone home before the first round: no prize, the entry is gone", line);
+
+            // ---- a career written before there were drags: none of their fields is in its file ----
+            s = DragCareer(rc, spec, out e); string file = JsonUtility.ToJson(s), old = System.Text.RegularExpressions.Regex.Replace(file, ",\"drag\\w+\":(\\[[^\\]]*\\]|[^,}\\]]+)", ""); s = JsonUtility.FromJson<LifeState>(old); var was = s.evEntries.Find(x => x.id == rc.id);
+            bool stands = was != null && old.Length < file.Length && !old.Contains("dragWon"); if (stands) { var at = Events.DueNow(s); Events.SweepInFlight(s); Events.Begin(s, at); var l = DragLadder.Of(rc, was.edition, was, spec, 14f); stands = at.Valid && l.Now == 0 && l.Next != null; told0 = Events.DragRound(s, rc, was, false, 15f, 14f, s.ActiveCar); stands &= Events.PlaceOf(was, 0) == 5; }
+            Check(stands, "a career without the drags' fields loads, and he can run one", (file.Length - old.Length) + " letters fewer, " + told0);
         }
 
         static LifeState DragCareer(EventDef ev, CarSpec spec, out EventEntry e)
