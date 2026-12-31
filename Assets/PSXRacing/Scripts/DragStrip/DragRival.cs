@@ -321,8 +321,18 @@ namespace PSXRacing
         void Clear(Vector2 q, float v)
         {
             if (player == null) return; var o = player.transform.position; var d = site.Strip(o.x, o.z) - q; var f = car.transform.forward; var fs = new Vector2(Vector3.Dot(f, site.Down), Vector3.Dot(f, site.Right));
-            float ahead = Vector2.Dot(d, fs), aside = Mathf.Abs(fs.x * d.y - fs.y * d.x); float gap = DragLine.InFront(q, fs, 2.3f) - 1.5f; if (HomeLeft > 19f && lane < 2 && DragLine.Crosses) gap = Mathf.Min(gap, HomeLeft - 19f); if (ahead > 0f && aside < 2.1f) gap = Mathf.Min(gap, ahead - 4.6f - 1.5f); if (gap > 2f + v * v / 6f) return;
+            float ahead = Vector2.Dot(d, fs), aside = Mathf.Abs(fs.x * d.y - fs.y * d.x); float gap = Mathf.Min(DragLine.InFront(q, fs, 2.3f), OnMyWay(8f + v * v / 6f)) - 1.5f; if (HomeLeft > 19f && lane < 2 && DragLine.Crosses) gap = Mathf.Min(gap, HomeLeft - 19f); if (ahead > 0f && aside < 2.1f) gap = Mathf.Min(gap, ahead - 4.6f - 1.5f); if (gap > 2f + v * v / 6f) return;
             Hold(Mathf.Min(wanted, Creep(gap)), v);
+        }
+        /// <summary>The nearest car that goes home on his own road, metres between the bumpers: straight ahead he would lose it in every tight bend.</summary>
+        float OnMyWay(float reach)
+        {
+            var l = DragLine.Active; if (l == null || l.Asleep || job != Job.Home || cum == null) return 1e9f; float len = cum[cum.Length - 1];
+            for (float a = 3f; a < reach && along + a < len; a += 1.5f)
+            {
+                var p = At(along + a); foreach (var d in l.Cars) if (d.step == DragLine.Step.Home) foreach (var c in d.car) if ((c.Here - p).sqrMagnitude < 1.8f * 1.8f) return a - 2.3f - c.halfL;
+            }
+            return 1e9f;
         }
         /// <summary>Metres to his place at the front of the line while he is on his way home, else -1.</summary>
         internal float HomeLeft => job == Job.Home && cum != null && gameObject.activeSelf ? cum[cum.Length - 1] - along : -1f;

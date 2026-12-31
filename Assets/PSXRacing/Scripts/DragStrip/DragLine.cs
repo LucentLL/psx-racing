@@ -293,6 +293,7 @@ namespace PSXRacing
         /// <summary>A pair of this side is at its tree or on the track.</summary>
         internal static bool Running(int side) { var l = Active; if (l != null) foreach (var d in l.duos) if (d.side == side && (d.clock.Running && Time.fixedTimeAsDouble < d.clock.Green + 25.0)) return true; return false; }
         bool Shut => run.shut != DragWeather.Shut.No;
+        internal bool Asleep => asleep;
         /// <summary>He stands in the line (parked on purpose).</summary>
         public static bool InLine => Active != null && Active.order.Contains(Active.his);
         bool Box(int side) { foreach (var d in duos) if (d.side == side && d.step >= Step.ToBox && d.step <= Step.Staged) return true; return false; }
