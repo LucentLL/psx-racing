@@ -65,7 +65,7 @@ namespace PSXRacing.EditorTools
             L("the camera is set"); CockpitModel.Request(); L($"people kit {PeopleKit.Ready}, cockpit model {CockpitModel.State}, PSX/BehindGlass {(Shader.Find("PSX/BehindGlass") != null ? "there" : "MISSING")}");
             var mine = player.GetComponent<CarController>(); var field = Object.FindObjectsByType<CarController>(FindObjectsSortMode.None).Where(c => c != mine && c.GetComponentInChildren<CarBody>() != null).OrderBy(c => c.name).ToList();
             L($"venue {vdef.id}: the player's car and {field.Count} others"); Drivers.On = true; cam.nearClipPlane = 0.05f;
-            var pairs = Env("PSX_DRV_CARS", "rx7_fd_93:16,civic_eg:47").Split(',').Select(s => s.Split(':')).Select(s => (key: s[0], id: int.Parse(s[1]))).ToArray();
+            var pairs = Env("PSX_DRV_CARS", "rx7_fd_93:8,civic_eg:47").Split(',').Select(s => s.Split(':')).Select(s => (key: s[0], id: int.Parse(s[1]))).ToArray();
             if (parts.Contains("two") || parts.Contains("broken"))
                 for (int i = 0; i < pairs.Length; i++)
                 {
@@ -77,7 +77,17 @@ namespace PSXRacing.EditorTools
             if (parts.Contains("cost")) Cost(mine, field, pairs);
         }
 
-        static CarSpec SpecFor(string key) => CarCatalog.All.FirstOrDefault(s => CarModelLibrary.KeyFor(s) == key);
+        /// <summary>The RX-7 the owner drove when he asked (12-31): the Japanese one, its wheel on the right.</summary>
+        internal const string HisRx7 = "mazda_rx_7_type_r_s__fd__j___95";
+        static CarSpec SpecFor(string key) => CarCatalog.All.FirstOrDefault(s => s.id == HisRx7 && CarModelLibrary.KeyFor(s) == key) ?? CarCatalog.All.FirstOrDefault(s => CarModelLibrary.KeyFor(s) == key);
+
+        /// <summary>The glass of one side broken, as a hit there leaves it.</summary>
+        internal static void Smash(CarController car, CarSpec spec, int side, string id, int hit)
+        {
+            var body = car.GetComponentInChildren<CarBody>(); var t = car.transform; var box = car.GetComponent<BoxCollider>(); var st = new LifeState(); var owned = CarMarket.MakeOwnedCar(st, spec, 90, 60000f, spec.price); owned.id = id;
+            LifeSimSelfTest.DvCrash(st, owned, hit, DamageModel.ZSide, side, 7f, (DamageModel.PanelId, 3, DamageModel.ZSide, side)); var radii = new float[4]; for (int i = 0; i < 4; i++) radii[i] = car.WheelRadiusOf(i);
+            var look = DamageView.LookOf(owned); DamageView.Dress(t, body.bodyRenderer, box.center, box.size, owned, body.Def, body.LengthScale, body.wheelRenderers, radii); DamageCabin.ForCar(car, body, look); DamageCabin.Step(true);
+        }
 
         static CarBody Shell(CarController car, string key)
         {
@@ -88,12 +98,12 @@ namespace PSXRacing.EditorTools
 
         static void Shot(string name, Vector3 eye, Vector3 at, float fov, Vector3 up) { cam.fieldOfView = fov; Shoot(name, eye, Quaternion.LookRotation(at - eye, up)); }
 
-        /// <summary>1080 lines and sorted for this camera, as in the game (beginCameraRendering calls Drivers itself).</summary>
+        /// <summary>1080 lines and sorted for this camera, as in the game (in edit mode nobody else calls Drivers.ForCamera).</summary>
         static void Shoot(string name, Vector3 eye, Quaternion rot) => File.WriteAllBytes(Path.Combine(dir, name + ".png"), Pixels(eye, rot, 1920, 1080));
 
         static byte[] Pixels(Vector3 eye, Quaternion rot, int w, int h, bool png = true)
         {
-            cam.transform.SetPositionAndRotation(eye, rot); StreetLights.Push(eye, rot * Vector3.forward); var rt = RenderTexture.GetTemporary(w, h, 32, RenderTextureFormat.ARGB32);
+            cam.transform.SetPositionAndRotation(eye, rot); StreetLights.Push(eye, rot * Vector3.forward); Drivers.ForCamera(cam); var rt = RenderTexture.GetTemporary(w, h, 32, RenderTextureFormat.ARGB32);
             RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt }); var was = RenderTexture.active; RenderTexture.active = rt; var t = new Texture2D(w, h, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, w, h), 0, 0);
             RenderTexture.active = was; RenderTexture.ReleaseTemporary(rt); byte[] b = null; if (png) { t.Apply(); b = t.EncodeToPNG(); } Object.DestroyImmediate(t); return b;
         }
@@ -152,7 +162,7 @@ namespace PSXRacing.EditorTools
             LifeSimSelfTest.DvCrash(st, owned, hit++, DamageModel.ZSide, (int)side, 7f, (DamageModel.PanelId, 3, DamageModel.ZSide, (int)side)); var radii = new float[4]; for (int i = 0; i < 4; i++) radii[i] = car.WheelRadiusOf(i);
             var look = DamageView.LookOf(owned); DamageView.Dress(t, body.bodyRenderer, box.center, box.size, owned, body.Def, body.LengthScale, body.wheelRenderers, radii); DamageCabin.ForCar(car, body, look); DamageCabin.Step(true); Drivers.Step(0f);
             var dc = car.GetComponent<DamageCabin>(); L($"  broken: panes {look.panes}, the cockpit through it {(dc != null && dc.HasCabin ? "drawn" : "not drawn")}");
-            foreach (var h in new[] { "day", "night" }) { Hour(h); Shot($"{who}_{h}_b1broken", P(side * 2.8f, 1.35f, 0.4f), P(0f, 0.85f, -0.1f), 36f, Vector3.up); Shot($"{who}_{h}_b2broken_front", P(side * 2.4f, 1.4f, 3.4f), P(0f, 0.85f, 0f), 34f, Vector3.up); }
+            foreach (var h in new[] { "day", "dusk", "night" }) { Hour(h); Shot($"{who}_{h}_b1broken", P(side * 2.8f, 1.35f, 0.4f), P(0f, 0.85f, -0.1f), 36f, Vector3.up); Shot($"{who}_{h}_b2broken_front", P(side * 2.4f, 1.4f, 3.4f), P(0f, 0.85f, 0f), 34f, Vector3.up); }
             Hour("day"); Drivers.Clear(); Shot($"{who}_day_b3broken_empty", P(side * 2.8f, 1.35f, 0.4f), P(0f, 0.85f, -0.1f), 36f, Vector3.up); owned.faults.Clear(); if (owned.history != null) owned.history.Clear(); DamageView.Dress(t, body.bodyRenderer, box.center, box.size, owned, body.Def, body.LengthScale, body.wheelRenderers, radii); DamageCabin.ForCar(car, body, DamageView.LookOf(owned));
             int door = rhd ? CarParts.DoorR : CarParts.DoorL; if ((CarParts.Available(body.Def) & door) == 0) { L("  " + body.Def.name + " has no door that opens"); return; }
             var cp = CarParts.Set(body.bodyFilter, body.Def, door, true); Drivers.Put(car, id); Drivers.Step(0f); L("  door " + (cp != null ? "open" : "REFUSED")); Shot($"{who}_day_d1door", P(side * 3.4f, 1.45f, -0.5f), P(0f, 0.75f, 0.1f), 36f, Vector3.up); Shot($"{who}_day_d2door_front", P(side * 2.4f, 1.4f, 3.4f), P(0f, 0.85f, 0f), 34f, Vector3.up);

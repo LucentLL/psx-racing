@@ -205,6 +205,7 @@ namespace PSXRacing.People
         void LayFinish(RaceManager rm, Vector3 eye)
         {
             if (Sanctioned || !Dry) { finishLaid = true; return; }
+            if (!RaceReplay.Playing && RaceManager.HoldCountdown != null && RaceManager.HoldCountdown()) return;   // (the city is still coming)
             var plan = PlanOf(rm); if (plan == null) return; int fi = plan.course.IndexOf(RacePoint.Kind.Finish); if (fi < 0) { finishLaid = true; return; }
             var f = plan.course.points[fi]; if ((f.pos - eye).sqrMagnitude > CrowdSeenM * CrowdSeenM || !plan.Ensure(fi)) return;
             var ids = PeopleCast.Shuffled(PeopleCast.Meet, raceSeed + 1); foreach (int id in PeopleCast.Starters) ids.Remove(id); int want = Mathf.Min(CrowdOne + CrowdOther, ids.Count);
@@ -214,9 +215,10 @@ namespace PSXRacing.People
             for (int k = 0; k < 2; k++)
             {
                 float side = k == 0 ? -lensSide : lensSide; int here = 0, most = k == 0 ? CrowdOne : CrowdOther;   // (the bigger group stands across from the camera)
-                for (int row = 0; row < 3 && here < most && next < want; row++) for (int i = 0; i < 9 && here < most && next < want; i++)
+                for (int row = 0; row < 12 && here < most && next < want; row++) for (int i = 0; i < 9 && here < most && next < want; i++)
                 {
-                    float along = 7f - i * 1.05f + (float)rnd.NextDouble() * 0.3f + row * 0.4f, lat = 2.3f + row * 1.05f + (float)rnd.NextDouble() * 0.35f; if ((i + row) % 4 == 3) continue;
+                    // (three deep at the line; where a wide road, a wall or a street corner leaves no room there: further back from it, then before and past the line)
+                    int block = row / 3, deep = row % 3 + (block == 1 ? 3 : 0); float along = (block < 2 ? 7f : block == 2 ? -2.6f : 17f) - i * 1.05f + (float)rnd.NextDouble() * 0.3f + (row % 3) * 0.4f, lat = 2.3f + deep * 1.05f + (float)rnd.NextDouble() * 0.35f; if ((i + row) % 4 == 3) continue;
                     Vector3 at = f.pos + h * along + r * side * (f.halfWidth + lat); if (!RacePlan.Stand(at, f.pos.y, r * side, false, out var e)) continue; at.y = e.y - RacePlan.EyeM;
                     if (lens.HasValue && (Off(at, lens.Value, f.pos - h * 80f) < 0.9f || Off(at, lens.Value, f.pos) < 0.9f || Off(at, lens.Value, f.pos + h * 90f) < 0.9f)) continue;
                     bool close = false; foreach (var g in crowd) close |= (g.home - at).sqrMagnitude < 0.75f * 0.75f; if (close) continue;

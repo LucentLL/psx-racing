@@ -44,7 +44,7 @@ namespace PSXRacing.EditorTools
         internal static void Prime(int k)
         {
             RaceHandoff.ClearAll(); RaceHandoff.FromLifeSim = true; RaceHandoff.TrackIndex = plan[k].venue; RaceHandoff.TimeOfDayIndex = plan[k].hour; RaceHandoff.CalendarDay = 320; RaceHandoff.WeatherOverride = (int)Weather.Clear; RaceHandoff.StartFuelPct = 100f; RaceHandoff.TrafficLevel = 1;
-            var cars = CarCatalog.All; var me = cars.FirstOrDefault(c => CarModelLibrary.KeyFor(c) == "rx7_fd_93") ?? cars[0]; RaceHandoff.CarSpecId = me.id; RaceHandoff.OpponentSpecIds = cars[1].id + ";" + cars[2].id + ";" + cars[3].id; RaceHandoff.OpponentSkills = "1.0;0.98;0.96";
+            var cars = CarCatalog.All; var me = cars.FirstOrDefault(c => c.id == DriverShots.HisRx7) ?? cars[0]; People.Drivers.On = Env("PSX_RS_DRIVERS", "0") != "0"; RaceHandoff.CarSpecId = me.id; RaceHandoff.OpponentSpecIds = cars[1].id + ";" + cars[2].id + ";" + cars[3].id; RaceHandoff.OpponentSkills = "1.0;0.98;0.96";
             if (plan[k].closed) { var ev = LifeSim.Events.All.FirstOrDefault(e => !e.street); if (ev != null) RaceHandoff.EventKey = ev.id + "#1"; }
         }
     }
@@ -96,6 +96,15 @@ namespace PSXRacing.EditorTools
             var st = PeopleLife.TheStarter; RaceShots.Say(PeopleLife.TheStarter != null || PeopleLife.TheFlagger != null, "somebody gives the start", st != null ? "starter" : PeopleLife.TheFlagger != null ? "flagger" : "nobody"); RaceShots.Say(took >= marks.Length - 1, "the signal was seen step by step", took);
             if (st != null) { Vector3 at = st.p.transform.position; RaceShots.Say(!RacePlan.RoadUnder(at + Vector3.up * 0.2f), "at GO the starter is off the road", $"{Nearest(rm, at):0.0} m from the next car"); }
             for (float g0 = Time.time; Time.time - g0 < 0.7f;) yield return null; if (lane.HasValue) Shoot($"{n}_side_6go", lane.Value + car.transform.forward * 9f + car.transform.right * 1.5f + Vector3.up * 1.6f, lane.Value + Vector3.up - car.transform.forward * 3f, 60f); Shoot($"{n}_start_6go");
+
+            // ---- who drives: his car from its right side with the glass broken there, as in his picture; then from the front, and the next car ----
+            if (Drivers.On)
+            {
+                Vector3 C(CarController c, float x, float y, float z) => c.transform.TransformPoint(new Vector3(x, y, z)); void Side(CarController c, string w, float d) => Shoot($"{n}_drv_{w}", C(c, d, 1.25f, -1.2f), C(c, 0f, 0.8f, 0f), 42f);
+                Side(car, "whole", 3.6f); DriverShots.Smash(car, CarCatalog.All.First(c => c.id == DriverShots.HisRx7), 1, "drv_race", 94100); yield return null; yield return null; Side(car, "broken", 3.6f); Shoot($"{n}_drv_front", C(car, 1.4f, 1.3f, 4.6f), C(car, 0f, 0.8f, 0f), 36f);
+                var next = rm.allCars.Where(c => c != null && c != car).OrderBy(c => (c.transform.position - car.transform.position).sqrMagnitude).FirstOrDefault(); if (next != null) { Side(next, "rival", -3.6f); Shoot($"{n}_drv_rival_front", C(next, -1.4f, 1.3f, 4.6f), C(next, 0f, 0.8f, 0f), 36f); }
+                RaceShots.L($"  drivers seen: {Drivers.Seats.Count}");
+            }
 
             // ---- the race ----
             float max = float.Parse(RaceShots.Env("PSX_RS_MAXRACE", "300"), System.Globalization.CultureInfo.InvariantCulture); Time.timeScale = float.Parse(RaceShots.Env("PSX_RS_FAST", "3"), System.Globalization.CultureInfo.InvariantCulture); float r0 = Time.time; t0 = Time.realtimeSinceStartup; int filmed = 0, joy = 0; float closest = 99f; string who = ""; var near = new HashSet<Person>(); var seen = new HashSet<Person>();

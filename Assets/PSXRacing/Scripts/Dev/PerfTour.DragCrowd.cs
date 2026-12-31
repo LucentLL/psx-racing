@@ -14,16 +14,16 @@ namespace PSXRacing
     {
         IEnumerator DragCrowd(CityWorld world, OffscreenView off, PopRig rig)
         {
-            if (off == null || rig == null) { DragSay("CROWD needs the graphics card"); yield break; }
+            bool blind = off == null || rig == null; var lens = blind ? Camera.main : rig.cam;   // (without a graphics card: where they stand and on what)
             if (!DragStrip.Open || !PeopleKit.Ready || !PeopleLife.On) { DragSay($"CROWD left out: strip open {DragStrip.Open}, kit {PeopleKit.Ready}, row {PeopleLife.On}"); yield break; }
-            var was = ChaseCamera.Current; var chase = rig.cam.GetComponent<ChaseCamera>() ?? FindAnyObjectByType<ChaseCamera>(); float fov = rig.cam.fieldOfView;
+            var was = ChaseCamera.Current; var chase = lens.GetComponent<ChaseCamera>() ?? FindAnyObjectByType<ChaseCamera>(); float fov = lens.fieldOfView;
             IEnumerator Wait(float secs) { for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < secs;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; } }
             // (one is fetched after the other: until nobody new has come for two seconds, at most twenty)
             IEnumerator Here() { int n = -1; float t0 = Time.realtimeSinceStartup, last = t0; while (Time.realtimeSinceStartup - t0 < 20f && Time.realtimeSinceStartup - last < 2f) { int now = PeopleLife.Strip.stand; if (now != n) { n = now; last = Time.realtimeSinceStartup; } yield return null; } }
             Vector3 P(float s, float t, float up) => dragSite.World(s, t, DragTree.Foot(dragSite, s, t) + up);
             IEnumerator Eye(string name, Vector3 p, Vector3 look, float f)
             {
-                bool on = chase != null && chase.enabled; if (on) chase.enabled = false; rig.on = true; rig.pos = p; rig.rot = Quaternion.LookRotation(look - p, Vector3.up); rig.cam.fieldOfView = f; yield return Wait(2f); DragShot(off, name); rig.on = false; rig.cam.fieldOfView = fov; if (on) chase.enabled = true;
+                if (blind) yield break; bool on = chase != null && chase.enabled; if (on) chase.enabled = false; rig.on = true; rig.pos = p; rig.rot = Quaternion.LookRotation(look - p, Vector3.up); rig.cam.fieldOfView = f; yield return Wait(2f); DragShot(off, name); rig.on = false; rig.cam.fieldOfView = fov; if (on) chase.enabled = true;
             }
             var told = new HashSet<string>();
             void Tell()
@@ -42,7 +42,7 @@ namespace PSXRacing
                 // as he comes past them
                 foreach (var (name, s, t, yaw) in new[] { ("gate", -162f, -126.9f, 3f), ("way_in", -41f, -36f, -60f), ("start", 0f, -4.68f, 0f), ("slip", 823f, -24f, -90f), ("pits", 118f, -147f, 0f) })
                 {
-                    yield return DragStand(world, s, t, yaw, 3f); yield return Here(); DragShot(off, $"crowd_{hn}_{name}"); Tell();
+                    yield return DragStand(world, s, t, yaw, 3f); yield return Here(); if (!blind) DragShot(off, $"crowd_{hn}_{name}"); Tell();
                     if (name == "gate") yield return Eye($"crowd_{hn}_gate_near", P(-146f, -124f, 1.6f), P(-140.8f, -119.2f, 1.0f), 45f);
                     if (name == "start")
                     {
@@ -66,7 +66,7 @@ namespace PSXRacing
                     }
                 }
                 var (posts, stand, lost) = PeopleLife.Strip; DragSay($"CROWD {hn}: {posts} posts, {stand} stand, {lost} found no room");
-                if (System.Environment.GetEnvironmentVariable("PSX_CROWD_COST") == "0") continue;
+                if (blind || System.Environment.GetEnvironmentVariable("PSX_CROWD_COST") == "0") continue;
                 // what they take: at the start, where most of them are before him
                 yield return DragStand(world, -2.5f, -4.68f, 0f, 4f); yield return Here(); var takes = new CostTake[8];
                 for (int k = 0; k < 8; k++)
