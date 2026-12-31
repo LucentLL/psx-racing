@@ -12,7 +12,7 @@ namespace PSXRacing.EditorTools
     /// KERBS ACROSS THE WHEEL'S WAY on the mountain stages: at a fixed distance from the asphalt's edge the ground is read every 20 cm along
     /// the road; where it jumps by more than 4 cm against the road's own rise a wheel that runs there is kicked up. As the scene has it, and
     /// with the shoulders (StageShoulders.Swap). Batch entry Run: PSX_MTN_STAGES, report edgesteps.txt in PSX_MTN_WORK; PSX_MTN_SPOT
-    /// "stage,from,to,side" prints that stretch's profile too.
+    /// "stage,from,to,side" (more with a / between) prints those stretches' profiles too.
     /// </summary>
     public static class MtnEdgeProbe
     {
@@ -53,17 +53,17 @@ namespace PSXRacing.EditorTools
         {
             float half = path.roadWidth * 0.5f, len = path.Count * path.spacing; int n = Mathf.FloorToInt(len / Along); var raw = new List<Step>();
             void At(float s, out Vector3 p, out Vector3 right) { float u = s / path.spacing; int i = Mathf.FloorToInt(u); float k = u - i; p = Vector3.Lerp(path.GetPoint(i), path.GetPoint(i + 1), k); var t = Vector3.Slerp(path.GetTangent(i), path.GetTangent(i + 1), k); t.y = 0f; right = Vector3.Cross(Vector3.up, t.normalized).normalized; }
-            var spot = (System.Environment.GetEnvironmentVariable("PSX_MTN_SPOT") ?? "").Split(','); bool mine = spot.Length == 4 && spot[0] == id; float f0 = 0f, f1 = 0f; int fs = 0; if (mine) { f0 = float.Parse(spot[1]); f1 = float.Parse(spot[2]); fs = int.Parse(spot[3]); }
+            var spots = new List<(float a, float b, int side)>(); foreach (var t in (System.Environment.GetEnvironmentVariable("PSX_MTN_SPOT") ?? "").Split('/')) { var q = t.Split(','); if (q.Length == 4 && q[0] == id) spots.Add((float.Parse(q[1]), float.Parse(q[2]), int.Parse(q[3]))); }
             foreach (int side in new[] { -1, 1 }) foreach (float e in Out)
             {
-                float hy = float.NaN; string hw = ""; float py = 0f; var line = new StringBuilder();
+                float hy = float.NaN; string hw = ""; var lines = new StringBuilder[spots.Count]; for (int k = 0; k < lines.Length; k++) lines[k] = new StringBuilder(); var said = new string[spots.Count];
                 for (int q = 0; q < n; q++)
                 {
                     float s = q * Along; At(s, out var p, out var right); var g = p + right * (side * (half + e)); float y = float.NaN; string w = ""; if (Top(g, mask, out var h)) { y = h.point.y - p.y; w = h.collider.name; }
                     if (!float.IsNaN(y) && !float.IsNaN(hy) && q > 0) { float d = Mathf.Abs(y - hy); if (d > Jump) raw.Add(new Step { s = s, e = e, h = d, side = side, who = hw == w ? w : hw + " to " + w }); }
-                    if (mine && side == fs && s >= f0 && s <= f1 && q % 3 == 0) line.Append(float.IsNaN(y) ? " -" : " " + (y * 100f).ToString("0")); hy = y; hw = w; py = p.y;
+                    for (int k = 0; k < spots.Count; k++) if (side == spots[k].side && s >= spots[k].a && s <= spots[k].b && q % 5 == 0) { if (w != said[k]) { lines[k].Append(" [" + w + "]"); said[k] = w; } lines[k].Append(float.IsNaN(y) ? " -" : " " + (y * 100f).ToString("0")); } hy = y; hw = w;
                 }
-                if (line.Length > 0) sb.AppendLine($"{id} {what}, {f0:0} to {f1:0} m, {e:0.00} m past the edge, cm against the road's middle, every 0.6 m:{line}");
+                for (int k = 0; k < spots.Count; k++) if (lines[k].Length > 0) sb.AppendLine($"{id} {what}, {spots[k].a:0} to {spots[k].b:0} m, {e:0.00} m past the edge, cm against the road's middle, every metre:{lines[k]}");
             }
             raw.Sort((a, b) => a.side != b.side ? a.side.CompareTo(b.side) : a.s.CompareTo(b.s)); var places = new List<Step>(); foreach (var r in raw) { int k = places.Count - 1; if (k >= 0 && places[k].side == r.side && r.s - places[k].s < 3f) { var o = places[k]; if (r.h > o.h) { o.h = r.h; o.e = r.e; o.who = r.who; } o.s = r.s; places[k] = o; } else places.Add(r); }
             int road = places.Count(x => x.e < 0f), high = places.Count(x => x.h > 0.10f); sb.AppendLine($"{id} {what}: {places.Count} places where a wheel meets a step of more than 4 cm ({road} on the asphalt, {high} over 10 cm) on {len * 2f:0} m of edge");

@@ -10,7 +10,7 @@ namespace PSXRacing.EditorTools
     public static class StageMendBaker
     {
         const string Dir = "Assets/PSXRacing/Resources/StageMends";
-        const float Along = 0.2f, LongestM = 9f, LiftM = 0.008f;
+        const float Along = 0.2f, LiftM = 0.008f;
 
         public static void Run()
         {
@@ -25,7 +25,7 @@ namespace PSXRacing.EditorTools
         static readonly RaycastHit[] hits = new RaycastHit[32];
         static bool Top(Vector3 p, out RaycastHit best)
         {
-            int n = Physics.RaycastNonAlloc(p + Vector3.up * 1.2f, Vector3.down, hits, 4f); best = default; float y = -1e9f;
+            int n = Physics.RaycastNonAlloc(p + Vector3.up * 3f, Vector3.down, hits, 7f); best = default; float y = -1e9f;
             for (int i = 0; i < n; i++) if (hits[i].point.y > y) { y = hits[i].point.y; best = hits[i]; }
             return n > 0;
         }
@@ -39,7 +39,7 @@ namespace PSXRacing.EditorTools
             foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
             {
                 var m = r.GetComponent<MeshFilter>()?.sharedMesh; if (m == null || !r.enabled) continue; string n = r.name; if (n == "BridgeJoints") jf = r.GetComponent<MeshFilter>();
-                if (n != "Road" && n != "KerbL" && n != "KerbR" && n != "RoadEdge" && !n.StartsWith("SideRoad_")) continue;
+                if (n != "Road" && n != "KerbL" && n != "KerbR" && n != "RoadEdge" && !n.StartsWith("SideRoad_") && !n.StartsWith("Ground") && !n.StartsWith("Bank")) continue;
                 var g = new GameObject(n); g.transform.SetParent(root.transform); g.transform.SetPositionAndRotation(r.transform.position, r.transform.rotation); g.transform.localScale = r.transform.lossyScale; g.AddComponent<MeshCollider>().sharedMesh = m; meshOf[n] = m;
             }
             Physics.SyncTransforms();
@@ -49,36 +49,87 @@ namespace PSXRacing.EditorTools
                 float u = s / path.spacing; int i = Mathf.FloorToInt(u); float k = u - i; var t = Vector3.Slerp(path.GetTangent(i), path.GetTangent(i + 1), k); t.y = 0f; fwd = t.normalized; right = Vector3.Cross(Vector3.up, fwd).normalized;
                 return Vector3.Lerp(path.GetPoint(i), path.GetPoint(i + 1), k) + right * lat;
             }
-            var patch = new List<Mesh>(); var of = new List<string>(); int seen = 0;
+            // an island: ground, gravel or edge line that the pavement closes round, within 5 m of the race road's edge and under 6 m2. Whatever is
+            // joined to the verge is the verge; a curbed island of a wide road is not touched.
+            var patch = new List<Mesh>(); var of = new List<string>(); var solid = new List<bool>(); int seen = 0, pits = 0; const float E0 = -0.4f; const int NE = 28; const float MostM2 = 6f;
             foreach (int side in new[] { -1, 1 })
             {
-                // open: the race road's own line or strip is on top; a sliver: open for a few metres between two paved pieces, and paved further out too
-                var open = new bool[cnt]; for (int q = 0; q < cnt; q++) foreach (float e in new[] { -0.2f, 0.15f, 0.5f }) if (!Top(At(q * Along, side * (half + e), out _, out _), out var h) || !Paved(h.collider.name)) { open[q] = true; break; }
-                for (int q = 1; q < cnt; q++)
+                var bare = new bool[cnt, NE]; var keep = new bool[cnt, NE]; var got = new bool[cnt, NE]; var wide = new bool[cnt, NE]; var pt = new Vector3[cnt, NE];
+                for (int q = 0; q < cnt; q++) for (int j = 0; j < NE; j++)
                 {
-                    if (!open[q] || open[q - 1]) continue; int z = q; while (z + 1 < cnt && open[z + 1]) z++; float l = (z - q + 1) * Along; if (z + 1 >= cnt || l > LongestM) { q = z; continue; }
-                    float sm = (q + z) * 0.5f * Along; bool outer = false; RaycastHit ho = default; foreach (float e in new[] { 1.4f, 1.8f, 2.4f }) if (Top(At(sm, side * (half + e), out _, out _), out ho) && Paved(ho.collider.name)) { outer = true; break; }
-                    seen++; if (!outer) { sb.AppendLine($"{id} {sm:0} m {(side > 0 ? "right" : "left")}: {l:0.0} m open between two mouths, the verge behind it (left alone)"); q = z; continue; }
-                    // the pavement carried on over it: the neighbouring triangle's own mapping, a lattice of 20 cm, only where something else shows
-                    string on = ho.collider.name; var src = meshOf[on]; var T = src.triangles; var V = src.vertices; var U = src.uv; var say = new List<Vector4>(); src.GetUVs(2, say); var col = src.colors32; var tf = ho.collider.transform;
-                    int t0 = ho.triangleIndex * 3; int A = T[t0], B = T[t0 + 1], C = T[t0 + 2]; Vector3 a = tf.TransformPoint(V[A]), b = tf.TransformPoint(V[B]), c = tf.TransformPoint(V[C]);
-                    Vector2 Map(Vector3 p) { float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z); if (Mathf.Abs(d) < 1e-9f) return U[A]; float w0 = ((b.z - c.z) * (p.x - c.x) + (c.x - b.x) * (p.z - c.z)) / d, w1 = ((c.z - a.z) * (p.x - c.x) + (a.x - c.x) * (p.z - c.z)) / d; return U[A] * w0 + U[B] * w1 + U[C] * (1f - w0 - w1); }
-                    const float E0 = -0.6f, E1 = 1.4f; int na = z - q + 7, ne = Mathf.RoundToInt((E1 - E0) / Along) + 1; var pt = new Vector3[na, ne]; var bare = new bool[na, ne]; var got = new bool[na, ne];
-                    for (int i = 0; i < na; i++) for (int j = 0; j < ne; j++) { var p = At((q - 3 + i) * Along, side * (half + E0 + j * Along), out _, out _); if (!Top(p, out var h)) continue; got[i, j] = true; bare[i, j] = !Paved(h.collider.name); pt[i, j] = h.point; }
-                    var v = new List<Vector3>(); var uv = new List<Vector2>(); var tr = new List<int>(); var id4 = new Dictionary<(int, int), int>(); float area = 0f; var back = src == null ? null : tf;
-                    int P(int i, int j) { if (id4.TryGetValue((i, j), out int k)) return k; id4[(i, j)] = k = v.Count; v.Add(back.InverseTransformPoint(pt[i, j] + Vector3.up * LiftM)); uv.Add(Map(pt[i, j])); return k; }
-                    for (int i = 0; i + 1 < na; i++) for (int j = 0; j + 1 < ne; j++)
+                    float e = E0 + j * Along; if (!Top(At(q * Along, side * (half + e), out _, out _), out var h)) { bare[q, j] = keep[q, j] = true; continue; }
+                    got[q, j] = true; pt[q, j] = h.point; string n = h.collider.name; bare[q, j] = e > -0.35f && !Paved(n); keep[q, j] = bare[q, j] && n.StartsWith("SideRoad_W"); wide[q, j] = keep[q, j];
+                }
+                var been = new bool[cnt, NE]; var todo = new Queue<(int, int)>(); var isle = new List<(int q, int j)>();
+                for (int q0 = 1; q0 < cnt - 1; q0++) for (int j0 = 0; j0 < NE; j0++)
+                {
+                    if (!bare[q0, j0] || been[q0, j0]) continue; isle.Clear(); bool verge = false; been[q0, j0] = true; todo.Enqueue((q0, j0));
+                    while (todo.Count > 0)
                     {
-                        if (!(got[i, j] && got[i + 1, j] && got[i, j + 1] && got[i + 1, j + 1])) continue; if (!(bare[i, j] || bare[i + 1, j] || bare[i, j + 1] || bare[i + 1, j + 1])) continue;
-                        // on the race road's own lane side it stays off: only as far in as the side road's pavement goes beside the gap
-                        if (E0 + j * Along < -0.55f + 1e-3f && bare[i, j] && bare[i + 1, j]) continue;
-                        int k0 = P(i, j), k1 = P(i + 1, j), k2 = P(i, j + 1), k3 = P(i + 1, j + 1); if (side > 0) tr.AddRange(new[] { k0, k1, k3, k0, k3, k2 }); else tr.AddRange(new[] { k0, k3, k1, k0, k2, k3 }); area += Along * Along;
+                        var (q, j) = todo.Dequeue(); isle.Add((q, j)); if (j == NE - 1 || q == 0 || q == cnt - 1 || keep[q, j]) verge = true;
+                        void Go(int a, int b) { if (a < 0 || a >= cnt || b < 0 || b >= NE || been[a, b] || !bare[a, b]) return; been[a, b] = true; todo.Enqueue((a, b)); }
+                        Go(q + 1, j); Go(q - 1, j); Go(q, j + 1); Go(q, j - 1);
                     }
-                    if (tr.Count == 0) { q = z; continue; }
-                    var mesh = new Mesh { name = $"{id}_mend_{patch.Count}" }; mesh.SetVertices(v); mesh.SetUVs(0, uv); if (say.Count == src.vertexCount) { var s4 = new List<Vector4>(); for (int i = 0; i < v.Count; i++) s4.Add(say[A]); mesh.SetUVs(2, s4); }
-                    if (col != null && col.Length == src.vertexCount) { var cc = new Color32[v.Count]; for (int i = 0; i < cc.Length; i++) cc[i] = col[A]; mesh.colors32 = cc; }
-                    mesh.SetTriangles(tr, 0); mesh.RecalculateNormals(); if (mesh.normals.Length > 0 && mesh.normals[0].y < 0f) { tr.Reverse(); mesh.SetTriangles(tr, 0); mesh.RecalculateNormals(); } mesh.RecalculateTangents(); mesh.RecalculateBounds(); patch.Add(mesh); of.Add(on);
-                    sb.AppendLine($"{id} {sm:0} m {(side > 0 ? "right" : "left")}: a sliver of the race road's edge, {l:0.0} m long, paved over ({area:0.0} m2, {on})"); q = z;
+                    float area = isle.Count * Along * Along; if (verge) continue; seen++; float sm = 0f, em = 0f; foreach (var (q, j) in isle) { sm += q * Along; em += E0 + j * Along; } sm /= isle.Count; em /= isle.Count;
+                    if (area > MostM2) { sb.AppendLine($"{id} {sm:0} m {(side > 0 ? "right" : "left")}: {area:0.0} m2 in the middle of the pavement, left alone"); continue; }
+                    // the pavement beside it: its mapping carried on, its light and wear
+                    RaycastHit ho = default; bool found = false; foreach (var (q, j) in isle) { for (int k = 0; k < 4 && !found; k++) { int a = q + (k == 0 ? 2 : k == 1 ? -2 : 0), b = j + (k == 2 ? 2 : k == 3 ? -2 : 0); if (a < 0 || a >= cnt || b < 0 || b >= NE || bare[a, b]) continue; found = Top(At(a * Along, side * (half + E0 + b * Along), out _, out _), out ho) && Paved(ho.collider.name); } if (found) break; }
+                    if (!found) { sb.AppendLine($"{id} {sm:0} m {(side > 0 ? "right" : "left")}: no pavement beside it"); continue; }
+                    string on = ho.collider.name; var src = meshOf[on]; var T = src.triangles; var V = src.vertices; var U = src.uv; var tf = ho.collider.transform;
+                    int t0 = ho.triangleIndex * 3; int A = T[t0], B = T[t0 + 1], C = T[t0 + 2]; Vector3 ta = tf.TransformPoint(V[A]), tb = tf.TransformPoint(V[B]), tc = tf.TransformPoint(V[C]);
+                    Vector2 Map(Vector3 p) { float d = (tb.z - tc.z) * (ta.x - tc.x) + (tc.x - tb.x) * (ta.z - tc.z); if (Mathf.Abs(d) < 1e-9f) return U[A]; float w0 = ((tb.z - tc.z) * (p.x - tc.x) + (tc.x - tb.x) * (p.z - tc.z)) / d, w1 = ((tc.z - ta.z) * (p.x - tc.x) + (ta.x - tc.x) * (p.z - tc.z)) / d; return U[A] * w0 + U[B] * w1 + U[C] * (1f - w0 - w1); }
+                    var v = new List<Vector3>(); var uv = new List<Vector2>(); var tr = new List<int>(); var no = new Dictionary<(int, int), int>(); var cells = new HashSet<(int, int)>();
+                    int P(int a, int b) { if (no.TryGetValue((a, b), out int k)) return k; no[(a, b)] = k = v.Count; v.Add(pt[a, b] + Vector3.up * LiftM); uv.Add(Map(pt[a, b])); return k; }
+                    foreach (var (q, j) in isle) for (int a = q - 1; a <= q; a++) for (int b = j - 1; b <= j; b++)
+                    {
+                        if (a < 0 || b < 0 || a + 1 >= cnt || b + 1 >= NE || !cells.Add((a, b)) || !(got[a, b] && got[a + 1, b] && got[a, b + 1] && got[a + 1, b + 1])) continue;
+                        int k0 = P(a, b), k1 = P(a + 1, b), k2 = P(a, b + 1), k3 = P(a + 1, b + 1); if (side > 0) tr.AddRange(new[] { k0, k1, k3, k0, k3, k2 }); else tr.AddRange(new[] { k0, k3, k1, k0, k2, k3 });
+                    }
+                    if (tr.Count == 0) continue;
+                    var mesh = new Mesh { name = $"{id}_mend_{patch.Count}" }; mesh.SetVertices(v); mesh.SetUVs(0, uv);
+                    for (int ch = 1; ch < 8; ch++) { var l4 = new List<Vector4>(); src.GetUVs(ch, l4); if (l4.Count != src.vertexCount) continue; var s4 = new List<Vector4>(); for (int k = 0; k < v.Count; k++) s4.Add(l4[A]); mesh.SetUVs(ch, s4); }
+                    var col = src.colors; if (col != null && col.Length == src.vertexCount) { var cc = new Color[v.Count]; for (int k = 0; k < cc.Length; k++) cc[k] = col[A]; mesh.colors = cc; }
+                    mesh.SetTriangles(tr, 0); mesh.RecalculateNormals(); float upY = 0f; foreach (var nn in mesh.normals) upY += nn.y; if (upY < 0f) { tr.Reverse(); mesh.SetTriangles(tr, 0); mesh.RecalculateNormals(); } mesh.RecalculateTangents(); mesh.RecalculateBounds(); patch.Add(mesh); of.Add(on); solid.Add(false);
+                    sb.AppendLine($"{id} {sm:0} m {(side > 0 ? "right" : "left")}, {em:0.0} m past the edge: {area:0.0} m2 of the old edge paved over ({on})");
+                }
+                // a pit: within 1.6 m of the edge the ground drops away for a few metres and is back again (where a wide road's own bank meets the
+                // verge, SideRoad_W only: elsewhere the wheels' probe, MtnEdgeProbe, finds none): filled from rim to rim, running out to the ground 4 m from the edge, solid
+                const int J0 = 2, J1 = 10, J2 = 22, Reach = 20; var down = new bool[cnt]; float Up(int q) => At(q * Along, 0f, out _, out _).y;
+                var mid = new float[cnt]; for (int q = 0; q < cnt; q++) mid[q] = Up(q);
+                bool Hard(int q, int j) => !bare[q, j];
+                float Flat(int q, int j) { float y = pt[q, j].y - mid[q], rim = got[q, J0 - 1] ? pt[q, J0 - 1].y - mid[q] : 0f; return Mathf.Abs(y - rim) < 0.3f ? y : -99f; }      // (a rim is ground at the road's own height, not a bank)
+                for (int j = J0; j <= J1; j++) for (int q = Reach; q < cnt - Reach; q++)
+                {
+                    if (!wide[q, j]) continue; float me = pt[q, j].y - mid[q], b0 = -99f, b1 = -99f;
+                    for (int k = 1; k <= Reach; k++) { if (got[q - k, j]) b0 = Mathf.Max(b0, Flat(q - k, j)); if (got[q + k, j]) b1 = Mathf.Max(b1, Flat(q + k, j)); }
+                    if (me < Mathf.Min(b0, b1) - 0.15f) down[q] = true;
+                }
+                for (int q = Reach; q < cnt - Reach; q++)
+                {
+                    if (!down[q]) continue; int z = q; while (z + 1 < cnt - Reach && (down[z + 1] || down[z + 2] || down[z + 3])) z++; int a0 = q - 2, a1 = z + 2; float lm = (a1 - a0) * Along, sm = (q + z) * 0.5f * Along; q = z + 3; pits++;
+                    float deep = 0f; for (int i = a0; i <= a1; i++) for (int j = J0; j <= J1; j++) if (got[i, j] && !Hard(i, j) && got[a0, j] && got[a1, j]) deep = Mathf.Max(deep, Mathf.Lerp(pt[a0, j].y, pt[a1, j].y, (i - a0) / (float)(a1 - a0)) - pt[i, j].y);
+                    RaycastHit ho = default; bool found = false; for (int k = 2; k < 60 && !found; k++) foreach (int i in new[] { a0 - k, a1 + k }) if (i > 0 && i < cnt && Top(At(i * Along, side * (half + 1.2f), out _, out _), out ho) && ho.collider.name == "RoadEdge") { found = true; break; }
+                    if (lm > 9f || !found || deep < 0.12f) { sb.AppendLine($"{id} {sm:0} m {(side > 0 ? "right" : "left")}: the ground {deep * 100f:0} cm lower for {lm:0.0} m beside the edge, left alone"); continue; }
+                    var src = ho.collider.GetComponent<MeshCollider>().sharedMesh; var T = src.triangles; var V = src.vertices; var U = src.uv; var tf = ho.collider.transform; int t0 = ho.triangleIndex * 3; int A = T[t0], B = T[t0 + 1], C = T[t0 + 2]; Vector3 ta = tf.TransformPoint(V[A]), tb = tf.TransformPoint(V[B]), tc = tf.TransformPoint(V[C]);
+                    Vector2 Map(Vector3 p) { float d = (tb.z - tc.z) * (ta.x - tc.x) + (tc.x - tb.x) * (ta.z - tc.z); if (Mathf.Abs(d) < 1e-9f) return U[A]; float w0 = ((tb.z - tc.z) * (p.x - tc.x) + (tc.x - tb.x) * (p.z - tc.z)) / d, w1 = ((tc.z - ta.z) * (p.x - tc.x) + (ta.x - tc.x) * (p.z - tc.z)) / d; return U[A] * w0 + U[B] * w1 + U[C] * (1f - w0 - w1); }
+                    var v = new List<Vector3>(); var uv = new List<Vector2>(); var tr = new List<int>(); int n1 = a1 - a0 + 1, n2 = J2 - J0 + 1; var over = new bool[n1, n2]; bool all = true;
+                    for (int i = 0; i < n1; i++) for (int j = 0; j < n2; j++)
+                    {
+                        int q1 = a0 + i, j1 = J0 + j; var flat = At(q1 * Along, side * (half + E0 + j1 * Along), out _, out _); float h0 = got[a0, j1] ? pt[a0, j1].y : pt[a0, J0].y, h1 = got[a1, j1] ? pt[a1, j1].y : pt[a1, J0].y, own = got[q1, j1] ? pt[q1, j1].y : Mathf.Min(h0, h1) - 0.5f;
+                        float w = j1 <= J1 ? 1f : 1f - (j1 - J1) / (float)(J2 - J1), y = Mathf.Lerp(own - 0.05f, Mathf.Lerp(h0, h1, i / (float)(n1 - 1)), Mathf.SmoothStep(0f, 1f, w)); if (got[q1, j1] && Hard(q1, j1)) y = own - 0.05f;
+                        over[i, j] = y > own + 0.005f; if (i == 0 || i == n1 - 1) y = Mathf.Min(y, own - 0.01f); v.Add(new Vector3(flat.x, y, flat.z)); uv.Add(Map(v[v.Count - 1]));
+                    }
+                    for (int i = 0; i + 1 < n1; i++) for (int j = 0; j + 1 < n2; j++)
+                    {
+                        if (!(over[i, j] || over[i + 1, j] || over[i, j + 1] || over[i + 1, j + 1])) continue; int k0 = i * n2 + j, k1 = k0 + n2, k2 = k0 + 1, k3 = k1 + 1;
+                        if (side > 0) tr.AddRange(new[] { k0, k1, k3, k0, k3, k2 }); else tr.AddRange(new[] { k0, k3, k1, k0, k2, k3 });
+                    }
+                    if (tr.Count == 0 || !all) continue;
+                    var mesh = new Mesh { name = $"{id}_mend_{patch.Count}" }; mesh.SetVertices(v); mesh.SetUVs(0, uv);
+                    for (int ch = 1; ch < 8; ch++) { var l4 = new List<Vector4>(); src.GetUVs(ch, l4); if (l4.Count != src.vertexCount) continue; var s4 = new List<Vector4>(); for (int k = 0; k < v.Count; k++) s4.Add(l4[A]); mesh.SetUVs(ch, s4); }
+                    var col = src.colors; if (col != null && col.Length == src.vertexCount) { var cc = new Color[v.Count]; for (int k = 0; k < cc.Length; k++) cc[k] = col[A]; mesh.colors = cc; }
+                    mesh.SetTriangles(tr, 0); mesh.RecalculateNormals(); float upY = 0f; foreach (var nn in mesh.normals) upY += nn.y; if (upY < 0f) { tr.Reverse(); mesh.SetTriangles(tr, 0); mesh.RecalculateNormals(); } mesh.RecalculateTangents(); mesh.RecalculateBounds(); patch.Add(mesh); of.Add("RoadEdge"); solid.Add(true);
+                    sb.AppendLine($"{id} {sm:0} m {(side > 0 ? "right" : "left")}: a pit {deep * 100f:0} cm deep and {lm:0.0} m long beside the edge filled");
                 }
             }
             // the joints: no further out than the guardrail, 1.35 m inside the deck's rim (PSXRacingBuilder.BuildJointBands)
@@ -101,7 +152,7 @@ namespace PSXRacing.EditorTools
             string file = Dir + "/" + id + ".asset"; AssetDatabase.DeleteAsset(file); Object.DestroyImmediate(root); if (patch.Count == 0 && joints == null) { sb.AppendLine(id + ": nothing to mend"); return; }
             if (!AssetDatabase.IsValidFolder(Dir)) AssetDatabase.CreateFolder("Assets/PSXRacing/Resources", "StageMends");
             var asset = ScriptableObject.CreateInstance<StageMends>(); AssetDatabase.CreateAsset(asset, file); foreach (var m in patch) AssetDatabase.AddObjectToAsset(m, asset); if (joints != null) AssetDatabase.AddObjectToAsset(joints, asset);
-            asset.patch = patch.ToArray(); asset.of = of.ToArray(); asset.joints = joints; EditorUtility.SetDirty(asset); AssetDatabase.SaveAssets(); sb.AppendLine($"{id}: {patch.Count} slivers paved of {seen} short openings");
+            asset.patch = patch.ToArray(); asset.of = of.ToArray(); asset.solid = solid.ToArray(); asset.joints = joints; EditorUtility.SetDirty(asset); AssetDatabase.SaveAssets(); sb.AppendLine($"{id}: {patch.Count} pieces: islands {seen}, pits {pits}");
         }
     }
 }

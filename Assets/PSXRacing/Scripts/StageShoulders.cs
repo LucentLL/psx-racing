@@ -85,7 +85,7 @@ namespace PSXRacing
                     if (!bare)
                     {
                         eye.AddComponent<MeshFilter>().sharedMesh = m; var n = eye.AddComponent<MeshRenderer>(); mine.Add(n);
-                        n.shadowCastingMode = floor || skin ? UnityEngine.Rendering.ShadowCastingMode.Off : r.shadowCastingMode;      // (flat ground: nothing under it to shade)
+                        n.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;      // (flat ground: nothing under it to shade; the bank behind it has its own)
                         if (floor || skin) near.Add(n); n.receiveShadows = r.receiveShadows; n.lightProbeUsage = r.lightProbeUsage; n.reflectionProbeUsage = r.reflectionProbeUsage;
                     }
                     if (!floor && !skin) { var k = go.AddComponent<MeshCollider>(); k.sharedMaterial = c.sharedMaterial; k.sharedMesh = m; }
