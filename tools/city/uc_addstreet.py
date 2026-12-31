@@ -1,0 +1,6 @@
+# uc/addstreet.py BASE_SET OUT_SET SOURCE.bytes DATA_OF_SOURCE STREET : adds the outlines (and curb rows of their arms) of one street from an older outline file to a set; both sides checked for the same crossing or the same curb row twice
+import sys,os,shutil,struct; sys.path[:0]=['uc','.']; import olblock as O,streetfile as F; from olsplit import split
+S,D,SRC,DT,NM=sys.argv[1:6]; K=F.Kit(DT); h,B,rest=O.read(S+'/charlotte_outlines.bytes'); A=[b for b in O.read(SRC)[1] if any(NM.lower() in K.names[K.E[a[0]][2]].lower() for a in b['arms'])]; u={m for b in B for m in b['members']}; A=[b for b in A if not u&set(b['members'])]
+C=split(open(S+'/charlotte_outlines.bytes','rb').read())[2]; C3=split(open(SRC,'rb').read())[2]; P={a[0] for b in A for a in b['arms']}; two=[e for e in P if e in C and e in C3]; assert not two,two
+C={**C,**{e:C3[e] for e in P if e in C3}}; r=b'CURB'+struct.pack('<i',len(C))+b''.join(struct.pack('<2i',e,len(C[e]))+b''.join(struct.pack('<5f',*map(float,q)) for q in C[e]) for e in sorted(C)); assert rest[:4]==b'CURB'
+os.makedirs(D,exist_ok=True); O.write(D+'/charlotte_outlines.bytes',h,B+A,r); q=O.read(D+'/charlotte_outlines.bytes'); print(len(B),'+',len(A),'=',len(q[1]),'outlines; curb rows on',len(split(open(D+'/charlotte_outlines.bytes','rb').read())[2]),'streets;',struct.unpack('<4i',q[0])[2:])
