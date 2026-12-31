@@ -21,6 +21,7 @@ namespace PSXRacing.EditorTools
     /// (quit: out of the pause menu after 45 s). PSX_DUEL_ROAD (GillespieGap), PSX_DUEL_SCALE (3). In the lost and the quit race the car is thrown at the
     /// rail once, for what it brings home. PSX_DUEL_FROM=1: his race is the second or the third, picked by its button. PSX_DUEL_SHEET=file.png: the sheet at
     /// the finish as a picture, before black (the software renderer will do; nothing is drawn on the way).
+    /// PSX_DUEL=ordinary: the same car on the same road in the day's own race, no club: what it wears there.
     ///   Unity -batchmode -nographics -projectPath P -executeMethod PSXRacing.EditorTools.ClubDuelDrive.Run   (no -quit)
     /// </summary>
     public static class ClubDuelDrive
@@ -68,7 +69,7 @@ namespace PSXRacing.EditorTools
             pad = InputSystem.AddDevice<Gamepad>(); for (int i = 0; i < 10; i++) yield return null;
             foreach (var how in ClubDuelDrive.Env("PSX_DUEL", "won,lost,quit").Split(','))
             {
-                IEnumerator body = One(how); while (true) { object cur = null; bool more; try { more = body.MoveNext(); if (more) cur = body.Current; } catch (System.Exception e) { more = false; Check(false, "THREW: " + e.Message); Debug.LogException(e); } if (!more) break; yield return cur; }
+                IEnumerator body = how == "ordinary" ? Ordinary() : One(how); while (true) { object cur = null; bool more; try { more = body.MoveNext(); if (more) cur = body.Current; } catch (System.Exception e) { more = false; Check(false, "THREW: " + e.Message); Debug.LogException(e); } if (!more) break; yield return cur; }
                 Time.timeScale = 1f;
             }
             Check(thrown == 0, "nothing thrown", thrown); InputSystem.RemoveDevice(pad); ClubDuelDrive.Finish();
@@ -118,6 +119,20 @@ namespace PSXRacing.EditorTools
         static string Car(OwnedCar c) => string.Join(", ", typeof(OwnedCar).GetFields(Any).Where(f => !f.IsStatic && (f.FieldType == typeof(float) || f.FieldType == typeof(int) || f.FieldType == typeof(bool) || typeof(IList).IsAssignableFrom(f.FieldType)))
             .Select(f => f.Name + "=" + (f.GetValue(c) is IList l ? l.Count + " of them" : f.GetValue(c) is float v ? v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : f.GetValue(c)))).Replace("True", "yes").Replace("False", "no");
         static string Changed(string a, string b) { var was = a.Split(new[] { ", " }, 0); return string.Join(", ", b.Split(new[] { ", " }, 0).Where((x, i) => i < was.Length && x != was[i]).Select(x => was.First(w => w.StartsWith(x.Split('=')[0] + "=")) + " -> " + x.Split('=')[1])); }
+
+        IEnumerator Ordinary()
+        {
+            Say("==== ORDINARY ===="); Career(true); var s = LifeSimManager.State; s.clubs.Clear(); s.clubMatches.Clear(); TrackCatalog.TryIndexOf(ClubDuelDrive.Road, out int track); s.trackIndex = track; LifeSimManager.Save(); RaceHandoff.ClearAll(); SceneManager.LoadScene(0); yield return null; yield return AtHome();
+            s = LifeSimManager.State; typeof(LifeHomeScreen).GetField("tab", Any).SetValue(Home, "prerace"); typeof(LifeHomeScreen).GetMethod("Rebuild", Any, null, System.Type.EmptyTypes, null).Invoke(Home, null); yield return null; yield return null; Say("the page before: " + Words());
+            string car0 = Car(s.ActiveCar); Press(null, "GO TO RACE"); for (int i = 0; i < 5; i++) yield return null; if (Find(null, "RACE ANYWAY") != null) Press(null, "RACE ANYWAY");
+            float t0 = Time.realtimeSinceStartup; while (Time.realtimeSinceStartup - t0 < 300f && (RaceManager.Instance == null || RaceManager.Instance.playerCar == null || SceneManager.GetActiveScene().name != ClubDuelDrive.Road)) yield return null;
+            var rm = RaceManager.Instance; Check(rm != null && rm.playerCar != null && !RaceHandoff.ClubRace, "an ordinary race stands", SceneManager.GetActiveScene().name + ", debug " + s.debugMode); if (rm == null || rm.playerCar == null) yield break; yield return null; yield return null;
+            var car = rm.playerCar; var input = car.GetComponent<PlayerCarInput>(); if (input != null) { input.inputEnabled = false; input.enabled = false; } var auto = car.gameObject.AddComponent<AIDriver>(); auto.path = rm.path; auto.skill = 1f; car.allowReverse = false;
+            Time.timeScale = 3f; Time.maximumDeltaTime = 0.3f; if (blind) Application.targetFrameRate = 180; t0 = Time.realtimeSinceStartup; while (rm.State != RaceManager.RaceState.Racing && Time.realtimeSinceStartup - t0 < 90f) yield return null; float g0 = Time.time;
+            while (rm.State == RaceManager.RaceState.Racing && Time.time - g0 < 900f && Time.realtimeSinceStartup - t0 < 900f) yield return new WaitForFixedUpdate(); Time.timeScale = 1f; if (blind) Application.targetFrameRate = 60;
+            Check(rm.State == RaceManager.RaceState.Finished, "at the flag", $"place {RaceHandoff.FinishPos} of {rm.allCars.Count} after {Time.time - g0:0} s, {RaceHandoff.MetersDriven / 1609.34f:0.00} miles"); yield return new WaitForSecondsRealtime(1f); SceneManager.LoadScene(0); yield return null; yield return AtHome();
+            s = LifeSimManager.State; Say("the car: " + Changed(car0, Car(s.ActiveCar)));
+        }
 
         IEnumerator One(string how)
         {
