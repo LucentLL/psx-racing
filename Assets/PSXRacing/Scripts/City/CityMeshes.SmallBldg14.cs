@@ -50,7 +50,7 @@ namespace PSXRacing.City
         static bool PtStreet(Vector2 mid, Vector2 n)
         {
             if (Sb5StreetBefore(mid, n)) return true;
-            if (!hwMap.NearestRoadPoint(mid, 45f, true, out int ei, out float s, out _)) return false;
+            if (!FrontStreet(hwMap, mid, 45f, out int ei, out float s, out _)) return false;
             return Vector2.Dot((hwMap.edges[ei].PointAt(s) - mid).normalized, n) > 0.6f;
         }
 

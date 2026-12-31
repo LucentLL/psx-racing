@@ -179,7 +179,7 @@ namespace PSXRacing.City
                 }
             }
             // (BLDGCLT round 9: a house set further back had a roof as thin as paper over open air: the fascia's face alone)
-            else if (Sb3Here && over > 0.01f && hwMap != null && hwMap.NearestRoadPoint(c, 95f, true, out _, out _, out _))
+            else if (Sb3Here && over > 0.01f && hwMap != null && FrontStreet(hwMap, c, 95f, out _, out _, out _))
             {
                 Bucket.Tint = Sb2White;
                 void Fascia(Vector2 a, Vector2 b, float ya, float yb, Vector2 n) =>
@@ -292,7 +292,7 @@ namespace PSXRacing.City
             }
             // ROUND 3, the distance rule: a house no street comes within 45 m of (the eye is on the
             // streets) keeps its roof and chimney, not the small parts
-            if (!hwMap.NearestRoadPoint(centre, 45f, true, out int ei, out float s, out _)) { HouseFarSkips++; return; }
+            if (!FrontStreet(hwMap, centre, 45f, out int ei, out float s, out _)) { HouseFarSkips++; return; }
             Vector2 toRoad = (Sb9To(centre, hwMap.edges[ei].PointAt(s)) - centre).normalized;
             float dU = Vector2.Dot(toRoad, u), dV = Vector2.Dot(toRoad, v);
             bool longFront = Mathf.Abs(dV) >= Mathf.Abs(dU);
@@ -457,7 +457,7 @@ namespace PSXRacing.City
         {
             if (c == hnsAt) return hnsVal;
             hnsAt = c;
-            hnsVal = hwMap != null && hwMap.NearestRoadPoint(c, 45f, true, out _, out _, out _);
+            hnsVal = hwMap != null && FrontStreet(hwMap, c, 45f, out _, out _, out _);
             return hnsVal;
         }
 
@@ -866,7 +866,7 @@ namespace PSXRacing.City
             HouseRoofToneFor(centre, EraModern);
             if (f.flats != 0) FlatsBegin(f);   // SMALL BUILDINGS 11 (CityMeshes.Flats.cs)
             houseStreetOk = false;
-            if (houseUnitRow && hwMap != null && hwMap.NearestRoadPoint(centre, 90f, true, out int ei, out float s, out _))
+            if (houseUnitRow && hwMap != null && FrontStreet(hwMap, centre, 90f, out int ei, out float s, out _))
             {
                 houseStreetPt = hwMap.edges[ei].PointAt(s);
                 houseStreetOk = true;
@@ -885,7 +885,7 @@ namespace PSXRacing.City
             Vector2 dir = (c - a) / W, mid = (a + c) * 0.5f;
             // a street wall: a street within 35 m in front of it (each wall its own: a corner block has two)
             bool street;
-            if (hwMap != null && hwMap.NearestRoadPoint(mid + outward * 2f, 35f, true, out int sei, out float ss, out _))
+            if (hwMap != null && FrontStreet(hwMap, mid + outward * 2f, 35f, out int sei, out float ss, out _))
                 street = Vector2.Dot(outward, (hwMap.edges[sei].PointAt(ss) - mid).normalized) > 0.5f;
             else street = houseStreetOk && Vector2.Dot(outward, (houseStreetPt - mid).normalized) > 0.35f;
             int n = Mathf.Max(2, Mathf.RoundToInt(W / UnitM));

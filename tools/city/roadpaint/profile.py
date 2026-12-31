@@ -287,7 +287,7 @@ class Road:
                 if abs(q-e)<4: e=min(e,q-bf[int(round(q))]/2-.3)
             while e>st[0]:
                 j=int(round(e)); h=bf[j]
-                if h>.8: j2=min(len(s.g)-1,int(round(e+h/2))); M=lambda f,v:RL.at(s.xy(v),s.g,np.array([f]))[0]; mid=M(e,b+bf/2); O.append((e,[[mid,M(e+h/2,b)],[mid,M(e+h/2,b+bf)]]))
+                if h>1.3: j2=min(len(s.g)-1,int(round(e+h/2))); M=lambda f,v:RL.at(s.xy(v),s.g,np.array([f]))[0]; mid=M(e,b+bf/2); O.append((e,[[mid,M(e+h/2,b)],[mid,M(e+h/2,b+bf)]]))
                 e-=sp
         return O
     def buff(s,z):   # painted or raised strip between the through lanes and a left-turn lane: grows from the lane's opening to the stop bar
@@ -464,8 +464,11 @@ class Road:
             if inner:
                 if pm is not None: k=k&pm
                 for a,b in s.own.get(s.name,{}).get('noline',()): k=k&~((g>=a)&(g<b))   # own['noline'] = stretches without any line between lanes on the photo
-            for a,b,x in runs(list(k)):
-                if x and b-a>1: O.append((y,a,b,col,ds))
+            k=np.asarray(k,bool)
+            if not k.any(): return
+            d_=np.flatnonzero(np.diff(np.r_[0,k.astype(np.int8),0]))   # the stretches where k is true
+            for a,b in zip(d_[::2].tolist(),d_[1::2].tolist()):
+                if b-a>1: O.append((y,a,b,col,ds))
         B=collections.defaultdict(list); [B[b[0].k].append(b) for b in s.band]; n=len(g); q=np.arange(n)
         PT={int(k):v for k,v in s.own.get(s.name,{}).get('paint',())}   # own['paint'] = [[k, [[from, to, 0 solid | 1 broken | 2 dots], ..]], ..]: the line between lane k and lane k+1 exactly as painted on the photo; beside a strip both its lines
         for p in sorted(B):

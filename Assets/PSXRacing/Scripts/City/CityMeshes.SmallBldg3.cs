@@ -55,7 +55,7 @@ namespace PSXRacing.City
             uint h = HouseHash(Mathf.RoundToInt(centre.x * 2f), Mathf.RoundToInt(centre.y * 2f), 301u);
             if ((h & 0xFF) >= 102u || hu < 3.5f) return;   // two in five
             Vector2 v = new Vector2(-u.y, u.x);
-            if (!hwMap.NearestRoadPoint(centre, 80f, true, out int ei, out float s, out _)) return;
+            if (!FrontStreet(hwMap, centre, 80f, out int ei, out float s, out _)) return;
             Vector2 toRoad = Sb9To(centre, hwMap.edges[ei].PointAt(s)) - centre;
             // the back: the long side away from the street (a house whose end faces the street: no wing)
             float dv = Vector2.Dot(toRoad, v), du = Vector2.Dot(toRoad, u);
@@ -547,7 +547,7 @@ namespace PSXRacing.City
                 if (map.footprintBounds.Contains(f.centre) && !LrIs(i, LcStrip)) continue;
                 int rei = -1; float rs = 0f;
                 bool byLot = NearestLotPoint(map, f.centre, 90f, out Vector2 lotQ);
-                if (!byLot && !map.NearestRoadPoint(f.centre, 70f, true, out rei, out rs, out _)) continue;
+                if (!byLot && !FrontStreet(map, f.centre, 70f, out rei, out rs, out _)) continue;
                 Vector2 toRoad = ((byLot ? lotQ : map.edges[rei].PointAt(rs)) - f.centre).normalized;
                 float bestDot = 0.5f; int wall = -1; int n0 = f.pts.Length;
                 for (int k = 0; k < n0; k++)

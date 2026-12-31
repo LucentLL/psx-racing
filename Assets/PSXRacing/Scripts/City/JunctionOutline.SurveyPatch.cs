@@ -172,12 +172,13 @@ namespace PSXRacing.City
                     if (!js.rowOf.TryGetValue(a.edge, out float row)) { if (!inIt) continue; }
                     var e = map.edges[a.edge]; float d = e.a == a.node ? a.sStop : e.length - a.sStop;
                     if (d >= row && !inIt) continue;   // on its ribbon: drawn there
+                    float bL = a.inL, bR = a.inR; if (!OpBar(map, a, ref bL, ref bR)) continue;   // (MEDIANS 145) CityMeshes.OnePaint.cs
                     RsPaintU(e, false, out int slot, out float uR, out float uL);
                     var r = a.Right; var at0 = a.at; Vector2 oa = default; bool hk9 = spAxis.TryGetValue(a.edge, out var ax) && d < ax.h; if (hk9) { at0 = SpAxisAt(ax, d, out oa); r = new Vector2(-oa.y, oa.x); }   // (ROADSALL: a hooked half's bar, square to its lines; travel is into the node)
                     var nl = new Vector2(-r.y, r.x).normalized;
                     var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = a.edge; st.armB = -1;
                     st.half = 0.225f; st.slot = slot; st.uR = uR; st.uL = uL;
-                    var p0 = at0 + r * a.inL; var p1 = at0 + r * a.inR;
+                    var p0 = at0 + r * bL; var p1 = at0 + r * bR;
                     // (a hooked half before a crosswalk: the bar stays parallel to the crosswalk, on its old line, and reaches over the lanes where they lie now, n4080)
                     if (hk9 && j.walks && Mathf.Abs(Vector2.Dot(oa, a.u)) > 0.82f) { float c0 = Vector2.Dot(a.at, a.u), w9 = Vector2.Dot(oa, a.u); p0 += oa * ((c0 - Vector2.Dot(p0, a.u)) / w9); p1 += oa * ((c0 - Vector2.Dot(p1, a.u)) / w9); var r9 = (p1 - p0).normalized; nl = new Vector2(-r9.y, r9.x); }
                     var q0 = new Vector2(p0.x - origin.x, p0.y - origin.z); var q1 = new Vector2(p1.x - origin.x, p1.y - origin.z);

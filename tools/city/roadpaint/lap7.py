@@ -13,7 +13,7 @@ def roads(verbose=True):
     OC={}; CB=list(csv.DictReader(open('C:/Users/mcgee/PSXWork/batch1/from_ground/curbs_c7.tsv',encoding='utf-8'),delimiter='\t'))
     MPH={int(r['piece']):float(r['speed_mph'] or 0) for r in csv.DictReader(open('C:/Users/mcgee/PSXWork/batch1/from_ground/state_lanes.tsv',encoding='utf-8'),delimiter='\t')}
     import lapgen; CS={}
-    NX={c.E[int(q['ids'][k])]['ab'[k]] for q in json.load(open('rd10/ends7.json')).values() for k in(0,-1)} if os.environ.get('ENDS','1')=='1' else set()   # nodes where a road of eyeroads.py takes over: nothing is bent toward today's street there
+    NX={c.E[int(q['ids'][k])]['ab'[k]] for q in __import__('eyeroads').table_().values() for k in(0,-1)} if os.environ.get('ENDS','1')=='1' else set()   # nodes where a road of eyeroads.py takes over: nothing is bent toward today's street there
     for nm,lead in(('Harris out',2179),('Harris back',3167),('University west',9716),('University east',4059),('Tryon north',2269),('Tryon south',14495)):
         ch=next(h for h in CH if any(i==lead for i,_ in h)); k=[j for j,(i,f) in enumerate(ch) if i in I]; x0,x1=EXT.get(nm,(0,0)); ch=ch[k[0]-x0:k[-1]+1+x1]+[(i,True) for i in MORE.get(nm,())]; m=max(MPH.get(i,0) for i,_ in ch); TWn=lapgen.near_lanes([ch],c); O[nm]=PF.Road(c,ch,P,rd,LN,m,nm); O[nm].edge=m>=50
         if nm not in OC: OC[nm]=[(float(r['x']),float(r['z'])) for r in CB if r['what']=='curb' and r['edge'].startswith('outer') and 'with the lane' not in r['source'] and int(r['piece']) in {i for i,_ in ch}]
@@ -28,8 +28,8 @@ def roads(verbose=True):
 # the way from Harris to University City Boulevard and back. Points read on the photo (10 to 21 px a metre): left = the line at the left of the lane, right = the one at its right
 OUT_L,OUT_R,BACK_L,TURN_R=(json.load(open('rd10/link8.json'))[k] for k in('OUT_L','OUT_R','BACK_L','TURN_R'))   # the link road's white lines, points read on the photo (readings are not in the repo)
 GORE_OUT,GORE_END=(6565.8,12700.6),(6580.,12643.); GORE_IN,TIP_IN=(6676.7,12478.4),(6691.4,12464.9); MED0,MED1=(6561.,12437.),(6579.,12371.)   # painted gore's tip and end (Harris exit; Harris entry) | the concrete median's ends
-CITY=os.environ.get('CITYF','D:/Claude Code/scratch_1224/lanes/u12/Assets/PSXRacing/Resources/charlotte_city.bytes')   # lapnodes6.py: GROUND's uc_set6 with two more nodes moved
-TWIN=(2273,); SPLIT={14495:(25581,),2269:(25598,),2272:(25620,25610,25596,25614),4046:(25616,),13222:(25618,25612,25600)}; BLANK=[25582]; PLAIN={13204:(6,2,.6)}   # a piece that new crossings cut: the further parts in driving direction
+CITY=os.environ.get('LAPCITY') or os.environ.get('CITYF','D:/Claude Code/scratch_1224/lanes/u12/Assets/PSXRacing/Resources/charlotte_city.bytes')   # lapnodes6.py: GROUND's uc_set6 with two more nodes moved
+TWIN=(2273,); SPLIT={14495:(25581,),2269:(25598,),2272:(25620,25610,25596,25614),4046:(25616,),13222:(25618,25612,25600)}; BLANK=[25582]+([25627] if os.environ.get('HO')=='1' else []); PLAIN={13204:(6,2,.6)}   # a piece that new crossings cut: the further parts in driving direction
 EXIT={2285:'Harris back',148:'Harris out',9614:'Harris back',13224:'University west',13223:'Tryon south',1464:'University west'}; SHORT={3184:('Harris out',(10.,29.))}
 def side(P,d):   # a line of points moved d metres to the left
     P=np.array(P,float); t=np.gradient(P,axis=0); t/=np.hypot(*t.T)[:,None]; return P+np.c_[-t[:,1],t[:,0]]*d
@@ -77,7 +77,7 @@ def final(verbose=False):   # the lap as it is built: exits end at their nodes, 
         if za: A.B.M=A.B.M-A.B.N*(da*PF.ease((A.g-(e-za))/za))[:,None]
         B.B.M=B.B.M+B.B.N*((d-da)*(1-PF.ease((B.g-j)/zb)))[:,None]
     final.note=note; return O,c,cut
-JOIN=[('Harris out','Harris south end',0,45.),('Harris back','Harris to Clay',22.,14.),('Harris from Clay','Harris out',0,50.),('University from Ikea','University east',0,40.),('University east','University beyond',0,30.)]
+JOIN=[('Harris out','Harris south end',0,45.),('Harris back','Harris to Clay',22.,14.),('Harris from Clay','Harris out',0,50.),('University from Ikea','University east',0,40.),('University east','University beyond',0,30.)]+([('Harris south end','Harris at the drive, out',0,40.)] if os.environ.get('HO')=='1' else [])
 PAIR=[('Harris out','Harris back'),('University west','University east'),('Tryon north','Tryon south'),('Link out','Link back')]
 import numpy as np
 if __name__=='__main__': roads()

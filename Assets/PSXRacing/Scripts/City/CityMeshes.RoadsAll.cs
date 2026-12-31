@@ -185,7 +185,10 @@ namespace PSXRacing.City
                 {
                     // the first rim point with each stretch between two points beyond it; the first stretch starts at that rim point itself
                     if (k == c.from) continue;
-                    var p = c.ps[k]; var bk = opSheets[p.bi]; int a = RaCopy(bk, p.v0, rc.p[c.r0]), x = RaCopy(bk, p.v0, bk.v[p.v0]), y = RaCopy(bk, p.v1, bk.v[p.v1]);
+                    var p = c.ps[k]; var bk = opSheets[p.bi]; Vector3 atX = bk.v[p.v0], atY = bk.v[p.v1];
+                    // (MEDIANS 12-30, with ONEPAINT) a stretch that is a line's end gave its paint to the whole needle: a hair of yellow or white a millimetre wide across the lane. It takes the asphalt of the row's longest stretch
+                    if (OnePaintOn && Mathf.Abs(bk.uv[p.v0].x - bk.uv[p.v1].x) < 0.004f) { var q = p; for (int j = c.from; j <= c.to; j++) if (c.ps[j].t1 - c.ps[j].t0 > q.t1 - q.t0) q = c.ps[j]; p = q; bk = opSheets[p.bi]; }
+                    int a = RaCopy(bk, p.v0, rc.p[c.r0]), x = RaCopy(bk, p.v0, atX), y = RaCopy(bk, p.v1, atY);
                     Vector3 P = bk.v[a], X = bk.v[x], Y = bk.v[y]; bool up = (X.z - P.z) * (Y.x - P.x) - (X.x - P.x) * (Y.z - P.z) > 0f;
                     bk.t.Add(a); bk.t.Add(up ? x : y); bk.t.Add(up ? y : x); RaStitchTris++;
                 }

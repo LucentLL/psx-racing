@@ -13135,7 +13135,7 @@ namespace PSXRacing.City
                              NearestLotPoint(map, f.centre, 90f, out lotQ);
                 int rei = -1; float rs = 0f;
                 if ((retail || sb3Far) && f.h > ShopFloorH + 1.5f &&
-                    (byLot || map.NearestRoadPoint(f.centre, 70f, skipLinks: true, out rei, out rs, out _)))
+                    (byLot || FrontStreet(map, f.centre, 70f, out rei, out rs, out _)))
                 {
                     var q = byLot ? lotQ : map.edges[rei].PointAt(rs);
                     var toRoad = (q - f.centre).normalized;

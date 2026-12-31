@@ -121,6 +121,28 @@ def along(P,L,X):   # a curve beside a line that bends sharply (a slip roadway l
     m=max(best,key=lambda q:q[0]); ix={(q[2],q[3]):q for q in best}; O_=[]
     while m is not None: O_.append((m[3],m[4])); m=ix[m[1]] if m[1] else None
     return O_[::-1]
+def unfold(P,L,K):   # (12-30) the game lays the way between two places of a line in the piece's own measure. Where the piece bends tighter than the line lies beside it, that way turns back on itself (a zigzag in the edge line of the slip from Harris at (6478,13011)): the line is split there, and the bit between the two places becomes a line of its own, at places of the piece where the way is straight
+    def way(q0,q1):
+        m=max(3,int(abs(q1[0]-q0[0])/.25)+1); w=on_ground(P,np.c_[np.clip(np.linspace(q0[0],q1[0],m),0,L),np.linspace(q0[1],q1[1],m)]); return np.hypot(*np.diff(w,axis=0).T).sum(),np.hypot(*(w[-1]-w[0]))
+    def roots(q):
+        sg=np.arange(.05,L-.04,.05); p=St.at(P,sg); t=np.array([St.tan(P,s) for s in sg]); u=((q-p)*t).sum(1); k=np.flatnonzero((np.sign(u[:-1])!=np.sign(u[1:]))&(np.abs(u[:-1])+np.abs(u[1:])<1.5)); return [(float(sg[i]),float((q-p[i])@np.array([-t[i][1],t[i][0]]))) for i in k if abs((q-p[i])@np.array([-t[i][1],t[i][0]]))<40]
+    o=[]; cur=[tuple(K[0])]
+    for q0,q1 in zip(K[:-1],K[1:]):
+        w,c_=way(q0,q1)
+        if w>1.25*c_ and w-c_>.6:
+            o.append(cur); cur=[tuple(q1)]; W0,W1=on_ground(P,np.array([q0,q1])); m=max(1,int(np.ceil(c_/1.2)))
+            for i in range(m):
+                A_,B_=W0+(W1-W0)*i/m,W0+(W1-W0)*(i+1)/m; best=None
+                for ra in roots(A_):
+                    for rb in roots(B_):
+                        if abs(ra[0]-rb[0])<.02: continue
+                        w_,c2=way(ra,rb); e=w_-c2+np.hypot(*(on_ground(P,np.array([ra]))[0]-A_))+np.hypot(*(on_ground(P,np.array([rb]))[0]-B_))
+                        if best is None or e<best[0]: best=(e,ra,rb)
+                print('FOLD',nm_[0],'%.1f to %.1f m'%(q0[0],q1[0]),'at (%.1f,%.1f)'%tuple((A_+B_)/2),'%.2f m'%c_,'bit of its own' if best and best[0]<.2 else 'left open',best and round(best[0],2))
+                if best and best[0]<.2: o.append(sorted(best[1:]))
+        else: cur.append(tuple(q1))
+    o.append(cur); return [q for q in o if len(q)>1]
+nm_=['']
 def whites(nm,r,P,L,a,b,x,n=0,head=True):   # the white lines of the profile on this piece: rows of kind 36 (style, number, place, metres to the left) and one of kind 37 (the street's own metre at the piece's start, for the rhythm of the broken lines)
     global NLN; O_=[(1 if r.noy else 0,0,37,round(float(a),2),0.)] if head else []; n0=n   # 1 = the profile says there is no yellow line here (the slip from Harris had the rules' own line beside the profile's)
     for y,la,lb,ds,M in LN[nm]:
@@ -131,12 +153,15 @@ def whites(nm,r,P,L,a,b,x,n=0,head=True):   # the white lines of the profile on 
         if len(D_)>1 and np.abs(np.degrees(np.arctan2(D_[:-1,0]*D_[1:,1]-D_[:-1,1]*D_[1:,0],(D_[:-1]*D_[1:]).sum(1)))).max()>2.: st_=.75   # a bend: no chord may turn by more than 5 degrees
         if getattr(r,'is_slip',False) or id(M) in WED:
             Z_=M[int(round(u)):int(round(v))+1]; Z_=Z_[np.isfinite(Z_).all(1)]; K=along(P,L,Z_); K=K if len(K)>1 or not id(M) in WED else []
+            if len(K)>1 and u<=a+.6 and .02<K[0][0]<1.5: k_=min(1.,(K[1][1]-K[0][1])/max(.3,K[1][0]-K[0][0]),key=abs); K=[(0.,K[0][1]-k_*K[0][0])]+list(K)   # the line comes over the joint from the piece before: it begins at the joint, not a yard behind it
+            if len(K)>1 and v>=b-.6 and .02<L-K[-1][0]<1.5: k_=min(1.,(K[-1][1]-K[-2][1])/max(.3,K[-1][0]-K[-2][0]),key=abs); K=list(K)+[(L,K[-1][1]+k_*(L-K[-1][0]))]
         for s in np.linspace(s0,s1,max(2,int((s1-s0)/st_)+1)) if not K else ():
             z=across(P,min(max(s,.05),L-.05),M[j0:j1])
             if np.isfinite(z): K.append((s,z))
         if len(K)<2: WARN.append((i_[0],'line without a place',round(u),round(v))); continue
         if K[-1][0]-K[0][0]<.3: continue
-        O_+=[(ds,n,36,round(float(s),2),round(float(z),3)) for s,z in thin(np.array(K),X=on_ground(P,np.array(K)))]; n+=1; assert n<256
+        nm_[0]=nm
+        for K_ in unfold(P,L,thin(np.array(K),X=on_ground(P,np.array(K)))): O_+=[(ds,n,36,round(float(s),2),round(float(z),3)) for s,z in K_]; n+=1; assert n<256
     YB=[(r.sy(((p[0]+q[0])/2,(p[1]+q[1])/2))[0],[(np.array(p),np.array(q))],6) for p,q in getattr(r,'ybars',{}).get(nm,())]   # slanted yellow bars, read on the photo
     WB=[]
     for q0,q1,sp,ln in PF.Road.own.get(nm,{}).get('wbars',()) if not getattr(r,'two',None) else ():   # slanted white bars across a wide paved shoulder: from the outer edge forward to the lanes' edge line
