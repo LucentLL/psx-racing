@@ -76,7 +76,7 @@ namespace PSXRacing
                     else if (step == "run") { Lane(DragSite.Lanes[lane]); gas = 1f; brk = 0f; if (q.x > DragSite.QuarterMile + 15f) step = "stop"; }
                     else
                     {
-                        Lane(DragSite.Lanes[lane]); gas = 0f; brk = v > 0.3f ? 0.6f : 1f; if (Mathf.Abs(v) < 0.3f && float.IsNaN(stopAt)) stopAt = now; if (words.Contains(m.SheetWord) && !float.IsNaN(stopAt)) { asked = true; break; } if (!float.IsNaN(stopAt) && now > stopAt + 25f) break;
+                        Lane(DragSite.Lanes[lane]); gas = 0f; brk = v > 0.3f ? 0.6f : 1f; if (Mathf.Abs(v) < 0.3f && float.IsNaN(stopAt)) stopAt = now; if (words.Contains(m.SheetLine) && !float.IsNaN(stopAt)) { asked = true; break; } if (!float.IsNaN(stopAt) && now > stopAt + 25f) break;
                     }
                 }
                 gas = 0f; brk = 1f; wheel = 0f; if (step != "stop") Bad("never came past the line (" + step + ")"); if (!asked) Bad("not asked to the ladder where he stands"); bool won = night ? dn.night.won.Count > round && dn.night.won[round] : m.entry.dragWon > round;
