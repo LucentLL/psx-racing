@@ -966,7 +966,7 @@ namespace PSXRacing.EditorTools
                                         "the time trial keeps the deck's best", PSXRacing.City.DeckRun.Clock(best));
                 }
             }
-            if (ClubMatchRace.On) ClubMatchRace.End(rm, car);
+            if (ClubMatchRace.On) { for (float w = 0f; w < 8f && !ClubMatchRace.Seen; w += Time.unscaledDeltaTime) yield return null; ClubMatchRace.End(rm, car); }
             Done();
         }
 

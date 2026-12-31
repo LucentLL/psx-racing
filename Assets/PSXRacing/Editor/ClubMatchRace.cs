@@ -26,7 +26,7 @@ namespace PSXRacing.EditorTools
             s.clubs.Add(new ClubStanding { id = club.id, member = true }); var bo = Clubs.Board(s, club); var me = bo[bo.Count - 1]; bo.RemoveAt(bo.Count - 1); bo.Insert(5, me);
             s.day = 12; s.dutyFrom = Duty.Ord(12, 0); s.clubRoads.Clear(); s.clubMatches.Clear(); Clubs.EnsureRoads(s);
             match = Clubs.MatchOf(s, club, 17); var hold = Clubs.HoldOf(s, Clubs.RoadOf(TrackCatalog.At(track))); if (match == null || hold == null) { RacePlayCheck.Check(false, "a match on this road"); return; }
-            if (hold.club == club.id) hold.club = match.other; match.road = hold.road; match.holder = hold.club; match.form = Clubs.FormOn(track); match.rows.Clear();
+            hold.club = match.other; match.road = hold.road; match.holder = hold.club; match.form = Clubs.FormOn(track); match.rows.Clear();
             s.day = 17; s.slotIndex = club.raceSlot; s.dutyFrom = Duty.Ord(17, club.raceSlot);
             RaceHandoff.CarId = car.id; RaceHandoff.CarSpecId = spec.id; RaceHandoff.PurseWin = Clubs.PurseFor(club, 17); var opp = Clubs.RaceOpponent(s, club, 17); RaceHandoff.OpponentSpecIds = opp.spec.id; RaceHandoff.OpponentSkills = "0.95";
             RaceHandoff.ClubRace = true; RaceHandoff.ClubOpponent = opp.alias; RaceHandoff.ClubRaceDay = 17; RaceHandoff.ClubRaceClub = club.id;
@@ -43,19 +43,21 @@ namespace PSXRacing.EditorTools
             if (above != null) { cam.transform.position = above.position - above.forward * 11f + Vector3.up * 8f; cam.transform.rotation = Quaternion.LookRotation(above.forward * 34f - Vector3.up * 11f); }
             cam.targetTexture = rt; var moved = new List<Canvas>();
             if (above == null) foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) if (c.isRootCanvas && c.isActiveAndEnabled && c.renderMode == RenderMode.ScreenSpaceOverlay) { moved.Add(c); c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.05f; }
-            var blur = SpeedBlurPrefs.Forced; SpeedBlurPrefs.Forced = SpeedBlurMode.Off;   // (the HUD hangs before the camera for the picture and would smear with the road)
-            Canvas.ForceUpdateCanvases(); cam.Render(); SpeedBlurPrefs.Forced = blur; var prev = RenderTexture.active; RenderTexture.active = rt; var tex = new Texture2D(W, H, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
+            Canvas.ForceUpdateCanvases(); cam.Render(); var prev = RenderTexture.active; RenderTexture.active = rt; var tex = new Texture2D(W, H, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
             RenderTexture.active = prev; cam.targetTexture = was; foreach (var c in moved) c.renderMode = RenderMode.ScreenSpaceOverlay; cam.transform.SetPositionAndRotation(p0, r0);
             string f = System.IO.Path.Combine(dir, name + ".png"); System.IO.File.WriteAllBytes(f, tex.EncodeToPNG()); Object.Destroy(tex); rt.Release(); Object.Destroy(rt); Say("picture " + f);
         }
 
+        /// <summary>His finish has been read and pictured: the last one home, the run would end before it.</summary>
+        public static bool Seen;
         sealed class Pass { public float near = -1f, asked, faster; public bool done; }
         static readonly Dictionary<CarController, Pass> passes = new Dictionary<CarController, Pass>(); static readonly Dictionary<string, int> touches = new Dictionary<string, int>(); static readonly List<string> over = new List<string>();
         static string Who(RaceManager rm, CarController c) => c == rm.playerCar ? "YOU" : TeamRace.Tag(c).Replace(" - ", "");
 
         public static IEnumerator Watch(RaceManager rm, CarController you)
         {
-            passes.Clear(); touches.Clear(); over.Clear();
+            passes.Clear(); touches.Clear(); over.Clear(); Seen = false;
+            if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_RACE_CLUBSHOTS"))) SpeedBlurPrefs.Forced = SpeedBlurMode.Off;   // (the HUD hangs before the camera for a picture and would smear with the road)
             void Hit(CollisionResponder who, float speed, bool hard, string what)
             {
                 var c = who.GetComponentInParent<CarController>(); if (c == null || speed < 0.5f || what != you.name && c != you) return;
@@ -94,7 +96,7 @@ namespace PSXRacing.EditorTools
             }
             Say("at his finish: " + Order(rm)); yield return new WaitForSecondsRealtime(0.5f);
             foreach (var t in Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsSortMode.None)) if (t.text.Contains("FINISH!")) Say("SHEET: " + t.text.Replace("\n", " / "));
-            yield return new WaitForSecondsRealtime(1.5f); Shoot("sheet");
+            yield return new WaitForSecondsRealtime(1.5f); Shoot("sheet"); Seen = true;
             CollisionResponder.HitReported -= Hit;
         }
         static string Order(RaceManager rm) => string.Join(" ", rm.allCars.Where(c => c != null).OrderBy(c => rm.IsRetired(c) ? 99 : rm.GetPosition(c)).Select(c => (rm.IsRetired(c) ? "OUT" : rm.GetPosition(c).ToString()) + ":" + (c == rm.playerCar ? "[A]YOU" : (TeamRace.Mate(c) ? "[A]" : "[B]") + Who(rm, c).Split(' ').Last())));
