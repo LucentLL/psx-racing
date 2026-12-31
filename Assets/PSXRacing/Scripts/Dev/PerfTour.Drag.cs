@@ -550,6 +550,8 @@ namespace PSXRacing
                     yield return null; var q = dragSite.Strip(car.Body.position.x, car.Body.position.z); string words = DragRun.Prompt ?? ""; int cut = words.IndexOf('\n'); if (cut >= 0) words = words.Substring(0, cut);
                     if (words != said) { said = words; log.Append($"\n      {DN(Time.time - t0)} s, t {DN(q.y, "0")}, {line.Ahead} ahead, other car {run.rival.job}: \"{words}\""); }
                     float goal = -62f - 7f * Mathf.Max(0, line.Ahead), v = car.forwardSpeed, want = Mathf.Min(4f, DragRival.Creep(goal - q.y)); var f = car.transform.forward; float dev = Mathf.Atan2(p.row - q.x, 7f) - Mathf.Atan2(Vector3.Dot(f, dragSite.Down), Vector3.Dot(f, dragSite.Right)); wheel = Mathf.Clamp(-dev * 1.6f, -1f, 1f);
+                    // (he looks where he drives: two metres behind whoever is in front of him he stops)
+                    { var h = new Vector2(Vector3.Dot(f, dragSite.Down), Vector3.Dot(f, dragSite.Right)).normalized; foreach (var d in line.Cars) foreach (var c in d.car) { var x = c.Here - q; float to = Vector2.Dot(x, h); if (to > 1f && to < 30f && Mathf.Abs(h.x * x.y - h.y * x.x) < 1.9f) want = Mathf.Min(want, DragRival.Creep(to - 6.4f)); } }
                     if (want < 0.05f) { gas = 0f; brk = 0.7f; } else if (v > want + 0.2f) { gas = 0f; brk = Mathf.Clamp01((v - want) * 0.25f); } else { brk = 0f; gas = Mathf.Clamp01((want - v) * 0.3f + 0.06f); }
                     if (Time.time - t0 > tellAt && line.Runs == runs0) { tellAt += 60f; log.Append($"\n      {DN(Time.time - t0)} s: {DragLine.Tell()}"); }
                     if (!words.StartsWith("YOUR TURN")) continue; if (turn < 0f) turn = Time.time - t0; slept += Time.deltaTime; if (slept < Mathf.Max(1f, p.sleep)) continue; end = "HIS TURN"; break;
@@ -557,7 +559,7 @@ namespace PSXRacing
                 bool ok = end == "HIS TURN" && turn < 200f && dragHitN == 0; if (ok) good++;
                 DragSay($"QUEUE {k + 1}, {p.name}: {end} after {DN(turn)} s, {line.Runs - runs0} pairs ran meanwhile, {dragHitN} contacts{dragHits} -> {(ok ? "PASS" : "FAIL")}{log}");
                 // out of the rows again, the line gets going without him
-                yield return DragStand(world, 150f, -158f, 150f, 0.2f); for (float w = Time.time; Time.time - w < 45f;) yield return null;
+                gas = 0f; brk = 1f; wheel = 0f; yield return DragStand(world, 150f, -158f, 150f, 0.2f); for (float w = Time.time; Time.time - w < 45f;) yield return null;
             }
             DragSay($"QUEUE: {good} of {tried} -> {(good == tried ? "PASS" : "FAIL")}"); CollisionResponder.HitDetail -= DragHit; run.Tool = null;
         }
