@@ -119,6 +119,8 @@ namespace PSXRacing
                 v.leafSub = new bool[n + 1]; System.Array.Copy(leafSub, v.leafSub, n);
                 return v;
             }
+            /// <summary>This species with other meshes in the same slots (<see cref="StageRockBacks"/>).</summary>
+            public Variant WithLods(Mesh[] l) { var v = (Variant)MemberwiseClone(); v.lods = l; return v; }
             public bool HasMatch => matchLod != null && matchDress != null && matchDress.Length == 5;
         }
 
@@ -328,6 +330,7 @@ namespace PSXRacing
             inited = true;
             if (!pooled) StageGrassArrays(StageGrass.Real);   // (grass 5.6) the forest grass at its real size, before any table is made (LAB "stagegrass")
             if (!pooled) variants = StageBeechLimbs.Swap(variants);   // (12-23) the stages' scanned beeches: bark above the scan too
+            if (!pooled) variants = StageRockBacks.Swap(variants);    // (12-31) the cuts' scanned rocks: closed behind
             // (a copy: the kit's own list - a scene's, the city kit asset's - stays as it was built)
             sameOrigin = new bool[variants.Length];
             MatchCount = 0;

@@ -852,6 +852,7 @@ Shader "PSX/Lit"
             // grey streaks metres long. A global: 1 = on such a face every one of them is laid from the side it faces, and from
             // about 45 degrees on the snow lies only on what catches it: the ground shows through.
             float _PSXSnowSteep;
+            float _PSXGroundByLight;   // (stretch-1231) 1: a steep ground's plane by the light's normal, as before
             #define SNOW_HOLD_LO 0.24   // N.y (76 degrees) at which no snow lies...
             #define SNOW_HOLD_HI 0.84   // ...and at which (33 degrees) nothing shows through (half and half near 57)
             #if defined(PSX_HD) && defined(PSX_GROUNDBLEND) && !defined(PSX_ROCKFACE) && !defined(PSX_FACADE) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
@@ -3370,7 +3371,17 @@ Shader "PSX/Lit"
                 // |n|^8, so a facet under ~23 deg is the top plane alone - the uv it always had)
                 if (_GroundTri > 0.0 || snSteep > 0.5)
                 {
-                    float3 gtN = abs(normalize(i.wnrm));
+                    float3 gtN = normalize(i.wnrm);
+                    // (stretch-1231; owner, Bat Cave 2:07: bands of drawn-out leaves between good ones) which plane goes by the
+                    // facet that is drawn, not by the light's normal, smoothed over the crest and the foot of a slope: there a face
+                    // of 60 degrees still took its picture from above. A third of the smoothed one keeps the change from facet
+                    // to facet soft. No plane is then drawn out by more than 1 : 1.9. (_PSXGroundByLight 1: as before)
+                    [branch] if (_PSXGroundByLight < 0.5)
+                    {
+                        float3 gtF = cross(dWy, dWx); float gtL = dot(gtF, gtF);
+                        if (gtL > 1e-14) { gtF *= rsqrt(gtL); gtN = normalize(gtF * (dot(gtF, gtN) < 0.0 ? -1.0 : 1.0) + 0.35 * gtN); }
+                    }
+                    gtN = abs(gtN);
                     gtW = pow(gtN + 1e-3, 8.0); gtW /= (gtW.x + gtW.y + gtW.z);
                     gtSide = 1.0 - gtW.y;
                     if (gtSide > 0.002)
