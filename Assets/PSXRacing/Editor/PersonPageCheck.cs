@@ -148,6 +148,14 @@ namespace PSXRacing.EditorTools
             sheet.Apply(); File.WriteAllBytes(Path.Combine(PersonPageCheck.Out, "all_figures.png"), sheet.EncodeToPNG()); Destroy(sheet);
             Say(cut == "", "nobody is cut by the stage's edge", cut); Say(dark == "", "nobody is lost in the dark", dark); Line("    a step takes " + (sum / list.Length).ToString("F1") + " ms, at worst " + worst.ToString("F1") + " ms"); Say(Loaded() <= 4, "one figure is loaded at a time (meshes)", Loaded());
 
+            // the paint of the pack beside ours, in the same light: hair, beards and dark cloth keep their depth
+            {
+                const int Px = 460; var ids = new[] { 1, 10, 2, 47, 65, 75, 14, 16 }; bool look = PeopleLife.Look; var pair = new Texture2D(Px * 4, Px * ids.Length, TextureFormat.RGB24, false);
+                for (int i = 0; i < ids.Length; i++) for (int k = 0; k < 4; k++)
+                { PeopleLife.Look = k % 2 == 1; stage.Show(ids[i]); stage.Head(0.46f, k < 2 ? FrontOf(28f) : FrontOf(75f)); yield return Frames(3); var px = Copy(stage.Picture, out int w, out int h); for (int y = 0; y < Px; y++) for (int x = 0; x < Px; x++) { float g = (float)h / Px; pair.SetPixel(k * Px + x, pair.height - (i + 1) * Px + y, px[Mathf.Clamp((int)(y * g), 0, h - 1) * w + Mathf.Clamp((int)(w * 0.5f + (x - Px * 0.5f) * g), 0, w - 1)]); } }
+                pair.Apply(); File.WriteAllBytes(Path.Combine(PersonPageCheck.Out, "heads_pack_and_ours.png"), pair.EncodeToPNG()); Destroy(pair); PeopleLife.Look = look; stage.Head(0f, PersonStage.FrontDeg); stage.Show(list[at]); yield return Frames(3);
+            }
+
             Line("the ways to step"); int Now() => stage.Who != null ? stage.Who.fig.id : 0; int Near(int d) => list[((Array.IndexOf(list, Now()) + d) % list.Length + list.Length) % list.Length];
             foreach (var (dir, d) in new[] { (MoveDirection.Right, 1), (MoveDirection.Left, -1), (MoveDirection.Left, -1) })
             { int want = Near(d); EventSystem.current.SetSelectedGameObject(next.gameObject); ExecuteEvents.Execute(next.gameObject, new AxisEventData(EventSystem.current) { moveDir = dir, selectedObject = next.gameObject }, ExecuteEvents.moveHandler); yield return Frames(3); Say(Now() == want && Cursor() == "Btn_NEXT", dir + " on NEXT steps and the cursor stays", Now()); }
@@ -170,6 +178,7 @@ namespace PSXRacing.EditorTools
             Say(PersonLook.Mine == mine && PeopleCast.Job(PeopleCast.Clerk) != mine && !PeopleCast.Shuffled(PeopleCast.Meet, 5).Contains(mine), "nobody else at the places looks like him"); Say(GameObject.Find("CarPick") != null, "WHAT ARE YOU DRIVING? is up"); Say(GameObject.Find("PersonStageRig") == null && Loaded() == 0, "nothing of the stage is left", Loaded()); Photo("carpick_16x9");
         }
 
+        static float FrontOf(float aside) => 180f - aside;
         static Color[] Copy(RenderTexture from, out int w, out int h)
         {
             var had = RenderTexture.active; RenderTexture.active = from; var t = new Texture2D(from.width, from.height, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, from.width, from.height), 0, 0); t.Apply(); RenderTexture.active = had; w = from.width; h = from.height; var px = t.GetPixels(); Destroy(t); return px;

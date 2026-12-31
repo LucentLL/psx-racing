@@ -29,7 +29,7 @@ namespace PSXRacing.People
         Material like, shade, floorMat, glowMat;
         Person who;
         int id, wait;
-        float yaw = FrontDeg, coast, spin, startAt;
+        float yaw = FrontDeg, coast, spin, startAt, closeM;
         bool held;
 
         public Person Who => who;
@@ -52,6 +52,9 @@ namespace PSXRacing.People
             id = figure; wait = 1; yaw = FrontDeg; coast = spin = 0f; startAt = Time.unscaledTime + WaitS;
             return true;
         }
+
+        /// <summary>TOOLS: the head alone, this much height of it (m) and turned so; 0: the whole figure again.</summary>
+        public void Head(float shownM, float yawDeg) { closeM = shownM; yaw = yawDeg; coast = spin = 0f; startAt = shownM > 0f ? float.MaxValue : Time.unscaledTime + WaitS; }
 
         void OnEnable() { if (rig != null) { rig.SetActive(true); wait = 1; startAt = Time.unscaledTime + WaitS; } }
         void OnDisable() { held = false; if (rig != null) rig.SetActive(false); }
@@ -106,6 +109,7 @@ namespace PSXRacing.People
             table.localRotation = Quaternion.Euler(0f, yaw, 0f);
             float aspect = (float)shown.width / shown.height, half = Mathf.Tan(Fov * 0.5f * Mathf.Deg2Rad), high = Mathf.Max(ShownM, who.fig.top + UnderM + 0.12f);
             float away = Mathf.Max(high * 0.5f / half, WideM * 0.5f / (half * aspect)); var mid = table.position + Vector3.up * (high * 0.5f - UnderM);
+            if (closeM > 0f) { away = Mathf.Max(0.6f, closeM * 0.5f / half); mid = table.position + Vector3.up * (who.fig.top - closeM * 0.46f); }
             cam.aspect = aspect; cam.transform.position = mid + Quaternion.Euler(PitchDeg, 0f, 0f) * new Vector3(0f, 0f, -away); cam.transform.rotation = Quaternion.LookRotation(mid - cam.transform.position, Vector3.up);
 
             // The stage's light for this one picture, then the menu's again.
