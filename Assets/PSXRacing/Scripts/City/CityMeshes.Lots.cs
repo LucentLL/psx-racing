@@ -288,7 +288,7 @@ namespace PSXRacing.City
                 for (int k = 0; k <= lot.runN[r]; k++)
                 {
                     var u = lot.runU != null ? lot.runU[r] : lot.u; var v = new Vector2(-u.y, u.x);
-                    var f = lot.runFoot[r] + u * (k * StallW);
+                    var f = lot.runFoot[r] + u * (k * StallW); if (WayHere(f + v * (0.5f * StallD))) continue;
                     var h = u * (0.5f * StallLineW);
                     // anticlockwise: u then v is anticlockwise (v = u's left)
                     list.Add(f - h); list.Add(f + h); list.Add(f + h + v * StallD); list.Add(f - h + v * StallD);
@@ -572,6 +572,7 @@ namespace PSXRacing.City
                             stallFoot = foot; stallAlong = ru;
                             foreach (var piece in lotStallIn)
                             {
+                                if (copnWay.Count > 0) { var wm = Vector3.zero; foreach (var q in piece) wm += q; wm /= piece.Count; if (WayHere(new Vector2(wm.x, wm.z) + o2)) { lotAcc.Add(piece); continue; } }   // (GROUND 12-30) a way, not a row of stalls
                                 EmitFlat(sb, piece, o, true);
                                 LotStats.stallPieces++; LotStats.stallM2 += PolyArea(piece);
                                 FreePoly(piece);

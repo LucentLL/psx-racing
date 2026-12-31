@@ -116,7 +116,7 @@ namespace PSXRacing.City
                     for (int r = 0; r < lot.runFoot.Length; r++)
                     {
                         Vector2 u = lot.runU != null ? lot.runU[r] : lot.u, v = new Vector2(-u.y, u.x);
-                        for (int i = 0; i < lot.runN[r]; i++) { Vector2 m = lot.runFoot[r] + u * ((i + 0.5f) * StallW) + v * (StallD * 0.5f); sb18At.Add(new Vector4(m.x, m.y, v.x, v.y)); }
+                        for (int i = 0; i < lot.runN[r]; i++) { Vector2 m = lot.runFoot[r] + u * ((i + 0.5f) * StallW) + v * (StallD * 0.5f); if (WayHere(m)) continue; sb18At.Add(new Vector4(m.x, m.y, v.x, v.y)); }
                     }
                 }
             int N = sb18At.Count; if (N < 41) return;
@@ -355,7 +355,7 @@ namespace PSXRacing.City
 
         static bool Sb15StallOk(CityMap map, Vector2 m, Vector2 t, Vector2 nose)
         {
-            if (m.x < fdMin.x + 3f || m.y < fdMin.y + 3f || m.x > fdMin.x + TileSize - 3f || m.y > fdMin.y + TileSize - 3f || !Sb15Bare(map, m)) return false;
+            if (m.x < fdMin.x + 3f || m.y < fdMin.y + 3f || m.x > fdMin.x + TileSize - 3f || m.y > fdMin.y + TileSize - 3f || !Sb15Bare(map, m) || WayHere(m)) return false;
             if (Sb15Taken(m, 0.6f) || Sb15Taken(m + nose * 2.4f, 0.3f) || Sb15Taken(m - nose * (StallD * 0.5f + 2f), 0f) || Sb15ByMapped(map, m, t, nose)) return false;
             if (CityStations.Near(map, m, 3f)) return false;
             float lo = float.MaxValue, hi = float.MinValue;

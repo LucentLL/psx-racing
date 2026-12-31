@@ -472,7 +472,7 @@ namespace PSXRacing.City
             // (Cs2EmitCornerPans): at the ring point's height the plate's inner edge sat level with
             // or under a fan rising toward its crown, and the flicker finder counted the tie
             // (junction asphalt | structure 0 -> 106 px, S Tryon). PSX_CITY_PANSEAT=0: as laid.
-            if (PanChainNow) { PanAdd(a, b, oa, ob, true, false, false); Curbs2Stats.gutterM += len; Curbs2Stats.cornerPanM += len; return; }
+            if (PanChainNow) { if (copnStreet.Count > 0 && CurbStreetNear(a, b)) CurbStreetPan(a, b, oa, ob, true); else PanAdd(a, b, oa, ob, true, false, false); Curbs2Stats.gutterM += len; Curbs2Stats.cornerPanM += len; return; }
             if (PanSeatOn) { cs2PanOwn.Add(rsOwn); cs2CornerPans.Add((a, b, oa, ob, u0, u1)); Curbs2Stats.gutterM += len; Curbs2Stats.cornerPanM += len; return; }
             Vector3 ia = a - new Vector3(oa.x, 0f, oa.y) * CurbGutterM, ib = b - new Vector3(ob.x, 0f, ob.y) * CurbGutterM;
             ia.y = a.y + GutterLiftM; ib.y = b.y + GutterLiftM;
