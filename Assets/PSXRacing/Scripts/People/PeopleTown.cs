@@ -24,7 +24,7 @@ namespace PSXRacing.People
             var shop = GameObject.Find("Pizzeria"); if (shop == null) return;
             var like = LitOf(shop); var shade = Shade(); int day = LifeSimManager.State != null ? LifeSimManager.State.day : 1;
             InShop(shop.transform, PeopleCast.Clerk, PeopleKit.Stand, 2.64f, 0.88f, 4f, like, shade, day, "clerk");
-            InShop(shop.transform, PeopleCast.Cook, PeopleKit.Hips, 3.55f, -1.05f, -38f, like, shade, day, "cook");
+            InShop(shop.transform, PeopleCast.Cook, PeopleKit.Hips, 3.66f, -2.45f, 30f, like, shade, day, "cook");
             // Guests from noon to the evening: one waits at the glass case, two stand and talk by the drinks. The aisle from the door to the counter,
             // the benches and the player's own place at the counter stay free.
             int slot = LifeSimManager.State != null ? LifeSimManager.State.slotIndex : 2;

@@ -62,7 +62,7 @@ namespace PSXRacing.People
             if (Person.All.Count == 0) return;
             var cam = Camera.main; if (cam == null) return;
             Vector3 eye = cam.transform.position; Vector3? walker = ForecourtMode.OnFoot && FirstPersonWalk.Current != null ? eye : (Vector3?)null;
-            Darken();
+            Darken(); var sun = ToSun(); if ((sun - sunSeen).sqrMagnitude > 1e-6f) { sunSeen = sun; foreach (var p in Person.All) p.Sunward(sun); }
             float now = Time.time, dt = Time.deltaTime;
             for (int i = 0; i < Person.All.Count; i++) { var p = Person.All[i]; p.Tick(now, dt, (p.transform.position - eye).magnitude, walker); }
         }
@@ -103,7 +103,10 @@ namespace PSXRacing.People
             float k = SoleDark / Mathf.Max(0.25f, 1f - SunShadows.BlobDayFade * SunShadows.Strength);
             foreach (var m in shades.Values) if (m != null && Mathf.Abs(m.GetFloat(StrengthId) - k) > 0.01f) m.SetFloat(StrengthId, k);
         }
-        static readonly int StrengthId = Shader.PropertyToID("_Strength");
+        static readonly int StrengthId = Shader.PropertyToID("_Strength"), LightDirId = Shader.PropertyToID("_PSXLightDir");
+        static Vector3 sunSeen;
+        /// <summary>The way to the sun (or the moon) that everything is lit by.</summary>
+        internal static Vector3 ToSun() { Vector3 d = Shader.GetGlobalVector(LightDirId); return d.sqrMagnitude > 0.01f ? d.normalized : Vector3.up; }
 
         /// <summary>The soft dark spot under a pair of shoes: the cars' own contact shade, round.</summary>
         public static Material Shade()

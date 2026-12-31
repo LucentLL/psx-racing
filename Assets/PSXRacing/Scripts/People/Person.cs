@@ -72,7 +72,7 @@ namespace PSXRacing.People
                 sr.shadowCastingMode = ShadowCastingMode.Off; sr.receiveShadows = false; sr.lightProbeUsage = LightProbeUsage.Off; sr.reflectionProbeUsage = ReflectionProbeUsage.Off; SunShadows.Exclude(s);
             }
             var c = go.AddComponent<CapsuleCollider>(); c.radius = 0.24f; c.height = f.top; c.center = new Vector3(0f, f.top * 0.5f, 0f);
-            me.Set(0f);
+            me.Sunward(PeopleLife.ToSun()); me.Set(0f);
             return me;
         }
 
@@ -82,6 +82,13 @@ namespace PSXRacing.People
         void OnEnable() { turn = All.Count; All.Add(this); }
         void OnDisable() { All.Remove(this); }
         void OnDestroy() { if (caster != null) SunShadows.ShadowStandIns.Remove(caster); }
+
+        /// <summary>
+        /// The still body stands a hand's breadth down the sun's rays: its shadow on the ground is the same one, and it does not lie on the face of the
+        /// body that sways (a head goes up to 8 cm from where the still one has it; the map's texel is 9 cm).
+        /// </summary>
+        public const float BehindM = 0.10f;
+        internal void Sunward(Vector3 toSun) { if (caster != null) caster.transform.position = transform.position - toSun * BehindM; }
 
         /// <summary>One frame of him. <paramref name="walker"/>: the player's eye when he is on foot, else null.</summary>
         internal void Tick(float now, float dt, float eyeM, Vector3? walker)

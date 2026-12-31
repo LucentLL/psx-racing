@@ -106,6 +106,7 @@ namespace PSXRacing.EditorTools
             if (!ForecourtMode.OnFoot) yield break;
             var shop = GameObject.Find("Pizzeria").transform; Vector3 o = shop.position; yield return Until(() => Person.All.Count > 0, 10f); Audit("Tony's");
             Vector3 P(float x, float z) => o + new Vector3(x, 0f, z);
+            Stand(P(2.15f, 8.0f), P(3.05f, 0f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_door", 1920, 1080);   // (as he comes in: the cook is seen in full)
             Stand(P(2.85f, 5.2f), P(2.75f, 0f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_in", 1920, 1080);
             Stand(P(3.05f, 3.1f), P(2.95f, 0.9f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_counter", 1920, 1080);
             Stand(P(1.75f, 1.9f), P(3.4f, -1.0f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_side", 1920, 1080);
