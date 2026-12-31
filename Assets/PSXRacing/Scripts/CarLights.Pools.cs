@@ -98,6 +98,7 @@ namespace PSXRacing
         /// <summary>Every lit car's pool (PushGlobals, after the table: <see cref="tableW"/> set).</summary>
         static void PushPools(Camera cam, float cosOuter, float cosInner, Color col)
         {
+            if (PoolOnce && PoolWaits(cam)) return;   // (LAB "poolonce", CarLights.PoolMap.cs: one drawing a picture, for the eye that looks)
             if (!StreetLights.Night3 || !lightsOn || cam == null || sorted.Count == 0 || !PoolsSupported) { PoolLamps = 0; PoolsOff(); return; }
             Vector3 eye = cam.transform.position;
             float span = PoolRes * PoolTexelM;
@@ -107,7 +108,7 @@ namespace PSXRacing
             float tanO = Mathf.Tan(BeamOuterDeg * Mathf.Deg2Rad);
             float now = PictureClock.time;   // (a pause: no step of the ground's height every 0.3 s)
             float far2 = (span * 0.5f) * (span * 0.5f);
-            int lamps = 0;
+            int lamps = 0, due = 0;
             for (int c = 0; c < sorted.Count; c++)
             {
                 var l = sorted[c];
@@ -115,6 +116,7 @@ namespace PSXRacing
                 if (w <= 0.001f) continue;
                 Vector3 cp = l.transform.position;
                 if ((cp - eye).sqrMagnitude > far2) continue;
+                if (!l.HeadOut(0) || !l.HeadOut(1)) due++;
                 // the ground under the car (a ray now and then: layer 2 is the cars)
                 var top = l.beams[0] != null ? l.beams[0].transform.position : cp + Vector3.up;
                 float groundNow;
@@ -178,6 +180,7 @@ namespace PSXRacing
                 }
             }
             PoolLamps = lamps;
+            if (lamps == 0 && due > 0 && PoolOnce && PoolKeeps("no lamp of " + due + " lit cars came through")) return;
             if (lamps == 0) { PoolsOff(); return; }
             // (lampstill-1230, LAB "poolonce", CarLights.PoolMap.cs) the same lamps in the same window: the map that hangs there stays
             if (!PoolOnce) poolWasN = -1;   // (switched back on: ask nothing of an older map)
