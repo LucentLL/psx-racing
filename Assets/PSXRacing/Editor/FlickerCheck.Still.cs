@@ -446,7 +446,7 @@ namespace PSXRacing.EditorTools
                 Flush("race");
             }
             int pairs = Draw ? (int)EnvF("PSX_FLK_PAIRS", 0f) : 0;
-            if (pairs > 0) yield return Pairs(pairs, Env("PSX_FLK_JUMP", "0") == "1", rm, car);
+            if (pairs > 0) yield return Pairs(pairs, Env("PSX_FLK_JUMP", "0") != "0", rm, car);
             // the flag, STAGED (CamcorderShots' way), and the live replay from the grid, as he opened it on the results page
             if (rm.State == RaceManager.RaceState.Finished) { t0 = Time.realtimeSinceStartup; while (!rp.Available && Time.realtimeSinceStartup - t0 < 60f) yield return null; FlickerCheck.Line("the race is over"); }
             else typeof(RaceReplay).GetField("recording", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(rp, false);
@@ -481,6 +481,7 @@ namespace PSXRacing.EditorTools
                 yield return null; yield return null;
             }
             if (pairs > 0) { rp.Seek(6f, hard: true); rp.ToolLens(RaceReplay.CamMode.Chase); rp.ToolPause(false); yield return null; yield return null; heldGround.Clear(); yield return Pairs(pairs, false, rm, car, rp, "replaypair"); rp.ToolLens(RaceReplay.CamMode.Camcorder); yield return null; }
+            if (Draw && EnvF("PSX_FLK_ABBA", 0f) > 0f) yield return Abba((int)EnvF("PSX_FLK_ABBA", 0f), rp);
             float full = EnvF("PSX_FLK_REPLAY", 0f);
             if (full > 0f)
             {

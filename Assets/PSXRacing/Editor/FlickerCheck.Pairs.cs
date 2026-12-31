@@ -7,7 +7,7 @@ namespace PSXRacing.EditorTools
 {
     /// <summary>
     /// ONE MOMENT, TWO RULES (round LAMPSTILL-1230). PSX_FLK_PAIRS=3: the race runs on until a racer 30 to 120 m ahead of the lens, on
-    /// the screen and with nothing but his pool, would have lost a good part of it by PC150's rule (the ground held for 0.3 s; at first half, later less); the clock is
+    /// the screen and with nothing but his pool, would have lost a good part of it by PC150's rule (the ground held for 0.3 s; PSX_FLK_PAIRBELOW: under this share of it); the clock is
     /// stopped there and the picture taken with that rule and with the game's. PSX_FLK_JUMP=1: then the nearest such racer is thrown
     /// upwards and the same is done at the top of his jump.
     /// </summary>
@@ -58,13 +58,38 @@ namespace PSXRacing.EditorTools
             yield return null;
         }
 
+        /// <summary>PSX_FLK_ABBA=250: the time of a whole frame in the running replay by PC150's rule, the game's, the game's, PC150's,
+        /// this many frames each, drawn and not read back; then one push on its own (<see cref="Cost"/>).</summary>
+        IEnumerator Abba(int frames, RaceReplay rp)
+        {
+            if (fFollows == null) yield break;
+            stage = "the cost"; var med = new float[4]; var p90 = new float[4];
+            for (int arm = 0; arm < 4; arm++)
+            {
+                fFollows.SetValue(null, arm == 1 || arm == 2); rp.Seek(8f, hard: true); rp.ToolPause(false);
+                var t = new List<float>(); float was = 0f;
+                for (int i = 0; i < frames + 20; i++)
+                {
+                    bool done = false;
+                    lateWork = () => { done = true; var cam = Camera.main; if (cam == null) return; EnsureTargets(cam); var q = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt }; if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, q)) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, q); };
+                    yield return null; while (!done) yield return null;
+                    float now = Time.realtimeSinceStartup; if (i >= 20) t.Add((now - was) * 1000f); was = now;
+                }
+                t.Sort(); med[arm] = t[t.Count / 2]; p90[arm] = t[t.Count * 9 / 10];
+            }
+            fFollows.SetValue(null, true);
+            string S(float[] a) => a[0].ToString("0.00", Inv) + " / " + a[1].ToString("0.00", Inv) + " / " + a[2].ToString("0.00", Inv) + " / " + a[3].ToString("0.00", Inv);
+            FlickerCheck.Line("FRAME TIME old, new, new, old rule, " + frames + " frames each of the same stretch of the replay: median " + S(med) + " ms, 90 % under " + S(p90) + " ms; " + CarLights.PoolLamps + " pool lamps");
+            Cost();
+        }
+
         IEnumerator Pairs(int wanted, bool jump, RaceManager rm, CarController player, RaceReplay rp = null, string prefix = "pair")
         {
             if (fFollows == null) { FlickerCheck.Line("PAIRS: this code has no cure in it"); yield break; }
             stage = "pairs"; float t0 = Time.time, last = -9f; int got = 0;
             CarLights Best(out float old, out float now, out float far, bool any)
             {
-                CarLights best = null; old = now = far = 0f; float worst = any ? 9f : Time.time - t0 < 30f ? 0.5f : Time.time - t0 < 60f ? 0.7f : 0.8f; var cam = Camera.main; if (cam == null) return null;
+                CarLights best = null; old = now = far = 0f; float worst = any ? 9f : EnvF("PSX_FLK_PAIRBELOW", 0.76f); var cam = Camera.main; if (cam == null) return null;
                 foreach (var l in CarLights.ProbeAll)
                 {
                     if (l == null || !l.isActiveAndEnabled) continue;
@@ -81,6 +106,21 @@ namespace PSXRacing.EditorTools
                 }
                 return best;
             }
+            // (PSX_FLK_JUMP=2: before the pairs, while the field is still together)
+            bool first = Env("PSX_FLK_JUMP", "0") == "2"; if (jump && first && rp == null) yield return Jump();
+            IEnumerator Jump()
+            {
+                stage = "a jump"; CarLights who = null; float o = 0f, n = 0f, d = 0f, t1 = Time.time;
+                while (who == null && Time.time - t1 < 60f) { bool done = false; lateWork = () => { if (Camera.main != null) GroundLog("hunt", Camera.main.transform.position, rm, player); who = Best(out o, out n, out d, true); done = true; }; yield return null; while (!done) yield return null; }
+                if (who == null) { FlickerCheck.Line("JUMP: nobody 30 to 120 m ahead on the screen"); yield break; }
+                var cc = who.car != null ? who.car : who.GetComponent<CarController>(); var rb = cc.Body; float y0 = rb.position.y;
+                rb.linearVelocity += Vector3.up * 5.5f; t1 = Time.time; bool top = false;
+                while (!top && Time.time - t1 < 2f) { bool done = false; lateWork = () => { if (Camera.main != null) GroundLog("hunt", Camera.main.transform.position, rm, player); done = true; }; yield return null; while (!done) yield return null; top = Time.time - t1 > 0.15f && rb.linearVelocity.y <= 0.3f; }
+                var k = heldGround[System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(who)];
+                FlickerCheck.Line("JUMP: place " + rm.GetPosition(cc) + ", " + Vector3.Distance(cc.transform.position, Camera.main.transform.position).ToString("0", Inv) + " m from the lens, " + (rb.position.y - y0).ToString("0.00", Inv) + " m up after " + (Time.time - t1).ToString("0.00", Inv) + " s, lamps held to be " + k.lamp.h.ToString("0.00", Inv) + " m over the road");
+                yield return Pair("jump");
+            }
+            t0 = Time.time;
             bool On() => rp != null ? rp.ReplayTime < Mathf.Min(rp.Duration - 0.5f, 45f) : rm.State != RaceManager.RaceState.Finished;
             while (got < wanted && Time.time - t0 < 90f && On())
             {
@@ -96,18 +136,7 @@ namespace PSXRacing.EditorTools
                 if (rp != null) rp.ToolPause(false);
             }
             if (got < wanted) FlickerCheck.Line("PAIRS: " + got + " of " + wanted + " in " + (Time.time - t0).ToString("0") + " s");
-            if (!jump || rp != null || rm.State == RaceManager.RaceState.Finished) yield break;
-            {
-                stage = "a jump"; CarLights who = null; float o = 0f, n = 0f, d = 0f, t1 = Time.time;
-                while (who == null && Time.time - t1 < 60f) { bool done = false; lateWork = () => { if (Camera.main != null) GroundLog("hunt", Camera.main.transform.position, rm, player); who = Best(out o, out n, out d, true); done = true; }; yield return null; while (!done) yield return null; }
-                if (who == null) { FlickerCheck.Line("JUMP: nobody 30 to 120 m ahead on the screen"); yield break; }
-                var cc = who.car != null ? who.car : who.GetComponent<CarController>(); var rb = cc.Body; float y0 = rb.position.y;
-                rb.linearVelocity += Vector3.up * 5.5f; t1 = Time.time; bool top = false;
-                while (!top && Time.time - t1 < 2f) { bool done = false; lateWork = () => { if (Camera.main != null) GroundLog("hunt", Camera.main.transform.position, rm, player); done = true; }; yield return null; while (!done) yield return null; top = Time.time - t1 > 0.15f && rb.linearVelocity.y <= 0.3f; }
-                var k = heldGround[System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(who)];
-                FlickerCheck.Line("JUMP: place " + rm.GetPosition(cc) + ", " + Vector3.Distance(cc.transform.position, Camera.main.transform.position).ToString("0", Inv) + " m from the lens, " + (rb.position.y - y0).ToString("0.00", Inv) + " m up after " + (Time.time - t1).ToString("0.00", Inv) + " s, lamps held to be " + k.lamp.h.ToString("0.00", Inv) + " m over the road");
-                yield return Pair("jump");
-            }
+            if (jump && !first && rp == null && rm.State != RaceManager.RaceState.Finished) yield return Jump();
         }
     }
 }
