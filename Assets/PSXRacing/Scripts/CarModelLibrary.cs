@@ -923,6 +923,16 @@ namespace PSXRacing
             return 0.1f;
         }
 
+        /// <summary>Does the body a car wears fit it to the eye: built in the same part of the world, the same kind of car, ten years apart at most? A borrowed
+        /// one may (the Chevelle in the '70 Charger's), a European coupe on a '69 pony car does not. For the cars other people are seen in under a club's name
+        /// (Clubs.MemberCar); what he may buy and race is not asked here. By the owner's current models, whatever the LAB row says.</summary>
+        public static bool LooksRight(CarSpec car)
+        {
+            var m = car != null ? Get(KeyFor(car, true)) : null;
+            return m != null && m.region == RegionOf(car) && BodyAffinity(BodyOf(car), m.body) >= 0.7f && Mathf.Abs(car.modelYear - m.year) <= LooksYears;
+        }
+        public const int LooksYears = 10;
+
         // Weights. Body leads, then continent; size is a tie-breaker.
         const float WBody = 60f, WRegion = 34f, WSize = 14f;
         // Era is the one axis that can go NEGATIVE. Rewarding a close year is not

@@ -650,11 +650,52 @@ namespace PSXRacing.LifeSim
         /// <summary>
         /// The car a member brings: a catalog car that QUALIFIES, the
         /// stronger members higher up the price list, seeded off the name so
-        /// it is the same car every week.
+        /// it is the same car every week. A car whose body is another one's from the
+        /// wrong part of the world or of the wrong kind (12-31: a Euro member on a '69 pony car) is
+        /// changed for the one nearest in price that looks right, no car twice while there are others.
+        /// Nothing of it is saved: a career knows its members by name.
         /// </summary>
         public static CarSpec MemberCar(ClubDef c, string alias)
         {
             if (c == null || !CarCatalog.Ready) return null;
+            if (!memberCars.TryGetValue(c.id, out var cars)) memberCars[c.id] = cars = MemberCars(c);
+            int i = RosterIndex(c, alias); return i >= 0 ? cars[i] : RightCar(c, FirstCar(c, alias), null);
+        }
+
+        static readonly Dictionary<string, CarSpec[]> memberCars = new Dictionary<string, CarSpec[]>();
+
+        static CarSpec[] MemberCars(ClubDef c)
+        {
+            var who = Roster(c); var cars = new CarSpec[RosterSize]; var times = new Dictionary<CarSpec, int>();
+            for (int i = 0; i < RosterSize; i++) if (CarModelLibrary.LooksRight(cars[i] = FirstCar(c, who[i]))) { times.TryGetValue(cars[i], out int n); times[cars[i]] = n + 1; }
+            for (int i = 0; i < RosterSize; i++) if (!CarModelLibrary.LooksRight(cars[i])) { cars[i] = RightCar(c, cars[i], times); if (cars[i] != null) { times.TryGetValue(cars[i], out int n); times[cars[i]] = n + 1; } }
+            return cars;
+        }
+
+        /// <summary>The cars of a club's rule that wear a body fit for them.</summary>
+        public static List<CarSpec> RightCars(ClubDef c)
+        {
+            var list = new List<CarSpec>();
+            foreach (var spec in CarCatalog.All) if (c.Fits(spec) && !spec.IsRaceCar && !spec.IsRallyCar && CarModelLibrary.LooksRight(spec)) list.Add(spec);
+            return list;
+        }
+
+        static CarSpec RightCar(ClubDef c, CarSpec was, Dictionary<CarSpec, int> times)
+        {
+            if (was == null || CarModelLibrary.LooksRight(was)) return was;
+            CarSpec best = null; int least = int.MaxValue; float near = float.MaxValue;
+            foreach (var spec in RightCars(c))
+            {
+                int n = 0; if (times != null) times.TryGetValue(spec, out n);
+                float far = Mathf.Abs(Mathf.Log(Mathf.Max(1, spec.price) / (float)Mathf.Max(1, was.price)));
+                if (n < least || n == least && (far < near || far == near && string.CompareOrdinal(spec.id, best.id) < 0)) { best = spec; least = n; near = far; }
+            }
+            return best ?? was;
+        }
+
+        /// <summary>The car a member was dealt from everything his club takes, whatever it looks like.</summary>
+        public static CarSpec FirstCar(ClubDef c, string alias)
+        {
             var pool = new List<CarSpec>();
             foreach (var spec in CarCatalog.All)
                 if (c.Fits(spec) && !spec.IsRaceCar && !spec.IsRallyCar) pool.Add(spec);

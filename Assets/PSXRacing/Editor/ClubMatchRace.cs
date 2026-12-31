@@ -10,7 +10,7 @@ namespace PSXRacing.EditorTools
     /// A CLUB MATCH DRIVEN TO THE END (clubs152), inside the race check: PSX_RACE_CLUBMATCH=1 hands the race over as the club's line does (four against
     /// four, he sixth of his club), PSX_RACE_OUT=B (or A) retires the leading car of that club after PSX_RACE_OUTAT seconds (60). It says who stands where
     /// on the grid, how long each car he came up to stood in his way (his own club's, the other's), who touched him, what the sheet at the finish says, and whether the
-    /// career books the same: eight places, the score, the road.
+    /// career books the same: eight places, the score, the road. PSX_RACE_CLUBS=japanese,euro: his club and the other one.
     /// </summary>
     static class ClubMatchRace
     {
@@ -20,13 +20,13 @@ namespace PSXRacing.EditorTools
 
         public static void Hand(int track)
         {
-            club = Clubs.ById("american"); LifeSimManager.UseScratchSave("clubmatchrace"); var s = LifeSimManager.State;
+            var two = (System.Environment.GetEnvironmentVariable("PSX_RACE_CLUBS") ?? "").Split(','); club = Clubs.ById(two[0].Length > 0 ? two[0] : "american"); LifeSimManager.UseScratchSave("clubmatchrace"); var s = LifeSimManager.State;
             CarSpec spec = null; foreach (var x in CarCatalog.All) if (spec == null && x != null && club.Fits(x) && !x.IsRaceCar && x.modelYear < 1999 && CarSpec.ToHp(x.hp) > 280) spec = x;
             s.cars.Clear(); var car = CarMarket.MakeOwnedCar(s, spec, 95, 1000f, spec.price); car.fuel = 95f; s.activeCar = car.id; s.money = 5000; s.playerJob = ""; s.clubs.Clear();
             s.clubs.Add(new ClubStanding { id = club.id, member = true }); var bo = Clubs.Board(s, club); var me = bo[bo.Count - 1]; bo.RemoveAt(bo.Count - 1); bo.Insert(5, me);
             s.day = 12; s.dutyFrom = Duty.Ord(12, 0); s.clubRoads.Clear(); s.clubMatches.Clear(); Clubs.EnsureRoads(s);
             match = Clubs.MatchOf(s, club, 17); var hold = Clubs.HoldOf(s, Clubs.RoadOf(TrackCatalog.At(track))); if (match == null || hold == null) { RacePlayCheck.Check(false, "a match on this road"); return; }
-            hold.club = match.other; match.road = hold.road; match.holder = hold.club; match.form = Clubs.FormOn(track); match.rows.Clear();
+            if (two.Length > 1) match.other = two[1]; hold.club = match.other; match.road = hold.road; match.holder = hold.club; match.form = Clubs.FormOn(track); match.rows.Clear();
             s.day = 17; s.slotIndex = club.raceSlot; s.dutyFrom = Duty.Ord(17, club.raceSlot);
             RaceHandoff.CarId = car.id; RaceHandoff.CarSpecId = spec.id; RaceHandoff.PurseWin = Clubs.PurseFor(club, 17); var opp = Clubs.RaceOpponent(s, club, 17); RaceHandoff.OpponentSpecIds = opp.spec.id; RaceHandoff.OpponentSkills = "0.95";
             RaceHandoff.ClubRace = true; RaceHandoff.ClubOpponent = opp.alias; RaceHandoff.ClubRaceDay = 17; RaceHandoff.ClubRaceClub = club.id;
@@ -35,13 +35,16 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>PSX_RACE_CLUBSHOTS=folder: the screen as he sees it, HUD and all (needs a graphics device). above: over the whole grid, from behind.</summary>
-        static void Shoot(string name, Transform above = null)
+        static void Shoot(string name, Transform above = null, Vector3 eye = default, Vector3 at = default)
         {
             string dir = System.Environment.GetEnvironmentVariable("PSX_RACE_CLUBSHOTS"); var cam = Camera.main;
             if (string.IsNullOrEmpty(dir) || cam == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             const int W = 1920, H = 1080; System.IO.Directory.CreateDirectory(dir); var rt = new RenderTexture(W, H, 24); var was = cam.targetTexture; var p0 = cam.transform.position; var r0 = cam.transform.rotation;
             if (above != null) { cam.transform.position = above.position - above.forward * 11f + Vector3.up * 8f; cam.transform.rotation = Quaternion.LookRotation(above.forward * 34f - Vector3.up * 11f); }
-            cam.targetTexture = rt; var moved = new List<Canvas>();
+            if (above != null && eye != at) { cam.transform.position = above.position + above.rotation * eye; cam.transform.rotation = Quaternion.LookRotation(above.rotation * (at - eye)); }
+            cam.targetTexture = rt;
+            if (above != null) foreach (var c in RaceManager.Instance.allCars) if (c != null) { var v = cam.WorldToViewportPoint(c.transform.position + Vector3.up * 1.5f); if (v.z > 0f && v.x > 0f && v.x < 1f && v.y > 0f && v.y < 1f) Say($"LABEL {name}|{(TeamRace.Mate(c) || c == RaceManager.Instance.playerCar ? "A" : "B")}|{Who(RaceManager.Instance, c)}|{v.x:0.000}|{1f - v.y:0.000}|{v.z:0}|{Drives(c)}|{c.GetComponent<CarBody>()?.Def?.name}"); }
+            var moved = new List<Canvas>();
             if (above == null) foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) if (c.isRootCanvas && c.isActiveAndEnabled && c.renderMode == RenderMode.ScreenSpaceOverlay) { moved.Add(c); c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.05f; }
             Canvas.ForceUpdateCanvases(); cam.Render(); var prev = RenderTexture.active; RenderTexture.active = rt; var tex = new Texture2D(W, H, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
             RenderTexture.active = prev; cam.targetTexture = was; foreach (var c in moved) c.renderMode = RenderMode.ScreenSpaceOverlay; cam.transform.SetPositionAndRotation(p0, r0);
@@ -52,6 +55,7 @@ namespace PSXRacing.EditorTools
         public static bool Seen;
         sealed class Pass { public float near = -1f, asked, faster; public bool done; }
         static readonly Dictionary<CarController, Pass> passes = new Dictionary<CarController, Pass>(); static readonly Dictionary<string, int> touches = new Dictionary<string, int>(); static readonly List<string> over = new List<string>();
+        static string Drives(CarController c) => (c == RaceManager.Instance.playerCar ? CarCatalog.Get(RaceHandoff.CarSpecId) : Clubs.MemberCar(TeamRace.Mate(c) ? club : Clubs.ById(match.other), Who(RaceManager.Instance, c).Split(new[] { ' ' }, 2).Last()))?.name;
         static string Who(RaceManager rm, CarController c) => c == rm.playerCar ? "YOU" : TeamRace.Tag(c).Replace(" - ", "");
 
         public static IEnumerator Watch(RaceManager rm, CarController you)
@@ -73,7 +77,7 @@ namespace PSXRacing.EditorTools
                 RacePlayCheck.Check(same.Select(x => x.b.skinIndex).Distinct().Count() == same.Count(), "the same shape twice, never in one paint", string.Join(", ", same.Select(x => Who(rm, x.c) + " " + Paint.LabelOf(x.b.Def, x.b.skinIndex))));
             grid.Sort((a, b) => b.along.CompareTo(a.along)); Say("GRID, front to back (meters before him, to his right): " + string.Join("; ", grid.Select(g => $"{g.who} {g.along:0}/{g.side:+0;-0;0}")));
             RacePlayCheck.Check(grid.Count == 8 && grid[7].who.StartsWith("OURS YOU") && grid.Take(7).Count(g => g.who.StartsWith("ours")) == 3, "eight cars on the grid, three of his club among them, he at the back", grid.Count);
-            Shoot("grid_above", you.transform); Shoot("grid"); int shot = 0;
+            Shoot("grid_above", you.transform); Shoot("grid_theirs", you.transform, new Vector3(-9f, 2.4f, 28f), new Vector3(-3.5f, 0.6f, 11f)); Shoot("grid_ours", you.transform, new Vector3(5.5f, 2.4f, 28f), new Vector3(0f, 0.6f, 11f)); Shoot("grid"); int shot = 0;
             // ---- the drive ----
             string outOf = System.Environment.GetEnvironmentVariable("PSX_RACE_OUT") ?? ""; float at = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_OUTAT") ?? "", out float v) ? v : 60f, t0 = Time.time; float said = 0f;
             while (rm.State == RaceManager.RaceState.Racing)
