@@ -560,7 +560,14 @@ namespace PSXRacing
                 var x = o - q; float ahead = Vector2.Dot(x, h), aside = Mathf.Abs(h.x * x.y - h.y * x.x); if (ahead < 1f || aside > (beside ? 1.2f : 2f)) return;
                 float gap = ahead - c.halfL - half - (d.step == Step.Line || d.step == Step.ToBox ? 1f : 2.2f); if (gap < 3f + v * v / 5f) want = Mathf.Min(want, Mathf.Max(0f, DragRival.Creep(gap)));
             }
-            One(site.Strip(player.x, player.z), 2.3f, false); if (run.rival != null && run.rival.gameObject.activeSelf) { var r = run.rival.transform.position; One(site.Strip(r.x, r.z), 2.3f, false); }
+            var his = site.Strip(player.x, player.z); One(his, 2.3f, false);
+            // (in a bend he is not straight ahead: on the way home it looks for him along its own road. 12-30: he rolled in between the two of a pair, and the second one came round the bend into his bumper)
+            if (d.step == Step.Home && !ToolOldOrder && (his - q).sqrMagnitude < 26f * 26f)
+            {
+                float best = 2f * 2f, on = -1f; for (float a = 2f; a < 24f && c.m + a < c.Len; a += 1f) { float e = (c.At(c.m + a) - his).sqrMagnitude; if (e < best) { best = e; on = a; } }
+                float gap = on - c.halfL - 2.3f - 2.2f; if (on > 0f && gap < 3f + v * v / 5f) want = Mathf.Min(want, Mathf.Max(0f, DragRival.Creep(gap)));
+            }
+            if (run.rival != null && run.rival.gameObject.activeSelf) { var r = run.rival.transform.position; One(site.Strip(r.x, r.z), 2.3f, false); }
             int mine = duos.IndexOf(d); for (int j = 0; j < duos.Count; j++) for (int k = 0; k < 2; k++)
             {
                 var o = duos[j]; if (o.car[k] == c || j > mine && Vector2.Dot(h, o.car[k].Heading) < 0.8f) continue;   // (where two ways cross, one of the two has the right of way)
