@@ -96,6 +96,7 @@ namespace PSXRacing
         {
             public CarSpec spec; public GameObject go; public float m, v, axle, halfL, radius; public bool loose;
             internal Vector2[] way; internal float top = 4f, pitch, spin, burn, slack, stuck, reaction; internal Rigidbody rb; internal CarLights lights; internal Voice voice; internal float revs = 0.14f, foot;
+            internal BoxCollider Box => box;
             Transform shell; Quaternion rest; Transform[] wheels; BoxCollider box; Vector3 c0, s0, c1, s1; CityTrafficContact touch; Vector3 told; float looseT; float yKeep = float.NaN;
 
             public float Len => way.Length - 1; public float Left => Len - m;
@@ -179,7 +180,7 @@ namespace PSXRacing
             internal void Turn(int to, DragSite site)
             {
                 if (up > to) { if (up > 2) { Mute(); shell.gameObject.SetActive(false); lights.enabled = false; up = 2; } else { go.SetActive(false); up = 0; } return; }
-                if (up == 0) { float was = v; Put(site, way, m); v = was; } else if (up == 1) go.SetActive(true); else if (up == 2) shell.gameObject.SetActive(true); else lights.enabled = true; up++;
+                if (up == 0) { float was = v; Put(site, way, m); v = was; } else if (up == 1) { go.SetActive(true); if (!ToolOldOrder) Active?.Apart(this); } else if (up == 2) shell.gameObject.SetActive(true); else lights.enabled = true; up++;
             }
             public void Step(DragSite site, float dt, bool near)
             {
@@ -392,15 +393,17 @@ namespace PSXRacing
             int wait = 0; foreach (var d in order) if (!d.player && d.step == Step.Line) wait++; if (wait > 2) return false;
             holdLeft -= tick; return true;
         }
-        /// <summary>A pair's place in the line is where it stands. Two pairs that came home by the two sides were counted in the order they were seen coming; where the ways meet the
-        /// other one got in front, kept the second place free for nobody, and both stood there for good, and he behind them (12-30, the queue test after nine runs).</summary>
+        /// <summary>The cars of the line never push each other: they go by their ways, and who has to wait for whom is settled there (Before, Clear). Two that touched where the ways home
+        /// meet were thrown off, and each held the other one off its place for good: the front of the line never came (12-30, the merge test).</summary>
+        void Apart(Shown c) { if (c == null || c.Box == null) return; foreach (var d in duos) foreach (var o in d.car) if (o != null && o != c && o.Box != null) Physics.IgnoreCollision(c.Box, o.Box, true); }
+        /// <summary>A pair's place in the line is where it stands: who is in the rows with both cars, while the pair counted before it is not yet where the two ways home meet, goes first.</summary>
         void InOrder()
         {
             if (ToolOldOrder) return; float Far(Duo d) => Mathf.Max(d.car[0].Left, d.car[1].Left);
             for (int i = 0; i < order.Count - 1; i++)
             {
                 var a = order[i]; if (a.player) continue; int j = i + 1; if (order[j].player) { if (InRows()) continue; j++; } if (j >= order.Count) return;
-                var b = order[j]; if (Far(b) > 45f || Far(a) < Far(b) + 3f) continue; order[i] = b; order[j] = a; a.held = b.held = 0f; Debug.Log($"[DragLine] pair {duos.IndexOf(b)} stands before pair {duos.IndexOf(a)}: it goes first ({Far(b):0} and {Far(a):0} m to the front)");
+                var b = order[j]; if (Far(b) > 32f || Mathf.Min(a.car[0].Left, a.car[1].Left) < 46f) continue; order[i] = b; order[j] = a; a.held = b.held = 0f; Debug.Log($"[DragLine] pair {duos.IndexOf(b)} stands before pair {duos.IndexOf(a)}: it goes first ({Far(b):0} and {Far(a):0} m to the front)");
             }
         }
         /// <summary>The pair at the front could go and does not come: after this long he goes before it, s.</summary>
@@ -461,7 +464,7 @@ namespace PSXRacing
                             if (c.Left < 1.2f) c.Take(home[d.side * 2 + i], 0.8f); else { want = 5f; break; }
                         }
                         var q = c.Here; bool track = Mathf.Abs(q.y) < 19.5f, tail = c.Left < 90f; c.top = track ? d.off ? Mathf.Min(16f, Coast(q.x)) : Coast(q.x) : tail ? 5f : 14f;
-                        want = Mathf.Min(c.top, DragRival.Creep(c.Left - Back(d))); var p = ToolOldOrder ? null : Before(d); if (p != null) want = Mathf.Min(want, DragRival.Creep(c.Left - p.car[i].Left - Gap + 0.3f)); break;   // (not past who is counted before him: he lets him in where the two ways home meet)
+                        want = Mathf.Min(c.top, DragRival.Creep(c.Left - Back(d))); var p = ToolOldOrder ? null : Before(d); if (p != null) want = Mathf.Min(want, DragRival.Creep(c.Left - Mathf.Max(p.car[0].Left, p.car[1].Left) - Gap + 0.3f)); break;   // (not past who is counted before him: he lets both cars in where the two ways home meet; the one crosses the other's row)
                     }
                     case Step.ToBox: s0 = 13f + c.axle; want = Mathf.Min(6.5f, DragRival.Creep(c.Left - s0)); ready &= c.Left - s0 < 0.15f && c.v < 0.15f; break;
                     case Step.Burn:
