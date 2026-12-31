@@ -43,7 +43,8 @@ namespace PSXRacing.EditorTools
             if (above != null) { cam.transform.position = above.position - above.forward * 11f + Vector3.up * 8f; cam.transform.rotation = Quaternion.LookRotation(above.forward * 34f - Vector3.up * 11f); }
             cam.targetTexture = rt; var moved = new List<Canvas>();
             if (above == null) foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) if (c.isRootCanvas && c.isActiveAndEnabled && c.renderMode == RenderMode.ScreenSpaceOverlay) { moved.Add(c); c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.05f; }
-            Canvas.ForceUpdateCanvases(); cam.Render(); var prev = RenderTexture.active; RenderTexture.active = rt; var tex = new Texture2D(W, H, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
+            var blur = SpeedBlurPrefs.Forced; SpeedBlurPrefs.Forced = SpeedBlurMode.Off;   // (the HUD hangs before the camera for the picture and would smear with the road)
+            Canvas.ForceUpdateCanvases(); cam.Render(); SpeedBlurPrefs.Forced = blur; var prev = RenderTexture.active; RenderTexture.active = rt; var tex = new Texture2D(W, H, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
             RenderTexture.active = prev; cam.targetTexture = was; foreach (var c in moved) c.renderMode = RenderMode.ScreenSpaceOverlay; cam.transform.SetPositionAndRotation(p0, r0);
             string f = System.IO.Path.Combine(dir, name + ".png"); System.IO.File.WriteAllBytes(f, tex.EncodeToPNG()); Object.Destroy(tex); rt.Release(); Object.Destroy(rt); Say("picture " + f);
         }

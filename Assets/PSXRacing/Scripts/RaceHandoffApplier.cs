@@ -694,24 +694,33 @@ namespace PSXRacing
         /// the catalog colour, so an opponent — and a car nobody has painted —
         /// takes exactly the path it always did.</param>
         /// <summary>A club brings what it likes, and that can be the same car twice (clubs152): the second one in the paint farthest from the first's, so
-        /// that two drivers are told apart on the road. His own car counts too.</summary>
+        /// that two drivers are told apart on the road. His own car counts too. Many shells ship in one paint only: those get a mixed one out of a street's
+        /// ordinary colors (PaintMix).</summary>
         void OtherPaint(CarController car, int i)
         {
-            var shell = car.GetComponent<CarBody>(); var def = shell != null ? shell.Def : null; if (def == null || def.SkinCount < 2) return;
+            var shell = car.GetComponent<CarBody>(); var def = shell != null ? shell.Def : null; if (def == null || def.SkinCount < 1) return;
             var used = new List<int>();
             void Note(CarController o) { var b = o != null && o != car ? o.GetComponent<CarBody>() : null; if (b != null && b.Def == def) used.Add(b.skinIndex); }
             for (int k = 0; k < i; k++) Note(aiCars[k]);
             Note(playerCar);
             if (!used.Contains(shell.skinIndex)) return;
-            int best = -1; float far = 0f;
-            for (int s = 0; s < def.SkinCount; s++)
+            var may = new List<int>(); for (int s = 0; s < def.SkinCount; s++) may.Add(s);
+            if (PaintMix.On && PaintMix.Can(def)) foreach (var c in StreetPaints) may.Add(PaintMix.Code(c));
+            int best = -1; float far = 0.02f;
+            foreach (int s in may)
             {
-                var c = LifeSim.Paint.ColorOf(def, s); float near = float.MaxValue;
-                foreach (int u in used) { var o = LifeSim.Paint.ColorOf(def, u); near = Mathf.Min(near, Mathf.Abs(c.r - o.r) + Mathf.Abs(c.g - o.g) + Mathf.Abs(c.b - o.b)); }
+                Color c = PaintMix.PaintOf(def, s); float near = float.MaxValue;
+                foreach (int u in used) { Color o = PaintMix.PaintOf(def, u); near = Mathf.Min(near, Mathf.Abs(c.r - o.r) + Mathf.Abs(c.g - o.g) + Mathf.Abs(c.b - o.b)); }
                 if (near > far) { far = near; best = s; }
             }
-            shell.Apply(def, best >= 0 ? best : (shell.skinIndex + 1) % def.SkinCount);
+            if (best >= 0) shell.Apply(def, best);
         }
+
+        static readonly Color32[] StreetPaints =
+        {
+            new Color32(222, 220, 212, 255), new Color32(24, 24, 27, 255), new Color32(26, 38, 84, 255), new Color32(30, 66, 42, 255),
+            new Color32(206, 158, 30, 255), new Color32(150, 154, 158, 255), new Color32(124, 22, 26, 255), new Color32(196, 88, 28, 255),
+        };
 
         static void ApplyShell(CarController car, CarSpec spec, string paintSkin = null)
         {
