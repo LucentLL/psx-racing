@@ -484,6 +484,7 @@ namespace PSXRacing.City
         static Decision Decide(int chain, int k)
         {
             long key = Key(chain, k);
+            if (chain >= StayChain) return StayDecide(key);   // (HOUSESTAY) one of today's poles, or none
             if (cache.TryGetValue(key, out var d)) return d;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             d = DecideNow(chain, k);
@@ -508,7 +509,7 @@ namespace PSXRacing.City
             var run = L.edgesOf[chain];
             int lo = 0, hi = run.Length - 1;
             while (lo < hi) { int mid = (lo + hi + 1) >> 1; if (L.startOf[run[mid]] <= arc) lo = mid; else hi = mid - 1; }
-            int ei = run[lo];
+            int ei = run[lo]; if (CityHouses.HouseStayOn && StayEdge(ei)) return none;   // (that street keeps today's poles: CityPoles.Stay.cs)
             var map = mapNow;
             var e = map.edges[ei];
             float local = arc - L.startOf[ei];
@@ -660,23 +661,23 @@ namespace PSXRacing.City
                 segScratch.Clear(); edgeSeen.Clear(); edgeList.Clear();
                 float reach = StationReachM;
                 map.EdgeSegsInRect(min - Vector2.one * reach, max + Vector2.one * reach, segScratch);
-                foreach (int packed in segScratch) { int ei = packed >> 12; if (L.chainOf[ei] >= 0 && edgeSeen.Add(ei)) edgeList.Add(ei); }
+                foreach (int packed in segScratch) { int ei = packed >> 12; if ((L.chainOf[ei] >= 0 || StayEdge(ei)) && edgeSeen.Add(ei)) edgeList.Add(ei); }
                 edgeList.Sort();
                 foreach (int ei in edgeList)
                 {
                     int chain = L.chainOf[ei];
                     var e = map.edges[ei];
                     float c0 = L.startOf[ei], c1 = c0 + e.length;
-                    int k0 = Mathf.Max(0, Mathf.FloorToInt(c0 / PitchM) - 1), k1 = Mathf.CeilToInt(c1 / PitchM) + 1;
+                    int k0 = Mathf.Max(0, Mathf.FloorToInt(c0 / PitchM) - 1), k1 = Mathf.CeilToInt(c1 / PitchM) + 1; bool stay = StayRange(ei, ref chain, ref k0, ref k1);
                     for (int k = k0; k <= k1; k++)
                     {
-                        float arc = StationArc(chain, k);
-                        if (arc < c0 || arc >= c1) continue;   // another edge's station
+                        float arc = stay ? 0f : StationArc(chain, k); Vector2 kept = default; if (stay && !StayFoot(chain, k, ei, out kept)) continue;
+                        if (!stay && (arc < c0 || arc >= c1)) continue;   // another edge's station
                         // only the stations whose pole could stand in or by this
                         // tile (a foot is at most StationReachM off its station):
                         // a long edge's far stations are other tiles' business
                         float sl = L.dirOf[ei] > 0 ? arc - c0 : c1 - arc;
-                        var nominal = e.PointAt(sl);
+                        var nominal = stay ? kept : e.PointAt(sl);
                         if (nominal.x < min.x - StationReachM || nominal.y < min.y - StationReachM ||
                             nominal.x > max.x + StationReachM || nominal.y > max.y + StationReachM) continue;
                         var d = Decide(chain, k);
@@ -703,7 +704,7 @@ namespace PSXRacing.City
                             continue;
                         }
                         pt.stations++;
-                        { var standing = d.pole; standing.foot.y += CityRail.CutAt(f); pt.poles.Add(standing); }   // (RAIL-1217) in the track's cut the pole's foot goes down to the earth there
+                        { var standing = d.pole; if (!stay) standing.foot.y += CityRail.CutAt(f); pt.poles.Add(standing); }   // (RAIL-1217) in the track's cut the pole's foot goes down to the earth there
                         pt.heads.Add(d.pole.lens);
                         pt.headMercury.Add(CityMeshes.MercuryStreet(e));
                         int next = SpanFrom(chain, k, out int why);
@@ -805,19 +806,19 @@ namespace PSXRacing.City
             var L = lines;
             stSegs.Clear(); stSeen.Clear(); stEdges.Clear();
             map.EdgeSegsInRect(lo, hi, stSegs);
-            foreach (int packed in stSegs) { int ei = packed >> 12; if (L.chainOf[ei] >= 0 && stSeen.Add(ei)) stEdges.Add(ei); }
+            foreach (int packed in stSegs) { int ei = packed >> 12; if ((L.chainOf[ei] >= 0 || StayEdge(ei)) && stSeen.Add(ei)) stEdges.Add(ei); }
             stEdges.Sort();
             foreach (int ei in stEdges)
             {
                 int chain = L.chainOf[ei];
                 var e = map.edges[ei];
                 float c0 = L.startOf[ei], c1 = c0 + e.length;
-                int k0 = Mathf.Max(0, Mathf.FloorToInt(c0 / PitchM) - 1), k1 = Mathf.CeilToInt(c1 / PitchM) + 1;
+                int k0 = Mathf.Max(0, Mathf.FloorToInt(c0 / PitchM) - 1), k1 = Mathf.CeilToInt(c1 / PitchM) + 1; bool stay = StayRange(ei, ref chain, ref k0, ref k1);
                 for (int k = k0; k <= k1; k++)
                 {
-                    float arc = StationArc(chain, k);
-                    if (arc < c0 || arc >= c1) continue;
-                    var nominal = e.PointAt(L.dirOf[ei] > 0 ? arc - c0 : c1 - arc);
+                    float arc = stay ? 0f : StationArc(chain, k); Vector2 kept = default; if (stay && !StayFoot(chain, k, ei, out kept)) continue;
+                    if (!stay && (arc < c0 || arc >= c1)) continue;
+                    var nominal = stay ? kept : e.PointAt(L.dirOf[ei] > 0 ? arc - c0 : c1 - arc);
                     if (nominal.x < lo.x || nominal.y < lo.y || nominal.x > hi.x || nominal.y > hi.y) continue;
                     into.Add((chain, k));
                 }

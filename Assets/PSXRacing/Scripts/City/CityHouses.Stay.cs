@@ -40,11 +40,11 @@ namespace PSXRacing.City
                     for (int n = r.ReadInt32(); n > 0; n--)
                     {
                         var h = new House { kind = 4, c = new Vector2(r.ReadSingle(), r.ReadSingle()), u = new Vector2(r.ReadSingle(), r.ReadSingle()), hu = r.ReadSingle(), hv = r.ReadSingle(), eaveH = r.ReadSingle(), riseH = r.ReadSingle(), front = new Vector2(r.ReadSingle(), r.ReadSingle()) };
-                        long k = TKey(Mathf.FloorToInt(h.c.x / TileM), Mathf.FloorToInt(h.c.y / TileM)); if (!fi.TryGetValue(k, out var l)) fi[k] = l = new List<House>(); l.Add(h);
+                        long k = TKey(Mathf.FloorToInt((h.c.x - 3f) / TileM), Mathf.FloorToInt((h.c.y - 3f) / TileM)); if (!fi.TryGetValue(k, out var l)) fi[k] = l = new List<House>(); l.Add(h);   // (3 m: a tile's last cell reaches half a metre past its border, its first house stands 7.5 m in)
                     }
                     if ((state == 1) == CityMeshes.SmallBldg3On) { stFront = fr; stLeft = lf; stFill = fi; }
                 }
-                stTiles = tl;
+                stTiles = tl; if (r.BaseStream.Position < r.BaseStream.Length) CityPoles.StayRead(r);   // (today's poles)
             }
         }
 
@@ -53,6 +53,21 @@ namespace PSXRacing.City
 
         /// <summary>A street today's game does not have: no house turns to it.</summary>
         static bool StayNew(int edge) { if (!HouseStayOn) return false; StayLoad(); return stNew != null && stNew.Contains(edge); }
+
+        /// <summary>The nearest street in <paramref name="ei"/> is one today's game does not have: look again without those. False: there is no other.</summary>
+        internal static bool StayStreet(CityMap map, Vector2 p, float r, ref int ei, ref float s, ref float dist)
+        {
+            if (!StayNew(ei)) return true; int b = -1; float bs = 0f, bd = float.MaxValue; segs.Clear(); map.EdgeSegsInRect(p - Vector2.one * r, p + Vector2.one * r, segs);
+            foreach (int packed in segs)
+            {
+                int o = packed >> 12, si = packed & 0xFFF; var e = map.edges[o]; if (e.link || StayNew(o)) continue; Vector2 a = e.pts[si], d = e.pts[si + 1] - a; float L2 = d.sqrMagnitude, t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f, dd = Vector2.Distance(p, a + d * t);
+                if (dd < bd) { bd = dd; b = o; bs = e.s[si] + Mathf.Sqrt(L2) * t; }
+            }
+            ei = b; s = bs; dist = bd; return b >= 0 && bd <= r;
+        }
+
+        /// <summary>Tools and the poles: the lists are read.</summary>
+        internal static void StayReady() { if (HouseStayOn) StayLoad(); }
 
         /// <summary>Does a listed house stand in a street of now (its pavement and <paramref name="room"/> m)?</summary>
         static bool StayInWay(CityMap map, Vector2 c, float half, float room)

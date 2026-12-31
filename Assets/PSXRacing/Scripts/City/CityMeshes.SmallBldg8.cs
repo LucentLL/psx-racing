@@ -123,6 +123,7 @@ namespace PSXRacing.City
                 Vector2 p = m + n * d;
                 if (k > 0 && !map.FootprintClear(m + n * (d - 6f), 0.3f)) break;   // (another building stands in the view)
                 if (!map.NearestRoadPoint(p, r + 14f, true, out int ei, out float s, out float rd)) continue;
+                if (CityHouses.HouseStayOn && !CityHouses.StayStreet(map, p, r + 14f, ref ei, ref s, ref rd)) continue;   // (a side street of a redone lap gives no shop a second front)
                 var e = map.edges[ei];
                 if (e.cls >= 5 || e.tunnel || e.bridge || e.ElevatedAt(s)) continue;
                 Vector2 q = e.PointAt(s) - m; float dq = q.magnitude;
