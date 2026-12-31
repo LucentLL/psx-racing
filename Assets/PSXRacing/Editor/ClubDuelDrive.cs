@@ -111,12 +111,12 @@ namespace PSXRacing.EditorTools
         {
             string f = ClubDuelDrive.Env("PSX_DUEL_SHEET", ""); if (f.Length == 0 || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             const int W = 1920, H = 1080; var cam = new GameObject("SheetEye").AddComponent<Camera>(); cam.transform.position = Vector3.down * 5000f; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.10f, 0.11f, 0.13f); cam.farClipPlane = 3f; var rt = new RenderTexture(W, H, 24); cam.targetTexture = rt;
-            var moved = FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c => c.isRootCanvas && c.isActiveAndEnabled && c.renderMode == RenderMode.ScreenSpaceOverlay).ToList(); Say("canvases: " + string.Join(", ", moved.Select(c => c.name + " " + c.sortingOrder)));
+            var moved = FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c => c.isRootCanvas && c.isActiveAndEnabled && c.renderMode != RenderMode.WorldSpace).ToList(); var had = moved.ToDictionary(c => c, c => (c.renderMode, c.worldCamera, c.planeDistance)); Say("canvases: " + string.Join(", ", moved.Select(c => c.name + " " + c.sortingOrder)));
             // (the one that shows the game's own picture, black here, lies over the rest)
             var game = moved.Where(c => c.GetComponentsInChildren<RawImage>().Any(r => r.texture is RenderTexture && r.rectTransform.rect.width * r.canvas.scaleFactor > Screen.width * 0.6f)).ToList(); foreach (var c in game) { moved.Remove(c); c.enabled = false; }
             foreach (var c in moved) { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = 1f; }
             Canvas.ForceUpdateCanvases(); cam.Render(); var was = RenderTexture.active; RenderTexture.active = rt; var tex = new Texture2D(W, H, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply(); RenderTexture.active = was;
-            foreach (var c in moved) c.renderMode = RenderMode.ScreenSpaceOverlay; foreach (var c in game) c.enabled = true; File.WriteAllBytes(f, tex.EncodeToPNG()); Destroy(tex); cam.targetTexture = null; Destroy(cam.gameObject); rt.Release(); Say("picture " + f);
+            foreach (var c in moved) { c.planeDistance = had[c].planeDistance; c.worldCamera = had[c].worldCamera; c.renderMode = had[c].renderMode; } foreach (var c in game) c.enabled = true; File.WriteAllBytes(f, tex.EncodeToPNG()); Destroy(tex); cam.targetTexture = null; Destroy(cam.gameObject); rt.Release(); Say("picture " + f);
         }
 
         static string Car(OwnedCar c) => string.Join(", ", typeof(OwnedCar).GetFields(Any).Where(f => !f.IsStatic && (f.FieldType == typeof(float) || f.FieldType == typeof(int) || f.FieldType == typeof(bool) || typeof(IList).IsAssignableFrom(f.FieldType)))
