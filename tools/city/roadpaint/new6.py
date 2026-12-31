@@ -51,9 +51,9 @@ class Duo(TW.Two):   # both directions on one base line, each with its own left 
         if O: PF.Road.ybars[A.name]=O
 SHOP=bool(os.environ.get('SHOP'))   # Shopping Center Drive east of North Tryon Street (13220, 15334, 13222): after version 4.1, own switch until it is accepted
 def table_():
-    Q=json.load(open('rd10/new6.json')); Q.update(json.load(open('rd10/shop.json')) if SHOP else {}); Q.update({**json.load(open('rd10/legs.json')),**json.load(open('rd10/side7.json'))} if os.environ.get('ENDS','1')=='1' else {}); return Q   # legs.json: the legs GROUND added on 12-30 (25622, 25623, 25625)
+    Q=json.load(open('rd10/new6.json')); Q.update(json.load(open('rd10/shop.json')) if SHOP else {}); Q.update({**json.load(open('rd10/legs.json')),**json.load(open('rd10/side7.json'))} if os.environ.get('ENDS','1')=='1' else {}); Q.update(json.load(open('rd10/ho2.json')) if os.environ.get('HO')=='1' else {}); return Q   # legs.json: the legs GROUND added on 12-30 (25622, 25623, 25625)
 def streets(c):
-    rd=spread(PF.Read(c,['rd10/ext_new.txt','rd10/ext_legs.txt','rd10/ext_side.txt']+(['rd10/ext_shop.txt'] if SHOP else [])),c); CH,P=RL.chains(c); return {q['name']:Duo(c,int(i),P,rd,q['name'],q) for i,q in table_().items() if not q.get('one') and int(i)<len(c.P)}
+    rd=spread(PF.Read(c,['rd10/ext_new.txt','rd10/ext_legs.txt','rd10/ext_side.txt']+(['rd10/ext_shop.txt'] if SHOP else [])+(['rd10/ext_ho.txt'] if os.environ.get('HO')=='1' else [])),c); CH,P=RL.chains(c); return {q['name']:Duo(c,int(i),P,rd,q['name'],q) for i,q in table_().items() if not q.get('one') and int(i)<len(c.P)}
 def ways(c):   # one-way halves of such a street, read line by line in metres of the piece: 'line' = left line of the through lanes, 'yel' | 'rgt' = left line and right edge of the outermost lanes -> {name: (Road, piece)}
     rd=PF.Read(c,['rd10/ext_shop.txt']); O={}
     if not SHOP: return O
