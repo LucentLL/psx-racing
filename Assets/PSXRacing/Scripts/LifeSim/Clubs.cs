@@ -684,7 +684,8 @@ namespace PSXRacing.LifeSim
         {
             if (was == null || CarModelLibrary.LooksRight(was)) return was;
             CarSpec best = null; int least = int.MaxValue; float near = float.MaxValue;
-            foreach (var spec in RightCars(c))
+            var from = RightCars(c); var own = from.FindAll(CarModelLibrary.OwnBody); if (own.Count >= 8) from = own;   // (in a body of its own, where the club has enough of them)
+            foreach (var spec in from)
             {
                 int n = 0; if (times != null) times.TryGetValue(spec, out n);
                 float far = Mathf.Abs(Mathf.Log(Mathf.Max(1, spec.price) / (float)Mathf.Max(1, was.price)));

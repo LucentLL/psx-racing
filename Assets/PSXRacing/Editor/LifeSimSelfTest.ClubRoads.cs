@@ -19,7 +19,7 @@ namespace PSXRacing.EditorTools
             foreach (var c in Clubs.All)
             {
                 var right = Clubs.RightCars(c); var who = Clubs.Roster(c); var cars = who.Select(a => Clubs.MemberCar(c, a)).ToList(); var was = who.Select(a => Clubs.FirstCar(c, a)).ToList();
-                Line($"    {c.shortName}: {right.Count} of {CarCatalog.All.Count(x => c.Fits(x) && !x.IsRaceCar && !x.IsRallyCar)} cars look right, on {right.Select(Body).Distinct().Count()} bodies; {cars.Where((x, i) => x != was[i]).Count()} of {who.Length} members changed; {cars.Distinct().Count()} different cars");
+                Line($"    {c.shortName}: {right.Count} of {CarCatalog.All.Count(x => c.Fits(x) && !x.IsRaceCar && !x.IsRallyCar)} cars look right ({right.Count(CarModelLibrary.OwnBody)} in a body of their own), on {right.Select(Body).Distinct().Count()} bodies; {cars.Where((x, i) => x != was[i]).Count()} of {who.Length} members changed; {cars.Distinct().Count()} different cars");
                 Line("      " + string.Join("; ", who.Select((a, i) => a + " " + cars[i].name + " (" + Body(cars[i]) + ")" + (cars[i] == was[i] ? "" : ", was " + was[i].name + " (" + Body(was[i]) + ")"))));
                 if (right.Count <= 25) Line("      all of them: " + string.Join("; ", right.Select(x => x.name + " (" + Body(x) + ")")));
                 Check(right.Count > 0 && cars.All(x => c.Fits(x) && CarModelLibrary.LooksRight(x)), c.name + "'s members drive cars that look right");
