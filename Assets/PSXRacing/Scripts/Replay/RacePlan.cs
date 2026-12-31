@@ -321,10 +321,20 @@ namespace PSXRacing
 
         /// <summary>Can somebody stand at this spot (see the class summary)?
         /// <paramref name="eye"/> is where the lens would be.</summary>
+        const float LevelM = 1.8f;
         public static bool Stand(Vector3 at, float roadY, Vector3 outward, bool crouch, out Vector3 eye)
         {
             eye = default;
             if (!Ground(at, roadY, out float y, out bool road, out bool ok) || road || !ok) return false;
+            // Flat ground beside the road: not on a rock, the lip of a bank or a wall's edge (12-31: somebody filmed from the very tip of a cut)
+            if (FilmSpots.On)
+            {
+                if (Mathf.Abs(y - roadY) > LevelM) return false;
+                for (int k = 0; k < 8; k++)
+                {
+                    var d = Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward * 0.7f; if (!Ground(at + d, roadY, out float y2, out _, out _) || Mathf.Abs(y2 - y) > 0.32f) return false;
+                }
+            }
             // Road further out as well: a median between two carriageways, an
             // island in a junction - nobody stands there.
             foreach (float o in new[] { 2.5f, 6f })
@@ -335,6 +345,8 @@ namespace PSXRacing
             eye = new Vector3(at.x, y + (crouch ? CrouchM : EyeM), at.z);
             // Room for a person: nothing solid within an arm's length of the lens.
             if (Physics.CheckSphere(eye, 0.45f, SolidMask, QueryTriggerInteraction.Ignore)) return false;
+            // (the whole of him, and no plant either: from the knee up, so that the ground's own slope does not count)
+            if (FilmSpots.On && Physics.CheckCapsule(new Vector3(at.x, y + 0.85f, at.z), new Vector3(at.x, y + 1.6f, at.z), 0.38f, SolidMask | (1 << LayerMask.NameToLayer("Foliage")), QueryTriggerInteraction.Ignore)) return false;
             return true;
         }
 

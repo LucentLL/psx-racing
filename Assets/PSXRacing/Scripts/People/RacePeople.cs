@@ -212,18 +212,36 @@ namespace PSXRacing.People
             for (int i = 0; i < want; i++) if (!Fetch(ids[i])) return;
             finishLaid = true; crowd = new List<Guest>(); Vector3 h = f.heading, r = Vector3.Cross(Vector3.up, h); var rnd = new System.Random(raceSeed);
             Vector3? lens = plan.stations[fi].lenses.Count > 0 ? plan.stations[fi].lenses[0].pos : (Vector3?)null; float lensSide = lens.HasValue ? Mathf.Sign(Vector3.Dot(lens.Value - f.pos, r)) : -1f; int next = 0;
+            // Loose groups of two and three, each at its own distance behind the edge of the road, a few steps from the next, turned a little to one another
+            // while nothing comes. (The bigger side stands across from the camera; where a wall, a rock or a corner leaves no room, that group stands further along.)
+            float U(float lo, float hi) => lo + (hi - lo) * (float)rnd.NextDouble(); var mids = new List<Vector3>(); int[] idles = { PeopleKit.Stand, PeopleKit.Fold, PeopleKit.Talk, PeopleKit.Hips }; float lastBack = -9f;
             for (int k = 0; k < 2; k++)
             {
-                float side = k == 0 ? -lensSide : lensSide; int here = 0, most = k == 0 ? CrowdOne : CrowdOther;   // (the bigger group stands across from the camera)
-                for (int row = 0; row < 12 && here < most && next < want; row++) for (int i = 0; i < 9 && here < most && next < want; i++)
+                float side = k == 0 ? -lensSide : lensSide; int[] groups = k == 1 ? new[] { CrowdOther } : rnd.Next(2) == 0 ? new[] { 3, 3 } : new[] { 2, 2, 2 };
+                foreach (int size in groups)
                 {
-                    // (three deep at the line; where a wide road, a wall or a street corner leaves no room there: further back from it, then before and past the line)
-                    int block = row / 3, deep = row % 3 + (block == 1 ? 3 : 0); float along = (block < 2 ? 7f : block == 2 ? -2.6f : 17f) - i * 1.05f + (float)rnd.NextDouble() * 0.3f + (row % 3) * 0.4f, lat = 2.3f + deep * 1.05f + (float)rnd.NextDouble() * 0.35f; if ((i + row) % 4 == 3) continue;
-                    Vector3 at = f.pos + h * along + r * side * (f.halfWidth + lat); if (!RacePlan.Stand(at, f.pos.y, r * side, false, out var e)) continue; at.y = e.y - RacePlan.EyeM;
-                    if (lens.HasValue && (Off(at, lens.Value, f.pos - h * 80f) < 0.9f || Off(at, lens.Value, f.pos) < 0.9f || Off(at, lens.Value, f.pos + h * 90f) < 0.9f)) continue;
-                    bool close = false; foreach (var g in crowd) close |= (g.home - at).sqrMagnitude < 0.75f * 0.75f; if (close) continue;
-                    var look = Quaternion.LookRotation(Flat(f.pos - h * (14f + 10f * (float)rnd.NextDouble()) - at)); var who = Come(ids[next++], next % 3 == 0 ? PeopleKit.Fold : next % 3 == 1 ? PeopleKit.Stand : PeopleKit.Hips, at, look, "finish"); if (who == null) continue;
-                    who.joy = next % 3 == 2 ? PeopleKit.Clap : PeopleKit.Cheer; who.late = 0.5f * (float)rnd.NextDouble(); crowd.Add(who); here++;
+                    for (int tries = 0; tries < 120 && next < want; tries++)
+                    {
+                        float wide = 5f + tries * 0.12f, along = U(-wide, wide), back = U(1.6f, 5.6f); if (Mathf.Abs(along) < 1.6f || Mathf.Abs(back - lastBack) < 1.1f && tries < 80) continue;
+                        Vector3 mid = f.pos + h * along + r * side * (f.halfWidth + back); bool free = true; foreach (var m in mids) free &= (m - mid).sqrMagnitude > 3.2f * 3.2f; if (!free) continue;
+                        float turnBy = U(-35f, 35f), far = U(0.56f, 0.74f); var feet = new List<Vector3>();
+                        for (int i = 0; i < size; i++)
+                        {
+                            // (three: about a triangle with its open side to the road; two: side by side, one half a step back)
+                            float a = (size == 3 ? new[] { -70f, 65f, 180f }[i] : new[] { -95f, 80f }[i]) + turnBy + U(-14f, 14f); Vector3 at = mid + Quaternion.Euler(0f, a, 0f) * (r * -side) * (far + (size == 3 && i == 2 ? 0.2f : 0f) + U(-0.06f, 0.1f));
+                            if (!RacePlan.Stand(at, f.pos.y, r * side, false, out var e)) break; at.y = e.y - RacePlan.EyeM;
+                            if (lens.HasValue && (Off(at, lens.Value, f.pos - h * 80f) < 0.9f || Off(at, lens.Value, f.pos) < 0.9f || Off(at, lens.Value, f.pos + h * 90f) < 0.9f)) break;
+                            bool close = false; foreach (var o in feet) close |= (o - at).sqrMagnitude < 0.7f * 0.7f; if (close) break; feet.Add(at);
+                        }
+                        if (feet.Count < size) continue; mids.Add(mid); lastBack = back;
+                        foreach (var at in feet)
+                        {
+                            var toRoad = Flat(f.pos - h * U(10f, 26f) - at); var toMid = Flat(mid - at); var look = Quaternion.LookRotation(Flat(toRoad.normalized + toMid.normalized * U(0.15f, 0.55f)));
+                            int idle = idles[(next + size) % idles.Length]; if (next >= want) break; var who = Come(ids[next++], idle, at, look, "finish"); if (who == null) continue;
+                            who.joy = rnd.Next(3) == 0 ? PeopleKit.Clap : PeopleKit.Cheer; who.late = U(0f, 1.4f); crowd.Add(who);
+                        }
+                        break;
+                    }
                 }
             }
             Debug.Log($"[People] {crowd.Count} at the finish");

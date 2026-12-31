@@ -1,8 +1,10 @@
 // WHO SITS BEHIND THE GLASS (drivers151, 2026-12-30; Scripts/People/Drivers.cs): the driver, the seats' backs and the wheel, seen from outside
 // through a shell whose panes are opaque paint. The shell marks its panes in the stencil and steps its depth back there (PSX/CarPaint
 // _PSXHoleMode 1.25 and 2), this draws on those pixels alone, and the shell puts its depth back (3). Two materials of it a renderer: the first
-// only the depth, so that the nearest surface wins; the second lays what comes through over the pane as it is drawn and keeps a part of the
-// pane (_Keeps): its reflection, dirt and rain stay on him, and a dark sleeve or a seat's back is darker than the empty pane beside it. In a broken pane, and through an open door, it covers (blend One Zero): there is no glass there.
+// only the depth, so that the nearest surface wins; the second adds the light that comes through to the pane as it is drawn (blend One One), never
+// less than the pane alone: a reflection lies on the glass and covers everything behind it alike, so no outline of him cuts through it. In a broken
+// pane, and through an open door, it covers (blend One Zero): there is no glass there.
+// At the corners (Drivers.Whole): alpha 1 = his picture, alpha 0 = the corner's own color (seats, wheel).
 // Lit as PSX/Cabin seen from outside: a room under its roof, by the hour's own light, lamps and beams.
 Shader "PSX/BehindGlass"
 {
@@ -10,9 +12,7 @@ Shader "PSX/BehindGlass"
     {
         _MainTex ("Picture", 2D) = "white" {}
         _Color ("Colour", Color) = (1, 1, 1, 1)
-        _FromCorners ("Colour from the corners 0/1", Float) = 0
-        _Through ("Light that comes through", Range(0, 1)) = 0.8
-        _Keeps ("How much of the pane stays over him", Range(0, 1)) = 0.45
+        _Through ("Light that comes through", Range(0, 1)) = 0.95
         [HideInInspector] _PSXStRef ("Stencil ref", Float) = 16
         [HideInInspector] _PSXStRead ("Stencil read mask", Float) = 16
         [HideInInspector] _PSXSrc ("Blend source", Float) = 1
@@ -50,7 +50,7 @@ Shader "PSX/BehindGlass"
             sampler2D _MainTex;
             float4 _MainTex_ST;
             float4 _Color;
-            float _FromCorners, _Through, _Keeps, _LapDark, _PSXCovers;
+            float _Through, _LapDark, _PSXCovers;
             // per car: the cabin's height at a world point (a plane), and x how much of it is seen at all (it fades out far away)
             float4 _PSXSeatUp, _PSXSeatSeen;
 
@@ -77,8 +77,6 @@ Shader "PSX/BehindGlass"
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; fixed4 color : COLOR; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 wpos : TEXCOORD1; float3 wnrm : TEXCOORD2; float4 color : TEXCOORD3; float fog : TEXCOORD4; };
 
-            float3 FromSRGB(float3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
-
             v2f vert(appdata v)
             {
                 v2f o;
@@ -86,8 +84,7 @@ Shader "PSX/BehindGlass"
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
                 o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.wnrm = UnityObjectToWorldNormal(v.normal);
-                // (the cockpit's wheel carries its colours at its corners, alpha over a half: one of its own)
-                o.color = _FromCorners > 0.5 && v.color.a > 0.5 ? float4(FromSRGB(v.color.rgb), 1.0) : _Color;
+                o.color = v.color;
                 float dist = length(mul((float3x3)unity_ObjectToWorld, v.vertex.xyz) + (unity_ObjectToWorld._m03_m13_m23 - _WorldSpaceCameraPos));
                 o.fog = pow(saturate((dist - _PSXFogNear) / max(_PSXFogFar - _PSXFogNear, 1.0)), max(_PSXFogCurve, 1.0));
                 return o;
@@ -97,7 +94,7 @@ Shader "PSX/BehindGlass"
             {
                 float3 N = normalize(i.wnrm), toEye = _WorldSpaceCameraPos - i.wpos;
                 float eyeDist = length(toEye); float3 V = toEye / max(eyeDist, 1e-4);
-                float3 base = tex2D(_MainTex, i.uv).rgb * i.color.rgb;
+                float3 base = i.color.a > 0.5 ? tex2D(_MainTex, i.uv).rgb * _Color.rgb : i.color.rgb;
                 float ndl = saturate(dot(N, normalize(_PSXLightDir.xyz)));
                 float3 amb = lerp(_PSXAmbient.rgb, _PSXSkyAmbient.rgb, saturate(N.y)), sunL = _PSXLightColor.rgb * ndl;
                 if (_PSXSunModel < 0.5) { amb = saturate(amb + sunL); sunL = 0; }
@@ -115,7 +112,7 @@ Shader "PSX/BehindGlass"
                     c = PSXTone(c);
                     return fixed4(lerp(c, PSXFogTone(PSXFogTowardSun(_PSXFogColor.rgb * PSXFarHazeRing(PSXFogRing(-V, _PSXSkyRotation), -V, i.fog, 0), V)), i.fog), 0.0);
                 }
-                float seen = (1.0 - i.fog) * _PSXSeatSeen.x; return fixed4(PSXTone(c * _Through) * seen, (1.0 - _Keeps) * seen);
+                float seen = (1.0 - i.fog) * _PSXSeatSeen.x; return fixed4(PSXTone(c * _Through) * seen, 0.0);
             }
             ENDCG
         }

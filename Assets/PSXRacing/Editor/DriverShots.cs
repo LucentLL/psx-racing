@@ -18,6 +18,7 @@ namespace PSXRacing.EditorTools
     ///           And in numbers: how far his skin stays inside the shell's (roof, sides), and whether anything of him stands outside.
     ///   broken  the left glass shattered (DamageCabin's own way) with him in it; a door open.
     ///   cost    eight cars at one venue: the paint shader as it was before (PSX/CarPaintBefore, laid into the test project only), row OFF, row ON.
+    ///   all     every shell with a glass mask, by day: somebody at its wheel from the side and from the front, then the player's own figure; the measures.
     ///   list    every shell without a glass mask: nobody is seen in those.
     /// </summary>
     public static class DriverShots
@@ -25,6 +26,9 @@ namespace PSXRacing.EditorTools
         static readonly StringBuilder log = new StringBuilder(); static string dir; static Camera cam; static Light sun; static PSXGlobals globals;
         static void L(string s) { log.AppendLine(s); Debug.Log("[Drivers] " + s); File.WriteAllText(Path.Combine(dir, "drivers.txt"), log.ToString()); }
         static string Env(string n, string d) { var v = System.Environment.GetEnvironmentVariable(n); return string.IsNullOrEmpty(v) ? d : v; }
+
+        /// <summary>Opens the project and closes it: scripts compiled and imported, before a run takes the graphics card.</summary>
+        public static void Nothing() => Debug.Log("PREP READY");
 
         [MenuItem("PSX Racing/People/Driver Shots")]
         public static void Run()
@@ -75,7 +79,30 @@ namespace PSXRacing.EditorTools
                     Drivers.Clear(); DriveSide.Override = null; foreach (var g in away) g.SetActive(true);
                 }
             if (parts.Contains("cost")) Cost(mine, field, pairs);
+            if (parts.Contains("all")) All(mine);
         }
+
+        /// <summary>One look into every car that has a driver.</summary>
+        static void All(CarController car)
+        {
+            foreach (var o in Object.FindObjectsByType<CarController>(FindObjectsSortMode.None)) if (o != car && Vector3.Distance(o.transform.position, car.transform.position) < 30f) o.gameObject.SetActive(false);
+            Hour("day"); int n = 0, mine = int.Parse(Env("PSX_DRV_MINE", "8")); var some = Env("PSX_DRV_ONLY", "").Split(',').Where(s => s != "").ToList();
+            foreach (var key in CarCatalog.All.Select(s => CarModelLibrary.KeyFor(s)).Where(k => !string.IsNullOrEmpty(k)).Distinct().OrderBy(k => k))
+            {
+                if (some.Count > 0 && !some.Contains(key)) continue;
+                try
+                {
+                    var body = Shell(car, key); if (body == null || !Drivers.Masked(body)) { L($"all: {key} stays empty"); continue; } Steer(car, 0f); int id = Drivers.FigureFor(key, new[] { mine }); var seat = Drivers.Put(car, id); if (seat == null || seat.Root == null) { L("FAIL nobody sits in " + key); continue; }
+                    Drivers.Step(0f); bool rhd = DriveSide.IsRHD(car); float side = rhd ? 1f : -1f; var t = car.transform; Vector3 P(float x, float y, float z) => t.TransformPoint(new Vector3(x, y, z)); L($"all: {key}, {(rhd ? "right" : "left")} hand drive, figure {id:000}, eye {seat.Root.localPosition:F2}"); Inside(seat, body, 0f); float eye = seat.Root.localPosition.y;
+                    void Two(string w, bool front) { cam.fieldOfView = 30f; Small($"all_{key}_{w}side", P(side * 3.3f, eye + 0.1f, -0.1f), P(0f, eye - 0.25f, -0.15f), 34f); if (front) Small($"all_{key}_{w}front", P(side * 1.3f, eye + 0.35f, 4.6f), P(0f, eye - 0.3f, 0.2f), 27f); }
+                    Two("", true); Drivers.Put(car, mine); Drivers.Step(0f); Two("mine_", false); Drivers.Clear(); n++;
+                }
+                catch (System.Exception e) { L("FAIL " + key + ": " + e); }
+                finally { Drivers.Clear(); DriveSide.Override = null; }
+            }
+            L($"all: {n} shells");
+        }
+        static void Small(string name, Vector3 eye, Vector3 at, float fov) { cam.fieldOfView = fov; File.WriteAllBytes(Path.Combine(dir, name + ".png"), Pixels(eye, Quaternion.LookRotation(at - eye, Vector3.up), 960, 540)); }
 
         /// <summary>The RX-7 the owner drove when he asked (12-31): the Japanese one, its wheel on the right.</summary>
         internal const string HisRx7 = "mazda_rx_7_type_r_s__fd__j___95";
@@ -113,7 +140,7 @@ namespace PSXRacing.EditorTools
             var body = Shell(car, key); if (body == null) { L("FAIL no shell " + key); return; }
             var spec = SpecFor(key); bool rhd = DriveSide.IsRHD(car); var box = car.GetComponent<BoxCollider>(); var t = car.transform; L($"{who}: {key} as {(spec != null ? spec.id : "-")}, {(rhd ? "right" : "left")} hand drive, figure {id:000}, {CarHD.Diag(body.bodyRenderer.sharedMaterial)}");
             Steer(car, 0f); var seat = Drivers.Put(car, id); if (seat == null || seat.Root == null) { L($"FAIL nobody sits in {key} (mask {Drivers.Masked(body)}, kit loop of the seat {(PeopleKit.Load(id) != null ? PeopleKit.Load(id).LoopOf(Drivers.SeatKind) : -9)})"); return; }
-            L($"  sits at {seat.Root.localPosition:F3}, fit {seat.Fit.scale:0.000} x {seat.Fit.ScaleY / seat.Fit.scale:0.000} high x {seat.Fit.widthFit:0.000} wide, {seat.Man.sharedMesh.vertexCount} corners, {seat.Man.sharedMesh.triangles.Length / 3} triangles; shell {body.bodyFilter.sharedMesh.triangles.Length / 3}");
+            L($"  sits at {seat.Root.localPosition:F3}, fit {seat.Fit.scale:0.000} x {seat.Fit.ScaleY / seat.Fit.scale:0.000} high x {seat.Fit.widthFit:0.000} wide, {seat.Man.sharedMesh.vertexCount} corners, {seat.Man.sharedMesh.GetIndexCount(0) / 3} triangles; shell {body.bodyFilter.sharedMesh.triangles.Length / 3}");
             foreach (float s in new[] { 0f, 10f, -10f }) { Steer(car, s); Drivers.Step(0f); Inside(seat, body, s); }
             if (parts.Contains("two"))
                 foreach (var h in new[] { "day", "night" })
@@ -135,7 +162,7 @@ namespace PSXRacing.EditorTools
         static void Inside(Drivers.Seat seat, CarBody body, float steer)
         {
             var baked = new Mesh(); seat.Man.BakeMesh(baked, true); var m = body.bodyFilter.transform.worldToLocalMatrix * seat.Man.transform.localToWorldMatrix; var scale = body.bodyFilter.transform.lossyScale; var shell = body.bodyFilter.sharedMesh; var v = shell.vertices; var tr = shell.triangles;
-            for (int i = 0; i < v.Length; i++) v[i] = Vector3.Scale(v[i], scale); var pts = baked.vertices.Select(p => Vector3.Scale(m.MultiplyPoint3x4(p), scale)).ToArray(); Object.DestroyImmediate(baked);
+            for (int i = 0; i < v.Length; i++) v[i] = Vector3.Scale(v[i], scale); var pts = baked.vertices.Take(seat.Corners).Select(p => Vector3.Scale(m.MultiplyPoint3x4(p), scale)).ToArray(); Object.DestroyImmediate(baked);
             float roof = 9f, beside = 9f; int bareUp = 0, bareSide = 0; Vector3 worstUp = default, worstSide = default; float top = pts.Max(p => p.y);
             foreach (var p in pts)
             {

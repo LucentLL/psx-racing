@@ -43,8 +43,9 @@ namespace PSXRacing.EditorTools
 
         internal static void Prime(int k)
         {
+            LaunchGrid.ForTools = true;   // (the grid as in the game: five seconds of staging, then 3-2-1)
             RaceHandoff.ClearAll(); RaceHandoff.FromLifeSim = true; RaceHandoff.TrackIndex = plan[k].venue; RaceHandoff.TimeOfDayIndex = plan[k].hour; RaceHandoff.CalendarDay = 320; RaceHandoff.WeatherOverride = (int)Weather.Clear; RaceHandoff.StartFuelPct = 100f; RaceHandoff.TrafficLevel = 1;
-            var cars = CarCatalog.All; var me = cars.FirstOrDefault(c => c.id == DriverShots.HisRx7) ?? cars[0]; People.Drivers.On = Env("PSX_RS_DRIVERS", "0") != "0"; RaceHandoff.CarSpecId = me.id; RaceHandoff.OpponentSpecIds = cars[1].id + ";" + cars[2].id + ";" + cars[3].id; RaceHandoff.OpponentSkills = "1.0;0.98;0.96";
+            var cars = CarCatalog.All; var me = cars.FirstOrDefault(c => c.id == DriverShots.HisRx7) ?? cars[0]; People.Drivers.On = Env("PSX_RS_DRIVERS", "0") != "0"; RaceHandoff.CarSpecId = me.id; RaceHandoff.OpponentSpecIds = string.Join(";", Enumerable.Range(1, Env("PSX_RS_COST", "0") != "0" ? 7 : 3).Select(i => cars[i].id)); RaceHandoff.OpponentSkills = "1.0;0.98;0.96" + (Env("PSX_RS_COST", "0") != "0" ? ";0.95;0.94;0.93;0.92" : "");
             if (plan[k].closed) { var ev = LifeSim.Events.All.FirstOrDefault(e => !e.street); if (ev != null) RaceHandoff.EventKey = ev.id + "#1"; }
         }
     }
@@ -70,6 +71,24 @@ namespace PSXRacing.EditorTools
             var rt = RenderTexture.GetTemporary(1920, 1080, 32, RenderTextureFormat.ARGB32); RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt }); var was = RenderTexture.active; RenderTexture.active = rt;
             var t = new Texture2D(1920, 1080, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); t.Apply(); RenderTexture.active = was; RenderTexture.ReleaseTemporary(rt); File.WriteAllBytes(Path.Combine(RaceShots.dir, name + ".png"), t.EncodeToPNG()); Destroy(t);
             cam.transform.SetPositionAndRotation(p, q); cam.fieldOfView = f;
+        }
+
+        /// <summary>What the drivers take of a frame on a full grid seen from behind: on and off by turns, the game all but standing still.</summary>
+        static IEnumerator Cost(RaceManager rm)
+        {
+            var cam = Camera.main; if (cam == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) yield break; float was = Time.timeScale; Time.timeScale = 0.02f; var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32); var dot = new Texture2D(1, 1, TextureFormat.RGB24, false);
+            var ms = new[] { new List<double>(), new List<double>() }; int most = 0; long[] draws = new long[2];
+            for (int round = 0; round < 16; round++)
+            {
+                int way = (round + 1) / 2 % 2; Drivers.On = way == 1; for (int i = 0; i < 45; i++) yield return null; if (way == 1) most = Mathf.Max(most, Drivers.Seats.Count);
+                for (int k = 0; k < 60; k++)
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew(); yield return null; var to = cam.targetTexture; cam.targetTexture = rt; cam.Render(); var on = RenderTexture.active; RenderTexture.active = rt; dot.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); RenderTexture.active = on; cam.targetTexture = to; ms[way].Add(sw.Elapsed.TotalMilliseconds);
+                }
+                draws[way] = UnityStats.drawCalls;
+            }
+            Drivers.On = true; Time.timeScale = was; rt.Release(); Destroy(rt); Destroy(dot); foreach (var l in ms) l.Sort(); double At(int w, double q) => ms[w][(int)((ms[w].Count - 1) * q)];
+            RaceShots.L($"  COST {rm.allCars.Count} cars on the grid, {most} drivers, whole frame waited for: fast tenth {At(0, .1):0.00} without, {At(1, .1):0.00} with ({At(1, .1) - At(0, .1):+0.00;-0.00}); middle {At(0, .5):0.00} / {At(1, .5):0.00} ({At(1, .5) - At(0, .5):+0.00;-0.00}) ms; draws {draws[0]} / {draws[1]}"); for (int i = 0; i < 40; i++) yield return null;
         }
 
         static float Nearest(RaceManager rm, Vector3 at) { float d = float.MaxValue; foreach (var c in rm.allCars) if (c != null) d = Mathf.Min(d, Vector3.Distance(c.transform.position, at)); return d; }
@@ -101,9 +120,9 @@ namespace PSXRacing.EditorTools
             if (Drivers.On)
             {
                 Vector3 C(CarController c, float x, float y, float z) => c.transform.TransformPoint(new Vector3(x, y, z)); void Side(CarController c, string w, float d) => Shoot($"{n}_drv_{w}", C(c, d, 1.25f, -1.2f), C(c, 0f, 0.8f, 0f), 42f);
-                Side(car, "whole", 3.6f); DriverShots.Smash(car, CarCatalog.All.First(c => c.id == DriverShots.HisRx7), 1, "drv_race", 94100); yield return null; yield return null; Side(car, "broken", 3.6f); Shoot($"{n}_drv_front", C(car, 1.4f, 1.3f, 4.6f), C(car, 0f, 0.8f, 0f), 36f);
+                Side(car, "whole", 3.6f); DriverShots.Smash(car, CarCatalog.All.First(c => c.id == DriverShots.HisRx7), 1, "drv_race", 94100); for (int i = 0; i < 40; i++) yield return null; Side(car, "broken", 3.6f); Shoot($"{n}_drv_front", C(car, 1.4f, 1.3f, 4.6f), C(car, 0f, 0.8f, 0f), 36f);
                 var next = rm.allCars.Where(c => c != null && c != car).OrderBy(c => (c.transform.position - car.transform.position).sqrMagnitude).FirstOrDefault(); if (next != null) { Side(next, "rival", -3.6f); Shoot($"{n}_drv_rival_front", C(next, -1.4f, 1.3f, 4.6f), C(next, 0f, 0.8f, 0f), 36f); }
-                RaceShots.L($"  drivers seen: {Drivers.Seats.Count}");
+                RaceShots.L($"  drivers seen: {Drivers.Seats.Count}"); if (RaceShots.Env("PSX_RS_COST", "0") != "0") yield return Cost(rm);
             }
 
             // ---- the race ----

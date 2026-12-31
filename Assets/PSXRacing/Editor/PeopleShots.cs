@@ -197,6 +197,13 @@ namespace PSXRacing.EditorTools
             Stand(In(0.5f, 6.2f), In(0.3f, 1.4f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_group", 1920, 1080);
             Stand(In(3.0f, 4.6f), In(1.2f, 1.8f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_near", 1920, 1080);
             Stand(In(-6.5f, 5.0f), In(4f, 1.8f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_row", 1920, 1080);
+            // back from a race he won against somebody from here: they cheer, once, and stand as before afterward
+            if (PeopleLife.AtRaces)
+            {
+                Stand(In(0.5f, 6.2f), In(0.3f, 1.4f)); int before = Person.All.FindAll(q => q != null && q.Doing == PeopleKit.Cheer).Count; PeopleLife.WonTonight(LifeSimManager.State.day); yield return new WaitForSecondsRealtime(3f);
+                int joy = Person.All.FindAll(q => q != null && (q.Doing == PeopleKit.Cheer || q.Doing == PeopleKit.Clap)).Count; Say(PeopleLife.Greeting && before == 0 && joy == Person.All.Count, "back at the meet after a race won they cheer", joy + " of " + Person.All.Count); yield return Shot(set + "_cheer", 1920, 1080);
+                yield return new WaitForSecondsRealtime(10f); Say(!PeopleLife.Greeting && Person.All.FindAll(q => q != null && (q.Doing == PeopleKit.Cheer || q.Doing == PeopleKit.Clap)).Count == 0, "and it is over after ten seconds");
+            }
             yield return Pair(set);
             // the shoes of two of them, where the shadow begins
             var here = new List<Person>(Person.All); here.RemoveAll(q => (q.transform.position - Camera.main.transform.position).sqrMagnitude > 900f); for (int i = 0; i < Mathf.Min(2, here.Count); i++) { var t = here[i].transform; Vector3 eye = t.position + t.forward * 1.25f + t.right * 0.45f + Vector3.up * 0.75f; feet = new Pose(eye, Quaternion.LookRotation(t.position + Vector3.up * 0.06f - eye, Vector3.up)); yield return Shot(set + "_feet" + i, 1280, 720); }

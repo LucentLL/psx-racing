@@ -175,7 +175,7 @@ namespace PSXRacing.People
             var bind = new Matrix4x4[f.bones]; for (int i = 0; i < f.bones; i++) bind[i] = Matrix4x4.Translate(-f.at[i]);
             m.bindposes = bind; m.RecalculateBounds();
             if (f.nNew != null) { var x = Object.Instantiate(m); x.name = m.name + " look"; x.hideFlags = HideFlags.DontSave; x.SetNormals(f.nNew); x.UploadMeshData(true); f.meshNew = x; }
-            m.UploadMeshData(true); f.mesh = m; f.n = f.nNew = null; f.uv = null; return f;
+            m.UploadMeshData(true); f.mesh = m; f.n = f.nNew != null ? f.nNew : f.n; f.nNew = null; return f;   // (skin, uv and normals stay: Drivers.cs makes one mesh of him, the seats and the wheel)
         }
 
         /// <summary>
