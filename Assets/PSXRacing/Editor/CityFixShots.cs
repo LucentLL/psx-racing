@@ -52,6 +52,21 @@ namespace PSXRacing.EditorTools
             Line($"{n} tiles read, {bad} not readable; {Did()}");
             EditorApplication.Exit(0);
         }
+        /// <summary>(glass 12-31) A test box whose kit is older than the houses' own sheets draws them in siding: this run's copy gets them (nothing is saved).</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Houses()
+        {
+            if (Env("CFX_TAG", "") == "") return;
+            var kit = CityKit.Get(); if (kit == null || kit.slots == null) return;
+            foreach (var (slot, name) in new[] { (CityMeshes.Slot.HouseDetail, "CityHouseDetail"), (CityMeshes.Slot.HouseShingle, "CityHouseShingle") })
+            {
+                var m = AssetDatabase.LoadAssetAtPath<Material>("Assets/PSXRacing/Materials/" + name + ".mat"); int i = (int)slot;
+                if (m == null || (i < kit.slots.Length && kit.slots[i] == m)) continue;
+                if (i >= kit.slots.Length) Array.Resize(ref kit.slots, i + 1);
+                kit.slots[i] = m; Debug.Log("[CityFix] the kit had no " + name + ": given for this run");
+            }
+        }
+
         internal static string Did() => FormattableString.Invariant($"left out {CityTileFixes.Removed}, not found {CityTileFixes.NotFound}, set on the ground {CityTileFixes.Settled} (at most {CityTileFixes.MostMoved:0.00} m), entrances {CityTileFixes.Entrances}, the longest tile {CityTileFixes.WorstMs:0.0} ms");
 
         public static void Run()
