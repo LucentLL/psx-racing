@@ -316,6 +316,13 @@ namespace PSXRacing
                 env = new[] { "PSX_WATER_HD_SEA" }, members = new[] { "WaterLook.SeaOn" }, def = () => WaterLook.SeaDefault,
                 apply = () => WaterLook.Refresh(false),
             });
+            // light-1231 (his PC152, slide 3): CityTileFixes.Gates.cs. A tile is read once, so a change shows in the next free roam
+            Register(new LabRow
+            {
+                id = "deckgates", group = LabGroup.World, name = "PARKING DECKS: SHUT OR OPEN", when = LabWhen.NextLoad, pcOnly = true,
+                look = "Uptown, a parking deck you cannot drive into: its entrance has a steel shutter. OLD: you see floors and cars behind three posts and cannot get in. The decks you can drive into stay as they are.",
+                env = new[] { CityTileFixes.GatesEnv }, members = new[] { "CityTileFixes.Gates" }, def = () => true,
+            });
             Register(new LabRow
             {
                 id = "cityflow", group = LabGroup.World, name = "CHARLOTTE: RUNNING WATER", when = LabWhen.NextLoad,

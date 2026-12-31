@@ -12,8 +12,8 @@ namespace PSXRacing
     /// accessible or not. Showing an entrance like this is unacceptable"). The city's decks one can drive into have floors, ramps and a
     /// roof (CityDecks, CityMeshes.Decks.cs); nothing here touches them. All other entrances were a picture: 6 m of floor behind three
     /// yellow posts, parked cars behind that, and no way in. Each of these is now plainly shut: a steel shutter down to the sill, its rails
-    /// and its drum box, solid, a foot behind the wall's face. What stood behind it is not drawn, the clearance bar and the post in
-    /// the middle of the lane are gone; the two posts at the sides stay. Done while a tile is read, like the rest of CityTileFixes; the
+    /// and its drum box, a small CLOSED sign, solid, a foot behind the wall's face. What stood behind it is not drawn, the post in
+    /// the middle of the lane is gone; the clearance bar and the two posts at the sides stay. Done while a tile is read, like the rest of CityTileFixes; the
     /// tiles are not baked anew. PSX_DECKGATES=0: open, as they were.
     /// </summary>
     public static partial class CityTileFixes
@@ -25,7 +25,7 @@ namespace PSXRacing
         /// <summary>The tools: every entrance as it is read (tile, the middle of its sill, the way out, its height, deep, shut or not).</summary>
         public static Action<int, int, Vector3, Vector3, float, float, string> SeenGate;
 
-        const float GateIn = 0.30f, Slat = 0.225f, Rail = 0.11f, Drum = 0.42f;
+        const float GateIn = 0.30f, Slat = 0.16f, Rail = 0.11f, Drum = 0.42f;
 
         // p(s, o, y): s along the wall from the entrance's left edge, o into the building, y
         struct Mouth
@@ -62,10 +62,10 @@ namespace PSXRacing
                 for (int k = 0; k < q.idxN[s] && s != room; k++)
                     if (m.Box(q.v[q.idx[s][k]], 0.45f, m.w - 0.45f, -0.24f, -0.08f, m.street + 1.2f, m.head)) { steel = q.idx[s][k]; sub = s; break; }
             if (steel < 0) return false;
-            // what goes: the room behind (all of it), the bar, the post in the middle of the lane - drawn and, the post, solid
+            // what goes: the room behind (all of it) and the post in the middle of the lane, drawn and solid
             Drop(q, room, i => inside.Contains(i));
             for (int s = 0; s < q.subs; s++)
-                if (s != room) Drop(q, s, i => m.Box(q.v[i], 0.45f, m.w - 0.45f, -0.24f, -0.08f, m.street + 1.2f, m.head) || m.Box(q.v[i], m.w * 0.5f - 0.12f, m.w * 0.5f + 0.12f, -0.46f, -0.22f, m.street - 0.4f, m.street + 1.1f));
+                if (s != room) Drop(q, s, i => m.Box(q.v[i], m.w * 0.5f - 0.12f, m.w * 0.5f + 0.12f, -0.46f, -0.22f, m.street - 0.4f, m.street + 1.1f));
             var solid = d.meshes[7];
             if (solid != null) for (int s = 0; s < solid.subs; s++) Drop(solid, s, i => m.Box(solid.v[i], m.w * 0.5f - 0.12f, m.w * 0.5f + 0.12f, -0.46f, -0.22f, m.street - 0.4f, m.street + 1.1f));
             // the floor's first foot stays, as the sill the shutter stands on
@@ -105,6 +105,26 @@ namespace PSXRacing
                 pen.Quad(new Vector3(s0, GateIn - 0.035f, a), new Vector3(s1, GateIn - 0.035f, a), new Vector3(s1, GateIn, b), new Vector3(s0, GateIn, b), 0f, -1f, 0.16f);
                 pen.Tint(0.40f, 0.41f, 0.42f);
                 pen.Quad(new Vector3(s0, GateIn, b), new Vector3(s1, GateIn, b), new Vector3(s1, GateIn - 0.035f, c), new Vector3(s0, GateIn - 0.035f, c), 0f, -1f, -0.5f);
+            }
+            // the sign, at a driver's eye: dark letters of five rows on a white plate
+            {
+                const float Px = 0.042f; string word = "CLOSED"; int[][] font = { new[] { 7, 4, 4, 4, 7 }, new[] { 4, 4, 4, 4, 7 }, new[] { 7, 5, 5, 5, 7 }, new[] { 7, 4, 7, 1, 7 }, new[] { 7, 4, 7, 4, 7 }, new[] { 6, 5, 5, 5, 6 } };
+                float wide = (word.Length * 4 - 1) * Px, sy = y0 + Mathf.Min(1.65f, (yd - y0) * 0.55f), mid = m.w * 0.5f, on = GateIn - 0.06f;
+                float dir = m.along.x * m.into.y - m.along.y * m.into.x > 0f ? 1f : -1f;   // (s runs to the right as one stands before it, or to the left)
+                void Plate(float l, float r, float a, float b, float o) { float p = mid + dir * l, z = mid + dir * r; if (p > z) (p, z) = (z, p); pen.Quad(new Vector3(p, o, a), new Vector3(z, o, a), new Vector3(z, o, b), new Vector3(p, o, b), 0f, -1f); }
+                pen.Tint(1.95f, 1.95f, 1.92f); Plate(-wide * 0.5f - 0.09f, wide * 0.5f + 0.09f, sy - 0.08f, sy + 5f * Px + 0.08f, on);
+                pen.Tint(0.80f, 0.35f, 0.35f);
+                for (int c = 0; c < word.Length; c++)
+                    for (int r = 0; r < 5; r++)
+                    {
+                        int bits = font[c][r], x = 0; float left = -wide * 0.5f + c * 4 * Px, low = sy + (4 - r) * Px;
+                        while (x < 3)
+                        {
+                            if ((bits & (4 >> x)) == 0) { x++; continue; }
+                            int e = x; while (e < 3 && (bits & (4 >> e)) != 0) e++;
+                            Plate(left + x * Px, left + e * Px, low, low + Px, on - 0.012f); x = e;
+                        }
+                    }
             }
             pen.Done();
             // a car bumps into it (the bumped mesh is its own where a tile has things that are only drawn)

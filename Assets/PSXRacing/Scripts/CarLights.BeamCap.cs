@@ -15,10 +15,10 @@ namespace PSXRacing
         public const string BeamCapEnv = "PSX_BEAMCAP";
         public static bool BeamCapDefault => true;
         public static bool BeamCap = System.Environment.GetEnvironmentVariable(BeamCapEnv) is string v ? v != "0" : BeamCapDefault;
-        /// <summary>The road and all that lies by it: this much of one car's light whole, a whole pack's at most <see cref="BeamCapSpan"/> more.</summary>
-        public static float BeamCapWhole = 0.85f, BeamCapSpan = 0.35f;
+        /// <summary>The road and all that lies by it: this much of one car's light whole, from there on it bends over (his own car alone as ever, a pack at most 1.2).</summary>
+        public static float BeamCapWhole = 0.95f, BeamCapSpan = 0.25f;
         /// <summary>A car's paint: what it scatters evenly. Low, so what it mirrors shows over it.</summary>
-        public static float BeamCapPaint = 0.18f, BeamCapPaintSpan = 0.22f;
+        public static float BeamCapPaint = 0.15f, BeamCapPaintSpan = 0.20f;
         /// <summary>A pool (a car that has no place in the table) on paint that looks up: it comes in nearly level.</summary>
         public static float BeamCapPoolUp = 0.10f;
         /// <summary>What stands upright (a wall, a trunk, a post) takes this share of the road's ceiling.</summary>
@@ -26,11 +26,11 @@ namespace PSXRacing
         /// <summary>How much of the bulb's orange is left out of the light it throws (the lamps themselves keep it).</summary>
         public static float BeamCapGray = 0.35f;
         /// <summary>The beams of the others: half as strong this many metres from their lamps. The driver's own stays the plateau it was.</summary>
-        public static float BeamThinsM = 14f;
+        public static float BeamThinsM = 9f;
         /// <summary>The soft glow round a lamp's image in the paint, against the image.</summary>
         public static float BeamPaintGlow = 0.35f;
         /// <summary>Grass in a lamp's light: the share of its color and of its brightness that stays.</summary>
-        public static float BeamGrassColor = 0.50f, BeamGrassBright = 0.75f;
+        public static float BeamGrassColor = 0.60f, BeamGrassBright = 0.75f;
         static readonly int BeamCapId = Shader.PropertyToID("_PSXBeamCap"), BeamCapPId = Shader.PropertyToID("_PSXBeamCapP"), BeamLookId = Shader.PropertyToID("_PSXBeamLook");
         static float BeamThinsNow => BeamCap ? 1f / Mathf.Max(BeamThinsM * BeamThinsM, 1f) : 0f;
 

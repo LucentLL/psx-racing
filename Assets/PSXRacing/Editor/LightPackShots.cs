@@ -151,8 +151,8 @@ namespace PSXRacing.EditorTools
             rm = RaceManager.Instance; if (rm == null) { Line("no race"); EditorApplication.Exit(1); yield break; }
             path = rm.path; var me = rm.playerCar;
             foreach (var mb in me.GetComponents<MonoBehaviour>()) if (mb is PlayerCarInput) mb.enabled = false;
-            string shell = Env("LP_SHELL", "nissan_180sx");
-            if (shell != "") { var def = CarModelLibrary.Load(shell); var b = me.GetComponent<CarBody>(); if (!PaintMix.TryParse(Env("LP_SKIN", "#E5E5E2"), out int k)) k = Mathf.Max(0, Array.FindIndex(def.skinNames, x => x.IndexOf(Env("LP_SKIN", ""), StringComparison.OrdinalIgnoreCase) >= 0)); b.Apply(def, k); Line("own shell " + def.name + ", paints " + string.Join(" ", def.skinNames) + ", wears " + def.skinNames[k]); }
+            string shell = Env("LP_SHELL", "fastback_96");
+            if (shell != "") { var def = CarModelLibrary.Load(shell); var b = me.GetComponent<CarBody>(); if (!PaintMix.TryParse(Env("LP_SKIN", "white"), out int k)) k = Mathf.Max(0, Array.FindIndex(def.skinNames, x => x.IndexOf(Env("LP_SKIN", "white"), StringComparison.OrdinalIgnoreCase) >= 0)); b.Apply(def, k); Line("own shell " + def.name + ", paints " + string.Join(" ", def.skinNames) + ", wears " + (k < def.skinNames.Length ? def.skinNames[k] : PaintMix.SaveName(k))); }
             Time.captureFramerate = 30;
             while (rm.State == RaceManager.RaceState.Countdown) yield return null;
             for (int i = 0; i < 30 * EnvF("LP_RUN", 14f); i++) yield return null;

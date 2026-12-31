@@ -149,11 +149,13 @@ float4 _PSXBeamLook;     // z the soft glow round a lamp's image in the paint; w
 // The driver's own beam is a plateau so that he sees where he goes. The beams of the others were the same plateau, thirty metres long and
 // side by side: together no beams, one lit field. Theirs now thin out as light does, so each car stands behind a pool of its own.
 float PSXBeamThins(float dist) { return 1.0 / (1.0 + dist * dist * _PSXBeamLook.w); }
-float3 PSXBeamSum(float3 c, float paint, float up)
+// `open`: the light that stands before a car's panel whichever way it faces. The ceiling is reckoned from that and not from what the panel
+// takes, so a body keeps its shape: cut off panel by panel, every one of them ended at the same tone and the car was cardboard.
+float3 PSXBeamSum(float3 c, float paint, float up, float open)
 {
     if (_PSXBeamCap.x < 0.5) return c;
     float2 k = paint > 0.5 ? _PSXBeamCapP.xy : _PSXBeamCap.yz * lerp(_PSXBeamCapP.z, 1.0, up);
-    float top = max(c.r, max(c.g, c.b)), over = max(top - k.x, 0.0), span = max(k.y, 1e-3);
+    float top = max(open, max(c.r, max(c.g, c.b))), over = max(top - k.x, 0.0), span = max(k.y, 1e-3);
     c *= (top - over + span * (1.0 - exp(-over / span))) / max(top, 1e-4);
     return lerp(c, dot(c, float3(0.2126, 0.7152, 0.0722)).xxx, _PSXBeamCapP.w);
 }
@@ -357,8 +359,8 @@ void PSXHeadlightsCore(float3 wpos, float3 N, float3 V, float power, float specO
 {
     diff = PSXCarPools(wpos, N, facingOn);   // (NIGHT 3; zero when off)
     spec = float3(0.0, 0.0, 0.0);
-    float isPaint = facingOn > 1.5 ? 1.0 : 0.0, isUp = facingOn > 0.5 ? smoothstep(0.25, 0.75, N.y) : 1.0;
-    if (_PSXHeadCount < 0.5) { diff = PSXBeamSum(diff, isPaint, isUp); return; }
+    float isPaint = facingOn > 1.5 ? 1.0 : 0.0, open = 0.0, isUp = facingOn > 0.5 ? smoothstep(0.25, 0.75, N.y) : 1.0;
+    if (_PSXHeadCount < 0.5) { diff = PSXBeamSum(diff, isPaint, isUp, open); return; }
     int count = (int)_PSXHeadCount;
     for (int j = 0; j < PSX_MAX_HEADLIGHTS; j++)
     {
@@ -434,6 +436,7 @@ void PSXHeadlightsCore(float3 wpos, float3 N, float3 V, float power, float specO
         float3 toLamp = -d / max(dist, 0.05);
         float facing = facingOn > 1.5 ? saturate(dot(N, toLamp)) : facingOn > 0.5 ? PSXBeamFacing(N, toLamp) : 1.0;
         diff += _PSXHeadColor[j].rgb * ((spread * cut * att + spill) * front * facing * deck);
+        if (facingOn > 1.5) open += _PSXHeadColor[j].r * ((spread * cut * att + spill) * front * deck);
 
         if (specOn > 0.5)
         {
@@ -462,7 +465,7 @@ void PSXHeadlightsCore(float3 wpos, float3 N, float3 V, float power, float specO
             spec += _PSXHeadColor[j].rgb * (max(_PSXHeadColor[j].w, 0.0) * nh * spread * front * reach * seen * deck);
         }
     }
-    diff = PSXBeamSum(diff, isPaint, isUp);
+    diff = PSXBeamSum(diff, isPaint, isUp, open);
 }
 
 // ---------------------------------------------------------------------------
