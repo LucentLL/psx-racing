@@ -164,6 +164,12 @@ namespace PSXRacing.EditorTools
                     Side(car, "night_mine", 3.6f); if (next != null) { Side(next, "night_rival", -3.6f); Shoot($"{n}_drv_night_front", C(next, -1.4f, 1.3f, 4.6f), C(next, 0f, 0.8f, 0f), 36f); } Shoot($"{n}_night_field");
                 }
             }
+            if (RaceShots.plan[k].only == "flag" && PeopleLife.TheFlagger != null)
+            {
+                var g = PeopleLife.TheFlagger; Vector3 o = g.home; var turn = g.p.transform; string Under(Vector3 a) => Physics.Raycast(a + Vector3.up * 1.2f, Vector3.down, out var h, 4f, ~((1 << 2) | (1 << LayerMask.NameToLayer("Foliage"))), QueryTriggerInteraction.Ignore) ? $"{h.collider.name} ({LayerMask.LayerToName(h.collider.gameObject.layer)}, {(h.point.y - a.y) * 100f:+0;-0;0} cm)" : "nothing";
+                bool paved = RacePlan.PavedWithin(o, 6f, out float how, out string what); RaceShots.L($"  FLAGGER {RaceShots.plan[k].name}: left foot on {Under(o - turn.right * 0.12f)}, right foot on {Under(o + turn.right * 0.12f)}; pavement {(paved ? $"{how:0.0} m away ({what})" : "none within 6 m")}; {Vector3.Distance(o, car.transform.position):0} m from his car");
+                RaceShots.Say(!paved || how >= 0.61f, "the flagger is off the pavement", paved ? how.ToString("0.0") + " m" : "over 6 m");
+            }
             if (RaceShots.plan[k].only is "start" or "flag") yield break;
 
             // ---- the race ----

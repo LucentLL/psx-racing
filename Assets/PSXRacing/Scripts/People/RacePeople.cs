@@ -158,16 +158,20 @@ namespace PSXRacing.People
             // (a wide road: he stands ahead of the outer car, as far in as he can come back from in time)
             if (best > RunFastMS * RunLongS) { mark = aside + (mark - aside) * (RunFastMS * RunLongS / best); if (Under(mark, mid.y, out my)) mark.y = my; best = RunFastMS * RunLongS; }
             markFace = Quaternion.LookRotation(-h); runS = Mathf.Clamp(best / RunFastMS, 0.4f, RunLongS);
-            starter = Come(who, PeopleKit.Signal, mark, markFace, "starter"); if (starter == null) return; starter.idle = PeopleKit.Stand; starter.p.Act(PeopleKit.Signal, 1.2f);
+            starter = Come(who, PeopleKit.Signal, mark, markFace, "starter"); if (starter == null) return; starter.idle = PeopleKit.Stand; starter.p.Act(PeopleKit.Signal, 0f); signFrom = Time.time; armsUp = false;
             Debug.Log($"[People] starter {who} between {row.Count} cars, {best:0.0} m from the roadside");
         }
 
+        float signFrom; bool armsUp;
         /// <summary><paramref name="s"/>: seconds to GO (below 0) or since. The same for a race and for its replay.</summary>
         void Signal(float s, float dt)
         {
             float off = -SafeBefore, leave = off - runS; var p = starter.p;
             if (s > 2.5f) { if (starter.Mind(cars, dt)) return; }
-            if (s < leave) { PutAt(p, mark, markFace); p.Act(PeopleKit.Signal, s < -2.99f ? 1.2f : 1.9f + Mathf.Clamp01((s + 2.99f) / 0.35f) * 0.75f); }                  // arms out; up at 3
+            if (s < leave) { PutAt(p, mark, markFace); 
+                // while the grid gets ready: he points at the car on one side, then at the other, and waits; at 3 both arms go up, by the front (12-31: never straight out to the sides)
+                bool up = s >= -2.99f; if (!up) { float c = Mathf.Repeat(Time.time - signFrom, 5.2f) - 0.5f; p.Act(PeopleKit.Signal, Mathf.Clamp(c * 0.62f, 0f, 1.88f)); } else p.Act(PeopleKit.Signal, 1.9f + Mathf.Clamp01((s + 2.99f) / 0.45f) * 0.75f, !armsUp); armsUp = up;
+            }
             else if (s < off) { float k = (s - leave) / runS; var at = Vector3.Lerp(mark, aside, k); if (Under(at, Mathf.Lerp(mark.y, aside.y, k), out float y)) at.y = y; p.Pace((aside - mark).magnitude / runS / RunMS); PutAt(p, at, Quaternion.LookRotation(Flat(aside - mark))); p.Act(PeopleKit.Run); }
             else if (s < 0f) { p.Pace(1f); PutAt(p, aside, asideFace); p.Act(PeopleKit.Signal, Mathf.Lerp(1.9f, 2.7f, Mathf.Clamp01((s - off) / 0.4f))); }                 // both up at the roadside
             else if (s < 0.9f) { PutAt(p, aside, asideFace); p.Act(PeopleKit.Signal, 3f + s); }                                                                            // GO: down
@@ -177,6 +181,7 @@ namespace PSXRacing.People
         static void PutAt(Person p, Vector3 at, Quaternion facing) { p.transform.SetPositionAndRotation(at, Quaternion.RotateTowards(p.transform.rotation, facing, Time.deltaTime > 0f ? 720f * Time.deltaTime : 180f)); p.Sunward(ToSun()); }
 
         /// <summary>A closed road: he stands behind the barrier (or the wall) at the line, never on the race's side of it.</summary>
+        const float OffPavedM = 0.75f;   // his feet are at least two feet and a half off any pavement
         void LayFlagger(Vector3 centre, Vector3 h, Vector3 r, float half)
         {
             Vector3 at = default; bool found = false; float side = 1f; int solid = ~((1 << 2) | (1 << 4) | (1 << LayerMask.NameToLayer("Foliage")));
@@ -188,14 +193,14 @@ namespace PSXRacing.People
                     if (Physics.Raycast(c + Vector3.up * 0.55f, r * side, out var wall, half + 9f, solid, QueryTriggerInteraction.Ignore) && wall.rigidbody == null && wall.distance > half - 1f)
                     {
                         // (over the wall: from above it down on the other side)
-                        Vector3 b = wall.point + r * side * 0.95f; if (Under(b, cy + 0.3f, out float by) && !RacePlan.SideRoadUnder(new Vector3(b.x, by, b.z))   // (a stage's unseen wall runs on across the mouth of a side road)
+                        Vector3 b = wall.point + r * side * 0.95f; if (Under(b, cy + 0.3f, out float by) && !RacePlan.PavedWithin(new Vector3(b.x, by, b.z), OffPavedM, out _, out _)   // (a stage's unseen wall runs on across the mouth of a side road)
                              && Mathf.Abs(by - cy) < 1.2f && !Physics.CheckCapsule(new Vector3(b.x, by + 0.5f, b.z), new Vector3(b.x, by + 1.6f, b.z), 0.28f, solid, QueryTriggerInteraction.Ignore)) { b.y = by; at = b; found = true; }
                     }
                 }
                 if (found) break;
             }
             string where = "behind the barrier";
-            if (!found) { where = "at the roadside"; foreach (float al in new[] { 5f, 9f, 1f, 14f, 20f, 27f }) foreach (float lat in new[] { 3f, 4f, 5.5f, 7f }) for (int k = 0; k < 2 && !found; k++) { side = k == 0 ? 1f : -1f; Vector3 q = centre + h * (AheadM + al) + r * side * (half + lat); if (RacePlan.Stand(q, centre.y, r * side, false, out var e)) { q.y = e.y - RacePlan.EyeM; at = q; found = true; } } }
+            if (!found) { where = "at the roadside"; foreach (float al in new[] { 5f, 9f, 1f, 14f, 20f, 27f }) foreach (float lat in new[] { 3f, 4f, 5.5f, 7f }) for (int k = 0; k < 2 && !found; k++) { side = k == 0 ? 1f : -1f; Vector3 q = centre + h * (AheadM + al) + r * side * (half + lat); if (RacePlan.Stand(q, centre.y, r * side, false, out var e)) { q.y = e.y - RacePlan.EyeM; if (RacePlan.PavedWithin(q, OffPavedM, out _, out _)) continue; at = q; found = true; } } }
             if (!found) { Debug.Log("[People] no place for a flagger at this line"); return; }
             flagger = Come(PeopleCast.Flagger, PeopleKit.Stand, at, Quaternion.LookRotation(-r * side - h * 0.8f), "flagger"); if (flagger != null) { flagger.holds = Props.Flag(flagger.p, raceLike); Debug.Log($"[People] flagger {where}, {Vector3.Distance(at, centre):0} m from the first cars, on {(Physics.Raycast(at + Vector3.up, Vector3.down, out var on, 3f, solid, QueryTriggerInteraction.Ignore) ? on.collider.name : "nothing")}"); }
         }

@@ -131,10 +131,10 @@ namespace PSXRacing.People
         /// <summary>How much of a turn of the trunk a bone takes (the pack's 23 bones: 2 and 3 the spine, 4 to 14 chest, neck, head and arms; 23 and 24 our fingers).</summary>
         static float Trunk(int bone) => bone == 2 ? 0.35f : bone == 3 ? 0.7f : bone >= 4 && bone <= 14 || bone >= 23 ? 1f : 0f;
         /// <summary>Another loop, gone over to softly. <paramref name="moment"/>: 0 or more = it stands at that second of the loop until told otherwise (a signal goes one time through).</summary>
-        public void Act(int kind, float moment = -1f)
+        public void Act(int kind, float moment = -1f, bool pass = false)
         {
-            int l = fig.LoopOf(kind); if (l < 0) return;
-            if (l != loop) { if (caster != null) caster.GetComponent<MeshFilter>().sharedMesh = fig.Shadow(l); last = loop; lastClock = at >= 0f ? at : phase + Time.time * pace; mix = 0f; loop = l; }
+            int l = fig.LoopOf(kind); if (l < 0) return;   // (pass: another moment of the same loop, reached from this pose and not in one step)
+            if (l != loop || pass) { if (caster != null) caster.GetComponent<MeshFilter>().sharedMesh = fig.Shadow(l); last = loop; lastClock = at >= 0f ? at : phase + Time.time * pace; mix = 0f; loop = l; }
             at = moment < 0f ? -1f : Mathf.Min(moment, (fig.loops[l].frames - 1.02f) / fig.loops[l].fps);
         }
         public int Doing => fig.loops[loop].kind;

@@ -436,8 +436,14 @@ namespace PSXRacing
         }
 
         /// <summary>Is the ground under a spot road (for the checks)?</summary>
-        /// <summary>The surface under a spot is a side road's.</summary>
-        public static bool SideRoadUnder(Vector3 at) => Physics.Raycast(at + Vector3.up * 1.5f, Vector3.down, out var hit, 4f, GroundMask, QueryTriggerInteraction.Ignore) && SideRoad(hit.collider);
+        /// <summary>Pavement (the road's or a side road's) under this spot or nearer to it than this, looked for on rings a foot apart; what it finds there is in <paramref name="what"/>.</summary>
+        public static bool PavedWithin(Vector3 at, float r, out float how, out string what)
+        {
+            how = 99f; what = "";
+            for (float d = 0f; d <= r + 0.001f; d += r > 1f ? 0.1f : r / 3f) for (int k = 0; k < (d < 0.01f ? 1 : 16); k++)
+                if (Physics.Raycast(at + Quaternion.Euler(0f, k * 22.5f, 0f) * new Vector3(0f, 0f, d) + Vector3.up * 1.2f, Vector3.down, out var hit, 3f, GroundMask, QueryTriggerInteraction.Ignore) && (hit.collider.gameObject.layer == RoadLayer || SideRoad(hit.collider))) { how = d; what = hit.collider.name; return true; }
+            return false;
+        }
         public static bool RoadUnder(Vector3 at) => Ground(at, at.y, out _, out bool road, out _) && road;
     }
 }

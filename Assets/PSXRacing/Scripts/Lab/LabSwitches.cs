@@ -2213,12 +2213,12 @@ namespace PSXRacing
                 look = "A page after the name: 36 figures, one at a time on a stage, turned by hand. The career keeps your pick. OFF: straight to the license question.",
                 env = new[] { "PSX_PERSONPICK" }, members = new[] { "People.PersonLook.On" }, def = () => PlatformProfile.PC,
             });
-            // DRIVERS (owner, 2026-12-30: "driving cars (not traffic)"; people151-1230): OFF until he has seen two cars of it.
+            // DRIVERS (owner, 2026-12-30: "driving cars (not traffic)"; people151-1230): ON in PC152, every shell with a trusted glass mask.
             Register(new LabRow
             {
                 id = "drivers", group = LabGroup.Cars, name = "DRIVERS IN THE CARS", when = LabWhen.Now, option = true, pcOnly = true,
                 look = "You at your own wheel and a person at every rival's, seen through the glass from outside. Traffic and parked cars stay empty.",
-                env = new[] { "PSX_DRIVERS" }, members = new[] { "People.Drivers.On" }, def = () => false,
+                env = new[] { "PSX_DRIVERS" }, members = new[] { "People.Drivers.On" }, def = () => PlatformProfile.PC,
             });
             // GO AND SEE A CAR IN CHARLOTTE (owner, 2026-12-26; cltlife145-1226): OFF until he has seen it.
             Register(new LabRow

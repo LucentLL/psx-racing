@@ -26,7 +26,7 @@ namespace PSXRacing.People
     [DefaultExecutionOrder(1002)]
     public sealed partial class Drivers : MonoBehaviour
     {
-        public static bool On { get; set; }
+        public static bool On { get; set; } = System.Environment.GetEnvironmentVariable("PSX_DRIVERS") is string v ? v == "1" : PlatformProfile.PC;
         /// <summary>How much of him comes through a pane.</summary>
         public static float Through = 0.95f;
         /// <summary>TOOLS: he sits there on foot too (an open door beside him).</summary>
