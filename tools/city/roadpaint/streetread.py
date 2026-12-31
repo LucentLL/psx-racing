@@ -51,7 +51,7 @@ while True:
     print('one line:',from_['road'],from_['kind'],from_['to_m'],'and',O[j]['road'],O[j]['from_m']); from_['pts']=X.tolist(); from_['road']=' + '.join(dict.fromkeys((from_['road']+' + '+O[j]['road'].replace('chain ','')).split(' + '))); del O[j]
 # two yellow lines that part from one: the later one starts where there is 0.35 m between them; a dash shorter than 5 feet at the end of a broken line goes
 from scipy.spatial import cKDTree
-done=[]; R=[]
+done=[]; R=[]; NOSE=[]
 for o in O:
     p=np.array(o['pts'],float)
     if o['kind']=='yellow' and done:
@@ -60,11 +60,20 @@ for o in O:
             k=RL.cum(p); g=np.arange(0,k[-1],.05); far=cKDTree(np.concatenate(done)).query(RL.at(p,k,g))[0]>.35   # every 5 cm: a steep nose lost up to 2 m of its tip at whole meters
             e=np.flatnonzero(np.diff(np.r_[0,far.astype(int),0])); a_=max(zip(e[::2],e[1::2]),key=lambda q:q[1]-q[0],default=None)
             if a_ is None or a_[1]-a_[0]<60: continue
-            u,v=g[a_[0]],g[a_[1]-1]; v=k[-1] if a_[1]==len(g) else v; p=RL.at(p,k,np.r_[u,k[(k>u+.2)&(k<v-.2)],v])
+            u,v=g[a_[0]],g[a_[1]-1]; v=k[-1] if a_[1]==len(g) else v
+            if __import__('os').environ.get('NOSES'):   # list for finished files: how much longer each end is than with the old cut at whole meters
+                f1=cKDTree(np.concatenate(done)).query(p)[0]>.35; e=np.flatnonzero(np.diff(np.r_[0,f1.astype(int),0])); b_=max(zip(e[::2],e[1::2]),key=lambda q:q[1]-q[0],default=None)
+                if b_ is None or b_[1]-b_[0]<3: print('NOSE new line',o['road'],o['from_m'],o['to_m'],'%.1f m'%(v-u))
+                else:
+                    u0,v0=k[b_[0]],k[b_[1]-1]
+                    for wh,d,Z in(('start',u0-u,RL.at(p,k,np.r_[u,k[(k>u+.2)&(k<=u0+.01)]])),('end',v-v0,RL.at(p,k,np.r_[k[(k>=v0-.01)&(k<v-.2)],v])[::-1])):
+                        if d>.05: NOSE.append(dict(road=o['road'],from_m=o['from_m'],to_m=o['to_m'],end=wh,longer=round(float(d),2),tip=np.round(Z,2).tolist()))
+            p=RL.at(p,k,np.r_[u,k[(k>u+.2)&(k<v-.2)],v])
     if o['kind']=='yellow': k=RL.cum(p); done.append(RL.at(p,k,np.arange(0,k[-1],.1)))
     if o['style'] in('broken','dots') and len(p)>2:
         k=RL.cum(p); on,per=(3.05,12.19) if o['style']=='broken' else (.91,3.66); rest=k[-1]%per
         if rest<on/2 and k[-1]>per: p=np.r_[p[k<k[-1]-rest-.05],RL.at(p,k,np.array([k[-1]-rest-.05]))]
     o['pts']=np.round(p,2).tolist(); R.append(o)
 O=R
+if __import__('os').environ.get('NOSES'): json.dump(NOSE,open(__import__('os').environ['NOSES'],'w')); print(*['NOSE %s %d-%d %s %.2f m longer'%(n['road'],n['from_m'],n['to_m'],n['end'],n['longer']) for n in NOSE],sep='\n')
 json.dump(O,open(A[0],'w')); print(len(O),'items'); LOG=[l for l in LOG if l[5]>.3 or l[6]<.35]; print('moved more than 0.3 m, or little of it seen:'); print(*['%s %s %s %.0f-%.0f moved %.2f seen %.0f%%'%(*l[:6],100*l[6]) for l in LOG],sep='\n')
