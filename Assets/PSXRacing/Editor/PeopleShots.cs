@@ -54,6 +54,8 @@ namespace PSXRacing.EditorTools
             var S = LifeSimManager.State; bool meet = set.StartsWith("meet"), club = set == "meetday"; int slot = meet ? CarMeets.MeetSlot : set.EndsWith("night") ? 5 : 2; int day = 100; bool found = false;
             for (int d = 100; d < 460 && !found; d++)
             {
+                // (meetturn: the night of the owner's picture of 12-31, slide 1)
+                if (set == "meetturn") { if (LifeRules.LogDate(d).ToUpperInvariant() == "JUN 12") { day = d; found = true; } continue; }
                 if (meet && !club && !CarMeets.MeetOn(d)) continue;
                 if (club) { slot = -1; for (int k = 1; k <= 3 && slot < 0; k++) if (Clubs.MeetingAt(d, k).Count > 0) slot = k; if (slot < 0) continue; }
                 S.day = d; S.slotIndex = slot; if (Seasons.WeatherFor(d) == Weather.Clear) { day = d; found = true; }
@@ -187,6 +189,7 @@ namespace PSXRacing.EditorTools
         {
             var town = FindFirstObjectByType<TownWorld>(); yield return Until(() => Person.All.Count > 0, 10f); Audit("the meet");
             Say(Person.All.Count > 0, "somebody is there", Person.All.Count); if (Person.All.Count == 0) yield break;
+            if (set == "meetturn") { yield return Turned(); yield break; }
             var spot = town.meetSpots[0]; Vector3 In(float x, float z) => spot.TransformPoint(new Vector3(x, 0f, z));
             var car = town.player; if (car != null) { car.ResetTo(In(-0.5f, 8.2f) + Vector3.up * 0.3f, spot.rotation * Quaternion.Euler(0f, 62f, 0f)); }
             yield return new WaitForSecondsRealtime(2.5f); yield return Shot(set + "_drive", 1920, 1080);
@@ -198,6 +201,25 @@ namespace PSXRacing.EditorTools
             // the shoes of two of them, where the shadow begins
             var here = new List<Person>(Person.All); here.RemoveAll(q => (q.transform.position - Camera.main.transform.position).sqrMagnitude > 900f); for (int i = 0; i < Mathf.Min(2, here.Count); i++) { var t = here[i].transform; Vector3 eye = t.position + t.forward * 1.25f + t.right * 0.45f + Vector3.up * 0.75f; feet = new Pose(eye, Quaternion.LookRotation(t.position + Vector3.up * 0.06f - eye, Vector3.up)); yield return Shot(set + "_feet" + i, 1280, 720); }
             feet = null;
+        }
+
+        /// <summary>The owner's picture of 12-31: he stands an arm's length and a half before somebody and well to one side, so that the head is turned as far as it goes.</summary>
+        IEnumerator Turned()
+        {
+            var town = FindFirstObjectByType<TownWorld>(); var spot = town.meetSpots[0]; ForecourtMode.Instance.BeginAfoot(spot.TransformPoint(new Vector3(0.4f, 0f, 5.6f)), spot.rotation * Quaternion.Euler(0f, 180f, 0f)); yield return Frames(5);
+            var want = (Environment.GetEnvironmentVariable("PSX_PEOPLE_TURN") ?? "5,17,19,13,21,81").Split(','); int shot = 0;
+            foreach (var id in want)
+            {
+                var p = Person.All.Find(q => q.fig.id.ToString() == id); if (p == null) continue;
+                foreach (float side in new[] { 58f, -58f, 30f, -30f })
+                {
+                    var dir = p.transform.rotation * Quaternion.Euler(0f, side, 0f) * Vector3.forward; var at = p.transform.position + dir * 1.25f;
+                    if (Physics.CheckCapsule(at + Vector3.up * 0.6f, at + Vector3.up * 1.5f, 0.3f, ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
+                    Stand(at, p.transform.position); yield return new WaitForSecondsRealtime(2.5f); var eye = at + Vector3.up * 1.68f; var to = p.transform.position + Vector3.up * (p.fig.crown - 0.22f);
+                    feet = new Pose(eye, Quaternion.LookRotation(to - eye, Vector3.up)); yield return One("turn_" + p.fig.id.ToString("000"), 1920, 1080); feet = null; shot++; PeopleShots.log.AppendLine("    head turned " + p.HeadYaw.ToString("F0") + " degrees"); break;
+                }
+            }
+            Say(shot > 0, "somebody looks at him from the side", shot);
         }
 
         /// <summary>What a picture may hide: floors, walls, neighbours, loops.</summary>

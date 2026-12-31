@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using PSXRacing.City;
+using PSXRacing.LifeSim;
 using PSXRacing.People;
 using UnityEngine;
 

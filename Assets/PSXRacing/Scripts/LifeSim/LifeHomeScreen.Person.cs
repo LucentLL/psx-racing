@@ -52,7 +52,7 @@ namespace PSXRacing.LifeSim
             var count = MenuKit.Label(page, "", MenuKit.Small, new Vector2(1f, 1f), new Vector2(x, y - 92f), TextAnchor.MiddleLeft, MenuKit.Dim, colW, height: 30f);
             if (note != null) MenuKit.Para(page, note, MenuKit.Small, new Vector2(1f, 1f), new Vector2(x, y - 136f), out _, TextAnchor.UpperLeft, MenuKit.Dim, colW);
 
-            var faces = new RawImage[Near * 2 + 1]; var places = Places(order);
+            var faces = new RawImage[Near * 2 + 1]; var places = HeadPlaces(order);
             int way = 1;
             void Stand()
             {
@@ -99,7 +99,7 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>The kit's one sheet of heads: which figure lies where on it.</summary>
-        static System.Collections.Generic.List<string> Places(TextAsset order) =>
+        static System.Collections.Generic.List<string> HeadPlaces(TextAsset order) =>
             order == null ? null : new System.Collections.Generic.List<string>(order.text.Split(new[] { ' ', '\n', '\r' }, System.StringSplitOptions.RemoveEmptyEntries));
         static bool HeadAt(System.Collections.Generic.List<string> places, int figure, out Rect at)
         {
@@ -166,7 +166,7 @@ namespace PSXRacing.LifeSim
             var b = CdButton("Btn_" + PersonDoor, ColL, y, ColW, H, CdPressBg, () => OpenPerson(false));
             var frame = PcRect(b.transform, "Face", l + 14f, -11f, 70f, 70f, MenuKit.Accent); frame.GetComponent<Image>().raycastTarget = false;
             var face = MenuKit.Stretch(frame, "Head", Vector2.zero, Vector2.one, 2f, 2f, 2f, -2f).gameObject.AddComponent<RawImage>(); face.raycastTarget = false;
-            face.enabled = HeadAt(Places(Resources.Load<TextAsset>("People/facelist")), him, out var at); if (face.enabled) { face.texture = Resources.Load<Texture2D>("People/faces"); face.uvRect = at; }
+            face.enabled = HeadAt(HeadPlaces(Resources.Load<TextAsset>("People/facelist")), him, out var at); if (face.enabled) { face.texture = Resources.Load<Texture2D>("People/faces"); face.uvRect = at; }
             float pw = CdPill(b.transform, chosen ? "CHANGE" : "CHOOSE", l + ColW - 44f, -(H - 28f) * 0.5f, StWaitBg);
             CdChevron(b.transform, l + ColW - 14f, -(H - 36f) * 0.5f, 36f); float tw = ColW - 102f - pw - 60f;
             EvLine(string.IsNullOrEmpty(S.playerName) ? "DRIVER" : S.playerName.ToUpperInvariant(), 28, l + 102f, -12f, tw, 36f, Color.white, TextAnchor.MiddleLeft, true, b.transform);
