@@ -77,6 +77,7 @@ namespace PSXRacing.EditorTools
         }
     }
 
+    [DefaultExecutionOrder(32000)]
     public class CityFixShotsRunner : MonoBehaviour
     {
         const int Ground = ~((1 << 2) | (1 << 9) | (1 << 10) | (1 << 11));
@@ -130,14 +131,20 @@ namespace PSXRacing.EditorTools
                     yield return Grab(cam, f[0] + "_nocar"); foreach (var r in was) r.enabled = true;
                 }
                 if (rig != null) rig.enabled = true;
+                if (f[0].StartsWith("s16")) { var k = KnockWorld.Instance; if (k != null) { var c = new StringBuilder("    standing: " + k.Standing); foreach (KnockKind q in Enum.GetValues(typeof(KnockKind))) c.Append(", " + q + " " + k.CountOf(q)); CityFixShots.Line(c.ToString()); } }
             }
             var kw = KnockWorld.Instance; CityFixShots.Line("the tiles: " + CityFixShots.Did() + "; things that give way: " + (kw != null ? kw.Standing : 0));
             EditorApplication.Exit(0);
         }
 
-        IEnumerator Grab(Camera cam, string name)
+        // Trees, benches and cans are queued anew every frame (Graphics.RenderMesh, up to LateUpdate): the picture is taken last of all in
+        // that frame, or they are not in it. (No end of a frame ever comes in batch mode.)
+        string want; Camera by;
+        IEnumerator Grab(Camera cam, string name) { by = cam; want = name; while (want != null) yield return null; }
+        void LateUpdate() { if (want != null) { Take(by, want); want = null; } }
+
+        void Take(Camera cam, string name)
         {
-            yield return null;      // (no end of a frame ever comes in batch mode)
             const int w = 1920, h = 1080; var rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32); var target = cam.targetTexture; cam.targetTexture = rt;
             var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
             if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, req)) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req); else cam.Render();
