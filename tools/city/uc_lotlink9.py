@@ -2,7 +2,7 @@
 # Opening kind 3 (CityMeshes.CurbOpen.cs): a street without a piece of its own joins, asphalt right through. Old records stay byte for byte.
 import sys,numpy as np,subprocess
 from shapely.geometry import Polygon
-src=open(r'D:\Claude Code\wt\ground\tools\city\lot_tidy.py',encoding='utf-8').read().replace('raise SystemExit("read %d of %d bytes" % (p, len(d)))','pass'); m=type(sys)('lt'); exec(compile(src,'lt','exec'),m.__dict__)
+src=open(r'D:\Claude Code\wt\ground\tools\city\lot_tidy.py',encoding='utf-8').read(); m=type(sys)('lt'); exec(compile(src,'lt','exec'),m.__dict__)
 # A: the drive at (6672,12187) on the Harris link. The road's edge there: P0 + t*U, W = away from the road. (t, how far from the edge) along both round corners
 P0=np.array((6667.9,12197.1)); U=np.array((.482,-.876)); W=np.array((-.876,-.482)); at=lambda t,d:tuple(P0+U*t+W*d)
 CL=[(-1.,.95),(0,1.2),(1,1.7),(1.9,2.35),(2.6,3.05),(3.2,3.85),(3.84,4.85),(4.6,6.)]; CR=[(19.2,6.3),(19.8,5.4),(20.6,4.4),(21.5,3.55),(22.4,2.85),(23.3,2.15),(24.2,1.6),(25.1,1.1),(26.1,.72)]; MID=[(8.5,6.3),(12,6.3),(15.5,6.3)]   # (18:40) the asphalt ends where the opening ends; what lay beyond stood 9 in over the road
