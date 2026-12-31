@@ -212,8 +212,8 @@ namespace PSXRacing
         //  Placing one point's bystanders
         // ------------------------------------------------------------------
         static int scoutTurn;
-        static int SolidMask => ~((1 << 2) | (1 << 4) | (1 << LayerMask.NameToLayer("Foliage")));
-        static int GroundMask => ~((1 << 2) | (1 << LayerMask.NameToLayer("Foliage")));
+        internal static int SolidMask => ~((1 << 2) | (1 << 4) | (1 << LayerMask.NameToLayer("Foliage")));
+        internal static int GroundMask => ~((1 << 2) | (1 << LayerMask.NameToLayer("Foliage")));
         const int RoadLayer = 8, WaterLayer = 4;
 
         static bool GroundThere(Vector3 at) =>

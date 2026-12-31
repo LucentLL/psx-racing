@@ -102,7 +102,7 @@ namespace PSXRacing.People
         void RaceForget()
         {
             if (raceRoot != null) Destroy(raceRoot); raceRoot = null; raceOf = null; starter = flagger = null; crowd = null; startLaid = finishLaid = false; finding = null; goAt = double.MaxValue; cheerUntil = 0f; track.Clear();
-            fetching?.Leave(); fetching = null; film.Clear(); if (raceLike != null) Destroy(raceLike); raceLike = null; raceShade = null;
+            fetching?.Leave(); fetching = null; foreach (var f in film.Values) if (f.car != null) Destroy(f.car); film.Clear(); filmCars = 0; if (raceLike != null) Destroy(raceLike); raceLike = null; raceShade = null;
         }
 
         /// <summary>He is loaded, or he is asked for now (one at a time, so that no frame has two to take in).</summary>

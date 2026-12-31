@@ -11,7 +11,7 @@ namespace PSXRacing.People
     {
         /// <summary>He comes when the eye is this near and goes when it is that far (a person is 5 pixels high there).</summary>
         const float FilmInM = 280f, FilmOutM = 340f, FilmCarM = 190f;
-        public sealed class Filming { public Guest g; public Vector3 eye; public Vector3 waits; }
+        public sealed class Filming { public Guest g; public Vector3 eye; public Vector3 waits; public GameObject car; }
         readonly Dictionary<FilmSpots.Spot, Filming> film = new Dictionary<FilmSpots.Spot, Filming>(); readonly List<FilmSpots.Spot> filmGone = new List<FilmSpots.Spot>();
         public static Dictionary<FilmSpots.Spot, Filming> TheFilmers => me?.film;
 
@@ -19,7 +19,7 @@ namespace PSXRacing.People
         {
             bool race = FilmSpots.On && !RaceHandoff.FreeRoam && !RaceHandoff.Delivery && !RaceHandoff.TestDrive;
             var plan = !race ? null : TapePlayback.Active && Camcorder.TapeCourse != null ? RacePlan.ForTape(Camcorder.TapeCourse, rm) : PlanOf(rm); var all = FilmSpots.For(plan);
-            if (all == null) { if (film.Count > 0) { foreach (var f in film.Values) if (f.g.p != null) Destroy(f.g.p.gameObject); film.Clear(); } return; }
+            if (all == null) { if (film.Count > 0) { foreach (var f in film.Values) { if (f.g.p != null) Destroy(f.g.p.gameObject); if (f.car != null) Destroy(f.car); } film.Clear(); filmCars = 0; } return; }
             int turn = Time.frameCount % Mathf.Max(1, all.spots.Count);
             for (int i = 0; i < all.spots.Count; i++)
             {
@@ -30,9 +30,9 @@ namespace PSXRacing.People
                     if (fetching != null && fetching.id != id || !Fetch(id)) { if (fetching != null && fetching.id != id) Fetch(fetching.id); continue; }
                     if (!Made(id, PeopleKit.Film, PeopleKit.Cheer)) continue; var fig = PeopleKit.Load(id); var lens = s.lens[0].pos; Vector3 at = lens - Vector3.up * RacePlan.EyeM; Vector3 waits = s.p.pos - s.p.heading * 60f;
                     var g = Come(id, PeopleKit.Film, at, Quaternion.LookRotation(Flat(waits - at)), "camera"); if (g == null) { film[s] = new Filming { g = new Guest(), eye = lens }; continue; }
-                    g.holds = Props.Camcorder(g.p, raceLike); film[s] = new Filming { g = g, eye = lens, waits = waits }; continue;
+                    g.holds = Props.Camcorder(g.p, raceLike); film[s] = f = new Filming { g = g, eye = lens, waits = waits }; ParkBy(f, s, plan, i); continue;
                 }
-                if (f.g.p == null) continue; if ((f.eye - eye).sqrMagnitude > FilmOutM * FilmOutM) { Destroy(f.g.p.gameObject); filmGone.Add(s); continue; }
+                if (f.g.p == null) continue; if ((f.eye - eye).sqrMagnitude > FilmOutM * FilmOutM) { Destroy(f.g.p.gameObject); if (f.car != null) { Destroy(f.car); filmCars--; } filmGone.Add(s); continue; }
                 bool his = Flat2(eye, f.eye) < 0.8f && Mathf.Abs(eye.y - f.eye.y) < 0.8f; f.g.p.Unseen(his); if (f.g.holds != null && f.g.holds.activeSelf == his) f.g.holds.SetActive(!his);
                 if (f.g.Mind(cars, dt)) { if (f.g.holds != null) f.g.holds.SetActive(!his); continue; }
                 // the player's car while it is near, else the nearest that moves, else he waits for them

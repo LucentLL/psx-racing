@@ -50,7 +50,7 @@ namespace PSXRacing.People
             if (moves != null) moves.Step(dt, 0f);
             for (int k = 0; k < 3; k++) if (pads[k] != null) { DriverMoves.Pedal(k, moves == null ? 0f : k == 0 ? moves.Clutch : k == 1 ? moves.Brake : moves.Gas, out var at, out var turn); pads[k].SetLocalPositionAndRotation(at, turn); }
             int want = Wanted; if (want != who || dressed && fig != null && fig.mesh == null) { who = want; Wear(want, arms); }
-            if (fig == null || moves == null) return;
+            bool sits = fig != null && moves != null; if (skin.enabled != sits) skin.enabled = sits; if (!sits) return;
             // seated as from outside, only back until his neck is behind and under the eye (the eye is the player's, not his)
             moves.Pose(fig, 0f, rhd, false, p, q); Vector3 eye = CockpitModel.L.eye, by = new Vector3(0f, Mathf.Clamp(eye.y - 0.17f - p[Limbs.Neck].y, -0.10f, 0.02f), Mathf.Clamp(eye.z - 0.075f - p[Limbs.Neck].z, -0.20f, 0f)); Limbs.Move(Limbs.Pelvis, by, p); moves.Feet(fig, p, q);
             if (arms != null) for (int side = 0; side < 2; side++) Arm(side, arms, rhd, eye.x);

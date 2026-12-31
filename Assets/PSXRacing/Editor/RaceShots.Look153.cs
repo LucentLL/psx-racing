@@ -68,15 +68,20 @@ namespace PSXRacing.EditorTools
         IEnumerator Film153(RaceManager rm, RaceReplay rp, string n)
         {
             float w0 = Time.realtimeSinceStartup; RacePlan plan = null; while ((plan = RacePlan.For(rm, rp)) == null && Time.realtimeSinceStartup - w0 < 60f) yield return null; if (plan == null) { RaceShots.Say(false, "a plan"); yield break; }
-            var all = FilmSpots.For(plan); int none = 0, i = 0, near = 0; var far = new List<float>(); var lens = new List<Vector3>();
-            foreach (var s in all.spots) { all.Judge(s); if ((++i & 3) == 0) yield return null; if (!s.Stands) { none++; continue; } Vector3 foot = s.lens[0].pos - Vector3.up * RacePlan.EyeM; float how = RacePlan.PavedWithin(foot, 8f, out float d, out _) ? d : 8f; far.Add(how); lens.Add(s.lens[0].pos); if (how < 2.3f) near++; }
-            far.Sort(); RaceShots.L($"  {all.spots.Count} places, nobody can stand at {none}; from the pavement: nearest {(far.Count > 0 ? far[0] : 0f):0.0} m, middle {(far.Count > 0 ? far[far.Count / 2] : 0f):0.0} m; nearer than 2.3 m: {near}"); RaceShots.Say(near == 0 || TrackCatalog.At(RaceHandoff.TrackIndex).city, "nobody films from the road's edge", near);
+            PeopleLife.CarsForTools = true; var all = FilmSpots.For(plan); int none = 0, i = 0, near = 0, rooms = 0; FilmSpots.Spot byCar = null; var far = new List<float>(); var lens = new List<Vector3>();
+            foreach (var s in all.spots) { all.Judge(s); if ((++i & 3) == 0) yield return null; if (!s.Stands) { none++; continue; } Vector3 foot = s.lens[0].pos - Vector3.up * RacePlan.EyeM; if (PeopleLife.RoomFor(foot, plan, out _, out _)) { rooms++; if (byCar == null) byCar = s; } float how = RacePlan.PavedWithin(foot, 8f, out float d, out _) ? d : 8f; far.Add(how); lens.Add(s.lens[0].pos); if (how < 2.3f) near++; }
+            far.Sort(); RaceShots.L($"  {all.spots.Count} places, nobody can stand at {none}; from the pavement: nearest {(far.Count > 0 ? far[0] : 0f):0.0} m, middle {(far.Count > 0 ? far[far.Count / 2] : 0f):0.0} m; nearer than 2.3 m: {near}; room for his car at {rooms}"); RaceShots.Say(near == 0 || TrackCatalog.At(RaceHandoff.TrackIndex).city, "nobody films from the road's edge", near);
             // the first few as one sees them from the road, by day
             int shot = 0; Time.timeScale = 0.2f; var car = rm.playerCar; foreach (var s in all.spots)
             {
                 if (!s.Stands || shot >= int.Parse(RaceShots.Env("PSX_RS_FILMSHOTS", "4"))) continue; Vector3 e = s.lens[0].pos, c = s.p.pos, h = s.p.heading; Vector3 from = c - h * 7f + Vector3.up * 1.5f; var cam = Camera.main; var keep = cam.transform.position; float w1 = Time.realtimeSinceStartup; Vector3 there = c + h * Vector3.Dot(e - c, h) - h * 11f + Vector3.up * 1.6f;
                 while (Time.realtimeSinceStartup - w1 < 6f && !(PeopleLife.TheFilmers != null && PeopleLife.TheFilmers.TryGetValue(s, out var g) && g.g.p != null)) { cam.transform.position = there; yield return null; }
                 Shoot($"{n}_film_{shot++}", there, e - Vector3.up * 0.5f, 50f); cam.transform.position = keep;
+            }
+            if (byCar != null)
+            {
+                Vector3 e = byCar.lens[0].pos, c = byCar.p.pos, h = byCar.p.heading, there = c + h * Vector3.Dot(e - c, h) - h * 12f + Vector3.up * 1.7f; var cam = Camera.main; float w1 = Time.realtimeSinceStartup; PeopleLife.CarsForTools = true;
+                while (Time.realtimeSinceStartup - w1 < 8f && PeopleLife.TheFilmCars == 0) { cam.transform.position = there; yield return null; } yield return null; Shoot($"{n}_filmcar", there, e, 46f); Shoot($"{n}_filmcar2", c + h * (Vector3.Dot(e - c, h) + 9f) + Vector3.up * 1.7f, e, 46f); RaceShots.L($"  film cars standing: {PeopleLife.TheFilmCars}");
             }
             Time.timeScale = 1f;
         }
