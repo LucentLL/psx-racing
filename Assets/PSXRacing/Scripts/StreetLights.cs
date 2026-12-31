@@ -489,7 +489,7 @@ namespace PSXRacing
                 TunnelLamps.EnsureVenueLamps();   // (lightlook) once per scene
                 // NO LIGHT POPS: the headlight table too, for THIS eye (a replay cut
                 // moves the camera after the cars' LateUpdate pushed it)
-                if (NoPop) { RankScored(t.position, t.forward); NightGlow.TickBirths(); CarLights.PushGlobals(); }
+                if (NoPop) { RankScored(t.position, t.forward); NightGlow.TickBirths(); CarLights.PushForView(); }
                 else
                 {
                     GeometryUtility.CalculateFrustumPlanes(cam, planes);

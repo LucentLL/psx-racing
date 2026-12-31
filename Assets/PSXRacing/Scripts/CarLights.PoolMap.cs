@@ -11,8 +11,13 @@ namespace PSXRacing
     /// picture was taken between the clearing and the drawing is NOT PROVEN; but nothing needs that second drawing when the first
     /// one put the same lamps in the same places.
     ///
-    /// With the row on: the same lamps, the same window = the map that hangs there stays. Anything new is drawn into a second map,
-    /// and the finished one is what was shown until then. NIGHT 4 and LIGHTS STOP AT WALLS cut the pools with a texture that changes
+    /// With the row on a map that a picture may still read is never touched:
+    ///  - one drawing a picture at most, by the push of the camera that looks (<see cref="PushForView"/>). The push after the cars
+    ///    have moved leaves the last picture's map where it is; only what is drawn before the view reads it then (the mirrors, the
+    ///    paint's reflections), one picture late;
+    ///  - into the map that does NOT hang there; then the two change places;
+    ///  - the same lamps in the same window (a pause) = no drawing at all;
+    ///  - no lamp at all while lit cars stand in reach = the last map stays and the log says so, once a second at most. NIGHT 4 and LIGHTS STOP AT WALLS cut the pools with a texture that changes
     /// by itself: with either of them on every push draws, as before, but into the two maps in turn.
     /// </summary>
     public partial class CarLights
@@ -25,6 +30,36 @@ namespace PSXRacing
         public static int PoolStood { get; private set; }
 
         static RenderTexture poolTexOther;
+        static bool poolForView;
+        static int poolViewFrame = -9;
+        static float poolToldAt = -9f;
+
+        /// <summary>The push as the camera that looks begins to draw (StreetLights.OnBeginCamera), after everything has moved.</summary>
+        internal static void PushForView()
+        {
+            poolForView = true;
+            try { PushGlobals(); }
+            finally { poolForView = false; }
+        }
+
+        /// <summary>True: this push leaves the pools alone, the view's own is still to come in this picture (it was there in the last
+        /// one). And a push that has no camera leaves the last map hanging.</summary>
+        static bool PoolWaits(Camera cam)
+        {
+            if (!Application.isPlaying || MeterHold || !lightsOn || !StreetLights.Night3 || poolTex == null || !poolTex.IsCreated()) return false;
+            if (!poolForView) return Time.frameCount - poolViewFrame <= 1;
+            poolViewFrame = Time.frameCount;
+            return cam == null && sorted.Count > 0 && PoolKeeps("no main camera, " + sorted.Count + " lit cars");
+        }
+
+        /// <summary>The last map stays, if it has lamps in it.</summary>
+        static bool PoolKeeps(string why)
+        {
+            if (!Application.isPlaying || poolWasN <= 0 || poolTex == null || !poolTex.IsCreated()) return false;
+            float t = Time.realtimeSinceStartup;   // (for the log only)
+            if (t - poolToldAt >= 1f) { poolToldAt = t; Debug.LogWarning("[CarLights] the cars' pools: " + why + "; the last map stays"); }
+            return true;
+        }
         static Vector4[] poolWas = new Vector4[0];
         static int poolWasN = -1;
         static Vector4 poolWasWindow, poolWasBeam;
