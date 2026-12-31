@@ -35,11 +35,16 @@ def draw(X):
         if o['kind'] in('arrow',):
             for sty in o['style'].split():
                 t=np.array(o['dir']); n=np.array([-t[1],t[0]]); L=[tuple(q[0]+t*b+n*a) for a,b in AR[sty]]; d.line(T(L),fill=col,width=int(.35*k)); e=np.array(L[-1]); u=e-np.array(L[-2]); u/=np.hypot(*u); v=np.array([-u[1],u[0]]); d.polygon(T([e+u*.9,e+v*.75-u*.1,e-v*.75-u*.1]),fill=col)
+        elif o['kind']=='word' and o['style']=='BIKE':   # the bike symbol: two wheels, frame, rider
+            t=np.array(o['dir']); n=np.array([-t[1],t[0]]); g_=lambda L:T([tuple(q[0]+t*b*1.0-n*a*.55) for a,b in L]); w_=max(1,int(.1*k)); c_=lambda x,y,r_:[(x+r_*np.cos(e),y+r_*np.sin(e)*.55) for e in np.linspace(0,6.3,14)]
+            [d.line(g_(L),fill=col,width=w_) for L in(c_(-.62,-.6,.36),c_(.62,-.6,.36),[(-.62,-.6),(-.2,-.05),(.45,-.05),(0,-.6),(-.62,-.6)],[(.62,-.6),(.45,.1)],[(0,-.6),(-.25,.1),(.1,.6),(.45,.15)],c_(.2,.85,.14))]
         elif o['kind']=='word':
             t=np.array(o['dir']); n=np.array([-t[1],t[0]]); w1,h1=(.42,2.4) if o['style']=='ONLY' else (.75,3.2); LT={'O':'0,0 0,1 1,1 1,0 0,0','N':'0,0 0,1 1,0 1,1','L':'0,1 0,0 1,0','Y':'.5,0 .5,.5 0,1 .5,.5 1,1','S':'0,0 1,0 1,.5 0,.5 0,1 1,1','C':'1,0 0,0 0,1 1,1','H':'0,0 0,1 0,.5 1,.5 1,1 1,0'}; W_=o['style']
             for i_,ch in enumerate(LT[c_] for c_ in W_):
                 L=np.array([[float(v) for v in e.split(',')] for e in ch.split()]); a=(i_-(len(W_)-1)/2)*(w1+.16)+(L[:,0]-.5)*w1; b=(L[:,1]-.5)*h1; d.line(T(q[0]+t*b[:,None]-n*a[:,None]),fill=col,width=max(1,int(.13*k)))
         else:
+            if o['style']=='double' and len(q)>1:
+                e_=np.gradient(q,axis=0); e_/=np.hypot(*e_.T)[:,None]+1e-9; e_=np.c_[-e_[:,1],e_[:,0]]*max(.1,.8/PX); [d.line(T(q+e_*u_),fill=col,width=w) for u_ in(-1,1)]; continue
             for s in({'broken':lambda:dash(q,3.05,9.14),'dots':lambda:dash(q,.91,2.74)}.get(o['style'],lambda:[q])()): d.line(T(s),fill=col,width=w)
     return np.array(I),x0,z1,k
 XW=json.load(open(os.environ.get('MEDF','C:/Users/mcgee/PSXWork/batch1/from_medians/albemarle')+'/crossings.json'))['crosswalks']; rows=[]
@@ -51,6 +56,7 @@ while g<g2-3:
     wh=(B.min(-1)>240).sum(-1)>=3; ye=((B[...,0]>250)&(B[...,2]<20)).sum(-1)>=3; r[wh]=(255,255,255); r[ye]=(255,190,0)
     o=Image.new('RGB',(n,2*m+22)); o.paste(Image.fromarray(V.photo(X)),(0,17)); o.paste(Image.fromarray(r.astype(np.uint8)),(0,17+m+3)); d=ImageDraw.Draw(o)
     for t in range(int(g//50+1)*50,int(g+ROW),50): d.line(((t-g)*PX,12,(t-g)*PX,22),fill=(255,255,0)); d.text(((t-g)*PX+3,1),'%d'%t,fill=(255,255,0),font=F)
+    if g+ROW>K[-1]: d.rectangle(((K[-1]-g)*PX,0,n,2*m+22),fill=(0,0,0))
     d.text((2,1),'aerial | new',fill=(255,255,0),font=F); rows.append(o); g+=ROW
 O=Image.new('RGB',(1600,sum(r.height+4 for r in rows))); y_=0
 for r in rows: O.paste(r,(0,y_)); y_+=r.height+4

@@ -40,14 +40,15 @@ while True:
         p=np.array(o['pts'],float)
         if len(p)<2 or o['kind'] in('yellow hatching','diagonal','gore line','railroad X'): continue
         for j,b in enumerate(O):
-            if j==i or set(b['road'][6:].split(' + '))&set(o['road'][6:].split(' + ')) or(b['kind'],b['style'],b['col'])!=(o['kind'],o['style'],o['col']) or len(b['pts'])<2: continue
+            if j==i or (b['kind'],b['style'],b['col'])!=(o['kind'],o['style'],o['col']) or len(b['pts'])<2: continue
             q=np.array(b['pts'],float); d=q[0]-p[-1]; g=np.hypot(*d); t1=p[-1]-p[max(-len(p),-6)]; t1/=np.hypot(*t1); t2=q[min(len(q)-1,5)]-q[0]; t2/=np.hypot(*t2)
-            if g<(11 if o['style']=='broken' else 4) and t1@t2>.95 and abs(t1[0]*d[1]-t1[1]*d[0])<.25+.06*g and d@t1>-.5: hit=(i,j,p,q); break
+            one=bool(set(b['road'][6:].split(' + '))&set(o['road'][6:].split(' + ')))
+            if g<(1.6 if one else 11 if o['style']=='broken' else 4) and t1@t2>.95 and abs(t1[0]*d[1]-t1[1]*d[0])<(.5 if o['kind']=='yellow' else .25)+.06*g and d@t1>-.5: hit=(i,j,p,q); break
         if hit: break
     if not hit: break
     i,j,p,q=hit; X=np.concatenate([p,q]); k=np.r_[0,np.cumsum(np.maximum(np.hypot(*np.diff(X,axis=0).T),.01))]; m=np.arange(0,k[-1],1.); from_=O[i]
     if len(k)>12: w_=np.ones(len(k)); X=np.c_[SL.SS(k,X[:,0],lam=60)(np.r_[m,k[-1]]),SL.SS(k,X[:,1],lam=60)(np.r_[m,k[-1]])]
-    print('one line:',from_['road'],from_['kind'],from_['to_m'],'and',O[j]['road'],O[j]['from_m']); from_['pts']=X.tolist(); from_['road']+=' + '+O[j]['road'].replace('chain ',''); del O[j]
+    print('one line:',from_['road'],from_['kind'],from_['to_m'],'and',O[j]['road'],O[j]['from_m']); from_['pts']=X.tolist(); from_['road']=' + '.join(dict.fromkeys((from_['road']+' + '+O[j]['road'].replace('chain ','')).split(' + '))); del O[j]
 # two yellow lines that part from one: the later one starts where there is 0.35 m between them; a dash shorter than 5 feet at the end of a broken line goes
 from scipy.spatial import cKDTree
 done=[]; R=[]

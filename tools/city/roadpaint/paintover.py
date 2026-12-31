@@ -28,10 +28,11 @@ while g<g2-3:
                 w0=np.array(o['pts'][0]); t=np.array(o['dir']); nn=np.array([-t[1],t[0]]); d.line(pt(sy([w0+t*b+nn*a for a,b in AR.get(sty,AR['through'])])),fill=(255,0,255),width=5)
             continue
         if k_=='word': d.text(pt(q)[0],o['style'],fill=(255,0,255),font=F); continue
-        col={'broken':(0,255,255),'dots':(150,255,0)}.get(o['style'],(255,40,40)); col=(255,160,0) if k_ in('chevron','yellow','yellow hatching') else (60,120,255) if k_=='stop bar' else col
+        col={'broken':(0,255,255),'dots':(150,255,0)}.get(o['style'],(255,40,40)); col=(255,160,0) if k_ in('chevron','yellow','yellow hatching') or o['col']=='y' else (60,120,255) if k_=='stop bar' else col
         for s in({'broken':lambda:dash(o['pts'],3.05,9.14),'dots':lambda:dash(o['pts'],.91,2.74)}.get(o['style'],lambda:[o['pts']])()): d.line(pt(sy(s)),fill=col,width=3)
     o=Image.new('RGB',(n,2*m+20)); o.paste(ph,(0,17)); o.paste(ov.resize((n,m),Image.LANCZOS),(0,17+m+3)); d=ImageDraw.Draw(o)
     for t in range(int(g//10+1)*10,int(g+ROW),10): d.line(((t-g)*PX,12 if t%50==0 else 15,(t-g)*PX,20),fill=(255,255,0)); d.text(((t-g)*PX-10,0),'%d'%t if t%20==0 else '',fill=(255,255,0),font=F)
+    if g+ROW>K[-1]: d.rectangle(((K[-1]-g)*PX,0,n,2*m+20),fill=(0,0,0))
     rows.append(o); g+=ROW
 O=Image.new('RGB',(1600,sum(r.height+4 for r in rows))); y_=0
 for r in rows: O.paste(r,(0,y_)); y_+=r.height+4
