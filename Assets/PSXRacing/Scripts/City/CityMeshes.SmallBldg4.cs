@@ -443,7 +443,7 @@ namespace PSXRacing.City
             float w = 2f * f.hu, d = 2f * f.hv;
             if (w < 14f || w > 25f || d < 8.5f || d > 16f || LrArea(f.pts) < 0.8f * w * d) return false;
             if (((LrHash(f.centre, 71) >> 4) % 10u) >= 4u) return false;
-            if (!map.NearestRoadPoint(f.centre, 90f, true, out int ei, out float s, out _)) return false;
+            if (!FrontStreet(map, f.centre, 90f, out int ei, out float s, out _)) return false;
             Vector2 to = (map.edges[ei].PointAt(s) - f.centre).normalized, v = new Vector2(-f.u.y, f.u.x);
             n = Vector2.Dot(to, v) >= 0f ? v : -v;
             return true;

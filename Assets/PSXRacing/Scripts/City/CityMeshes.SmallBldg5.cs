@@ -32,7 +32,7 @@ namespace PSXRacing.City
             int era = HouseEraOf(centre);
             if (era == EraPrewar) return;
             uint h = HouseHash(Mathf.RoundToInt(centre.x * 2f), Mathf.RoundToInt(centre.y * 2f), 53u);
-            if (((h >> 16) & 3u) == 0u || !hwMap.NearestRoadPoint(centre, 45f, true, out int ei, out float s, out _)) return;
+            if (((h >> 16) & 3u) == 0u || !FrontStreet(hwMap, centre, 45f, out int ei, out float s, out _)) return;
             Vector2 to = (Sb9To(centre, hwMap.edges[ei].PointAt(s)) - centre).normalized;
             float dU = Vector2.Dot(to, u), dV = Vector2.Dot(to, v);
             if (Mathf.Abs(dV) < Mathf.Abs(dU)) return;
@@ -131,7 +131,7 @@ namespace PSXRacing.City
                 best = o; sb9Q = c + n * k; sb9Ok = sb9Drive = true; sb9Target = d.target;
             }
             if (sb9Ok) { Sb9Drives++; return true; }
-            if (!hwMap.NearestRoadPoint(c, 60f, true, out int ei, out float s, out _)) return false;
+            if (!FrontStreet(hwMap, c, 60f, out int ei, out float s, out _)) return false;
             sb9Q = hwMap.edges[ei].PointAt(s); sb9Ok = true;
             return true;
         }
@@ -307,7 +307,7 @@ namespace PSXRacing.City
             if (!Sb3Here || hwMap == null || float.IsNaN(floor) || houseUnitRow) return;
             float avail = eave - floor;
             if (avail >= HouseMinStoreyM || avail < 1.85f) return;
-            if (!hwMap.NearestRoadPoint(centre, 45f, true, out int ei, out float s, out _)) return;
+            if (!FrontStreet(hwMap, centre, 45f, out int ei, out float s, out _)) return;
             Vector2 to = (hwMap.edges[ei].PointAt(s) - centre).normalized;
             int at = -1; float best = 0.2f;
             for (int k = 0; k < 4; k++)

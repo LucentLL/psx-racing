@@ -97,4 +97,14 @@ namespace PSXRacing.City
             return true;
         }
     }
+
+    public static partial class CityMeshes
+    {
+        /// <summary>The street a building shows its front, door or steps to: the nearest that is no ramp, and with PSX_CITY_HOUSESTAY none that today's game does not have.</summary>
+        static bool FrontStreet(CityMap map, Vector2 p, float r, out int ei, out float s, out float dist)
+        {
+            if (!map.NearestRoadPoint(p, r, true, out ei, out s, out dist)) return false;
+            return !CityHouses.HouseStayOn || CityHouses.StayStreet(map, p, r, ref ei, ref s, ref dist);
+        }
+    }
 }

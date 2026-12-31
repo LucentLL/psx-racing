@@ -217,7 +217,7 @@ namespace PSXRacing.City
                 for (int k = 0; k < cells.Count; k += Mathf.Max(1, cells.Count / 40))
                 {
                     Vector2 p = fdMin + new Vector2((cells[k] % Sb15N + 0.5f) * Sb15Cell, (cells[k] / Sb15N + 0.5f) * Sb15Cell);
-                    if (!map.NearestRoadPoint(p, 60f, true, out int ei, out float s, out float d)) continue;
+                    if (!FrontStreet(map, p, 60f, out int ei, out float s, out float d)) continue;
                     var e = map.edges[ei]; if (e.tunnel || e.bridge || e.cls >= 7) continue;
                     float q = (e.cls >= 3 ? 3f : e.cls == 2 ? 2f : 1f) / (d + 12f);
                     if (q > bq) { bq = q; be = ei; bs = s; near = p; }
