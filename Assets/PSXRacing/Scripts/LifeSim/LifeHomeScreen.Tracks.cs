@@ -495,7 +495,7 @@ namespace PSXRacing.LifeSim
             if (bookedNow == null)
             {
                 bool more = TimeOfDay.HoursIn(S.slotIndex).Length > 1;
-                PcStepper("Btn_trk_time", "TIME", TimeOfDay.Label(hour), x, y, half, sh, more ? () => { raceHourPick = TimeOfDay.StepHour(S.slotIndex, hour); Rebuild(); } : null);
+                PcStepper("Btn_trk_time", TimeOfDay.At(hour).name, TimeOfDay.ClockWords(hour), x, y, half, sh, more ? () => { raceHourPick = TimeOfDay.StepHour(S.slotIndex, hour); Rebuild(); } : null);
                 bool has = TrafficLevels.VenueHasTraffic(t);
                 PcStepper("Btn_trk_traffic", "TRAFFIC", has ? TrafficLevels.Name(traffic) : "ROAD CLOSED", x + half + 5f, y, half, sh,
                     has ? () => { raceTrafficPick = TrafficLevels.Step(traffic); Rebuild(); } : null);

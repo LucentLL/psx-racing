@@ -165,6 +165,10 @@ namespace PSXRacing.EditorTools
             Check(Holders(s) == was && s.day == day0, "the real save: holders dealt once", his + " | " + was);
             Check(old != null && old.rows.Count == 10 && old.us + old.them == 10, "its old match is there pair by pair", old == null ? "none" : LifeRules.LogDate(old.day) + " " + old.us + " - " + old.them);
             for (int d = 0; d < 70; d++) { int now = s.day; while (s.day == now) Pass(s); Whole(s, "on day " + s.day); }
+            // a jump over days, as the debug tools set the date: nothing of a day that is over stands open
+            var jump = Disk(s); LifeSimManager.Migrate(jump); int open0 = jump.clubMatches.Count(m => !m.done); jump.day += 9; Clubs.EnsureRoads(jump); Whole(jump, "after a jump over nine days");
+            Check(open0 > 0 && !jump.clubMatches.Exists(m => !m.done && m.day < jump.day), "a jump over nine days leaves no old match open", open0 + " open before, " + jump.clubMatches.Count(m => !m.done) + " after");
+            Check(!s.clubMatches.Exists(m => !m.done && m.day < s.day), "ten weeks day by day leave no old match open", s.clubMatches.Count + " kept");
             Check(true, "ten weeks on", string.Join(", ", Clubs.All.Select(c => c.shortName + " " + Clubs.RoadsOf(s, c).Count)) + "; news: " + string.Join(" / ", s.clubNews.Skip(Mathf.Max(0, s.clubNews.Count - 5))));
         }
     }

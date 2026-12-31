@@ -27,8 +27,8 @@ namespace PSXRacing.EditorTools
                 if (!string.IsNullOrEmpty(file) && File.Exists(file))
                 {
                     LifeSimManager.UseScratchSave("preview.clubroads"); LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex); var h = LifeSimManager.State; JsonUtility.FromJsonOverwrite(File.ReadAllText(file), h); LifeSimManager.Migrate(h); Clubs.EnsureRoads(h); Duty.lastNotice = null; LifeSimManager.Save();
-                    Shoot(outDir, "his_club", "club", new (string, object)[] { ("clubView", am.id) }); Shoot(outDir, "his_roads", "clubroads"); h.day = 192; h.slotIndex = 2; Clubs.EnsureRoads(h); Duty.lastNotice = null; LifeSimManager.Save(); Shoot(outDir, "his_club_jul11", "club", new (string, object)[] { ("clubView", am.id) }); Shoot(outDir, "his_roads_jul11", "clubroads");
-                    var old = h.clubMatches.Find(m => m.form == Clubs.FormPairs); if (old != null) Shoot(outDir, "his_jul4", "clubmatch", Match(old)); else Fail("his match of July 4 is not there");
+                    ClubShoot(outDir, "his_club", "club", new (string, object)[] { ("clubView", am.id) }); ClubShoot(outDir, "his_roads", "clubroads"); h.day = 192; h.slotIndex = 2; Clubs.EnsureRoads(h); Duty.lastNotice = null; LifeSimManager.Save(); ClubShoot(outDir, "his_club_jul11", "club", new (string, object)[] { ("clubView", am.id) }); ClubShoot(outDir, "his_roads_jul11", "clubroads");
+                    var old = h.clubMatches.Find(m => m.form == Clubs.FormPairs); if (h.clubMatches.Exists(m => !m.done && m.day < h.day)) Fail("a match of a day that is over is still open"); if (old != null) ClubShoot(outDir, "his_jul4", "clubmatch", Match(old)); else Fail("his match of July 4 is not there");
                 }
 
                 // ---- a week before, the day, and the result, on a road of either form ----
@@ -42,20 +42,35 @@ namespace PSXRacing.EditorTools
                         var road = s.clubRoads.Find(r => (Clubs.FormOn(Clubs.TrackOf(r.road)) == Clubs.FormTeam) == team && (r.club == am.id) == win) ?? s.clubRoads.Find(r => (Clubs.FormOn(Clubs.TrackOf(r.road)) == Clubs.FormTeam) == team);
                         if (!win) road.club = am.id; else if (road.club == am.id) road.club = m.other; m.road = road.road; m.holder = road.club; m.form = Clubs.FormOn(Clubs.TrackOf(road.road)); m.rows.Clear();
                         string pre = (team ? "team_" : "duels_") + (win ? "won_" : "lost_"); Duty.lastNotice = null; LifeSimManager.Save();
-                        if (win) { Shoot(outDir, pre + "week_main", "main"); Shoot(outDir, pre + "week_club", "club", new (string, object)[] { ("clubView", am.id) }); }
+                        if (win) { ClubShoot(outDir, pre + "week_main", "main"); ClubShoot(outDir, pre + "week_club", "club", new (string, object)[] { ("clubView", am.id) }); }
                         s.day = 17; s.slotIndex = am.raceSlot; s.dutyFrom = Duty.Ord(17, am.raceSlot); Duty.lastNotice = null; LifeSimManager.Save();
-                        if (win) { Shoot(outDir, pre + "day_main", "main"); Shoot(outDir, pre + "day_race", "prerace"); Shoot(outDir, pre + "day_line", "prerace", new (string, object)[] { ("raceFromLine", true) }); }
-                        s.trackIndex = Clubs.TrackOf(road.road); if (win) { Shoot(outDir, pre + "track", "computer", new (string, object)[] { ("pcView", "win"), ("pcWinKey", "trk:list"), ("trkAt", s.trackIndex) }); Shoot(outDir, pre + "records", "records", new (string, object)[] { ("recTrack", TrackCatalog.At(s.trackIndex).id), ("recView", "") }); }
+                        if (win) { ClubShoot(outDir, pre + "day_main", "main"); ClubShoot(outDir, pre + "day_race", "prerace"); ClubShoot(outDir, pre + "day_line", "prerace", new (string, object)[] { ("raceFromLine", true) }); }
+                        s.trackIndex = Clubs.TrackOf(road.road); if (win) { ClubShoot(outDir, pre + "track", "computer", new (string, object)[] { ("pcView", "win"), ("pcWinKey", "trk:list"), ("trkAt", s.trackIndex) }); ClubShoot(outDir, pre + "records", "records", new (string, object)[] { ("recTrack", TrackCatalog.At(s.trackIndex).id), ("recView", "") }); }
                         Clubs.BeginRace(s, am); Clubs.TakeStart(s, m); int side = Clubs.SideOf(m); if (team) Clubs.FillMatch(m); RaceHandoff.ClearAll();
                         Clubs.RecordRaceResult(s, am, 17, "", win, team ? win ? 2 : 6 : win ? 1 : 2, team ? RowPlaces(m, win ? 2 : 6, win, side) : null); if (!m.done) { Fail("the match is not settled"); return; }
                         m.money = win ? Clubs.FixturePurse : 0; s.dutyFrom = Duty.Ord(17, am.raceSlot + 1); s.slotIndex = Mathf.Min(LifeRules.SlotCount - 1, am.raceSlot + 1); Duty.lastNotice = null; LifeSimManager.Save();
-                        m.seen = false; Shoot(outDir, pre + "home", "main"); if (!m.seen) Fail("the result did not open by itself"); Shoot(outDir, pre + "result", "clubmatch", Match(m)); Shoot(outDir, pre + "home_again", "main");
+                        m.seen = false; ClubShoot(outDir, pre + "home", "main"); if (!m.seen) Fail("the result did not open by itself"); ClubShoot(outDir, pre + "result", "clubmatch", Match(m)); ClubShoot(outDir, pre + "home_again", "main");
                     }
             }
             catch (System.Exception x) { errors++; Debug.LogError("[ClubRoadPages] threw " + x); }
             finally { HomeMenu.On = menuWas; MenuKit.ScreenSizeOverride = Vector2.zero; RaceHandoff.ClearAll(); Duty.lastNotice = null; Application.logMessageReceived -= Count; LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
-            string end = "[ClubRoadPages] " + (fails + errors == 0 ? "PASS" : "FAIL") + ": " + fails + " faults, " + errors + " errors; " + outDir; Debug.Log(end); File.WriteAllText(Path.Combine(outDir, "pages.txt"), end); EditorApplication.Exit(fails + errors == 0 ? 0 : 1);
+            string end = "[ClubRoadPages] " + (fails + errors == 0 ? "PASS" : "FAIL") + ": " + fails + " faults, " + errors + " errors; by keys and pad " + reachedButtons + " controls on " + reachedPages + " pages; " + outDir; Debug.Log(end); File.WriteAllText(Path.Combine(outDir, "pages.txt"), end); EditorApplication.Exit(fails + errors == 0 ? 0 : 1);
         }
+
+        static void ClubShoot(string outDir, string label, string tab, (string, object)[] fields = null) =>
+            LifeHomePreview.Shoot(outDir, label, tab, scrollTo: 1f, sizes: Sizes, fields: fields, probe: (screen, where) => { Overlaps(screen, where); Reached(screen, where); });
+
+        /// <summary>Arrow keys and a controller: from the first control, every other one that can be pressed is reached.</summary>
+        static void Reached(LifeHomeScreen screen, string where)
+        {
+            var body = typeof(LifeHomeScreen).GetField("body", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(screen) as RectTransform; if (body == null) return;
+            var all = body.root.GetComponentsInChildren<UnityEngine.UI.Selectable>(false).Where(b => b.IsInteractable() && b.navigation.mode != UnityEngine.UI.Navigation.Mode.None).ToList(); if (all.Count < 2) return;
+            var seen = new HashSet<UnityEngine.UI.Selectable> { all[0] }; var todo = new Queue<UnityEngine.UI.Selectable>(seen);
+            while (todo.Count > 0) { var b = todo.Dequeue(); foreach (var o in new[] { b.FindSelectableOnDown(), b.FindSelectableOnUp(), b.FindSelectableOnLeft(), b.FindSelectableOnRight() }) if (o != null && seen.Add(o)) todo.Enqueue(o); }
+            var missed = all.Where(b => !seen.Contains(b)).Select(b => b.name).ToList(); reachedPages++; reachedButtons += all.Count;
+            if (missed.Count > 0) Fail(where + " a pad does not reach " + string.Join(", ", missed));
+        }
+        static int reachedPages, reachedButtons;
 
         /// <summary>The seven others' places, in the order of the rows: his mates before the others where the match is won; one of theirs is out.</summary>
         static List<int> RowPlaces(ClubMatch m, int his, bool win, int side)

@@ -71,8 +71,10 @@ namespace PSXRacing.LifeSim
             if (cut < 0) cut = Mathf.Max(name.LastIndexOf(" '"), name.LastIndexOf(" `"));
             if (cut > 0) name = name.Substring(0, cut);
             while (EvTextW(name, size, false) * EvSq > w && name.LastIndexOf(' ') > 0) name = name.Substring(0, name.LastIndexOf(' '));
-            return name;
+            return WholeNickname(name);
         }
+        /// <summary>A nickname cut in half ('RUF CTR "Yellow') goes as a whole.</summary>
+        static string WholeNickname(string name) { int q = name.LastIndexOf('"'); return q > 0 && name.Split('"').Length % 2 == 0 ? name.Substring(0, q).TrimEnd() : name; }
 
         void BuildClub()
         {

@@ -35,7 +35,7 @@ namespace PSXRacing
             yield return DragStand(world, 150f, -158f, 150f, 0.5f); for (float w0 = Time.time; !run.rival.Waiting && Time.time - w0 < 120f;) yield return null;
             var m = run.ToolMeet(); if (m == null) { DragSay("EVENT: the strip does not know of it"); yield break; }
             var dn = m as DragNight; DragSay($"EVENT {m.Name}: he drives {spec.id}, {(night ? "#" + Clubs.PlayerRank(s, am) + " of the board" : "number " + m.entry.dragSeed + " of 8")}; first against {m.Next.name}, {m.Next.spec.id} ({m.Next.dial:0.00} s promised)");
-            int rounds = 0, faults = 0; var met = new List<string>(); int shots = 0; void Shot(string n) { if (off != null) DragLook(off, $"event_{++shots:00}_{n}"); }
+            int rounds = 0, faults = 0, fair = 0; var met = new List<string>(); int shots = 0; void Shot(string n) { if (off != null) DragLook(off, $"event_{++shots:00}_{n}"); }
             while (m.Live && rounds < 3)
             {
                 // (the second run is one he picks himself: the last of the board)
@@ -80,14 +80,16 @@ namespace PSXRacing
                     }
                 }
                 gas = 0f; brk = 1f; wheel = 0f; if (step != "stop") Bad("never came past the line (" + step + ")"); if (!asked) Bad("not asked to the ladder where he stands"); bool won = night ? dn.night.won.Count > round && dn.night.won[round] : m.entry.dragWon > round;
-                if (won == sleeps) Bad(sleeps ? "he slept and won" : "he should have won"); if (info == null || !info.Contains(title)) Bad("the corner says " + info);
+                // (a club night: whom he meets goes by the board, and #4's car can be quicker than his: the slip says so, the career must say the same)
+                bool beaten = night && !sleeps && !won && run.Last != null && run.Last.OneLine.Contains("YOU LOSE"); if (beaten) fair++;
+                if (won == sleeps && !beaten) Bad(sleeps ? "he slept and won" : "he should have won"); if (night && run.Last != null && won != run.Last.OneLine.Contains("YOU WIN")) Bad("the slip and the career disagree"); if (info == null || !info.Contains(title)) Bad("the corner says " + info);
                 var disk = JsonUtility.FromJson<LifeState>(PlayerPrefs.GetString(LifeSimManager.SaveKey)); if (night) { var nd = disk?.clubNight; if (nd == null || nd.who.Count != round + 1 || nd.on) Bad($"the disk has {nd?.who.Count} runs, one open {nd?.on}"); } else { var de = disk?.evEntries.Find(z => z.Key == entry.Key); if (de == null || de.dragWon != m.entry.dragWon || de.dragOn) Bad($"the disk has {de?.dragWon} rounds won, a run open {de?.dragOn}"); }
                 DragSay($"EVENT {title} against {man.name} ({man.spec.id}): {(won ? "WON" : "LOST")}; {(run.Last != null ? run.Last.OneLine : "no slip")}; he stood on the line at {DN(onLine)} s, the other car at {DN(itsLine)} s, he stopped at {DN(stopAt)} s{log}");
             }
             run.OpenLadder(); yield return null; yield return null; Shot("ladder_end"); for (float w0 = Time.time; Time.time - w0 < 1f;) yield return null; if (run.LadderPage != null && run.LadderPage.IsOpen) run.LadderPage.ToolClose();
             if (night)
             {
-                int wins = dn.night.won.FindAll(z => z).Count, want0 = dn.night.match ? 1 : 3, pay = dn.night.paid ? Clubs.PurseFor(am, s.day) : 0; ok = faults == 0 && !m.Live && dn.night.who.Count == want0 && wins == want0 - (lose > 0 && lose <= want0 ? 1 : 0) && s.money == money + pay && dragHitN == 0;
+                int wins = dn.night.won.FindAll(z => z).Count, want0 = dn.night.match ? 1 : 3, pay = dn.night.paid ? Clubs.PurseFor(am, s.day) : 0; ok = faults == 0 && !m.Live && dn.night.who.Count == want0 && wins == want0 - fair - (lose > 0 && lose <= want0 ? 1 : 0) && s.money == money + pay && dragHitN == 0;
                 DragSay($"EVENT: {(ok ? "PASS" : "FAIL")}: {m.Name}, {wins} of {dn.night.who.Count} won, #{Clubs.PlayerRank(s, am)} on the board, {s.money - money} dollars, {faults} faults, {dragHitN} contacts; {dn.said}");
             }
             else

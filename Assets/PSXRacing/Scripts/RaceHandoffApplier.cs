@@ -587,6 +587,7 @@ namespace PSXRacing
                 var spec = CarCatalog.Get(ids[i]);
                 if (spec != null) { ApplyShell(ai, spec); ai.ApplySpec(spec); ApplyVoice(ai, spec); }
                 TeamRace.Seated(ai, i);
+                if (TeamRace.On) OtherPaint(ai, i);
 
                 var driver = ai.GetComponent<AIDriver>();
                 if (driver != null && i < skills.Length &&
@@ -692,6 +693,26 @@ namespace PSXRacing
         /// resprayed into, by baked name. Empty or unknown falls through to
         /// the catalog colour, so an opponent — and a car nobody has painted —
         /// takes exactly the path it always did.</param>
+        /// <summary>A club brings what it likes, and that can be the same car twice (clubs152): the second one in the paint farthest from the first's, so
+        /// that two drivers are told apart on the road. His own car counts too.</summary>
+        void OtherPaint(CarController car, int i)
+        {
+            var shell = car.GetComponent<CarBody>(); var def = shell != null ? shell.Def : null; if (def == null || def.SkinCount < 2) return;
+            var used = new List<int>();
+            void Note(CarController o) { var b = o != null && o != car ? o.GetComponent<CarBody>() : null; if (b != null && b.Def == def) used.Add(b.skinIndex); }
+            for (int k = 0; k < i; k++) Note(aiCars[k]);
+            Note(playerCar);
+            if (!used.Contains(shell.skinIndex)) return;
+            int best = -1; float far = 0f;
+            for (int s = 0; s < def.SkinCount; s++)
+            {
+                var c = LifeSim.Paint.ColorOf(def, s); float near = float.MaxValue;
+                foreach (int u in used) { var o = LifeSim.Paint.ColorOf(def, u); near = Mathf.Min(near, Mathf.Abs(c.r - o.r) + Mathf.Abs(c.g - o.g) + Mathf.Abs(c.b - o.b)); }
+                if (near > far) { far = near; best = s; }
+            }
+            shell.Apply(def, best >= 0 ? best : (shell.skinIndex + 1) % def.SkinCount);
+        }
+
         static void ApplyShell(CarController car, CarSpec spec, string paintSkin = null)
         {
             var shell = car.GetComponent<CarBody>();

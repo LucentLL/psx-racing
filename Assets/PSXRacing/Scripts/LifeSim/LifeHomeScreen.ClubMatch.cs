@@ -167,7 +167,7 @@ namespace PSXRacing.LifeSim
                 float rx = x + (i / half) * (cw + G), ry = y - (i % half) * rh;
                 var hold = Clubs.HoldOf(S, roads[i].road); var c = Clubs.ById(hold?.club); if (c == null) continue;
                 bool mine = Clubs.IsMember(S, c);
-                var match = S.clubMatches.Find(m => !m.done && Clubs.AtStake(m) && m.road == roads[i].road);
+                var match = S.clubMatches.Find(m => !m.done && m.day >= S.day && Clubs.AtStake(m) && m.road == roads[i].road);
                 CdPanel("Road", rx, ry, cw, rh - 6f, mine ? new Color(0.13f, 0.27f, 0.19f, 1f) : CdPanelBg);
                 float line = two ? (rh - 10f) * 0.5f : rh - 6f, nw = two ? cw * 0.62f : cw * 0.47f - 24f;
                 EvLine(TrackCatalog.At(roads[i].track).name, 22, rx + 14f, ry - (two ? 2f : 0f), nw, line, Color.white);

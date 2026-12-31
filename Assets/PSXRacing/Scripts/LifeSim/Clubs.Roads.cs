@@ -115,6 +115,7 @@ namespace PSXRacing.LifeSim
                     }
             }
             if (first) RebuildOldMatch(s);
+            SettleOver(s);
             DrawMatches(s);
         }
 
@@ -474,12 +475,14 @@ namespace PSXRacing.LifeSim
             return score + ". " + RoadShort(m.road) + (ours ? Attacks(m) ? " IS OURS" : " STAYS OURS" : Attacks(m) ? " STAYS THEIRS" : " IS LOST");
         }
 
-        /// <summary>What a day's close owes the matches: every match of a day that is over and has no result is run without him, and on a Sunday the
-        /// club's roads pay.</summary>
+        /// <summary>Every match of a day that is over and has no result is run without him: at the day's close, and at home after a jump over days (the debug
+        /// tools set the date without closing the days between).</summary>
+        static void SettleOver(LifeState s) { foreach (var m in s.clubMatches.FindAll(x => !x.done && x.day < s.day)) Settle(s, m, 0, null); }
+
+        /// <summary>What a day's close owes the matches, and on a Sunday the club's roads pay.</summary>
         static void TickRoads(LifeState s)
         {
             EnsureRoads(s);
-            foreach (var m in s.clubMatches.FindAll(x => !x.done && x.day < s.day)) Settle(s, m, 0, null);
             if (LifeRules.WeekCol(s.day) == 0) PayCut(s);
             DrawMatches(s);
         }

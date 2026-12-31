@@ -47,7 +47,7 @@ namespace PSXRacing.LifeSim
             float sh = Mathf.Min(50f, y - by - 5f);
             int hour = PreRaceHour();
             bool more = due == null && TimeOfDay.HoursIn(S.slotIndex).Length > 1;
-            PcStepper("Btn_strip_time", "TIME", TimeOfDay.Label(hour), x, y, half, sh, more ? () => { raceHourPick = TimeOfDay.StepHour(S.slotIndex, hour); Rebuild(); } : null);
+            PcStepper("Btn_strip_time", TimeOfDay.At(hour).name, TimeOfDay.ClockWords(hour), x, y, half, sh, more ? () => { raceHourPick = TimeOfDay.StepHour(S.slotIndex, hour); Rebuild(); } : null);
             PcStepper("Btn_strip_from_home", "FROM HOME", "DRIVE THERE", x + half + 5f, y, half, sh, due == null && !closed ? () => GoDrag(0, true) : null);
             if (due != null)
             {

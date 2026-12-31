@@ -65,6 +65,9 @@ namespace PSXRacing.EditorTools
             // ---- the grid ----
             var grid = new List<(float along, float side, string who)>(); var fwd = you.transform.forward; var right = you.transform.right;
             foreach (var c in rm.allCars) if (c != null && c.gameObject.activeInHierarchy) { var d = c.transform.position - you.transform.position; grid.Add((Vector3.Dot(d, fwd), Vector3.Dot(d, right), (c == you ? "OURS " : TeamRace.Mate(c) ? "ours " : "THEIRS ") + Who(rm, c))); }
+            // the same car twice: in two paints
+            foreach (var same in rm.allCars.Where(c => c != null && c.gameObject.activeInHierarchy).Select(c => (c, b: c.GetComponent<CarBody>())).Where(x => x.b != null && x.b.Def != null).GroupBy(x => x.b.Def).Where(g => g.Count() > 1))
+                RacePlayCheck.Check(same.Select(x => x.b.skinIndex).Distinct().Count() == same.Count(), "the same shape twice, never in one paint", string.Join(", ", same.Select(x => Who(rm, x.c) + " " + Paint.LabelOf(x.b.Def, x.b.skinIndex))));
             grid.Sort((a, b) => b.along.CompareTo(a.along)); Say("GRID, front to back (meters before him, to his right): " + string.Join("; ", grid.Select(g => $"{g.who} {g.along:0}/{g.side:+0;-0;0}")));
             RacePlayCheck.Check(grid.Count == 8 && grid[7].who.StartsWith("OURS YOU") && grid.Take(7).Count(g => g.who.StartsWith("ours")) == 3, "eight cars on the grid, three of his club among them, he at the back", grid.Count);
             Shoot("grid_above", you.transform); Shoot("grid"); int shot = 0;
