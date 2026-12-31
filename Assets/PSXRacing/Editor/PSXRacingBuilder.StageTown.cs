@@ -478,7 +478,7 @@ namespace PSXRacing.EditorTools
                                 }
                             }
                             bool clear = true;
-                            foreach (float t in new[] { 0f, 0.25f, 0.5f, 0.75f, 1f }) { Vector3 q = a + e * t + outN * 1.4f; if (StageCorridor(q.x, q.z, halfW + 1.0f, out _)) clear = false; }
+                            foreach (float t in new[] { 0f, 0.25f, 0.5f, 0.75f, 1f }) { Vector3 q = a + e * t + outN * 1.4f; if (StageCorridor(q.x, q.z, halfW + 1.0f, out _) || worldLaid && WideWalkAt(q.x, q.z)) clear = false; }
                             // the footprint across the front and back from it
                             float d0 = float.MaxValue, d1 = float.MinValue, w0 = float.MaxValue, w1 = float.MinValue;
                             foreach (var p in ring) { float u = Vector3.Dot(p - cen, outN), w = Vector3.Dot(p - cen, dir); d0 = Mathf.Min(d0, u); d1 = Mathf.Max(d1, u); w0 = Mathf.Min(w0, w); w1 = Mathf.Max(w1, w); }
@@ -798,7 +798,8 @@ namespace PSXRacing.EditorTools
                     {
                         Vector3 m = (a + c) * 0.5f + outN * depth;
                         if (!StageCorridor(m.x, m.z, halfW + 1.6f, out _) && !StageCorridor(a.x + outN.x * depth, a.z + outN.z * depth, halfW + 1.6f, out _)
-                            && !StageCorridor(c.x + outN.x * depth, c.z + outN.z * depth, halfW + 1.6f, out _)) break;
+                            && !StageCorridor(c.x + outN.x * depth, c.z + outN.z * depth, halfW + 1.6f, out _)
+                            && !(worldLaid && (WideWalkAt(m.x, m.z) || WideWalkAt(a.x + outN.x * depth, a.z + outN.z * depth) || WideWalkAt(c.x + outN.x * depth, c.z + outN.z * depth)))) break;
                         depth -= 0.6f;
                     }
                     if (depth >= 1.3f)

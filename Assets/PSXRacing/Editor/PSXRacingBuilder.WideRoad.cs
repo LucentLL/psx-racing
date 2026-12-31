@@ -153,6 +153,24 @@ namespace PSXRacing.EditorTools
             return wideLaid;
         }
 
+        static TopGrid wideWalk; static WideFile wideWalkOf;
+        /// <summary>On the street's own walk, curb or gutter (not a lot's): no porch, no front's plinth and no steps of a house stand there.</summary>
+        static bool WideWalkAt(float x, float z)
+        {
+            if (wide == null) return false;
+            if (wideWalk == null || wideWalkOf != wide)
+            {
+                wideWalk = new TopGrid(); wideWalkOf = wide;
+                foreach (var p in wide.parts)
+                {
+                    if (p.k >= 29 || p.m != "walk" && p.m != "curb" && p.m != "gutter" && p.m != "ramp") continue;
+                    Vector3 V(int i) => new Vector3(p.v[3 * i], p.v[3 * i + 1], p.v[3 * i + 2]);
+                    for (int t = 0; t + 2 < p.t.Length; t += 3) wideWalk.Add(V(p.t[t]), V(p.t[t + 1]), V(p.t[t + 2]), false);
+                }
+            }
+            return wideWalk.At(x, z, out _) > -1e8f;
+        }
+
         /// <summary>The laid pavement a wheel rolls on (no walks, no curbs), to be asked for its height.</summary>
         static TopGrid WideHard()
         {
