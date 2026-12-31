@@ -21,7 +21,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Look153(RaceManager rm, RaceReplay rp, string n)
         {
-            Drivers.On = true; float w0 = Time.realtimeSinceStartup; while ((PeopleLife.TheStarter == null || rm.CountdownRemaining - 1f > 2.2f) && Time.realtimeSinceStartup - w0 < 90f && rm.State != RaceManager.RaceState.Racing) yield return null;
+            Drivers.On = true; float w0 = Time.realtimeSinceStartup; while ((PeopleLife.TheStarter == null || rm.CountdownRemaining - 1f > 0.9f) && Time.realtimeSinceStartup - w0 < 90f && rm.State != RaceManager.RaceState.Racing) yield return null;
             RaceShots.L($"  drivers {Drivers.Seats.Count}, starter {(PeopleLife.TheStarter != null ? "there" : "none")}, state {rm.State}"); Time.timeScale = 0f; for (int i = 0; i < 10; i++) yield return null;
             var cam = Camera.main; var me = rm.playerCar; Vector3 f = me.transform.forward, r = me.transform.right, at = me.transform.position; var left = rm.allCars.Where(c => c != me && Vector3.Dot(c.transform.position - at, r) < -1f).OrderBy(c => (c.transform.position - at).sqrMagnitude).FirstOrDefault() ?? rm.allCars.First(c => c != me);
             var st = PeopleLife.TheStarter;
@@ -35,20 +35,20 @@ namespace PSXRacing.EditorTools
             // ---- does everybody move in every frame? (how far the head, a hand and a foot went since the frame before)
             foreach (bool smooth in new[] { false, true })
             {
-                PeopleLife.Smooth = smooth; for (int i = 0; i < 5; i++) yield return null; int frames = 0, stood = 0; var last = new Vector3[25]; float most = 0f, mean = 0f; if (st == null) break; var p = st.p;
-                for (int i = 0; i < 60; i++) { yield return null; float d = 0f; for (int b = 0; b < 25; b++) { var q = p.Bone(b) != null ? p.Bone(b).position : Vector3.zero; if (i > 0) d = Mathf.Max(d, (q - last[b]).magnitude); last[b] = q; } if (i == 0) continue; frames++; if (d < 1e-5f) stood++; most = Mathf.Max(most, d); mean += d; }
-                RaceShots.L($"  starter {(smooth ? "NEW" : "OLD")}: in {frames} frames he did not move at all in {stood}; farthest in one frame {most * 1000f:0} mm, mean {mean / Mathf.Max(1, frames) * 1000f:0.0} mm");
+                PeopleLife.Smooth = smooth; for (int i = 0; i < 5; i++) yield return null; int frames = 0, stood = 0; var last = new Vector3[25]; float most = 0f, mean = 0f, fast = 0f; if (st == null) break; var p = st.p;
+                for (int i = 0; i < 60; i++) { yield return null; float d = 0f; for (int b = 0; b < 25; b++) { var q = p.Bone(b) != null ? p.Bone(b).position : Vector3.zero; if (i > 0) d = Mathf.Max(d, (q - last[b]).magnitude); last[b] = q; } if (i == 0) continue; frames++; if (d < 1e-5f) stood++; most = Mathf.Max(most, d); mean += d; fast = Mathf.Max(fast, d / Mathf.Max(1e-4f, Time.deltaTime)); }
+                RaceShots.L($"  starter {(smooth ? "NEW" : "OLD")}: in {frames} frames he did not move at all in {stood}; farthest in one frame {most * 1000f:0} mm, mean {mean / Mathf.Max(1, frames) * 1000f:0.0} mm, fastest {fast:0.0} m/s");
             }
         }
 
         /// <summary>His own body in the cockpit: PSX_RS_WHO "14,65,..." one after the other, looked down at from his eye, the feet from beside, and the hands from outside.</summary>
         IEnumerator Cabin153(RaceManager rm, string n)
         {
-            float w0 = Time.realtimeSinceStartup; while (rm.CountdownRemaining > 2.5f && rm.State != RaceManager.RaceState.Racing && Time.realtimeSinceStartup - w0 < 60f) yield return null; ChaseCamera.SetView(ChaseCamera.View.Cockpit); for (int i = 0; i < 40; i++) yield return null;
+            float w0 = Time.realtimeSinceStartup; while (rm.CountdownRemaining > 2.5f && rm.State != RaceManager.RaceState.Racing && Time.realtimeSinceStartup - w0 < 60f) yield return null; ChaseCamera.SetView(ChaseCamera.View.Cockpit); for (int i = 0; i < 25; i++) yield return null; Time.timeScale = 0f; for (int i = 0; i < 3; i++) yield return null;
             var ci = FindAnyObjectByType<CockpitInterior>(FindObjectsInactive.Include); var cam = Camera.main; if (ci == null || ci.Person == null) { RaceShots.Say(false, "a cabin"); yield break; } RaceShots.L($"  pedals {(CockpitModel.HasPedals ? "cut out" : "NOT FOUND")}");
             float[] rest = { 0, 0, 0, 0, 0, 0, 0 }, gas = { 0, 0, 0, 1, 0, 0, 0 }, brake = { 0, 0, 0, 0, 1, 1, 0 }, clutch = { 1, 0, 1, 0, 0, 0, 0 }, heel = { 1, 0, 1, 0.7f, 0.9f, 1, 1 }, pull = { 0, 1, 1, 0, 0, 0, 0 };
             void Down(string s, float pitch, float yaw, float fov) { Vector3 e = cam.transform.position; var q = cam.transform.rotation * Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(pitch, 0f, 0f); Shoot(n + s, e, e + q * Vector3.forward, fov); }
-            void Feet(string s) { var c = rm.playerCar.transform; Vector3 e = cam.transform.position; float side = ci.Current.rhd ? -1f : 1f, k = ci.Current.scale; Shoot(n + s, e + (c.right * (side * 0.12f) - c.up * 0.40f + c.forward * 0.42f) * k, e + (-c.up * 0.80f + c.forward * 1.02f) * k, 62f); }
+            void Feet(string s) { var c = rm.playerCar.transform; Vector3 e = cam.transform.position; float k = ci.Current.scale; Shoot(n + s, e + (c.right * -0.03f - c.up * 0.27f + c.forward * 0.60f) * k, e + (-c.up * 0.80f + c.forward * 1.04f) * k, 66f); }
             var who = RaceShots.Env("PSX_RS_WHO", "14,65,21").Split(','); bool first = true;
             foreach (var w in who)
             {
@@ -57,12 +57,12 @@ namespace PSXRacing.EditorTools
                 else { DriverMoves.Held = clutch; yield return null; yield return null; Feet(t + "_f3clutch"); }
                 first = false;
             }
-            CockpitBody.On = false; for (int i = 0; i < 4; i++) yield return null; Shoot(n + "_off_eye"); CockpitBody.On = true; DriverMoves.Held = rest; ChaseCamera.SetView(ChaseCamera.View.Chase); for (int i = 0; i < 20; i++) yield return null;
+            CockpitBody.On = false; for (int i = 0; i < 4; i++) yield return null; Shoot(n + "_off_eye"); CockpitBody.On = true; DriverMoves.Held = rest; ChaseCamera.SetView(ChaseCamera.View.Chase); Time.timeScale = 1f; for (int i = 0; i < 6; i++) yield return null; Time.timeScale = 0f; for (int i = 0; i < 6; i++) yield return null;
             {
                 var c = rm.playerCar.transform; bool rhd = ci.Current.rhd; float s = rhd ? -1f : 1f; Vector3 at = c.position + Vector3.up * 0.95f;
                 foreach (var (nm, h) in new[] { ("_out0wheel", rest), ("_out1shift", clutch), ("_out2brake", pull) }) { DriverMoves.Held = h; for (int i = 0; i < 4; i++) yield return null; Shoot(n + nm + "_side", at + c.right * (s * 2.3f) + Vector3.up * 0.55f - c.forward * 0.1f, at, 30f); Shoot(n + nm + "_behind", at - c.forward * 3.6f + Vector3.up * 0.5f + c.right * (s * 0.5f), at, 26f); }
             }
-            DriverMoves.Held = null; CockpitBody.ForTools = 0;
+            Time.timeScale = 1f; DriverMoves.Held = null; CockpitBody.ForTools = 0;
         }
 
         IEnumerator Film153(RaceManager rm, RaceReplay rp, string n)

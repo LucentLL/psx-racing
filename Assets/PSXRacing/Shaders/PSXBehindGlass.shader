@@ -97,7 +97,7 @@ Shader "PSX/BehindGlass"
             #include "PSXFarHaze.cginc"
 
             #define SEAT_SUN  0.40    // a patch of sun reaches a cabin (PSX/Cabin's CABIN_OUT_SUN)
-            #define CAB_AMB   0.36    // of the hour's sky, what is left in a cabin and out through its pane
+            #define CAB_AMB   0.42    // of the hour's sky, what is left in a cabin and out through its pane
             #define CAB_ROOF  0.55    // what faces the roof (or the floor) gets that much less
             #define CAB_SUN   0.30    // a patch of sun, through two panes
             #define CAB_LAMP  0.45    // street lamps and other cars' beams

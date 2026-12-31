@@ -75,17 +75,36 @@ namespace PSXRacing.People
         void Wear(int id, CockpitArms arms)
         {
             Kill(mesh); mesh = null; dressed = false; fig = id > 0 ? PeopleKit.Load(id) : null; if (fig != null && (fig.bones != Limbs.Count || fig.LoopOf(Drivers.SeatKind) < 0)) fig = null; skin.enabled = fig != null; if (fig == null) { if (arms != null) arms.Undress(); return; }
-            p = new Vector3[Limbs.Count]; q = new Quaternion[Limbs.Count]; var pic = fig.color != null ? fig.color : fig.Sheet; Look(pic); int e = Sleeve; var tris = new List<int>(fig.tris.Length);
+            p = new Vector3[Limbs.Count]; q = new Quaternion[Limbs.Count]; float high = fig.at[Limbs.Neck].y + 0.03f; var pic = fig.color != null ? fig.color : fig.Sheet; Look(pic); int e = Sleeve; var tris = new List<int>(fig.tris.Length);
             for (int t = 0; t < fig.tris.Length; t += 3)
             {
-                int b = Bone(fig.tris[t]); if (b == Limbs.Head || b == Limbs.Neck || b == Limbs.HandL || b == Limbs.HandR || b == Limbs.FingersL || b == Limbs.FingersR) continue; int at = Along(t, b); if (at >= 0 && at >= e) continue;
+                // (no corner of it may hang on the head, which is not there: long hair, the collar's upper edge)
+                int b = Bone(fig.tris[t]); if (b == Limbs.Head || Bone(fig.tris[t + 1]) == Limbs.Head || Bone(fig.tris[t + 2]) == Limbs.Head || fig.v[fig.tris[t]].y > high || fig.v[fig.tris[t + 1]].y > high || fig.v[fig.tris[t + 2]].y > high || b == Limbs.HandL || b == Limbs.HandR || b == Limbs.FingersL || b == Limbs.FingersR) continue; int at = Along(t, b); if (at >= 0 && at >= e) continue;
                 tris.Add(fig.tris[t]); tris.Add(fig.tris[t + 1]); tris.Add(fig.tris[t + 2]);
             }
             var bind = new Matrix4x4[Limbs.Count]; for (int i = 0; i < bind.Length; i++) bind[i] = Matrix4x4.Translate(-fig.at[i]);
-            mesh = new Mesh { name = "Cockpit body " + id, hideFlags = HideFlags.DontSave }; mesh.SetVertices(fig.v); mesh.SetNormals(fig.n); mesh.SetUVs(0, fig.uv); mesh.SetTriangles(tris, 0); mesh.boneWeights = fig.w; mesh.bindposes = bind; mesh.bounds = new Bounds(new Vector3(0f, 0.5f, 0.2f), Vector3.one * 3f);
+            var v = new List<Vector3>(fig.v); var n = new List<Vector3>(fig.n); var uv = new List<Vector2>(fig.uv); var bw = new List<BoneWeight>(fig.w); Close(v, n, uv, bw, tris);
+            mesh = new Mesh { name = "Cockpit body " + id, hideFlags = HideFlags.DontSave }; mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, uv); mesh.SetTriangles(tris, 0); mesh.boneWeights = bw.ToArray(); mesh.bindposes = bind; mesh.bounds = new Bounds(new Vector3(0f, 0.5f, 0.2f), Vector3.one * 3f);
             if (cloth == null) { cloth = new Material(CockpitModel.Mat("trim")) { name = "Cockpit_skin_body", hideFlags = HideFlags.HideAndDontSave }; cloth.SetFloat("_CabPrintN", 0f); cloth.SetFloat("_CabPrintFlip", 0f); cloth.SetFloat("_Rough", 0.88f); CarDots.CabinMark(cloth); }
             cloth.SetTexture("_AtlasTex", pic); skin.sharedMesh = mesh; skin.sharedMaterial = cloth; skin.localBounds = new Bounds(new Vector3(0f, 0.5f, 0.2f), Vector3.one * 3f); dressed = true;
             if (arms != null) arms.Dress(HandColor, e >= 20 ? 0.05f : e > 10 ? arms.ForeLen * (20 - e) / 10f + 0.04f : e > 0 ? arms.ForeLen + arms.UpperLen * (10 - e) / 10f + 0.05f : 99f);
+        }
+
+        Vector2 darkest;
+        /// <summary>The collar closed: nobody looks down into an empty shirt. Every open edge round the neck is joined to one dark point a little below it.</summary>
+        void Close(List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<BoneWeight> bw, List<int> tris)
+        {
+            var neck = fig.at[Limbs.Neck]; (int, int, int) Key(Vector3 a) => (Mathf.RoundToInt(a.x * 5000f), Mathf.RoundToInt(a.y * 5000f), Mathf.RoundToInt(a.z * 5000f)); var open = new Dictionary<((int, int, int), (int, int, int)), (int, int)>();
+            for (int t = 0; t < tris.Count; t += 3) for (int k = 0; k < 3; k++)
+            {
+                int a = tris[t + k], b = tris[t + (k + 1) % 3]; Vector3 A = v[a], B = v[b]; bool near = A.y > neck.y - 0.13f && B.y > neck.y - 0.13f && Mathf.Abs(A.x - neck.x) < 0.15f && Mathf.Abs(B.x - neck.x) < 0.15f; if (!near) continue; var ka = Key(A); var kb = Key(B); if (ka.Equals(kb)) continue; if (!open.Remove((kb, ka))) open[(ka, kb)] = (a, b);
+            }
+            if (open.Count < 3) return; var mid = Vector3.zero; foreach (var (a, b) in open.Values) mid += (v[a] + v[b]) * 0.5f / open.Count; mid.y -= 0.025f; var w = new BoneWeight { boneIndex0 = Limbs.Chest, weight0 = 1f };
+            foreach (var (a, b) in open.Values)
+            {
+                int o = v.Count; foreach (var q in new[] { v[a], v[b] }) { v.Add(q); n.Add(Vector3.up); uv.Add(darkest); } v.Add(mid); n.Add(Vector3.up); uv.Add(darkest); bw.Add(fig.w[a]); bw.Add(fig.w[b]); bw.Add(w);
+                bool up = Vector3.Cross(v[o + 1] - v[o], v[o + 2] - v[o]).y > 0f; tris.Add(o); tris.Add(up ? o + 1 : o + 2); tris.Add(up ? o + 2 : o + 1);
+            }
         }
 
         int Bone(int v) { var w = fig.w[v]; int b = w.boneIndex0; float m = w.weight0; if (w.weight1 > m) { b = w.boneIndex1; m = w.weight1; } if (w.weight2 > m) { b = w.boneIndex2; m = w.weight2; } if (w.weight3 > m) b = w.boneIndex3; return b; }
@@ -103,10 +122,10 @@ namespace PSXRacing.People
             HandColor = CockpitArms.SkinMean; Sleeve = 20; if (pic == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return; const int N = 256;
             var rt = RenderTexture.GetTemporary(N, N, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); var was = RenderTexture.active; Graphics.Blit(pic, rt); RenderTexture.active = rt; var t2 = new Texture2D(N, N, TextureFormat.RGB24, false); t2.ReadPixels(new Rect(0, 0, N, N), 0, 0, false); RenderTexture.active = was; RenderTexture.ReleaseTemporary(rt); var px = t2.GetPixels32(); Kill(t2);
             Vector3 At(Vector2 uv) { var c = px[Mathf.Clamp((int)(Mathf.Repeat(uv.y, 1f) * N), 0, N - 1) * N + Mathf.Clamp((int)(Mathf.Repeat(uv.x, 1f) * N), 0, N - 1)]; return new Vector3(Mathf.GammaToLinearSpace(c.r / 255f), Mathf.GammaToLinearSpace(c.g / 255f), Mathf.GammaToLinearSpace(c.b / 255f)); }
-            float Lum(Vector3 c) => c.x * 0.30f + c.y * 0.59f + c.z * 0.11f + 1e-4f; int tn = fig.tris.Length / 3; var see = new Vector3[tn * 4]; var bone = new int[tn]; var hx = new List<float>(); var hy = new List<float>(); var hz = new List<float>();
+            float Lum(Vector3 c) => c.x * 0.30f + c.y * 0.59f + c.z * 0.11f + 1e-4f; int tn = fig.tris.Length / 3; var see = new Vector3[tn * 4]; var bone = new int[tn]; float dark = 99f; var hx = new List<float>(); var hy = new List<float>(); var hz = new List<float>();
             for (int t = 0; t < tn; t++)
             {
-                Vector2 a = fig.uv[fig.tris[t * 3]], b = fig.uv[fig.tris[t * 3 + 1]], c = fig.uv[fig.tris[t * 3 + 2]], m = (a + b + c) / 3f; see[t * 4] = At(m); see[t * 4 + 1] = At((m + a) * 0.5f); see[t * 4 + 2] = At((m + b) * 0.5f); see[t * 4 + 3] = At((m + c) * 0.5f); int j = bone[t] = Bone(fig.tris[t * 3]);
+                Vector2 a = fig.uv[fig.tris[t * 3]], b = fig.uv[fig.tris[t * 3 + 1]], c = fig.uv[fig.tris[t * 3 + 2]], m = (a + b + c) / 3f; see[t * 4] = At(m); see[t * 4 + 1] = At((m + a) * 0.5f); see[t * 4 + 2] = At((m + b) * 0.5f); see[t * 4 + 3] = At((m + c) * 0.5f); int j = bone[t] = Bone(fig.tris[t * 3]); if (j != Limbs.Head) { float l = Lum(see[t * 4]); if (l < dark) { dark = l; darkest = m; } }
                 if (j == Limbs.HandL || j == Limbs.HandR || j == Limbs.FingersL || j == Limbs.FingersR) for (int k = 0; k < 4; k++) { var s = see[t * 4 + k]; hx.Add(s.x); hy.Add(s.y); hz.Add(s.z); }
             }
             if (hx.Count < 8) return; hx.Sort(); hy.Sort(); hz.Sort(); var h = new Vector3(hx[hx.Count / 2], hy[hy.Count / 2], hz[hz.Count / 2]); HandColor = h; float hl = Lum(h), hs = h.x + h.y + h.z + 1e-4f;
