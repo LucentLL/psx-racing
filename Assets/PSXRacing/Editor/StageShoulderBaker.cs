@@ -16,7 +16,7 @@ namespace PSXRacing.EditorTools
     public static class StageShoulderBaker
     {
         const string Dir = "Assets/PSXRacing/Resources/StageShoulders";
-        const float Strip = 0.9f, Reach = 2.7f, Fine = 0.62f, MaxB = 1.75f;
+        const float Strip = 0.9f, Reach = 2.7f, Fine = 0.9f, Tile = 128f, MaxB = 1.75f;
 
         public static void Build()
         {
@@ -70,7 +70,7 @@ namespace PSXRacing.EditorTools
 
         static float P(string k, float d) => float.TryParse(System.Environment.GetEnvironmentVariable(k), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f) ? f : d;
 
-        static void One(string id, StringBuilder sb)
+        internal static void One(string id, StringBuilder sb)
         {
             var all = new List<MeshRenderer>(Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)); var from = new List<string>(); var to = new List<Mesh>();
             var rails = new Rail[2]; var strips = new MeshFilter[2]; var verges = new List<MeshFilter>(); MeshFilter road = null;
@@ -109,21 +109,21 @@ namespace PSXRacing.EditorTools
             // the verge's own ground: its picture by the metre
             float tile = 13f, ux = 0f, uz = 0f; { var m = verges[0].sharedMesh; var v = m.vertices; var uv = m.uv; int a = 0, b = 0; float far = 0f; for (int i = 1; i < v.Length; i++) if (Mathf.Abs(v[i].x - v[0].x) > far) { far = Mathf.Abs(v[i].x - v[0].x); b = i; } tile = (v[b].x - v[a].x) / (uv[b].x - uv[a].x); ux = v[a].x - uv[a].x * tile; uz = v[a].z - uv[a].y * tile; }
             if (!AssetDatabase.IsValidFolder("Assets/PSXRacing/Resources/StageShoulders")) AssetDatabase.CreateFolder("Assets/PSXRacing/Resources", "StageShoulders");
-            string file = Dir + "/" + id + ".asset"; var asset = ScriptableObject.CreateInstance<StageShoulders>(); AssetDatabase.CreateAsset(asset, file); int tb = 0, ta = 0; float low = 0f; string warn = "";
+            string file = Dir + "/" + id + ".asset"; var asset = ScriptableObject.CreateInstance<StageShoulders>(); AssetDatabase.CreateAsset(asset, file); int tb = 0, ta = 0, got = 0; float low = 0f; string warn = "";
             for (int k = 0; k < 2; k++) Do(strips[k], rails[k], null, true);
             foreach (var f in verges) Do(f, rails[0], rails[1], false);
             void Do(MeshFilter f, Rail A, Rail B, bool strip)
             {
-                var src = f.sharedMesh; var made = Cut(src, f.transform.localToWorldMatrix, A, B, strip, tile, ux, uz, ref low, ref warn); tb += src.triangles.Length / 3; if (made == null) return; ta += (int)(made.GetIndexCount(0) + made.GetIndexCount(1) + (made.subMeshCount > 2 ? made.GetIndexCount(2) : 0)) / 3;
-                made.name = "SH_" + src.name; AssetDatabase.AddObjectToAsset(made, asset); from.Add(src.name); to.Add(made);
+                var src = f.sharedMesh; var cut = Cut(src, f.transform.localToWorldMatrix, A, B, strip, tile, ux, uz, ref low, ref warn); tb += src.triangles.Length / 3; if (cut == null) return; got++;
+                foreach (var made in cut) { for (int q = 0; q < made.subMeshCount; q++) ta += (int)made.GetIndexCount(q) / 3; made.name = "SH_" + src.name; AssetDatabase.AddObjectToAsset(made, asset); from.Add(src.name); to.Add(made); }
             }
             asset.from = from.ToArray(); asset.to = to.ToArray(); EditorUtility.SetDirty(asset); AssetDatabase.SaveAssets(); Object.DestroyImmediate(root);
-            sb.AppendLine($"{id}: {to.Count} of {verges.Count + 2} meshes, free shoulder {held:0} of {len:0} m, deepest {low * 100f:0} cm, {tb} -> {ta} triangles, ground tile {tile:0.00} m, gravel tile {rails[0].kTile:0.00} m, {others} other parts beside the road, file {new FileInfo(file).Length / 1048576f:0.0} MB{warn}");
+            sb.AppendLine($"{id}: {got} of {verges.Count + 2} meshes in {to.Count} pieces, free shoulder {held:0} of {len:0} m, deepest {low * 100f:0} cm, {tb} -> {ta} triangles, ground tile {tile:0.00} m, gravel tile {rails[0].kTile:0.00} m, {others} other parts beside the road, file {new FileInfo(file).Length / 1048576f:0.0} MB{warn}");
         }
 
         struct V { public Vector3 p, n; public Color c; public Vector2 uv; public float e, s; public sbyte rail; }
 
-        static Mesh Cut(Mesh src, Matrix4x4 xf, Rail A, Rail B, bool strip, float tile, float ux, float uz, ref float low, ref string warn)
+        static List<Mesh> Cut(Mesh src, Matrix4x4 xf, Rail A, Rail B, bool strip, float tile, float ux, float uz, ref float low, ref string warn)
         {
             var p = src.vertices; var n = src.normals; var uv = src.uv; var col = src.colors; bool hasN = n.Length == p.Length, hasC = col.Length == p.Length; var tri0 = src.triangles; if (!xf.isIdentity) { warn += "; " + src.name + " is not at the origin"; return null; }
             var v = new List<V>(p.Length * 2);
@@ -190,7 +190,19 @@ namespace PSXRacing.EditorTools
                     prevT = t; prevB = b; ps = v[i].s;
                 }
             }
-            var m = new Mesh { indexFormat = op.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 }; m.SetVertices(op); m.SetNormals(on); if (hasC) m.SetColors(oc); m.SetUVs(0, ou); m.subMeshCount = strip ? 3 : 2; for (int k = 0; k < m.subMeshCount; k++) m.SetTriangles(parts[k], k, false); m.RecalculateBounds(); return m;
+            // in pieces of 128 m: what is behind the car is not drawn
+            var cells = new Dictionary<Vector2Int, List<int>[]>(); for (int k = 0; k < 3; k++) for (int q = 0; q < parts[k].Count; q += 3)
+            {
+                var c = (op[parts[k][q]] + op[parts[k][q + 1]] + op[parts[k][q + 2]]) / (3f * Tile); var at = new Vector2Int(Mathf.FloorToInt(c.x), Mathf.FloorToInt(c.z)); if (!cells.TryGetValue(at, out var l)) cells[at] = l = new[] { new List<int>(), new List<int>(), new List<int>() };
+                l[k].Add(parts[k][q]); l[k].Add(parts[k][q + 1]); l[k].Add(parts[k][q + 2]);
+            }
+            var all = new List<Mesh>(); foreach (var l in cells.Values)
+            {
+                var map = new Dictionary<int, int>(); var vp = new List<Vector3>(); var vn = new List<Vector3>(); var vc = new List<Color32>(); var vu = new List<Vector2>(); int My(int i) { if (map.TryGetValue(i, out int o)) return o; map[i] = o = vp.Count; vp.Add(op[i]); vn.Add(on[i]); vc.Add(oc[i]); vu.Add(ou[i]); return o; }
+                for (int k = 0; k < 3; k++) for (int i = 0; i < l[k].Count; i++) l[k][i] = My(l[k][i]);
+                var m = new Mesh { indexFormat = vp.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 }; m.SetVertices(vp); m.SetNormals(vn); if (hasC) m.SetColors(vc); m.SetUVs(0, vu); m.subMeshCount = strip ? 3 : 2; for (int k = 0; k < m.subMeshCount; k++) m.SetTriangles(l[k], k, false); m.RecalculateBounds(); all.Add(m);
+            }
+            return all;
         }
         static Vector3 Outw(Rail R, float s, ref int hint) { int lo = 0, hi = R.s.Count - 1; while (hi - lo > 1) { int m = (lo + hi) / 2; if (R.s[m] <= s) lo = m; else hi = m; } var o = Vector3.Lerp(R.outp[lo] - R.inn[lo], R.outp[hi] - R.inn[hi], Mathf.InverseLerp(R.s[lo], R.s[hi], s)); o.y = 0f; return o.normalized; }
     }

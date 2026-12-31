@@ -18,6 +18,25 @@ namespace PSXRacing.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
+        /// <summary>Batch entry (PSX_PC_CONTENT=1), once after the stages are built and before the player: everything the mountain stages take
+        /// from Resources of the 12-31 round - the rocks' backs, the rocks laid in, the shoulders. Opens each stage, changes none. PSX_STAGE_EXTRAS=rocks leaves the shoulders out (LAB row OFF, 10 of the 13 minutes, 200 MB). Exit 0 when all is written.</summary>
+        public static void BuildStageExtras()
+        {
+            int code = 0; var sb = new System.Text.StringBuilder();
+            try
+            {
+                var a = EnsureStageRockBacks(true); if (a == null || a.closed.Length < CliffNames.Length) { code = 1; Debug.LogError("[StageExtras] no rock backs (PSX_PC_CONTENT=1? store files?)"); }
+                foreach (var id in (System.Environment.GetEnvironmentVariable("PSX_MTN_STAGES") ?? StageRockFitBaker.All).Split(','))
+                {
+                    UnityEditor.SceneManagement.EditorSceneManager.OpenScene(Root + "/Scenes/" + id + ".unity"); StageRockFitBaker.One(id, sb);
+                    if (System.Environment.GetEnvironmentVariable("PSX_STAGE_EXTRAS") == "rocks") continue;
+                    UnityEditor.SceneManagement.EditorSceneManager.OpenScene(Root + "/Scenes/" + id + ".unity"); StageShoulderBaker.One(id, sb);
+                }
+            }
+            catch (System.Exception e) { Debug.LogException(e); code = 2; }
+            Debug.Log("[StageExtras]\n" + sb); if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
         internal static StageRockBacks EnsureStageRockBacks(bool force = false)
         {
             var have = AssetDatabase.LoadAssetAtPath<StageRockBacks>(RockBacksPath);

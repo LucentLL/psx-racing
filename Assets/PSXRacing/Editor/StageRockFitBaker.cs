@@ -53,7 +53,7 @@ namespace PSXRacing.EditorTools
             return new Kind { rim = rim.ToArray(), front = front.ToArray(), look = look.normalized };
         }
 
-        static void One(string id, StringBuilder sb)
+        internal static void One(string id, StringBuilder sb)
         {
             var root = new GameObject("rockfit"); bool back = Physics.queriesHitBackfaces; Physics.queriesHitBackfaces = true; var clock = System.Diagnostics.Stopwatch.StartNew();
             try
@@ -90,8 +90,8 @@ namespace PSXRacing.EditorTools
                     float Out(Vector3 p) => Physics.Raycast(p + fn * 5f, -fn, out var h, 11f) ? h.distance - 5f : 1.5f;      // (metres in front of the surface; under 0: in the stone; nothing there: in the air)
                     float lowest = yLow + 0.4f + 2.2f, reach = float.MinValue; foreach (var p in front) if (p.y < lowest) reach = Mathf.Max(reach, Vector3.Dot(p, flat));
                     float[] r2 = System.Array.ConvertAll(rim, Out), q2 = System.Array.ConvertAll(front, Out);
-                    (float rimOut, float seen) Judge(float sink) { float a = 0f; foreach (var g in r2) a += Mathf.Max(0f, g - sink); int c = 0; foreach (var g in q2) if (g - sink > 0.04f) c++; return (a / r2.Length, c / (float)q2.Length); }
-                    var (o0, s0) = Judge(0f); rim0 += o0; vis0 += s0; hist[0, o0 < 0.05f ? 0 : o0 < 0.25f ? 1 : 2]++;
+                    (float rimOut, float seen) Judge(float sink) { float a = 0f; foreach (var g in r2) a += Mathf.Max(0f, g - sink - 0.1f); int c = 0; foreach (var g in q2) if (g - sink > 0.04f) c++; return (a / r2.Length, c / (float)q2.Length); }      // (a hand of closed edge is a stone's own edge)
+                    var (o0, s0) = Judge(0f); rim0 += o0; vis0 += s0; hist[0, o0 < 0.03f ? 0 : o0 < 0.15f ? 1 : 2]++;
                     // turned to the face, then slid down it or made smaller where the rim will not go in
                     var turn = Quaternion.FromToRotation(look, fn); Vector3 down = Vector3.ProjectOnPlane(Vector3.down, fn).normalized; float best = float.MinValue, bs = 1f, bd = 0f, bk = 0f, bo = 0f, bv = 0f; bool found = false;
                     foreach (float k in new[] { 1f, 0.85f, 0.7f, 0.55f }) foreach (float d in new[] { 0f, 0.4f, 0.9f, 1.5f })
@@ -99,12 +99,12 @@ namespace PSXRacing.EditorTools
                         Vector3 P(Vector3 p) => mid + turn * ((p - mid) * k) + down * d; r2 = System.Array.ConvertAll(rim, p => Out(P(p))); q2 = System.Array.ConvertAll(front, p => Out(P(p)));
                         var sorted = (float[])r2.Clone(); System.Array.Sort(sorted); float need = sorted[(int)(sorted.Length * 0.9f)] + 0.04f; float ahead = float.MinValue; for (int z = 0; z < front.Length; z++) { var p = P(front[z]); if (p.y < lowest) ahead = Mathf.Max(ahead, Vector3.Dot(p, flat)); }
                         float cos = Mathf.Max(0.3f, Vector3.Dot(fn, flat)); need = Mathf.Max(need, (ahead - reach - 0.1f) / cos);
-                        foreach (float ease in new[] { 0f, 0.12f, 0.3f })
+                        foreach (float ease in new[] { 0f, 0.1f, 0.2f, 0.35f })
                         {
-                            float sink = Mathf.Max(need - ease, (ahead - reach - 0.1f) / cos); sink = Mathf.Clamp(sink, -1.5f, 3f); var (o, s) = Judge(sink); float score = s * k * k - 4f * o - 0.04f * d; if (score > best) { best = score; bs = k; bd = d; bk = sink; bo = o; bv = s; found = true; }
+                            float sink = Mathf.Max(need - ease, (ahead - reach - 0.1f) / cos); sink = Mathf.Clamp(sink, -1.5f, 3f); var (o, s) = Judge(sink); float score = s * k * k - 5f * o - 0.04f * d; if (score > best) { best = score; bs = k; bd = d; bk = sink; bo = o; bv = s; found = true; }
                         }
                     }
-                    if (!found) continue; rim1 += bo; vis1 += bv * bs * bs; hist[1, bo < 0.05f ? 0 : bo < 0.25f ? 1 : 2]++; if (bd > 0f) slid++; if (bs < 1f) small++;
+                    if (!found) continue; rim1 += bo; vis1 += bv * bs * bs; hist[1, bo < 0.03f ? 0 : bo < 0.15f ? 1 : 2]++; if (bd > 0f) slid++; if (bs < 1f) small++;
                     // as the forest keeps a plant: place, yaw, lean, size
                     var tl = f.instTilt != null && i < f.instTilt.Length ? f.instTilt[i] : Vector2.zero; var P0 = f.inst[i]; var rt = f.transform; Quaternion R0 = rt.rotation * Quaternion.Euler(tl.x, 0f, tl.y) * Quaternion.Euler(0f, P0.w, 0f); Vector3 w0 = rt.TransformPoint(P0);
                     Vector3 w1 = mid + turn * ((w0 - mid) * bs) + down * bd - fn * bk; var R1 = Quaternion.Inverse(rt.rotation) * (turn * R0); Vector3 up = R1 * Vector3.up; float bz = -Mathf.Asin(Mathf.Clamp(up.x, -1f, 1f)), ax = Mathf.Atan2(up.z, up.y); var lean = Quaternion.Euler(ax * Mathf.Rad2Deg, 0f, bz * Mathf.Rad2Deg); var fw = Quaternion.Inverse(lean) * R1 * Vector3.forward;
@@ -113,7 +113,7 @@ namespace PSXRacing.EditorTools
                 }
                 if (!AssetDatabase.IsValidFolder(Dir)) AssetDatabase.CreateFolder("Assets/PSXRacing/Resources", "StageRockFit"); string file = Dir + "/" + id + ".asset"; var a = AssetDatabase.LoadAssetAtPath<StageRockFit>(file); bool fresh = a == null; if (fresh) a = ScriptableObject.CreateInstance<StageRockFit>();
                 a.was = was.ToArray(); a.now = now.ToArray(); a.scale = sc.ToArray(); a.tilt = ti.ToArray(); if (fresh) AssetDatabase.CreateAsset(a, file); EditorUtility.SetDirty(a); AssetDatabase.SaveAssets(); int N = Mathf.Max(1, was.Count);
-                sb.AppendLine($"{id}: {was.Count} of {rocks.Count} rocks laid in ({noFace} have no face behind them), {slid} slid down, {small} smaller; rim in the air, mean {rim0 / N * 100f:0} -> {rim1 / N * 100f:0} cm; under 5 cm / to 25 / over: {hist[0, 0]}/{hist[0, 1]}/{hist[0, 2]} -> {hist[1, 0]}/{hist[1, 1]}/{hist[1, 2]}; front to be seen {vis0 / N * 100f:0} -> {vis1 / N * 100f:0} %; {faces} faces, {clock.Elapsed.TotalSeconds:0} s");
+                sb.AppendLine($"{id}: {was.Count} of {rocks.Count} rocks laid in ({noFace} have no face behind them), {slid} slid down, {small} smaller; rim more than 10 cm out, mean of the excess {rim0 / N * 100f:0} -> {rim1 / N * 100f:0} cm; under 3 cm / to 15 / over: {hist[0, 0]}/{hist[0, 1]}/{hist[0, 2]} -> {hist[1, 0]}/{hist[1, 1]}/{hist[1, 2]}; front to be seen {vis0 / N * 100f:0} -> {vis1 / N * 100f:0} %; {faces} faces, {clock.Elapsed.TotalSeconds:0} s");
             }
             finally { Object.DestroyImmediate(root); Physics.queriesHitBackfaces = back; }
         }
