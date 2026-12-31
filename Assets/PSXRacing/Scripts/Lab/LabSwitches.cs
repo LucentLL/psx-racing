@@ -2189,13 +2189,13 @@ namespace PSXRacing
             // THE PEOPLE OF A RACE (owner, 2026-12-31, PC151, slides 21 to 23; people152-1231): he asked for each of them, so both rows are ON.
             Register(new LabRow
             {
-                id = "racepeople", group = LabGroup.World, name = "RACES: STARTER, FLAGGER AND FRIENDS AT THE FINISH", when = LabWhen.NextLoad, option = true, pcOnly = true,
+                id = "racepeople", group = LabGroup.World, name = "RACES: STARTER, FLAGGER AND FRIENDS", when = LabWhen.NextLoad, option = true, pcOnly = true,
                 look = "Street race: somebody gives the start between the first cars, friends cheer at the finish. Closed road: a flagger behind the barrier. OFF: nobody.",
                 env = new[] { "PSX_RACEPEOPLE" }, members = new[] { "People.PeopleLife.AtRaces" }, def = () => PlatformProfile.PC,
             });
             Register(new LabRow
             {
-                id = "filmers", group = LabGroup.World, name = "REPLAYS: SOMEBODY FILMS EVERY SHOT, LONGER SHOTS", when = LabWhen.NextLoad, option = true, pcOnly = true,
+                id = "filmers", group = LabGroup.World, name = "REPLAYS: SOMEBODY FILMS, LONGER SHOTS", when = LabWhen.NextLoad, option = true, pcOnly = true,
                 look = "A person with a camcorder at every place a replay is filmed from; each shot holds the car until it is well past, and its engine is heard all the way. OFF: as before.",
                 env = new[] { "PSX_FILMERS" }, members = new[] { "FilmSpots.On" }, def = () => PlatformProfile.PC,
             });
