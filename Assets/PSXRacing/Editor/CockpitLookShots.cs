@@ -33,6 +33,7 @@ namespace PSXRacing.EditorTools
             Capture();
             System.Environment.SetEnvironmentVariable("PSX_CONTROLS_ONLY", "buttons");
             DebugBenchPreview.CaptureControls();
+            TouchControlsPreview.DumpPanel();
         }
 
         public static void Capture()
@@ -90,8 +91,8 @@ namespace PSXRacing.EditorTools
                     poses.Add(("1_straight", 0f, 0f, false));
                     poses.Add(("2_window_door", -80f * sign, 0f, false));
                     poses.Add(("3_boxes", 80f * sign, 0f, false));
-                    poses.Add(("5_up", 0f, -45f, false));
-                    poses.Add(("6_lap", 0f, 52f, false));
+                    poses.Add(("5_up", 0f, -90f, false));
+                    poses.Add(("6_lap", 0f, 90f, false));
                 }
                 if (set != "front")
                 {

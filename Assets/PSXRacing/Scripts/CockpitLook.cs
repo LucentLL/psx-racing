@@ -51,8 +51,9 @@ namespace PSXRacing
 
         /// <summary>How far round the driver gets, over the inboard shoulder and over the one at the door.</summary>
         public const float BackPassenger = 155f, BackDoor = 135f;
-        /// <summary>How far up and down from the road; turned right round, less.</summary>
-        public const float MaxUp = 45f, MaxDown = 52f, BackUp = 22f, BackDown = 26f;
+        /// <summary>How far up and down from the road; turned right round, less. (Up: past 30 there is only black
+        /// headliner. Down: past 44 the ends of the driver's arms come into the picture.)</summary>
+        public const float MaxUp = 30f, MaxDown = 44f, BackUp = 22f, BackDown = 26f;
         /// <summary>The shoulders come along from here on, degrees of yaw.</summary>
         public const float LeanFrom = 72f;
         /// <summary>The eye's way at the end of the turn, his cabin's metres: toward the side

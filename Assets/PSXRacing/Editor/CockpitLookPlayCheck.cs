@@ -135,10 +135,10 @@ namespace PSXRacing.EditorTools
             // ---- the stick
             int gear = car.currentGear;
             Pad(new Vector2(0f, 1f)); yield return Sec(0.8f);
-            Check(CockpitLook.Tilt < -40f && Mathf.Abs(CockpitLook.Yaw) < 1f, "stick up: the head goes up", Head);
+            Check(CockpitLook.Tilt < 1f - CockpitLook.MaxUp && Mathf.Abs(CockpitLook.Yaw) < 1f, "stick up: the head goes up", Head);
             Check(!car.manualMode && car.currentGear == gear, "and nothing shifts", $"gear {car.currentGear}, manual {car.manualMode}");
             Pad(new Vector2(0f, -1f)); yield return Sec(0.8f);
-            Check(CockpitLook.Tilt > 45f, "stick down: into the lap", Head);
+            Check(CockpitLook.Tilt > CockpitLook.MaxDown - 1f, "stick down: into the lap", Head);
             Check(!car.manualMode && car.currentGear == gear, "and nothing shifts");
             Pad(new Vector2(0.55f, 0.5f)); yield return Sec(0.5f);
             Check(CockpitLook.Yaw > 25f && CockpitLook.Yaw < 60f && CockpitLook.Tilt < -8f, "both axes at once, half way", Head);
@@ -224,7 +224,7 @@ namespace PSXRacing.EditorTools
             Check(Mathf.Abs(CockpitLook.Yaw + CockpitLook.LimitFor(-1f)) < 1f, "far round to the left: as far as a seated man gets", Head);
             yield return Move(new Vector2(2600f, 0f)); Check(Mathf.Abs(CockpitLook.Yaw - CockpitLook.LimitFor(1f)) < 1f, "and to the right", Head);
             Keys(Key.W); for (float t = Time.time; Time.time - t < 5f && car.forwardSpeed < 5f;) yield return null;
-            yield return Sec(0.8f);
+            yield return Sec(1.3f);     // (from right round: half a second of shoulders, then the neck)
             Check(car.forwardSpeed > 3f && Road, "rolling, the mouse left alone: back to the road", Head + $" at {car.forwardSpeed:0.0} m/s");
             yield return Move(new Vector2(3f, 1f)); yield return Sec(0.1f); Check(Road, "a bumped desk is no look", Head);
             InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Right)); yield return Sec(0.6f);
