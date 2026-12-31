@@ -40,7 +40,11 @@ Shader "Hidden/PSX/Wear"
                 float3 s = c * (1 + (to / _Tone.rgb - 1) * m.r);
                 if (_Kind > 0.5) { float3 v = s * 255, w = 201 + 54 * (v - 201) / max(v - 147, 1); s = (v > 201 && _Skin.rgb > _Tone.rgb) ? w / 255 : s; }
                 if (_Skin.a > 0.5) o = s;
-                if (_Kind > 0.5) o = lerp(o, _BeardInk.rgb, saturate(dot(m.gba, _Beard.xyz)));
+                if (_Kind > 0.5)
+                {
+                    // (the moustache's channel holds the brows too, over the eyes, where no beard is: they take the hair's color)
+                    float up = step(0.58, uv.y); o = lerp(o, _Dye2.rgb * 0.85, m.g * up * _Dye2.a); o = lerp(o, _BeardInk.rgb, saturate(dot(float3(m.g * (1 - up), m.ba), _Beard.xyz)));
+                }
                 else
                 {
                     o = lerp(o, Bright(_Dye.rgb * Cloth(c, _Mid.x)), m.b * _Dye.a);

@@ -91,11 +91,11 @@ namespace PSXRacing.LifeSim
         void Show() { bare = group == 2 && look.hat != ""; if (bare) { drawn = look.Copy(); drawn.hat = ""; } else drawn = look; Wear.Draft = drawn; stage.Dress(); }
         Wear.Look drawn; bool bare;
         void Wearing(Wear.Look l) { look = l; Show(); }
-        void Shuffle() { if (waiting) return; Keep(null); ready = file = -1; Wearing(Wear.Shuffle(look)); Rows(null); }
+        void Shuffle() { if (waiting) return; Keep(null); ready = file = -1; Wearing(Wear.Shuffle(look)); stage.Front(true); Rows(null); }
         void Undo() { if (past.Count == 0) return; string j = past[past.Count - 1]; past.RemoveAt(past.Count - 1); lastTouched = null; Wearing(Wear.Read(j)); Rows(null); }
         void Finish() { if (waiting) return; var l = look.Copy(); done(l); }
         void Leave() { if (mixing != null) { string k = mixing; mixing = null; Rows(k); return; } back(); }
-        void Go(int g, bool stay) { g = (g + 9) % 9; if (g == group && mixing == null) return; group = g; mixing = null; Rows(stay ? "Tab " + g : null); }
+        void Go(int g, bool stay) { g = (g + 9) % 9; if (g == group && mixing == null) return; group = g; mixing = null; stage.Front(true); Rows(stay ? "Tab " + g : null); }
 
         void Update()
         {
@@ -154,7 +154,7 @@ namespace PSXRacing.LifeSim
             Pager(key, label, none && k == 0 ? "NONE" : rack[k - (none ? 1 : 0)].name.ToUpperInvariant(), (k + 1) + " / " + n, d =>
             {
                 Keep(key); int to = (k + d + n) % n; look.Piece(slot, none && to == 0 ? "" : rack[to - (none ? 1 : 0)].id);
-                Show(); Rows(key);
+                Show(); stage.Front(slot != Wear.Hair && slot != Wear.Extra); Rows(key);
             }, wheel);
         }
 

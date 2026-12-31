@@ -180,7 +180,7 @@ namespace PSXRacing.People
             var m = new Material(deepSh) { name = mode == 0 ? "Behind glass, depth" : mode == 1 ? "Pane, marked" : "Pane, mended", hideFlags = HideFlags.HideAndDontSave, renderQueue = mode == 0 ? QDepth : mode == 1 ? QMark : QBack };
             m.SetFloat("_PaneMode", mode); m.SetFloat("_PSXStRef", StencilBit); m.SetFloat("_PSXStRead", StencilBit); m.SetFloat("_PSXStWrite", mode == 0 ? 0f : StencilBit);
             m.SetFloat("_PSXStComp", (float)(mode == 1 ? CompareFunction.Always : CompareFunction.Equal)); m.SetFloat("_PSXStPass", (float)(mode == 1 ? StencilOp.Replace : mode == 2 ? StencilOp.Zero : StencilOp.Keep));
-            m.SetFloat("_PSXZWrite", mode == 1 ? 0f : 1f); m.SetFloat("_PSXZTest", (float)(mode == 2 ? CompareFunction.Always : CompareFunction.LessEqual)); m.SetFloat("_PaneOffset", mode == 1 ? -1f : mode == 0 ? 1f : 0f);   // (another shader than the one it is compared with: a hair on the safe side)
+            m.SetFloat("_PSXZWrite", mode == 1 ? 0f : 1f); m.SetFloat("_PSXZTest", (float)(mode == 2 ? CompareFunction.Always : CompareFunction.LessEqual)); m.SetFloat("_PaneOffset", mode == 1 ? -1f : mode == 0 ? 16f : 0f); m.SetFloat("_PaneSlope", mode == 1 ? -1f : mode == 0 ? 0.02f : 0f);   // (another shader than the one it is compared with: a hair on the safe side. A whole pixel's slope was too much: what lay a finger behind an edge, or a neck within a collar, was added to him a second time, as a light line)
             if (paint != null) { m.SetTexture("_CarMatMask", paint.GetTexture("_CarMatMask")); Vector2 k = paint.mainTextureScale, o = paint.mainTextureOffset; m.SetVector("_PaneST", new Vector4(k.x, k.y, o.x, o.y)); }
             return m;
         }
@@ -324,9 +324,13 @@ namespace PSXRacing.People
 
             /// <summary>The top of his hair or hat over the seated eye, in the kit's own metres (his skin, seated, hands level).</summary>
             float crown;
+            /// <summary>How far his elbows and shoulders reach to the side, in the kit's own metres: a broad one sits a hand's breadth nearer to the middle, off the door.</summary>
+            float broad;
+            public float Broad => broad;
+            const float DoorM = 0.32f, MostInM = 0.05f;
             void Crown()
             {
-                fig.Pose(fig.LoopOf(SeatKind), HandDeg / HandStep, p, q); float y = 0f; for (int i = 0; i < fig.v.Length; i++) { int b = fig.w[i].boneIndex0; if (b == fig.head) y = Mathf.Max(y, p[b].y + (q[b] * (fig.v[i] - fig.at[b])).y); } crown = y - CockpitModel.L.eye.y;
+                fig.Pose(fig.LoopOf(SeatKind), HandDeg / HandStep, p, q); float y = 0f; broad = 0f; for (int i = 0; i < fig.v.Length; i++) { int b = fig.w[i].boneIndex0; broad = Mathf.Max(broad, Mathf.Abs(p[b].x + (q[b] * (fig.v[i] - fig.at[b])).x)); if (b == fig.head) y = Mathf.Max(y, p[b].y + (q[b] * (fig.v[i] - fig.at[b])).y); } crown = y - CockpitModel.L.eye.y;
             }
             /// <summary>The cockpit view's fit of this shell, at rest (DamageCabin.Place).</summary>
             void Place()
@@ -340,10 +344,11 @@ namespace PSXRacing.People
                 if (Cabs.TryGetValue(body.Def.key, out var cab))
                 {
                     float ls = body.LengthScale, up = body.BodyLift; if (crown <= 0f) Crown();
-                    shift.z = Mathf.Clamp(cab.rear * ls + BehindM - rest.z, 0f, 0.30f); shift.y = -Mathf.Clamp(Mathf.Max(rest.y + BrowM * f.ScaleY - (cab.pane + up), rest.y + crown * f.ScaleY + AirM - (cab.roof + up)), 0f, MostDownM); rest += shift;
+                    shift.z = Mathf.Clamp(cab.rear * ls + BehindM - rest.z, 0f, 0.30f); shift.y = -Mathf.Clamp(Mathf.Max(rest.y + BrowM * f.ScaleY - (cab.pane + up), rest.y + crown * f.ScaleY + AirM - (cab.roof + up)), 0f, MostDownM);
+                    shift.x = (rhd ? -1f : 1f) * Mathf.Clamp((broad - DoorM) * f.scale * f.widthFit, 0f, MostInM); rest += shift;
                 }
                 // (he is not mirrored with a right-hand cabin: only his seat is, and which side the other seat stands on)
-                var s = new Vector3(f.scale * f.widthFit, f.ScaleY, f.scale); rig.localScale = s; rig.localPosition = -Vector3.Scale(s, new Vector3(0f, L.eye.y, L.eye.z)); other.localPosition = new Vector3(rhd ? -OtherSeatM : OtherSeatM, 0f, 0f); middle.localPosition = other.localPosition * 0.5f - new Vector3(0f, shift.y / f.ScaleY, shift.z / f.scale);   // (the windows stay where the car has them)
+                var s = new Vector3(f.scale * f.widthFit, f.ScaleY, f.scale); rig.localScale = s; rig.localPosition = -Vector3.Scale(s, new Vector3(0f, L.eye.y, L.eye.z)); other.localPosition = new Vector3(rhd ? -OtherSeatM : OtherSeatM, 0f, 0f); middle.localPosition = other.localPosition * 0.5f - new Vector3(shift.x / (f.scale * f.widthFit), shift.y / f.ScaleY, shift.z / f.scale);   // (the windows stay where the car has them)
                 CockpitInterior.WheelFrame(f, out var at, out var size, out _); at.x = 0f; turn.localPosition = at; turn.localScale = new Vector3(Mathf.Abs(size.x), size.y, size.z);
             }
 

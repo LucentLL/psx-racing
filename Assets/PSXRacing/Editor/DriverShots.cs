@@ -172,9 +172,9 @@ namespace PSXRacing.EditorTools
                 try
                 {
                     var body = Shell(car, key); if (body == null || !Drivers.Masked(body)) continue; Steer(car, 0f); float side = DriveSide.IsRHD(car) ? 1f : -1f; var t = car.transform; Vector3 P(float x, float y, float z) => t.TransformPoint(new Vector3(x, y, z));
-                    foreach (int id in new[] { 8, 1001, 1002, 1004, 1005 })
+                    foreach (int id in Env("PSX_DRV_IDS", "8,1001,1002,1004,1005").Split(',').Select(int.Parse))
                     {
-                        MadeOnes(); var seat = Drivers.Put(car, id); if (seat == null || seat.Root == null) { L($"FAIL {id} does not sit in {key}"); continue; } Drivers.Step(0f); L($"made: {key} {id} at {seat.Root.localPosition:F2} moved {seat.Shift:F2}, fit {seat.Fit.scale:0.000} x {seat.Fit.ScaleY / seat.Fit.scale:0.000} x {seat.Fit.widthFit:0.000}"); Inside(seat, body, 0f); float eye = seat.Root.localPosition.y;
+                        MadeOnes(); var seat = Drivers.Put(car, id); if (seat == null || seat.Root == null) { L($"FAIL {id} does not sit in {key}"); continue; } Drivers.Step(0f); L($"made: {key} {id} at {seat.Root.localPosition:F2} moved {seat.Shift:F2}, reaches {seat.Broad:0.000}, fit {seat.Fit.scale:0.000} x {seat.Fit.ScaleY / seat.Fit.scale:0.000} x {seat.Fit.widthFit:0.000}"); Inside(seat, body, 0f); float eye = seat.Root.localPosition.y;
                         if (see.Contains(key)) { Small($"made_{key}_{id}_side", P(side * 3.3f, eye + 0.1f, -0.1f), P(0f, eye - 0.25f, -0.15f), 34f); Small($"made_{key}_{id}_front", P(side * 1.3f, eye + 0.35f, 4.6f), P(0f, eye - 0.25f, 0f), 24f); if (id != 8) { Drivers.Clear(); CarBodyShown(body, false); seat = Drivers.Put(car, id); Drivers.Step(0f); Small($"made_{key}_{id}_bare", P(side * 2.6f, eye + 0.1f, 0.6f), P(side * 0.35f, eye - 0.3f, 0f), 34f); CarBodyShown(body, true); } }
                     }
                 }

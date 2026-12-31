@@ -19,6 +19,7 @@ Shader "PSX/BehindGlassDepth"
         [HideInInspector] _PSXZWrite ("Depth write", Float) = 1
         [HideInInspector] _PSXZTest ("Depth test", Float) = 4
         [HideInInspector] _PaneOffset ("Depth offset", Float) = 0
+        [HideInInspector] _PaneSlope ("Depth offset by the slope", Float) = 0
     }
     // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
     // Every number of the Properties list the code reads, here and nowhere else, one block for every pass: then
@@ -42,7 +43,7 @@ Shader "PSX/BehindGlassDepth"
             Cull Back
             ZWrite [_PSXZWrite]
             ZTest [_PSXZTest]
-            Offset [_PaneOffset], [_PaneOffset]
+            Offset [_PaneSlope], [_PaneOffset]
             ColorMask 0
             Stencil
             {

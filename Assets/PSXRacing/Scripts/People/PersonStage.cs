@@ -61,6 +61,10 @@ namespace PSXRacing.People
         float near, nearWant;
         /// <summary>He fills the stage from his soles to his hat, whatever his size (the page where he is made; the group BODY shows sizes as they are): 0 to 1.</summary>
         public void Fill(bool all) { fillWant = all ? 1f : 0f; if (who == null) fill = fillWant; } float fill, fillWant;
+        /// <summary>He turns back to the viewer the short way (another piece, another group, SHUFFLE); <paramref name="always"/> false: not if the player has
+        /// turned him himself since the last time (somebody who looks at a ponytail or a bag from behind goes on looking at it).</summary>
+        public void Front(bool always) { if (!always && his) return; his = false; home = true; coast = spin = 0f; } bool his, home;
+        public bool Homing => home;
         /// <summary>The head alone, standing still (a card's picture).</summary>
         public void Portrait() { portrait = true; near = nearWant = 1f; } bool portrait;
 
@@ -133,13 +137,14 @@ namespace PSXRacing.People
         void Turn(float now, float dt)
         {
             if (portrait) return;
-            float stick = CarViewer.TurnInput(); if (stick != 0f) { yaw -= stick * 200f * dt; Rest(now); }
+            float stick = CarViewer.TurnInput(); if (stick != 0f) { yaw -= stick * 200f * dt; his = true; Rest(now); } if (held || stick != 0f) home = false;
+            if (home) { float d = Mathf.DeltaAngle(yaw, FrontDeg); yaw += d * (1f - Mathf.Exp(-10f * dt)); startAt = now + WaitS; if (Mathf.Abs(d) < 0.5f) home = false; }
             if (!held && coast != 0f) { yaw += coast * dt; coast *= Mathf.Exp(-5f * dt); if (Mathf.Abs(coast) < 1f) coast = 0f; }
             spin = Mathf.MoveTowards(spin, !held && now >= startAt ? TurnDegPerSec : 0f, TurnDegPerSec * dt); yaw += spin * dt;
         }
 
         void Rest(float now) { startAt = now + WaitS; spin = 0f; }
-        public void OnBeginDrag(PointerEventData e) { if (portrait) return; held = true; coast = 0f; Rest(Time.unscaledTime); }
+        public void OnBeginDrag(PointerEventData e) { if (portrait) return; held = true; his = true; coast = 0f; Rest(Time.unscaledTime); }
         public void OnDrag(PointerEventData e)
         {
             // (the stage's width is about one turn, on any screen)
