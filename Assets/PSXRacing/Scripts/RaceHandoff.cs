@@ -159,6 +159,12 @@
         public static bool DragRoute;
         /// <summary>The visit that just ended was rained out before his first run: it takes no block of the day (DragVisit.Free).</summary>
         public static bool DragFree;
+        /// <summary>The drag event this drive goes to, its entry's key (EventEntry.Key); "" = none (DragMeet).</summary>
+        public static string DragEvent = "";
+        /// <summary>The club whose drag night this drive goes to, its id; "" = none (DragNight).</summary>
+        public static string DragClub = "";
+        /// <summary>The weather had shut the strip when he went home from it: an event he was still in is called off.</summary>
+        public static bool DragRained;
         /// <summary>The best quarter mile of the visit, seconds and in words.</summary>
         public static float DragBestEt;
         public static string DragBest = "";
@@ -317,6 +323,11 @@
         /// <summary>The day the club race was owed on, which a NIGHT race's
         /// apply-back cannot read off the clock.</summary>
         public static int ClubRaceDay;
+        /// <summary>A match for a road, four against four (TeamRace): for every opponent, in the order of <see cref="OpponentSpecIds"/>, his side (A = the
+        /// player's club, B = the other) and his row in the match, and his name. Empty = no team race.</summary>
+        public static string ClubSides, ClubNames;
+        /// <summary>The places of the match's drivers at the player's finish, in the order of its rows.</summary>
+        public static System.Collections.Generic.List<int> ClubPlaces;
 
         // ---- an EVENT race (LifeSim.Events, v29) ----
         /// <summary>The signed-up running this race belongs to
@@ -555,7 +566,7 @@
 
         public static void ClearResult()
         {
-            ResultReady = DragFree = false;
+            ResultReady = DragFree = DragRained = false;
             FinishPos = 0;
             FieldSize = 0;
             RaceTimeSeconds = 0f;
@@ -605,7 +616,7 @@
         {
             FromLifeSim = false;
             RoamAtVenue = -1;
-            DragSeat = 0; DragRoute = false; DragFree = false; DragBestEt = 0f; DragBest = "";
+            DragSeat = 0; DragRoute = false; DragFree = DragRained = false; DragEvent = DragClub = ""; DragBestEt = 0f; DragBest = "";
             CarId = null;
             CarSpecId = null;
             CarPaintSkin = null;
@@ -638,7 +649,7 @@
             OpponentSpecIds = OpponentSkills = null;
             RivalRank = 0; RivalAlias = null; RivalSeries = null;
             MeetRace = false; MeetAlias = null;
-            ClubRace = false; ClubOpponent = null; ClubRaceDay = 0; ClubRaceClub = null; DeliveryMeetClub = null;
+            ClubRace = false; ClubOpponent = null; ClubRaceDay = 0; ClubRaceClub = null; ClubSides = ClubNames = null; ClubPlaces = null; DeliveryMeetClub = null;
             EventKey = null; EventRace = 0;
             RecordRun = false; RunClass = 0; RunTargetMs = 0; RunTargetName = RunTargetWhat = null; RunTargetSplits = null;
             UpPower = UpWeight = UpBrakes = UpSuspension = UpTires = UpSeat = 0;

@@ -567,7 +567,7 @@ namespace PSXRacing.LifeSim
             string year = words.Count > 0 && (words[words.Count - 1].StartsWith("`") || words[words.Count - 1].StartsWith("'")) ? words[words.Count - 1] : null;
             if (year != null) words.RemoveAt(words.Count - 1);
             while (words.Count > 2 && string.Join(" ", words.ToArray()).Length + (year != null ? year.Length + 1 : 0) > 24) words.RemoveAt(words.Count - 1);
-            return string.Join(" ", words.ToArray()) + (year != null ? " " + year : "");
+            return WholeNickname(string.Join(" ", words.ToArray())) + (year != null ? " " + year : "");
         }
 
         /// <summary>A chosen tab or button: dark words on its face, pressed in (a sunken bevel over the raised one).</summary>
@@ -609,7 +609,7 @@ namespace PSXRacing.LifeSim
             var e = Events.ActiveEntry(S, ev);
             int edition = e != null ? e.edition : Events.ShownEdition(S, ev);
             for (int r = 0; r < ev.races.Length; r++)
-                AddPrint(new Printout { kind = "map", title = ev.name + "  -  RACE " + (r + 1) + " OF " + ev.races.Length, day = S.day, ev = ev.id, edition = edition, race = r });
+                AddPrint(new Printout { kind = "map", title = ev.name + (ev.drag ? "  -  THE DRAG STRIP" : "  -  RACE " + (r + 1) + " OF " + ev.races.Length), day = S.day, ev = ev.id, edition = edition, race = r });
         }
 
         // =================== INVENTORY: the printed pages ===================

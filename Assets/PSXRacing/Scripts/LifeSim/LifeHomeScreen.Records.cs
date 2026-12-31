@@ -153,7 +153,8 @@ namespace PSXRacing.LifeSim
             }
             float nx = ColL + Aw + 12f, nw = lw - 2f * (Aw + 12f), nh = CdTight ? 28f : 32f, ny = top - (head - nh - 22f) * 0.5f;
             EvLine(t.name, 28, nx, ny, nw, nh, Color.white, TextAnchor.MiddleCenter);
-            EvLine(VenueNumbers(t).ToUpperInvariant(), 20, nx, ny - nh, nw, 22f, EvSilver, TextAnchor.MiddleCenter, false, null, 0.86f);
+            string whose = Clubs.HeldLine(S, venue);   // (clubs152)
+            EvLine((whose != null ? whose + "  ·  " : "") + VenueNumbers(t).ToUpperInvariant(), 20, nx, ny - nh, nw, 22f, EvSilver, TextAnchor.MiddleCenter, false, null, 0.86f);
 
             // ---- which class, and the player's own list ----
             const float G = 8f;

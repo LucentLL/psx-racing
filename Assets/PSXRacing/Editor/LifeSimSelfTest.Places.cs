@@ -55,7 +55,8 @@ namespace PSXRacing.EditorTools
                 if (strip != null) foreach (var p in Places.All) if (p != strip && !p.offMap && Mathf.Abs(p.at.x - strip.at.x) < 0.06f && p.at.y > 0.60f) onIt += " " + p.id;
                 Check(strip != null && strip.at.x > 0.05f && strip.at.x < 0.95f && onIt == "", "the drag strip's mark touches no other, wherever a wide map holds it", onIt);
                 int offMap = System.Array.FindAll(Places.All, p => p.offMap).Length, mags = RaceFootage.Up ? 2 : 0, dyno = Dyno.Up && ShopTalk.On ? 1 : 0, drag = DragVisit.InMenu ? 1 : 0;   // LAB "footage", "dyno", "dragstrip"
-                Check(offMap == 2, "two addresses have no marker: the magazines (RaceFootage)", offMap);
+                int drags = System.Array.FindAll(Events.All, e => e.drag).Length;
+                Check(offMap == 2 + drags && System.Array.TrueForAll(Places.All, p => p.ev == null || p.ev.drag == p.offMap), "two addresses have no marker, the magazines (RaceFootage), and the drag events, which are held at the strip's", offMap);
                 Check(Places.All.Length == 11 + Clubs.All.Length + Events.All.Length + 1 + Relations.HiddenIds.Length + 2,
                       "the paper, the dealer, the yard, the mechanic, the paint shop, the events board, the tow truck, the taxi, the insurer, the drag strip, the dyno, every club, every event, one test place, the two hidden shops (round RELATIONS) and the two magazines",
                       Places.All.Length);

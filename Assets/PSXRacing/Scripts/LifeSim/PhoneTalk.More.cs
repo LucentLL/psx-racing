@@ -374,7 +374,7 @@ namespace PSXRacing.LifeSim
                 {
                     int d = s.day;
                     while (club != null && d < s.day + 8 && (!club.RaceOn(d) || Duty.Ord(d, club.raceSlot) <= Duty.NowOrd(s))) d++;
-                    return club != null ? RoadName(Clubs.RaceVenue(club, d)) : "";
+                    return club != null ? RoadName(Clubs.RaceVenue(s, club, d)) : "";
                 }
                 case "duty": return NextClubDuty(t, out var o) ? (o.kind == Duty.KindMeet ? "the meet" : "the race") + " " + WhenSay(s, Duty.Ord(o.day, o.slot)) : "it";
                 case "event": return t.ev != null ? Title(t.ev.name).Replace("The ", "the ") : "";
@@ -847,7 +847,7 @@ namespace PSXRacing.LifeSim
                 {
                     new TalkAnswer
                     {
-                        key = "club.sign", when = t => Events.SignUpRefusal(t.s, t.ev) == null, under = t => "ENTRY " + MenuKit.Money(t.ev.fee),
+                        key = "club.sign", when = t => Events.SignUpRefusal(t.s, t.ev) == null, under = t => "ENTRY " + MenuKit.Money(Events.FeeFor(t.s, t.ev)),
                         go = t => { Events.SignUp(t.s, t.ev, out _); return Say(t, "club.sign.ok", "club.hello"); },
                     },
                     new TalkAnswer { key = "club.event.later", go = t => null },

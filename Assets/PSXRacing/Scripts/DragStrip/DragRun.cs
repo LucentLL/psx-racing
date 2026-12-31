@@ -46,8 +46,9 @@ namespace PSXRacing
         void Head(Vector2 q)
         {
             on = q.x > -578f && q.x < 1240f && Mathf.Abs(q.y) < 232f; if (!on) return;
-            int place = DragLine.InLine && DragLine.Active != null ? DragLine.Active.Ahead + 1 : 0, dial = Mathf.RoundToInt(Dial() * 100f), key = dial * 64 + (lane + 1) * 8 + Mathf.Clamp(place, 0, 7);
+            int place = DragLine.InLine && DragLine.Active != null ? DragLine.Active.Ahead + 1 : 0, dial = Mathf.RoundToInt(Dial() * 100f), key = (dial * 64 + (lane + 1) * 8 + Mathf.Clamp(place, 0, 7)) * 8 + (meet != null && meet.Live ? 1 + meet.Round : 0);
             if (key == infoKey) return; infoKey = key; string d = "DIAL " + (dial / 100f).ToString("0.00", CI);
+            if (meet != null && meet.Live) d = meet.RoundName;   // (no handicap in an event: no dial either)
             info = lane >= 0 ? "LANE " + (lane + 1) + "   " + d : place > 0 ? "LINE: " + (place == 1 ? "1ST" : place == 2 ? "2ND" : place == 3 ? "3RD" : place + "TH") + "   " + d : d;
         }
         /// <summary>What he writes on his window: his best quarter mile here so far, or what the car's power and weight promise.</summary>
@@ -102,6 +103,11 @@ namespace PSXRacing
         bool boards, shutSaid;
 
         public CarController Player => car;
+        /// <summary>The drag event he is at (DragMeet); null on any other visit.</summary>
+        public DragMeet meet { get; private set; } bool metAsked, metHere;
+        /// <summary>Who stands in the other lane next: the event's man, or somebody of about his pace.</summary>
+        CarSpec Theirs(bool another) => ToolSpec ?? meet?.Next?.spec ?? DragRival.Pick(car, another ? ++seed : seed);
+        void Meets() { var r = meet?.Next; rival.who = r != null && ToolSpec == null ? r.name : null; infoKey = -1; if (r != null) rival.skill = r.skill; }
         DragSite site; CarController car; PlayerCarInput input; string line; bool offer, unread, ready, was, launched; float readyT, wantT, lostT, stopT, sayT, phaseT; string say; double before; System.Random dice = new System.Random();
         DragSlip page; bool cutting; int seed;
         const float Goal = -0.05f, CreepFrom = 4f, KeepsM = 60f;   // (so far past the beam the lane is still his)
@@ -177,8 +183,9 @@ namespace PSXRacing
             if (rival != null) return true;
             if (Time.unscaledTime < retry) return false; retry = Time.unscaledTime + 5f;
             if (car == null) { car = CityMode.Instance != null ? CityMode.Instance.player : null; if (car == null) return false; input = car.GetComponent<PlayerCarInput>(); }
-            var spec = DragRival.Pick(car, seed); if (spec == null) { Debug.LogWarning("[DragRun] no car found for the other lane"); return false; }
-            rival = DragRival.Make(site, car, spec, transform); if (rival == null) return false;
+            if (!metAsked) { metAsked = true; meet = DragMeet.Begin(); }
+            var spec = Theirs(false); if (spec == null) { Debug.LogWarning("[DragRun] no car found for the other lane"); return false; }
+            rival = DragRival.Make(site, car, spec, transform); if (rival == null) return false; Meets();
             rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1); if (shut != DragWeather.Shut.No) rival.gameObject.SetActive(false);   // (nobody waits for a run in the rain)
             Debug.Log($"[DragRun] in the other lane: {spec.name}, {spec.hp} hp, {spec.kg} kg");
             return true;
@@ -228,7 +235,7 @@ namespace PSXRacing
                     readyT = both ? readyT + dt : 0f; about = both;
                     if (both && readyT > wantT)
                     {
-                        clock.Drop(now); if (solo) him.Out = DragSlip.Nobody; else rival.Tree(clock.Green); kept = 0f; ran = true; Next(Phase.Tree); about = false;
+                        clock.Drop(now); meet?.Runs(); if (solo) him.Out = DragSlip.Nobody; else rival.Tree(clock.Green); kept = 0f; ran = true; Next(Phase.Tree); about = false;
                         Log($"THE TREE RUNS, green in {N(clock.Green - now)} s; {N(lineT)} s after the line, {N(brakeT)} s after the brake");
                     }
                     break;
@@ -263,6 +270,7 @@ namespace PSXRacing
         {
             Post(); int w = clock.Winner; Last = DragSlip.Print(clock, Mine, car.activeSpec, rival != null && !solo ? rival.spec : null, lane); unread = true; told = false; { var l = clock.lane[Mine]; if (l.Finished && !(l.Et(DragClock.B1320) >= best)) best = (float)l.Et(DragClock.B1320); if (l.Finished && l.Out == null) DragVisit.Offer(l.Et(DragClock.B1320), l.QuarterMph, car.activeSpec != null ? car.activeSpec.name : ""); }
             Debug.Log("[DragRun] " + Last.OneLine);
+            string round = meet != null && meet.Live ? meet.Over(clock, Mine, solo) : null; if (round != null) { int nl = Last.Verdict.IndexOf('\n'); Say((nl >= 0 && !double.IsNaN(Last.et) ? Last.Verdict.Substring(0, nl + 1) : "") + round, 6f); return; }
             Say(Last.Verdict, 6f);
         }
         void Post() => Board(tree, Pair, clock);
@@ -287,7 +295,11 @@ namespace PSXRacing
             Sky(Time.deltaTime); if (!Rival() || cutting) return;
             int seat = DragVisit.TakeSeat(); if (seat != 0) { StartCoroutine(Cut(shut != DragWeather.Shut.No ? To.Pits : seat == DragVisit.AtTree ? To.Tree : To.Line, arrive: true)); return; }   // (chosen in a menu: he begins here; in the pits, does the weather shut the strip)
             Tool?.Invoke();
-            var q = Here(car); Sleep(q);
+            var q = Here(car);
+            // (he has driven here himself for an event of this block; or he has come round into the line and the car there is the one he has just beaten: the next one, behind a short black)
+            if (on && !metHere && shutKnown) { metHere = true; if (meet == null && phase == Phase.Open && shut == DragWeather.Shut.No) { meet = DragMeet.Arrive(); if (meet != null) Say(meet.Name + ": YOU ARE EXPECTED\nGET IN LINE", 6f); } }
+            if (meet != null && meet.swap && meet.Live && phase == Phase.Open && (DragLine.InLine || lane >= 0) && shut == DragWeather.Shut.No) { StartCoroutine(Cut(To.Line)); return; }
+            Sleep(q);
             float x = (float)DragRival.FrontAxle(site, car), dt = Time.deltaTime;
             Lane(q, x, dt); if (phase == Phase.Open) Fetch(dt);
             if (lane >= 0)
@@ -470,7 +482,7 @@ namespace PSXRacing
         void Words(Vector2 q, float x, float dt)
         {
             offer = false;
-            if (page != null && page.IsOpen) { line = null; return; }
+            if (page != null && page.IsOpen || board != null && board.IsOpen) { line = null; return; }
             if (sayT > 0f) { sayT -= dt; line = say; return; }
             { float a = Mathf.Abs(car.forwardSpeed); walks = walks ? a > 0.3f : a > 1.2f; }
             line = null; bool standing = Mathf.Abs(car.forwardSpeed) < 0.6f && (input == null || input.inputEnabled) && !PauseMenu.IsOpen;
@@ -496,6 +508,9 @@ namespace PSXRacing
                     string todo = now < clock.Green ? (ByHand ? null : "WAIT FOR GREEN, THEN LET GO OF " + TheBrake) : !ByHand || now > clock.Green + 0.8 ? "GREEN: LET GO OF " + TheBrake + ", " + (Hands == 1 ? "PRESS " : "") + Gas : null;
                     if (todo != null) line = line == null ? todo : line + "\n" + todo;
                     return;
+                case Phase.Done:   // (an event does not make him drive the half mile back: the ladder, and the next round, from wherever he stops past the line)
+                    if (meet != null && unread && x > DragSite.QuarterMile) { if (standing) Sheet(); else line = "SLOW DOWN AND STOP\nTHE " + meet.SheetWord + " IS NEXT"; }
+                    return;
                 case Phase.Open:
                     if (shut != DragWeather.Shut.No)
                     {
@@ -503,7 +518,7 @@ namespace PSXRacing
                         if (visit || DragLine.InLine) line = DragWeather.Word(shut) + ": NO RUNS UNTIL THE TRACK IS DRY\n" + (shutNext != null ? "NEXT RUNS: " + shutNext : visit ? "WAIT, OR GO HOME" : "WAIT, OR DRIVE OFF");
                         else if (q.x > -70f && q.x < 60f && q.y > -110f && q.y < 24f) line = ShutWords;   // (in the rows, or before the tree)
                         // (he came by the menu, so there is no road home to drive: one press, and nothing is lost by it)
-                        if (visit) { offer = true; action = "LEAVE"; line += "\n" + (Hands == 2 ? "TAP LEAVE" : Hands == 1 ? "PRESS X / A" : "PRESS F") + " - GO HOME" + (WashedOut ? ", IT COSTS YOU NOTHING" : ""); if (Used()) { Log("he goes home from the rain delay" + (WashedOut ? ", without a run: it costs nothing" : "")); PauseMenu.EndDrive(); } }
+                        if (visit) { offer = true; action = "LEAVE"; line += "\n" + (Hands == 2 ? "TAP LEAVE" : Hands == 1 ? "PRESS X / A" : "PRESS F") + " - GO HOME" + (meet != null && meet.Live ? ", " + meet.RainWord : WashedOut ? ", IT COSTS YOU NOTHING" : ""); if (Used()) { Log("he goes home from the rain delay" + (WashedOut ? ", without a run: it costs nothing" : "")); PauseMenu.EndDrive(); } }
                         if (line != null) return;
                     }
                     else if (Facing && q.x > -46f && q.x < (lane >= 0 ? KeepsM : 0f) && Mathf.Abs(q.y) < 18f && rival != null)
@@ -515,6 +530,7 @@ namespace PSXRacing
                         return;
                     }
                     if (line != null && standing) { Skip(); return; }   // (12-29: in a lane too, with nobody to race yet)
+                    if (meet != null && unread && Near(q) && (Mathf.Abs(q.y) > 19.5f || x > DragSite.QuarterMile)) { if (standing) Sheet(); else line = "SLOW DOWN AND STOP\nTHE " + meet.SheetWord + " IS NEXT"; return; }
                     if (unread && !told && Mathf.Abs(q.y) > 19.5f) { told = true; Say("TIME SLIP: STOP AT THE BOOTH ON THE RETURN ROAD", 5f); }
                     if (unread && standing && Mathf.Abs(q.y) > 19.5f && Near(q))
                     {
@@ -536,8 +552,23 @@ namespace PSXRacing
             var touch = TouchControls.Instance; return touch != null && touch.Visible && touch.ActionPressed;
         }
 
+        // ---- the ladder of an event (DragBoard) ------------------------------------------------------------------------------
+        DragBoard board;
+        void Sheet() { offer = true; action = meet.SheetWord; line = (Hands == 2 ? "TAP " + meet.SheetWord : Hands == 1 ? "PRESS X / A" : "PRESS F") + " - " + meet.SheetLine; if (Used()) OpenLadder(); }
+        public DragBoard LadderPage => board;
+        public void OpenLadder()
+        {
+            if (meet == null || cutting) return; if (board == null) board = gameObject.AddComponent<DragBoard>(); if (board.IsOpen) return;
+            unread = offer = false; if (input != null) input.inputEnabled = false; car.handbrakeInput = true; bool Here() => DragLine.InLine && !meet.swap;
+            board.onClosed = () => { if (input != null) input.inputEnabled = true; car.handbrakeInput = false; };
+            board.next = () => { if (!Here()) StartCoroutine(Cut(To.Line)); }; board.slip = Last != null ? () => OpenSlip(OpenLadder) : (Action)null; board.home = DragVisit.Visiting ? PauseMenu.EndDriveAsked : (Action)null; board.stay = () => StartCoroutine(Cut(To.Pits));
+            board.Open(meet);
+        }
+
         // ---- the slip, and the short ways from it ----------------------------------------------------------------------------
-        public void OpenSlip()
+        public void OpenSlip() => OpenSlip(null);
+        /// <param name="back">From the ladder of an event: the slip has the way back to it, and no other.</param>
+        void OpenSlip(Action back)
         {
             if (Last == null || cutting) return;
             if (page == null) { page = gameObject.AddComponent<DragSlip>(); }
@@ -545,7 +576,7 @@ namespace PSXRacing
             unread = false; offer = false; if (input != null) input.inputEnabled = false; car.handbrakeInput = true;
             page.onClosed = () => { if (input != null) input.inputEnabled = true; car.handbrakeInput = false; };
             page.again = () => StartCoroutine(Cut(To.Tree)); page.toLine = () => StartCoroutine(Cut(To.Line)); page.toPits = () => StartCoroutine(Cut(To.Pits)); page.leave = DragVisit.Visiting ? PauseMenu.EndDrive : (Action)null;
-            page.Open(Last);
+            page.back = back; page.Open(Last);
         }
 
         enum To { Line, Tree, Pits }
@@ -565,7 +596,7 @@ namespace PSXRacing
             float inT = -100f, inS = -52f; bool pair = false;
             if (arrive) for (float w0 = Time.unscaledTime; Time.unscaledTime - w0 < 6f && DragLine.Filling;) yield return null;
             if (to == To.Line && DragLine.Seat(arrive ? 1 + (seed & 1) : 1, out float free)) { inT = free; inS = -50.15f; pair = true; }   // (the left row: the other car stands in the right one, as with every pair)
-            rival.gameObject.SetActive(true); rival.Wear(ToolSpec ?? DragRival.Pick(car, ++seed));
+            rival.gameObject.SetActive(true); rival.Wear(Theirs(true)); Meets(); if (meet != null) meet.swap = false;
             float s = toRun ? -28f : to == To.Pits ? PitsS : inS, across = toRun ? DragSite.Lanes[into] : to == To.Pits ? PitsT : inT, yaw = toRun ? 0f : to == To.Pits ? PitsYaw : 90f;
             car.TeleportTo(DragRival.Ground(site, s, across) + Vector3.up * 0.12f, Quaternion.LookRotation(Quaternion.Euler(0f, yaw, 0f) * site.Down));
             // (a manual box keeps the gear he crossed the line in: he would leave the tree in third)
@@ -580,6 +611,7 @@ namespace PSXRacing
             if (arrive) for (float w0 = Time.unscaledTime; Time.unscaledTime - w0 < 8f && !Round(w);) yield return null;
             for (float t = 0f; t < 0.25f; t += Time.unscaledDeltaTime) { black.color = new Color(0f, 0f, 0f, 1f - t / 0.25f); yield return null; }
             Destroy(c.gameObject); if (input != null) input.inputEnabled = true; cutting = false;
+            if (arrive && meet != null && shut == DragWeather.Shut.No) OpenLadder();   // (who is there, and whom he meets first)
         }
         /// <summary>The city's tiles, their trees and their buildings round him are all up.</summary>
         bool Round(CityWorld w)
@@ -590,6 +622,8 @@ namespace PSXRacing
         }
         /// <summary>The measuring run: straight into a lane.</summary>
         public void ToolRun(int into) { if (Last == null) Last = new DragSlip.Sheet(); Last.lane = into; StartCoroutine(Cut(To.Tree, true)); }
+        /// <summary>The event of RaceHandoff.DragEvent, or none, taken up where he stands.</summary>
+        public DragMeet ToolMeet() { meet = DragMeet.Begin(); rival.Wear(Theirs(true)); Meets(); return meet; }
         /// <summary>Into the line, as from the menu.</summary>
         public void ToolLine() => StartCoroutine(Cut(To.Line));
         public bool Cutting => cutting;

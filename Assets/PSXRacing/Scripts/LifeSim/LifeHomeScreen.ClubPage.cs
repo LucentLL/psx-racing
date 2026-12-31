@@ -70,9 +70,15 @@ namespace PSXRacing.LifeSim
             int cut = name.IndexOf(" (");
             if (cut < 0) cut = Mathf.Max(name.LastIndexOf(" '"), name.LastIndexOf(" `"));
             if (cut > 0) name = name.Substring(0, cut);
-            while (EvTextW(name, size, false) * EvSq > w && name.LastIndexOf(' ') > 0) name = name.Substring(0, name.LastIndexOf(' '));
-            return name;
+            bool Fits(string n) => EvTextW(n, size, false) * EvSq <= w;
+            string Trim(string n, int least) { while (!Fits(n) && n.Split(' ').Length > least) n = n.Substring(0, n.LastIndexOf(' ')); n = WholeNickname(n); return n.EndsWith(" Le") ? n.Substring(0, n.Length - 3) : n; }
+            // where make and model do not both fit, the model says more than the make alone ("Corvette", not "Chevrolet")
+            int make = name.StartsWith("Alfa Romeo ") || name.StartsWith("Aston Martin ") ? 2 : 1; string cutName = Trim(name, make + 1); if (Fits(cutName)) return cutName;
+            for (int i = 0; i < make && name.IndexOf(' ') > 0; i++) name = name.Substring(name.IndexOf(' ') + 1);
+            return Trim(name, 1);
         }
+        /// <summary>A nickname cut in half ('RUF CTR "Yellow') goes as a whole.</summary>
+        static string WholeNickname(string name) { int q = name.LastIndexOf('"'); return q > 0 && name.Split('"').Length % 2 == 0 ? name.Substring(0, q).TrimEnd() : name; }
 
         void BuildClub()
         {
@@ -92,7 +98,7 @@ namespace PSXRacing.LifeSim
             bool raceNow = member && Clubs.RacesDueNow(S).Contains(c);
             bool meetNow = c.MeetOn(S.day) && S.slotIndex == c.meetSlot;
             if (raceNow)
-                NowCard(ClubRaceNow(c, TrackCatalog.At(Clubs.RaceVenue(c, S.day)), Clubs.RaceOpponent(S, c, S.day)), x, ref y, w);
+                NowCard(ClubRaceNow(c, TrackCatalog.At(Clubs.RaceVenue(S, c, S.day)), Clubs.RaceOpponent(S, c, S.day)), x, ref y, w);
             else if (meetNow)
                 NowCard(MeetNow(c.name + " MEET", member ? "SIGN IN WITH A CAR IT TAKES" : "WALK UP TO ONE OF THEIR CARS TO JOIN", car => Clubs.Fits(c, car) ? null : "WRONG CAR"), x, ref y, w);
             else if (member)
@@ -104,8 +110,8 @@ namespace PSXRacing.LifeSim
                 string tag = "NEXT RACE  ·  " + InDays(next - S.day);
                 float tw = CdPillW(tag);
                 CdPill(null, tag, x + 12f + tw, y - 13f, StWaitBg);
-                EvLine(LifeRules.DateLabel(next) + " " + LifeRules.SlotNames[c.raceSlot] + "  ·  " + (Clubs.IsFixtureWeek(next) ? "MATCH VS " + (opp.club != null ? opp.club.shortName + " " : "") : "VS ") +
-                       "#" + opp.rank + " " + opp.alias, 24, x + tw + 28f, y, w - tw - 44f, H, Color.white);
+                EvLine(LifeRules.DateLabel(next) + " " + LifeRules.SlotNames[c.raceSlot] + "  ·  " + (Clubs.IsFixtureWeek(next) ? Clubs.MatchWords(S, c, next)
+                       : (opp.club != null ? "CLUB NIGHT VS " + opp.club.shortName + " " : "VS ") + "#" + opp.rank + " " + opp.alias), 24, x + tw + 28f, y, w - tw - 44f, H, Color.white);
                 y -= H + CdGap;
             }
 
@@ -131,7 +137,7 @@ namespace PSXRacing.LifeSim
                     float ex = x + 16f + ((r - 1) / half) * (cw + 16f), ey = y - 36f - ((r - 1) % half) * rh;
                     if (you) EvRound(body, "You", ex - 6f, ey - 1f, cw + 12f, rh - 2f, new Color(0.30f, 0.23f, 0.08f, 1f), 7f);
                     Color tone = you ? MenuKit.Active : target ? MenuKit.Accent : r < me ? Color.white : EvSilver;
-                    EvLine("#" + r + " " + (you ? "YOU" : e.alias), 22, ex, ey, cw * 0.36f, rh, tone);
+                    EvLine("#" + r + " " + (you ? "YOU" : e.alias), 22, ex, ey, cw * 0.35f, rh, tone);
                     var spec = you ? null : Clubs.MemberCar(c, e.alias);
                     EvLine(BoardCarName(you ? (S.ActiveCar != null ? S.ActiveCar.displayName : "") : spec != null ? spec.name : "", 20, cw * 0.45f), 20, ex + cw * 0.37f, ey, cw * 0.46f, rh,
                         MenuKit.Dim, TextAnchor.MiddleLeft, false);
@@ -160,7 +166,7 @@ namespace PSXRacing.LifeSim
 
             // ---- the perks, and the way out ----
             CdName("PERKS ON " + RuleCars(c), rx + 16f, y - 8f, rw - 32f);
-            float ry = y - 36f, foot = member ? 52f : 0f;
+            float ry = y - 36f, foot = member ? 102f : 52f;
             foreach (var p in Clubs.PerksOf(c))
             {
                 bool has = Clubs.HasPerk(S, p);
@@ -180,6 +186,12 @@ namespace PSXRacing.LifeSim
                 ry -= 28f;
             }
             if (small != null && ry - 26f > y - h + foot) EvLine(small, 20, rx + 16f, ry, rw - 32f, 26f, clash != null ? MenuKit.Bad : MenuKit.Dim, TextAnchor.MiddleLeft, false, null, 0.86f);
+            // clubs152: the roads it holds, and its last match
+            var last = Clubs.LastMatch(S, c); int held = Clubs.RoadsOf(S, c).Count;
+            float bw = last != null ? (rw - 32f) * 0.5f : rw - 24f, by = y - h + foot;
+            CdAction("Btn_CLUB_ROADS", held + (held == 1 ? " ROAD" : " ROADS"), null, rx + 12f, by, bw, 44f, CdPressBg, () => { roadsFrom = "club"; tab = "clubroads"; Rebuild(); }, null, 20);
+            if (last != null)
+                CdAction("Btn_CLUB_MATCH", "LAST MATCH " + last.us + " - " + last.them, null, rx + 20f + bw, by, bw, 44f, CdPressBg, () => { OpenMatch(last, "club"); Rebuild(); }, null, 20);
             if (member)
                 CdAction("Btn_CLUB_LEAVE", confirmLeaveClub ? "PRESS AGAIN: HAND YOUR CARD BACK" : "LEAVE THE CLUB", null, rx + 12f, y - h + 54f, rw - 24f, 44f,
                     confirmLeaveClub ? StBadBg : CdPressBg, () =>

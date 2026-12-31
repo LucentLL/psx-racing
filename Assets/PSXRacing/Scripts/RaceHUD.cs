@@ -992,6 +992,17 @@ namespace PSXRacing
                 string beat = SoloRun.Instance != null && SoloRun.Instance.Lost != null ? "NO TIME" : beatLine ?? (beatLine = SoloRun.BeatLine(FormatTime));
                 if (beat != lastBeatLine) { lastBeatLine = beat; Set(posText, beat); }
             }
+            else if (TeamRace.On)
+            {
+                // two clubs in one race: the score as it stands, beside his place (the letters are the clubs' marks)
+                var at = TeamRace.Score(rm);
+                if (pos != lastPos || at != lastScore)
+                {
+                    lastPos = pos; lastScore = at;
+                    var us = LifeSim.Clubs.ById(RaceHandoff.ClubRaceClub);
+                    Set(posText, "POS " + pos + "/" + rm.allCars.Count + "   " + LifeSim.Clubs.Letter(us) + " " + at.us + " - " + at.them + " " + LifeSim.Clubs.Letter(TeamRace.Against));
+                }
+            }
             else if (pos != lastPos) { lastPos = pos; Set(posText, "POS " + pos + "/" + rm.allCars.Count); }
 
             ShowMinimap(rm);
@@ -1101,8 +1112,9 @@ namespace PSXRacing
                         ? SoloRun.Sheet(p != null ? p.finishTime : 0f, FormatTime)
                         : RaceHandoff.Delivery
                         ? DeliverySheet(p != null ? p.finishTime : 0f)
-                        : ladder + "FINISH!  P" + pos + sheet +
-                          (rm.RetiredCount > 0 ? "\n" + rm.RetiredCount + " RIVAL" +
+                        : ladder + (clubSheet ?? (clubSheet = RaceHandoff.ClubRace && RaceHandoff.FromLifeSim ? LifeSim.Clubs.FinishSheet(LifeSim.LifeSimManager.State, RaceHandoff.FinishPos, RaceHandoff.ClubPlaces, RaceHandoff.PurseWin) : "")) +
+                          "FINISH!  P" + pos + sheet +
+                          (rm.RetiredCount > 0 ? "\n" + rm.RetiredCount + (TeamRace.On ? " CAR" : " RIVAL") +
                                                  (rm.RetiredCount > 1 ? "S" : "") + " OUT (DNF)" : "");
                     center = head +
                              "\n\n" + how +
@@ -1125,6 +1137,9 @@ namespace PSXRacing
         // then the mechanic is invisible again.
 
         string lastTipLine, beatLine, lastBeatLine;
+        /// <summary>A club match at the finish, worked out once (Clubs.FinishSheet).</summary>
+        string clubSheet;
+        (int, int) lastScore;
         /// <summary>Rebuilt on a timer rather than per frame. It is a string
         /// built out of two floats and every assignment to Text.text rebuilds
         /// the mesh — the same reason every other field on this HUD is

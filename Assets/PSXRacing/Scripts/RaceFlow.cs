@@ -485,7 +485,7 @@ namespace PSXRacing
             {
                 var c = order[i];
                 bool you = c == rm.playerCar;
-                rows.Add(((i + 1) + "   " + (you ? "YOU - " : "") + CarName(c), you));   // YOU first: a long name is what gets cut
+                rows.Add(((i + 1) + "   " + (you ? "YOU - " : TeamRace.Tag(c)) + CarName(c), you));   // YOU first: a long name is what gets cut
             }
             return rows;
         }

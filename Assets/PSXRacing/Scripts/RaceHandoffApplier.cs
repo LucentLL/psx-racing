@@ -586,6 +586,8 @@ namespace PSXRacing
                 if (i >= ids.Length) continue;   // the baked car, as built
                 var spec = CarCatalog.Get(ids[i]);
                 if (spec != null) { ApplyShell(ai, spec); ai.ApplySpec(spec); ApplyVoice(ai, spec); }
+                TeamRace.Seated(ai, i);
+                if (TeamRace.On) OtherPaint(ai, i);
 
                 var driver = ai.GetComponent<AIDriver>();
                 if (driver != null && i < skills.Length &&
@@ -691,6 +693,34 @@ namespace PSXRacing
         /// resprayed into, by baked name. Empty or unknown falls through to
         /// the catalog colour, so an opponent — and a car nobody has painted —
         /// takes exactly the path it always did.</param>
+        /// <summary>A club brings what it likes, and that can be the same car twice (clubs152): the second one in the paint farthest from the first's, so
+        /// that two drivers are told apart on the road. His own car counts too. Many shells ship in one paint only: those get a mixed one out of a street's
+        /// ordinary colors (PaintMix).</summary>
+        void OtherPaint(CarController car, int i)
+        {
+            var shell = car.GetComponent<CarBody>(); var def = shell != null ? shell.Def : null; if (def == null || def.SkinCount < 1) return;
+            var used = new List<Color>();   // (the two flat-six coupes are one shape to the eye)
+            void Note(CarController o) { var b = o != null && o != car ? o.GetComponent<CarBody>() : null; if (b != null && b.Def != null && (b.Def == def || (b.Def.key ?? "").StartsWith("flatsix") && (def.key ?? "").StartsWith("flatsix"))) used.Add(PaintMix.PaintOf(b.Def, b.skinIndex)); }
+            float Near(int s) { Color c = PaintMix.PaintOf(def, s); float near = float.MaxValue; foreach (var o in used) near = Mathf.Min(near, Mathf.Abs(c.r - o.r) + Mathf.Abs(c.g - o.g) + Mathf.Abs(c.b - o.b)); return near; }
+            for (int k = 0; k < i; k++) Note(aiCars[k]);
+            Note(playerCar);
+            if (used.Count == 0 || Near(shell.skinIndex) > ClearlyOther) return;
+            var may = new List<int>(); for (int s = 0; s < def.SkinCount; s++) may.Add(s);
+            if (PaintMix.On && PaintMix.Can(def)) foreach (var c in StreetPaints) may.Add(PaintMix.Code(c));
+            int best = -1; float far = Near(shell.skinIndex);
+            foreach (int s in may) { float near = Near(s); if (near > far) { far = near; best = s; } }
+            if (best >= 0) shell.Apply(def, best);
+        }
+
+        /// <summary>Red, green and blue together: from here two paints are two colors on the road as well.</summary>
+        const float ClearlyOther = 0.5f;
+
+        static readonly Color32[] StreetPaints =
+        {
+            new Color32(222, 220, 212, 255), new Color32(24, 24, 27, 255), new Color32(26, 38, 84, 255), new Color32(30, 66, 42, 255),
+            new Color32(206, 158, 30, 255), new Color32(150, 154, 158, 255), new Color32(124, 22, 26, 255), new Color32(196, 88, 28, 255),
+        };
+
         static void ApplyShell(CarController car, CarSpec spec, string paintSkin = null)
         {
             var shell = car.GetComponent<CarBody>();

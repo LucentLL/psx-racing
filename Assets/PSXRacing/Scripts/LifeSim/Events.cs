@@ -72,6 +72,9 @@ namespace PSXRacing.LifeSim
         public float skill;
         /// <summary>STREET: MEDIUM traffic on city roads instead of LIGHT.</summary>
         public bool busy;
+
+        /// <summary>A day at the drag strip (dragevent-1230, Events.Drag.cs): one race, and it is a ladder of eight cars and three rounds.</summary>
+        public bool drag;
     }
 
     /// <summary>One running of an event the player signed up for.</summary>
@@ -112,6 +115,16 @@ namespace PSXRacing.LifeSim
         /// and stands by it to its end (<see cref="Events.StandsBlown"/>).</summary>
         public bool blowerCounts;
 
+        // ---- a drag event (EventDef.drag): how far he has come, so that a career saved between two rounds goes on at the right one ----
+        /// <summary>His place among the eight by what his car promised when he came (1 = the quickest); 0 = he has not been there.</summary>
+        public int dragSeed;
+        /// <summary>Rounds he has won.</summary>
+        public int dragWon;
+        /// <summary>The tree has run for him and the run is not written down yet: whoever walks out now has lost it.</summary>
+        public bool dragOn;
+        /// <summary>His time and the other car's in each round he has run (0 = none).</summary>
+        public List<float> dragEt = new List<float>(), dragHis = new List<float>();
+
         public string Key => id + "#" + edition;
     }
 
@@ -149,7 +162,7 @@ namespace PSXRacing.LifeSim
     /// move them up that club's board. Nothing weekday: "The weekdays are your
     /// time to work, recover, and repair." PSX_EVENTS=0 hides it all.
     /// </summary>
-    public static class Events
+    public static partial class Events
     {
         /// <summary>The switch. Off: no page, no calendar rows, no rollover
         /// work; a save keeps whatever it holds.</summary>
@@ -198,7 +211,7 @@ namespace PSXRacing.LifeSim
         /// clashes with clubs and car meets are left in on purpose (the owner:
         /// events "can clash" with shifts and club meets).
         /// </summary>
-        public static readonly EventDef[] All =
+        public static readonly EventDef[] All = WithDrags(new[]
         {
             // ======================= SANCTIONED =======================
             new EventDef { id = "rookie", name = "ROOKIE CUP", shortName = "ROOKIE", mono = "RC",
@@ -324,7 +337,7 @@ namespace PSXRacing.LifeSim
                 races = new[] { new EventRace(0, Fri, Night, "TryonSprint", "GillespieGap"),
                                 new EventRace(0, Sat, Night, "UptownLoop", "BlowingRock"),
                                 new EventRace(0, Sun, Night, "IndependenceSprint", "LittleSwitzerland") } },
-        };
+        });
 
         public static EventDef ById(string id)
         {
@@ -333,10 +346,10 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
-        public static List<EventDef> OfKind(bool street)
+        public static List<EventDef> OfKind(bool street, bool drag = false)
         {
             var list = new List<EventDef>();
-            foreach (var e in All) if (e.street == street) list.Add(e);
+            foreach (var e in All) if (e.street == street && e.drag == drag) list.Add(e);
             return list;
         }
 
@@ -349,8 +362,8 @@ namespace PSXRacing.LifeSim
         public static int RaceDay(EventDef ev, int edition, int r)
         {
             var race = ev.races[Mathf.Clamp(r, 0, ev.races.Length - 1)];
-            int k = ev.phase + Mathf.Max(0, edition) * ev.period + race.week;
-            return 1 + 7 * k + race.dow;
+            int k = ev.phase + Mathf.Max(0, edition) * ev.period + race.week, day = 1 + 7 * k + race.dow;
+            return ev.drag ? DryDay(ev, day, race.slot) : day;
         }
 
         public static int RaceSlot(EventDef ev, int r) => ev.races[Mathf.Clamp(r, 0, ev.races.Length - 1)].slot;
@@ -379,6 +392,7 @@ namespace PSXRacing.LifeSim
         public static int VenueOf(EventRace race)
         {
             if (race == null || race.tracks == null) return -1;
+            if (race.tracks.Length > 0 && race.tracks[0] == TrackCatalog.StripId) return DragVisit.InMenu ? TrackCatalog.StripIndex : -1;
             foreach (var id in race.tracks)
                 if (TrackCatalog.TryIndexOfShipped(id, out int i) && TrackCatalog.Offered(i)) return i;
             return -1;
@@ -527,6 +541,7 @@ namespace PSXRacing.LifeSim
         {
             var f = new Field { cars = new List<CarSpec>(), skills = new List<float>() };
             if (ev == null || !CarCatalog.Ready) return f;
+            if (ev.drag) return FieldOfDrag(ev, edition);
             int max = Opponents;
             int v = VenueOf(ev, r);
             if (v >= 0) max = Mathf.Min(max, RaceField.MaxFor(TrackCatalog.At(v)) - 1);
@@ -644,6 +659,7 @@ namespace PSXRacing.LifeSim
         public static bool Visible(LifeState s, EventDef ev)
         {
             if (!On || s == null || ev == null) return false;
+            if (ev.drag && !DragVisit.InMenu) return false;   // (no strip in this build)
             if (!ev.street || ActiveEntry(s, ev) != null) return true;
             if (ev.listed) return s.streetRep >= StreetListRep || Heard(s, ev) || Vouch(s, ev) != null;
             return Heard(s, ev);
@@ -690,12 +706,22 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
+        /// <summary>What he pays to enter: the fee, less the races that are on a road one of his clubs holds (Clubs.Roads.cs). <paramref name="home"/> =
+        /// how many of them are.</summary>
+        public static int FeeFor(LifeState s, EventDef ev, out int home)
+        {
+            home = 0; if (ev == null) return 0; if (ev.races == null) return ev.fee;
+            var at = new List<int>(); for (int r = 0; r < ev.races.Length; r++) at.Add(VenueOf(ev, r));
+            return Clubs.EntryFor(s, ev.fee, at, out home);
+        }
+        public static int FeeFor(LifeState s, EventDef ev) => FeeFor(s, ev, out _);
+
         /// <summary>Why SIGN UP is shut, or null.</summary>
         /// <param name="fee">What he would pay, when it is not the event's own fee (-1).</param>
         /// <param name="vouched">The organizer has said his name is good enough (PhoneTalk.Events.cs).</param>
         public static string SignUpRefusal(LifeState s, EventDef ev, int fee = -1, bool vouched = false)
         {
-            if (ev != null && fee < 0) fee = ev.fee;
+            if (ev != null && fee < 0) fee = FeeFor(s, ev);
             if (!On) return "events are off";
             if (s == null || ev == null) return "no event";
             if (ActiveEntry(s, ev) != null) return "you are signed up";
@@ -784,7 +810,7 @@ namespace PSXRacing.LifeSim
         /// calendar. Returns the headline, or the refusal (ok false).</summary>
         public static bool SignUp(LifeState s, EventDef ev, out string line, int fee = -1, bool vouched = false)
         {
-            if (ev != null && fee < 0) fee = ev.fee;
+            if (ev != null && fee < 0) fee = FeeFor(s, ev);
             line = SignUpRefusal(s, ev, fee, vouched);
             if (line != null) return false;
             int n = OpenEdition(ev, Duty.NowOrd(s));
@@ -933,7 +959,7 @@ namespace PSXRacing.LifeSim
             int day = RaceDay(ev, e.edition, r);
             string clubs = AwardClubPoints(s, car, pos, day);
             string bonus = null;
-            if (!e.bonusPaid && WonAll(e, ev))
+            if (!e.bonusPaid && ev.bonus > 0 && WonAll(e, ev))
             {
                 e.bonusPaid = true;
                 s.money += ev.bonus;
@@ -941,7 +967,7 @@ namespace PSXRacing.LifeSim
                 bonus = "EVERY RACE WON - BONUS " + MenuKit.Money(ev.bonus);
             }
             CloseIfDone(e, ev);
-            string line = ev.shortName + " R" + (r + 1) + ": P" + pos + "/" + Mathf.Max(pos, field) +
+            string line = (ev.drag ? ev.name + ": " + DragLadder.PlaceWord(pos) : ev.shortName + " R" + (r + 1) + ": P" + pos + "/" + Mathf.Max(pos, field)) +
                           (prize > 0 ? " - " + MenuKit.Money(prize) : " - no prize") +
                           (gain > 0 ? " · " + (ev.street ? "STREET" : "RACING") + " REP +" + gain : "") +
                           clubs + (bonus != null ? " · " + bonus : "");
@@ -966,6 +992,7 @@ namespace PSXRacing.LifeSim
                 if (ev == null || r >= ev.races.Length) continue;
                 Ensure(e, ev);
                 if (e.place[r] != Pending) continue;
+                if (ev.drag) { line = SweepDrag(s, e, ev) ?? line; continue; }
                 e.place[r] = Dnf;
                 AddRep(s, ev, -(ev.street ? DnfStreetRep : DnfRacingRep));
                 CloseIfDone(e, ev);
@@ -1086,6 +1113,7 @@ namespace PSXRacing.LifeSim
                 for (int r = 0; r < ev.races.Length; r++)
                 {
                     if (e.place[r] != Pending || e.inFlight == r || RaceDay(ev, e.edition, r) >= s.day) continue;
+                    if (ev.drag && MissedDrag(s, e, ev)) continue;
                     e.place[r] = NoShow;
                     AddRep(s, ev, -(ev.street ? NoShowStreetRep : NoShowRacingRep));
                     Notice(s, "NO-SHOW: " + ev.name + " RACE " + (r + 1),
@@ -1127,6 +1155,7 @@ namespace PSXRacing.LifeSim
                 for (int r = 0; r < ev.races.Length; r++)
                 {
                     var race = ev.races[r];
+                    if (ev.drag) { ScoreDrag(s, ev, day); continue; }
                     if (race.dow != dow) continue;
                     int k0 = k - race.week - ev.phase;
                     if (k0 < 0 || k0 % ev.period != 0) continue;

@@ -650,7 +650,7 @@ namespace PSXRacing.LifeSim
         static readonly string[] CityVenues = { "TryonSprint", "UptownLoop", "IndependenceSprint" };
 
         public static string VenueName(int trackIndex) =>
-            trackIndex >= 0 && trackIndex < TrackCatalog.Count
+            trackIndex >= 0 && trackIndex < TrackCatalog.Count || trackIndex == TrackCatalog.StripIndex
                 ? TrackCatalog.At(trackIndex).name : "wherever you like";
 
         // ---------------- racing it ----------------

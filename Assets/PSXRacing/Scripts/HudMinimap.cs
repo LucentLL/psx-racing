@@ -83,6 +83,7 @@ namespace PSXRacing
         static readonly Color32 ColArrowEdge = new Color32(0, 10, 24, 220);
         /// <summary>Rivals: warm, so they never read as part of the blue route.</summary>
         static readonly Color32 ColRival = new Color32(255, 112, 64, 255);
+        static readonly Color32 ColMate = new Color32(96, 224, 120, 255);
         static readonly Color32 ColDotEdge = new Color32(12, 8, 6, 230);
         static readonly Color32 ColGate = new Color32(255, 214, 90, 255);
         static readonly Color32 ColGateDim = new Color32(255, 214, 90, 150);
@@ -870,7 +871,8 @@ namespace PSXRacing
                 {
                     var c = cars[i];
                     if (c == null || c.transform == car || !c.gameObject.activeInHierarchy) continue;
-                    RivalDot(vh, c.transform.position, px, lim);
+                    if (TeamRace.Mate(c)) MateMark(vh, c.transform.position, px, lim);
+                    else RivalDot(vh, c.transform.position, px, lim);
                 }
             }
             else if (!Application.isPlaying && !freeRoam)
@@ -880,6 +882,14 @@ namespace PSXRacing
             }
         }
 
+        /// <summary>A car of his own club: a green diamond, larger than the others' round dots.</summary>
+        void MateMark(VertexHelper vh, Vector3 p, float px, float lim)
+        {
+            var at = LiveLocal(new Vector2(p.x, p.z));
+            if (at.magnitude > lim) return;
+            Diamond(vh, at, 5.6f * px, ColDotEdge);
+            Diamond(vh, at, 4.1f * px, ColMate);
+        }
         void RivalDot(VertexHelper vh, Vector3 p, float px, float lim)
         {
             var at = LiveLocal(new Vector2(p.x, p.z));

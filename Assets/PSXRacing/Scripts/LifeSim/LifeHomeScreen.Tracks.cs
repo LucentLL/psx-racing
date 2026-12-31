@@ -287,9 +287,9 @@ namespace PSXRacing.LifeSim
         void TrkPicture(TrackCatalog.TrackDef t, float x, float y, float w, float foot)
         {
             float h = Mathf.Min(w * 9f / 16f, y - foot);
-            float pw = pcCompact ? w : Mathf.Min(w, h * 16f / 9f), px = x + (w - pw) * 0.5f;   // (a low window takes a strip out of the picture's middle)
-            var frame = PcRect(body, "TrkPic", px, y, pw, h, new Color(0.03f, 0.04f, 0.06f, 1f));
             var photo = TrkPhoto(t);
+            float pw = pcCompact || photo == null ? w : Mathf.Min(w, h * 16f / 9f), px = x + (w - pw) * 0.5f;   // (a low window takes a strip out of the picture's middle; a map with its facts beside it needs the width)
+            var frame = PcRect(body, "TrkPic", px, y, pw, h, new Color(0.03f, 0.04f, 0.06f, 1f));
             if (photo != null)
             {
                 var go = new GameObject("TrkPhoto", typeof(RectTransform));
@@ -466,7 +466,8 @@ namespace PSXRacing.LifeSim
             float bh = pcCompact ? 40f : 42f, by = foot + bh;
             float room = y - by, name = EvTextW(t.name, 20, true) * 0.87f, line;   // (0.87: down to 17, the smallest letter)
             int cut = name > w - 8f ? t.name.IndexOf(" - ") : -1;   // a name too long for the slip stands on two lines
-            line = Mathf.Min(26f, (room - 48f - 10f) / (cut > 0 ? 4f : 3f));
+            string held = Clubs.HeldLine(S, venue);   // (clubs152: whose road it is)
+            line = Mathf.Min(26f, (room - 48f - 10f) / ((cut > 0 ? 4f : 3f) + (held != null ? 1f : 0f)));
             var bookedNow = LifeRules.BookingAt(S, S.day, S.slotIndex);
             int hour = PreRaceHour(), traffic = PreRaceTraffic();
             int carry = TrafficLevels.VenueHasTraffic(t) ? traffic : -1;
@@ -487,13 +488,14 @@ namespace PSXRacing.LifeSim
             var beat = TrackRecords.On && TrackRecords.HasBoard(t.id) ? TrackRecords.ToBeat(S, t.id, TrackRecords.ClassOf(S.ActiveCar), out _) : null;
             if (beat != null) Line(beat.player ? "YOUR TIME" : "TO BEAT", TrackRecords.Clock(beat.ms) + (beat.player ? "" : "  " + beat.name), PcInk);
             else Line("ROAD", VenueNumbers(t).ToUpperInvariant(), PcInk);
+            if (held != null) Line("HELD BY", held.Substring("HELD BY THE ".Length).Replace(" CLUB SINCE", ", SINCE"), Clubs.IsMember(S, Clubs.HolderOf(S, venue)) ? PcAccentInk : PcInk);
             y -= 4f;
 
             float half = (w - 5f) * 0.5f, sh = Mathf.Min(50f, y - by - 5f);
             if (bookedNow == null)
             {
                 bool more = TimeOfDay.HoursIn(S.slotIndex).Length > 1;
-                PcStepper("Btn_trk_time", "TIME", TimeOfDay.Label(hour), x, y, half, sh, more ? () => { raceHourPick = TimeOfDay.StepHour(S.slotIndex, hour); Rebuild(); } : null);
+                PcStepper("Btn_trk_time", TimeOfDay.At(hour).name, TimeOfDay.ClockWords(hour), x, y, half, sh, more ? () => { raceHourPick = TimeOfDay.StepHour(S.slotIndex, hour); Rebuild(); } : null);
                 bool has = TrafficLevels.VenueHasTraffic(t);
                 PcStepper("Btn_trk_traffic", "TRAFFIC", has ? TrafficLevels.Name(traffic) : "ROAD CLOSED", x + half + 5f, y, half, sh,
                     has ? () => { raceTrafficPick = TrafficLevels.Step(traffic); Rebuild(); } : null);

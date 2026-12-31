@@ -53,7 +53,9 @@ namespace PSXRacing
         IEnumerator MakeAll()
         {
             doing = "who comes";
-            specs = new List<CarSpec>(); foreach (var s in DragField.Draw(me, 14, dice.Next(9999))) if (s != null && s.hp > 0 && s.kg > 0 && s != run.rival.spec) specs.Add(s);
+            specs = new List<CarSpec>(); var ev = run.meet; int most = 14;
+            if (ev != null) { foreach (var x in ev.Cars) if (x != null && x != run.rival.spec && !specs.Contains(x) && specs.Count < Pairs * 2) specs.Add(x); most = Mathf.Max(0, Pairs * 2 - specs.Count); }   // (at an event the other racers stand in the line, and whoever else is there)
+            if (most > 0) foreach (var s in DragField.Draw(me, most, dice.Next(9999))) if (s != null && s.hp > 0 && s.kg > 0 && s != run.rival.spec) specs.Add(s);
             specs.Sort((a, b) => (a.hp / (float)a.kg).CompareTo(b.hp / (float)b.kg));   // (neighbours race each other)
             while (made < Pairs * 2)
             {
@@ -109,7 +111,15 @@ namespace PSXRacing
         void Quiet()
         {
             if (Shut) { if (!quiet && (asleep || !woken)) quiet = true; return; }
-            if (!quiet || run.Player == null) return; var p = run.Player.transform.position; if (Off(site.Strip(p.x, p.z)) > 200f) quiet = false;
+            if (!quiet || run.Player == null) return; var p = run.Player.transform.position; if (Off(site.Strip(p.x, p.z)) > 200f) quiet = false; else if (made >= Pairs * 2) FromTheRoad(p);
+        }
+        /// <summary>He has waited here until it was dry (12-31: nobody came back before he had left the grounds, and without a line he was never told that it is his turn): the pairs come up
+        /// the return road, as after a run: all by the left one, which lies beside and behind who stands in the rows (the right one crosses his picture). Only while he sees none of the places where they begin.</summary>
+        void FromTheRoad(Vector3 his0)
+        {
+            float From(int k, int i) => 330f + 200f * k + 14f * i;
+            for (int k = 0; k < Pairs; k++) for (int i = 0; i < 2; i++) { var w = home[i]; var q = w[Mathf.Max(0, w.Length - 1 - (int)From(k, i))]; var at = site.World(q.x, q.y, his0.y); if ((at - his0).sqrMagnitude < 80f * 80f || !DragRun.Unseen(at)) return; }
+            order.Clear(); for (int k = 0; k < Pairs; k++) { duos[k].side = 0; Send(duos[k], From(k, 0)); } sinceCall = 0f; quiet = false; var h = site.Strip(his0.x, his0.z); greeted = true; if (!(h.x > -64f && h.x < -44f && h.y > -108f && h.y < -54f) && run.lane < 0) run.Say("THE TRACK IS DRY: RUNS GO ON\nGET IN LINE BY THE TOWER, OR TAKE A FREE LANE", 6f); Debug.Log("[DragLine] it is dry and he is still here: the pairs come up the return road");
         }
         /// <summary>What the sign ahead of the line says while the strip is shut; "" = it is the line's again.</summary>
         internal static void Bulbs(string s) { var l = Active; if (l == null) return; l.sign.Post(s); l.signT = 0f; }

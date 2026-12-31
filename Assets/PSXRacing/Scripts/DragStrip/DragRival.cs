@@ -27,6 +27,8 @@ namespace PSXRacing
         public float skill = 0.6f;
         /// <summary>Another car, another driver: from one who is new here to one who comes every week.</summary>
         void Driver() => skill = Roll(0.2f, 0.8f);
+        /// <summary>His name in an event (DragLadder); null = somebody who is there.</summary>
+        [NonSerialized] public string who;
 
         // ---- making it -----------------------------------------------------------------------------------------------
         public static DragRival Make(DragSite site, CarController player, CarSpec spec, Transform under)

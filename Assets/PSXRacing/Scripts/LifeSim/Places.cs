@@ -504,7 +504,7 @@ namespace PSXRacing.LifeSim
                 }
                 for (int i = 0; i < Events.All.Length; i++)
                 {
-                    var e = Events.All[i];
+                    var e = Events.All[i]; if (e.drag) continue;   // (at the end of the list: the numbers below go by the place in it)
                     list.Add(new Place { id = "event:" + e.id, kind = PlaceKind.Event, name = e.name, site = e.id,
                         blurb = e.blurb, at = EventSpots[i % EventSpots.Length], ev = e, isPublic = !e.street, onBoard = !e.street });
                 }
@@ -529,6 +529,9 @@ namespace PSXRacing.LifeSim
                 // THE DYNO (2026-12-26, DynoShop): a page and a number, one block to go there. After the others, for the same numbers.
                 list.Add(new Place { id = Dyno.PlaceId, kind = PlaceKind.Dyno, name = Dyno.ShopName, site = "queen-city-dyno", isPublic = true, at = new Vector2(0.84f, 0.535f),
                     blurb = "Your car on the rollers: horsepower and torque at the wheels, on paper." });
+                // THE DRAG EVENTS (dragevent-1230): pages of the events board; where they are held is the strip's own mark. After the dyno, for the same numbers.
+                foreach (var e in Events.All) if (e.drag)
+                    list.Add(new Place { id = "event:" + e.id, kind = PlaceKind.Event, name = e.name, site = e.id.Replace('_', '-'), blurb = e.blurb, at = DragVisit.OnMap, ev = e, isPublic = true, onBoard = true, offMap = true });
                 // 555-01xx: the block of numbers kept for fiction.
                 for (int i = 0; i < list.Count; i++) list[i].phone = "555-01" + ((12 + i * 3) % 100).ToString("00");
                 all = list.ToArray();

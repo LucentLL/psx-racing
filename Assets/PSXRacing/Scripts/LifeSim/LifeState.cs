@@ -445,6 +445,14 @@ namespace PSXRacing.LifeSim
         /// per club id; a club never joined has none. A LIST, never a null
         /// object (JsonUtility).</summary>
         public List<ClubStanding> clubs = new List<ClubStanding>();
+        /// <summary>His last night at the strip with a club (Clubs.Strip.cs); day 0 = never one.</summary>
+        public ClubNight clubNight = new ClubNight();
+        /// <summary>Which club holds which road, one row a road (Clubs.Roads.cs). Empty = a save from before: dealt once, when it is first asked for.</summary>
+        public List<ClubRoad> clubRoads = new List<ClubRoad>();
+        /// <summary>The clubs' matches: the ones drawn and the last ones run.</summary>
+        public List<ClubMatch> clubMatches = new List<ClubMatch>();
+        /// <summary>What his clubs' roads paid him last Sunday.</summary>
+        public int clubCut;
         /// <summary>Club results for the paper's MOTORING line and the board
         /// page, newest last. Kept beside blNews, not in it: the blacklist is
         /// left as it is.</summary>
@@ -1259,6 +1267,70 @@ namespace PSXRacing.LifeSim
         /// page without turning up at a meet (the elite club's only door, and
         /// the hook for a story that hands one out).</summary>
         public bool invited;
+    }
+
+    /// <summary>A road and the club that holds it (Clubs.Roads.cs).</summary>
+    [Serializable]
+    public class ClubRoad
+    {
+        /// <summary>The id of the course that names the road; the club's id.</summary>
+        public string road = "", club = "";
+        /// <summary>The day the club took it; 0 = before this career.</summary>
+        public int since;
+        /// <summary>The purses he has raced for on it this week.</summary>
+        public int run;
+    }
+
+    /// <summary>A match of two clubs for a road: drawn a week ahead, then its result (Clubs.Roads.cs).</summary>
+    [Serializable]
+    public class ClubMatch
+    {
+        /// <summary>The club whose race day it is, and the other one.</summary>
+        public string club = "", other = "";
+        public int day;
+        /// <summary>The road it is run on, and who held it before; holder empty = that road is not at stake.</summary>
+        public string road = "", holder = "";
+        /// <summary>DUELS, TEAM, STRIP (Clubs.Form*); PAIRS = the ten pairs of before the roads.</summary>
+        public string form = "";
+        /// <summary>One against one: which of the three races he drives, 0-2.</summary>
+        public int pick = 1;
+        /// <summary>He took the start; it is scored; the page has been shown.</summary>
+        public bool taken, done, seen;
+        public int us, them;
+        /// <summary>The road has a new holder by it.</summary>
+        public bool moved;
+        /// <summary>What it paid him, and his place in the club before and after.</summary>
+        public int money, from, to;
+        public List<ClubMatchRow> rows = new List<ClubMatchRow>();
+    }
+
+    [Serializable]
+    public class ClubMatchRow
+    {
+        /// <summary>One against one: a = ours, b = theirs. In teams: a = the driver, ours = for which side.</summary>
+        public string a = "", b = "";
+        public bool ours;
+        /// <summary>In teams: the place (0 = did not finish) and what it was worth. One against one: 1 = won, -1 = lost.</summary>
+        public int place, points;
+        /// <summary>At the strip: the two times.</summary>
+        public float ta, tb;
+    }
+
+    /// <summary>A club's drag night as far as he has come (Clubs.Strip.cs).</summary>
+    [Serializable]
+    public class ClubNight
+    {
+        public string club = ""; public int day;
+        /// <summary>Crew against crew: one run, his pair of the five.</summary>
+        public bool match;
+        /// <summary>The tree has run for him and the run is not over; gone home.</summary>
+        public bool on, over;
+        /// <summary>The purse has been won; what the night has paid.</summary>
+        public bool paid; public int money;
+        /// <summary>Whom he runs next.</summary>
+        public string pick = "";
+        /// <summary>His runs: against whom, won or not, his time and the other's (0 = none).</summary>
+        public List<string> who = new List<string>(); public List<bool> won = new List<bool>(); public List<float> et = new List<float>(), his = new List<float>();
     }
 
     /// <summary>

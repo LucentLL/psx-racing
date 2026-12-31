@@ -923,6 +923,27 @@ namespace PSXRacing
             return 0.1f;
         }
 
+        /// <summary>The body a hand rule names for this row among the owner's current models: the car's own, or its family's (every Impreza).</summary>
+        public static bool OwnBody(CarSpec car) => car != null && OwnerShell(OldKeyFor(car)) && KeyFor(car, true) == OldKeyFor(car) && Get(KeyFor(car, true))?.region == RegionOf(car);
+
+        /// <summary>Does the body a car wears fit it to the eye: its own; or one built in the same part of the world, ten years apart at most, the same kind of
+        /// car (<see cref="OwnFit"/> has been judged) with its engine at the same end? A borrowed one may (the Chevelle in the '70 Charger's), a European coupe on
+        /// a '69 pony car does not, nor a front-engined one on the flat-six coupe. For the cars other people are seen in under a club's name (Clubs.MemberCar);
+        /// what he may buy and race is not asked here. By the owner's current models, whatever the LAB row says.</summary>
+        public static bool LooksRight(CarSpec car)
+        {
+            if (OwnBody(car)) return true;
+            var m = car != null ? Get(KeyFor(car, true)) : null;
+            if (m == null || m.region != RegionOf(car) || Mathf.Abs(car.modelYear - m.year) > LooksYears || LooksWrong.Contains(car.id)) return false;
+            bool behind = car.EnginePos != "F", shellBehind = m.key.StartsWith("flatsix") || m.key == "midship_coupe";
+            if (behind != shellBehind && m.body != Body.Hatch && m.body != Body.Roadster) return false;
+            return Fitted(car, out _) || BodyAffinity(BodyOf(car), m.body) >= 0.7f;
+        }
+        public const int LooksYears = 10;
+
+        /// <summary>Right by the rule and wrong to the eye (12-31): a Ford on the flat-six coupe, two Corvettes on the '69 pony car. Out until they have bodies.</summary>
+        static readonly HashSet<string> LooksWrong = new HashSet<string> { "ford_rs200__84", "chevrolet_corvette_coupe__c2___63", "chevrolet_corvette_stingray_l46_350__c3___69" };
+
         // Weights. Body leads, then continent; size is a tie-breaker.
         const float WBody = 60f, WRegion = 34f, WSize = 14f;
         // Era is the one axis that can go NEGATIVE. Rewarding a close year is not

@@ -233,7 +233,9 @@ namespace PSXRacing.LifeSim
         /// a club's own night, open to all, and the rep it needs.</summary>
         List<EvChipDef> EvEntryChips(EventDef ev, bool feeWord)
         {
-            var c = new List<EvChipDef> { new EvChipDef((feeWord ? "ENTRY " : "") + MenuKit.Money(ev.fee), MenuKit.Accent, EvInk) };
+            int fee = Events.FeeFor(S, ev, out int home);
+            var c = new List<EvChipDef> { new EvChipDef((feeWord ? "ENTRY " : "") + (fee == 0 && home > 0 ? "FREE" : MenuKit.Money(fee)), MenuKit.Accent, EvInk) };
+            if (home > 0) c.Add(new EvChipDef(home == ev.races.Length ? "YOUR CLUB'S ROAD" : home + " OF " + ev.races.Length + " ON YOUR CLUB'S ROADS", ChipClub, Color.white));
             int rules = 0;
             if (!string.IsNullOrEmpty(ev.drv)) { c.Add(new EvChipDef(ev.drv, ChipDrive, Color.white)); rules++; }
             if (ev.maxHp > 0) { c.Add(new EvChipDef("MAX " + ev.maxHp + " HP", ChipPower, Color.white)); rules++; }
@@ -389,13 +391,29 @@ namespace PSXRacing.LifeSim
         {
             // The header: what these are, and that they run with NO TRAFFIC.
             float headTop = y;
-            float hw = EvChipW("SANCTIONED EVENTS") + 26f;
-            EvRound(body, "EvHead", px, y, hw, 36f, MenuKit.Active, 18f);
-            EvLine("SANCTIONED EVENTS", 22, px + 14f, y, hw - 28f, 36f, EvInk, TextAnchor.MiddleCenter);
-            EvChip(body, "NO TRAFFIC  ·  ROADS CLOSED", px + hw + 10f, y - 5f, ChipOpen, Color.white);
+            float hw = EvChipW("SANCTIONED EVENTS") + 26f; bool strip = DragVisit.InMenu, drags = strip && evBoardDrag;
+            if (!strip)
+            {
+                EvRound(body, "EvHead", px, y, hw, 36f, MenuKit.Active, 18f);
+                EvLine("SANCTIONED EVENTS", 22, px + 14f, y, hw - 28f, 36f, EvInk, TextAnchor.MiddleCenter);
+                EvChip(body, "NO TRAFFIC  ·  ROADS CLOSED", px + hw + 10f, y - 5f, ChipOpen, Color.white);
+            }
+            else
+            {
+                // (two sheets of the one board, dragevent-1230: the road races, and the days at the drag strip)
+                float dw = EvChipW("DRAG STRIP") + 26f, cx = px + hw + dw + 20f, yh = y;
+                void Sheet(string id, string word, float x, float w, bool on)
+                {
+                    var b = EvButton(id, x, yh, w, 36f, 18f, on ? MenuKit.Active : new Color(0.24f, 0.24f, 0.26f, 1f), () => { evBoardDrag = id == "Btn_board_drag"; evCardPage = 0; Rebuild(); });
+                    var l = b.GetComponentInChildren<Text>(); if (l != null) l.gameObject.SetActive(false);
+                    EvLine(word, 22, -w * 0.5f + 14f, 0f, w - 28f, 36f, on ? EvInk : Color.white, TextAnchor.MiddleCenter, true, b.transform);
+                }
+                Sheet("Btn_board_road", "SANCTIONED EVENTS", px, hw, !drags); Sheet("Btn_board_drag", "DRAG STRIP", px + hw + 10f, dw, drags);
+                string says = drags ? "NO RUNS IN RAIN" : "ROADS CLOSED"; if (float.IsNegativeInfinity(floor) || cx + EvChipW(says) < px + pw - 310f) EvChip(body, says, cx, y - 5f, ChipOpen, Color.white);
+            }
             y -= 48f;
 
-            EvCardGrid(Events.OfKind(false), px, ref y, pw, "Btn_board_", id =>
+            EvCardGrid(Events.OfKind(false, drags), px, ref y, pw, "Btn_board_", id =>
             {
                 pcPlace = "event:" + id;
                 pcFromBoard = true;
@@ -469,6 +487,8 @@ namespace PSXRacing.LifeSim
             }
         }
 
+        /// <summary>The board's second sheet is up: the drag events.</summary>
+        bool evBoardDrag;
         /// <summary>Which screen of a card grid that has a floor (MORE EVENTS turns it).</summary>
         int evCardPage;
 
@@ -578,7 +598,7 @@ namespace PSXRacing.LifeSim
             // The start hour, the size of the field and the road, small, under the amounts.
             int hour = Events.HourFor(ev, edition, r);
             string facts = TimeOfDay.ClockWords(hour) + "  ·  " + (fieldOf.cars != null ? fieldOf.cars.Count + 1 : 0) + " CARS" +
-                           (track != null ? "  ·  " + VenueNumbers(track).ToUpperInvariant() : "");
+                           (ev.drag ? "  ·  " + DragFacts(ev, edition) : track != null ? "  ·  " + VenueNumbers(track).ToUpperInvariant() : "");
             EvLine(facts, 20, px + 6f, y, pw - 12f, 24f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, 0.86f);
             y -= half ? 28f : 24f + 12f;
         }
@@ -601,9 +621,12 @@ namespace PSXRacing.LifeSim
             // (the road's nickname is on its page: here how long it is, and laps or point to point)
             string facts = TimeOfDay.ClockWords(Events.HourFor(ev, edition, r)) + "  ·  " + (field.cars != null ? field.cars.Count + 1 : 0) + " CARS  ·  " +
                            (field.roughHp > 0 ? "~" + field.roughHp + " HP" : "ANY POWER") +
-                           (road.Length > 0 ? "  ·  " + road[0].Trim() : "") + (road.Length > 1 ? "  ·  " + road[road.Length - 1].Trim() : "");
+                           (ev.drag ? "  ·  " + DragFacts(ev, edition) : road.Length > 0 ? "  ·  " + road[0].Trim() : "") + (!ev.drag && road.Length > 1 ? "  ·  " + road[road.Length - 1].Trim() : "");
             EvLine(facts, 20, px + 6f, y, w - 12f, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
         }
+
+        /// <summary>A drag event's own facts: how it is run, and why it is not on its written day.</summary>
+        static string DragFacts(EventDef ev, int edition) => "1/4 MILE, 3 ROUNDS, THE LOSER IS OUT" + (Events.RainDate(ev, edition) is string rain ? "  ·  " + rain : "");
 
         /// <summary>His car is over the limit by its blower, which did not count when he signed up: the entry stands. Null = nothing to say.</summary>
         static string EvStandsLine(EventDef ev, OwnedCar car, EventEntry entry) =>
@@ -654,7 +677,7 @@ namespace PSXRacing.LifeSim
             {
                 float t0 = -(gh - 58f) * 0.5f;
                 EvLine(ask ? "CALL THEM" : "SIGN UP", 24, -gw * 0.5f + 8f, t0, gw - 16f, 30f, EvInk, TextAnchor.MiddleCenter, true, gp);
-                EvLine(MenuKit.Money(ev.fee), 28, -gw * 0.5f + 10f, t0 - 28f, gw - 20f, 34f, Color.white, TextAnchor.MiddleCenter, true, gp, 0.9f);
+                EvLine(MenuKit.Money(Events.FeeFor(S, ev)), 28, -gw * 0.5f + 10f, t0 - 28f, gw - 20f, 34f, Color.white, TextAnchor.MiddleCenter, true, gp, 0.9f);
             }
             else if (entry != null)
             {
@@ -770,6 +793,7 @@ namespace PSXRacing.LifeSim
             float left = y + room - 6f;
             if (room > 0f && ev.races.Length <= 2 && left >= 150f)
             {
+                if (ev.drag) { y -= 4f; DragWords(ev, px, ref y, pw, left - 4f); return; }
                 float map = Mathf.Min(left, 210f);
                 for (int r = 0; r < ev.races.Length; r++)
                 {

@@ -21,7 +21,7 @@ namespace PSXRacing.LifeSim
         const float EventBuyIn = 0.5f;
 
         /// <summary>What he pays: the fee, less the break, or twice of it.</summary>
-        public static int EventFee(Talk t) => t.ev == null ? 0 : t.fee > 0 ? t.fee : t.ev.fee;
+        public static int EventFee(Talk t) => t.ev == null ? 0 : t.fee > 0 ? t.fee : Events.FeeFor(t.s, t.ev);
 
         /// <summary>The organizer's words: the street's or the track's.</summary>
         static string Ev(Talk t, string key) => (t.ev.street ? "ev.st." : "ev.") + key;
@@ -160,7 +160,7 @@ namespace PSXRacing.LifeSim
                 case "ev.fee": return MenuKit.Money(EventFee(t));
                 case "ev.fee2": return MenuKit.Money(ev.fee * 2);
                 case "ev.day": return DaySay(t.s, Events.RaceDay(ev, run, 0));
-                case "ev.races": return ev.races.Length == 1 ? "one race" : ev.races.Length == 2 ? "two races" : ev.races.Length == 3 ? "three races" : ev.races.Length + " races";
+                case "ev.races": return ev.drag ? "eight cars, three rounds" : ev.races.Length == 1 ? "one race" : ev.races.Length == 2 ? "two races" : ev.races.Length == 3 ? "three races" : ev.races.Length + " races";
                 case "ev.acar": return t.car != null ? An(CarWord(t.car)) : "whatever you find";
                 case "ev.friend": { var p = Events.Vouch(t.s, ev); return p != null ? Title(p.name).Replace("The ", "the ") : "A friend"; }
                 case "ev.left": return MenuKit.Money(t.s.money);
