@@ -37,8 +37,18 @@ namespace PSXRacing.EditorTools
             {
                 PeopleLife.Smooth = smooth; for (int i = 0; i < 5; i++) yield return null; int frames = 0, stood = 0; var last = new Vector3[25]; float most = 0f, mean = 0f, fast = 0f; if (st == null) break; var p = st.p;
                 for (int i = 0; i < 60; i++) { yield return null; float d = 0f; for (int b = 0; b < 25; b++) { var q = p.Bone(b) != null ? p.Bone(b).position : Vector3.zero; if (i > 0) d = Mathf.Max(d, (q - last[b]).magnitude); last[b] = q; } if (i == 0) continue; frames++; if (d < 1e-5f) stood++; most = Mathf.Max(most, d); mean += d; fast = Mathf.Max(fast, d / Mathf.Max(1e-4f, Time.deltaTime)); }
+                if (smooth) yield return Steps153(p, n + "_steps", 25f);
                 RaceShots.L($"  starter {(smooth ? "NEW" : "OLD")}: in {frames} frames he did not move at all in {stood}; farthest in one frame {most * 1000f:0} mm, mean {mean / Mathf.Max(1, frames) * 1000f:0.0} mm, fastest {fast:0.0} m/s");
             }
+        }
+
+        /// <summary>Somebody on his way, eight pictures an eighth of a second apart, from beside him and going along.</summary>
+        IEnumerator Steps153(Person p, string n, float wait)
+        {
+            float w = Time.realtimeSinceStartup; while (p != null && p.Speed < 0.25f && Time.realtimeSinceStartup - w < wait) yield return null; if (p == null || p.Speed < 0.25f) { RaceShots.L($"  {n}: he never moved"); yield break; }
+            Time.captureDeltaTime = 1f / 40f; Vector3 last = p.transform.position; float far = 0f;
+            for (int i = 0; i < 8 && p != null; i++) { var at = p.transform.position; far += (at - last).magnitude; last = at; var way = p.transform.right; Shoot($"{n}_{i}", at + way * 3.4f + Vector3.up * 1.1f, at + Vector3.up * 0.9f, 38f); for (int k = 0; k < 5; k++) yield return null; }
+            Time.captureDeltaTime = 0f; RaceShots.L($"  {n}: {far:0.0} m in 0.9 s, {(p != null ? p.Speed : 0f):0.0} m/s");
         }
 
         /// <summary>His own body in the cockpit: PSX_RS_WHO "14,65,..." one after the other, looked down at from his eye, the feet from beside, and the hands from outside.</summary>
