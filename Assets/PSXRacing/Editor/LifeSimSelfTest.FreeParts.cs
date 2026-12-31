@@ -314,7 +314,7 @@ namespace PSXRacing.EditorTools
             s = JsonUtility.FromJson<LifeState>(old);
             LifeSimManager.Migrate(s);
             blown = s.cars[0]; light = s.cars[1]; turbo = s.cars[2]; plain = s.cars[3];
-            Check(s.saveVersion == 39 && s.money == cash && blown.pistons == 2 && light.pistons == 0 && turbo.pistons == 0 && plain.pistons == 2, "version 39: low-compression pistons are in the engine that has a blower, and in the one it is booked for", "v" + s.saveVersion + ", " + string.Join(" ", s.cars.Select(c => c.pistons)));
+            Check(s.saveVersion == 40 && s.money == cash && blown.pistons == 2 && light.pistons == 0 && turbo.pistons == 0 && plain.pistons == 2, "version 39: low-compression pistons are in the engine that has a blower, and in the one it is booked for", "v" + s.saveVersion + ", " + string.Join(" ", s.cars.Select(c => c.pistons)));
             Check(s.cars.All(c => c.brakeWear == 0f), "every car of it starts with sound brakes");
             EnginePaths.Peak(spec, 4, true, false, out int full, out _, out _);
             Check(CarSpec.ToHp(Upgrades.EffectiveHp(blown, spec)) == full && Upgrades.EffectiveHp(blown, spec) == FpAsBefore(spec, 4), "it makes what it made", full + " hp");

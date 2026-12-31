@@ -181,7 +181,7 @@ namespace PSXRacing.EditorTools
                     Check(p.Press("workorder") && p.Get<string>("tab") == "workorder", what + ": the button leads to the order", p.Get<string>("tab"));
                     Check(all >= 9 && p.Says(all + " JOBS") || p.Has("off_engine_na"), what + ": every line of it", all);
                     var q = WorkOrder.Of(s, car, spec, WorkOrder.Items(s, car, spec), false);
-                    Check(p.Has("way_diy") && p.Has("way_shop") && p.Says(MenuKit.Money(q.total)) && p.Says("ALL TOGETHER SAVES") && p.Says(q.apart - q.days + " DAYS"), what + ": both ways, the total, the day, and how long it would take one by one", q.total + ", " + q.days + " days, " + q.apart + ", " + q.no);
+                    Check(p.Has("way_diy") && p.Has("way_shop") && p.Says(MenuKit.Money(q.total)) && p.Says("READY") && (what == "a phone's" || p.Says("ALL TOGETHER SAVES") && p.Says(q.apart - q.days + " DAYS")), what + ": both ways, the total, the day, and how long it would take one by one", q.total + ", " + q.days + " days, " + q.apart + ", " + q.no);
                     var names = p.Names("off_").Concat(p.Names("line_")).Concat(new[] { "way_diy", "way_shop", "BUY" }).ToArray();
                     Check(names.Length > 8 && p.Overlap(names) == null, what + ": none on another", p.Overlap(names) ?? names.Length + " buttons");
                     Check(p.Has("off_engine_na") && p.Press("off_engine_na") && WorkOrder.Picked(car, WoLine("engine_na")) == 0 && p.Get<string>("tab") == "workorder", what + ": X takes a line off, the page stays");

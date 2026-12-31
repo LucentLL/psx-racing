@@ -336,7 +336,7 @@ namespace PSXRacing.EditorTools
             const int pc151 = 39;
             string raw = GuardCareer("PC152", 60, 7777);
             var s = JsonUtility.FromJson<LifeState>(raw);
-            s.yardShellWeek = 8;
+            s.yardShellWeek = 8; s.yardShells.Clear();
             s.yardShells.Add(new CarListing { specId = "x", shell = true, yard = true, price = 900 });
             s.writerVersion = s.saveVersion;
             string mine = JsonUtility.ToJson(s);
