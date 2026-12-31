@@ -192,7 +192,7 @@ namespace PSXRacing.City
                 }
             }
             int lapsHere = 0; float lapM = 0f;
-            foreach (var kv in sealEdge)
+            if (SeamLapOn) foreach (var kv in sealEdge)
             {
                 var S = kv.Value; if (S.bk < 0 || S.bk == lawnAt) continue; var bk = sealBk[S.bk]; int va = bk.t[S.tri + S.k], vc = bk.t[S.tri + (S.k + 1) % 3]; Vector3 A = bk.v[va], C = bk.v[vc], O = bk.v[bk.t[S.tri + (S.k + 2) % 3]];
                 float dx = C.x - A.x, dz = C.z - A.z, L = Mathf.Sqrt(dx * dx + dz * dz); if (L < 0.03f) continue; var fn = Vector3.Cross(C - A, O - A); if (Mathf.Abs(fn.y) < 0.5f * fn.magnitude) continue;
@@ -219,6 +219,7 @@ namespace PSXRacing.City
                 SeamLaps++; SeamLapM += (f1 - f0) * L; lapsHere++; lapM += (f1 - f0) * L; if (lapsHere <= 40) Debug.Log($"[SeamLap] ({A.x + dx * 0.5f * (f0 + f1) + org.x:0.00},{A.z + dz * 0.5f * (f0 + f1) + org.z:0.00}): {(f1 - f0) * L / 0.3048f:0.0} ft");
             }
             if (lapsHere > 0) Debug.Log($"[SeamLap] tile {Mathf.FloorToInt((org.x + 1f) / TileSize)}_{Mathf.FloorToInt((org.z + 1f) / TileSize)}: {lapsHere} laps, {lapM / 0.3048f:0} ft; walk joints evened {JointEven}, apart {JointApart}");
+            if (EdgeFaceOn) EfClose(org, lawnAt, Top);   // (GROUND 12-31) no sidewalk ends as a sheet (CityMeshes.EdgeFace.cs)
             sealId.Clear(); sealP.Clear(); sealNext.Clear(); sealEdge.Clear(); sealBk.Clear();
         }
     }
