@@ -280,6 +280,7 @@ namespace PSXRacing.City
 
         static void FillInto(CityMap map, Tile t)
         {
+            if (StayFill(map, t)) return;   // (PSX_CITY_HOUSESTAY)
             var min = new Vector2(t.tx * TileM, t.tz * TileM);
             int cells = Mathf.RoundToInt(TileM / HouseCell);
             for (int cz = 0; cz < cells; cz++)
@@ -402,7 +403,7 @@ namespace PSXRacing.City
             {
                 int ei = packed >> 12, si = packed & 0xFFF;
                 var e = map.edges[ei];
-                if (!StreetEdge(e) || si + 1 >= e.pts.Length) continue;
+                if (!StreetEdge(e) || si + 1 >= e.pts.Length || StayNew(ei)) continue;
                 Vector2 a = e.pts[si], d = e.pts[si + 1] - a;
                 float L2 = d.sqrMagnitude;
                 if (L2 < 1e-6f) continue;
