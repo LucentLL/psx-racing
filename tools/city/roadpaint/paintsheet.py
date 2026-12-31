@@ -20,8 +20,14 @@ def draw(X):
                 if edge: [d.line(T(r.coords),fill=edge,width=w) for r in [poly.exterior]+list(poly.interiors)]
     lots=SV.load(D+'commercial/unzipped/Impervious_Commercial.gpkg','Impervious_Commercial',x0,z0,x1,z1,('subtheme',)); sf=SV.load(D+'residential/unzipped/Impervious_Singlefamily.gpkg','Impervious_Singlefamily',x0,z0,x1,z1,('subtheme',))
     fill([q for q,s in lots if s=='Paved'],(98,98,100)); fill([q for q,s in sf if s=='Driveway'],(150,150,146)); fill(Z['side'],(178,176,168)); fill([Z['U'].buffer(.06).buffer(-.06).intersection(bb.buffer(5))],(66,66,70),(205,205,198),4)
-    for kd,p in Z['med']: fill([p],(96,128,74) if kd!='concrete' else (176,172,160),(205,205,198),4)
+    for kd,p in Z['med']: fill([p],(96,128,74) if kd=='grass' else (176,172,160),(205,205,198),4)
+    fill(Z.get('planted',[]),(96,128,74))
     fill([q for q,s in lots+sf if s=='Building'],(140,96,78))
+    for w_ in XW:   # crosswalks: two lines and rungs
+        a_,b_=np.array(w_['p0']),np.array(w_['p1']); v_=(b_-a_)/np.hypot(*(b_-a_)); v_=np.array([-v_[1],v_[0]])*w_['width']/2; r=np.array([a_+v_,b_+v_,b_-v_,a_-v_])
+        if r[:,0].max()<x0 or r[:,0].min()>x1 or r[:,1].max()<z0 or r[:,1].min()>z1: continue
+        L_=np.hypot(*(r[1]-r[0])); [d.line(T(np.array(e)),fill=(255,255,255),width=max(1,int(.15*k))) for e in((r[0],r[1]),(r[3],r[2]))]
+        for t_ in np.arange(.6,L_-.2,1.2): d.line(T(np.array([r[0]+(r[1]-r[0])*t_/L_,r[3]+(r[2]-r[3])*t_/L_])),fill=(255,255,255),width=max(1,int(.35*k)))
     for o in ST:
         q=np.array(o['pts']); 
         if q[:,0].max()<x0 or q[:,0].min()>x1 or q[:,1].max()<z0 or q[:,1].min()>z1: continue
@@ -29,10 +35,14 @@ def draw(X):
         if o['kind'] in('arrow',):
             for sty in o['style'].split():
                 t=np.array(o['dir']); n=np.array([-t[1],t[0]]); L=[tuple(q[0]+t*b+n*a) for a,b in AR[sty]]; d.line(T(L),fill=col,width=int(.35*k)); e=np.array(L[-1]); u=e-np.array(L[-2]); u/=np.hypot(*u); v=np.array([-u[1],u[0]]); d.polygon(T([e+u*.9,e+v*.75-u*.1,e-v*.75-u*.1]),fill=col)
+        elif o['kind']=='word':
+            t=np.array(o['dir']); n=np.array([-t[1],t[0]]); w1=.42
+            for i_,ch in enumerate(['0,0 0,1 1,1 1,0 0,0','0,0 0,1 1,0 1,1','0,1 0,0 1,0','.5,0 .5,.5 0,1 .5,.5 1,1']):
+                L=np.array([[float(v) for v in e.split(',')] for e in ch.split()]); a=(i_-1.5)*(w1+.16)+(L[:,0]-.5)*w1; b=(L[:,1]-.5)*2.4; d.line(T(q[0]+t*b[:,None]-n*a[:,None]),fill=col,width=max(1,int(.13*k)))
         else:
             for s in({'broken':lambda:dash(q,3.05,9.14),'dots':lambda:dash(q,.91,2.74)}.get(o['style'],lambda:[q])()): d.line(T(s),fill=col,width=w)
     return np.array(I),x0,z1,k
-rows=[]
+XW=json.load(open('C:/Users/mcgee/PSXWork/batch1/from_medians/albemarle/crossings.json'))['crosswalks']; rows=[]
 while g<g2-3:
     n=int(ROW*PX); y=lambda z:HI-(np.arange(int((HI-LO)*PX*z))+.5)/PX/z
     def grid(z):

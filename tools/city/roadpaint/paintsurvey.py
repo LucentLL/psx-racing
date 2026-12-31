@@ -6,7 +6,11 @@ X=np.vstack([d['M'] for d in R]); x0,z0=X.min(0)-60; x1,z1=X.max(0)+60; W='C:/Us
 Q=SV.load(W,'Impervious_RightOfWay',x0,z0,x1,z1,('subtheme',)); L=G.LineString(R[1]['M'][::20] if len(R[1]['M'])>1000 else X[::20])
 near=ops.unary_union([G.LineString(d['M'][::10]).buffer(70) for d in R]); q=prepared.prep(near); Q=[(g,s) for g,s in Q if q.intersects(g)]; print(collections.Counter(s for _,s in Q),round(time.time()-t0,1))
 U=ops.unary_union([g for g,s in Q if s=='Edge-of-Pavement']).intersection(near); med=json.load(open('C:/Users/mcgee/PSXWork/batch1/from_medians/albemarle/medians.json')); print('pavement',U.geom_type,round(U.area),'m2',round(time.time()-t0,1))
-MB=[(m['kind'],G.Polygon(m['ring']).buffer(0)) for m in med]; Um=U.difference(ops.unary_union([p for _,p in MB])); pickle.dump(dict(U=U,Um=Um,side=[g for g,s in Q if s=='Sidewalk'],med=MB,raw=med),open(A[1],'wb')); 
+MB=[(m['kind'],G.Polygon(m['ring']).buffer(0)) for m in med];
+E_=[d for d in R if d['name']=='Albemarle Road 5930'][0]
+for a_,b_ in json.load(open('rd10/strip_fill.json')):   # a gap the photo does not have: both ends joined
+    c_=G.LineString([E_['M'][a_],E_['M'][b_]]).buffer(16,cap_style=2); q_=[p.intersection(c_) for _,p in MB if p.intersects(c_) and p.intersection(c_).area>.5]; print('joined',a_,b_,len(q_),[round(x.area,1) for x in q_]); MB.append(('concrete',ops.unary_union(q_).convex_hull))
+PL=[G.Polygon(r).buffer(0) for m in med for r in (m.get('planted') or [])]; Um=U.difference(ops.unary_union([p for _,p in MB])); pickle.dump(dict(U=U,Um=Um,side=[g for g,s in Q if s=='Sidewalk'],med=MB,raw=med,planted=PL),open(A[1],'wb')); 
 geo=[g for g in getattr(Um,'geoms',[Um])]; from shapely.strtree import STRtree
 # small squares, so that a ray meets few points
 S=100.; cells={}

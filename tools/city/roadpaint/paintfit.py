@@ -34,10 +34,12 @@ def clear(s):   # a turn lane ends at the crossing it leads to; what the table c
 def half(nm,other,boxes):
     d=D[nm]; s=Half(); s.d=d; s.n=n=len(d['g']); s.g=np.arange(n); s.yl,s.yr,s.y2=CUT[nm]; s.C=counts(d); s.nL,s.nT,s.nR=s.C.T; s.J=np.zeros(n,bool); [s.J.__setitem__(slice(max(0,int(a)),int(b)+1),True) for _,a,b in boxes]; clear(s)
     s.yc=MN(MX(s.yr,45),45); s.mouth=s.yc-s.yr>1.2
+    for _,a,b in boxes:   # the round corner of a crossing is no lane: the curb counts as it is 25 m away
+        a,b=max(0,int(a)),min(n-1,int(b)); u,v=max(0,a-25),min(n-1,b+25); s.yc[u:a+1]=np.maximum(s.yc[u:a+1],s.yc[u]); s.yc[b:v+1]=np.maximum(s.yc[b:v+1],s.yc[v])
     cy=np.nan_to_num(other['r0']-(other['p0']+np.array(other['nT'])/2.)*other['w']); H=other['M']+other['N']*cy[:,None]; q,k=cKDTree(H).query(d['M']+d['N']*d['hi'][:,None],distance_upper_bound=60); far=np.array([float((H[min(j,len(H)-1)]-m)@t) if j<len(H) else np.inf for j,m,t in zip(k,d['M'],d['N'])])
     s.flush=s.yl>far-.5   # nothing raised between the halves: the pavement reaches the middle of the other half's lanes
     s.box=boxes
-    s.w=np.zeros(n); s.tr=np.full(n,np.nan); sh=np.zeros(n); s.c=np.zeros(n,int); w2=s.y2[:,1]-s.y2[:,0]; s.ch0=np.isfinite(w2)&(w2<9)&(s.nL>0)&~s.flush   # a guide island between the lanes and their turn lane
+    s.w=np.zeros(n); s.wt=np.zeros(n); s.tr=np.full(n,np.nan); sh=np.zeros(n); s.c=np.zeros(n,int); w2=s.y2[:,1]-s.y2[:,0]; s.ch0=np.isfinite(w2)&(w2<9)&(s.nL>0)&~s.flush&((s.yl-s.yr)<3.05*(s.nL+s.nT+s.nR))   # a guide island between the lanes and their turn lane
     # one lane width between two crossings where the count stays
     near=lambda x,f,b: MX(x.astype(float),1+f+b,origin=int((f-b)//2)*-1)>0
     zL=np.zeros(n,bool); zR=np.zeros(n,bool)
@@ -52,10 +54,15 @@ def half(nm,other,boxes):
             if len(r)<20: k=(~s.J&~s.flush&~s.mouth)[u:v]; r=(s.yl-s.yc-2*G)[u:v][k]/np.maximum(1,s.C[u:v].sum(1)[k])
             w=float(np.clip(np.median(r),3.05,3.66)) if len(r) else 3.35
             kb=(~s.J&~s.flush&~s.mouth)[u:v]&((s.nL+s.nR)[u:v]>0); rb_=(s.yl-s.yc-2*G)[u:v][kb]/s.C[u:v].sum(1)[kb]; rb_=rb_[rb_>2.75]   # beside turn lanes all lanes share the room
+            s.wt[u:v]=w
             if len(rb_)>25: w=float(np.clip(min(w,np.percentile(rb_,30)),3.0,3.66))
             s.w[u:v]=w
             if len(r) and np.median(r)<3.0: LOG['narrow'].append((nm,u,v,round(float(np.median(r))/FT,1)))
-        s.w[a:b]=GF(s.w[a:b],12.,mode='nearest')   # a new width comes in over some 100 ft, never by a step
+        # beside open turn lanes the lanes share the room there is, metre by metre; elsewhere they keep the width they have between the crossings
+        wl=np.where(s.flush|s.mouth|s.J|s.ch0|HATCH[nm]|EDGES[nm],np.nan,(s.yl-s.yc-2*G)/np.maximum(1,s.C.sum(1)))[a:b]; tl_=(s.nL+s.nR)[a:b]>0; op=(zL|zR)[a:b]&~tl_
+        w1=np.where(~op&(wl>3.0)&(wl<s.wt[a:b]+.9),np.clip(wl,3.0,3.66),np.nan)
+        k_=np.isfinite(w1); s.w[a:b]=np.interp(np.arange(b-a),np.flatnonzero(k_),w1[k_]) if k_.sum()>5 else s.wt[a:b]
+        s.w[a:b]=GF(s.w[a:b],20.,mode='nearest')   # a new width comes in over some 100 ft, never by a step
         # the right edge of the through lanes, smooth from crossing to crossing
         # RULE: every metre offers the places the curbs allow; the one nearest to the line so far counts. So lanes run straight past a paved shoulder, a pocket or a bay nobody has read
         # a through lane that goes on as a right-turn or exit lane: the others keep their place, so the line that is fitted moves over by a lane there
@@ -126,6 +133,7 @@ def paint(s,nm):
         zz=[]
         if side=='L':
             for a,b,x in runs(list(cnt)):   # behind the end of the median beside it a turn lane keeps the room it had
+                if x and b-a>25: room[b-7:b]=np.minimum(np.where(np.isfinite(room[b-7:b]),room[b-7:b],99.),np.nanmedian(room[b-16:b-7]))   # the round end of the median
                 if x and s.flush[a:b].any():
                     q=a+int(np.flatnonzero(s.flush[a:b])[0]); 
                     if q>a+5: room[q:b]=np.minimum(np.where(np.isfinite(room[q:b]),room[q:b],99.),np.nanmedian(room[max(a,q-6):q]))
@@ -154,7 +162,13 @@ def paint(s,nm):
             while sol<b-8 and m[sol]<.8*min(full,wd): sol+=1
             if hatched and (buf>0).any(): isl and grow(s,buf,a,b); h0=int(np.flatnonzero(buf>0)[0]); sol=min(sol,h0)
             if side=='R' and EXITS[nm][a:b].any(): sol=b-1; j=max(j,a-1)
-            v=np.zeros(n,bool); v[j+1:sol]=True; put(s,nm,'turn lane opens','dots',edge,v); v[:]=False; v[sol:b]=True; put(s,nm,'turn lane','solid',np.where((side=='L')&(edge>lb)&(edge<lb+.6),lb,edge),v)
+            row=next((t for t in TL if t['nm']==nm and t['side']==side and any(u<b and w>a for u,w in t['solid'])),None); dt=np.zeros(n,bool); v=np.zeros(n,bool)
+            if row:   # solid and dotted exactly as long as on the photo
+                [v.__setitem__(slice(u,w+1),True) for u,w in row['solid']]; [dt.__setitem__(slice(u,w+1),True) for u,w in row['dots']]; sol=min(u for u,w in row['solid']); b=max(b,max(w for u,w in row['solid'])+1)
+                if not row['dots']: dt[j+1:sol]=True
+                dt&=~v; j=int(np.flatnonzero(dt)[0])-1 if dt.any() else sol-1; m[a:b]=np.where(np.isfinite(m[a:b]),m[a:b],full)
+            else: dt[j+1:sol]=True; v[sol:b]=True
+            put(s,nm,'turn lane opens','broken' if row and row['broken'] else 'dots',edge,dt); put(s,nm,'turn lane','solid',np.where((side=='L')&(edge>lb)&(edge<lb+.6),lb,edge),v)
             if hatched and (buf>0).any():
                 v=v&(buf>0); put(s,nm,'strip beside the turn lane','solid',edge+buf,v); q=np.flatnonzero(v); t=float(q[-1])-2
                 while t>q[0]+4:
@@ -165,13 +179,16 @@ def paint(s,nm):
             for q in range(1,N):
                 y=edge+sg*(buf+(m-buf)*q/N); v=np.zeros(n,bool); on=[p for p in parts if p[2]>q]; v[max(j,on[0][0]-0):b]=True; v&=m-buf>N*2.6; u_=v.copy(); u_[sol:]=False; v[:sol]=False; put(s,nm,'between turn lanes','dots',y,u_); put(s,nm,'between turn lanes','solid',y,v)
             for q in range(N):
-                for t in(b-17,b-45):
+                own=row['arrows'] if row else []
+                for t in(own if row else(b-17,b-45)):
                     if side=='R' and EXITS[nm][int(max(0,t))]: continue
-                    if t<a+2 and not(t==b-17): continue
-                    if t<max(j,0) or s.J[int(t)] or m[int(t)]<2.4: continue
+                    if t<a+2 and not own and not(t==b-17): continue
+                    if not row and (t<max(j,0) or s.J[int(t)] or m[int(t)]<2.4): continue
                     if q and not any(p[0]<=t<p[1] and p[2]>q for p in parts): continue
                     y=edge[int(t)]+sg*(buf[int(t)]+(m[int(t)]-buf[int(t)])*(q+.5)/N) if side=='L' else edge[int(t)]-min(m[int(t)],3.66)*(q+.5)/N
                     p=world(s,y,t,t)[0]; OUT.append(dict(road=nm,kind='arrow',style='left' if side=='L' else 'right',col='w',width=0,from_m=int(t),to_m=int(t),pts=[np.round(p,2).tolist()],dir=np.round(s.d['T'][int(t)],4).tolist()))
+            for t in(row['words'] if row else []):
+                y=edge[t]+sg*(max(buf[t],0)+(m[t]-buf[t])/2) if side=='L' else edge[t]-min(m[t],3.66)/2; OUT.append(dict(road=nm,kind='word',style='ONLY',col='w',width=0,from_m=t,to_m=t,pts=[np.round(world(s,y,t,t)[0],2).tolist()],dir=np.round(s.d['T'][t],4).tolist()))
             LB.append((side,a,b,j,round(full/FT,1),N,hatched))
     # white edge line only where the pavement goes on for more than 3 ft beside the lanes
     zR=np.zeros(n,bool); [zR.__setitem__(slice(max(0,j),b+25),True) for sd,a,b,j,*_ in LB if sd=='R']
@@ -198,12 +215,19 @@ def paint(s,nm):
         OUT.append(dict(road=nm,kind='stop bar',style='solid',col='w',width=.6,from_m=t,to_m=t,pts=np.round([world(s,rb[t],t,t)[0],world(s,left,t,t)[0]],2).tolist()))
     return LB
 E1,W1=D[EB],D[WB]; te,tw=cKDTree(E1['M']),cKDTree(W1['M'])
-def toW(x): return int(tw.query(E1['M'][min(len(E1['M'])-1,int(x))])[1])
-be=[(q[0],q[2],q[3]) for q in BOX]; bw=[(None if q[1] is None else toW(q[1]),toW(q[3]),toW(q[2])) for q in BOX]
+def toE(x): return min(len(E1['M'])-1,max(0,int(round(x))-2))   # the pictures count along the unsmoothed line, 2 m ahead
+def toW(x): return int(tw.query(E1['M'][toE(x)])[1])
+be=[(None if q[0] is None else toE(q[0]),toE(q[2]),toE(q[3])) for q in BOX]; bw=[(None if q[1] is None else toW(q[1]),toW(q[3]),toW(q[2])) for q in BOX]
 EDGES={EB:np.zeros(len(E1['g']),bool),WB:np.zeros(len(W1['g']),bool)}
-for h_,a_,b_ in json.load(open('rd10/strip_edges.json')): q_=sorted((a_,b_) if h_=='o' else (toW(a_),toW(b_))); EDGES[EB if h_=='o' else WB][int(q_[0]):int(q_[1])]=True   # white edge line seen on the photo
+for h_,a_,b_ in json.load(open('rd10/strip_edges.json')): q_=sorted((toE(a_),toE(b_)) if h_=='o' else (toW(a_),toW(b_))); EDGES[EB if h_=='o' else WB][int(q_[0]):int(q_[1])]=True   # white edge line seen on the photo
 EXITS={EB:np.zeros(len(E1['g']),bool),WB:np.zeros(len(W1['g']),bool)}
-for h_,a_,b_ in json.load(open('rd10/strip_exits.json')): q_=sorted((a_,b_) if h_=='o' else (toW(a_),toW(b_))); EXITS[EB if h_=='o' else WB][int(q_[0])-3:int(q_[1])+4]=True   # a lane that leaves for a ramp: dots, no arrow
+for h_,a_,b_ in json.load(open('rd10/strip_exits.json')): q_=sorted((toE(a_),toE(b_)) if h_=='o' else (toW(a_),toW(b_))); EXITS[EB if h_=='o' else WB][int(q_[0])-3:int(q_[1])+4]=True   # a lane that leaves for a ramp: dots, no arrow
+def rng(h,t): q=[toE(x) if h=='o' else toW(x) for x in t]; return (min(q),max(q))
+TL=[]
+for l in open('rd10/strip_tl.txt',encoding='utf-8'):   # turn lanes read on the photo with the paint laid over it
+    if l[0]=='#' or not l.strip(): continue
+    h_,sd,so,do,ar,wo=l.rstrip('\n').split('|'); g_=lambda x:[rng(h_,[float(u) for u in p.split('-')]) for p in x.split(',') if p]; p_=lambda x:[toE(float(u)) if h_=='o' else toW(float(u)) for u in x.split(',') if u]
+    TL.append(dict(nm=EB if h_=='o' else WB,side=sd,solid=g_(so),dots=g_(do.replace('b','')),broken='b' in do,arrows=p_(ar),words=p_(wo)))
 HATCH={EB:np.zeros(len(E1['g']),bool),WB:np.zeros(len(W1['g']),bool)}; SEEN={k:np.zeros(len(v),bool) for k,v in HATCH.items()}
 for f in('rd10/strips_10e.txt','rd10/city_all.txt'):
     for l in open(f):
@@ -237,22 +261,54 @@ def both(nm,na,nb,box,Y,bay):   # a two-way street between two curbs: lanes na a
     OUT.append(dict(road=nm,kind='stop bar',style='solid',col='w',width=.6,from_m=bay[2],to_m=bay[2],pts=np.round([world(s,r+G,bay[2],bay[2])[0],world(s,yb-.3,bay[2],bay[2])[0]],2).tolist()))
 for l in open('rd10/strip_arrows.txt'):   # arrows of the through lanes, as seen on the photo: half | metre on 5930 | a word per through lane, from the left
     if l[0]=='#' or not l.strip(): continue
-    h_,st,ws=l.strip().split('|'); nm=EB if h_=='o' else WB; s=S_[nm]; t=int(float(st)) if h_=='o' else toW(float(st)); ws=ws.split(); N=int(s.nT[t])
+    h_,st,ws=l.strip().split('|'); nm=EB if h_=='o' else WB; s=S_[nm]; t=toE(float(st)) if h_=='o' else toW(float(st)); ws=ws.split(); N=int(s.nT[t])
     if len(ws)!=N: LOG['arrows of another lane count'].append((h_,st,len(ws),N)); continue
     for k,x in enumerate(ws):
         if x!='-': OUT.append(dict(road=nm,kind='arrow',style={'t':'through','tr':'through right','r':'right','tl':'through left'}[x],col='w',width=0,from_m=t,to_m=t,pts=[np.round(world(s,s.tl-(k+.5)*s.w,t,t)[0],2).tolist()],dir=np.round(s.d['T'][t],4).tolist()))
 for q in json.load(open('rd10/strip_two.json')): both(*q)   # name, lanes along, lanes against, crossings [bar, from, to], hatching, turn lane
 
+# stop bars read together with the crosswalks (MEDIANS) stand instead of mine, those of the side streets too
+C_=json.load(open('C:/Users/mcgee/PSXWork/batch1/from_medians/albemarle/crossings.json')); hb=[np.array([b['p0'],b['p1']]) for b in C_['stop_bars']]; mh=np.array([h.mean(0) for h in hb]); n0=len(OUT)
+OUT=[o for o in OUT if o['kind']!='stop bar' or np.hypot(*(mh-np.mean(o['pts'],0)).T).min()>14]; print('stop bars: mine out',n0-len(OUT),'his in',len(hb))
+for b,h in zip(C_['stop_bars'],hb):
+    k=int(te.query(h.mean(0))[1]); OUT.append(dict(road='Albemarle Road',kind='stop bar',style='solid',col='w',width=b.get('width',.6),from_m=k,to_m=k,pts=h.tolist()))
+# lines read on the photo beside the road itself, like a slip lane: [kind, style, color, [[metre on 5930, metres to the left], ...]]
+from scipy.interpolate import PchipInterpolator as PC_
+for kd,st_,co,P in json.load(open('rd10/strip_extra.json')):
+    P=np.array(P); q=np.array([E1['M'][toE(m)]+E1['N'][toE(m)]*o_ for m,o_ in P]); u=np.r_[0,np.cumsum(np.hypot(*np.diff(q,axis=0).T))]; t=np.linspace(0,u[-1],max(2,int(u[-1])+1)); q=np.c_[PC_(u,q[:,0])(t),PC_(u,q[:,1])(t)]
+    OUT.append(dict(road='read on the photo',kind=kd,style=st_,col=co,width=.2 if kd=='gore line' else .1,from_m=int(P[0,0]),to_m=int(P[-1,0]),pts=np.round(q,2).tolist()))
 # nothing outside the surveyed pavement or on a median: what lies there is cut off, and counted
-from shapely import geometry as G_,prepared
+from shapely import geometry as G_,prepared,ops
 from shapely.strtree import STRtree
 U_=Z['Um'].buffer(.06).buffer(-.11); cells={}; off=collections.Counter(); KEEP=[]
 def around(q):
     k=tuple((q.mean(0)//200).astype(int))
     if k not in cells: x,y=k[0]*200,k[1]*200; cells[k]=U_.intersection(G_.box(x-260,y-260,x+460,y+460))
     return cells[k]
+CW=C_['crosswalks']; at=sorted(((x['at_m'],x) for x in CW+[dict(b,bar=1) for b in C_['stop_bars']]),key=lambda t:t[0]); GR=[]
+for a_,x in at:
+    if GR and a_-GR[-1][-1][0]<30: GR[-1].append((a_,x))
+    else: GR.append([(a_,x)])
+XB=[]
+for q in GR:
+    if sum('bar' not in x for _,x in q)<2: continue
+    H_=[G_.LineString([x['p0'],x['p1']]).buffer(x['width']/2,cap_style=2) for _,x in q if 'bar' not in x]; w_=ops.unary_union(H_); cx=w_.centroid
+    for _,x in q:   # the bars across the road itself, not those of the side streets
+        if 'bar' in x:
+            l=G_.LineString([x['p0'],x['p1']]); k=int(te.query(np.array(l.centroid.coords[0]))[1]); u=np.array(x['p1'])-x['p0']; u/=np.hypot(*u)
+            if abs(float(u@E1['N'][k]))>.7 and l.distance(w_)<12: H_.append(l)
+    XB.append(ops.unary_union(H_).convex_hull.buffer(.05))
+XB=ops.unary_union(XB); print('crossings with bars and crosswalks',len(GR),'closed for lines',len(getattr(XB,'geoms',[XB])))
 for o in OUT:
     q=np.array(o['pts'])
+    if o['road']!='Albemarle Road' and (o['kind'] in('arrow','word','stop bar') or len(q)<2) : pass
+    elif o['road']!='Albemarle Road':
+        l=G_.LineString(q)
+        if l.intersects(XB):
+            g_=l.difference(XB); P_=[np.array(x.coords) for x in getattr(g_,'geoms',[g_]) if x.length>1]; OUT.extend([{**o,'pts':x.tolist()} for x in P_[1:]])
+            if not P_: continue
+            q=P_[0]
+    if o['road']=='Albemarle Road': KEEP.append(o); continue   # a bar read on the photo may lie on a private drive, where the survey has no road
     if len(q)<2: (KEEP.append(o) if around(q).contains(G_.Point(q[0])) else off.update({o['kind']+' (count)':1})); continue
     parts=[q[i:i+201] for i in range(0,len(q)-1,200)]; got=[]
     for t in parts:
