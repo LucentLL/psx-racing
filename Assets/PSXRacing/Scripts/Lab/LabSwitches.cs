@@ -441,7 +441,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "poolonce", group = LabGroup.Lights, name = "FAR HEADLIGHTS: STEADY MAP", when = LabWhen.Now,
-                look = "Night, a race or a replay: the light other cars throw on the road is drawn once a picture at most, never into the picture that is being shown, and not at all in a pause. OLD: wiped and drawn twice in every picture, in a pause too.",
+                look = "Night, a race or a replay: the light the far cars throw on the road stays put; it is never wiped while the screen may still need it. The picture looks the same; this only closes one way that light could blink. OLD: wiped and drawn anew twice in every picture, even in a pause.",
                 env = new[] { "PSX_POOLONCE" }, members = new[] { "CarLights.PoolOnce" },
                 def = () => CarLights.PoolOnceDefault,
             });
