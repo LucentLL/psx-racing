@@ -27,9 +27,10 @@ namespace PSXRacing.EditorTools
         public static void Run()
         {
             dir = Env("PSX_RS_OUT", Env("PSX_PEOPLE_OUT", "RaceShots")); Directory.CreateDirectory(dir); log.Clear(); fails = 0; TitleScreen.Skip = true; plan = new List<(int, int, string, bool, string)>();
-            foreach (var item in Env("PSX_RS_PLAN", "GillespieGap:noon").Split(','))
+            string asked = Env("PSX_RS_PLAN", "GillespieGap:noon"); if (asked == "cups") asked = string.Join(",", LifeSim.Events.All.Where(e => !e.street).SelectMany(e => e.races).SelectMany(r => r.tracks).Distinct().Select(s => s + ":noon:flag"));   // (every road of the sanctioned cups)
+            foreach (var item in asked.Split(','))
             {
-                var p = item.Split(':'); if (!TrackCatalog.TryIndexOf(p[0].Trim(), out int v)) { L("FAIL no venue " + p[0]); continue; } if (!File.Exists(PathOf(v))) { L("FAIL no scene " + p[0]); continue; }
+                var p = item.Split(':'); if (!TrackCatalog.TryIndexOf(p[0].Trim(), out int v)) { fails++; L("FAIL no venue " + p[0]); continue; } if (!File.Exists(PathOf(v))) { fails++; L("FAIL no scene " + p[0]); continue; }
                 int hour = (p.Length > 1 ? p[1].ToLowerInvariant() : "noon") switch { "morning" => TimeOfDay.Morning, "afternoon" => TimeOfDay.Afternoon, "sunset" => TimeOfDay.Sunset, "dusk" => TimeOfDay.Dusk, "night" => TimeOfDay.Night, _ => TimeOfDay.Noon };
                 bool closed = p.Length > 2 && (p[2] == "closed" || p[2] == "flag"); plan.Add((v, hour, p[0] + "_" + (p.Length > 1 ? p[1] : "noon") + (closed ? "_closed" : ""), closed, p.Length > 2 ? p[2] : ""));
             }
@@ -169,11 +170,14 @@ namespace PSXRacing.EditorTools
                     Side(car, "night_mine", 3.6f); if (next != null) { Side(next, "night_rival", -3.6f); Shoot($"{n}_drv_night_front", C(next, -1.4f, 1.3f, 4.6f), C(next, 0f, 0.8f, 0f), 36f); } Shoot($"{n}_night_field");
                 }
             }
+            if (RaceShots.plan[k].only == "flag" && PeopleLife.TheFlagger == null) RaceShots.L($"  FLAGGER {RaceShots.plan[k].name}: FAIL nobody stands there");
             if (RaceShots.plan[k].only == "flag" && PeopleLife.TheFlagger != null)
             {
                 var g = PeopleLife.TheFlagger; Vector3 o = g.home; var turn = g.p.transform; string Under(Vector3 a) => Physics.Raycast(a + Vector3.up * 1.2f, Vector3.down, out var h, 4f, ~((1 << 2) | (1 << LayerMask.NameToLayer("Foliage"))), QueryTriggerInteraction.Ignore) ? $"{h.collider.name} ({LayerMask.LayerToName(h.collider.gameObject.layer)}, {(h.point.y - a.y) * 100f:+0;-0;0} cm)" : "nothing";
                 bool paved = RacePlan.PavedWithin(o, 6f, out float how, out string what); RaceShots.L($"  FLAGGER {RaceShots.plan[k].name}: left foot on {Under(o - turn.right * 0.12f)}, right foot on {Under(o + turn.right * 0.12f)}; pavement {(paved ? $"{how:0.0} m away ({what})" : "none within 6 m")}; {Vector3.Distance(o, car.transform.position):0} m from his car");
-                int solidL = LayerMask.NameToLayer("Solid"); bool on = false; foreach (int e in new[] { -1, 1 }) on |= Physics.Raycast(o + turn.right * (0.12f * e) + Vector3.up * 1.2f, Vector3.down, out var h2, 4f, ~((1 << 2) | (1 << LayerMask.NameToLayer("Foliage"))), QueryTriggerInteraction.Ignore) && h2.collider.gameObject.layer == solidL; RaceShots.Say(!on, "his feet are on ground, not on a rail or a wall", on ? "WALL" : "ground"); RaceShots.Say(!paved || how >= 0.61f, "the flagger is off the pavement", paved ? how.ToString("0.0") + " m" : "over 6 m");
+                float high = 0f; bool on = false, any = true;
+                foreach (int e in new[] { -1, 1 }) { Vector3 foot = o + turn.right * (0.12f * e); if (!Physics.Raycast(foot + Vector3.up * 1.2f, Vector3.down, out var h2, 4f, ~((1 << 2) | (1 << LayerMask.NameToLayer("Foliage"))), QueryTriggerInteraction.Ignore)) { any = false; continue; } on |= h2.collider.gameObject.layer == TreeTrunks.SolidLayer; high = Mathf.Max(high, Mathf.Abs(h2.point.y - foot.y)); }
+                RaceShots.Say(any && !on, "his feet are on ground, not on a rail or a wall", !any ? "nothing under a foot" : on ? "WALL" : "ground"); RaceShots.Say(any && high <= 0.10f, "both feet within 10 cm (4 in) of the ground", (high * 100f).ToString("0") + " cm"); RaceShots.Say(!paved || how >= 0.61f, "the flagger is off the pavement", paved ? how.ToString("0.0") + " m" : "over 6 m");
             }
             if (RaceShots.plan[k].only is "start" or "flag") yield break;
 
