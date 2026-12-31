@@ -396,7 +396,7 @@ namespace PSXRacing
         /// other one got in front, kept the second place free for nobody, and both stood there for good, and he behind them (12-30, the queue test after nine runs).</summary>
         void InOrder()
         {
-            float Far(Duo d) => Mathf.Max(d.car[0].Left, d.car[1].Left);
+            if (ToolOldOrder) return; float Far(Duo d) => Mathf.Max(d.car[0].Left, d.car[1].Left);
             for (int i = 0; i < order.Count - 1; i++)
             {
                 var a = order[i]; if (a.player) continue; int j = i + 1; if (order[j].player) { if (InRows()) continue; j++; } if (j >= order.Count) return;
@@ -432,6 +432,8 @@ namespace PSXRacing
         {
             int n = 0; foreach (var o in order) { if (o == d) return n; if (!o.player || InRows()) n++; } return n;
         }
+        /// <summary>The pair that is counted next before this one, or null.</summary>
+        Duo Before(Duo d) { for (int i = order.IndexOf(d) - 1; i >= 0; i--) if (!order[i].player) return order[i]; return null; }
         /// <summary>How far behind the front of the row this pair stands.</summary>
         float Back(Duo d)
         {
@@ -459,7 +461,7 @@ namespace PSXRacing
                             if (c.Left < 1.2f) c.Take(home[d.side * 2 + i], 0.8f); else { want = 5f; break; }
                         }
                         var q = c.Here; bool track = Mathf.Abs(q.y) < 19.5f, tail = c.Left < 90f; c.top = track ? d.off ? Mathf.Min(16f, Coast(q.x)) : Coast(q.x) : tail ? 5f : 14f;
-                        want = Mathf.Min(c.top, DragRival.Creep(c.Left - Back(d))); break;
+                        want = Mathf.Min(c.top, DragRival.Creep(c.Left - Back(d))); var p = ToolOldOrder ? null : Before(d); if (p != null) want = Mathf.Min(want, DragRival.Creep(c.Left - p.car[i].Left - Gap + 0.3f)); break;   // (not past who is counted before him: he lets him in where the two ways home meet)
                     }
                     case Step.ToBox: s0 = 13f + c.axle; want = Mathf.Min(6.5f, DragRival.Creep(c.Left - s0)); ready &= c.Left - s0 < 0.15f && c.v < 0.15f; break;
                     case Step.Burn:

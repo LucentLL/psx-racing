@@ -79,7 +79,7 @@ namespace PSXRacing
                 // (without a card, and in the check always, game time goes on one physics step a frame, as fast as frames come)
                 bool plain = part == "check" || part == "drive" || part == "off"; float frame = Time.fixedDeltaTime; while (frame < 0.0125f) frame *= 2f; dragStills = !blind && (part == "beside" || part == "rain" || part == "event" || part == "slab") && SystemInfo.graphicsDeviceName.Contains("Basic Render");   // (Windows' own renderer draws a frame in seconds: such a part runs unseen and draws only its pictures)
                 Time.captureDeltaTime = blind || dragStills || part == "check" ? frame : 0f; if (!plain) View(); if (off != null) off.enabled = !plain && !dragStills;
-                IEnumerator it = part == "queue" ? DragQueue(world) : part == "beside" ? DragBeside(world, off) : part == "rain" ? DragRain(world, off) : part == "check" ? DragCheck(world) : part == "pics" ? DragPics(world, off, rig) : part == "first" ? DragFirst(world, off, rig) : part == "draws" ? DragDraws(world, off) : part == "cost" ? DragCost(world, off) : part == "parkcost" ? DragParkCost(world) : part == "ahead" ? DragAhead(world, off) : part == "race" ? DragRace(world, off, off != null) : part == "whole" ? DragWhole(world, off) : part == "shade" ? DragShade(world, off) : part == "ten" ? DragRace(world, off, false, ten: true) : part == "line" ? DragLines(world, off, rig) : part == "drive" ? DragDrives(world) : part == "off" ? DragOff() : part == "set" || part == "yard" ? DragSet(world, off, rig, part == "yard") : part == "pop" ? DragPop(world, off, rig) : part == "wheels" ? DragWheels() : part == "menu" ? DragMenu() : part == "there" ? DragMenu(false) : part == "feet" ? DragFeet(world) : part == "people" ? DragPeople(world) : part == "see" ? DragSee(world, off) : part == "light" ? DragLight(world) : part == "gear" ? DragGear(world) : part == "leave" ? DragLeaves() : part == "load" || part == "near" ? DragLoads(part == "load") : part == "plate" ? DragPlate(world, off) : part == "his" ? DragHis(world, off) : part == "decks" ? DeckLook(world, off, rig) : part == "slip" ? DragSlips(world, off, rig) : part == "still" ? DragStill(world, off) : part == "slab" ? DragSlab(world, off) : null;
+                IEnumerator it = part == "queue" ? DragQueue(world) : part == "beside" ? DragBeside(world, off) : part == "rain" ? DragRain(world, off) : part == "check" ? DragCheck(world) : part == "pics" ? DragPics(world, off, rig) : part == "first" ? DragFirst(world, off, rig) : part == "draws" ? DragDraws(world, off) : part == "cost" ? DragCost(world, off) : part == "parkcost" ? DragParkCost(world) : part == "ahead" ? DragAhead(world, off) : part == "race" ? DragRace(world, off, off != null) : part == "whole" ? DragWhole(world, off) : part == "shade" ? DragShade(world, off) : part == "ten" ? DragRace(world, off, false, ten: true) : part == "line" ? DragLines(world, off, rig) : part == "drive" ? DragDrives(world) : part == "off" ? DragOff() : part == "set" || part == "yard" ? DragSet(world, off, rig, part == "yard") : part == "pop" ? DragPop(world, off, rig) : part == "wheels" ? DragWheels() : part == "menu" ? DragMenu() : part == "there" ? DragMenu(false) : part == "feet" ? DragFeet(world) : part == "people" ? DragPeople(world) : part == "see" ? DragSee(world, off) : part == "light" ? DragLight(world) : part == "gear" ? DragGear(world) : part == "leave" ? DragLeaves() : part == "load" || part == "near" ? DragLoads(part == "load") : part == "plate" ? DragPlate(world, off) : part == "his" ? DragHis(world, off) : part == "decks" ? DeckLook(world, off, rig) : part == "slip" ? DragSlips(world, off, rig) : part == "still" ? DragStill(world, off) : part == "slab" ? DragSlab(world, off) : part == "merge" ? DragMerge(world) : null;
                 CrashStopGap.StartClean(car);   // (a car that hit something in one part must not limp through the next)
                 if (it == null) DragSay("no such part: " + part); else yield return DragSafe(part, it);
                 Time.captureDeltaTime = 0f;
@@ -560,6 +560,23 @@ namespace PSXRacing
                 yield return DragStand(world, 150f, -158f, 150f, 0.2f); for (float w = Time.time; Time.time - w < 45f;) yield return null;
             }
             DragSay($"QUEUE: {good} of {tried} -> {(good == tried ? "PASS" : "FAIL")}"); CollisionResponder.HitDetail -= DragHit; run.Tool = null;
+        }
+
+        // ---- two pairs home at once: do both get to the front? ----------------------------------------------------------------
+        IEnumerator DragMerge(CityWorld world)
+        {
+            var line = DragLine.Active; if (line == null) { DragSay("MERGE none: the row dragline is off"); yield break; } yield return DragStand(world, 150f, -158f, 150f, 0.2f); for (float w0 = Time.realtimeSinceStartup; !DragLine.Settled && Time.realtimeSinceStartup - w0 < 60f;) yield return null;
+            foreach (bool old in new[] { false, true })
+            {
+                int stuck = 0, n = 0; foreach (float by in old ? new[] { -3f, 0f, 3f } : new[] { -20f, -9f, -3f, 0f, 3f, 9f, 20f })
+                {
+                    if (DragLate("merge")) break; DragLine.ToolOldOrder = old; var two = line.ToolTwoHome(120f, 120f + by); float t0 = Time.time; var at = new[] { -1f, -1f }; n++;
+                    while (Time.time - t0 < 100f && (at[0] < 0f || at[1] < 0f)) { yield return null; for (int k = 0; k < 2; k++) if (at[k] < 0f && two[k].step != DragLine.Step.Home && two[k].step != DragLine.Step.Line) at[k] = Time.time - t0; }
+                    bool ok = at[0] >= 0f && at[1] >= 0f; if (!ok) stuck++; DragSay($"MERGE {(old ? "OLD" : "new")}, the right pair {DN(by)} m behind the left one: called at {DN(at[0])} s and {DN(at[1])} s -> {(ok ? "PASS" : "STUCK")}{(ok ? "" : "\n      " + DragLine.Tell())}");
+                }
+                DragSay($"MERGE {(old ? "OLD" : "new")}: {stuck} of {n} stuck{(old ? "" : stuck == 0 ? " -> PASS" : " -> FAIL")}");
+            }
+            DragLine.ToolOldOrder = false;
         }
 
         // ---- the waiting line (dragline) -----------------------------------------------------------------------------------
