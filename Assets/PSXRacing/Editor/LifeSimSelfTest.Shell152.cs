@@ -332,6 +332,102 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        // =================== painted and sold with its engine dead ===================
+
+        /// <summary>A car's worth as PC151 has it (6dd7da92, CarMarket.CarValue), written out again.</summary>
+        static int WorthPc151(OwnedCar car)
+        {
+            float cond = (car.engine * 0.30f + car.tires * 0.15f + car.carHP * 0.30f + car.paint * 0.25f) / 100f, miles = Mathf.Max(0.20f, 1f - car.odoMiles / 200000f);
+            float whole = (car.catalogPrice > 0 ? car.catalogPrice : car.paidPrice) * cond * miles;
+            return Mathf.RoundToInt(whole * DamageHomes.ValueMult(car) - VisualOnly.PriceOff(car, whole));
+        }
+
+        static void AtTheShop(LifeState s, OwnedCar car, Place shop, System.Action order)
+        {
+            HomeCalls.Tow(s, car, shop.id);
+            HomeCalls.TaxiVisitOrd = Duty.NowOrd(s); HomeCalls.TaxiPlaceId = shop.id;
+            order();
+            for (int i = 0; i < 120 && s.pendingParts.Exists(p => p.carId == car.id); i++) LifeRules.SpendActivitySlot(s, LifeRules.ActSleep);
+            HomeCalls.TaxiVisitOrd = -1;
+            HomeCalls.Tow(s, car, "");
+            for (int i = 0; i < 12 && CarWhere.Away(s, car); i++) LifeRules.SpendActivitySlot(s, LifeRules.ActSleep);
+        }
+
+        /// <summary>The coordinator's rule of 12-31: a car bought as a shell that has not run since brings half of its share at most and
+        /// never more than was paid for it and its body and paint work; once it runs, and for every other car, all is as in PC151.</summary>
+        static void TestShellSoldDead()
+        {
+            Line("PAINTED AND SOLD WITH ITS ENGINE DEAD");
+            Line("    car | paid, body and paint | worth in PC151's way, now | dealer, trade-in, the best of 200 offers");
+            string M(float n) => MenuKit.Money(Mathf.RoundToInt(n));
+            var make = typeof(Shells).GetMethod("Make", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            foreach (var (name, miles) in new[] { ("Chevrolet Camaro Z28 302 `69", 373000f), ("Mitsubishi FTO GR `94", 79000f), ("Mitsubishi FTO GPX `94", 49000f), ("NISMO 270R `94", 48000f), ("Nissan SKYLINE GT-R N1 (R33) `95", 50000f) })
+            {
+                var spec = CarCatalog.All.FirstOrDefault(c => c.name == name);
+                Check(spec != null, "in the catalog", name); if (spec == null) continue;
+                var s = HisCopy(); s.money = 300000; Room.ForgetQuotes();
+                if (s.cars.Count < 2) CarMarket.MakeOwnedCar(s, CarCatalog.All.First(c => CarFacts.CareerSells(c)), 60, 90000, 1000);
+                while (s.cars.Count >= Room.GarageSlots(s)) s.cars.RemoveAt(s.cars.Count - 1);
+                var l = new CarListing { specId = spec.id, displayName = spec.name, price = spec.price / 2, cond = 50, odoMiles = miles, yard = true, problem = "", expiresDay = s.day + 5 };
+                Check((bool)make.Invoke(null, new object[] { s, l, spec }), "a shell of it", name);
+                s.yardShells.Add(l);
+                var v = Viewings.Open(s, l, "yard"); int cash = s.money;
+                string no = Viewings.Adopt(s, v, Viewings.FinanceFor(s, v)[0]);
+                var car = v.car; ptS = s; ptCar = car;
+                int paid = cash - s.money, body = 0;
+                Check(no == null && car.shellIn == paid && Shells.StillDead(car), name + ": bought, and marked", no ?? M(car.shellIn));
+                AtTheShop(s, car, BodyShop.Shop, () => { int c = s.money; no = LifeRules.BuyService(s, car, BodyShop.Index(BodyShop.Full)) ?? Paint.Respray(s, car, 0); body = c - s.money; });
+                int was = WorthPc151(car), now = CarMarket.CarValue(car);
+                Check(no == null && body > 0 && car.carHP >= BodyShop.Straight - 0.5f && car.paint > 99f && car.engineBlown && car.shellIn == paid + body, "straight, painted, dead; what he has in it", no ?? M(car.shellIn) + " = " + M(paid) + " + " + M(body));
+                Check(now > 0 && now <= was / 2 + 1 && now <= paid + body, "worth half of its share at most, and no more than he has in it", M(now) + " of " + M(was));
+
+                // three ways to sell it, each on the career saved and loaded
+                int Sold(string how)
+                {
+                    var c = BenchLoad(JsonUtility.ToJson(s), out _); var x = c.FindCar(car.id); Playing(c);
+                    if (x == null || x.shellIn != paid + body || CarMarket.CarValue(x) != now) { Check(false, how + ": saved and loaded, the mark is there", x?.shellIn.ToString()); return 0; }
+                    int from = c.money; string why;
+                    if (how == "dealer") why = CarMarket.QuickSell(c, x);
+                    else if (how == "trade") { Room.ForgetQuotes(); Room.Appraise(c, x); why = Room.TradeIn(c, x); }
+                    else
+                    {
+                        why = CarMarket.ListForSale(c, x); var ad = c.carAds.Find(a => a.carId == x.id); int best = 0;
+                        for (int i = 0; i < 400 && ad != null; i++) { ad.offerAmount = 0; c.day += LifeRules.IsWeekend(c.day) ? 1 : 0; CarMarket.GenerateOffers(c); best = Mathf.Max(best, ad.offerAmount); }
+                        if (ad != null) { ad.offerAmount = best; why = CarMarket.AcceptOffer(c, ad); }
+                    }
+                    Check(why == null && !c.cars.Contains(x), how + ": sold", why);
+                    return c.money - from;
+                }
+                int dealer = Sold("dealer"), trade = Sold("trade"), offer = Sold("offer");
+                Playing(s);
+                Line("    " + name + " | " + M(paid) + ", " + M(body) + " | " + M(was) + ", " + M(now) + " | " + M(dealer) + ", " + M(trade) + ", " + M(offer));
+                Check(dealer > 0 && trade > 0 && offer > 0 && Mathf.Max(dealer, trade, offer) <= paid + body, "no way of selling it dead brings back more than he put in", M(Mathf.Max(dealer, trade, offer)) + " of " + M(paid + body));
+
+                if (!name.Contains("R33")) continue;
+                // ---- the last one gets its engine ----
+                AtTheShop(s, car, Places.ById(CarWhere.DefaultPlaceId(CarWhere.VenueMechanic)), () => no = LifeRules.OrderEngineJob(s, car, LifeRules.JobRebuild));
+                Check(no == null && !car.engineBlown && car.shellIn == 0 && CarMarket.CarValue(car) == WorthPc151(car) && CarMarket.CarValue(car) > was, "its engine runs: the normal worth, and the mark is gone", no ?? M(CarMarket.CarValue(car)));
+                int full = CarMarket.CarValue(car);
+                { var c = BenchLoad(JsonUtility.ToJson(s), out _); int from = c.money; string why = CarMarket.QuickSell(c, c.FindCar(car.id)); Check(why == null && c.money - from == Mathf.RoundToInt(full * 0.5f), "finished and sold to the dealer: half of it, as in PC151", why ?? M(c.money - from)); Playing(s); }
+                car.engineBlown = true; car.engine = 0f;
+                Check(CarMarket.CarValue(car) == WorthPc151(car), "it lets go again later: a car like any other", M(CarMarket.CarValue(car)));
+            }
+
+            // ---- his own cars, each with its engine dead ----
+            var his = HisCopy(); string off = null; int cars = 0;
+            foreach (var c in his.cars)
+            {
+                if (c.shellIn != 0 || CarMarket.CarValue(c) != WorthPc151(c)) off = off ?? c.displayName + " as it stands";
+                c.engineBlown = true; c.engine = 0f; cars++;
+                if (CarMarket.CarValue(c) != WorthPc151(c)) off = off ?? c.displayName + ": " + CarMarket.CarValue(c) + ", in PC151 " + WorthPc151(c);
+                BodyShopPay(his, c);
+                if (c.shellIn != 0) off = off ?? c.displayName + " was marked by a paint job";
+            }
+            Check(cars > 0 && off == null, "his own cars, sound and with a dead engine: the same worth as in PC151", off ?? cars + " cars");
+        }
+
+        static void BodyShopPay(LifeState s, OwnedCar c) { s.money += 5000; ShopTalk.Pay(s, c, CarWhere.VenuePaint, 500, "REPAINT"); }
+
         // =================== what it earns ===================
 
         class ShellSum { public string name; public int buy, best, rebuild, swap, worthR, worthS, halfCost, halfWorth, floor; }
@@ -368,7 +464,7 @@ namespace PSXRacing.EditorTools
                 int engR = LifeRules.EngineJobPrice(car, LifeRules.JobRebuild), engS = LifeRules.EngineJobPrice(car, LifeRules.JobSwap), rest = Shells.Work(s, car, false, true) - engR;
                 int half = BodyShop.Price(s, car, BodyShop.Index(BodyShop.Full)) + Paint.Cost(car) + 2 * HomeCalls.TowFee;
                 float tires = car.noWheels ? 45f : car.tires;
-                int Worth(float engine) { var c = JsonUtility.FromJson<OwnedCar>(JsonUtility.ToJson(car)); c.engine = engine; c.engineBlown = engine <= 0f; c.tires = tires; c.carHP = Mathf.Max(BodyShop.Straight, c.carHP); c.paint = 100f; c.faults.Clear(); return CarMarket.CarValue(c); }
+                int Worth(float engine) { var c = JsonUtility.FromJson<OwnedCar>(JsonUtility.ToJson(car)); c.engine = engine; c.engineBlown = engine <= 0f; c.shellIn = engine <= 0f ? best + half - 2 * HomeCalls.TowFee : 0; c.tires = tires; c.carHP = Mathf.Max(BodyShop.Straight, c.carHP); c.paint = 100f; c.faults.Clear(); return CarMarket.CarValue(c); }
                 into.Add(new ShellSum { name = l.displayName + ", " + (l.odoMiles / 1000f).ToString("0") + "k mi, " + (l.yard ? "yard" : "paper"), buy = l.price, best = best, floor = Shells.Floor(car), rebuild = engR + rest + tows, swap = engS + rest + tows,
                                         worthR = Worth(100f), worthS = Worth(68f), halfCost = half, halfWorth = Worth(0f) });
             }
@@ -407,13 +503,9 @@ namespace PSXRacing.EditorTools
             int finished = mostADay; mostADay = 0;
             Tell("all, not looked at, a good offer", all, a => Left(a, wait.share) + a.best - a.buy, Work + wait.days);
             mostADay = 0;
-            foreach (float dead in new[] { 1f, 0.5f })
-            {
-                // the engine left dead: body and paint only, five days
-                float was = CarMarket.DeadShare; CarMarket.DeadShare = dead;
-                Tell("engine left dead, painted and sold, DeadShare " + dead.ToString("0.0"), all, a => Mathf.RoundToInt(a.halfWorth * dead * wait.share) - a.best - a.halfCost, 4 + wait.days);
-                CarMarket.DeadShare = was;
-            }
+            // the engine left dead: body and paint only, five days; the best offer there is (95 %)
+            Tell("engine left dead, painted and sold", all, a => Mathf.RoundToInt(a.halfWorth * 0.95f) - a.best - a.halfCost, 4 + wait.days);
+            Check(all.TrueForAll(a => a.halfWorth * 0.95f < a.best + a.halfCost), "nobody earns by painting one and selling it dead");
             Line("    a street race won " + string.Join(" / ", LifeRules.WinPrize.Select(w => MenuKit.Money(w))) + ", a club race " + MenuKit.Money(Clubs.RacePurse) + " / " + MenuKit.Money(Clubs.FixturePurse) + ", Blacklist " + MenuKit.Money(Blacklist.Purse(Blacklist.BoardSize)) + " to " + MenuKit.Money(Blacklist.Purse(1)));
             Check(yard.Count > 200 && paper.Count > ads / 40, "there are enough of them", yard.Count + " at the yard, " + paper.Count + " of " + ads + " adverts");
             Check(finished < LifeRules.WinPrize[0], "no finished shell pays as much a day as one street race won", M(finished) + " of " + MenuKit.Money(LifeRules.WinPrize[0]));

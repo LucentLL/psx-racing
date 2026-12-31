@@ -669,6 +669,7 @@ namespace PSXRacing.LifeSim
             s.money -= opt.downPayment;
             var car = v.car;
             car.paidPrice = price;
+            car.shellIn = v.shell ? Mathf.Max(1, price) : 0;   // life152
             // A real instance id at last. The "view#" prefix exists so nothing
             // can mistake a phantom for a car in the garage, and the moment it
             // IS one, that has to stop being true — the id is what every loan,

@@ -155,6 +155,15 @@ namespace PSXRacing.LifeSim
             return price;
         }
 
+        /// <summary>Bought as a shell and no engine has run in it since. Painted and left dead, one sold for two thirds of a sound car,
+        /// more than finishing it paid: it is worth half of that at most, and never more than he has put into it. Every other car
+        /// with a dead engine is worth what it always was.</summary>
+        public static bool StillDead(OwnedCar car) => car != null && car.engineBlown && car.shellIn > 0;
+        public const float DeadShare = 0.5f;
+
+        /// <summary>Money for body or paint work on one (the shops' till, or material at home).</summary>
+        public static void PutIn(OwnedCar car, int price) { if (StillDead(car) && price > 0) car.shellIn += price; }
+
         /// <summary>This advert is a shell, if one can be made of it at a price that makes sense.</summary>
         static bool Make(LifeState s, CarListing l, CarSpec spec)
         {

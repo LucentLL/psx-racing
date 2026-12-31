@@ -2093,6 +2093,7 @@ namespace PSXRacing.LifeSim
                 q.price += CrashFates.TowIn(car);
             string unpaid = ShopTalk.Pay(s, car, (int)venue, q.price, Shown.Of(f.label).ToUpperInvariant());   // v36: cash, or the bill of a job ordered by phone
             if (unpaid != null) return unpaid;
+            if (venue == FaultCatalog.Venue.Diy && BodyShop.Sends(f.id)) Shells.PutIn(car, q.price);   // life152
             if (venue == FaultCatalog.Venue.Diy)
                 s.mechSkill = Mathf.Min(100f, s.mechSkill +
                                         FaultCatalog.DiySkillGain(s.mechSkill, q.difficulty));
@@ -2256,6 +2257,7 @@ namespace PSXRacing.LifeSim
                         // clear the BLOWN state — which is the only thing that
                         // clears it, anywhere.
                         car.engineBlown = false;
+                        car.shellIn = 0;   // life152: it runs; from now on it is a car like any other
                         car.engine = Mathf.Clamp(p.engineCondAfter, 1f, 100f);
                         // R0b: the insides and the long block (new gaskets,
                         // belt, plugs and fluids) - not the gearbox, the

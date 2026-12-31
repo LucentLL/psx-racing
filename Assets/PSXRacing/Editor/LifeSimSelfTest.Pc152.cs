@@ -39,6 +39,7 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestDynoOnePrice), TestDynoOnePrice);
                 Guard(nameof(TestShells), TestShells);
                 Guard(nameof(TestShellWholeWay), TestShellWholeWay);
+                Guard(nameof(TestShellSoldDead), TestShellSoldDead);
                 Guard(nameof(TestShellMoney), TestShellMoney);
             }
             finally

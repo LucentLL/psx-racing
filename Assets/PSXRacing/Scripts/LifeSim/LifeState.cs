@@ -621,6 +621,10 @@ namespace PSXRacing.LifeSim
         /// rebuilds it or fits another (see <see cref="LifeRules.EngineJobs"/>).
         /// </summary>
         public bool engineBlown;
+        /// <summary>life152 (v40): bought as a car that does not run (Shells) and it has not run since: what he has put into it, the price
+        /// and the body and paint work. 0 = every other car, and this one for good from the day an engine runs in it. Only
+        /// CarMarket.CarValue reads it. ADDED field: an old save has none.</summary>
+        public int shellIn;
         /// <summary>The shell whose wheels it wears; empty for its own.</summary>
         public string wheelKey = "";
         /// <summary>Its wheels are on the rack, so it cannot be driven.</summary>

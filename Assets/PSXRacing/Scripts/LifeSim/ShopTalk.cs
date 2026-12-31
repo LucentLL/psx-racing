@@ -296,11 +296,13 @@ namespace PSXRacing.LifeSim
             if (OnAccount(car))
             {
                 Tab.bill.Add(new BillLine { what = what ?? "", price = price });
+                if (venue == CarWhere.VenuePaint) Shells.PutIn(car, price);
                 return null;
             }
             if (s.money < price) return "need " + MenuKit.Money(price);
             s.money -= price;
             if (venue > CarWhere.VenueDiy) CountPaid(s, HomeCalls.PricePlaceFor(car, venue), 1, price, true);
+            if (venue == CarWhere.VenuePaint) Shells.PutIn(car, price);
             return null;
         }
 
