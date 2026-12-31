@@ -181,20 +181,22 @@ namespace PSXRacing.People
         public sealed class Coming
         {
             public readonly int id;
-            readonly ResourceRequest raw; readonly ResourceRequest[] maps; System.Threading.Tasks.Task<Figure> work; bool over;
+            readonly string three, which; readonly ResourceRequest raw; readonly ResourceRequest[] maps; System.Threading.Tasks.Task<Figure> work; bool over;
             static readonly List<int> asked = new List<int>();
             public Coming(int figure)
             {
-                id = figure; asked.Add(id); string three = id.ToString("000"), which = PeopleLife.Look ? "cnro" : "cnrot"; raw = Resources.LoadAsync<TextAsset>("People/p" + three);
-                maps = new ResourceRequest[which.Length]; for (int i = 0; i < maps.Length; i++) maps[i] = Resources.LoadAsync<Texture2D>("People/" + which[i] + three);
+                id = figure; asked.Add(id); three = id.ToString("000"); which = PeopleLife.Look ? "cnro" : "cnrot"; raw = Resources.LoadAsync<TextAsset>("People/p" + three);
+                maps = new ResourceRequest[which.Length];
             }
 
             bool End() { if (!over) { over = true; asked.Remove(id); } return true; }
 
-            /// <summary>True: he is here (or there is no such figure).</summary>
-            public bool Step()
+            /// <summary>True: he is here (or there is no such figure). His maps come one after the other, so that no frame has them all to take in; in a
+            /// <paramref name="hurry"/> (the player waits for him) all at once.</summary>
+            public bool Step(bool hurry)
             {
                 if (over || have.ContainsKey(id)) return End();
+                for (int i = 0; i < maps.Length; i++) { if (maps[i] == null) maps[i] = Resources.LoadAsync<Texture2D>("People/" + which[i] + three); if (!hurry && !maps[i].isDone) break; }
                 if (work == null)
                 {
                     if (!raw.isDone) return false; var t = raw.asset as TextAsset; if (t == null) { have[id] = null; return End(); }
@@ -206,7 +208,7 @@ namespace PSXRacing.People
 #endif
                     return false;
                 }
-                if (!work.IsCompleted) return false; foreach (var m in maps) if (!m.isDone) return false;
+                if (!work.IsCompleted) return false; foreach (var m in maps) if (m == null || !m.isDone) return false;
                 if (work.IsFaulted) { Debug.LogWarning("People: figure " + id + " cannot be read (" + work.Exception.GetBaseException().Message + ")"); have[id] = null; return End(); }
                 var f = Meshes(work.Result); f.color = maps[0].asset as Texture2D; f.relief = maps[1].asset as Texture2D; f.rough = maps[2].asset as Texture2D; f.shade = maps[3].asset as Texture2D; if (maps.Length > 4) f.sheet = maps[4].asset as Texture2D;
                 have[id] = f; return End();
@@ -217,7 +219,7 @@ namespace PSXRacing.People
             {
                 if (over) return; End(); int who = id;
                 void Free(ResourceRequest m) => m.completed += _ => { if (m.asset != null && !have.ContainsKey(who) && !asked.Contains(who)) Resources.UnloadAsset(m.asset); };
-                if (work == null) Free(raw); foreach (var m in maps) Free(m);
+                if (work == null) Free(raw); foreach (var m in maps) if (m != null) Free(m);
             }
         }
 

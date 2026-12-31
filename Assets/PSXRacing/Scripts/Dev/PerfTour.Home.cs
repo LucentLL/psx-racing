@@ -35,6 +35,7 @@ namespace PSXRacing
                 string id = raw.Trim();
                 if (id == "driveway") yield return HomeDrive(hour, weather);
                 else if (id == "crash") yield return HomeCrash(hour, weather);   // (PerfTour.Crash.cs)
+                else if (id == "person") yield return HomePerson();   // NEW GAME, WHO ARE YOU? (PerfTour.Person.cs)
                 else if (id == "foot") yield return HomeFoot(hour, weather);   // on foot in the garage, the lift (PerfTour.Parts.cs)
                 else if (id == "tape") yield return HomeTape(hour);   // (PerfTour.Look.cs)
                 else if (IsDeskPlace(id)) yield return HomeDesk(id, hour, weather);   // desk, ring, footphone, footage (PerfTour.Desk.cs)

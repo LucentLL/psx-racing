@@ -2177,12 +2177,12 @@ namespace PSXRacing
                 look = "Sleeves, legs and faces lit round, calmer colors, shade under chin and arms, a soft sheen on leather, skin and shoes. OLD: as painted.",
                 env = new[] { "PSX_PEOPLELOOK" }, members = new[] { "People.PeopleLife.Look" }, def = () => false,
             });
-            // WHO ARE YOU? (owner, 2026-12-30: "add to New Game character select"; people151-1230): OFF until he has seen the pictures.
+            // WHO ARE YOU? (owner, 2026-12-30: "add to New Game character select"; people151-1230). ON: he saw the page beside the car pick and said "I think it looks great".
             Register(new LabRow
             {
                 id = "personpick", group = LabGroup.Tapes, name = "NEW GAME: PICK YOUR PERSON", when = LabWhen.Now, option = true, pcOnly = true,
                 look = "A page after the name: 36 figures, one at a time on a stage, turned by hand. The career keeps your pick. OFF: straight to the license question.",
-                env = new[] { "PSX_PERSONPICK" }, members = new[] { "People.PersonLook.On" }, def = () => false,
+                env = new[] { "PSX_PERSONPICK" }, members = new[] { "People.PersonLook.On" }, def = () => PlatformProfile.PC,
             });
             // GO AND SEE A CAR IN CHARLOTTE (owner, 2026-12-26; cltlife145-1226): OFF until he has seen it.
             Register(new LabRow

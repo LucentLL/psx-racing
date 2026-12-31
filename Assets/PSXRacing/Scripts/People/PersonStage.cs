@@ -56,7 +56,7 @@ namespace PSXRacing.People
         void Fetch()
         {
             // (one that was asked for is always finished, also when the player has gone on: he may come back)
-            for (int i = 0; i < coming.Count; i++) if (coming[i].Step()) { int k = coming[i].id; coming.RemoveAt(i); Held(k); break; }   // (one set of meshes a frame)
+            for (int i = 0; i < coming.Count; i++) if (coming[i].Step(coming[i].id == want)) { int k = coming[i].id; coming.RemoveAt(i); Held(k); break; }   // (one set of meshes a frame)
             if (want != 0) { if (PeopleKit.Has(want)) { int k = want; want = 0; Show(k); } else Bring(want); return; }
             if (coming.Count == 0) foreach (int b in beside) if (!PeopleKit.Has(b)) { Bring(b); return; }
         }

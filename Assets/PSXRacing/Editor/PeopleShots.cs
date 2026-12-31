@@ -112,6 +112,75 @@ namespace PSXRacing.EditorTools
             Stand(P(2.85f, 5.2f), P(2.75f, 0f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_in", 1920, 1080);
             Stand(P(3.05f, 3.1f), P(2.95f, 0.9f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_counter", 1920, 1080);
             Stand(P(1.75f, 1.9f), P(3.4f, -1.0f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_side", 1920, 1080);
+            yield return Beside(set);
+        }
+
+        // ---- a person close beside a shiny car, in the same light ------------------------------------------------------------------------
+        sealed class Parked { public Transform body; public Bounds box; public string name; public Vector3 Mid => body.TransformPoint(box.center); }
+
+        /// <summary>The clean HD bodies that stand here.</summary>
+        static List<Parked> Bodies()
+        {
+            var l = new List<Parked>();
+            foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (r.name != "Body" || !r.enabled || r.sharedMaterial == null || !r.sharedMaterial.IsKeywordEnabled(CarHD.Keyword)) continue;
+                var m = r.GetComponent<MeshFilter>().sharedMesh; if (m != null) l.Add(new Parked { body = r.transform, box = m.bounds, name = m.name });
+            }
+            return l;
+        }
+        static float Gap(Parked c, Vector3 p) { var q = c.body.InverseTransformPoint(p); return (q - c.box.ClosestPoint(q)).magnitude; }
+        static bool Hidden(Parked c, Vector3 eye, Vector3 to) { Vector3 a = c.body.InverseTransformPoint(eye), b = c.body.InverseTransformPoint(to), d = b - a; var box = c.box; box.Expand(-0.15f); return box.IntersectRay(new Ray(a, d.normalized), out float at) && at < d.magnitude - 0.02f; }
+
+        /// <summary>
+        /// From 13 and from 26 feet, at a walker's eye height: somebody who stands within a yard of a clean HD car and is seen from the front, the car beside
+        /// him and nothing before them. The meet has them as the game puts them; at Tony's nobody stands outside, so one is put beside a car where his own is parked.
+        /// </summary>
+        IEnumerator Pair(string set)
+        {
+            var cars = Bodies(); Person who = null; Parked car = null; Vector3 way = Vector3.zero; float best = -9f; var sun = PeopleLifeSun(); sun.y = 0f; sun.Normalize();
+            foreach (var p in Person.All)
+                foreach (var c in cars)
+                {
+                    var foot = p.transform.position; if (Gap(c, foot + Vector3.up * 0.6f) > 1.1f) continue;
+                    for (int a = 0; a < 36; a++)
+                    {
+                        var dir = Quaternion.Euler(0f, a * 10f, 0f) * Vector3.forward; float face = Vector3.Dot(p.transform.forward, dir); if (face < 0.3f) continue; bool ok = true;
+                        foreach (float far in new[] { 4f, 8f })
+                        {
+                            var eye = foot + dir * far + Vector3.up * 1.62f; var see = new[] { foot + Vector3.up * 1.55f, foot + Vector3.up * 0.9f, foot + Vector3.up * 0.12f };
+                            if (Physics.CheckSphere(eye, 0.3f, ~(1 << 2), QueryTriggerInteraction.Ignore) || !Physics.Raycast(eye, Vector3.down, 3f, ~(1 << 2), QueryTriggerInteraction.Ignore)) { ok = false; break; }
+                            foreach (var s in see) { if (Physics.Linecast(eye, s, ~(1 << 2), QueryTriggerInteraction.Ignore)) ok = false; foreach (var o in cars) if (Hidden(o, eye, s)) ok = false; }
+                            foreach (var o in cars) if (o != c && (Hidden(o, eye, c.Mid) || Gap(o, eye) < 0.5f)) ok = false;
+                            foreach (var q in Person.All) if (q != p) { var d = q.transform.position - eye; float along = Vector3.Dot(d, -dir); if (along > 0.3f && along < far + 0.6f && (d + dir * along - Vector3.up * d.y).magnitude < 0.55f) ok = false; }
+                            float turn = Vector3.Angle(Vector3.ProjectOnPlane(foot - eye, Vector3.up), Vector3.ProjectOnPlane(c.Mid - eye, Vector3.up)); if (turn < 8f || turn > (far < 5f ? 38f : 25f)) ok = false; if (!ok) break;
+                        }
+                        if (!ok) continue; float nose = Vector3.Dot(c.body.forward, dir), score = face + 0.4f * Vector3.Dot(sun, dir) + 0.5f * (1f - Mathf.Abs(0.6f - nose)); if (score > best) { best = score; who = p; car = c; way = dir; }
+                    }
+                }
+            Say(who != null, set + ": somebody close beside a clean HD car, free to be seen", who != null ? who.name + ", " + car.name + ", " + Gap(car, who.transform.position + Vector3.up * 0.6f).ToString("F2") + " m from it" : cars.Count + " HD bodies"); if (who == null) yield break;
+            foreach (float far in new[] { 4f, 8f })
+            {
+                var foot = who.transform.position; var eye = foot + way * far + Vector3.up * 1.62f; var to = Vector3.Lerp(foot, new Vector3(car.Mid.x, foot.y, car.Mid.z), 0.42f) + Vector3.up * 0.95f;
+                Stand(eye - Vector3.up * 1.62f, to); yield return new WaitForSecondsRealtime(1.5f); feet = new Pose(eye, Quaternion.LookRotation(to - eye, Vector3.up)); yield return Shot(set + (far < 5f ? "_pair13" : "_pair26"), 1920, 1080); feet = null;
+            }
+        }
+        static Vector3 PeopleLifeSun() { Vector3 d = Shader.GetGlobalVector("_PSXLightDir"); return d.sqrMagnitude > 0.01f ? d.normalized : Vector3.up; }
+
+        /// <summary>Outside at Tony's: a clean HD car where the player's own stands (that one hidden), and somebody of the cast at its front wheel. STAGED: the game puts nobody there.</summary>
+        IEnumerator Beside(string set)
+        {
+            var town = FindFirstObjectByType<TownWorld>(); var own = town.player; if (own == null) { Say(false, "his car stands outside"); yield break; } var at = own.transform;
+            foreach (var r in own.GetComponentsInChildren<Renderer>()) r.enabled = false; var go = new GameObject("StagedPair"); go.transform.position = at.position; go.transform.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(at.forward, Vector3.up), Vector3.up);
+            if (Physics.Raycast(at.position + Vector3.up * 1.5f + at.right * 2.2f, Vector3.down, out var ground, 5f, ~(1 << 2), QueryTriggerInteraction.Ignore)) go.transform.position = new Vector3(at.position.x, ground.point.y, at.position.z);
+            var def = CarModelLibrary.Load("rx7_fd_93"); CarShell.Spawn(go.transform, def, 0, out _); yield return Frames(5); var shade = PeopleLife.Shade(); var mine = Bodies().Find(b => b.body.IsChildOf(go.transform)); Say(mine != null, "a clean HD car outside Tony's"); if (mine == null) yield break;
+            foreach (float side in new[] { 1f, -1f })
+            {
+                var foot = go.transform.TransformPoint(new Vector3(side * (mine.box.extents.x + 0.55f), 0f, 1.25f)); if (Physics.CheckCapsule(foot + Vector3.up * 0.5f, foot + Vector3.up * 1.5f, 0.24f, ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
+                if (Physics.Raycast(foot + Vector3.up, Vector3.down, out var f, 2f, ~(1 << 2), QueryTriggerInteraction.Ignore)) foot = f.point;
+                Person.Put(go.transform, PeopleKit.Load(side > 0f ? 8 : 2), PeopleKit.Stand, foot, go.transform.rotation * Quaternion.Euler(0f, side * 55f, 0f), town.blockMaterial, shade, 7, "staged");
+            }
+            yield return Frames(10); yield return Pair(set);
         }
 
         IEnumerator Meet(string set)
@@ -125,6 +194,7 @@ namespace PSXRacing.EditorTools
             Stand(In(0.5f, 6.2f), In(0.3f, 1.4f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_group", 1920, 1080);
             Stand(In(3.0f, 4.6f), In(1.2f, 1.8f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_near", 1920, 1080);
             Stand(In(-6.5f, 5.0f), In(4f, 1.8f)); yield return new WaitForSecondsRealtime(1.5f); yield return Shot(set + "_row", 1920, 1080);
+            yield return Pair(set);
             // the shoes of two of them, where the shadow begins
             for (int i = 0; i < Mathf.Min(2, Person.All.Count); i++) { var t = Person.All[i].transform; Vector3 eye = t.position + t.forward * 1.25f + t.right * 0.45f + Vector3.up * 0.75f; feet = new Pose(eye, Quaternion.LookRotation(t.position + Vector3.up * 0.06f - eye, Vector3.up)); yield return Shot(set + "_feet" + i, 1280, 720); }
             feet = null;

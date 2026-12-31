@@ -142,13 +142,13 @@ namespace PSXRacing.EditorTools
             var page = root.Find("Person"); var stage = page.GetComponentInChildren<PersonStage>(); var next = Named(page, "NEXT"); var list = PeopleCast.Select; int at = Array.IndexOf(list, PersonLook.Default);
             Line("every figure"); const int CellW = 200, CellH = 300, Across = 9; var sheet = new Texture2D(CellW * Across, CellH * ((list.Length + Across - 1) / Across), TextureFormat.RGB24, false); double worst = 0, sum = 0; string cut = "", dark = "";
             yield return Settle(stage); double still = 0; for (int i = 0; i < 30; i++) { yield return null; still += Time.unscaledDeltaTime * 1000.0 / 30; }
-            double press = 0, pressMost = 0, after = 0, stands = 0, standsMost = 0; int frames = 0;
+            double press = 0, pressMost = 0, after = 0, stands = 0, standsMost = 0; int frames = 0, sweeps = 0;
             for (int i = 0; i < list.Length; i++)
             {
                 yield return Settle(stage); var watch = System.Diagnostics.Stopwatch.StartNew(); Named(page, ">").onClick.Invoke(); double ms = watch.Elapsed.TotalMilliseconds; worst = Math.Max(worst, ms); sum += ms; at = (at + 1) % list.Length;
                 // (the frame of the press ends with the first of these; the next ones hold his coming and the fetching of the one after him)
                 yield return null; double frame = Time.unscaledDeltaTime * 1000.0; press += frame; pressMost = Math.Max(pressMost, frame); int n = 1; while ((stage.Who == null || stage.Who.fig.id != list[at]) && n < 300) { yield return null; n++; } double took = watch.Elapsed.TotalMilliseconds; stands += took; standsMost = Math.Max(standsMost, took); frames = Math.Max(frames, n);
-                for (float t0 = Time.realtimeSinceStartup; !stage.Settled && Time.realtimeSinceStartup - t0 < 10f;) { yield return null; after = Math.Max(after, Time.unscaledDeltaTime * 1000.0); } yield return Frames(3);
+                for (float t0 = Time.realtimeSinceStartup; !stage.Settled && Time.realtimeSinceStartup - t0 < 10f;) { int gc = GC.CollectionCount(0); yield return null; if (GC.CollectionCount(0) == gc) after = Math.Max(after, Time.unscaledDeltaTime * 1000.0); else sweeps++; } yield return Frames(3);
                 if (stage.Who == null || stage.Who.fig.id != list[at]) { Say(false, "figure " + list[at] + " stands there", stage.Who != null ? stage.Who.fig.id : 0); continue; }
                 var px = Copy(stage.Picture, out int w, out int h); float top = 0f, sides = 0f, mid = 0f; for (int x = 0; x < w; x++) top = Mathf.Max(top, px[(h - 3) * w + x].maxColorComponent); for (int y = h / 6; y < h; y++) sides = Mathf.Max(sides, Mathf.Max(px[y * w + 2].maxColorComponent, px[y * w + w - 3].maxColorComponent));
                 for (int y = h / 3; y < h * 2 / 3; y++) for (int x = w * 45 / 100; x < w * 55 / 100; x++) mid += px[y * w + x].maxColorComponent; mid /= (h * 2 / 3 - h / 3) * (w * 55 / 100 - w * 45 / 100);
@@ -157,7 +157,7 @@ namespace PSXRacing.EditorTools
             }
             sheet.Apply(); File.WriteAllBytes(Path.Combine(PersonPageCheck.Out, "all_figures.png"), sheet.EncodeToPNG()); Destroy(sheet);
             Say(cut == "", "nobody is cut by the stage's edge", cut); Say(dark == "", "nobody is lost in the dark", dark); double m1 = 1.0 / list.Length; Line("    somebody who looks at each: a frame of the page at rest " + still.ToString("F1") + " ms; the press itself " + (sum * m1).ToString("F1") + " ms, at worst " + worst.ToString("F1") + "; its frame " + (press * m1).ToString("F1") + " ms, at worst " + pressMost.ToString("F1"));
-            Line("    he stands " + (stands * m1).ToString("F0") + " ms after the press, at worst " + standsMost.ToString("F0") + " ms (" + frames + " frames); the longest frame while the next one is fetched " + after.ToString("F1") + " ms"); Say(pressMost < 100, "no press takes 100 ms"); Say(Loaded() <= 8, "he, his neighbors and the last few are in memory, not all", Loaded());
+            Line("    he stands " + (stands * m1).ToString("F0") + " ms after the press, at worst " + standsMost.ToString("F0") + " ms (" + frames + " frames); the longest frame while the next one is fetched " + after.ToString("F1") + " ms (without " + sweeps + " in which the editor swept its memory)"); Say(pressMost < 100, "no press takes 100 ms"); Say(Loaded() <= 8, "he, his neighbors and the last few are in memory, not all", Loaded());
 
             // the faces somebody asked about as large as the page shows them (1 to 1, then every point three times as large): from the front, a little and well aside
             foreach (var size in new[] { ("1080", 1920, 1080), ("4k", 3840, 2160) })
@@ -184,8 +184,9 @@ namespace PSXRacing.EditorTools
 
             // as fast as somebody can press, and what one figure costs in parts when he is loaded at once
             {
-                double all = 0, most = 0; int f = 0; for (int i = 0; i < list.Length; i++) { Named(page, ">").onClick.Invoke(); for (int k = 0; k < 3; k++) { yield return null; double ms = Time.unscaledDeltaTime * 1000.0; all += ms; most = Math.Max(most, ms); f++; } }
-                Line("    36 steps, one every three frames: a frame takes " + (all / f).ToString("F1") + " ms, at worst " + most.ToString("F1") + " ms"); { var watch = System.Diagnostics.Stopwatch.StartNew(); while (!stage.Settled && watch.Elapsed.TotalSeconds < 10) yield return null; Line("    then he stands and his neighbors are there after " + watch.Elapsed.TotalMilliseconds.ToString("F0") + " ms"); }
+                GC.Collect(); GC.WaitForPendingFinalizers(); yield return Settle(stage); int swept = 0, long50 = 0, gc = GC.CollectionCount(0);
+                double all = 0, most = 0; int f = 0; for (int i = 0; i < list.Length; i++) { Named(page, ">").onClick.Invoke(); for (int k = 0; k < 3; k++) { yield return null; double ms = Time.unscaledDeltaTime * 1000.0; all += ms; f++; int now = GC.CollectionCount(0); if (now != gc) { gc = now; swept++; continue; } most = Math.Max(most, ms); if (ms > 50) long50++; } }
+                Line("    36 steps, one every three frames: a frame takes " + (all / f).ToString("F1") + " ms, at worst " + most.ToString("F1") + " ms (" + long50 + " of " + f + " over 50 ms; " + swept + " frames in which the editor swept its memory are not in the worst)"); { var watch = System.Diagnostics.Stopwatch.StartNew(); while (!stage.Settled && watch.Elapsed.TotalSeconds < 10) yield return null; Line("    then he stands and his neighbors are there after " + watch.Elapsed.TotalMilliseconds.ToString("F0") + " ms"); }
                 Say(stage.Who != null && stage.Who.fig.id == list[at], "the one asked for last stands there", stage.Who != null ? stage.Who.fig.id : 0); Say(Loaded() <= 8, "still only the last few in memory", Loaded());
                 // ten steps in two seconds: how long the number is ahead of the figure, and that the right one stands there in the end
                 foreach (int d in new[] { 1, -1 })
