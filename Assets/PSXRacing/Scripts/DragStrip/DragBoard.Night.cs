@@ -19,12 +19,12 @@ namespace PSXRacing
             void Bar(string name, float x, float y, float bw, float bh, Color ink) => MenuKit.Rect(sheet, name, top, new Vector2(0f, 1f), new Vector2(x, y), new Vector2(bw, bh), ink);
 
             // the head: the club, and how it stands for him
-            T(c.name + (n.match ? " MATCH" : " AT THE STRIP"), 30, x0, -8f, w * 0.50f, 36f, Ink, bold: true);
+            T(c.name + (n.match ? " MATCH" : " AT THE STRIP"), 30, x0, -8f, w * 0.45f, 36f, Ink, bold: true);
             T(DragRun.Place + (n.match ? "  -  FIVE PAIRS, THREE TAKE THE MATCH" : "  -  PICK WHOM YOU RUN, THREE RUNS"), 20, x0, -44f, w * 0.60f, 24f, Pale);
             string purse = MenuKit.Money(Clubs.PurseFor(c, n.day)), head, under; int wins = n.won.FindAll(x => x).Count;
             if (n.match) { var at = Clubs.MatchStands(m.pairs); head = c.shortName + "  " + at.us + " - " + at.them + "  " + Clubs.FixtureOpponent(c, n.day).shortName; under = live ? "YOUR PAIR IS THE LAST: " + purse + " IF YOU WIN IT" : n.money > 0 ? MenuKit.Money(n.money) + " FOR YOUR PAIR" : "YOUR PAIR IS LOST"; }
             else { head = live ? m.RoundName + ": YOU AGAINST " + m.Next.name : wins + " OF " + n.who.Count + " WON"; under = n.money > 0 ? MenuKit.Money(n.money) + " WON" : live ? purse + " FOR THE PLACE ABOVE YOU" : "NO PURSE"; }
-            T(head, 26, x0 + w * 0.46f, -8f, w * 0.54f, 36f, Ink, TextAnchor.MiddleRight, true); T(under, 20, x0 + w * 0.62f, -44f, w * 0.38f, 24f, Pale, TextAnchor.MiddleRight); Bar("HeadRule", x0, -72f, w, 2f, Ink);
+            T(head, 26, x0 + w * 0.48f, -8f, w * 0.52f, 36f, Ink, TextAnchor.MiddleRight, true); T(under, 20, x0 + w * 0.62f, -44f, w * 0.38f, 24f, Pale, TextAnchor.MiddleRight); Bar("HeadRule", x0, -72f, w, 2f, Ink);
             float body = tall - 84f - 12f, y0 = -84f; string Sec(float et) => et > 0f ? et.ToString("0.00", CI) : "";
             string Car(CarSpec spec) => spec == null ? "" : LifeHomeScreen.ShortCar(spec.name).ToUpperInvariant();
 
@@ -50,7 +50,7 @@ namespace PSXRacing
                     var bg = you || next ? Mark : can ? new Color(0.86f, 0.85f, 0.77f, 1f) : Paper; Transform cell; if (can) cell = MenuKit.Button(sheet, "", top, new Vector2(x + cw * 0.5f, y), new Vector2(cw, h), () => on?.Pick(m, alias), 20, bg).transform; else cell = MenuKit.Rect(sheet, "Member", top, top, new Vector2(x + cw * 0.5f, y), new Vector2(cw, h), bg);
                     if (can) cell.name = "Btn_PICK_" + alias; float lx = -cw * 0.5f + 12f, l1 = -(h - 56f) * 0.5f; Color ink = ran >= 0 ? Pale : Ink;
                     void P(string t, int size, float px, float py, float tw, Color k, TextAnchor a = TextAnchor.MiddleLeft, bool bold = false) => Print(cell, t, size, px, py, tw, 28f, k, a, bold);
-                    P("#" + (i + 1) + "  " + (you ? "YOU" : alias), 22, lx, l1, cw * 0.42f, ink, bold: true); P(Car(you ? CarCatalog.Get(s.ActiveCar) : Clubs.MemberCar(c, alias)), 18, lx, l1 - 28f, cw * 0.62f, Pale);
+                    P("#" + (i + 1) + "  " + (you ? "YOU" : alias), 22, lx, l1, cw * 0.42f, ink, bold: true); P(Car(you ? CarCatalog.Get(s.ActiveCar) : Clubs.MemberCar(c, alias)), 18, lx, l1 - 28f, cw * 0.58f, Pale);
                     string state = you ? "" : ran >= 0 ? n.won[ran] ? "BEATEN" : "LOST TO" : next ? "RUNS YOU NEXT" : alias == target ? "FOR " + (me == 1 ? "YOUR PLACE" : "THE PLACE") : ""; P(state, 18, 0f, l1, cw * 0.5f - 12f, ran >= 0 ? n.won[ran] ? GreenInk : RedInk : Ink, TextAnchor.MiddleRight, true);
                     P(ran >= 0 ? Sec(n.et[ran]) + (n.et[ran] > 0f && n.his[ran] > 0f ? " / " : "") + Sec(n.his[ran]) : e.wins + " WON, " + e.losses + " LOST", 18, cw * 0.14f, l1 - 28f, cw * 0.36f - 12f, Pale, TextAnchor.MiddleRight);
                 }

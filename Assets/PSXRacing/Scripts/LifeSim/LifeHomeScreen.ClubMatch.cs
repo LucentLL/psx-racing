@@ -169,7 +169,7 @@ namespace PSXRacing.LifeSim
                 bool mine = Clubs.IsMember(S, c);
                 var match = S.clubMatches.Find(m => !m.done && Clubs.AtStake(m) && m.road == roads[i].road);
                 CdPanel("Road", rx, ry, cw, rh - 6f, mine ? new Color(0.13f, 0.27f, 0.19f, 1f) : CdPanelBg);
-                float line = two ? (rh - 10f) * 0.5f : rh - 6f, nw = cw * (two ? 0.62f : 0.46f);
+                float line = two ? (rh - 10f) * 0.5f : rh - 6f, nw = two ? cw * 0.62f : cw * 0.47f - 24f;
                 EvLine(TrackCatalog.At(roads[i].track).name, 22, rx + 14f, ry - (two ? 2f : 0f), nw, line, Color.white);
                 EvLine(c.shortName + (mine ? "  ·  YOURS" : ""), 22, rx + cw * (two ? 0.64f : 0.69f), ry - (two ? 2f : 0f), cw * (two ? 0.36f : 0.31f) - 14f, line, mine ? MenuKit.Good : MenuKit.Accent, TextAnchor.MiddleRight);
                 if (!two)

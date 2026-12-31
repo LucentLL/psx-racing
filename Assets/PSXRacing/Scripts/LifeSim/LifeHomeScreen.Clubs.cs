@@ -133,10 +133,10 @@ namespace PSXRacing.LifeSim
             }
             Line(t.name, MenuKit.Accent, 22);
             Line(t.strip ? NightWords(c, S.day) : VenueNumbers(t), Color.white);
-            Line(c.name + "  ·  " + LifeRules.SlotNames[S.slotIndex] + " " + TimeOfDay.Label(RaceHour()), MenuKit.Accent);
-            Line((fixture ? "VS " + (opp.club != null ? opp.club.shortName + " " : "") : "VS ") +
-                 "#" + opp.rank + " " + opp.alias, MenuKit.Good);
-            if (opp.spec != null) Line(opp.spec.name, MenuKit.Dim);
+            Line(c.name + "  ·  " + BlockAndHour(), MenuKit.Accent);
+            bool four = match != null && match.form == Clubs.FormTeam;   // (four of them, on the card below)
+            Line("VS " + (fixture && opp.club != null ? opp.club.shortName + (four ? "" : " ") : "") + (four ? "" : "#" + opp.rank + " " + opp.alias), MenuKit.Good);
+            if (opp.spec != null && !four) Line(opp.spec.name, MenuKit.Dim);
             Line("WIN " + MenuKit.Money(Clubs.PurseFor(c, S.day)) + (t.strip || fixture ? "" : "  ·  ONE ON ONE"), Color.white);
             Line(fixture ? MatchStake(match) : "BEAT THEM, TAKE THEIR SPOT", Color.white);
             y = ly - 8f;

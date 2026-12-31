@@ -567,6 +567,8 @@ namespace PSXRacing.LifeSim
             string year = words.Count > 0 && (words[words.Count - 1].StartsWith("`") || words[words.Count - 1].StartsWith("'")) ? words[words.Count - 1] : null;
             if (year != null) words.RemoveAt(words.Count - 1);
             while (words.Count > 2 && string.Join(" ", words.ToArray()).Length + (year != null ? year.Length + 1 : 0) > 24) words.RemoveAt(words.Count - 1);
+            // a nickname cut in half ("CTR "Yellow") goes as a whole
+            int open = words.FindIndex(x => x.Length > 1 && x[0] == '"'); if (open > 0 && !words[words.Count - 1].EndsWith("\"")) words.RemoveRange(open, words.Count - open);
             return string.Join(" ", words.ToArray()) + (year != null ? " " + year : "");
         }
 

@@ -161,6 +161,9 @@ namespace PSXRacing.LifeSim
             if (y - lines * 24f > foot - 4f) CdPara(null, words, x, y, w, MenuKit.Dim);
         }
 
+        /// <summary>"AFTERNOON 4:10 PM": the block, and the light's own word only where it is another ("EVENING DUSK 7:20 PM").</summary>
+        string BlockAndHour() { string h = TimeOfDay.Label(RaceHour()), b = LifeRules.SlotNames[S.slotIndex]; return h.StartsWith(b) ? h : b + " " + h; }
+
         /// <summary>The club's race due in this block, at home.</summary>
         void BuildHouseClubRace(ClubDef c)
         {
@@ -168,7 +171,7 @@ namespace PSXRacing.LifeSim
             var opp = Clubs.RaceOpponent(S, c, S.day);
             var match = Clubs.IsFixtureWeek(S.day) ? Clubs.MatchOf(S, c, S.day) : null;
             RaceMapColumn(t, out float y, out float tx, out float tw, out float foot);
-            CdName(c.shortName + (match != null ? " CLUB MATCH VS " + Clubs.ById(match.other).shortName : t.strip ? " CLUB NIGHT" : " CLUB RACE") + "  ·  " + LifeRules.SlotNames[S.slotIndex] + " " + TimeOfDay.Label(RaceHour()), tx, y, tw * 0.68f);
+            CdName(c.shortName + (match != null ? " CLUB MATCH VS " + Clubs.ById(match.other).shortName : t.strip ? " CLUB NIGHT" : " CLUB RACE") + "  ·  " + BlockAndHour(), tx, y, tw * 0.68f);
             CdPill(body, "WIN " + MenuKit.Money(Clubs.PurseFor(c, S.day)), tx + tw, y, StGoodBg);
             y -= 28f;
             EvLine(t.name, 30, tx, y, tw, 36f, Color.white);
