@@ -193,6 +193,31 @@ def turnroads(c,O,P,rd,cut):   # RULE (the coordinator, 12-30: one rule, not 13 
                 TURNS.append((nm,i,'right-turn slip, its lane runs on to %.0f m (node %.0f), over to its own line %.1f ft'%(H,st,dl/FT))); continue
             o_=o0=int(H); s1=int(S[ke]); hi=r.true(r.hi); F=np.full(len(r.g),np.nan); yl=np.interp(np.arange(o0,s1+1),S[:ke+1],y[:ke+1])-w/2; gap=yl-hi[o0:s1+1]; ok=(gap>-.5)&(gap<2.44); sf=np.arange(o0,s1+1)[ok]
             F[sf]=r.r0[sf]+(yl[ok]-.1-r.r0[sf])/(r.f[sf] if np.ndim(r.f) else r.f); r.fill=F if r.fill is None else np.fmax(r.fill,F); r.wh=tuple(r.wh)+((H,float(min(s1,sf[-1]+6 if len(sf) else s1)),0),); r.bands(); hm=mids_new(m,max(2,int(hs))); hd=abs(float((hm[0]-(r.B.M[j-1]+r.B.N[j-1]*yb))@r.B.N[j-1]))/FT if hm else 99.; TURNS.append((nm,i,'%s, parts at %.0f m, white to %.0f m, step where the lane changes hands %.1f ft, over to its own line %.1f ft'%('turn lane of the map' if new else 'turn lane read',H,r.wh[-1][1],hd,dl/FT)))
+MOUTHS=[]
+def mouths(c,O,P,PL):   # RULE (12-31): no road begins or ends in the grass. Where a one-way road leaves or joins at the right under a flat angle, the street's pavement reaches to that road's outer side from the node to where the two stand apart, and opens (or closes) to it over a taper on the other side of the node (Central Avenue out of Albemarle, (6440,2110))
+    for nm,r in list(O.items()):
+        if getattr(r,'two',None) or nm.startswith('turn road') or not hasattr(r,'wv'): continue
+        for st,d,sd,i,*_ in r.lk:
+            if sd!='R' or 'turn road %d'%i in O or any(k in STAY for k,_ in r.ch if (c.E[i]['a'] if d=='out' else c.E[i]['b']) in(c.E[k]['a'],c.E[k]['b'])): continue
+            X=np.array(P[i],float)[:,:2]; K=RL.cum(X); L=K[-1]; u=np.arange(0,min(L,160.),1.)
+            if len(u)<6: continue
+            u=u if d=='out' else L-u; p=RL.at(X,K,u); t=np.array([St.tan(X,min(max(q,.05),L-.05)) for q in u]); q_=NEW.get(i) if i not in STAY else None
+            if q_:
+                o=q_[0]; a=next(x for (k,_),x in zip(o.ch,o.s0) if k==i); j=np.clip(np.round(a+u).astype(int),1,len(o.g)-2); eL,eR=o.xy(o.EL)[j],o.xy(o.ER)[j]
+            else:
+                k=np.array(PL.get(i,L)); n=np.c_[-t[:,1],t[:,0]]; m=np.interp(u,k[:,0],np.nan_to_num(k[:,3])); h=PL.r[i][3]*1.83 if PL.r[i][2]&8 else 3.66
+                f=lambda v,z: np.interp(u,k[np.isfinite(v),0],v[np.isfinite(v)]) if np.isfinite(v).any() else z
+                eL=p+n*f(k[:,1],m+h)[:,None]; eR=p-n*f(k[:,2],h-m)[:,None]
+            q0=st; S=[]
+            for z in eR: a,b=max(0,int(q0)-8),min(len(r.g),int(q0)+12); j=a+int(np.hypot(*(r.B.M[a:b]-z).T).argmin()); q0=j; S.append(j)
+            S=np.array(S); y=lambda e:((e-r.B.M[S])*r.B.N[S]).sum(1); yL,yR=y(eL),y(eR); lo=r.true(r.ER)[S]; A=np.abs((t*r.B.T[S]).sum(1)); ke=next((k for k in range(3,len(u)) if lo[k]-yL[k]>.3 or A[k]<.87),len(u))
+            if ke>=len(u)-1 and len(u)>150: continue   # never apart: another carriageway beside it
+            w=lo-yR; ok=np.arange(len(u))<ke; ok&=w>.3
+            if ok.sum()<2: continue
+            nt=r.r0+0*r.r0; F=np.full(len(r.g),np.nan); s_,i_=np.unique(S[ok],return_index=True); g0,g1=s_[0],s_[-1]; F[g0:g1+1]=np.interp(np.arange(g0,g1+1),s_,yR[ok][i_]); w0=float(w[ok][0]) if ok[:4].any() else 0.
+            if w0>.3 and not r.iJ[int(np.clip(st+(-3 if d=='out' else 3),0,len(r.g)-1))]:
+                D=max(15.,min(60.,w0*9)) if d=='out' else max(30.,min(160.,w0/FT*45*FT)); T_=r.true(r.ER); rg=np.arange(max(0,int(st-D)),g0+1) if d=='out' else np.arange(g1,min(len(r.g)-1,int(st+D))+1); e_=PF.ease(1-np.abs(rg-(g0 if d=='out' else g1))/D); F[rg]=np.fmin(np.nan_to_num(F[rg],nan=99.),T_[rg]-w0*e_)
+            v=r.r0+(F-r.r0)/(r.f if np.ndim(r.f) else r.f); r.fillR=v if r.fillR is None else np.fmin(r.fillR,v); r.bands(); MOUTHS.append((nm,i,d,round(st),round(float(np.nanmax(w[ok]))/FT,1),round(w0/FT,1),int(ok.sum()),*(round(float(v_)) for v_ in r.B.M[min(int(st),len(r.g)-1)])))
 def openings(O):   # RULE (12-31): where a turn road crosses the left line of the other half there is an opening: no yellow line across it
     n=0
     for nm,o in O.items():
@@ -238,6 +263,30 @@ def arrowfix(r,q):   # RULE (the coordinator, 12-30): turn lanes and openings as
         if n!=cd: ARROWS.append((r.name,round(st),cd,n))
         if n: o.append((z,st,n,*k))
     return o
+EVEN=[]
+def evenup(c,P,O,T2):   # RULE (12-31): where one two-way street goes on in another (South Tryon into North Tryon at Trade), the two middles meet: each street gives half of the step, over |step/2| x mph (squared / 60 below 45) x 1.25, at least 40 m. A step under 1 ft stays
+    add={id(t):np.zeros(t.n) for t,_ in T2}; seen=set()
+    for t,h in T2:
+        A=t.A
+        for end in(0,1):
+            (i,f)=h[-1 if end else 0]; nd=c.E[i]['b' if f==bool(end) else 'a']; g=len(A.g)-4 if end else 3; T=A.B.T[g]; best=None
+            for t2,h2 in T2:
+                if t2 is t: continue
+                for e2 in(0,1):
+                    j,f2=h2[-1 if e2 else 0]
+                    if c.E[j]['b' if f2==bool(e2) else 'a']!=nd: continue
+                    g2=len(t2.A.g)-4 if e2 else 3; d=float(T@t2.A.B.T[g2])*(1 if e2!=end else -1)
+                    if d>.93 and (best is None or d>best[0]): best=(d,t2,e2,g2)
+            if best is None or frozenset((id(t),id(best[1]),nd)) in seen: continue
+            _,t2,e2,g2=best; seen.add(frozenset((id(t),id(t2),nd))); q=t2.A if e2!=end else t2.B; gq=g2 if q is t2.A else t2.n-1-g2; X,Y=mids_new(A,g),mids_new(q,int(np.clip(gq,2,t2.n-3)))
+            if not X or not Y: continue
+            d=step(X,Y,A.B.N[g])
+            if abs(d)<.3: continue
+            for z,m,ge,at_end in((t,d/2,g,end),(t2,float((A.B.N[g]*-d/2)@t2.A.B.N[g2]),g2,e2)):
+                mph=z.mph; D=min(max(40.,abs(m)/FT*(mph if mph>=45 else mph**2/60)*1.25*FT),z.L*.6); u=(z.L-z.g if at_end else z.g); add[id(z)]+=m*PF.ease(1-u/D)
+            EVEN.append((t.name,t2.name,nd,round(d/FT,1)))
+    for t,_ in T2:
+        if np.abs(add[id(t)]).max()>.01: t.Y=t.Y+add[id(t)]; t.done()
 SPLITS=[]
 def unsplit(c,h,P,r,yR,mph):   # RULE (12-30): where a divided street begins, the map pulls both halves to one node; the street itself runs straight on. From the last place where the curb is known the half's line is led to where the two-way street's own lanes begin (or end). Returns the changed pieces or None
     P2=None; n=len(r.g); g=r.g
@@ -336,12 +385,14 @@ def twoway(c,h,P,rd,PL,KN,CU,mph,nm):
 def final():
     CT=os.environ.get('LAPCITY',S10+'charlotte_city.bytes'); c=St.City(CT); PL=St.Lanes(os.environ.get('CPLAN',S10+'charlotte_laneplan_read.bytes')); NM=set(filter(None,os.environ.get('CITYNAME','').split('|')))
     if not hasattr(c,'L'): c.L=[e['length'] for e in c.E]
-    CH,P=RL.chains(c); rd=PF.Read(c,['rd10/city_all.txt']); PF.Road.own={}; KN=known(); CU=Curbs(os.environ.get('CURBS',CB+'curb_albemarle.tsv')); MPH={int(q['piece']):float(q['speed_mph'] or 0) for q in csv.DictReader(open('C:/Users/mcgee/PSXWork/batch1/from_ground/state_lanes.tsv',encoding='utf-8'),delimiter='\t')}
+    CH,P=RL.chains(c); rd=PF.Read(c,[f for f in(os.environ.get('STRIPS',''),'rd10/city_all.txt') if f]); PF.Road.own={}; KN=known(); CU=Curbs(os.environ.get('CURBS',CB+'curb_albemarle.tsv')); MPH={int(q['piece']):float(q['speed_mph'] or 0) for q in csv.DictReader(open('C:/Users/mcgee/PSXWork/batch1/from_ground/state_lanes.tsv',encoding='utf-8'),delimiter='\t')}
     stay0={int(v) for v in os.environ.get('STAY0','').replace(',',' ').split()}; STAY.update({i:'as ordered' for i in stay0}); O,cut={},{}
     mids_today(c,PL,P,0,True,0); hand=set(PL.d38) if os.environ.get('KEEPLAID','1')=='1' else set(); stay0|=hand; STAY.update({i:'laid before' for i in hand}); STOPPED.clear()
     M=[h for h in CH if c.E[h[0][0]]['cls'] in(2,3,4) and not c.E[h[0][0]]['link'] and not c.E[h[0][0]]['roundabout'] and sum(c.L[i] for i,_ in h)>250 and (not NM or c.E[h[0][0]]['name'] in NM)]
     M.sort(key=lambda h:(c.E[h[0][0]]['oneway'],-sum(c.L[i] for i,_ in h))); NEW.clear(); EASED.clear(); SPLITS.clear()
+    T2=[]; EVEN.clear()
     for h in M:
+        if T2 is not None and c.E[h[0][0]]['oneway']: evenup(c,P,O,T2); T2=None   # the one-way halves ease to the two-way streets as these stand at the end
         i0=h[0][0]; e=c.E[i0]; nm='%s %d'%(e['name'],i0); mph=(lambda q:q[int(np.searchsorted(np.cumsum([l for _,l in q]),sum(l for _,l in q)/2))][0])(sorted((MPH.get(i,0) or 30.,c.L[i]) for i,_ in h))
         if all(i in stay0 for i,_ in h): continue
         if os.environ.get('VERB'): print(time.strftime('%H:%M:%S'),nm,round(sum(c.L[i] for i,_ in h)),flush=True)
@@ -354,9 +405,10 @@ def final():
             if any(i in stay0 for i,_ in h): STAY.update({i:'its street was laid before in part' for i,_ in h if i not in STAY}); continue
             try: t=twoway(c,h,P,rd,PL,KN,CU,mph,nm)
             except Exception as x: os.environ.get("VERB") and __import__("traceback").print_exc(); STOPPED.append((nm,round(sum(c.L[i] for i,_ in h)),type(x).__name__,str(x)[:90])); STAY.update({i:'stopped' for i,_ in h}); continue
-            O[t.A.name]=t.A; O[t.B.name]=t.B; [NEW.setdefault(i,[]).extend([t.A,t.B]) for i,_ in h]; cut[t.A.name]=[(i,a,b) for (i,_),a,b in zip(h,t.A.s0,t.A.s0[1:])]; cut[t.B.name]=[(i,a,b) for (i,_),a,b in zip(t.B.ch,t.B.s0,t.B.s0[1:])]
+            T2.append((t,h)); O[t.A.name]=t.A; O[t.B.name]=t.B; [NEW.setdefault(i,[]).extend([t.A,t.B]) for i,_ in h]; cut[t.A.name]=[(i,a,b) for (i,_),a,b in zip(h,t.A.s0,t.A.s0[1:])]; cut[t.B.name]=[(i,a,b) for (i,_),a,b in zip(t.B.ch,t.B.s0,t.B.s0[1:])]
         [missing(c,r_,P) for r_ in O.values() if not hasattr(r_,'miss')]; STREETS.append((nm,'one way' if e['oneway'] else 'two ways',round(sum(c.L[i] for i,_ in h)),mph))
-    TURNS.clear(); turnroads(c,O,P,rd,cut); LOGP.append('openings where turn roads cross the other half: %d'%openings(O))
+    if T2: evenup(c,P,O,T2)
+    TURNS.clear(); turnroads(c,O,P,rd,cut); MOUTHS.clear(); mouths(c,O,P,PL); LOGP.append('openings where turn roads cross the other half: %d'%openings(O))
     final.note=LOGP; final.O=O; final.P=P; final.PL=PL; final.rd=rd; return O,c,cut
 final.note=LOGP
 if __name__=='__main__':

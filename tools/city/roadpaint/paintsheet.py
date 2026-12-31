@@ -1,0 +1,47 @@
+# paintsheet.py STRIPS.json SURVEY.pkl OUT.jpg CHAINFIRST FROM TO [PXM 4] [LOW -16] [HIGH 38] : photo | the surveyed pavement with the paint strips on it, along a street
+import sys,json,pickle,os; A=sys.argv[1:]; sys.dont_write_bytecode=True; sys.path[:0]=['.','C:/Users/mcgee/PSXWork/pc152/trace']; sys.argv=['x']; os.environ.setdefault('PAINT_ZONES','C:/Users/mcgee/PSXWork/lanes145/paint/b1'); os.environ.setdefault('SHOP','1')
+import lapview as V,street as St,numpy as np,roadline as RL,survey as SV; from PIL import Image,ImageDraw,ImageFont
+c=St.City('C:/Users/mcgee/PSXWork/batch1/from_ground/uc_set10e/Assets/PSXRacing/Resources/charlotte_city.bytes'); CH,P=RL.chains(c); h=next(h for h in CH if h[0][0]==int(A[3])); Q,s0=RL.line(P,h); K=RL.cum(Q); g,g2=float(A[4]),min(float(A[5]),K[-1])
+PX=float(A[6]) if len(A)>6 else 4.; LO=float(A[7]) if len(A)>7 else -16.; HI=float(A[8]) if len(A)>8 else 38.; V.PX=PX; ROW=1600./PX; F=ImageFont.truetype('arialbd.ttf',13); ST=json.load(open(A[0])); Z=pickle.load(open(A[1],'rb')); D='C:/Users/mcgee/PSXWork/dd/county_impervious_2026-12-20/'
+AR={'left':[(0,-1.6),(0,.2),(.9,1.3)],'right':[(0,-1.6),(0,.2),(-.9,1.3)],'through':[(0,-1.8),(0,1.2)]}
+def dash(p,on,off):
+    p=np.array(p,float); k=RL.cum(p); o=[]; t=0.
+    while t<k[-1]-.3:
+        u=np.r_[t,k[(k>t)&(k<t+on)],min(k[-1],t+on)]; o.append(RL.at(p,k,u)); t+=on+off
+    return o
+def draw(X):
+    x0,z0=X.reshape(-1,2).min(0)-6; x1,z1=X.reshape(-1,2).max(0)+6; k=12. if PX<=6 else 3*PX; W=int((x1-x0)*k); H=int((z1-z0)*k); I=Image.new('RGB',(W,H),(96,128,74)); d=ImageDraw.Draw(I); T=lambda q:[((x-x0)*k,(z1-z)*k) for x,z in q]
+    from shapely.geometry import box; bb=box(x0,z0,x1,z1)
+    def fill(gs,col,edge=None,w=1):
+        for g_ in gs:
+            for poly in getattr(g_,'geoms',[g_]):
+                if poly.geom_type!='Polygon' or not poly.intersects(bb): continue
+                M=Image.new('1',(W,H),0); m=ImageDraw.Draw(M); m.polygon(T(poly.exterior.coords),fill=1); [m.polygon(T(r.coords),fill=0) for r in poly.interiors]; I.paste(col,(0,0),M)
+                if edge: [d.line(T(r.coords),fill=edge,width=w) for r in [poly.exterior]+list(poly.interiors)]
+    lots=SV.load(D+'commercial/unzipped/Impervious_Commercial.gpkg','Impervious_Commercial',x0,z0,x1,z1,('subtheme',)); sf=SV.load(D+'residential/unzipped/Impervious_Singlefamily.gpkg','Impervious_Singlefamily',x0,z0,x1,z1,('subtheme',))
+    fill([q for q,s in lots if s=='Paved'],(98,98,100)); fill([q for q,s in sf if s=='Driveway'],(150,150,146)); fill(Z['side'],(178,176,168)); fill([Z['U'].buffer(.06).buffer(-.06).intersection(bb.buffer(5))],(66,66,70),(205,205,198),4)
+    for kd,p in Z['med']: fill([p],(96,128,74) if kd!='concrete' else (176,172,160),(205,205,198),4)
+    fill([q for q,s in lots+sf if s=='Building'],(140,96,78))
+    for o in ST:
+        q=np.array(o['pts']); 
+        if q[:,0].max()<x0 or q[:,0].min()>x1 or q[:,1].max()<z0 or q[:,1].min()>z1: continue
+        col=(255,255,255) if o['col']=='w' else (255,190,0); w=max(1,int(round(max(o['width'],1.05/PX)*k)))
+        if o['kind'] in('arrow',):
+            for sty in o['style'].split():
+                t=np.array(o['dir']); n=np.array([-t[1],t[0]]); L=[tuple(q[0]+t*b+n*a) for a,b in AR[sty]]; d.line(T(L),fill=col,width=int(.35*k)); e=np.array(L[-1]); u=e-np.array(L[-2]); u/=np.hypot(*u); v=np.array([-u[1],u[0]]); d.polygon(T([e+u*.9,e+v*.75-u*.1,e-v*.75-u*.1]),fill=col)
+        else:
+            for s in({'broken':lambda:dash(q,3.05,9.14),'dots':lambda:dash(q,.91,2.74)}.get(o['style'],lambda:[q])()): d.line(T(s),fill=col,width=w)
+    return np.array(I),x0,z1,k
+rows=[]
+while g<g2-3:
+    n=int(ROW*PX); y=lambda z:HI-(np.arange(int((HI-LO)*PX*z))+.5)/PX/z
+    def grid(z):
+        st=np.clip(g+(np.arange(n*z)+.5)/PX/z,0,K[-1]); M=RL.at(Q,K,st); T=RL.at(Q,K,np.clip(st+15,0,K[-1]))-RL.at(Q,K,np.clip(st-15,0,K[-1])); T/=np.hypot(*T.T)[:,None]+1e-9; N=np.c_[-T[:,1],T[:,0]]; return M[None]+N[None]*y(z)[:,None,None]
+    X=grid(1); m=X.shape[0]; Y=grid(3); I,x0,z1,k=draw(X); a=I[((z1-Y[...,1])*k).astype(int).clip(0,I.shape[0]-1),((Y[...,0]-x0)*k).astype(int).clip(0,I.shape[1]-1)].astype(int); B=a.reshape(m,3,n,3,3).transpose(0,2,1,3,4).reshape(m,n,9,3); r=B.mean(2)
+    wh=(B.min(-1)>240).sum(-1)>=3; ye=((B[...,0]>250)&(B[...,2]<20)).sum(-1)>=3; r[wh]=(255,255,255); r[ye]=(255,190,0)
+    o=Image.new('RGB',(n,2*m+22)); o.paste(Image.fromarray(V.photo(X)),(0,17)); o.paste(Image.fromarray(r.astype(np.uint8)),(0,17+m+3)); d=ImageDraw.Draw(o)
+    for t in range(int(g//50+1)*50,int(g+ROW),50): d.line(((t-g)*PX,12,(t-g)*PX,22),fill=(255,255,0)); d.text(((t-g)*PX+3,1),'%d'%t,fill=(255,255,0),font=F)
+    d.text((2,1),'aerial | new',fill=(255,255,0),font=F); rows.append(o); g+=ROW
+O=Image.new('RGB',(1600,sum(r.height+4 for r in rows))); y_=0
+for r in rows: O.paste(r,(0,y_)); y_+=r.height+4
+O.save(A[2],quality=90); print(O.size)

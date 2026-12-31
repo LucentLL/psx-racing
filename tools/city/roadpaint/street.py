@@ -2,11 +2,13 @@
 import sys,struct; sys.path[:0]=['D:/Claude Code/wt/lanes1224/tools/city','D:/Claude Code/wt/lanes1224/tools/city/roadpaint']
 import numpy as np,lanes_census as LC,plan_extend as PE; from ghash import ghash; from scipy.interpolate import CubicSpline
 from scipy.ndimage import gaussian_filter1d as gf
-cum=lambda Q:np.r_[0,np.cumsum(np.hypot(*np.diff(Q,axis=0).T))]
-at=lambda Q,s:np.c_[np.interp(s,cum(Q),Q[:,0]),np.interp(s,cum(Q),Q[:,1])]
+def cum(Q):   # (12-31: the same numbers as np.r_ and np.c_, four times faster)
+    Q=np.asarray(Q); d=Q[1:]-Q[:-1]; o=np.empty(len(Q)); o[0]=0; np.cumsum(np.hypot(d[:,0],d[:,1]),out=o[1:]); return o
+def _at(Q,K,s): Q=np.asarray(Q); x=np.interp(s,K,Q[:,0]); o=np.empty((np.size(x),2)); o[:,0]=x; o[:,1]=np.interp(s,K,Q[:,1]); return o
+def at(Q,s): return _at(Q,cum(Q),s)
 def spl(Q,t0=None,t1=None,d=1.5):
     Q=np.asarray(Q,float); s=cum(Q); u=lambda t:np.array(t)/np.hypot(*t); g=CubicSpline(s,Q,bc_type=((1,u(t0)) if t0 is not None else (2,np.zeros(2)),(1,u(t1)) if t1 is not None else (2,np.zeros(2)))); return g(np.linspace(0,s[-1],int(s[-1]/d)+2))
-def tan(Q,s): d=at(Q,[min(s+.7,cum(Q)[-1])])[0]-at(Q,[max(0,s-.7)])[0]; return d/np.hypot(*d)
+def tan(Q,s): K=cum(Q); q=_at(Q,K,[min(s+.7,K[-1]),max(0,s-.7)]); d=q[0]-q[1]; return d/np.hypot(*d)
 def near(Q,p): s=np.arange(0,cum(Q)[-1]+.05,.1); return float(s[np.hypot(*(at(Q,s)-p).T).argmin()])
 def off(Q,p): s=near(Q,p); t=tan(Q,s); return float((np.array(p)-at(Q,[s])[0])@np.array([-t[1],t[0]]))
 def turn(p,w=12): p=at(p,np.arange(0,cum(p)[-1]+.01,1.)); d=np.diff(p,axis=0); a=np.degrees(np.unwrap(np.arctan2(d[:,1],d[:,0]))); return max([abs(a[y]-a[x]) for x in range(len(a)) for y in range(x,min(len(a),x+w))] or [0])

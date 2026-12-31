@@ -4,7 +4,7 @@ import numpy as np, collections
 from scipy.sparse import diags,identity,csc_matrix
 from scipy.sparse.linalg import spsolve
 from scipy.linalg import solveh_banded
-def cum(P): return np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]
+def cum(P): P=np.asarray(P); d=P[1:]-P[:-1]; o=np.empty(len(P)); o[0]=0; np.cumsum(np.hypot(d[:,0],d[:,1]),out=o[1:]); return o
 def at(P,s,q): return np.c_[np.interp(q,s,P[:,0]),np.interp(q,s,P[:,1])]
 def smooth(R,h,wl,w=None,D0=3):   # smoothest line near points R (every h metres): bends slower than wl metres stay, faster ones go. Third differences are fined: a steady curve costs nothing. w = weights
     n=len(R)
