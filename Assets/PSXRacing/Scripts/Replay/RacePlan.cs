@@ -436,6 +436,8 @@ namespace PSXRacing
         }
 
         /// <summary>Is the ground under a spot road (for the checks)?</summary>
+        /// <summary>The surface under a spot is a side road's.</summary>
+        public static bool SideRoadUnder(Vector3 at) => Physics.Raycast(at + Vector3.up * 1.5f, Vector3.down, out var hit, 4f, GroundMask, QueryTriggerInteraction.Ignore) && SideRoad(hit.collider);
         public static bool RoadUnder(Vector3 at) => Ground(at, at.y, out _, out bool road, out _) && road;
     }
 }

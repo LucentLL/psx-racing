@@ -158,6 +158,11 @@ namespace PSXRacing.EditorTools
                 Side(car, "whole", 3.6f); DriverShots.Smash(car, CarCatalog.All.First(c => c.id == DriverShots.HisRx7), 1, "drv_race", 94100); for (int i = 0; i < 40; i++) yield return null; Side(car, "broken", 3.6f); Shoot($"{n}_drv_front", C(car, 1.4f, 1.3f, 4.6f), C(car, 0f, 0.8f, 0f), 36f);
                 var next = rm.allCars.Where(c => c != null && c != car).OrderBy(c => (c.transform.position - car.transform.position).sqrMagnitude).FirstOrDefault(); if (next != null) { Side(next, "rival", -3.6f); Shoot($"{n}_drv_rival_front", C(next, -1.4f, 1.3f, 4.6f), C(next, 0f, 0.8f, 0f), 36f); }
                 RaceShots.L($"  drivers seen: {Drivers.Seats.Count}"); yield return null; Shoot($"{n}_field"); if (RaceShots.plan[k].only == "cost") { yield return Cost(rm); yield break; }
+                if (RaceShots.plan[k].only == "start" && RaceShots.Env("PSX_RS_NIGHTTOO", "0") == "1")
+                {
+                    TimeOfDay.Apply(TimeOfDay.Night, GameObject.Find("Sun")?.GetComponent<Light>()); var g = FindFirstObjectByType<PSXGlobals>(); if (g != null) g.Apply(); for (int i = 0; i < 30; i++) yield return null;
+                    Side(car, "night_mine", 3.6f); if (next != null) { Side(next, "night_rival", -3.6f); Shoot($"{n}_drv_night_front", C(next, -1.4f, 1.3f, 4.6f), C(next, 0f, 0.8f, 0f), 36f); } Shoot($"{n}_night_field");
+                }
             }
             if (RaceShots.plan[k].only is "start" or "flag") yield break;
 
