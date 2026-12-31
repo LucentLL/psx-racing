@@ -63,7 +63,7 @@ class Kit:
     def lrec(r,L):
         p=3+(5 if r[2]&8 else 0)+(2 if r[2]&32 else 0)
         if not r[2]&1: return r[:p],None
-        n,s0=struct.unpack_from('<Hf',r,p); a=np.frombuffer(r,'<i2',3*(n+2),p+6).reshape(-1,3); return r[:p],(np.r_[0,s0+10.*np.arange(n) if n>1 else [s0],L],a)
+        n,s0=struct.unpack_from('<Hf',r,p); a=np.frombuffer(r,'<i2',3*(n+2),p+6).reshape(-1,3); ds=(L-2*s0)/(n-1) if n>1 else 0.; return r[:p],(np.r_[0,s0+ds*np.arange(n),L],a)   # 10 m stations or 5 m (mark 16): the spacing follows from the length (12-30: 5 m records were read at the wrong places)
     @staticmethod
     def lput(h,kn,L,f):
         if kn is None: return h
