@@ -185,7 +185,7 @@ Shader "Hidden/PSX/LampSplat"
             #define BEAM_FACE_LO       -0.05
             #define BEAM_FACE_HI       0.02
             float _SplatBaseY;
-            float4 _SplatCos;   // x cos of the outer half-spread, y of the inner (P1: fwd.w / rgt.w carry the ground's slopes)
+            float4 _SplatCos;   // w how the light of a car that is not the driver's thins out (PSXHeadlights.cginc PSXBeamThins; 0 not); x cos of the outer half-spread, y of the inner (P1: fwd.w / rgt.w carry the ground's slopes)
             // NIGHT 4 (CarLights.Occlusion.cs): per car, the beam's reach on 64 bearings (+-75 deg)
             sampler2D _PSXHeadVis;
             float _PSXN4Tight;
@@ -247,7 +247,7 @@ Shader "Hidden/PSX/LampSplat"
                 float front = saturate(fz * 1.5);
                 float range = max(_SplatCos.z, 1.0);
                 float att = lerp(BEAM_NEAR, 1.0, smoothstep(BEAM_NEAR_FROM, BEAM_NEAR_TO, dist))
-                          * (1.0 - smoothstep(range - BEAM_FADE_M, range, dist));
+                          * (1.0 - smoothstep(range - BEAM_FADE_M, range, dist)) / (1.0 + dist * dist * _SplatCos.w);
                 float spill = BEAM_SPILL * smoothstep(BEAM_SPILL_COS, _SplatCos.x, hz)
                             * (1.0 - smoothstep(BEAM_SPILL_CUT_LO, BEAM_SPILL_CUT_HI, slope))
                             * (1.0 - smoothstep(BEAM_SPILL_FROM, BEAM_SPILL_TO, dist));

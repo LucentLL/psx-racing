@@ -445,6 +445,14 @@ namespace PSXRacing
                 env = new[] { "PSX_POOLONCE" }, members = new[] { "CarLights.PoolOnce" },
                 def = () => CarLights.PoolOnceDefault,
             });
+            // light-1231 (his PC152, slide 16): CarLights.BeamCap.cs, PSXHeadlights.cginc PSXBeamSum
+            Register(new LabRow
+            {
+                id = "beamcap", group = LabGroup.Lights, name = "HEADLIGHTS IN A PACK: NO WASHOUT", when = LabWhen.Now,
+                look = "Night, a race, cars close together with their lights on you: the road stays asphalt gray, and the paint shows lamps and sky. OLD: the light of all cars adds up until road, grass and cars are one pale tone.",
+                env = new[] { CarLights.BeamCapEnv }, members = new[] { "CarLights.BeamCap" },
+                def = () => CarLights.BeamCapDefault,
+            });
             // carshade-1223 (his PC138B, 12-23): the edge of what a beam sees (CarLights.OccView.cs, PSXHeadlights.cginc)
             Register(new LabRow
             {

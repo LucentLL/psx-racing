@@ -132,6 +132,31 @@ sampler2D _PSXLampField, _PSXLampFar, _PSXLampFieldPrev, _PSXLampFarPrev, _PSXCa
 #endif
 float4 _PSXCarPoolST;    // xy window origin (world xz), z 1/span, w on
 float4 _PSXCarPoolCol;   // rgb the halogen (linear x the beam's intensity), w the base height
+// BEAMS IN A PACK (light-1231, LAB row "beamcap"; CarLights.BeamCap.cs). The owner at Linn Cove by night, the field close together:
+// "headlights washing everything out ... completely matte". A beam here is a plateau, as strong at 30 m as at 10, and the beams of all
+// cars were added up: five cars' light on one stretch of road was five times what one gives, and road, gravel, grass and paint all ran
+// into the top of the picture, one tone. Two cars' lamps on one road are brighter than one car's, but the eye (and a camera) takes its
+// measure from the brightest road about it. So the SUM has a ceiling: whole up to what one car gives (y), above it less and less, never
+// more than z over that. It is a smooth function of the light alone, so nothing can jump with it, and it is the same light whether a
+// car's beams come from the table or from the pools. Paint has its own, lower one (_PSXBeamCapP): what a panel gives back evenly must
+// stay under what it mirrors, or there is no lamp and no sky to be seen in it.
+float4 _PSXBeamCap;      // x 1 = on (0: the plain sum), y whole up to here, z how far above that it may get (brightest channel); w a pool on paint that looks up
+float4 _PSXBeamCapP;     // x, y the same two for a car's paint; z for what stands upright (a wall ten feet from the lamps faces them squarely,
+                         // a road never does: the plateau made for the road burnt it white); w how much of the bulb's orange is left out: the
+                         // eye by night is used to its own lamps, and gray asphalt under them is gray, only a little warm
+float4 _PSXBeamLook;     // z the soft glow round a lamp's image in the paint; w 1 / (metres)^2: how a beam that is not the driver's own thins out
+                         // with the distance (0 not at all); x, y grass in a lamp's light (PSXLit)
+// The driver's own beam is a plateau so that he sees where he goes. The beams of the others were the same plateau, thirty metres long and
+// side by side: together no beams, one lit field. Theirs now thin out as light does, so each car stands behind a pool of its own.
+float PSXBeamThins(float dist) { return 1.0 / (1.0 + dist * dist * _PSXBeamLook.w); }
+float3 PSXBeamSum(float3 c, float paint, float up)
+{
+    if (_PSXBeamCap.x < 0.5) return c;
+    float2 k = paint > 0.5 ? _PSXBeamCapP.xy : _PSXBeamCap.yz * lerp(_PSXBeamCapP.z, 1.0, up);
+    float top = max(c.r, max(c.g, c.b)), over = max(top - k.x, 0.0), span = max(k.y, 1e-3);
+    c *= (top - over + span * (1.0 - exp(-over / span))) / max(top, 1e-4);
+    return lerp(c, dot(c, float3(0.2126, 0.7152, 0.0722)).xxx, _PSXBeamCapP.w);
+}
 /// Every other lit car's low beam at `wpos` (0 when off): a surface at its ground's height takes
 /// it whole, a kerb or the foot of a wall within a metre and a half some, nothing above or below.
 float3 PSXCarPools(float3 wpos, float3 N, float facingOn)
@@ -143,6 +168,9 @@ float3 PSXCarPools(float3 wpos, float3 N, float facingOn)
     float gy = _PSXCarPoolCol.w + c.g / max(c.r, 1e-4);
     float vert = saturate(1.0 - abs(wpos.y - gy) / 1.5);
     float face = facingOn > 0.5 ? smoothstep(-0.05, 0.5, N.y) : 1.0;
+    // (light-1231) a pool is light that comes in nearly level: a road takes it whole at any slant (the plateau), a car's roof, bonnet and
+    // hatch hardly - they took all of it, whichever way they faced, and shone like the road
+    if (facingOn > 1.5 && _PSXBeamCap.x > 0.5) face *= _PSXBeamCap.w;
     float2 e = saturate(min(uv, 1.0 - uv) * 20.0);
     return _PSXCarPoolCol.rgb * (c.r * vert * face * e.x * e.y);
 }
@@ -329,7 +357,8 @@ void PSXHeadlightsCore(float3 wpos, float3 N, float3 V, float power, float specO
 {
     diff = PSXCarPools(wpos, N, facingOn);   // (NIGHT 3; zero when off)
     spec = float3(0.0, 0.0, 0.0);
-    if (_PSXHeadCount < 0.5) return;
+    float isPaint = facingOn > 1.5 ? 1.0 : 0.0, isUp = facingOn > 0.5 ? smoothstep(0.25, 0.75, N.y) : 1.0;
+    if (_PSXHeadCount < 0.5) { diff = PSXBeamSum(diff, isPaint, isUp); return; }
     int count = (int)_PSXHeadCount;
     for (int j = 0; j < PSX_MAX_HEADLIGHTS; j++)
     {
@@ -351,11 +380,12 @@ void PSXHeadlightsCore(float3 wpos, float3 N, float3 V, float power, float specO
         float cut = 1.0 - smoothstep(BEAM_CUT_LO, BEAM_CUT_HI, slope);
         // Nothing behind the lens.
         float front = saturate(fz * 1.5);
-        float range = max(_PSXHeadPos[j].w, 1.0);
+        float range = max(abs(_PSXHeadPos[j].w), 1.0);   // (light-1231: a minus says: not the driver's own lamp)
         // The plateau: BEAM_NEAR of it at the bumper, whole from
         // BEAM_NEAR_TO, gone at the range.
         float att = lerp(BEAM_NEAR, 1.0, smoothstep(BEAM_NEAR_FROM, BEAM_NEAR_TO, dist))
                   * (1.0 - smoothstep(range - BEAM_FADE_M, range, dist));
+        if (_PSXHeadPos[j].w < 0.0) att *= PSXBeamThins(dist);
         // The spill: wide, weak, near the car, under a soft top of its own.
         float spill = BEAM_SPILL * smoothstep(BEAM_SPILL_COS, _PSXHeadFwd[j].w, hz)
                     * (1.0 - smoothstep(BEAM_SPILL_CUT_LO, BEAM_SPILL_CUT_HI, slope))
@@ -410,7 +440,10 @@ void PSXHeadlightsCore(float3 wpos, float3 N, float3 V, float power, float specO
             float3 l = -d / max(dist, 0.05);
             float nh;
             if (specOn > 1.5)
+            {
                 nh = PSXLampImage(V, l, dist, HEAD_LENS_R, power);   // (V IS the mirror ray here)
+                nh += _PSXBeamLook.z * PSXLampImage(V, l, dist, HEAD_LENS_R, power * 4.0);   // (light-1231: a small soft light, not a needle's point)
+            }
             else
             {
                 float3 hv = l + V;
@@ -429,6 +462,7 @@ void PSXHeadlightsCore(float3 wpos, float3 N, float3 V, float power, float specO
             spec += _PSXHeadColor[j].rgb * (max(_PSXHeadColor[j].w, 0.0) * nh * spread * front * reach * seen * deck);
         }
     }
+    diff = PSXBeamSum(diff, isPaint, isUp);
 }
 
 // ---------------------------------------------------------------------------
@@ -483,7 +517,7 @@ float3 PSXHeadRetro(float3 wpos, float3 N, float3 V)
         float slope = fy / max(fz, 0.25);
         float cut = max(1.0 - smoothstep(BEAM_CUT_LO, BEAM_CUT_HI, slope), _PSXRetro.w);
         float front = saturate(fz * 1.5);
-        float range = max(_PSXHeadPos[j].w, 1.0);
+        float range = max(abs(_PSXHeadPos[j].w), 1.0);
         float att = lerp(BEAM_NEAR, 1.0, smoothstep(BEAM_NEAR_FROM, BEAM_NEAR_TO, dist))
                   * (1.0 - smoothstep(range - BEAM_FADE_M, range, dist));
         float lit = spread * cut * att * front;

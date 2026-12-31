@@ -184,7 +184,7 @@ namespace PSXRacing
             if (lamps == 0) { PoolsOff(); return; }
             // (lampstill-1230, LAB "poolonce", CarLights.PoolMap.cs) the same lamps in the same window: the map that hangs there stays
             if (!PoolOnce) poolWasN = -1;   // (switched back on: ask nothing of an older map)
-            if (!(PoolOnce && PoolMapStands(new Vector4(origin.x, origin.y, span, baseY), new Vector4(cosOuter, cosInner, BeamRange, 0f))))
+            if (!(PoolOnce && PoolMapStands(new Vector4(origin.x, origin.y, span, baseY), new Vector4(cosOuter, cosInner, BeamRange, BeamThinsNow))))
             {
                 if (PoolOnce) (poolTex, poolTexOther) = (poolTexOther, poolTex);   // (the finished one is left as it is)
                 if (poolTex == null || !poolTex.IsCreated())
@@ -203,7 +203,7 @@ namespace PSXRacing
                 poolCmd.SetRenderTarget(poolTex);
                 poolCmd.ClearRenderTarget(false, true, Color.clear);
                 poolMat.SetFloat(PoolBaseId, baseY);
-                poolMat.SetVector(SplatCosId, new Vector4(cosOuter, cosInner, BeamRange, 0f));
+                poolMat.SetVector(SplatCosId, new Vector4(cosOuter, cosInner, BeamRange, BeamThinsNow));
                 poolCmd.DrawMesh(poolMesh, StreetLights.SplatWindow(origin, span), poolMat, 0, 1);
                 Graphics.ExecuteCommandBuffer(poolCmd);
                 PoolDraws++;

@@ -4999,6 +4999,16 @@ Shader "PSX/Lit"
                     float grK = smoothstep(1.7, 3.0, tex.r / max(tex.g, 1e-3)) * saturate(_PSXHeadNight) * (1.0 - _PSXGroundBeam.w);
                     leafC = (dot(tex.rgb, FOL_LW) - tex.rgb) * (headD * beamGain + lampD * lampGain) * (grK * expo);
                 }
+            #ifndef PSX_FACADE
+                // (light-1231, LAB "beamcap") GRASS UNDER A LAMP. The lawns' green is a sunny day's; a warm lamp takes its little blue away and
+                // the strip beside the road stood there in neon yellow-green. In the light of beams and street lamps grass keeps x of its
+                // colour and y of its brightness (its blades shade one another); by day nothing changes.
+                if (_PSXBeamLook.x > 0.0 && !lbOn)
+                {
+                    float gwK = smoothstep(1.06, 1.35, tex.g / max(tex.r, 1e-3)) * smoothstep(1.2, 2.0, tex.g / max(tex.b, 1e-3)) * smoothstep(0.25, 0.6, N.y) * saturate(_PSXHeadNight);
+                    leafC += (lerp(dot(tex.rgb, FOL_LW).xxx, tex.rgb, _PSXBeamLook.x) * _PSXBeamLook.y - tex.rgb) * (headD * beamGain + lampD * lampGain) * (gwK * expo);
+                }
+            #endif
                 float3 light = (sunAmb + (headD * beamGain + lampD * lampGain) * roadN) * expo;
                 // (night-r1 12-07, retroreflect; PSXHeadlights.cginc PSXHeadRetro) the paint and the signs' sheeting
                 // send the own car's low beam back to the eye: the road base's paint mask (the HD road, PC), and a

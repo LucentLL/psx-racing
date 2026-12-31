@@ -1,0 +1,188 @@
+using System;
+using System.Buffers;
+using System.Collections.Generic;
+using System.Threading;
+using UnityEngine;
+using PSXRacing.City;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// A PARKING DECK IS OPEN OR IT IS SHUT (light-1231, the owner's slide 3 of 12-31, West 6th Street: "Parking decks need to either be
+    /// accessible or not. Showing an entrance like this is unacceptable"). The city's decks one can drive into have floors, ramps and a
+    /// roof (CityDecks, CityMeshes.Decks.cs); nothing here touches them. All other entrances were a picture: 6 m of floor behind three
+    /// yellow posts, parked cars behind that, and no way in. Each of these is now plainly shut: a steel shutter down to the sill, its rails
+    /// and its drum box, solid, a foot behind the wall's face. What stood behind it is not drawn, the clearance bar and the post in
+    /// the middle of the lane are gone; the two posts at the sides stay. Done while a tile is read, like the rest of CityTileFixes; the
+    /// tiles are not baked anew. PSX_DECKGATES=0: open, as they were.
+    /// </summary>
+    public static partial class CityTileFixes
+    {
+        public const string GatesEnv = "PSX_DECKGATES";
+        public static bool Gates = Environment.GetEnvironmentVariable(GatesEnv) != "0";
+        /// <summary>Entrances shut; entrances without a steel vertex near them to take the look from (left open, and in the log).</summary>
+        public static int Shut, NotShut;
+        /// <summary>The tools: every entrance as it is read (tile, the middle of its sill, the way out, its height, deep, shut or not).</summary>
+        public static Action<int, int, Vector3, Vector3, float, float, string> SeenGate;
+
+        const float GateIn = 0.30f, Slat = 0.225f, Rail = 0.11f, Drum = 0.42f;
+
+        // p(s, o, y): s along the wall from the entrance's left edge, o into the building, y
+        struct Mouth
+        {
+            public Vector3 a; public Vector2 along, into; public float w, deep, street, head;
+            public Vector3 P(float s, float o, float y) => new Vector3(a.x + along.x * s + into.x * o, y, a.z + along.y * s + into.y * o);
+            public bool Box(Vector3 v, float s0, float s1, float o0, float o1, float y0, float y1)
+            {
+                float s = (v.x - a.x) * along.x + (v.z - a.z) * along.y, o = (v.x - a.x) * into.x + (v.z - a.z) * into.y;
+                return s >= s0 && s <= s1 && o >= o0 && o <= o1 && v.y >= y0 && v.y <= y1;
+            }
+        }
+
+        /// <summary>The highest point of one of a tile's meshes over a place (tile's own metres), not above <paramref name="top"/>; float.MinValue: nothing is there.</summary>
+        public static float Top(CityTileCache.Decoded d, int mesh, float x, float z, float top)
+        {
+            float h = float.MinValue; var a = mesh < d.meshes.Length ? d.meshes[mesh] : null; if (a == null) return h;
+            for (int u = 0; u < a.subs; u++)
+                for (int k = 0; k + 2 < a.idxN[u]; k += 3)
+                {
+                    Vector3 A = a.v[a.idx[u][k]], B = a.v[a.idx[u][k + 1]], C = a.v[a.idx[u][k + 2]]; float det = (B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z); if (Mathf.Abs(det) < 1e-6f) continue;
+                    float e = ((x - A.x) * (C.z - A.z) - (C.x - A.x) * (z - A.z)) / det, f = ((B.x - A.x) * (z - A.z) - (x - A.x) * (B.z - A.z)) / det; if (e < 0f || f < 0f || e + f > 1f) continue;
+                    float g = A.y + e * (B.y - A.y) + f * (C.y - A.y); if (g > h && g < top) h = g;
+                }
+            return h;
+        }
+
+        /// <summary>Shuts one entrance. The steel is the clearance bar's own (its place on the sheet, its facade numbers), in galvanized gray.</summary>
+        static bool ShutGate(CityTileCache.Decoded d, CityTileCache.MeshArrays q, int room, int[] floor, HashSet<int> inside, Mouth m)
+        {
+            // the bar: its corners are the look's pattern
+            int steel = -1, sub = -1;
+            for (int s = 0; s < q.subs && sub < 0; s++)
+                for (int k = 0; k < q.idxN[s] && s != room; k++)
+                    if (m.Box(q.v[q.idx[s][k]], 0.45f, m.w - 0.45f, -0.24f, -0.08f, m.street + 1.2f, m.head)) { steel = q.idx[s][k]; sub = s; break; }
+            if (steel < 0) return false;
+            // what goes: the room behind (all of it), the bar, the post in the middle of the lane - drawn and, the post, solid
+            Drop(q, room, i => inside.Contains(i));
+            for (int s = 0; s < q.subs; s++)
+                if (s != room) Drop(q, s, i => m.Box(q.v[i], 0.45f, m.w - 0.45f, -0.24f, -0.08f, m.street + 1.2f, m.head) || m.Box(q.v[i], m.w * 0.5f - 0.12f, m.w * 0.5f + 0.12f, -0.46f, -0.22f, m.street - 0.4f, m.street + 1.1f));
+            var solid = d.meshes[7];
+            if (solid != null) for (int s = 0; s < solid.subs; s++) Drop(solid, s, i => m.Box(solid.v[i], m.w * 0.5f - 0.12f, m.w * 0.5f + 0.12f, -0.46f, -0.22f, m.street - 0.4f, m.street + 1.1f));
+            // the floor's first foot stays, as the sill the shutter stands on
+            float keep = Mathf.Clamp01((GateIn + 0.04f) / m.deep);
+            for (int e = 0; e < 2; e++)
+            {
+                int to = floor[2 + e], from = floor[1 - e];
+                q.v[to] = Vector3.Lerp(q.v[from], q.v[to], keep);
+                for (int c = 0; c < 4; c++)
+                {
+                    if (q.uv[c] is Vector2[] u2) u2[to] = Vector2.Lerp(u2[from], u2[to], keep);
+                    else if (q.uv[c] is Vector3[] u3) u3[to] = Vector3.Lerp(u3[from], u3[to], keep);
+                    else if (q.uv[c] is Vector4[] u4) u4[to] = Vector4.Lerp(u4[from], u4[to], keep);
+                }
+            }
+            Undrop(q, room, floor);
+
+            var pen = new Pen(q, sub, steel, m);
+            float y0 = m.street, y1 = m.head, yd = Mathf.Max(y1 - Drum, y0 + 1.5f), s0 = Rail, s1 = m.w - Rail;
+            // the rails, from the wall's face to the shutter
+            pen.Tint(0.62f, 0.64f, 0.66f);
+            pen.Quad(new Vector3(Rail, 0.02f, y0), new Vector3(Rail, GateIn, y0), new Vector3(Rail, GateIn, y1), new Vector3(Rail, 0.02f, y1), 1f, 0f);
+            pen.Quad(new Vector3(m.w - Rail, GateIn, y0), new Vector3(m.w - Rail, 0.02f, y0), new Vector3(m.w - Rail, 0.02f, y1), new Vector3(m.w - Rail, GateIn, y1), -1f, 0f);
+            pen.Quad(new Vector3(0f, 0.02f, y0), new Vector3(Rail, 0.02f, y0), new Vector3(Rail, 0.02f, y1), new Vector3(0f, 0.02f, y1), 0f, -1f);
+            pen.Quad(new Vector3(m.w - Rail, 0.02f, y0), new Vector3(m.w, 0.02f, y0), new Vector3(m.w, 0.02f, y1), new Vector3(m.w - Rail, 0.02f, y1), 0f, -1f);
+            // the drum's box under the lintel
+            pen.Tint(0.70f, 0.72f, 0.74f);
+            pen.Quad(new Vector3(s0, 0.06f, yd), new Vector3(s1, 0.06f, yd), new Vector3(s1, 0.06f, y1), new Vector3(s0, 0.06f, y1), 0f, -1f);
+            pen.Quad(new Vector3(s0, GateIn, yd), new Vector3(s1, GateIn, yd), new Vector3(s1, 0.06f, yd), new Vector3(s0, 0.06f, yd), 0f, 0f, -1f);
+            // the slats: each leans out toward its foot, over a dark lip
+            int n = Mathf.Max(4, Mathf.RoundToInt((yd - y0) / Slat)); float h = (yd - y0) / n;
+            for (int k = 0; k < n; k++)
+            {
+                float a = y0 + k * h, b = a + h * 0.86f, c = a + h;
+                float shade = k == 0 ? 0.52f : 0.80f + 0.035f * ((k * 7 + d.tx * 3 + d.tz) & 1);
+                pen.Tint(shade, shade * 1.015f, shade * 1.03f);
+                pen.Quad(new Vector3(s0, GateIn - 0.035f, a), new Vector3(s1, GateIn - 0.035f, a), new Vector3(s1, GateIn, b), new Vector3(s0, GateIn, b), 0f, -1f, 0.16f);
+                pen.Tint(0.40f, 0.41f, 0.42f);
+                pen.Quad(new Vector3(s0, GateIn, b), new Vector3(s1, GateIn, b), new Vector3(s1, GateIn - 0.035f, c), new Vector3(s0, GateIn - 0.035f, c), 0f, -1f, -0.5f);
+            }
+            pen.Done();
+            // a car bumps into it (the bumped mesh is its own where a tile has things that are only drawn)
+            if (solid != null)
+            {
+                int s = 0; for (int k = 1; k < solid.subs; k++) if (solid.idxN[k] > solid.idxN[s]) s = k;
+                var wall = new Pen(solid, s, solid.idxN[s] > 0 ? solid.idx[s][0] : 0, m);
+                wall.Quad(new Vector3(0f, GateIn - 0.04f, y0 - 0.2f), new Vector3(m.w, GateIn - 0.04f, y0 - 0.2f), new Vector3(m.w, GateIn - 0.04f, y1), new Vector3(0f, GateIn - 0.04f, y1), 0f, -1f);
+                wall.Done();
+            }
+            return true;
+        }
+
+        /// <summary>The triangles whose three corners are all <paramref name="gone"/> draw nothing any more.</summary>
+        static void Drop(CityTileCache.MeshArrays q, int sub, Func<int, bool> gone)
+        {
+            var I = q.idx[sub]; int n = q.idxN[sub];
+            for (int k = 0; k + 2 < n; k += 3) if (gone(I[k]) && gone(I[k + 1]) && gone(I[k + 2])) I[k + 1] = I[k + 2] = I[k];
+        }
+        /// <summary>The floor's own two triangles again (they went with the room).</summary>
+        static void Undrop(CityTileCache.MeshArrays q, int sub, int[] f)
+        {
+            var I = q.idx[sub]; int n = q.idxN[sub], t = 0;
+            for (int k = 0; k + 2 < n && t < 2; k += 3)
+                if (I[k + 1] == I[k] && I[k + 2] == I[k] && I[k] >= f[0] && I[k] <= f[3])
+                {
+                    var x = new Vector3Int(f[0], t == 0 ? f[1] : f[2], t == 0 ? f[2] : f[3]);
+                    // (round the way its normal looks)
+                    if (Vector3.Dot(Vector3.Cross(q.v[x.y] - q.v[x.x], q.v[x.z] - q.v[x.x]), Vector3.up) < 0f) x = new Vector3Int(x.x, x.z, x.y);
+                    I[k] = x.x; I[k + 1] = x.y; I[k + 2] = x.z; t++;
+                }
+        }
+
+        /// <summary>Quads added to a mesh that is still arrays: every number a corner of <c>like</c> has, but its place, its normal, its tint and its place on the sheet.</summary>
+        sealed class Pen
+        {
+            readonly CityTileCache.MeshArrays q; readonly int sub, like; readonly Mouth m; Color32 tint; readonly Vector3 at; readonly Vector2 uv0;
+            readonly List<Vector3> v = new List<Vector3>(), nrm = new List<Vector3>(); readonly List<Color32> col = new List<Color32>(); readonly List<Vector2> uv = new List<Vector2>(); readonly List<int> idx = new List<int>();
+            public Pen(CityTileCache.MeshArrays q, int sub, int like, Mouth m)
+            {
+                this.q = q; this.sub = sub; this.like = like; this.m = m; at = q.n > 0 ? q.v[like] : default; if (q.col != null && q.n > 0) tint = q.col[like];
+                uv0 = q.uv[0] is Vector2[] a ? a[like] : q.uv[0] is Vector3[] b ? (Vector2)b[like] : q.uv[0] is Vector4[] c ? (Vector2)c[like] : default;
+            }
+            static byte B(float k) => (byte)(Mathf.Clamp(Mathf.RoundToInt(k * 127.5f), 45, 254) & 0xFE);   // CityMeshes.TintByte
+            public void Tint(float r, float g, float b) => tint = new Color32(B(r), B(g), B(b), tint.a);
+            /// <summary>Corners as (s, o, y), left foot, right foot, right top, left top as one stands before it; n: along, into, up.</summary>
+            public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, float ns, float no, float ny = 0f)
+            {
+                var n = new Vector3(m.along.x * ns + m.into.x * no, ny, m.along.y * ns + m.into.y * no).normalized; int k = v.Count;
+                foreach (var p in new[] { a, b, c, d })
+                {
+                    v.Add(m.P(p.x, p.y, p.z)); nrm.Add(n); col.Add(tint);
+                    uv.Add(new Vector2(uv0.x + (p.x + p.y) * 0.5f, uv0.y + (p.z - at.y) / 8f));   // (CityMeshes.GfUv: 2 m across, 8 m up)
+                }
+                if (Vector3.Dot(Vector3.Cross(v[k + 1] - v[k], v[k + 2] - v[k]), n) >= 0f) idx.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
+                else idx.AddRange(new[] { k, k + 2, k + 1, k, k + 3, k + 2 });
+            }
+            public void Done()
+            {
+                int n0 = q.n, n = n0 + v.Count;
+                Grow(ref q.v, n0, n); for (int i = 0; i < v.Count; i++) q.v[n0 + i] = v[i];
+                if (q.nrm != null) { Grow(ref q.nrm, n0, n); for (int i = 0; i < v.Count; i++) q.nrm[n0 + i] = nrm[i]; }
+                if (q.col != null) { Grow(ref q.col, n0, n); for (int i = 0; i < v.Count; i++) q.col[n0 + i] = col[i]; }
+                if (q.tan != null) { Grow(ref q.tan, n0, n); for (int i = 0; i < v.Count; i++) q.tan[n0 + i] = q.tan[like]; }
+                for (int c = 0; c < 4; c++)
+                {
+                    if (q.uv[c] is Vector2[] u2) { Grow(ref u2, n0, n); for (int i = 0; i < v.Count; i++) u2[n0 + i] = c == 0 ? uv[i] : u2[like]; q.uv[c] = u2; }
+                    else if (q.uv[c] is Vector3[] u3) { Grow(ref u3, n0, n); for (int i = 0; i < v.Count; i++) { var w = u3[like]; if (c == 0) { w.x = uv[i].x; w.y = uv[i].y; } u3[n0 + i] = w; } q.uv[c] = u3; }
+                    else if (q.uv[c] is Vector4[] u4) { Grow(ref u4, n0, n); for (int i = 0; i < v.Count; i++) { var w = u4[like]; if (c == 0) { w.x = uv[i].x; w.y = uv[i].y; } u4[n0 + i] = w; } q.uv[c] = u4; }
+                }
+                int k0 = q.idxN[sub]; Grow(ref q.idx[sub], k0, k0 + idx.Count); for (int i = 0; i < idx.Count; i++) q.idx[sub][k0 + i] = n0 + idx[i];
+                q.idxN[sub] = k0 + idx.Count; q.n = n; if (n > 65535) q.u32 = true;
+            }
+            static void Grow<T>(ref T[] a, int have, int want)
+            {
+                if (a.Length >= want) return;
+                var b = ArrayPool<T>.Shared.Rent(want); Array.Copy(a, b, have); ArrayPool<T>.Shared.Return(a); a = b;
+            }
+        }
+    }
+}
