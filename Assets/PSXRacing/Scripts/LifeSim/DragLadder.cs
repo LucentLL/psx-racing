@@ -104,7 +104,8 @@ namespace PSXRacing.LifeSim
             float Roll(float a, float b) => a + (b - a) * (float)rng.NextDouble();
             bool Go(Racer x, out float et, out float at)
             {
-                et = x.dial * (1f + (1f - x.skill) * 0.012f + Roll(-0.005f, 0.005f)); float reaction = Mathf.Clamp(Mathf.Lerp(0.74f, 0.46f, x.skill) + Roll(-0.04f, 0.04f), 0.45f, 0.75f); bool red = rng.NextDouble() < 0.04; if (red) reaction = -Roll(0.02f, 0.12f);
+                // (the same seven runs: the best driver 3 % under what his car promises, the worst 7 % over it)
+                et = x.dial * (0.97f + (1f - x.skill) * 0.10f + Roll(-0.005f, 0.005f)); float reaction = Mathf.Clamp(Mathf.Lerp(0.74f, 0.46f, x.skill) + Roll(-0.04f, 0.04f), 0.45f, 0.75f); bool red = rng.NextDouble() < 0.04; if (red) reaction = -Roll(0.02f, 0.12f);
                 at = red ? 1000f - reaction : reaction + et; return red;   // (a red light loses to anything but an earlier one)
             }
             p.redA = Go(p.a, out p.etA, out float a0); p.redB = Go(p.b, out p.etB, out float b0); p.won = a0 <= b0 ? 0 : 1;
