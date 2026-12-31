@@ -56,7 +56,7 @@ namespace PSXRacing.EditorTools
         public static void Compile()
         {
             Open(); int bad = 0; var pass = ShaderUtil.GetShaderData(Shader.Find("PSX/Lit")).GetSubshader(0).GetPass(0);
-            foreach (var set in new[] { "", "PSX_HD", "PSX_FACADE", "PSX_FACADE PSX_HD", "PSX_FACADE PSX_HD PSX_SKYVIS", "PSX_FACADE PSX_HD PSX_UPTOWN_LOOK" })
+            foreach (var set in Env("CFX_KINDS", ";PSX_HD;PSX_FACADE;PSX_FACADE PSX_HD;PSX_FACADE PSX_HD PSX_SKYVIS;PSX_FACADE PSX_HD PSX_UPTOWN_LOOK").Split(';'))
             {
                 var r = pass.CompileVariant(UnityEditor.Rendering.ShaderType.Fragment, set.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64, true);
                 string err = ""; foreach (var m in r.Messages) if (m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error) err += $" [{m.message} line {m.line}]";
@@ -71,6 +71,8 @@ namespace PSXRacing.EditorTools
         static void Houses()
         {
             if (Env("CFX_TAG", "") == "") return;
+            // (not by its PSX_CITY_ switch: that is one of the bake's own, and the tiles are refused) only what the views draw is compiled
+            if (Env("CFX_NOWARM", "") == "1") CityShaderWarm.Enabled = false;
             var kit = CityKit.Get(); if (kit == null || kit.slots == null) return;
             foreach (var (slot, name) in new[] { (CityMeshes.Slot.HouseDetail, "CityHouseDetail"), (CityMeshes.Slot.HouseShingle, "CityHouseShingle") })
             {
