@@ -413,6 +413,7 @@ namespace PSXRacing.LifeSim
                         b.bonusPaid = true;
                         o.bonus = BonusFor(trackId);
                         s.money += o.bonus;
+                        RaceLedger.Add("TRACK RECORD", o.bonus);
                         s.streetRep = Mathf.Min(100f, s.streetRep + RecordRep);
                     }
                 }

@@ -17,6 +17,17 @@ namespace PSXRacing.LifeSim
         public string mag = "";
         public int level;
         public string title = "", head = "";
+        // ---- the magazine's answer (v42, RaceFootage.Answer.cs) ----
+        /// <summary>Sent and not answered yet; what they will say, and the words of a no.</summary>
+        public bool waiting;
+        public int want;
+        public string no = "";
+        /// <summary>The day the answer comes, then the day it came. 0 = from before there were answers.</summary>
+        public int answerDay;
+        /// <summary>The rep it brought; the recording's id; the answer was shown to the player.</summary>
+        public int gain;
+        public string file = "", car = "";
+        public bool seen;
     }
 
     /// <summary>A burned disc on the desk. The price is the recording's on the day it was burned.</summary>
@@ -50,7 +61,7 @@ namespace PSXRacing.LifeSim
     ///
     /// Switch: PSX_FOOTAGE=1 / 0 (the LAB's row "footage"). Off = the shelf and the video counter as before.
     /// </summary>
-    public static class RaceFootage
+    public static partial class RaceFootage
     {
         /// <summary>The row as the game is delivered.</summary>
         public const bool StartsOn = true;   // 12-26: the pages by pad, finger and keys, a real race watched back, and the self-test with the row off are through
@@ -123,7 +134,7 @@ namespace PSXRacing.LifeSim
         {
             if (s == null || s.footage == null) return null;
             int month = TrackRecords.MonthKey(day);
-            return s.footage.Find(u => u != null && u.mag == mag && u.level == Cover && TrackRecords.MonthKey(u.day) == month);
+            return s.footage.Find(u => u != null && u.mag == mag && u.level == Cover && TrackRecords.MonthKey(RanOn(u)) == month);
         }
 
         /// <summary>The magazine that takes this sort of race.</summary>
@@ -240,6 +251,13 @@ namespace PSXRacing.LifeSim
             var roots = h.Roots;
             bool whole = u == null || (u.roots.Count == roots.Count && u.roots.TrueForAll(roots.Contains));
             string what = whole ? "This one" : "Footage from this race", day = DayOf(u != null ? u.day : h.usedDay);
+            if (way == Tapes.Way.Magazine && u != null)
+            {
+                string mag = MagName(u.mag.Length > 0 ? u.mag : MagOf(h));
+                if (Waits(u)) return what + " is with " + mag + " since " + day + ". They will write to you. No CD of it any more.";
+                if (Refused(u)) return mag + " did not run " + (whole ? "this one" : "footage from this race") + ". No CD of it any more.";
+                day = DayOf(RanOn(u));
+            }
             return way == Tapes.Way.Disc ? what + " went to CD on " + day + "."
                                          : what + " ran in " + MagName(u != null && u.mag.Length > 0 ? u.mag : MagOf(h)) + " on " + day + ".";
         }

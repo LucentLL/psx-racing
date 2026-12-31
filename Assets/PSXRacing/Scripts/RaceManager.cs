@@ -366,9 +366,13 @@ namespace PSXRacing
             // the results screen would mean one press did two things.
             bool padContinue = pad != null && pad.buttonSouth.wasPressedThisFrame &&
                                !PauseMenu.IsOpen;
+            // The results' own page (RaceResults): its button, and the keys a page is left with.
+            bool pageOn = RaceResults.TakePress() || RaceResults.Open && kb != null && !PauseMenu.IsOpen &&
+                          (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame);
             if (State == RaceState.Finished &&
-                ((kb != null && kb.rKey.wasPressedThisFrame) || touchContinue || padContinue))
+                ((kb != null && kb.rKey.wasPressedThisFrame) || touchContinue || padContinue || pageOn))
             {
+                if (RaceResults.Holds(this)) return;
                 // From the LifeSim, R returns home with the result in the
                 // mailbox; standalone it just restarts the race as before.
                 if (RaceHandoff.FromLifeSim)

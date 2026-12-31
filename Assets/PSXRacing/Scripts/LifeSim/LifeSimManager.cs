@@ -1610,6 +1610,7 @@ namespace PSXRacing.LifeSim
             if (s.saveVersion < 39) MigrateToPistons(s);
             if (s.saveVersion < 40) MigrateToShells(s);
             if (s.saveVersion < 41) MigrateToWear(s);
+            if (s.saveVersion < 42) MigrateToDriverFile(s);
             RepairPreCareerMisses(s);
         }
 
@@ -1655,6 +1656,17 @@ namespace PSXRacing.LifeSim
             s.roadsideMonth = 0;
             s.roadsideUsed = 0;
             s.saveVersion = 32;
+        }
+
+        /// <summary>
+        /// v42, PC153 (2026-12-31): a magazine's answer that is on its way (FootageUse), what the player's page counts from now on
+        /// (DriverFile) and where his icons stand on the computer. An older career has none of them; what it knows itself is read
+        /// when the page is opened. Idempotent; throws nothing on a null.
+        /// </summary>
+        public static void MigrateToDriverFile(LifeState s)
+        {
+            if (s == null || CodeVersion < 42) return;
+            s.saveVersion = 42;
         }
 
         /// <summary>

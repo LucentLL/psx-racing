@@ -1460,6 +1460,7 @@ namespace PSXRacing.LifeSim
             if (FateDue()) tab = "fate";   // R1c-A: the hospital, a write-off, the obituary come first
             PopupGate();   // v31: a waiting notice takes the page (LifeHomeScreen.HomePC.cs)
             ClubMatchGate();   // clubs152: the result of a club match, once (LifeHomeScreen.ClubMatch.cs)
+            MagAnswerGate();   // pc153: a magazine has answered; back from a recording (LifeHomeScreen.MagAnswer.cs)
             RecordsGate();   // v35: a month's track times, once (LifeHomeScreen.Records.cs)
             // Round PCMODEL-1215: the computer's pages are shown on the modelled PC's screen and laid out
             // for it; every other page gets the window back (LifeHomeScreen.Device.cs).
@@ -1594,6 +1595,7 @@ namespace PSXRacing.LifeSim
                 case "jobs": BuildJobs(); break;
                 case "club": BuildClub(); break;
                 case "clubmatch": BuildClubMatch(); break;
+                case "magnote": BuildMagNote(); break;   // pc153: LifeHomeScreen.MagAnswer.cs
                 case "clubroads": BuildClubRoads(); break;
                 case "events": BuildEvents(); break;   // v29: LifeHomeScreen.Events.cs
                 case "eventgap": BuildEventGap(); break;   // life148: LifeHomeScreen.EventGap.cs

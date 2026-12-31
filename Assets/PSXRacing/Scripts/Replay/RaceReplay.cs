@@ -789,7 +789,7 @@ namespace PSXRacing
             {
                 // Offered on the results screen only.
                 if (rm == null || rm.State != RaceManager.RaceState.Finished || !Available) return;
-                if (PauseMenu.IsOpen) return;
+                if (PauseMenu.IsOpen || RaceResults.Open) return;
                 bool want = (kb != null && kb.vKey.wasPressedThisFrame) ||
                             (pad != null && pad.buttonWest.wasPressedThisFrame) ||
                             (touch != null && touch.ActionPressed);

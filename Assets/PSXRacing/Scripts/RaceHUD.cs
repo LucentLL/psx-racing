@@ -1118,7 +1118,8 @@ namespace PSXRacing
                                                  (rm.RetiredCount > 1 ? "S" : "") + " OUT (DNF)" : "");
                     center = head +
                              "\n\n" + how +
-                             (!RaceHandoff.FromLifeSim ? " TO RESTART"
+                             (RaceResults.On && !RaceHandoff.Delivery ? " FOR THE RESULTS"
+                              : !RaceHandoff.FromLifeSim ? " TO RESTART"
                               : Edition.HasCareer ? " TO GO HOME" : " TO CONTINUE") +
                              ReplayOffer(touch);
                     break;

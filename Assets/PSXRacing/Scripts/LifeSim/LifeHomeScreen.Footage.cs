@@ -91,7 +91,7 @@ namespace PSXRacing.LifeSim
             {
                 if (!footBinArmed) { footBinArmed = true; focusAfterRebuild = "foot_delete"; Rebuild(); return; }
                 footBinArmed = false;
-                Toast(Tapes.Remove(file) ? "DELETED: " + RaceFootage.TitleOf(file) : "THE FILE WOULD NOT GO");
+                Toast(RaceFootage.Drop(S, file) ? "DELETED: " + RaceFootage.TitleOf(file) : "THE FILE WOULD NOT GO");
                 tapeSel = "";
                 shelfCache = null;
                 Rebuild();
@@ -107,10 +107,7 @@ namespace PSXRacing.LifeSim
                 PcButton("CD OR MAGAZINE", rx, by, rw, bh, () => { footChoose = true; footBinArmed = false; focusAfterRebuild = "foot_back"; Rebuild(); }).gameObject.name = "Btn_foot_way";
                 by += bh + 6f;
             }
-            PcButton("WATCH", rx, by, rw, bh, () =>
-            {
-                if (!TapePlayback.Play(file, out string why)) Toast("IT WILL NOT PLAY: " + why);
-            }).gameObject.name = "Btn_foot_watch";
+            PcButton("WATCH", rx, by, rw, bh, () => WatchTape(file, "footage")).gameObject.name = "Btn_foot_watch";
         }
 
         /// <summary>A file's state in a word: what became of it, or whose it is.</summary>
@@ -118,6 +115,9 @@ namespace PSXRacing.LifeSim
         {
             if (RaceFootage.Foreign(S, f)) return f.ownerName.Length > 0 ? f.ownerName.ToUpperInvariant() : "NOT YOURS";
             var way = RaceFootage.WayOf(S, f);
+            var u = way == Tapes.Way.Magazine ? RaceFootage.UseOf(S, f) : null;
+            if (RaceFootage.Waits(u)) return "SENT";
+            if (RaceFootage.Refused(u)) return "TURNED DOWN";
             return way == Tapes.Way.Disc ? "ON CD" : way == Tapes.Way.Magazine ? "IN PRINT" : "";
         }
 
@@ -173,7 +173,8 @@ namespace PSXRacing.LifeSim
         void FootageChoice(Tapes.Header f, float x, float y, float cw, float foot)
         {
             string mag = RaceFootage.MagOf(f), name = RaceFootage.MagName(mag);
-            int level = RaceFootage.LevelNow(S, f);
+            bool letters = RaceFootage.Letters;   // (they write back in some days: RaceFootage.Answer.cs)
+            int level = letters ? RaceFootage.Mention : RaceFootage.LevelNow(S, f);
             PcPara(RaceFootage.TitleOf(f), 22, x, ref y, cw, PcInk, bold: true);
             PcPara(level > 0
                 ? "Burn it or send it in, not both. That goes for any clip cut from this race too. You can still watch it here."
@@ -195,7 +196,9 @@ namespace PSXRacing.LifeSim
             }
             Way(x, "cds16", "BURN TO CD", "The video store pays " + MenuKit.Money(Tapes.Price(f)) + " for it.", "The disc stays on your desk until you sell it at the store.");
             bool second = level > 0 && level < RaceFootage.Level(f);
-            if (level > 0) Way(x + half + G, "site16", name, "They would give it " + RaceFootage.LevelWord(level) + "." + (second ? " This month's cover is yours already." : ""), RaceFootage.Promise(S, mag, level));
+            if (letters) Way(x + half + G, "site16", name, "They write back in a few days. If they like it, it is on their site for the month and brings " + (mag == RaceFootage.LegalMagId ? "racing" : "street") + " rep, no money.",
+                "They may say no. It cannot go to CD after that either.");
+            else if (level > 0) Way(x + half + G, "site16", name, "They would give it " + RaceFootage.LevelWord(level) + "." + (second ? " This month's cover is yours already." : ""), RaceFootage.Promise(S, mag, level));
             else Way(x + half + G, "site16", name, "\"" + RaceFootage.NoThanks(f) + "\"", "");
             low = Mathf.Max(low - 6f, foot + 46f + 12f + bh);
             float boxFoot = low - bh - 12f;
@@ -216,6 +219,16 @@ namespace PSXRacing.LifeSim
             }).gameObject.name = "Btn_foot_burn";
             if (level > 0) PcButton("SEND IT TO " + name, x + half + G + 14f, low, pw, bh, () =>
             {
+                if (letters)
+                {
+                    var sent = RaceFootage.Send(S, f, out string no);
+                    footChoose = false;
+                    shelfCache = null;
+                    focusAfterRebuild = "foot_" + f.id;
+                    Rebuild();
+                    Toast(sent != null ? "SENT TO " + name + ". THEY WRITE BACK IN A FEW DAYS." : no);
+                    return;
+                }
                 var u = RaceFootage.Publish(S, f, out int gain, out string why);
                 footChoose = false;
                 shelfCache = null;
@@ -326,27 +339,24 @@ namespace PSXRacing.LifeSim
         /// <summary>LOW BEAM or LAP CHART in the browser: this month's cover, the player's stories they ran, and how to send one.</summary>
         void SiteMagazine(Place p, ref float cy, float px, float pw)
         {
-            string me = string.IsNullOrEmpty(S.playerName) ? "a local driver" : S.playerName;
-            var cover = RaceFootage.CoverOf(S, p.id, S.day);
-            PcPara("ON THE COVER THIS MONTH", 20, px, ref cy, pw, PcAccentInk, bold: true);
-            if (cover != null)
-            {
-                PcPara(cover.head, 28, px, ref cy, pw, PcInk, bold: true);
-                PcPara(me + " at " + cover.title + ".", 20, px, ref cy, pw, PcInk);
-            }
-            else PcPara("Still open. What have you got?", 20, px, ref cy, pw, PcInk);
-            cy -= 6f;
+            MagThisMonth(p, ref cy, px, pw);   // with a WATCH on each: LifeHomeScreen.MagAnswer.cs
             var ran = new List<FootageUse>();
+            int month = TrackRecords.MonthKey(S.day);
             if (S.footage != null)
-                for (int i = S.footage.Count - 1; i >= 0 && ran.Count < 12; i--)
-                    if (S.footage[i] != null && S.footage[i].mag == p.id && S.footage[i] != cover) ran.Add(S.footage[i]);
+                for (int i = S.footage.Count - 1; i >= 0; i--)
+                {
+                    var u = S.footage[i];
+                    if (u == null || u.mag != p.id) continue;
+                    if (RaceFootage.Waits(u)) PcPara("WITH US NOW:  " + u.title + ".  You will hear from us by " + RaceFootage.DayOf(u.day + RaceFootage.AnswerTo) + ".", 20, px, ref cy, pw, PcInk);
+                    else if (u.level > 0 && TrackRecords.MonthKey(RaceFootage.RanOn(u)) != month && ran.Count < 6) ran.Add(u);
+                }
             if (ran.Count > 0)
             {
-                PcPara("FROM YOU, SO FAR", 20, px, ref cy, pw, PcAccentInk, bold: true);
+                PcPara("FROM YOU, BEFORE", 20, px, ref cy, pw, PcAccentInk, bold: true);
                 foreach (var u in ran)
                 {
                     PcPara(u.head, 20, px, ref cy, pw, PcInk, bold: true);
-                    PcPara(u.title + ".  " + (u.level == RaceFootage.Cover ? "The cover" : u.level == RaceFootage.Page ? "A full page" : "A mention") + ", " + RaceFootage.DayOf(u.day), 20, px, ref cy, pw, PcDim);
+                    PcPara(u.title + ".  " + (u.level == RaceFootage.Cover ? "The cover" : u.level == RaceFootage.Page ? "A full page" : "A mention") + ", " + RaceFootage.DayOf(RaceFootage.RanOn(u)), 20, px, ref cy, pw, PcDim);
                 }
                 cy -= 6f;
             }

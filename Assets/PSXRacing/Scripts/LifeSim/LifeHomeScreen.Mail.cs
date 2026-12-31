@@ -214,8 +214,9 @@ namespace PSXRacing.LifeSim
             string what = null;
             UnityEngine.Events.UnityAction act = null;
             void Go(string page) { mailDoor = page; tab = page; Rebuild(); }
-            string head = mailOpen.subject;
-            if (kind == HomeMail.Kind.Bill) { what = "SEE ALL YOUR BILLS"; act = () => { billsView = ""; Go("bills"); }; }
+            string head = mailOpen.subject, mag = RaceFootage.Up ? RaceFootage.MagOfMail(mailOpen) : null;
+            if (mag != null) { what = "SEE THEIR SITE"; act = () => OpenSite(Places.ById(mag)); }
+            else if (kind == HomeMail.Kind.Bill) { what = "SEE ALL YOUR BILLS"; act = () => { billsView = ""; Go("bills"); }; }
             else if (head.StartsWith("AN INVITATION"))
             {
                 var club = System.Array.Find(Clubs.All, c => head.EndsWith(c.name));
