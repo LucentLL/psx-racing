@@ -49,7 +49,9 @@ namespace PSXRacing.City
                 foreach (int k in segs) { var e = map.edges[k >> 12]; int j = k & 0xFFF; if (j + 1 >= e.pts.Length) continue; Vector2 a = e.pts[j], ab = e.pts[j + 1] - a; float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-6f, ab.sqrMagnitude)), q = (a + ab * t - p).sqrMagnitude; if (q < best || q == best && e.index < edge) { best = q; edge = e.index; } }
                 if (edge < 0) continue; tm.streetTrees.Add(new StreetTree { foot = g, edge = edge, side = (sbyte)(1 + tpAll[i].kind), dress = (byte)DressPoint, station = tpAll[i].w }); stood++;
             }
-            Debug.Log($"[TreePoints] {stood} of {mine.Count} trees of the list stand in this tile");
+            // (GROUND 12-31) the game's own street tree within 15 ft of one read off the photo is that same tree, a little beside it: it goes
+            int own = tm.streetTrees.RemoveAll(q => { if (q.dress == DressPoint) return false; foreach (int i in mine) { var p = tpAll[i].p; float dx = p.x - o.x - q.foot.x, dz = p.y - o.z - q.foot.z; if (dx * dx + dz * dz < 4.5f * 4.5f) return true; } return false; });
+            Debug.Log($"[TreePoints] {stood} of {mine.Count} trees of the list stand in this tile, {own} of the game's own beside them left out");
         }
         static bool TpOver(Bucket b, Vector3 g)
         {
