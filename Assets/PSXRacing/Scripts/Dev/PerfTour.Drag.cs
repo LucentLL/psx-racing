@@ -568,7 +568,7 @@ namespace PSXRacing
         IEnumerator DragMerge(CityWorld world)
         {
             var line = DragLine.Active; if (line == null) { DragSay("MERGE none: the row dragline is off"); yield break; } yield return DragStand(world, 150f, -158f, 150f, 0.2f); for (float w0 = Time.realtimeSinceStartup; !DragLine.Settled && Time.realtimeSinceStartup - w0 < 60f;) yield return null;
-            foreach (bool old in new[] { false, true })
+            foreach (bool old in System.Environment.GetEnvironmentVariable("PSX_MERGE_OLD") == "1" ? new[] { false, true } : new[] { false })   // (1: the old rule as well, to see what it did)
             {
                 int stuck = 0, n = 0; foreach (float by in old ? new[] { -3f, 0f, 3f } : new[] { -20f, -9f, -3f, 0f, 3f, 9f, 20f })
                 {
@@ -580,6 +580,21 @@ namespace PSXRacing
                 DragSay($"MERGE {(old ? "OLD" : "new")}: {stuck} of {n} stuck or too close{(old ? "" : stuck == 0 ? " -> PASS" : " -> FAIL")}");
             }
             DragLine.ToolOldOrder = false;
+            // (and the player's other car comes home at the same time: by the left side across the way of a pair from the right, or by one road with a pair)
+            var run = DragRun.Active; int bad = 0, tries = 0; if (run == null || run.rival == null) yield break;
+            foreach (var (lane, left, side) in new[] { (1, 80f, 1), (1, 100f, 1), (1, 120f, 1), (1, 140f, 1), (1, 160f, 1), (2, 70f, 1), (2, 112f, 1), (1, 85f, 0), (1, 128f, 0) })
+            {
+                if (DragLate("merge")) break; var two = line.ToolTwoHome(side == 0 ? 120f : 900f, side == 1 ? 120f : 900f); run.rival.ToolHome(lane, left); float t0 = Time.time, called = -1f, home = -1f, close = 99f; bool thrown = false; tries++;
+                while (Time.time - t0 < 90f && (called < 0f || home < 0f))
+                {
+                    yield return null; var r = run.rival.car; var q = dragSite.Strip(r.transform.position.x, r.transform.position.z); var h = new Vector2(Vector3.Dot(r.transform.forward, dragSite.Down), Vector3.Dot(r.transform.forward, dragSite.Right)).normalized;
+                    foreach (var c in two[side].car) { thrown |= c.loose; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) close = Mathf.Min(close, (c.Here + c.Heading * (1.3f * i) - q - h * (1.3f * j)).magnitude - 1.8f); }
+                    if (called < 0f && two[side].step != DragLine.Step.Home && two[side].step != DragLine.Step.Line) called = Time.time - t0; if (home < 0f && run.rival.job != DragRival.Job.Home) home = Time.time - t0;
+                }
+                bool ok = called >= 0f && home >= 0f && !thrown && close > 0.2f; if (!ok) bad++;
+                DragSay($"MERGE with the other car, home by the {(lane < 2 ? "left" : "right")} side {DN(left, "0")} m before its place, the pair by the {(side == 0 ? "left" : "right")}: pair called at {DN(called)} s, the other car home at {DN(home)} s, nearest {DN(close)} m{(thrown ? ", THEY TOUCHED" : "")} -> {(ok ? "PASS" : called < 0f || home < 0f ? "STUCK" : "TOO CLOSE")}{(ok ? "" : "\n      " + DragLine.Tell())}");
+            }
+            DragSay($"MERGE with the other car: {bad} of {tries} stuck or too close -> {(bad == 0 ? "PASS" : "FAIL")}");
         }
 
         /// <summary>The free space between a car of the one pair and a car of the other, m: three rounds of 1.8 m on each.</summary>

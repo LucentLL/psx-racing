@@ -287,6 +287,10 @@ namespace PSXRacing
             }
             return gap;
         }
+        /// <summary>So far before the front of the rows a car that comes home by the right side crosses the way of the player's other car, home by the left one, m.</summary>
+        const float CrossM = 53f;
+        /// <summary>A car of the line is on that crossing now.</summary>
+        internal static bool Crosses { get { var l = Active; if (l == null || l.asleep || ToolOldOrder) return false; foreach (var d in l.duos) if (d.step == Step.Home && d.side == 1) foreach (var c in d.car) if (c.Left > 38f && c.Left <= CrossM) return true; return false; } }
         /// <summary>A pair of this side is at its tree or on the track.</summary>
         internal static bool Running(int side) { var l = Active; if (l != null) foreach (var d in l.duos) if (d.side == side && (d.clock.Running && Time.fixedTimeAsDouble < d.clock.Green + 25.0)) return true; return false; }
         bool Shut => run.shut != DragWeather.Shut.No;
@@ -465,7 +469,8 @@ namespace PSXRacing
                             if (c.Left < 1.2f) c.Take(home[d.side * 2 + i], 0.8f); else { want = 5f; break; }
                         }
                         var q = c.Here; bool track = Mathf.Abs(q.y) < 19.5f, tail = c.Left < 90f; c.top = track ? d.off ? Mathf.Min(16f, Coast(q.x)) : Coast(q.x) : tail ? 5f : 14f;
-                        want = Mathf.Min(c.top, DragRival.Creep(c.Left - Back(d))); var p = ToolOldOrder ? null : Before(d); if (p != null) want = Mathf.Min(want, DragRival.Creep(c.Left - Mathf.Max(p.car[0].Left, p.car[1].Left) - Gap + 0.3f)); break;   // (not past who is counted before him: he lets both cars in where the two ways home meet; the one crosses the other's row)
+                        want = Mathf.Min(c.top, DragRival.Creep(c.Left - Back(d))); var p = ToolOldOrder ? null : Before(d); if (p != null) want = Mathf.Min(want, DragRival.Creep(c.Left - Mathf.Max(p.car[0].Left, p.car[1].Left) - Gap + 0.3f)); if (d.side == 1 && c.Left > CrossM && !ToolOldOrder && run.rival != null && run.rival.lane < 2 && run.rival.HomeLeft > 6f && run.rival.HomeLeft < 50f) want = Mathf.Min(want, DragRival.Creep(c.Left - CrossM)); break;   // (not past who is counted before him: he lets both cars in where the two ways home meet; the one crosses the other's row)
+                        // (and the player's other car, home by the left side, crosses the way of the right one: who has less way to go to the crossing goes first)
                     }
                     case Step.ToBox: s0 = 13f + c.axle; want = Mathf.Min(6.5f, DragRival.Creep(c.Left - s0)); ready &= c.Left - s0 < 0.15f && c.v < 0.15f; break;
                     case Step.Burn:
