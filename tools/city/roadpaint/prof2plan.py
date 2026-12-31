@@ -153,6 +153,8 @@ def whites(nm,r,P,L,a,b,x,n=0,head=True):   # the white lines of the profile on 
         if len(D_)>1 and np.abs(np.degrees(np.arctan2(D_[:-1,0]*D_[1:,1]-D_[:-1,1]*D_[1:,0],(D_[:-1]*D_[1:]).sum(1)))).max()>2.: st_=.75   # a bend: no chord may turn by more than 5 degrees
         if getattr(r,'is_slip',False) or id(M) in WED:
             Z_=M[int(round(u)):int(round(v))+1]; Z_=Z_[np.isfinite(Z_).all(1)]; K=along(P,L,Z_); K=K if len(K)>1 or not id(M) in WED else []
+            if len(K)>1 and u<=a+.6 and .02<K[0][0]<1.5: k_=min(1.,(K[1][1]-K[0][1])/max(.3,K[1][0]-K[0][0]),key=abs); K=[(0.,K[0][1]-k_*K[0][0])]+list(K)   # the line comes over the joint from the piece before: it begins at the joint, not a yard behind it
+            if len(K)>1 and v>=b-.6 and .02<L-K[-1][0]<1.5: k_=min(1.,(K[-1][1]-K[-2][1])/max(.3,K[-1][0]-K[-2][0]),key=abs); K=list(K)+[(L,K[-1][1]+k_*(L-K[-1][0]))]
         for s in np.linspace(s0,s1,max(2,int((s1-s0)/st_)+1)) if not K else ():
             z=across(P,min(max(s,.05),L-.05),M[j0:j1])
             if np.isfinite(z): K.append((s,z))
