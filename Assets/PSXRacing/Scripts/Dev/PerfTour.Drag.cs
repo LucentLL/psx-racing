@@ -570,11 +570,13 @@ namespace PSXRacing
             {
                 int stuck = 0, n = 0; foreach (float by in old ? new[] { -3f, 0f, 3f } : new[] { -20f, -9f, -3f, 0f, 3f, 9f, 20f })
                 {
-                    if (DragLate("merge")) break; DragLine.ToolOldOrder = old; var two = line.ToolTwoHome(120f, 120f + by); float t0 = Time.time; var at = new[] { -1f, -1f }; n++;
-                    while (Time.time - t0 < 100f && (at[0] < 0f || at[1] < 0f)) { yield return null; for (int k = 0; k < 2; k++) if (at[k] < 0f && two[k].step != DragLine.Step.Home && two[k].step != DragLine.Step.Line) at[k] = Time.time - t0; }
-                    bool ok = at[0] >= 0f && at[1] >= 0f; if (!ok) stuck++; DragSay($"MERGE {(old ? "OLD" : "new")}, the right pair {DN(by)} m behind the left one: called at {DN(at[0])} s and {DN(at[1])} s -> {(ok ? "PASS" : "STUCK")}{(ok ? "" : "\n      " + DragLine.Tell())}");
+                    if (DragLate("merge")) break; DragLine.ToolOldOrder = old; var two = line.ToolTwoHome(120f, 120f + by); float t0 = Time.time; var at = new[] { -1f, -1f }; n++; float close = 99f; bool thrown = false;
+                    // (the free space between a car of the one pair and a car of the other: three rounds of 1.8 m on each)
+                    void Space() { foreach (var a in two[0].car) foreach (var b in two[1].car) { thrown |= a.loose || b.loose; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) close = Mathf.Min(close, (a.Here + a.Heading * (1.3f * i) - b.Here - b.Heading * (1.3f * j)).magnitude - 1.8f); } }
+                    while (Time.time - t0 < 100f && (at[0] < 0f || at[1] < 0f)) { yield return null; Space(); for (int k = 0; k < 2; k++) if (at[k] < 0f && two[k].step != DragLine.Step.Home && two[k].step != DragLine.Step.Line) at[k] = Time.time - t0; }
+                    bool ok = at[0] >= 0f && at[1] >= 0f && !thrown && close > 0.2f; if (!ok) stuck++; DragSay($"MERGE {(old ? "OLD" : "new")}, the right pair {DN(by)} m behind the left one: called at {DN(at[0])} s and {DN(at[1])} s, nearest {DN(close, "0.0")} m{(thrown ? ", THEY TOUCHED" : "")} -> {(ok ? "PASS" : at[0] < 0f || at[1] < 0f ? "STUCK" : "TOO CLOSE")}{(ok ? "" : "\n      " + DragLine.Tell())}");
                 }
-                DragSay($"MERGE {(old ? "OLD" : "new")}: {stuck} of {n} stuck{(old ? "" : stuck == 0 ? " -> PASS" : " -> FAIL")}");
+                DragSay($"MERGE {(old ? "OLD" : "new")}: {stuck} of {n} stuck or too close{(old ? "" : stuck == 0 ? " -> PASS" : " -> FAIL")}");
             }
             DragLine.ToolOldOrder = false;
         }

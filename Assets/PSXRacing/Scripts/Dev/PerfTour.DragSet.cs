@@ -131,6 +131,11 @@ namespace PSXRacing
             }
             foreach (var (name, what) in new[] { ("as_it_is", (string)null), ("no_sun_map", "sun"), ("no_car_map", "cars"), ("no_sky_map", "sky"), ("no_maps", "all three") }) { cut = what; yield return Two(name); DragSay($"SLAB {name}: level {SunShadows.Level}"); }
             cut = null; bool rel = HDRelief.On; HDRelief.On = !rel; yield return Two("relief_other"); HDRelief.On = rel;
+            // (what else takes the same share of every colour: the ambient occlusion, and his own car with its shadow and its lamps)
+            bool ao = PerfSwitches.AOOff; PerfSwitches.AOOff = !ao; yield return Two("no_ao"); PerfSwitches.AOOff = ao; bool smooth = PerfSwitches.AOSmooth; PerfSwitches.AOSmooth = !smooth; yield return Two("ao_smooth_other"); PerfSwitches.AOSmooth = smooth;
+            var parts = new List<Renderer>(); foreach (var r in car.GetComponentsInChildren<Renderer>()) if (r.enabled) { r.enabled = false; parts.Add(r); } var lamps = new List<Light>(); foreach (var l in car.GetComponentsInChildren<Light>()) if (l.enabled) { l.enabled = false; lamps.Add(l); }
+            yield return Two("no_car"); foreach (var r in parts) if (r != null) r.enabled = true; foreach (var l in lamps) if (l != null) l.enabled = true;
+            if (slab != null && slab.HasProperty("_HDNormal")) { var n = slab.GetTexture("_HDNormal"); slab.SetTexture("_HDNormal", Texture2D.normalTexture); yield return Two("flat_normal"); slab.SetTexture("_HDNormal", n); }
             if (slab != null && slab.IsKeywordEnabled("PSX_HD")) { slab.DisableKeyword("PSX_HD"); yield return Two("no_hd"); slab.EnableKeyword("PSX_HD"); }
             UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= hook; if (run != null) run.Tool = null; Destroy(keeper.gameObject);
         }

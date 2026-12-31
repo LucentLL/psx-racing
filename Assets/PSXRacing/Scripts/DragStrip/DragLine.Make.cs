@@ -121,6 +121,7 @@ namespace PSXRacing
         /// <summary>For the tools: nobody waits, two pairs come home at once, one from each side, so many metres from the front; the other two are far off. Returns the two.</summary>
         internal Duo[] ToolTwoHome(float left, float right)
         {
+            foreach (var d in duos) foreach (var c in d.car) foreach (var e in duos) foreach (var o in e.car) if (c != o && c.Box != null && o.Box != null) Physics.IgnoreCollision(c.Box, o.Box, !ToolOldOrder);
             order.Clear(); var two = new[] { duos[0], duos[1] }; for (int k = 0; k < duos.Count; k++) { duos[k].side = k & 1; Send(duos[k], k == 0 ? left : k == 1 ? right : 700f + 500f * (k - 2)); } sinceCall = 0f; return two;
         }
         /// <summary>For the tools: who stands where, and what the front of the line waits for.</summary>
