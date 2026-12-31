@@ -15,8 +15,8 @@ namespace PSXRacing.People
         /// <summary>The LAB row. Live: off takes them away, on puts them back.</summary>
         public static bool On { get; set; } = System.Environment.GetEnvironmentVariable("PSX_PEOPLE") is string v ? v == "1" : PlatformProfile.PC;
         /// <summary>The LAB row "peoplelook": round bodies lit round, calmer colors, sheen on leather, skin and shoes. Live.</summary>
-        public static bool Look { get => look; set { if (look == value) return; look = value; foreach (var p in Person.All) if (p.like != null) p.Dress(Cloth(p.fig, p.like)); } }
-        static bool look;
+        public static bool Look { get => look; set { if (look == value) return; look = value; foreach (var p in Person.All) if (p.like != null) p.Dress(); } }
+        static bool look = System.Environment.GetEnvironmentVariable("PSX_PEOPLELOOK") is string v ? v == "1" : PlatformProfile.PC;
         /// <summary>Past this many meters nobody moves (a shoulder's sway is under a pixel there).</summary>
         public const float MoveM = 70f;
 
@@ -87,10 +87,10 @@ namespace PSXRacing.People
         }
 
         /// <summary>A figure's material: a copy of one the place itself is drawn with, so it takes the same light, lamps, fog and grade.</summary>
-        internal static Material Cloth(PeopleKit.Figure f, Material like)
+        internal static Material Cloth(PeopleKit.Figure f, Material like, bool onStage = false)
         {
             if (f == null || like == null) return null;
-            bool nu = Look && f.HasLook; if (cloths.TryGetValue((f.id, like, nu), out var m) && m != null) return m;
+            bool nu = (Look || onStage) && f.HasLook; if (cloths.TryGetValue((f.id, like, nu), out var m) && m != null) return m;
             m = new Material(like) { name = "Person " + f.id, hideFlags = HideFlags.DontSave };
             m.DisableKeyword("PSX_HD"); m.SetFloat("_MainTexRaw", 0f); m.SetFloat("_Affine", 0f); m.SetFloat("_Cutoff", 0f); m.SetFloat("_Emission", 0f);
             m.mainTexture = nu ? f.color : f.Sheet; m.mainTextureScale = Vector2.one; m.mainTextureOffset = Vector2.zero; m.SetColor("_Color", Color.white);

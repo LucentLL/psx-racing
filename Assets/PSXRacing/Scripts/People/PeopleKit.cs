@@ -185,7 +185,8 @@ namespace PSXRacing.People
             static readonly List<int> asked = new List<int>();
             public Coming(int figure)
             {
-                id = figure; asked.Add(id); three = id.ToString("000"); which = PeopleLife.Look ? "cnro" : "cnrot"; raw = Resources.LoadAsync<TextAsset>("People/p" + three);
+                id = figure; asked.Add(id); three = id.ToString("000"); which = "cnro";   // (the page wears the new look; the pack's paint is read when somebody in the crowd wears it)
+                raw = Resources.LoadAsync<TextAsset>("People/p" + three);
                 maps = new ResourceRequest[which.Length];
             }
 

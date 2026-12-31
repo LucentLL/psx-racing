@@ -2178,12 +2178,12 @@ namespace PSXRacing
                 look = "The cook and the counter at Tony's, groups by the cars at a meet. They stand, talk and look at you. OFF: nobody there.",
                 env = new[] { "PSX_PEOPLE" }, members = new[] { "People.PeopleLife.On" }, def = () => PlatformProfile.PC,
             });
-            // ... and their look (owner, 2026-12-30: "slightly more realistic and less cartoonish with improved lighting"): from light and surface, the figures stay.
+            // ... and their look (owner, 2026-12-30: "slightly more realistic and less cartoonish with improved lighting"): from light and surface, the figures stay. ON: one person looks the same on NEW GAME's page, at Tony's and at a meet.
             Register(new LabRow
             {
                 id = "peoplelook", group = LabGroup.World, name = "PEOPLE: LIGHT AND SURFACE", when = LabWhen.Now, pcOnly = true,
                 look = "Sleeves, legs and faces lit round, calmer colors, shade under chin and arms, a soft sheen on leather, skin and shoes. OLD: as painted.",
-                env = new[] { "PSX_PEOPLELOOK" }, members = new[] { "People.PeopleLife.Look" }, def = () => false,
+                env = new[] { "PSX_PEOPLELOOK" }, members = new[] { "People.PeopleLife.Look" }, def = () => PlatformProfile.PC,
             });
             // WHO ARE YOU? (owner, 2026-12-30: "add to New Game character select"; people151-1230). ON: he saw the page beside the car pick and said "I think it looks great".
             Register(new LabRow

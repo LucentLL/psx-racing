@@ -20,6 +20,8 @@ namespace PSXRacing.People
         public PeopleKit.Figure fig;
         public int loop;
         public string role;
+        /// <summary>He stands on NEW GAME's page: always in the new look, whatever the row "peoplelook" says (the owner saw the page so: "I think it looks great").</summary>
+        internal bool onStage;
         /// <summary>The place's material he is drawn like.</summary>
         public Material like;
         SkinnedMeshRenderer skin;
@@ -44,18 +46,18 @@ namespace PSXRacing.People
         /// <param name="seed">His own pace and the moment he starts at: the same person is the same for a whole visit.</param>
         public static Person Put(Transform parent, PeopleKit.Figure f, int kind, Vector3 at, Quaternion facing, Material like, Material shade, int seed, string role, bool casts = true)
         {
-            var cloth = PeopleLife.Cloth(f, like); if (f == null || cloth == null) return null;
+            var cloth = PeopleLife.Cloth(f, like, !casts); if (f == null || cloth == null) return null;
             int l = f.LoopOf(kind); if (l < 0) l = f.LoopOf(PeopleKit.Stand); if (l < 0) return null;
             var go = new GameObject("Person " + f.id.ToString("000") + " " + role) { layer = 2 };   // (Ignore Raycast: he blocks the walker's body, never his sight of a prompt)
             go.transform.SetParent(parent, false); go.transform.SetPositionAndRotation(at, facing);
-            var me = go.AddComponent<Person>(); me.fig = f; me.like = like; me.loop = l; me.role = role;
+            var me = go.AddComponent<Person>(); me.fig = f; me.like = like; me.loop = l; me.role = role; me.onStage = !casts;
             var rnd = new System.Random(seed * 7919 + f.id); me.pace = 0.9f + 0.2f * (float)rnd.NextDouble(); me.phase = (float)rnd.NextDouble() * f.loops[l].frames / f.loops[l].fps;
 
             me.bones = new Transform[f.bones];
             for (int i = 0; i < f.bones; i++) { var b = new GameObject("b" + i).transform; b.SetParent(go.transform, false); me.bones[i] = b; }
             var body = new GameObject("Body") { layer = 0 }; body.transform.SetParent(go.transform, false);
             var r = body.AddComponent<SkinnedMeshRenderer>(); me.skin = r;
-            r.sharedMesh = PeopleLife.Look && f.HasLook ? f.meshNew : f.mesh; r.bones = me.bones; r.rootBone = go.transform; r.sharedMaterial = cloth; r.quality = SkinQuality.Bone4;
+            r.sharedMesh = (PeopleLife.Look || !casts) && f.HasLook ? f.meshNew : f.mesh; r.bones = me.bones; r.rootBone = go.transform; r.sharedMaterial = cloth; r.quality = SkinQuality.Bone4;
             r.localBounds = new Bounds(new Vector3(0f, f.top * 0.5f, 0f), new Vector3(1.3f, f.top + 0.1f, 1.3f)); r.updateWhenOffscreen = false; r.skinnedMotionVectors = false;
             r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
 
@@ -81,7 +83,7 @@ namespace PSXRacing.People
         }
 
         /// <summary>The look's row was moved: the same person, dressed the other way, at once.</summary>
-        internal void Dress(Material cloth) { skin.sharedMesh = PeopleLife.Look && fig.HasLook ? fig.meshNew : fig.mesh; skin.sharedMaterial = cloth; }
+        internal void Dress() { var cloth = PeopleLife.Cloth(fig, like, onStage); skin.sharedMesh = (PeopleLife.Look || onStage) && fig.HasLook ? fig.meshNew : fig.mesh; skin.sharedMaterial = cloth; }
 
         void OnEnable() { turn = All.Count; All.Add(this); }
         void OnDisable() { All.Remove(this); }
