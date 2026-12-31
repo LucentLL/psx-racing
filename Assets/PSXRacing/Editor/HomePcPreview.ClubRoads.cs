@@ -26,7 +26,7 @@ namespace PSXRacing.EditorTools
                 string file = System.Environment.GetEnvironmentVariable("PSX_CLUBS_SAVE");
                 if (!string.IsNullOrEmpty(file) && File.Exists(file))
                 {
-                    LifeSimManager.UseScratchSave("preview.clubroads"); var h = LifeSimManager.State; JsonUtility.FromJsonOverwrite(File.ReadAllText(file), h); LifeSimManager.Migrate(h); Clubs.EnsureRoads(h); Duty.lastNotice = null;
+                    LifeSimManager.UseScratchSave("preview.clubroads"); LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex); var h = LifeSimManager.State; JsonUtility.FromJsonOverwrite(File.ReadAllText(file), h); LifeSimManager.Migrate(h); Clubs.EnsureRoads(h); Duty.lastNotice = null; LifeSimManager.Save();
                     Shoot(outDir, "his_club", "club", new (string, object)[] { ("clubView", am.id) }); Shoot(outDir, "his_roads", "clubroads");
                     var old = h.clubMatches.Find(m => m.form == Clubs.FormPairs); if (old != null) Shoot(outDir, "his_jul4", "clubmatch", Match(old)); else Fail("his match of July 4 is not there");
                 }
@@ -35,7 +35,7 @@ namespace PSXRacing.EditorTools
                 foreach (bool team in new[] { false, true })
                     foreach (bool win in new[] { true, false })
                     {
-                        LifeSimManager.UseScratchSave("preview.clubroads"); var s = LifeSimManager.State; s.cars.Clear(); var car = CarMarket.MakeOwnedCar(s, spec, 92, 3000f, spec.price); car.fuel = 95f; s.activeCar = car.id; s.money = 9000; s.playerJob = ""; s.clubs.Clear();
+                        LifeSimManager.UseScratchSave("preview.clubroads"); LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex); var s = LifeSimManager.State; s.cars.Clear(); var car = CarMarket.MakeOwnedCar(s, spec, 92, 3000f, spec.price); car.fuel = 95f; s.activeCar = car.id; s.money = 9000; s.playerJob = ""; s.clubs.Clear();
                         s.clubs.Add(new ClubStanding { id = am.id, member = true }); var bo = Clubs.Board(s, am); var me = bo[bo.Count - 1]; bo.RemoveAt(bo.Count - 1); bo.Insert(5, me); s.day = 12; s.dutyFrom = Duty.Ord(12, 0); s.clubRoads.Clear(); s.clubMatches.Clear(); Clubs.EnsureRoads(s);
                         var m = Clubs.MatchOf(s, am, 17); if (m == null) { Fail("no match on day 17"); return; }
                         // (the road of the form that is to be seen; ours when it is to be defended)

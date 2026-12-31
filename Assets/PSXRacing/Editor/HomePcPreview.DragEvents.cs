@@ -22,7 +22,7 @@ namespace PSXRacing.EditorTools
                 HomeMenu.On = true; var am = Clubs.ById("american"); CarSpec spec = null; foreach (var c in CarCatalog.All) if (spec == null && c != null && am.Fits(c) && !c.IsRaceCar && CarSpec.ToHp(c.hp) > 150) spec = c;
                 foreach (bool match in new[] { false, true })
                 {
-                    LifeSimManager.UseScratchSave("preview.dragnight"); var s = LifeSimManager.State; s.cars.Clear(); var car = CarMarket.MakeOwnedCar(s, spec, 92, 3000f, spec.price); car.fuel = 95f; s.activeCar = car.id; s.money = 9000; s.playerJob = ""; s.blInvited = false; s.clubs.Clear();
+                    LifeSimManager.UseScratchSave("preview.dragnight"); LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex); var s = LifeSimManager.State; s.cars.Clear(); var car = CarMarket.MakeOwnedCar(s, spec, 92, 3000f, spec.price); car.fuel = 95f; s.activeCar = car.id; s.money = 9000; s.playerJob = ""; s.blInvited = false; s.clubs.Clear();
                     s.clubs.Add(new ClubStanding { id = am.id, member = true }); var bo = Clubs.Board(s, am); var me = bo[bo.Count - 1]; bo.RemoveAt(bo.Count - 1); bo.Insert(5, me); int d = 9; while (d < 200 && !(am.RaceOn(d) && Clubs.NightMatch(am, d) == match && Clubs.AtStrip(am, d))) d++;
                     s.day = d; s.slotIndex = am.raceSlot; s.dutyFrom = Duty.Ord(d, 0); Duty.lastNotice = null; LifeSimManager.Save(); string pre = match ? "match_" : "crew_"; Shoot(outDir, pre + "main", "main"); Shoot(outDir, pre + "race", "race"); Shoot(outDir, pre + "club", "clubs", new (string, object)[] { ("clubView", am.id) });
                     RaceHandoff.ClearAll(); RaceHandoff.FromLifeSim = RaceHandoff.FreeRoam = true; RaceHandoff.CarId = car.id; RaceHandoff.DragClub = am.id; var m = DragMeet.Begin() as DragNight; if (m == null) { Fail("no night"); return; } DebugBenchPreview.ShootLadder(outDir, pre + "sheet_1", m, Sizes);
@@ -41,7 +41,7 @@ namespace PSXRacing.EditorTools
             void Count(string s, string t, LogType k) { if (k != LogType.Log && k != LogType.Warning) { errors++; } } bool menuWas = HomeMenu.On, onlineWas = LifeHomeScreen.PcOnline; Application.logMessageReceived += Count;
             try
             {
-                HomeMenu.On = true; LifeHomeScreen.PcOnline = true; LifeSimManager.UseScratchSave("preview.dragevents"); var s = LifeSimManager.State; var ev = Events.ById("drag_jpcup"); CarSpec spec = null;
+                HomeMenu.On = true; LifeHomeScreen.PcOnline = true; LifeSimManager.UseScratchSave("preview.dragevents"); LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex); var s = LifeSimManager.State; var ev = Events.ById("drag_jpcup"); CarSpec spec = null;
                 foreach (var c in CarCatalog.All) if (spec == null && c != null && !c.IsRaceCar && !c.IsRallyCar && CarSpec.ToHp(c.hp) > 150 && Events.RuleRefusal(ev, c, CarSpec.ToHp(c.hp)) == null && Events.RuleRefusal(Events.ById("drag_rookie"), c, CarSpec.ToHp(c.hp)) == null && PSXRacing.OnFoot.CarShell.DefFor(c) != null) spec = c;
                 if (!DragVisit.InMenu || spec == null) { Fail("no strip in this project, or no car"); return; }
                 s.cars.Clear(); var car = CarMarket.MakeOwnedCar(s, spec, 92, 3000f, spec.price); car.fuel = 95f; s.activeCar = car.id; s.money = 9000; s.racingRep = 12f; s.blInvited = false; Junkyard.RefreshStock(s); CarMarket.RefreshLot(s); Duty.lastNotice = null; Places.lastHeard = null; LifeSimManager.Save();
