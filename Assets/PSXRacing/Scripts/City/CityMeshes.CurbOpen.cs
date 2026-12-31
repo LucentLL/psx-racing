@@ -153,7 +153,7 @@ namespace PSXRacing.City
         static bool CurbStreetNear(Vector3 pA, Vector3 pB) { var m = new Vector2(0.5f * (pA.x + pB.x) + tileOrigin.x, 0.5f * (pA.z + pB.z) + tileOrigin.z); foreach (var Q in copnStreet) if ((Q[0] - m).sqrMagnitude < 3600f) return true; return false; }
         static bool CurbStreetAt(Vector3 p) { var q = new Vector2(p.x + tileOrigin.x, p.z + tileOrigin.z); foreach (var Q in copnStreet) if (CoIn(Q, q)) return true; return false; }
         /// <summary>The gutter's plate runs to a street's mouth (kind 3) and on behind it, not across: the part of a stretch outside the mouths, to a hand's breadth.</summary>
-        static void CurbStreetPan(Vector3 pA, Vector3 pB, Vector2 oA, Vector2 oB)
+        static void CurbStreetPan(Vector3 pA, Vector3 pB, Vector2 oA, Vector2 oB, bool corner = false)
         {
             int n = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(pA, pB) / 0.1f)), from = -1;
             for (int i = 0; i <= n; i++)
@@ -162,7 +162,7 @@ namespace PSXRacing.City
                 if (free && from < 0) from = i;
                 if (free || from < 0) continue;
                 float f0 = from / (float)n, f1 = i / (float)n; from = -1;
-                PanAdd(Vector3.Lerp(pA, pB, f0), Vector3.Lerp(pA, pB, f1), Vector2.Lerp(oA, oB, f0).normalized, Vector2.Lerp(oA, oB, f1).normalized, false, f0 == 0f ? panCa : false, f1 == 1f ? panCb : false);
+                PanAdd(Vector3.Lerp(pA, pB, f0), Vector3.Lerp(pA, pB, f1), Vector2.Lerp(oA, oB, f0).normalized, Vector2.Lerp(oA, oB, f1).normalized, corner, !corner && f0 == 0f ? panCa : false, !corner && f1 == 1f ? panCb : false);
             }
         }
         /// <summary>In a street's mouth (kind 3) the lip and the sidewalk's concrete across it go over to asphalt too, same places.</summary>

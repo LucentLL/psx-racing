@@ -1,4 +1,5 @@
 # uc/join9.sh Q OUT DATA [more folders] : the set OUT from r<Q> and qn<Q>-* on 25,626 pieces, into dataDATA (env<P>.sh first)
 cd /c/Users/mcgee/PSXWork/ground/j145; Q=$1; O=$2; D=$3; shift 3; J="2342 3336 11022 3471 2266 2638 4434 251 11025 250 11027"; X=""; for j in $J; do X="$X uc/r$Q/t_$j"; done; T="/d/Claude Code/scratch_1224/ground/t145"; mkdir -p uc/$O
-CUTS="2272:395.85:25596 2269:322.75:25598 13222:460.75:25600 2272:227.05:25610 13222:305.60:25612 25596:81.10:25614 4046:52.25:25616 13222:171.60:25618 2272:110.60:25620" bash uc/makeset9.sh uc/$O uc/j24 25626 20613 "$(echo $J 3339 5550 3473 5549 | tr ' ' ',')" "$X uc/qn$Q-leg uc/qn$Q-ne uc/qn$Q-old $* uc/c9m" 2>&1 | cut -c1-300
+CUTS="2272:395.85:25596 2269:322.75:25598 13222:460.75:25600 2272:227.05:25610 13222:305.60:25612 25596:81.10:25614 4046:52.25:25616 13222:171.60:25618 2272:110.60:25620" bash uc/makeset9.sh uc/$O uc/j24 25626 20613 "$(echo $J 3339 5550 3473 5549 2339 3485 1199 | tr ' ' ',')" "$X uc/qn$Q-leg uc/qn$Q-ne uc/qn$Q-old $* uc/c9m" 2>&1 | cut -c1-300
+py -3 -W ignore uc/offfade.py uc/$O 1664:32:78 3131:92:46   # today stays beyond Harris (MEDIANS 20:12)
 for t in smoothedge.py hooks.py uc/mouthbad.py; do echo "== $t"; py -3 -W ignore $t uc/$O/outlines145.json 2>&1 | tail -3 | cut -c1-200; done; cp uc/$O/charlotte_outlines.bytes "$T/data$D/CityPlan/"; date +%H:%M

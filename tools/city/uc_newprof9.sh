@@ -12,7 +12,8 @@ FC="${CAM:-6285:30}" bash uc/solve4.sh n$Q-cam "8004+10989+10990+12075+12092+120
 FC="" bash uc/solve4.sh n$Q-rr "5545+5549+5566"; RR=""; grep -q "^REFUSED" uc/qn$Q-rr.log || { py -3 uc/addhole.py uc/qn$Q-rr 5545 uc/islands_uc8.json "Rocky River" 1 | tail -1; RR=uc/qn$Q-rr; }   # Rocky River Road West with its concrete triangle
 grep -h "REFUSED\|Error" uc/qn$Q-*.log | cut -c1-300
 X=""; for j in $J; do X="$X uc/r$Q/t_$j"; done
-CUTS="2272:395.85:25596 2269:322.75:25598 13222:460.75:25600 2272:227.05:25610 13222:305.60:25612 25596:81.10:25614 4046:52.25:25616 13222:171.60:25618 2272:110.60:25620" bash uc/makeset9.sh uc/$W uc/j24 25626 20613 "$(echo $J 3339 5550 3473 5549 | tr ' ' ',')" "$X uc/qn$Q-leg uc/qn$Q-ne uc/qn$Q-old $JW $CA $RR uc/c9m" 2>&1 | cut -c1-420
+CUTS="2272:395.85:25596 2269:322.75:25598 13222:460.75:25600 2272:227.05:25610 13222:305.60:25612 25596:81.10:25614 4046:52.25:25616 13222:171.60:25618 2272:110.60:25620" bash uc/makeset9.sh uc/$W uc/j24 25626 20613 "$(echo $J 3339 5550 3473 5549 2339 3485 1199 | tr ' ' ',')" "$X uc/qn$Q-leg uc/qn$Q-ne uc/qn$Q-old $JW $CA $RR uc/c9m" 2>&1 | cut -c1-420
+py -3 -W ignore uc/offfade.py uc/$W 1664:32:78 3131:92:46   # today stays beyond Harris (MEDIANS 20:12)
 for t in smoothedge.py hooks.py uc/mouthbad.py; do echo "== $t"; py -3 -W ignore $t uc/$W/outlines145.json 2>&1 | tail -3 | cut -c1-200; done
 cp uc/$W/charlotte_outlines.bytes "$T/data$N/CityPlan/"; date +%H:%M; L2="$T/len_$N"; py -3 -W ignore uc/lengthen.py "D:/Claude Code/scratch_1224/ground/t145/data$N" "D:/Claude Code/scratch_1224/ground/t145/len_$N" > uc/len$N.log 2>&1 || { tail -3 uc/len$N.log; echo "LENGTHENING FAILED, set not ready"; exit 1; }; grep "^piece" uc/len$N.log | cut -c1-90; cp -r "$L2"/* "$T/data$N/"   # two streets go on along the photo (12-30 19:15)
 echo "set $W ready in data$N"
