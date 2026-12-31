@@ -1,5 +1,5 @@
 # uc/walkat.py DATA TILES s0 s1 step [side S|N] : where the finished walk lies behind the curb against the walk plan's own row (survey), for every station; difference over 0.6 m or a missing walk = fault
-import sys,os,struct; os.environ['OWEND']='4300'; A=sys.argv; sys.argv=['x',A[2],'uc/ow117/drives.json']; exec(open('uc/mouthgap.py').read().split("bad=0")[0]); import streetfile as F
+import sys,os,struct; os.environ.setdefault('OWEND','4300'); A=sys.argv; sys.argv=['x',A[2],'uc/ow117/drives.json']; exec(open('uc/mouthgap.py').read().split("bad=0")[0]); import streetfile as F
 D=A[1]; s0,s1,st=map(float,A[3:6]); sides=A[6] if len(A)>6 else 'SN'; k=F.Kit(D); b=open(D+'/Assets/PSXRacing/Resources/charlotte_walkstrip.bytes','rb').read(); _,ne=struct.unpack_from('<ii',b,4); p=12; E={}
 for e in range(ne): n,=struct.unpack_from('<H',b,p); E[e]=(n,p); p+=6+4*n+1
 import ow as _o; al=[e for e in range(len(k.E)) if str(k.names[k.E[e][2]]).startswith(_o.MAIN) and k.E[e][3]==_o.CLS]; SG=[]
@@ -11,6 +11,8 @@ def plan(c,sd):   # c = curb point, sd = +1 north of the road
     ab=SB-SA; f=np.clip(((c-SA)*ab).sum(1)/np.maximum((ab**2).sum(1),1e-9),0,1); d=np.hypot(*(c-SA-ab*f[:,None]).T); i=int(np.argmin(d)); e,a,bb,l0=SG[i]; t=ab[i]/np.hypot(*ab[i]); s=l0+f[i]*np.hypot(*ab[i]); left=t[0]*(c-a)[1]-t[1]*(c-a)[0]>0; n,q=E[e]
     if n==0: return None
     s_=struct.unpack_from('<f',b,q+2)[0]; x=min(max((s-s_)/10,0),n-1); r=np.frombuffer(b[q+6:q+6+4*n],np.uint8).reshape(-1,4)*.1; j=int(round(x)); lo,hi=max(0,j-1),min(n-1,j+1); z=0 if left else 1; return e,[(r[m][z],r[m][2+z]) for m in(lo,j,hi)]
+import olblock as _O, shapely; from shapely.geometry import Polygon; from shapely.ops import unary_union
+UN=unary_union([Polygon(b['ring']).buffer(0) for b in _O.read(D+'/CityPlan/charlotte_outlines.bytes')[1]]).buffer(1.6,join_style=2).buffer(-1.9,join_style=2); shapely.prepare(UN)   # (12-31: the road's edge comes from the outlines; it was "more than 9 m from the middle", which only fits Albemarle: on Tryon's 30 ft one-way part it called 279 of 483 places wrong)
 bad=[]; tot=0
 for s in np.arange(s0,s1+.1,st):
     for sd,nm in((-1,'S'),(1,'N')):
@@ -19,7 +21,7 @@ for s in np.arange(s0,s1+.1,st):
         for y in ys: q=top(*ow.xy([(s,y)])[0]); K.append(q[1] if q else '.'); H.append(q[0] if q else 0)
         ks=''.join(K); i=0
         # last asphalt before the curb: the road's edge = first run of non asphalt that is not the median (past 7 m from the middle line of the zone)
-        j=next((m for m in range(len(ks)) if abs(ys[m]-7)>9 and ks[m]!='a'),None)
+        Q=ow.xy([(s,y) for y in ys]); hin=shapely.contains_xy(UN,Q[:,0],Q[:,1]); lo=next((m for m in range(len(ys)) if hin[m]),None); lo=next((m for m in range(lo,len(ys)) if not hin[m]),None) if lo is not None else None; j=next((m for m in range(lo,len(ks)) if ks[m]!='a'),None) if lo is not None else None
         if j is None: continue
         c=ow.xy([(s,ys[j])])[0]; pl=plan(c,sd)
         if pl is None: continue

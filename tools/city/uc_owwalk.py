@@ -22,6 +22,10 @@ def across(c,m,sg,U,W,most):   # (12-31) strip and walk behind the curb, measure
     o=c+d*ed; w=LineString([o-n*.3,o+n*12.]).intersection(W); w=[sorted(float((np.array(q)-o)@n) for q in h.coords) for h in getattr(w,'geoms',[w]) if h.geom_type=='LineString' and h.length>.5]
     if not w or ed>most: return (0.,0.)
     a_,b_=min((x[0],x[-1]) for x in w); return (max(0.,round(a_,1)) if a_>.6 else 0.,round(min(3.,b_-max(a_,0)),1))
+def steady(c,t,m,sg):   # a concrete path across the planting strip is no walk at the curb (Tryon S 5,111: the walk swung out and back round it): the middle of five places 2.5 m apart
+    r=across(c,m,sg,U,W,14); q=[x for x in (across(c+t*v,m,sg,U,W,14) for v in(-5,-2.5,2.5,5)) if x[1]>0]+([r] if r[1]>0 else [])
+    if len(q)<4 or r[1]<=0: return r
+    a=sorted(x[0] for x in q)[len(q)//2]; return r if abs(r[0]-a)<.8 else min(q,key=lambda x:abs(x[0]-a))
 CURB=len(sys.argv)>4   # (4th argument) the road has a curb on the photo all along: a side without a walk keeps the curb alone
 def curbside(e,lone): return (CURB and not lone,CURB)
 def twin(e):   # the other half of the street: another one-way piece of the same name left of this one, within 30 m
@@ -34,7 +38,7 @@ for e in PC:
     for i in range(n):
         s=min(max(s0+10*i,.5),L-.5); c,u,v=[np.array(at(P,q)) for q in(s,min(s+1,L),max(s-1,0))]; t=(u-v)/np.hypot(*(u-v)); m=np.array([-t[1],t[0]])
         for sd,sg in((0,1),(1,-1)):
-            R[sd].append(across(c,m,sg,U,W,14))
+            R[sd].append(steady(c,t,m,sg))
     lone=bool(k.E[e][4]&2) and k.E[e][3]>=3 and twin(e)   # (12-31) a one-way street by itself (Tryon 4,316 to 5,165) has a walk and a curb on its left too
     if lone: R[0]=[(0.,0.)]*n
     R=[med(r,None) for r in R]; q=b''.join(bytes(int(round(10*v)) for v in(R[0][i][0],R[1][i][0],R[0][i][1],R[1][i][1])) for i in range(n)); k.strip[e]=(n,s0,q,p); wd=[float(np.median([x[1] for x in r if x[1]>0])) if any(x[1]>0 for x in r) else 0. for r in R]

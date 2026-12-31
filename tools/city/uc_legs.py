@@ -29,6 +29,7 @@ if __name__=='__main__':
         if SIG and s-SIG[-1][-1]<75: SIG[-1].append(s)
         else: SIG.append([s])
     SKIP=[q['piece'] for q in json.load(open(ow.WD+'photo_lanes.json'))] if os.path.exists(ow.WD+'photo_lanes.json') else []   # (an alley at a signal is no leg)
+    SKIP+=json.load(open(ow.WD+'legs_skip.json')) if os.path.exists(ow.WD+'legs_skip.json') else []   # (a side street within 150 ft of a light that has none of its own: East Palmer Street beside Carson)
     SIG=[float(np.mean(x)) for x in SIG]; print('signals at stations',[round(x) for x in SIG]); LEGS=[]
     def cross(P):   # the crosswalk over this leg, else its stop bar
         for K in('crosswalks','stop_bars'):
@@ -49,7 +50,7 @@ if __name__=='__main__':
                 P=np.asarray(w['P'],float); c=cross(P); side='N' if ow.sy(at(P,min(20.,w['d'][-1])))[0,1]>ow.HALF else 'S'; key='%s %s'%(nm(e),side); need=(c if c is not None else 20.)+max(OUT_M,TURN.get(key,0))+EZ.get('%s %d'%(key,m),EASE); add=[]; F={}; base=0.; n0,ej=m,ei
                 while True:
                     L=float(w['d'][-1])
-                    if need<=base+L-2: F[ej]=need-base; break
+                    if need<=base+L-2: F[ej]=need-base if len(S.NE[w['at']])<2 or need-base<=L-30 else max(L-30,need-base-EASE*.5); break   # (the next crossing needs its own corner: with 20 ft left the game drops the whole surface, Tryon at 28th)
                     if w['end']!='junction' or w['at'] in hv or w['at'] in add:
                         F[ej]=max(5.,L-2.); room=L-28. if len(S.NE[w['at']])<2 else 0.   # (a dead end needs its last 90 ft for the turnaround: with less the game drops both and builds the crossing its old way, Executive Center Drive)
                         if room>(c or 12)+8-base: F[ej]=min(F[ej],room)

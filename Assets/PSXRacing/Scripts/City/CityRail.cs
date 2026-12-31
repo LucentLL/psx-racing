@@ -1146,7 +1146,8 @@ namespace PSXRacing.City
             foreach (var w in ways)
             {
                 if (!w.Drawn || w.tunnel) continue;
-                if (w.max.x < min.x - 8f || w.max.y < min.y - 8f || w.min.x > max.x + 8f || w.min.y > max.y + 8f) continue;
+                bool grown = (GrownLo != min || GrownHi != max) && w.max.x > GrownLo.x - 8f && w.max.y > GrownLo.y - 8f && w.min.x < GrownHi.x + 8f && w.min.y < GrownHi.y + 8f;
+                if (!grown && (w.max.x < min.x - 8f || w.max.y < min.y - 8f || w.min.x > max.x + 8f || w.min.y > max.y + 8f)) continue;
                 Solve(map, trims, bld, w);
                 for (int i = 0; i < w.n; i++)
                 {
@@ -1155,7 +1156,9 @@ namespace PSXRacing.City
                     {
                         // (round 3) a piece the next tile lays, within reach of this tile: this tile's ground is cut for it too
                         const float reach = 14f;
-                        if (Round3 && !DeckPiece(w, i) && DrawnTopY != null && w.st[i] != StNone && w.st[i + 1] != StNone && mid.x > min.x - reach && mid.x < max.x + reach && mid.y > min.y - reach && mid.y < max.y + reach)
+                        // (GROUND 12-31) ... and where a road this tile draws whole, far past its square, is crossed: its curb, walk and lawn are cut for the track here, nobody else has them
+                        bool far = grown && mid.x > GrownLo.x - reach && mid.x < GrownHi.x + reach && mid.y > GrownLo.y - reach && mid.y < GrownHi.y + reach && (InK(w.p[i]) || InK(w.p[i + 1]) || InK(w.p[Mathf.Max(0, i - 2)]) || InK(w.p[Mathf.Min(w.n, i + 3)]));
+                        if (Round3 && !DeckPiece(w, i) && DrawnTopY != null && w.st[i] != StNone && w.st[i + 1] != StNone && (far || mid.x > min.x - reach && mid.x < max.x + reach && mid.y > min.y - reach && mid.y < max.y + reach))
                         {
                             if (fxWay != w) { fxWay = w; fxCache.Clear(); }
                             planBandOnly = true;
@@ -2024,6 +2027,8 @@ namespace PSXRacing.City
         static bool flushLie;
         /// <summary>Planning a piece the NEXT tile lays (its middle stands outside this tile) whose corridor reaches in: its band alone.</summary>
         static bool planBandOnly;
+        /// <summary>(GROUND 12-31) The tile's square grown by the roads it draws whole (CityMeshes.OlGrown).</summary>
+        public static Vector2 GrownLo, GrownHi;
         const float ShoulderRun = BedRise * SlopeRun;
 
         /// <summary>One side of the formation at a station: how far out the earth runs and its height there. hard: pavement (a walk, a

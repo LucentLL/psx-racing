@@ -57,6 +57,21 @@ namespace PSXRacing.City
             public static void Reset() { lots = earcutFailed = skippedProp = aprons = islands = 0; pieces = stallPieces = fanCutPieces = ticks = 0; lotM2 = stallM2 = islandM2 = fanCutM2 = 0f; }
         }
 
+        /// <summary>(tools) PSX_CITY_LOT_TELL=x,z: every lot whose ring runs within 3 m of the place, into the log.</summary>
+        static readonly Vector2? LotTell = LotTellOf(); static Vector2? LotTellOf() { var t = (System.Environment.GetEnvironmentVariable("PSX_CITY_LOT_TELL") ?? "").Split(','); return t.Length == 2 && float.TryParse(t[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x) && float.TryParse(t[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z) ? new Vector2(x, z) : (Vector2?)null; }
+        /// <summary>(tools) PSX_CITY_LOT_TELL=x,z: what crosses the planting strip there.</summary>
+        static void CutTold(CityMap map, Vector2 a, Vector2 b, string who, float sa, float sb)
+        {
+            var p = LotTell.Value; if (PvSeg(p, a, b) > 9f) return; var sbd = new System.Text.StringBuilder(); foreach (var c in wsCuts) sbd.Append(System.FormattableString.Invariant($" [{c.a:0.0}..{c.b:0.0} flare {c.flare:0.0}]")); sbd.Append(" openings"); foreach (float u in wingCutU) sbd.Append(System.FormattableString.Invariant($" {u:0.0}"));
+            var ab = b - a; float l = ab.magnitude; ab /= Mathf.Max(l, 1e-3f); var n = new Vector2(-ab.y, ab.x);
+            if (apronQuads != null) for (int i = 0; i < apronQuads.Length; i++) { var Q = apronQuads[i]; if (Q == null) continue; bool hit = false; for (float u = 0f; u <= l && !hit; u += 2f) for (int s = -1; s <= 1 && !hit; s += 2) hit = CoIn(Q, a + ab * u + n * (s * 1f)); if (hit) sbd.Append(System.FormattableString.Invariant($" quad {i} of {apronQuads.Length} (entrances {(map.lotEntrances == null ? 0 : map.lotEntrances.Length)}, kept ways {lotEntQuads.Count}) {Q[0].x:0.0},{Q[0].y:0.0} {Q[1].x:0.0},{Q[1].y:0.0} {Q[2].x:0.0},{Q[2].y:0.0} {Q[3].x:0.0},{Q[3].y:0.0}")); }
+            Debug.Log(System.FormattableString.Invariant($"[CutTell] {who} ({a.x:0.0},{a.y:0.0}) to ({b.x:0.0},{b.y:0.0}) {l:0.0} m, strip {sa:0.0}..{sb:0.0}, cuts{sbd}"));
+        }
+        static void LotTold(CityMap map, int i)
+        {
+            var L = map.lots[i]; if (L.ring == null) return; var p = LotTell.Value; float d = InRing(L.ring, p) ? 0f : 9e9f; for (int k = 0; k < L.ring.Length; k++) d = Mathf.Min(d, PvSeg(p, L.ring[k], L.ring[(k + 1) % L.ring.Length])); if (d > 3f) return;
+            var sb = new System.Text.StringBuilder(); for (int k = 0; k < L.ring.Length && k < 14; k++) sb.Append(System.FormattableString.Invariant($" {L.ring[k].x:0.0},{L.ring[k].y:0.0}")); Debug.Log(System.FormattableString.Invariant($"[LotTell] lot {i} of {map.lots.Length} survey {L.survey} aisle {L.aisleOnly} filler {L.filler} area {SvRingArea(L.ring):0} points {L.ring.Length}:{sb}"));
+        }
         static CityMap lotMapFor;
         static Dictionary<long, List<int>> lotsByTile, apronsByTile;
         static int[][] lotTris;
@@ -96,6 +111,7 @@ namespace PSXRacing.City
             for (int i = 0; i < nl; i++)
             {
                 if (LotEntHiddenLot(map, i)) continue;   // (lot entrances) a tool's "before"
+                if (LotTell.HasValue) LotTold(map, i);
                 if (TracedOn && OlOldWay(map, map.lots[i])) continue;   // (GROUND 12-31)
                 var b = map.lots[i].box;
                 for (int tx = Mathf.FloorToInt(b.x / TileSize); tx <= Mathf.FloorToInt(b.z / TileSize); tx++)
@@ -155,7 +171,7 @@ namespace PSXRacing.City
                 c = p + side * (edgeOff + reach) + t * en.half;
                 d = p + side * (edgeOff + reach) - t * en.half;
                 }
-                if (i < na && TracedOn && OlTraced(map, 0.5f * (a + b))) { apronQuads[i] = new[] { Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero }; continue; }   // (GROUND 12-31) beside a road laid as the survey drew it, only the survey's own mouths
+                if (TracedOn && OlTraced(map, 0.5f * (a + b))) { if (i >= na) Debug.Log(System.FormattableString.Invariant($"[OldApron] ({0.25f * (a.x + b.x + c.x + d.x):0.0}, {0.25f * (a.y + b.y + c.y + d.y):0.0}) {(b - a).magnitude:0.0} m wide, {(d - a).magnitude:0.0} m deep: not drawn beside a traced road")); apronQuads[i] = new[] { Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero }; continue; }   // (GROUND 12-31) beside a road laid as the survey drew it, only the survey's own mouths
                 apronQuads[i] = new[] { a, b, c, d };
                 float x0 = Mathf.Min(Mathf.Min(a.x, b.x), Mathf.Min(c.x, d.x)), x1 = Mathf.Max(Mathf.Max(a.x, b.x), Mathf.Max(c.x, d.x));
                 float z0 = Mathf.Min(Mathf.Min(a.y, b.y), Mathf.Min(c.y, d.y)), z1 = Mathf.Max(Mathf.Max(a.y, b.y), Mathf.Max(c.y, d.y));
@@ -684,6 +700,7 @@ namespace PSXRacing.City
             if ((lot.survey & 1) != 0 && tileStrips.Count > 0 && !(Ground4On && G4WalkLeadOn && lot.survey == 3) && OnRoadStrip(q)) return 0;   // (DRIVES-1221) the walk's and the signs' ground, not the lot's (GROUND-143: a private walk goes on to the street's walk)
             if (lot.filler) return OnFan(q) || OnBand(q) || OnRoadStrip(q) || G2ClassAt(q) != 0 || G4Hangs(map, li) ? 0 : 1;   // (GROUND-143) grass only, and only where it joins what is laid
             if (Ground4On && G4Scrap(map, li, q)) return 0;   // (GROUND-143) a scrap cut off from the rest of the lot
+            if (LotTell.HasValue && (q - LotTell.Value).sqrMagnitude < 6f) Debug.Log(System.FormattableString.Invariant($"[LotTell] drawn at ({q.x:0.0}, {q.y:0.0}) by lot {li} of {map.lots.Length}: survey {lot.survey} aisle {lot.aisleOnly} filler {lot.filler} area {SvRingArea(lot.ring):0} points {lot.ring.Length} holes {lot.holes.Length} at ({lot.ring[0].x:0.0}, {lot.ring[0].y:0.0}) ({lot.ring[1].x:0.0}, {lot.ring[1].y:0.0}) ({lot.ring[2].x:0.0}, {lot.ring[2].y:0.0}) ({lot.ring[3 % lot.ring.Length].x:0.0}, {lot.ring[3 % lot.ring.Length].y:0.0})"));
             return 1;
         }
 

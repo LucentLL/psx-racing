@@ -175,8 +175,9 @@ namespace PSXRacing.City
         /// with the two outer streets' widths. Beside such a street the survey's own strip and walk hold; the walk comes back to the curb at 1 in 4 at most. False: nothing of the kind here.</summary>
         static bool WsInside(CityMap map, Trims trims, int node, List<FanCorner> ring, CornerWalk c, Vector3 origin, float[] at, float st0, float wk0, float st1, float wk1, out float[] st, out float[] wk)
         {
-            st = wk = null; if (!WalkStripOn) return false; var set = WsNodesOf(trims, node); if (set == null) return false; List<int> inner = null; bool far = TracedOn && olOf.TryGetValue(node, out var rec) && rec.b.res.far != null;   // (a road as one surface: its arms run inside it for hundreds of feet)
+            st = wk = null; if (!WalkStripOn) return false; var set = WsNodesOf(trims, node); if (set == null) return false; List<int> inner = null; OlRec rec = default; bool far = TracedOn && olOf.TryGetValue(node, out rec) && rec.b.res.far != null;   // (a road as one surface: its arms run inside it for hundreds of feet)
             foreach (int m in set) foreach (int ei in map.nodeEdges[m]) { var e = map.edges[ei]; if ((!set.Contains(e.a) || !set.Contains(e.b)) && !far || e.length < 20f || e.link && !far || e.tunnel || e.a == e.b) continue; if (inner == null) inner = new List<int>(4); if (!inner.Contains(ei)) inner.Add(ei); }
+            if (far) foreach (int ei in rec.b.inside) { var e = map.edges[ei]; if (e.length < 20f || e.tunnel || e.a == e.b) continue; if (inner == null) inner = new List<int>(4); if (!inner.Contains(ei)) inner.Add(ei); }   // (GROUND 12-31: a piece between two plain points of the street belongs to no junction, and the walk was guessed along it)
             bool tell = WsTellEdge >= 0 && (set.Contains(map.edges[WsTellEdge].a) || set.Contains(map.edges[WsTellEdge].b)); if (tell) Debug.Log($"[WsTell] n{node} cluster {string.Join(",", set)} inner {(inner == null ? "none" : string.Join(",", inner))}; {at.Length} points");
             if (inner == null) return false; int n = at.Length; st = new float[n]; wk = new float[n]; bool any = false; st[0] = st0; wk[0] = wk0; st[n - 1] = st1; wk[n - 1] = wk1; var along = far ? new bool[n] : null; var curb = far ? new bool[n] : null;
             for (int q = 1; q + 1 < n; q++)
@@ -337,7 +338,9 @@ namespace PSXRacing.City
         static void WsPavedSide(CityMap map, Trims trims, List<FanCorner> ring, in CornerWalk cw, Vector3 o, out float from, out float to)
         {
             int nR = ring.Count; float all = 0f; for (int j = cw.g0; j != cw.g1; j = (j + 1) % nR) all += Flat(ring[(j + 1) % nR].pos - ring[j].pos); from = float.NegativeInfinity; to = float.PositiveInfinity; if (all < 0.5f || cw.bare == 3) return;
-            var c = 0.5f * (ring[cw.g0].pos + ring[cw.g1].pos); if (!WsLandingsNear(map, trims, new Vector2(c.x + o.x, c.z + o.z), all + 4f)) { if (cw.pave == 1) to = 0.5f * all; else if (cw.pave == 2) from = 0.5f * all; return; } float u = 0f, a0 = -1f, b0 = -1f, a1 = -1f, b1 = -1f; bool was = false;
+            // (GROUND 12-31) the whole side of a road laid as one surface is one such "corner", up to 600 ft long: half of it was paved because the street at its far end has no strip (North Tryon at 4,650 to 4,690 m). Its strip follows the walk plan; what is paved is the last bit beyond a crosswalk.
+            bool olLong = TracedOn && all > 30f && OlTraced(map, new Vector2(ring[cw.g0].pos.x + o.x, ring[cw.g0].pos.z + o.z));
+            var c = 0.5f * (ring[cw.g0].pos + ring[cw.g1].pos); if (!WsLandingsNear(map, trims, new Vector2(c.x + o.x, c.z + o.z), all + 4f)) { if (olLong) from = to = float.NaN; else if (cw.pave == 1) to = 0.5f * all; else if (cw.pave == 2) from = 0.5f * all; return; } float u = 0f, a0 = -1f, b0 = -1f, a1 = -1f, b1 = -1f; bool was = false;
             for (int j = cw.g0; j != cw.g1; j = (j + 1) % nR)
             {
                 int jn = (j + 1) % nR; var a = ring[j].pos; var b = ring[jn].pos; float l = Flat(b - a); if (l < 1e-3f) continue; Vector2 oa = GroupOut(ring, cw, j), ob = GroupOut(ring, cw, jn); int k = Mathf.Max(1, Mathf.CeilToInt(l / 0.25f));
@@ -350,6 +353,7 @@ namespace PSXRacing.City
             }
             if (cw.pave == 1) to = a0 < 0f ? 0.5f * all : b0; else if (cw.pave == 2) from = a0 < 0f ? 0.5f * all : a1;
             else if (a0 >= 0f && (cw.bare != 0 || a1 > a0)) { if ((cw.bare & 1) == 0 && !Before(ring[cw.g0])) from = a0; if ((cw.bare & 2) == 0 && !Before(ring[cw.g1])) to = b1; }
+            if (olLong && ((cw.pave == 1 && (a0 < 0f || b0 > 15f)) || (cw.pave == 2 && (a0 < 0f || all - a1 > 15f)) || (cw.pave == 3 && to - from > 15f))) from = to = float.NaN;
             // (its own street's crosswalk lands before the corner begins: that street's side is paved from there on)
             bool Before(FanCorner k) { if (k.edge < 0) return false; var e = map.edges[k.edge]; WsPavedEnds(map, trims, e, k.side, out float a, out float b); float t = trims.TrimAt(e, k.node); return e.a == k.node ? a > t + 0.5f : b < e.length - t - 0.5f; }
         }

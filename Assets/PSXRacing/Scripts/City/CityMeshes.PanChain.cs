@@ -23,6 +23,7 @@ namespace PSXRacing.City
         static Vector2 panMin, panMax; static bool panCa, panCb;
         public static int PanChains, PanTapers, PanJoins, PanBreaks, PanEnds2; public static float PanChainM, PanLiftMax;
 
+        static CityMap panMap;
         static void PanTile(Vector2 min, Vector2 max) { panSegs.Clear(); panEnds.Clear(); panNo.Clear(); panGrates.Clear(); panMin = min; panMax = max; }
         /// <summary>One piece of kerb foot with a pan before it (tile-local, on the drawn edge). ca / cb: the pan goes on past that end (another tile's, a junction's).</summary>
         static void PanAdd(Vector3 a, Vector3 b, Vector2 oa, Vector2 ob, bool corner, bool ca, bool cb)
@@ -105,6 +106,7 @@ namespace PSXRacing.City
                     bool End(Vector3 p) { foreach (var q in panEnds) if ((q - new Vector2(p.x, p.z)).sqrMagnitude < 0.01f) return true; return false; }
                     bool c0 = loop || segs[i].ca || (segs[i].corner && End(pts[0])), c1 = loop || segs[last].cb || (segs[last].corner && End(pts[pts.Count - 1]));
                     if (CurbStartOn && !loop && pts.Count > 1) { if (c0 && !segs[i].ta) c0 = CsGoesOn(pts[0], pts[1], segs, inChain); if (c1 && !segs[last].tb) c1 = CsGoesOn(pts[pts.Count - 1], pts[pts.Count - 2], segs, inChain); }
+                    if (TracedOn && !loop && pts.Count > 1 && !(c0 && c1)) { Vector2 W(Vector3 v) => new Vector2(v.x + tileOrigin.x, v.z + tileOrigin.z); if (!c0) c0 = OlSeamAt(panMap, W(pts[0])); if (!c1) c1 = OlSeamAt(panMap, W(pts[pts.Count - 1])); }
                     PanLay(pts, c0, c1, loop, segs[i].corner && !segs[i].own && c0 && !loop, segs[last].corner && !segs[last].own && c1 && !loop);
                 }
             // (tools) what a driver would see of a pan that is not whole: a chain that stops with another beginning within three metres ahead (Pc), a piece under three metres (Ps), a break in its seat (Pb)

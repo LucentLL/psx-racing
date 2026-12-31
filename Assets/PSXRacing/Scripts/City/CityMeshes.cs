@@ -2532,7 +2532,7 @@ namespace PSXRacing.City
             LfLotMark();   // (LINEFIX-4) what lies in the road slots so far is parking lots and drives, not road
             clipPairs.Clear(); goreEdges.Clear();
             RsMaskOn = rsHere.Count > 0;   // (road-surface stage 1) from here to the junctions' end: the roads' own emitters
-            PanTile(min, max);   // (ROADSALL) CityMeshes.PanChain.cs
+            panMap = map; PanTile(min, max);   // (ROADSALL) CityMeshes.PanChain.cs
             RsPaintMaskOn = true;
             foreach (var _ in BuildGores(map, trims, tm, min, max)) yield return 0;
             Phase(1);
@@ -10701,7 +10701,7 @@ namespace PSXRacing.City
 
         /// <summary>The ribbon that stopped the last ClearRun (-1: nothing,
         /// or a junction fan).</summary>
-        static int clearRunBlockEdge = -1;
+        static int clearRunBlockEdge = -1; static int clearRunBlockFan = -1;
         /// <summary>The ribbon the last SolveStrip's connector tucked under
         /// (-1: none), for LayTucked.</summary>
         static int stripTuckEdge = -1;
@@ -10813,7 +10813,7 @@ namespace PSXRacing.City
                 // the pad as a ribbon's
                 float run = tIn <= VergeClearPadM ? tIn : tIn - VergeClearPadM;
                 if (run >= best) continue;
-                best = run; oyBest = fy; erBest = tIn; fanBest = true; blkBest = -1;
+                best = run; oyBest = fy; erBest = tIn; fanBest = true; blkBest = -1; clearRunBlockFan = n;
             }
             otherY = oyBest; edgeRun = erBest; intoFan = fanBest;
             clearRunBlockEdge = blkBest;
@@ -12244,6 +12244,12 @@ namespace PSXRacing.City
                         clipped = true;
                         break;
                     }
+                    if (!clipped && TracedOn)   // (GROUND 12-31) what is left on a surveyed road's straight edge are points in one line: no ear, no area. The ring was then read as a star round its middle, and that star lay over the ground beside the road: no curb, no walk there.
+                        for (int i = 0; i < earScratch.Count; i++)
+                        {
+                            Vector2 a = earPlan[earScratch[(i + earScratch.Count - 1) % earScratch.Count]], b = earPlan[earScratch[i]], c = earPlan[earScratch[(i + 1) % earScratch.Count]];
+                            if (Mathf.Abs(Cross2(b - a, c - a)) > 1e-3f) continue; earScratch.RemoveAt(i); clipped = true; break;
+                        }
                     if (!clipped) break;
                 }
                 if (earScratch.Count == 3 && Cross2(earPlan[earScratch[1]] - earPlan[earScratch[0]], earPlan[earScratch[2]] - earPlan[earScratch[0]]) > 1e-4f)
@@ -12252,6 +12258,8 @@ namespace PSXRacing.City
                     return;
                 }
                 if (earScratch.Count < 3) return;
+                if (TracedOn && earScratch.Count == 3 && Mathf.Abs(Cross2(earPlan[earScratch[1]] - earPlan[earScratch[0]], earPlan[earScratch[2]] - earPlan[earScratch[0]])) <= 1e-3f) return;
+                if (TracedOn) Debug.Log(System.FormattableString.Invariant($"[FanTriangles] a ring of {count} points round ({centre.x:0.0}, {centre.y:0.0}) is read as a star, {earScratch.Count} points left"));
                 tris.Clear();
             }
             for (int i = 0; i < count; i++)

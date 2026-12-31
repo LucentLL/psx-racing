@@ -93,6 +93,7 @@ namespace PSXRacing.City
                 if (LotEntHiddenEntrance(map, i)) continue;
                 var en = map.lotEntrances[i]; var e = map.edges[en.edge]; float s = Mathf.Clamp(en.s, 0f, e.length);
                 LineModel.Extents(e, s, out float eM, out float eP); var n = LineModel.SectionLeft(e, s) * en.side;
+                if (TracedOn && OlTraced(map, e.PointAt(s) + n * (en.side > 0 ? eP : eM))) continue;   // (GROUND 12-31) an old way in beside a road laid as the survey drew it is not paved, so no slope is laid for it either (a patch of asphalt ended in the lawn: Tryon S 5,697 and S 5,753, Albemarle S 800)
                 Add(e.PointAt(s) + n * (en.side > 0 ? eP : eM), n, en.half, en.edge, s, true);
             }
         }

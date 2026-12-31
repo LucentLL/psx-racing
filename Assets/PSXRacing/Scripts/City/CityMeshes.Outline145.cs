@@ -354,6 +354,31 @@ namespace PSXRacing.City
             }
             return false;
         }
+        /// <summary>(GROUND 12-31) A road laid as one surface is drawn whole, with its curbs, walks and lawns, by one tile, hundreds of feet past that tile's own square. What else that tile must know there (the railroad
+        /// that crosses it: the curb and the lawn stood on the track, North Tryon Street at Atando Avenue): its square grown by the surfaces it draws.</summary>
+        static bool OlGrown(CityMap map, ref Vector2 lo, ref Vector2 hi)
+        {
+            if (!TracedOn) return false; var l = OlLoad(map); if (l == null) return false; Vector2 a = lo, b = hi; bool any = false;
+            foreach (var x in l)
+            {
+                if (!OlTrc(x.b) || x.ring == null || x.ring.Count < 3) continue; var p = map.nodes[x.b.ownerNode]; if (p.x < a.x || p.y < a.y || p.x >= b.x || p.y >= b.y) continue; any = true;
+                foreach (var q in x.ring) { lo = Vector2.Min(lo, q + x.b.origin); hi = Vector2.Max(hi, q + x.b.origin); }
+            }
+            return any;
+        }
+        /// <summary>(GROUND 12-31) Where two roads laid as one surface meet, 8 ft of the street lie between them, and the three pieces of gutter can belong to three tiles: each ran out to nothing there, a notch in the
+        /// gutter on both sides of the road (North Tryon Street at 4,965 m). Is this the end of such a surface with the next one behind it? Then the gutter goes on.</summary>
+        static bool OlSeamAt(CityMap map, Vector2 p)
+        {
+            if (!TracedOn || !(OlLoad(map) is List<OlRec> l)) return false;
+            if (olSeamFor != l)
+            {
+                var A = new List<(Vector2 p, OlRec r)>(); foreach (var x in l) if (OlTrc(x.b)) { if (x.R != null) foreach (var q in x.R) A.Add((q + x.b.origin, x)); if (x.L != null) foreach (var q in x.L) A.Add((q + x.b.origin, x)); }
+                var S = new List<Vector2>(); foreach (var a in A) foreach (var b in A) if (a.r != b.r && (a.p - b.p).sqrMagnitude < 25f) { S.Add(a.p); break; } olSeams = S; olSeamFor = l; Debug.Log($"[Traced] {S.Count} gutter ends where two traced surfaces meet");
+            }
+            foreach (var q in olSeams) if ((q - p).sqrMagnitude < 0.8f) return true; return false;
+        }
+        static List<Vector2> olSeams; static List<OlRec> olSeamFor;
         static void OlFar(CityMap map, JunctionSurfaces.Built b)
         {
             var L = new List<(Vector2[], float[])>();

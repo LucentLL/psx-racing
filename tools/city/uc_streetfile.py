@@ -99,7 +99,7 @@ class Kit:
                 k.H[q]=(np.round(np.interp(t,S,y)).astype(int),ru)
         k.cuts.append((e,s,f,L)); k.log.append('piece %d cut at %.1f of %.1f m: node %d, behind it piece %d'%(e,s,L,n,f)); return n,f
     # ---- a new street
-    def street(k,a,pts,b,name,cls,nset,sides,oneway=False,speed=0,way=0,lanes=None,ctl=4,walk=(0,0)):
+    def street(k,a,pts,b,name,cls,nset,sides,oneway=False,speed=0,way=0,lanes=None,ctl=0,walk=(0,0)):
         """nset: lanes (forward, back, middle kind, forward turn only, back turn only); sides: [[s,left,right]..] in m from the line. The record holds BOTH as positive numbers (12-30: written with a minus the game drew the right half 2.5 m wide)"""
         P=np.array(pts,float); P[0]=k.N[a][:2]
         if b is None: b=k.node(P[-1],ctl)

@@ -3,7 +3,9 @@ import sys,os,re,pickle,numpy as np
 # which road (OWROAD): its reference line, name, class, traces, paint, work folder, and where its curbs lie across the line (HI/LO: a curb is beyond these; NN/SS the same for the paint's band; HALF: the other roadway of a divided stretch)
 RD=os.environ.get('OWROAD','albemarle'); PB_='C:/Users/mcgee/PSXWork/batch1/'
 CF=dict(albemarle=dict(C='uc/ow_chain.npy',MAIN='Albemarle',CLS=4,WD='uc/ow117/',MB=PB_+'from_medians/albemarle/',LB=PB_+'from_lanes/albemarle_paint/albemarle_strips.json',LL=PB_+'from_lanes/albemarle_paint/albemarle_legs.json',HI=10.,LO=2.,NN=17.5,SS=-2.8,HALF=8.,BAR=(-14.,28.),BASE={25574:14.8},APART=('Farm Pond Lane',),JM=48,MAXL=250,NOCUT=[(2812,2852),(3248,3292),(3364,3408),(3482,3518),(3652,3692),(3928,3978)]),
-        tryon=dict(C='uc/ow_chain_tryon.npy',MAIN='North Tryon',CLS=3,WD='uc/tr/',MB=PB_+'from_medians/tryon/',LB=PB_+'from_lanes/tryon_paint/tryon_strips.json',LL=PB_+'from_lanes/tryon_paint/tryon_legs.json',HI=9.5,LO=5.5,NN=10.2,SS=4.8,HALF=13.,BAR=(-8.,24.),BASE={},APART=(),NOCUT=[(5012,5172),(5622,5716)],SPAN=(4250.,5920.),JM=32,MAXL=280))[RD]
+        tryon=dict(C='uc/ow_chain_tryon.npy',MAIN='North Tryon',CLS=3,WD='uc/tr/',MB=PB_+'from_medians/tryon/',LB=PB_+'from_lanes/tryon_paint/tryon_strips.json',LL=PB_+'from_lanes/tryon_paint/tryon_legs.json',HI=9.5,LO=5.5,NN=10.2,SS=4.8,HALF=13.,BAR=(-8.,24.),BASE={},APART=(),NOCUT=[(5012,5172),(5622,5716)],SPAN=(4250.,5920.),JM=32,MAXL=280),
+        # (12-31) the rest of the route, 0 to 4,316: its own bridge over I-277 (pieces 1115, 14177: 772 to 894) stays the game's strip
+        tryonw=dict(C='uc/ow_chain_tryonw.npy',MAIN=('South Tryon','North Tryon'),CLS=3,WD='uc/tw/',MB='uc/tw/med/',LB=PB_+'from_lanes/tryon_paint/tryon_strips.json',LL='uc/tw/legs_lanes.json',HI=9.5,LO=5.5,NN=10.2,SS=4.8,HALF=17.,BAR=(-14.,29.),BASE={},APART=(),NOCUT=[],SPAN=(-190.,4470.),JM=32,MAXL=280))[RD]
 globals().update({k_:v_ for k_,v_ in CF.items() if k_!='C'}); C=CF['C']; side_n=lambda r: r['side'].startswith(('north','left'))   # (left of the way = north)
 def chain():
     if os.path.exists(C): return np.load(C)

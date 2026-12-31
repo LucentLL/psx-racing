@@ -1,0 +1,6 @@
+# uc/_bareon.py TILES LIST DATA OWN.json : open seam corners (seams.py's uc/_bare.npy, just written) on the asphalt we traced, and elsewhere
+import sys,json,numpy as np,subprocess,collections; sys.path[:0]=['uc','.','D:/Claude Code/scratch_1224/ground',r'D:\Claude Code\scratch_1224\ground\x144']; import olblock as O,ow,shapely; from shapely.geometry import Polygon
+A=sys.argv; subprocess.run([sys.executable,'-W','ignore','uc/seams.py',A[1],A[2]],stdout=subprocess.DEVNULL); U=np.load('uc/_bare.npy'); own=set(json.load(open(A[4]))); S=shapely.union_all([Polygon(b['ring']).buffer(0) for b in O.read(A[3]+'/CityPlan/charlotte_outlines.bytes')[1] if b['own'] in own]).buffer(.3)
+k=shapely.contains(S,shapely.points(U[:,0],U[:,2])); s=ow.sy([(x,z) for x,_,z in U]); d=np.array([S.boundary.distance(p) for p in shapely.points(U[:,0],U[:,2])]); print('all',len(U),'on traced asphalt',int(k.sum()),', of them more than 0.6 m inside its edge',int((k&(d>.6)).sum()))
+print('  inside, stations (y):',[(round(float(a)),round(float(b),1)) if np.isfinite(a) else ('leg',tuple(np.round(U[i][[0,2]]).tolist())) for i,(a,b) in enumerate(s) if k[i] and d[i]>.6][:60])
+print('  not on traced asphalt:',[(q,n) for q,n in collections.Counter((round(x/40)*40,round(z/40)*40) for (x,_,z),j in zip(U,k) if not j).most_common(10)])

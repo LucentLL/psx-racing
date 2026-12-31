@@ -642,6 +642,7 @@ namespace PSXRacing.City
                 if (ShutWaysOn && CurbShutEntrance(map, i)) continue;   // (GROUND 12-30) the photo shows a closed curb here: no ramp either. The verge still ran up to it as asphalt, a star on the lawn (Harris at 5990,13670)
                 var en = map.lotEntrances[i];
                 LotEntFrame(map.edges[en.edge], en.s, en.side, out var mouth, out var n, out var t);
+                if (TracedOn && (OlTraced(map, mouth) || OlTraced(map, mouth - n * 4f))) continue;   // (GROUND 12-31) nor beside a road laid as the survey drew it: the old way in is not paved there, and its throat lay as a patch of asphalt in the lawn (Tryon S 5,697 and S 5,753, Albemarle S 800)
                 // (the asphalt the throat is laid in: the lot's own, new or old)
                 bool fresh = IsFresh(mouth);
                 for (float d = 0.5f; d <= 62f; d += 0.5f)

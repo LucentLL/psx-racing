@@ -1,7 +1,8 @@
 # uc/alisl.py IN.bytes OUT.bytes s0 s1 : the island plan with MEDIANS' traced medians between two stations of the chain in place of what is there; uc/ow117/al_isl.json = the rings for the outline solver
 import sys,struct,json,numpy as np,shapely; sys.dont_write_bytecode=True; A_=sys.argv; sys.path[:0]=['uc','.','C:/Users/mcgee/PSXWork/medians145/cs']; import ow; from shapely.geometry import Polygon,LineString,Point
 s0,s1=float(A_[3]),float(A_[4]); MB=ow.MB; pl=lambda g:[x for x in getattr(g,'geoms',[g]) if x.geom_type=='Polygon' and x.area>.05]
-S=np.arange(s0-80,s1+80,1.); X=ow.xy(np.c_[S,np.full(len(S),7.5)]); mid=LineString(X); band=shapely.union_all([LineString(X[max(0,i):i+6]).buffer(11,cap_style='flat') for i in range(80,80+int(s1-s0),5)]).buffer(.1)
+WB=500   # how far west a median may begin before the stretch (with 80 m the bed's cut at 690 m was lost and the old concrete stayed under the new grass)
+S=np.arange(s0-WB,s1+80,1.); X=ow.xy(np.c_[S,np.full(len(S),7.5)]); mid=LineString(X); band=shapely.union_all([LineString(X[max(0,i):i+6]).buffer(11,cap_style='flat') for i in range(WB,WB+int(s1-s0),5)]).buffer(.1)
 import os,legs as LG; LEGS=json.load(open(ow.WD+'legs.json')) if os.path.exists(ow.WD+'legs.json') else []; OVER=[l for l in LEGS if 'ctrl' in l and any(abs(k[1])>.05 for k in l['ctrl'])] if len(A_)>5 else []   # (a fifth word: the second pass, the legs' islands run over to the old street)
 LA=[LineString([p for p,t in zip(l['P'],LG.cum(np.array(l['P']))) if t<l.get('to',l['row'])]+LG.at(np.array(l['P']),[l.get('to',l['row'])]).tolist()).buffer(13,cap_style='flat') for l in LEGS if not l.get('short')]; LA=shapely.union_all(LA) if LA else Polygon()
 b=open(A_[1],'rb').read(); v,nz,n_p,ns=struct.unpack_from('<iiii',b,4); p=20; Z=b[p:p+20*nz]; p+=20*nz; REC=[]
@@ -10,7 +11,7 @@ for _ in range(n_p):
     for j in range(h[6]): g=b[p]; q.append(struct.unpack_from('<2f',b,p+1)); p+=10+(20 if g&2 else 12)
     REC.append((h,b[a:p],q))
 SG=[b[p+28*i:p+28*i+28] for i in range(ns)]
-st=lambda x,z:mid.project(Point(x,z))+s0-80   # station of a place
+st=lambda x,z:mid.project(Point(x,z))+s0-WB   # station of a place
 def rng(P): c=np.asarray(P.exterior.coords); c=c[::max(1,len(c)//60)]; t=[st(*q) for q in c]; return min(t),max(t)
 across=lambda s:LineString([ow.xy((s,-15))[0],ow.xy((s,30))[0]])
 I=[]
@@ -49,7 +50,7 @@ if LEGS:   # (12-31, MEDIANS: "planted medians = county survey") a hole of the s
 json.dump(I,open(ow.WD+'al_isl.json','w')); hull=shapely.union_all([Polygon(q['ring']).buffer(0) for q in I]); old={}
 for h,r,q in REC:
     if len(q)>2: old.setdefault(h[0],[]).append(Polygon(q).buffer(.004))
-O={i:shapely.union_all(g) for i,g in old.items() if any(x.distance(band)<5 or x.intersects(LA) for x in g)}; hit={i for i,g in O.items() if g.intersects(band) and g.intersection(band).area>.3*g.area or g.intersects(hull) or g.intersection(LA).area>.3}; print('old islands out',{i:(round(O[i].area),[round(t) for t in rng(max(pl(O[i]),key=lambda x:x.area))]) for i in hit})
+O={i:shapely.union_all(g) for i,g in old.items() if any(x.distance(band)<5 or x.intersects(LA) or x.intersects(hull) for x in g)}; hit={i for i,g in O.items() if g.intersects(band) and g.intersection(band).area>.3*g.area or g.intersects(hull) or g.intersection(LA).area>.3}; print('old islands out',{i:(round(O[i].area),[round(t) for t in rng(max(pl(O[i]),key=lambda x:x.area))]) for i in hit})
 KN={h[0]:{0:'grass',1:'concrete',2:'mulch',3:'paint'}.get(h[3],'concrete') for h,_,_ in REC}
 for i in sorted(hit):   # an old median that goes on past a leg's end stays there
     if O[i].intersection(LA).area<.3: continue

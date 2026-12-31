@@ -25,13 +25,15 @@ namespace PSXRacing.City
     {
         public static bool KerbReturnOn = System.Environment.GetEnvironmentVariable("PSX_CITY_KERBRETURN") != "0";
         public static int KrCorners, KrNarrowed, KrOpens;
+        /// <summary>(tools) PSX_CITY_KR_TELL=node,node: what every free side of these junctions was cut by, point by point, into the log.</summary>
+        static readonly HashSet<int> KrTell = KrTellOf(); static HashSet<int> KrTellOf() { var h = new HashSet<int>(); foreach (var t in (System.Environment.GetEnvironmentVariable("PSX_CITY_KR_TELL") ?? "").Split(',')) if (int.TryParse(t, out int v)) h.Add(v); return h; }
         const float KrCutProbeM = 1.0f, KrStepM = 2.5f;
 
         /// <summary>The corner the old rule answered <paramref name="kind"/> for: kept where it was right, else a strip with its own width at
         /// every ring point (CornerWalk.wj).</summary>
         static int KrCorner(CityMap map, Trims trims, int node, List<FanCorner> ring, int i, Vector3 origin, int kind, ref CornerWalk cw)
         {
-            int why = noneWhyNow, nR = ring.Count; bool dbg = KrTrace != null || CrTell; if (dbg) krNote.Clear(); if (nR < 3 || ring[i].arc) return kind;
+            int why = noneWhyNow, nR = ring.Count; bool tell = KrTell.Contains(node), dbg = KrTrace != null || CrTell || tell; if (dbg) krNote.Clear(); if (nR < 3 || ring[i].arc) return kind;
             if (kind == 0 && why == 9) return 0;   // (a median's side: CityMeshes.MedianSolid.cs)
             // the whole free side: from the arm's corner after a mouth to the next arm's before one (a point the edge was carried out to
             // round a bend is on the way, not an end: the old rule stopped there and gave the side up)
@@ -65,7 +67,7 @@ namespace PSXRacing.City
                 if (Outline145On && OlMouth(node, p)) { narrowed = true; if (dbg) krNote.Append($" {q}mouth"); continue; }
                 if (MsStripAt(p + o * 0.35f, kq.pos.y)) { narrowed = true; if (dbg) krNote.Append($" {q}med"); continue; }   // (the median pass paves it or stands there)
                 if (OnPavement(map, trims, p + o * 0.3f, kq.pos.y, k0.edge, k1.edge, fans: false)) { narrowed = true; if (dbg) krNote.Append($" {q}pav"); continue; }
-                float cl = WalkClear(map, trims, p, o, kq.pos.y + CurbH, want); if (cl < want - 0.05f) narrowed = true; w[q] = cl >= CurbOnlyMinM ? cl : 0f; if (dbg) krNote.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, " {0}:{1:0.00}/{2:0.00}", q, cl, want);
+                float cl = WalkClear(map, trims, p, o, kq.pos.y + CurbH, want); if (cl < want - 0.05f) narrowed = true; w[q] = cl >= CurbOnlyMinM ? cl : 0f; if (dbg) krNote.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, " {0}:{1:0.00}/{2:0.00}", q, cl, want); if (tell && cl < want - 0.05f) krNote.Append($"[{(clearRunBlockEdge >= 0 ? "e" + clearRunBlockEdge : "fan " + clearRunBlockFan)}]");
             }
             // between the points: another road's pavement under the strip narrows both its ends, down to nothing where it lies at the kerb
             for (int q = 0; q < cnt; q++)
@@ -128,6 +130,7 @@ namespace PSXRacing.City
             // (the arms' own walks keep their full width up to the row: a narrower first point is reached over the first chord)
             if (dbg) { krNote.Append(" ="); for (int q = 0; q <= cnt; q++) krNote.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, " {0:0.00}", w[q]); }
             for (int q = 0; q <= cnt; q++) any |= w[q] > 0f; if (!any) { noneWhyNow = why; return 0; }
+            if (tell) { var tb = new System.Text.StringBuilder(); for (int q = 0; q <= cnt; q++) tb.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, " {0:0.0},{1:0.0}:{2:0.00}", ring[q].pos.x + origin.x, ring[q].pos.z + origin.z, w[q]); Debug.Log($"[KrTell] n{node} e{k0.edge}-e{k1.edge}: {krNote} | points{tb}"); }
             c2.w0 = w[0]; c2.w1 = w[cnt]; cw = c2; if (CrTell) for (int q = 1; q < cnt; q++) if ((w[q] > 0f && w[q] < 0.6f * Mathf.Min(w[q - 1], w[q + 1])) || (w[q] < 0.6f * Mathf.Min(w[0], w[cnt]) && w[q - 1] >= 0.6f * Mathf.Min(w[0], w[cnt]))) { var P = ring[q].pos; Debug.Log($"[Dip] {P.x + origin.x:0.00},{P.z + origin.z:0.00} point {q} of {cnt} width {w[q]:0.00} between {w[q - 1]:0.00} and {w[q + 1]:0.00} side {at[at.Length - 1]:0.0} m: {krNote}"); } if (KrTrace != null) { KrCorners++; if (narrowed) KrNarrowed++; } return 2;
         }
 
@@ -351,6 +354,7 @@ namespace PSXRacing.City
                 cutT.Clear(); cutC.Clear(); cutA.Clear(); wingRampU.Clear(); CsReach(u, len); cs3NoCutNow = cr > 0.5f; cutWingNow = CutWingOf(map, ring[j].edge);
                 float sa = cw.sj == null ? 0f : cw.sj[j], sb = cw.sj == null ? 0f : cw.sj[jn]; bool strip = sa > 0f || sb > 0f;   // (sj comes with rg: the ring's own numbers)
                 wsNow = strip; bool cut = CurbCutWings(map, o, a, b, oa, ob, wa, wb, len, Mathf.Clamp(Mathf.CeilToInt(len / CurbWingStepM), 1, 63)); cs3NoCutNow = wsNow = false; if (strip) WsFindCuts(map, trims, o, a, b, oa, ob, len, pv0 - u, pv1 - u);
+                if (strip && LotTell.HasValue) CutTold(map, new Vector2(a.x + o.x, a.z + o.z), new Vector2(b.x + o.x, b.z + o.z), $"corner n{(j < ring.Count ? ring[j].node : -1)} pave {cw.pave} {pv0 - u:0.0}..{pv1 - u:0.0}", sa, sb);
                 if (!cut) { cutT.Clear(); cutC.Clear(); cutT.Add(0f); cutC.Add(1f); cutT.Add(1f); cutC.Add(1f); if (CurbRampOn) { cutA.Clear(); cutA.Add(1f); cutA.Add(1f); } }
                 bool ramp = CrSplit(map, trims, o, a, b, oa, ob, wa, wb, len);
                 for (int m = 1; m < cutT.Count; m++)

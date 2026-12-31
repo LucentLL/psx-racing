@@ -3,11 +3,13 @@
 # what: lanes (outer lines) | pavement (edge, only where no other street joins). kind: inside = both pieces redone, END = one of them is as today. Limit 1 ft.
 import sys,collections,numpy as np; sys.path[:0]=['uc','.']; import streetfile as F; from streetfile import at
 D0,T0,D1,T1,PF,OUT=sys.argv[1:7]; dt=np.dtype([('i','<i4'),('s','<f4'),('l','<f4'),('r','<f4')])
+def TK():
+    import todaycity as TC; k=TC.city(); k.L=lambda i:float(F.cum(k.P[i])[-1]); return k
 def dump(f):
     X=np.fromfile(f,dt); c=np.nonzero(np.diff(X['i']))[0]+1; return {int(a['i'][0]):a for a in np.split(X,c)}
 PS={int(l.split('\t')[0]) for l in open(PF,encoding='utf-8').read().split('\n') if l.split('\t')[0].isdigit()}
 def joints(D,tag,PS):
-    k=F.Kit(D); X=dump('ext_%s.bin'%tag); Y=dump('lane_%s.bin'%tag); n=collections.defaultdict(list); R={}
+    k=F.Kit(D) if D!="today" else TK(); X=dump('ext_%s.bin'%tag); Y=dump('lane_%s.bin'%tag); n=collections.defaultdict(list); R={}
     for i,e in enumerate(k.E):
         for q in set(e[:2]): n[q].append(i)
     def end(i,q):

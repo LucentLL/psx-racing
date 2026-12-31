@@ -6,6 +6,14 @@ h,P,rest=L.read(open(I,'rb').read()); XS=[b for b in O.read(D+'/CityPlan/charlot
 DV=json.load(open(sys.argv[6])) if len(sys.argv)>6 else []; EX=json.load(open(sys.argv[7])) if len(sys.argv)>7 else []   # driveways with a dropped curb (owdrv.py), and lots traced from the photo (city meters)
 if DV: ends=unary_union([ends]+[LineString(d['back']) for d in DV]); AP=unary_union([Polygon(list(d['back'])+[[2*d['foot'][j]-(d['back'][0][j]+d['back'][1][j])/2+(d['back'][q][j]-(d['back'][0][j]+d['back'][1][j])/2) for j in(0,1)] for q in(1,0)]).buffer(0) for d in DV]).buffer(.1)
 near=lambda k,R0:R0[:,0].max()>bx[0]-60 and R0[:,0].min()<bx[2]+60 and R0[:,1].max()>bx[1]-60 and R0[:,1].min()<bx[3]+60
+for r in EX:   # a lot traced from the photo that the plan already has with other holes: its ring is filled in place, its ways stay
+    T_=Polygon(r).buffer(0)
+    for i,(k_,R_,t_) in enumerate(P):
+        if not near(k_,R_[0]) or len(R_[0])<3: continue
+        g_=shapely.make_valid(Polygon(R_[0],[q for q in R_[1:] if len(q)>2])).buffer(0)
+        if g_.intersection(T_).area<.3*T_.area or T_.difference(g_).area<8: continue
+        q_=unary_union([g_,T_]).buffer(.6,join_style='mitre').buffer(-.6,join_style='mitre').difference(S.buffer(.02)); q_=q_.difference(AP) if DV else q_; q_=shapely.geometry.polygon.orient(max(pl(q_),key=lambda q:q.area).simplify(.1),1.)
+        P[i]=(k_,[np.array(v.coords)[:-1] for v in [q_.exterior]+[u for u in q_.interiors if Polygon(u).area>3]],t_); print('  lot %d filled to the photo, %.0f -> %.0f m2'%(i,g_.area,q_.area))
 have=[shapely.make_valid(Polygon(r[0],[q for q in r[1:] if len(q)>2])) for k,r,t in P if near(k,r[0])]
 osm=SL.read_lots(D+'/Assets/PSXRacing/Resources/charlotte_city.bytes'); n0,=struct.unpack_from('<i',rest,0); p=4+n0*struct.calcsize('<iifbffffB'); pt0=p; nt,=struct.unpack_from('<i',rest,p); p+=4; tr={}; raw={}
 for _ in range(nt):
@@ -22,6 +30,18 @@ for i,g in enumerate(osm):
     if g is None or not g.intersects(box(*bx)) or g.distance(S)>25: continue
     q=tr.get(i,g).buffer(0); f=q.difference(CB)
     if f.area>1 and f.intersection(CU).area>.4*f.area: gone[i]=q
+GF=os.path.join(os.path.dirname(sys.argv[6]),'al_gone_lots.json') if len(sys.argv)>6 else ''   # map lots the photo does not have (a field: Tryon S 5,685 to 5,727)
+for i in (json.load(open(GF)) if os.path.exists(GF) else []): gone[i]=tr.get(i,osm[i]).buffer(0)
+cut_={}   # a scrap a trim left beside the road, by itself on the grass, goes; the lot stays
+for i,g in enumerate(osm):
+    if g is None or i in gone or i not in tr or g.distance(S)>25 or not g.intersects(box(*bx)): continue
+    q=pl(tr[i].buffer(0)); r_=[p_ for p_ in q if p_.area>=80 or p_.distance(S)>12 or p_.area<4]
+    if r_ and len(r_)<len(q): cut_[i]=unary_union(r_); tr[i]=cut_[i]; print('  map lot',i,'scraps beside the road left out',[round(p_.area) for p_ in q if p_ not in r_])
+def trec(i,g):
+    o=struct.pack('<iH',i,len(pl(g)))
+    for p_ in pl(g):
+        R=[np.array(p_.exterior.coords)[:-1]]+[np.array(c.coords)[:-1] for c in p_.interiors]; o+=struct.pack('<H',len(R))+b''.join(struct.pack('<H',len(r))+r.astype('<f4').tobytes() for r in R)
+    return o
 GU=unary_union(list(gone.values())); print('map lots given up for the survey',len(gone),'of',sum(1 for g in osm if g is not None and g.intersects(box(*bx)) and g.distance(S)<=25),'%.0f m2'%GU.area)
 print(nt,"trims"); mine=[tr.get(i,g) for i,g in enumerate(osm) if g is not None and i not in gone and g.intersects(box(*bx))]; H=unary_union([g.buffer(0) for g in have+mine]); print(len(have),'lots there from the survey,',len(mine),'of the map')
 TR=unary_union([Polygon(r).buffer(0) for r in EX]); sv=[(g,t) for g,t in SV.load('C:/Users/mcgee/PSXWork/dd/county_impervious_2026-12-20/commercial/unzipped/Impervious_Commercial.gpkg','Impervious_Commercial',*bx,('subtheme',))]; bld=unary_union([g for g,t in sv if t=='Building']); add=[]
@@ -74,7 +94,7 @@ if DV:   # their records: lot, street piece, place, side, half width, reach from
             z_=next((g_ for g_ in np.arange(0,2.05,.1) if lot[1].covers(shapely.Point(b+av*q_*d['half']+nv*(g_+.05)))),0.); gap=max(gap,float(z_))
         dep+=gap; gaps_=globals().setdefault('gaps_',[]); gaps_.append(round(gap,1))
         M+=struct.pack(f,lot[0],e,s_,sd,d['half'],r+dep,s_-d['half'],s_+d['half'],0); print('  driveway',d['name'],'piece',e,'s %.1f side %d half %.1f reach %.1f (curb %.1f, apron %.1f)'%(s_,sd,d['half'],r+dep,r,dep),'lot',lot[0],'%.1f m away'%lot[1].distance(shapely.Point(b)))   # (the slab runs into the lot by itself: SurveyMouthIntoM)
-    R_=[v for k,v in raw.items() if k not in gone]+[struct.pack('<iHHH',k,1,1,3)+hide(gone[k]) for k in sorted(gone)]
+    R_=[trec(k,cut_[k]) if k in cut_ else v for k,v in raw.items() if k not in gone]+[struct.pack('<iHHH',k,1,1,3)+hide(gone[k]) for k in sorted(gone)]
     import ow; dv_=[struct.unpack_from(f,M,i*z) for i in range(len(DV))]; keep_=b''; lost={}; nk=0   # (12-31) the old ways in along the traced street go: the photo's driveways are its ways in; on a side street only one that lies on a new one goes
     for i in range(n0):
         q=rest[4+i*z:4+i*z+z]; r_=struct.unpack(f,q); e=r_[1]

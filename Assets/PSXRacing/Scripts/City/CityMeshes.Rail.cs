@@ -15,7 +15,7 @@ namespace PSXRacing.City
         static readonly List<Vector3> railRoadTris = new List<Vector3>(4096);
         static readonly List<int>[] railRoadGrid = NewRailGrid();
         static bool railRoadGathered;
-        static Vector2 railTileMin;
+        static Vector2 railTileMin, railLo, railHi;
 
         static List<int>[] NewRailGrid()
         {
@@ -34,7 +34,8 @@ namespace PSXRacing.City
             CityRail.DrawnSurfaceY = RailDrawnSurfaceY; CityRail.DrawnTopY = RailDrawnTopY; CityRail.GroundTopY = RailGroundTopY; CityRail.DeckFloor = RailDeckFloor;
             CityRail.CutGround = RailCutGround; CityRail.CutThrough = RailCutThrough; CityRail.EarthQuad = RailEarthQuad; railMap = map; CityRail.WallSolid = RailWallSolid;
             CityRail.InRoadK = null; CityRail.OutOfRoad = null;
-            if (CityRail.Wall2On) CityRail.OutlineAt = OlPavedAt; if (CityRail.Round3) { RailBuildK(map, trims, min, max); CityRail.InRoadK = RailInK; CityRail.OutOfRoad = RailOutOfK; }
+            Vector2 lo = min, hi = max; OlGrown(map, ref lo, ref hi); CityRail.GrownLo = lo; CityRail.GrownHi = hi; railLo = lo; railHi = hi;   // (GROUND 12-31)
+            if (CityRail.Wall2On) CityRail.OutlineAt = OlPavedAt; if (CityRail.Round3) { RailBuildK(map, trims, lo, hi); CityRail.InRoadK = RailInK; CityRail.OutOfRoad = RailOutOfK; }
             railEarth[0].v.Clear(); railEarth[0].uv.Clear(); railEarth[0].t.Clear(); railEarth[1].v.Clear(); railEarth[1].uv.Clear(); railEarth[1].t.Clear();
             RailDebugDump("BEFORE THE TRACK");
             try { tm.rail = CityRail.BuildTile(map, trims, buildings, tm, min, max); RailEarthIn(map, trims, min, max); RailDebugDump("AFTER THE TRACK"); }
@@ -389,7 +390,7 @@ namespace PSXRacing.City
         {
             if (bands == null || bands.Count == 0) return;
             lBands.Clear(); foreach (var l in lGrid.Values) l.Clear();
-            var min = railTileMin; var max = min + new Vector2(TileSize, TileSize);
+            var min = railLo; var max = railHi;   // (the tile's square; GROUND 12-31: and the traced roads this tile draws past it)
             // ClipList cuts what stands at or over (band level - LaneClipBelowM)
             foreach (var b in bands) AddBand(b.a, b.b, b.c, b.d, b.y + LaneClipBelowM, min, max);
             if (lBands.Count == 0) return;
@@ -439,6 +440,7 @@ namespace PSXRacing.City
                     var tl = pass == 0 ? bk.t : bk.tn; if (tl == null) continue;
                     foreach (var b in bands)
                     {
+                        float by = TracedOn && bk == structBucket ? b.y - 0.1f : b.y;   // (GROUND 12-31) the gutter's plate lies a finger under the rails and stayed on the panels
                         var c4 = new[] { b.a, b.b, b.c, b.d }; float ar = 0f;
                         for (int k = 0; k < 4; k++) ar += c4[k].x * c4[(k + 1) & 3].y - c4[(k + 1) & 3].x * c4[k].y;
                         if (Mathf.Abs(ar) < 0.02f) continue;
@@ -450,13 +452,13 @@ namespace PSXRacing.City
                         for (int k = 0; k + 2 < nT; k += 3)
                         {
                             int i0 = tl[k], i1 = tl[k + 1], i2 = tl[k + 2]; Vector3 A = bk.v[i0], B = bk.v[i1], C = bk.v[i2];
-                            bool far = Mathf.Max(A.x, Mathf.Max(B.x, C.x)) < x0 || Mathf.Min(A.x, Mathf.Min(B.x, C.x)) > x1 || Mathf.Max(A.z, Mathf.Max(B.z, C.z)) < z0 || Mathf.Min(A.z, Mathf.Min(B.z, C.z)) > z1 || Mathf.Max(A.y, Mathf.Max(B.y, C.y)) < b.y || Mathf.Min(A.y, Mathf.Min(B.y, C.y)) > b.y + 1.2f;
+                            bool far = Mathf.Max(A.x, Mathf.Max(B.x, C.x)) < x0 || Mathf.Min(A.x, Mathf.Min(B.x, C.x)) > x1 || Mathf.Max(A.z, Mathf.Max(B.z, C.z)) < z0 || Mathf.Min(A.z, Mathf.Min(B.z, C.z)) > z1 || Mathf.Max(A.y, Mathf.Max(B.y, C.y)) < by || Mathf.Min(A.y, Mathf.Min(B.y, C.y)) > b.y + 1.2f;
                             if (!far)
                             {
                                 var ins = new List<Vector3>(3) { A, B, C };
                                 for (int j = 0; j < 4 && ins.Count >= 3; j++) ins = HalfPlane(ins, c4[j], c4[(j + 1) & 3], true);
                                 float yIn = float.MinValue; foreach (var v in ins) yIn = Mathf.Max(yIn, v.y);
-                                far = ins.Count < 3 || RailArea3(ins) < 1e-4f || yIn < b.y;
+                                far = ins.Count < 3 || RailArea3(ins) < 1e-4f || yIn < by;
                             }
                             if (far) { keep.Add(i0); keep.Add(i1); keep.Add(i2); continue; }
                             changed = true; RailThruCut++; if (b.yard) RailKerbCut++;
