@@ -39,11 +39,11 @@ namespace PSXRacing.EditorTools
             try
             {
                 DeskSet.Boots = false; LifeHomeScreen.PcOnline = true;
-                Page("7_order", "workorder", s => { var c = Of(s, "Camaro SS '69"); List(c); s.money = 90000; return (c, new (string, object)[] { ("partsCall", "mechanic") }); });
+                Page("7_order", "workorder", s => { var c = Of(s, "Camaro SS `69"); List(c); s.money = 90000; return (c, new (string, object)[] { ("partsCall", "mechanic") }); });
                 Page("7_which", "workcar", s => { var c = Of(s, "Corvette"); List(c); s.money = 90000; return (c, new (string, object)[] { ("partsCall", "mechanic"), ("workCarFrom", "workorder") }); });
-                Page("7_shop", "tune", s => (Of(s, "Camaro SS '69"), new (string, object)[] { ("partsCall", "mechanic") }));
-                Page("6_color", "paint", s => (Of(s, "Camaro SS '69"), new (string, object)[] { ("colorCall", BodyShop.Shop.id), ("paintPick", PaintMix.Code(new Color32(170, 24, 20, 255))) }));
-                Page("9_yard", "junkyard", s => { s.yardShells.Clear(); Shells.Roll(s, new System.Random(5), s.day + 4); var c = Of(s, "Camaro SS '69"); return (c, new (string, object)[0]); });
+                Page("7_shop", "tune", s => (Of(s, "Camaro SS `69"), new (string, object)[] { ("partsCall", "mechanic") }));
+                Page("6_color", "paint", s => (Of(s, "Camaro SS `69"), new (string, object)[] { ("colorCall", BodyShop.Shop.id), ("paintPick", PaintMix.Code(new Color32(170, 24, 20, 255))) }));
+                Page("9_yard", "junkyard", s => { s.yardShells.Clear(); Shells.Roll(s, new System.Random(5), s.day + 4); var c = Of(s, "Camaro SS `69"); return (c, new (string, object)[0]); });
                 Page("9_shell", "viewing", s =>
                 {
                     s.yardShells.Clear();
@@ -55,7 +55,7 @@ namespace PSXRacing.EditorTools
                         s.yardShells.Clear();
                     }
                     s.activeViewing = Viewings.Open(s, ad, "yard").key;
-                    return (Of(s, "Camaro SS '69"), new (string, object)[0]);
+                    return (Of(s, "Camaro SS `69"), new (string, object)[0]);
                 });
                 Page("8_dyno", "dyno", s =>
                 {

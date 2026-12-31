@@ -1608,6 +1608,7 @@ namespace PSXRacing.LifeSim
             if (s.saveVersion < 37) MigrateToFootage(s);
             if (s.saveVersion < 38) MigrateToTrunk(s);
             if (s.saveVersion < 39) MigrateToPistons(s);
+            if (s.saveVersion < 40) MigrateToShells(s);
             RepairPreCareerMisses(s);
         }
 
@@ -1653,6 +1654,18 @@ namespace PSXRacing.LifeSim
             s.roadsideMonth = 0;
             s.roadsideUsed = 0;
             s.saveVersion = 32;
+        }
+
+        /// <summary>
+        /// v40, PC152 (2026-12-31): new lists and marks only (Shells; the clubs' holders and matches), all of them empty in an older
+        /// career. The number is what the step is for: an older build would drop them without a word and write the career back
+        /// (<see cref="SaveTrouble.Newer"/>). Idempotent; throws nothing on a null.
+        /// </summary>
+        public static void MigrateToShells(LifeState s)
+        {
+            if (s == null || CodeVersion < 40) return;
+            if (s.yardShells == null) s.yardShells = new System.Collections.Generic.List<CarListing>();
+            s.saveVersion = 40;
         }
 
         /// <summary>

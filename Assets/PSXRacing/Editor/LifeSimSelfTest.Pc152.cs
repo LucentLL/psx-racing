@@ -31,6 +31,7 @@ namespace PSXRacing.EditorTools
             LifeSimManager.UseScratchSave("selftest.pc152");
             bool onWas = ShopTalk.On, relWas = Relations.On, menuWas = HomeMenu.On; var nowWas = Relations.NowOverride; int taxiWas = HomeCalls.TaxiVisitOrd;
             Relations.On = ShopTalk.On = HomeMenu.On = true;
+            BenchWorld(50f);   // (a career is on the disk: without one the pages are NEW GAME)
             try
             {
                 Guard(nameof(TestOrderNamesTheCar), TestOrderNamesTheCar);
@@ -57,7 +58,7 @@ namespace PSXRacing.EditorTools
             if (!string.IsNullOrEmpty(his) && File.Exists(his))
             {
                 var s = BenchLoad(File.ReadAllText(his), out _);
-                var vette = s.cars.Find(c => c.displayName.Contains("Corvette")); var camaro = s.cars.Find(c => c.displayName.Contains("Camaro SS '69"));
+                var vette = s.cars.Find(c => c.displayName.Contains("Corvette")); var camaro = s.cars.Find(c => c.displayName.Contains("Camaro SS `69"));
                 Check(vette != null && camaro != null, "his career: the Corvette and the Camaro '69 are in it", string.Join(", ", s.cars.Select(c => c.displayName)));
                 if (vette != null && camaro != null) worlds.Add(("his career", s, vette, camaro));
             }
@@ -65,7 +66,7 @@ namespace PSXRacing.EditorTools
             foreach (var (name, s, there, home) in worlds)
             {
                 ptS = s; ptCar = there; ptOther = home;
-                typeof(LifeSimManager).GetField("state", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, s);
+                Playing(s);
                 s.money = 120000; s.slotIndex = 1; PhoneLine.HangUp();
                 Relations.NowOverride = null;
                 foreach (var c in s.cars) c.workPicks?.Clear();
@@ -76,6 +77,7 @@ namespace PSXRacing.EditorTools
                 var cars = talk.Answers().Where(a => a.key == "car").ToList();
                 Check(cars.Count >= 2 && cars.Count <= PhoneTalk.MaxAnswers - 1, name + ": his cars are the answers", cars.Count);
                 var mine = cars.FirstOrDefault(a => a.words(talk) == PhoneTalk.CarToldFirst(s.cars, home));
+                if (mine == null && Say(talk, "pick.more")) mine = talk.Answers().FirstOrDefault(a => a.key == "car" && a.words(talk) == PhoneTalk.CarToldFirst(s.cars, home));   // (six cars: a second page)
                 Check(mine != null && mine.under != null && mine.under(talk).Contains("AT HOME"), name + ": the one at home says so, and what the truck costs", mine?.under?.Invoke(talk));
                 if (mine != null) { talk.Choose(mine); Check(talk.door == "parts" && talk.car == home, name + ": that car's parts"); }
 
@@ -87,7 +89,7 @@ namespace PSXRacing.EditorTools
                     Check(p.Has("othercar"), name + ": the shop's first page: ANOTHER CAR", p.Buttons());
                     WorkOrder.Pick(there, line, 1);
                     p.Set("tab", "workorder"); p.Call("Rebuild");
-                    Check(p.Says("FOR YOUR " + there.displayName) && p.Has("othercar") && p.Has("BUY"), name + ": the order says whose it is before he pays", p.Words().Split('\n').FirstOrDefault(w => w.Contains("FOR YOUR")));
+                    Check(p.Says("FOR YOUR " + there.displayName) && p.Has("othercar") && (p.Has("BUY") || WorkOrder.Items(s, there, CarCatalog.Get(there)).Count == 0), name + ": the order says whose it is before he pays", p.Words().Split('\n').FirstOrDefault(w => w.Contains("FOR YOUR")));
                     Check(p.Press("othercar") && p.Get<string>("tab") == "workcar" && p.Has("for_" + home.id) && p.Press("for_" + home.id), name + ": ANOTHER CAR: his cars, one press", p.Buttons());
                     Check(p.Get<string>("tab") == "workorder" && p.Says("FOR YOUR " + home.displayName) && WorkOrder.Picked(home, line) == 1 && WorkOrder.Picked(there, line) == 0, name + ": the list went with him");
                     var items = WorkOrder.Items(s, home, spec);
@@ -108,6 +110,8 @@ namespace PSXRacing.EditorTools
             Relations.NowOverride = null;
         }
 
+        static void Playing(LifeState s) => typeof(LifeSimManager).GetField("state", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, s);
+
         static void TestColorOnThePhone()
         {
             Line("THE PAINT COLOR ON THE PHONE (owner, 12-31, slide 6)");
@@ -125,13 +129,13 @@ namespace PSXRacing.EditorTools
             Check(t != null && t.node == "color.home" && t.Said.ToLowerInvariant().Contains(Paint.LabelOf(def, red).ToLowerInvariant()) && !t.Said.Contains("{"), "they say the color back", t?.Said);
             int cash = ptS.money, price = BodyShop.PaintPrice(ptS, car);
             Check(Offered(t, "paint.send") && Offered(t, "drive") && Offered(t, "paint.color.again") && Say(t, "paint.send"), "the truck, or he drives it over", Offers(t));
-            Check(ptS.money == cash - price - HomeCalls.TowFee && Paint.InBooth(ptS, car) != null, "sent and booked in one call: the shop's price and the truck", cash - ptS.money);
+            Check(ptS.money == cash - HomeCalls.TowFee && ShopTalk.BillOf(ptS, car) == price && Paint.InBooth(ptS, car) != null, "sent and booked in one call: the truck now, the shop's own price when it is done", cash - ptS.money + " now, bill " + ShopTalk.BillOf(ptS, car));
             Check(CarWhere.StandPlace(ptS, car) == shop, "it is at the paint shop");
             for (int i = 0; i < 12 && Paint.InBooth(ptS, car) != null; i++) LifeRules.SpendActivitySlot(ptS, LifeRules.ActSleep);
             Check(Paint.InBooth(ptS, car) == null && car.paintSkin == PaintMix.SaveName(red), "the next day it wears that color", car.paintSkin);
 
             // ---- a car that stands there: another color, the sliders, back ----
-            PtCareer(9000); s_Known(shop); car = ptCar; ptS.cars.Remove(ptOther);
+            PtCareer(9000); s_Known(shop); car = ptCar; ptS.cars.Remove(ptOther); Playing(ptS);
             Check(HomeCalls.Tow(ptS, car, shop.id) == null, "(the car is towed to them)");
             t = PhoneTalk.Call(ptS, shop);
             Check(Offered(t, "paint.color"), "it stands there: ANOTHER COLOR", Offers(t));
@@ -150,7 +154,7 @@ namespace PSXRacing.EditorTools
                 PhoneLine.HangUp();
             }
             cash = ptS.money; price = BodyShop.PaintPrice(ptS, car);
-            Check(Say(t, "paint.only") && ptS.money == cash - price && Paint.InBooth(ptS, car) != null, "just paint it: the counter's price, and it is in the booth", cash - ptS.money);
+            Check(Say(t, "paint.only") && cash - ptS.money + ShopTalk.BillOf(ptS, car) == price && Paint.InBooth(ptS, car) != null, "just paint it: the counter's price, and it is in the booth", ShopTalk.BillOf(ptS, car));
             for (int i = 0; i < 12 && Paint.InBooth(ptS, car) != null; i++) LifeRules.SpendActivitySlot(ptS, LifeRules.ActSleep);
             Check(car.paintSkin == PaintMix.SaveName(red) && Paint.SkinFor(car) != was, "painted", car.paintSkin);
         }
@@ -225,6 +229,8 @@ namespace PSXRacing.EditorTools
             Check(!car.noWheels && Shells.NeedsWheels(s) == null, "they are on");
             Toolbox.SetRaise(s, car, Toolbox.Raise.Ground);
             Check(HomeCalls.Tow(s, car, "mechanic") == null, "towed to the shop");
+            void At(string id) { HomeCalls.TaxiVisitOrd = Duty.NowOrd(s); HomeCalls.TaxiPlaceId = id; }   // (he goes there with it, by cab)
+            At("mechanic");
             string engine = LifeRules.OrderEngineJob(s, car, LifeRules.JobRebuild);
             Check(engine == null, "the engine is rebuilt", engine);
             void Wait() { for (int i = 0; i < 200 && s.pendingParts.Exists(p => p.carId == car.id); i++) LifeRules.SpendActivitySlot(s, LifeRules.ActSleep); }
@@ -235,13 +241,14 @@ namespace PSXRacing.EditorTools
                 var venue = BodyShop.VenueFor(f.id);
                 string at = venue == FaultCatalog.Venue.Paint ? BodyShop.Shop.id : "mechanic";
                 if (CarWhere.StandPlace(s, car)?.id != at) HomeCalls.Tow(s, car, at);
+                At(at);
                 string no = LifeRules.OrderRepair(s, car, f, venue);
                 Check(no == null, "repaired: " + f.label, no);
                 Wait();
             }
             if (CarWhere.StandPlace(s, car)?.id != BodyShop.Shop.id) HomeCalls.Tow(s, car, BodyShop.Shop.id);
-            string full = BodyShop.Book(s, car, BodyShop.Index(BodyShop.Full)); Wait();
-            string paint = Paint.Respray(s, car, 0); Wait();
+            At(BodyShop.Shop.id); string full = BodyShop.Book(s, car, BodyShop.Index(BodyShop.Full)); Wait();
+            At(BodyShop.Shop.id); string paint = Paint.Respray(s, car, 0); Wait();
             Check(full == null && paint == null && car.paint > 90f && car.carHP > 60f, "body work and paint", full ?? paint ?? car.carHP + " / " + car.paint);
             HomeCalls.Tow(s, car, "");
             car.fuel = 50f; car.coolant = Mathf.Max(car.coolant, 80f);

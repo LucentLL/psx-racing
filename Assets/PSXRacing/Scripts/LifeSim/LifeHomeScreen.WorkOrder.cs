@@ -141,8 +141,15 @@ namespace PSXRacing.LifeSim
             else { Who(0, "hands", "DO IT MYSELF", own, x + 3f); Who(1, "shop", "THE SHOP", shop, x + 13f + cw); }
             ry -= cardH + 10f;
 
-            int sums = q.tow > 0 ? 7 : 6;
-            float bTop = floor + Bh, boxH = ry - bTop - 10f, step = Mathf.Min(34f, (boxH - 12f) / sums);
+            // life152: a phone's window has room for three or four of these: the least of them go first, the lines never close up
+            bool saves = q.apart > q.days;
+            float bTop = floor + Bh, boxH = ry - bTop - 10f;
+            int sums = 5 + (q.tow > 0 ? 1 : 0) + (saves ? 1 : 0), room = Mathf.Max(2, Mathf.FloorToInt((boxH - 12f) / 27f));
+            if (saves && sums > room) { saves = false; sums--; }
+            bool have = sums <= room; if (!have) sums--;
+            bool split = sums <= room; if (!split) sums -= 2;
+            bool truck = q.tow > 0 && sums <= room; if (q.tow > 0 && !truck) sums--;
+            float step = Mathf.Min(34f, (boxH - 12f) / sums);
             EvRound(body, "OrderTotals", x, ry, w, boxH, EvCardBg, 12f);
             float ty = ry - (boxH - step * sums) * 0.5f;
             void Sum(string label, string value, int size, Color c, bool bold = true)
@@ -152,13 +159,13 @@ namespace PSXRacing.LifeSim
                 EvLine(value, size, x + w - 16f - vw, ty, vw, step, c, TextAnchor.MiddleRight, bold, null, PsSq);
                 ty -= step;
             }
-            Sum("PARTS", MenuKit.Money(q.parts), 24, Color.white);
-            Sum("LABOR", how == 1 ? MenuKit.Money(q.labor) : "YOUR OWN TIME", how == 1 ? 24 : 20, how == 1 ? Color.white : MenuKit.Good);
-            if (q.tow > 0) Sum("THE TRUCK THERE", MenuKit.Money(q.tow), 24, Color.white);
+            if (split) Sum("PARTS", MenuKit.Money(q.parts), 24, Color.white);
+            if (split) Sum("LABOR", how == 1 ? MenuKit.Money(q.labor) : "YOUR OWN TIME", how == 1 ? 24 : 20, how == 1 ? Color.white : MenuKit.Good);
+            if (truck) Sum("THE TRUCK THERE", MenuKit.Money(q.tow), 24, Color.white);
             Sum("ALL OF IT", MenuKit.Money(q.total), 28, q.total <= S.money ? MenuKit.Good : MenuKit.Bad);
-            Sum("YOU HAVE", MenuKit.Money(S.money), 20, MenuKit.Dim, false);
+            if (have) Sum("YOU HAVE", MenuKit.Money(S.money), 20, MenuKit.Dim, false);
             Sum("READY", q.days <= 0 ? "TODAY" : CarWhere.WhenLabel(S, S.day + q.days, 0).ToUpperInvariant(), 24, MenuKit.Accent);
-            if (q.apart > q.days) Sum("ALL TOGETHER SAVES", PsDays(q.apart - q.days), 20, Color.white, false);
+            if (saves) Sum("ALL TOGETHER SAVES", PsDays(q.apart - q.days), 20, Color.white, false);
 
             string what = how == 1 ? call ? "TELL THEM TO DO IT" : "BOOK THE SHOP" : "START ON IT MYSELF";
             string told = PhoneTalk.CarTold(S.cars, car);   // life152: the button that takes the money says whose it is

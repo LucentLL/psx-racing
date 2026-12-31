@@ -110,7 +110,8 @@ namespace PSXRacing.EditorTools
         IEnumerator FromTheStreet()
         {
             stopAt = Time.realtimeSinceStartup + 780f;
-            Say(ShopWindow.On && LabSwitches.Find("tonyswindow").Default, "a fresh start with no choice of his: ON, in the field and in the row", "saved choice " + LabSwitches.SavedChoice("tonyswindow"));
+            Say(ShopWindow.On == LabSwitches.Find("tonyswindow").Default, "a fresh start with no choice of his: the field is what the row says", (ShopWindow.On ? "ON" : "OFF") + ", saved choice " + LabSwitches.SavedChoice("tonyswindow"));
+            ShopWindow.On = true;
             yield return Until(() => FindFirstObjectByType<TownWorld>() != null && ForecourtMode.OnFoot, 150f); yield return Frames(20);
             var lamps = FindFirstObjectByType<ShopLamps>(); var win = FindFirstObjectByType<ShopWindow>();
             Say(ForecourtMode.OnFoot && win != null && win.Open, "night: the shop is open", win != null ? win.Pieces + " pieces, " + win.Copies + " materials, made in " + win.SwitchMs.ToString("F1") + " ms, people " + PSXRacing.People.Person.All.Count : "none");

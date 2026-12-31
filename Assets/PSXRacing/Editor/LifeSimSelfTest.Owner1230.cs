@@ -92,7 +92,11 @@ namespace PSXRacing.EditorTools
                 if (f == null) Check(false, "the page has a field " + name); else f.SetValue(screen, v);
             }
             public T Get<T>(string name) => (T)typeof(LifeHomeScreen).GetField(name, Any).GetValue(screen);
-            public object Call(string name, params object[] args) => typeof(LifeHomeScreen).GetMethod(name, Any).Invoke(screen, args);
+            public object Call(string name, params object[] args)
+            {
+                try { return typeof(LifeHomeScreen).GetMethod(name, Any).Invoke(screen, args); }
+                catch (TargetInvocationException e) { throw new System.Exception(name + ": " + e.InnerException); }   // (what went wrong on the page, not that something did)
+            }
 
             IEnumerable<T> All<T>() where T : Component =>
                 scene.GetRootGameObjects().Where(g => !before.Contains(g)).SelectMany(g => g.GetComponentsInChildren<T>(false));

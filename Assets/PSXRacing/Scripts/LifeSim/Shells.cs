@@ -23,6 +23,8 @@ namespace PSXRacing.LifeSim
         /// <summary>One used advert in so many that could be one is one; a week in so many hundred for the yard.</summary>
         const int PaperOneIn = 6, YardPercent = 55;
         const float MinMiles = 45000f;
+        /// <summary>Nobody sells a Cobra to a scrapyard: the dear ones are in the paper.</summary>
+        const int YardMost = 40000;
         /// <summary>Primer: gray, red oxide, dark gray. Matte, as every worn-out finish is (PaintGloss).</summary>
         static readonly string[] Primers = { "#8A8A86", "#7A4334", "#4C4C4E" };
 
@@ -146,7 +148,7 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < 80; i++)
             {
                 var spec = CarCatalog.All[r.Next(CarCatalog.All.Count)];
-                if (spec.IsRaceCar || CarFacts.MarketOn && !CarFacts.CareerSells(spec) || spec.modelYear > year - 4) continue;
+                if (spec.IsRaceCar || CarFacts.MarketOn && !CarFacts.CareerSells(spec) || spec.modelYear > year - 4 || Running(spec) > YardMost) continue;
                 var l = new CarListing
                 {
                     specId = spec.id, displayName = spec.name, yard = true, expiresDay = lastDay,

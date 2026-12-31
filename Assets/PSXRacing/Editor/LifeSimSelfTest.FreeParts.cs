@@ -328,6 +328,7 @@ namespace PSXRacing.EditorTools
             string once = JsonUtility.ToJson(s);
             LifeSimManager.Migrate(s);
             LifeSimManager.MigrateToPistons(s);
+            LifeSimManager.MigrateToShells(s);   // (v40: each step stamps its own number)
             Check(JsonUtility.ToJson(s) == once, "a second pass changes nothing");
         }
 
