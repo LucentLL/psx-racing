@@ -78,7 +78,7 @@ namespace PSXRacing
 
         /// <summary>Drop the current lens so the next frame re-picks for a
         /// car somewhere else on the track (a seek, or a change of focus).</summary>
-        public void Retarget() { cur = -1; carIdx = -1; aimSeeded = false; }
+        public void Retarget() { cur = -1; carIdx = -1; aimSeeded = false; spot = -1; crew = null; }
 
         void OnDisable()
         {
@@ -208,10 +208,12 @@ namespace PSXRacing
             var replay = RaceReplay.Instance;
             var car = replay != null ? replay.Focus : null;
             if (car == null || path == null || cam == null || stations.Count == 0) return;
+            if (replay.FocusIndex != focus) { focus = replay.FocusIndex; spot = -1; }
 
             carIdx = path.NearestIndex(car.transform.position, carIdx);
-            PickStation();
-            var st = stations[cur];
+            Station st;
+            if (FilmSpots.On && Filmed(replay, car, out st)) { }
+            else { spot = -1; PickStation(); st = stations[cur]; }
 
             cam.transform.position = st.pos;
             cam.nearClipPlane = baseNear;
@@ -231,6 +233,30 @@ namespace PSXRacing
             if (st.low) fov = Mathf.Max(fov, 46f);
             cam.fieldOfView = Mathf.Clamp(fov, MinFOV, MaxFOV);
         }
+
+        // ---- somebody films it (FilmSpots) -------------------------------------------------------------------------------------------------
+        int spot = -1, focus = -1; float passAt = -1f, seenAt = -1f, pace = 30f; Vector3 wasAt; RacePlan crew;
+        /// <summary>The person whose shot this is: his until the car is well past him; then the next one up the road. False: nobody is known here yet.</summary>
+        bool Filmed(RaceReplay replay, CarController car, out Station st)
+        {
+            st = default; if (crew == null) crew = Camcorder.TapeCourse != null ? RacePlan.ForTape(Camcorder.TapeCourse, RaceManager.Instance) : RacePlan.For(RaceManager.Instance, replay);
+            var film = FilmSpots.For(crew); if (film == null) return false;
+            float t = replay.ReplayTime, step = Mathf.Max(0.5f, path.spacing); if (Mathf.Abs(t - seenAt) > 1.5f) spot = -1;
+            Vector3 here = car.transform.position; if (t > seenAt + 1e-3f && spot >= 0) pace = Mathf.Lerp(pace, Mathf.Min(120f, (here - wasAt).magnitude / (t - seenAt)), 0.1f); seenAt = t; wasAt = here;
+            if (spot >= 0)
+            {
+                float gone = Behind(carIdx, film.spots[spot].p.pathIdx, path.Count) * step - Vector3.Dot(film.spots[spot].lens[0].pos - film.spots[spot].p.pos, film.spots[spot].p.heading);   // (past the person, not past the point)
+                if (gone <= 0f) passAt = -1f; else if (passAt < 0f) passAt = t;
+                if (gone > FilmSpots.GoneM && t - passAt > FilmSpots.GoneS || gone > 400f || gone < -900f)
+                {
+                    int next = film.Next(carIdx, Mathf.Max(60f, pace * 1.6f)); if (next >= 0 && next != spot) { spot = next; passAt = -1f; aimSeeded = false; } else if (gone > 400f || gone < -900f) spot = -1;
+                }
+            }
+            if (spot < 0) { spot = film.Next(carIdx, -30f); passAt = -1f; aimSeeded = false; if (spot < 0) return false; }
+            var s = film.spots[spot]; st = new Station { idx = s.p.pathIdx, pos = s.lens[0].pos, low = false }; return true;
+        }
+        /// <summary>For the tools: whose shot it is (-1: nobody's).</summary>
+        public int Spot => spot;
 
         /// <summary>Hold the lens until the car has gone PassStations past
         /// it, then cut to the next lens up the road; on the first frame (or

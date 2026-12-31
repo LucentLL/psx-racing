@@ -620,7 +620,9 @@ namespace PSXRacing.LifeSim
                 else Toast("RACE RESULT: " + raceSummary + (note != null ? "  ·  " + note : ""));
             }
             else if (driveSummary != null) Toast(driveSummary);
+            bool quiet = raceSummary == null && driveSummary == null && walkout == null && editionNote == null && invite == null && groundCarry == null;
             if (groundCarry != null) { Toast(groundCarry); groundCarry = null; }   // said on the phone in the street he comes from
+            AskPersonOnce(quiet);   // LifeHomeScreen.Person.cs
         }
 
         // =================== new-game wizard ===================
@@ -1419,6 +1421,7 @@ namespace PSXRacing.LifeSim
             overUnder = OverUp;   // (a call is over the page: both are laid out for the new window)
             try { Rebuild(); } finally { overUnder = false; }
             if (OverUp) { over.Place(); OverDraw(); }
+            PersonAgain();   // LifeHomeScreen.Person.cs
             canvas.transform.Find("Toast")?.SetAsLastSibling();
         }
 
@@ -1899,6 +1902,7 @@ namespace PSXRacing.LifeSim
             TickToast();
             TickScreenWatch();
             if (SkipPrompt.Blocks) return;   // life148: the question before a skipped event has every key
+            if (PersonBusy) return;   // WHO ARE YOU? over the house has its own keys (LifeHomeScreen.Person.cs)
             TickDevice();   // round PCMODEL-1215: LAB "pcmodel" flipped under the computer's page
             PcSounds.AtDesk(HomeMenu.On && (tab == "computer" || (tab == "popup" && popupReturn == "computer") || (tab == "phone" && phoneFrom == "computer")));
             // The setup screen's steppers do not rebuild the page, so they have
@@ -6073,9 +6077,13 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void SettingsDoors(ref float y)
         {
-            MenuKit.Button(body, "GAME SETTINGS", new Vector2(0.5f, 1f), new Vector2(0f, y),
-                new Vector2(Mathf.Min(ColW, 460f), 52f), () => OpenSettings((SettingsTab)0), MenuKit.Small)
+            // (with the figures' kit two doors share the row: LifeHomeScreen.Person.cs)
+            bool who = PersonPageOn;
+            float w = Mathf.Min(who ? (ColW - 12f) * 0.5f : ColW, 460f), aside = who ? (w + 12f) * 0.5f : 0f;
+            MenuKit.Button(body, "GAME SETTINGS", new Vector2(0.5f, 1f), new Vector2(-aside, y),
+                new Vector2(w, 52f), () => OpenSettings((SettingsTab)0), MenuKit.Small)
                 .name = "Btn_options";
+            if (who) MenuKit.Button(body, PersonDoor, new Vector2(0.5f, 1f), new Vector2(aside, y), new Vector2(w, 52f), () => OpenPerson(false), MenuKit.Small);
             y -= 66f;
         }
 

@@ -7,7 +7,7 @@ namespace PSXRacing.People
     /// WHO THE PLAYER IS, as the career keeps it (owner, 2026-12-30: "add to New Game character select [...] I eventually want to make a character
     /// creator based on these with body changing and modular clothing"). One key a part, not one number: today every key names the same ready figure of
     /// the owner's pack ("r100-014" = figure 14 of his 100), later each part is its own piece and a saved career needs no change. An ADDED field of
-    /// LifeState: a career from before it reads an empty record, is asked nothing and wears <see cref="Default"/>.
+    /// LifeState: a career from before it reads an empty record, is asked once (LifeHomeScreen.Person.cs) and wears <see cref="Default"/> until then.
     /// </summary>
     [Serializable]
     public sealed class PersonLook
@@ -21,6 +21,8 @@ namespace PSXRacing.People
 
         /// <summary>0 = never chosen (a career from before the page, or one begun with the row off).</summary>
         public int version;
+        /// <summary>A career from before the page was shown it once and he said LATER: not asked again by itself, OPTIONS has it.</summary>
+        public bool asked;
         public string body = "", head = "", hair = "", top = "", bottom = "", shoes = "";
         /// <summary>0 = as the body was made; the creator's sliders later.</summary>
         public float height, build;

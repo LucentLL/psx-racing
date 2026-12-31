@@ -49,6 +49,7 @@ namespace PSXRacing
         public RaceCourse course;
         public Station[] stations;
         TrackPath path;
+        internal TrackPath Path => path;
         System.Func<int, bool> avoid;
         /// <summary>A city: a bystander may stand well back (a sidewalk past a
         /// parking lane, a plaza). On a mountain stage the woods start a few
@@ -128,10 +129,20 @@ namespace PSXRacing
                     st.lenses.AddRange(stations[k].lenses); st.judged = true;
                     return true;
                 }
+            if (!Look(ref p, st.lenses, out st.slidM)) return false;
+            course.points[i] = p;
+            st.judged = true;
+            return true;
+        }
+
+        /// <summary>Whoever can film the car at this point (a soft one is moved along the road to where somebody can stand). False: its ground is not there yet.</summary>
+        internal bool Look(ref RacePoint p, List<Lens> lenses, out float slid)
+        {
+            slid = 0f;
             if (!GroundThere(p.pos)) return false;
             bool tunnel = avoid != null && p.pathIdx >= 0 && avoid(p.pathIdx);
-            if (!tunnel) Place(p, path, st.lenses, city);
-            if (st.lenses.Count == 0 && p.soft && p.pathIdx >= 0 && path != null)
+            if (!tunnel) Place(p, path, lenses, city);
+            if (lenses.Count == 0 && p.soft && p.pathIdx >= 0 && path != null)
             {
                 // Slide the point along the road to where somebody can stand.
                 foreach (float s in new[] { 40f, -40f, 80f, -80f, 120f, -120f })
@@ -145,14 +156,13 @@ namespace PSXRacing
                     Vector3 t = path.GetTangent(idx); t.y = 0f;
                     q.heading = t.sqrMagnitude > 1e-6f ? t.normalized : p.heading;
                     if (!GroundThere(q.pos)) continue;
-                    Place(q, path, st.lenses, city);
-                    if (st.lenses.Count == 0) continue;
-                    course.points[i] = q;
-                    st.slidM = s;
+                    Place(q, path, lenses, city);
+                    if (lenses.Count == 0) continue;
+                    p = q;
+                    slid = s;
                     break;
                 }
             }
-            st.judged = true;
             return true;
         }
 
@@ -172,6 +182,7 @@ namespace PSXRacing
             if (rm == null || rp == null || rp.TrackCount == 0) return;
             var plan = For(rm, rp);
             if (plan == null) return;
+            if (FilmSpots.On) { var all = FilmSpots.For(plan); scoutTurn++; for (int c = 0; c < rp.TrackCount; c++) { var car = rp.TrackCar((c + scoutTurn) % rp.TrackCount); if (car != null) { all.Scout(car.transform.position); break; } } return; }
             for (int i = 0; i < plan.stations.Length; i++)
             {
                 if (plan.stations[i].judged) continue;
@@ -200,6 +211,7 @@ namespace PSXRacing
         // ------------------------------------------------------------------
         //  Placing one point's bystanders
         // ------------------------------------------------------------------
+        static int scoutTurn;
         static int SolidMask => ~((1 << 2) | (1 << 4) | (1 << LayerMask.NameToLayer("Foliage")));
         static int GroundMask => ~((1 << 2) | (1 << LayerMask.NameToLayer("Foliage")));
         const int RoadLayer = 8, WaterLayer = 4;
@@ -234,6 +246,7 @@ namespace PSXRacing
         public static void Place(RacePoint p, TrackPath path, List<Lens> into, bool city = true)
         {
             into.Clear();
+            if (FilmSpots.On) { PlaceOne(p, path, into, city); return; }
             var laterals = city ? CityLaterals : VergeLaterals;
             // The outside of the bend the road makes through the point.
             Along(p, path, -30f, out _, out var hIn);
@@ -261,8 +274,22 @@ namespace PSXRacing
             }
         }
 
+        static readonly float[] OneAlong = { 14f, 24f, 6f, 34f, -8f, 46f, -20f };
+        /// <summary>ONE bystander, who sees the car come through the point, films it past and sees it go (owner, 2026-12-31: the sound must not be cut as it
+        /// passes). Where nobody sees both ways: one who sees it come, then one who sees it go, then the long lens.</summary>
+        static void PlaceOne(RacePoint p, TrackPath path, List<Lens> into, bool city)
+        {
+            var laterals = city ? CityLaterals : VergeLaterals;
+            Along(p, path, -30f, out _, out var hIn); Along(p, path, 30f, out _, out var hOut); float turn = Vector3.SignedAngle(hIn, hOut, Vector3.up);
+            int outside = turn < -4f ? 1 : turn > 4f ? -1 : ((p.index & 1) == 0 ? 1 : -1);
+            Along(p, path, -70f, out var before, out _); Along(p, path, 85f, out var after, out _); Along(p, path, -45f, out var near, out _); Along(p, path, 45f, out var gone, out _);
+            if (Find(p, path, OneAlong, laterals, outside, false, before, false, out var one, out _, after) || Find(p, path, OneAlong, laterals, outside, false, near, false, out one, out _, gone) ||
+                Find(p, path, FrontAlong, laterals, outside, false, near, false, out one, out _) || Find(p, path, BackAlong, laterals, outside, true, gone, false, out one, out _)) into.Add(one);
+            else if (Find(p, path, FarAlong, laterals, outside, false, p.pos, false, out one, out _)) { one.far = true; one.back = Vector3.Dot(one.pos - p.pos, p.heading) < 0f; into.Add(one); }
+        }
+
         static bool Find(RacePoint p, TrackPath path, float[] alongs, float[] laterals, int firstSide, bool back, Vector3 alsoSee,
-                         bool crouch, out Lens lens, out int side)
+                         bool crouch, out Lens lens, out int side, Vector3? andSee = null)
         {
             lens = default; side = 0;
             Vector3 seeGate = p.pos + Vector3.up * 1.1f, seeAlso = alsoSee + Vector3.up * 1.1f;
@@ -277,6 +304,7 @@ namespace PSXRacing
                         Vector3 at = c + r * sd * (p.halfWidth + lat);
                         if (!Stand(at, c.y, r * sd, crouch, out var eye)) continue;
                         if (Blocked(eye, seeGate) || Blocked(eye, seeAlso)) continue;
+                        if (andSee.HasValue && (Blocked(eye, andSee.Value + Vector3.up * 1.1f) || Crowded(eye, andSee.Value + Vector3.up * 1.1f))) continue;
                         // Nothing standing in front of the lens either (run 2's city
                         // tape had a utility pole across a third of one frame): a
                         // clear few metres toward the point, toward the road beside
@@ -293,10 +321,22 @@ namespace PSXRacing
 
         /// <summary>Can somebody stand at this spot (see the class summary)?
         /// <paramref name="eye"/> is where the lens would be.</summary>
+        const float LevelM = 1.8f;
         public static bool Stand(Vector3 at, float roadY, Vector3 outward, bool crouch, out Vector3 eye)
         {
             eye = default;
             if (!Ground(at, roadY, out float y, out bool road, out bool ok) || road || !ok) return false;
+            // Flat ground beside the road: not on a rock, the lip of a bank or a wall's edge (12-31: somebody filmed from the very tip of a cut)
+            if (FilmSpots.On)
+            {
+                if (Mathf.Abs(y - roadY) > LevelM) return false;
+                for (int k = 0; k < 8; k++)
+                {
+                    var d = Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward; if (!Ground(at + d * 0.7f, roadY, out float y2, out _, out _) || Mathf.Abs(y2 - y) > 0.32f) return false;
+                    if (!Ground(at + d * 1.6f, roadY, out y2, out _, out _) || Mathf.Abs(y2 - y) > 0.85f) return false;   // (nor a step from the top of a wall or a rock)
+                }
+            }
+            if (FilmSpots.On && KnockWorld.Between(at, at - outward * 7f, 0.8f)) return false;   // (nor behind a sign)
             // Road further out as well: a median between two carriageways, an
             // island in a junction - nobody stands there.
             foreach (float o in new[] { 2.5f, 6f })
@@ -307,6 +347,8 @@ namespace PSXRacing
             eye = new Vector3(at.x, y + (crouch ? CrouchM : EyeM), at.z);
             // Room for a person: nothing solid within an arm's length of the lens.
             if (Physics.CheckSphere(eye, 0.45f, SolidMask, QueryTriggerInteraction.Ignore)) return false;
+            // (the whole of him, and no plant either: from the knee up, so that the ground's own slope does not count)
+            if (FilmSpots.On && Physics.CheckCapsule(new Vector3(at.x, y + 0.85f, at.z), new Vector3(at.x, y + 1.6f, at.z), 0.38f, SolidMask | (1 << LayerMask.NameToLayer("Foliage")), QueryTriggerInteraction.Ignore)) return false;
             return true;
         }
 
@@ -314,6 +356,14 @@ namespace PSXRacing
         /// is nothing at all. <paramref name="ok"/>: ground a person can
         /// stand on near the road's level - not water, not a car, not steep,
         /// not a roof or a tall wall top.</summary>
+        static readonly Dictionary<Collider, bool> sides = new Dictionary<Collider, bool>();
+        /// <summary>A side road's own surface (it is not on the road's layer): nobody stands in its mouth.</summary>
+        static bool SideRoad(Collider c)
+        {
+            if (sides.TryGetValue(c, out bool s)) return s; if (sides.Count > 4000) sides.Clear();
+            return sides[c] = c.name.StartsWith("SideRoad", System.StringComparison.Ordinal);
+        }
+
         static bool Ground(Vector3 at, float roadY, out float y, out bool road, out bool ok)
         {
             y = 0f; road = false; ok = false;
@@ -323,8 +373,8 @@ namespace PSXRacing
             y = hit.point.y;
             int layer = hit.collider.gameObject.layer;
             road = layer == RoadLayer && Mathf.Abs(y - roadY) < 6f;
-            ok = layer != RoadLayer && layer != WaterLayer && hit.rigidbody == null && hit.normal.y > 0.75f &&
-                 y > roadY - 3f && y < roadY + 3.5f;
+            ok = layer != RoadLayer && layer != WaterLayer && !(FilmSpots.On && layer == TreeTrunks.SolidLayer) && hit.rigidbody == null && hit.normal.y > 0.75f &&
+                 y > roadY - 3f && y < roadY + 3.5f && !(FilmSpots.On && SideRoad(hit.collider));
             return true;
         }
 
@@ -386,6 +436,14 @@ namespace PSXRacing
         }
 
         /// <summary>Is the ground under a spot road (for the checks)?</summary>
+        /// <summary>Pavement (the road's or a side road's) under this spot or nearer to it than this, looked for on rings a foot apart; what it finds there is in <paramref name="what"/>.</summary>
+        public static bool PavedWithin(Vector3 at, float r, out float how, out string what)
+        {
+            how = 99f; what = "";
+            for (float d = 0f; d <= r + 0.001f; d += r > 1f ? 0.1f : r / 3f) for (int k = 0; k < (d < 0.01f ? 1 : 16); k++)
+                if (Physics.Raycast(at + Quaternion.Euler(0f, k * 22.5f, 0f) * new Vector3(0f, 0f, d) + Vector3.up * 1.2f, Vector3.down, out var hit, 3f, GroundMask, QueryTriggerInteraction.Ignore) && (hit.collider.gameObject.layer == RoadLayer || SideRoad(hit.collider))) { how = d; what = hit.collider.name; return true; }
+            return false;
+        }
         public static bool RoadUnder(Vector3 at) => Ground(at, at.y, out _, out bool road, out _) && road;
     }
 }

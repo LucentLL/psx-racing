@@ -2189,9 +2189,22 @@ namespace PSXRacing
             // PEOPLE (owner, 2026-12-30: "Yes, add them to the drag strip, car meets and Tony's"; people151-1230): ON at Tony's and the meets; the strip comes later and its name then goes in here.
             Register(new LabRow
             {
-                id = "people", group = LabGroup.World, name = "PEOPLE AT TONY'S AND THE MEETS", when = LabWhen.Now, option = true, pcOnly = true,
-                look = "The cook and the counter at Tony's, groups by the cars at a meet. They stand, talk and look at you. OFF: nobody there.",
+                id = "people", group = LabGroup.World, name = "PEOPLE AT THE STRIP, TONY'S AND THE MEETS", when = LabWhen.Now, option = true, pcOnly = true,
+                look = "The cook and the counter at Tony's, groups by the cars at a meet, the crews, drivers and fans at the drag strip. OFF: nobody there.",
                 env = new[] { "PSX_PEOPLE" }, members = new[] { "People.PeopleLife.On" }, def = () => PlatformProfile.PC,
+            });
+            // THE PEOPLE OF A RACE (owner, 2026-12-31, PC151, slides 21 to 23; people152-1231): he asked for each of them, so both rows are ON.
+            Register(new LabRow
+            {
+                id = "racepeople", group = LabGroup.World, name = "RACES: STARTER, FLAGGER AND FRIENDS", when = LabWhen.NextLoad, option = true, pcOnly = true,
+                look = "Street race: somebody gives the start between the first cars, friends cheer at the finish. Closed road: a flagger behind the barrier. OFF: nobody.",
+                env = new[] { "PSX_RACEPEOPLE" }, members = new[] { "People.PeopleLife.AtRaces" }, def = () => PlatformProfile.PC,
+            });
+            Register(new LabRow
+            {
+                id = "filmers", group = LabGroup.World, name = "REPLAYS: SOMEBODY FILMS, LONGER SHOTS", when = LabWhen.NextLoad, option = true, pcOnly = true,
+                look = "A person with a camcorder at every place a replay is filmed from; each shot holds the car until it is well past, and its engine is heard all the way. OFF: as before.",
+                env = new[] { "PSX_FILMERS" }, members = new[] { "FilmSpots.On" }, def = () => PlatformProfile.PC,
             });
             // ... and their look (owner, 2026-12-30: "slightly more realistic and less cartoonish with improved lighting"): from light and surface, the figures stay. ON: one person looks the same on NEW GAME's page, at Tony's and at a meet.
             Register(new LabRow
@@ -2206,6 +2219,13 @@ namespace PSXRacing
                 id = "personpick", group = LabGroup.Tapes, name = "NEW GAME: PICK YOUR PERSON", when = LabWhen.Now, option = true, pcOnly = true,
                 look = "A page after the name: 36 figures, one at a time on a stage, turned by hand. The career keeps your pick. OFF: straight to the license question.",
                 env = new[] { "PSX_PERSONPICK" }, members = new[] { "People.PersonLook.On" }, def = () => PlatformProfile.PC,
+            });
+            // DRIVERS (owner, 2026-12-30: "driving cars (not traffic)"; people151-1230): ON in PC152, every shell with a trusted glass mask.
+            Register(new LabRow
+            {
+                id = "drivers", group = LabGroup.Cars, name = "DRIVERS IN THE CARS", when = LabWhen.Now, option = true, pcOnly = true,
+                look = "You at your own wheel and a person at every rival's, seen through the glass from outside. Traffic and parked cars stay empty.",
+                env = new[] { "PSX_DRIVERS" }, members = new[] { "People.Drivers.On" }, def = () => PlatformProfile.PC,
             });
             // GO AND SEE A CAR IN CHARLOTTE (owner, 2026-12-26; cltlife145-1226): OFF until he has seen it.
             Register(new LabRow

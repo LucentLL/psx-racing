@@ -11,6 +11,8 @@ namespace PSXRacing.People
     public static class PeopleKit
     {
         public const int Stand = 0, Hips = 1, Fold = 2, Talk = 3;
+        // (4: seated at a wheel, Drivers.cs) a race's people: the start signal (one time through), cheers, a run, claps, a camcorder at the eye, a flag
+        public const int Signal = 5, Cheer = 6, Run = 7, Clap = 8, Film = 9, Wave = 10;
         const uint Magic = 0x314C5050;
         const float PlaceUnit = 1f / 14000f, TurnUnit = 1f / 32767f;
 
@@ -55,6 +57,9 @@ namespace PSXRacing.People
                 }
             }
 
+            /// <summary>The same mesh, made once: he goes from one loop to another (RacePeople.cs).</summary>
+            public Mesh Shadow(int loop) => still.TryGetValue(loop, out var m) && m != null ? m : Still(loop);
+            public bool HasShadow(int loop) => still.TryGetValue(loop, out var m) && m != null;
             /// <summary>The figure standing still in the first moment of a loop: what the sun's map draws (it knows no skinned mesh).</summary>
             public Mesh Still(int loop)
             {
@@ -95,7 +100,7 @@ namespace PSXRacing.People
             }
             Vector3[] stillAt; int stillOf = -1;
 
-            internal void Drop() { Kill(mesh); Kill(meshNew); foreach (var m in still.Values) Kill(m); still.Clear(); foreach (var m in shades.Values) Kill(m); shades.Clear(); foreach (var t in new[] { sheet, color, relief, rough, shade }) if (t != null) Resources.UnloadAsset(t); }
+            internal void Drop() { Drivers.Let(this); Kill(mesh); Kill(meshNew); foreach (var m in still.Values) Kill(m); still.Clear(); foreach (var m in shades.Values) Kill(m); shades.Clear(); foreach (var t in new[] { sheet, color, relief, rough, shade }) if (t != null) Resources.UnloadAsset(t); }
             static void Kill(Object o) { if (o == null) return; if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
         }
 
@@ -171,7 +176,7 @@ namespace PSXRacing.People
             var bind = new Matrix4x4[f.bones]; for (int i = 0; i < f.bones; i++) bind[i] = Matrix4x4.Translate(-f.at[i]);
             m.bindposes = bind; m.RecalculateBounds();
             if (f.nNew != null) { var x = Object.Instantiate(m); x.name = m.name + " look"; x.hideFlags = HideFlags.DontSave; x.SetNormals(f.nNew); x.UploadMeshData(true); f.meshNew = x; }
-            m.UploadMeshData(true); f.mesh = m; f.n = f.nNew = null; f.uv = null; return f;
+            m.UploadMeshData(true); f.mesh = m; f.n = f.nNew != null ? f.nNew : f.n; f.nNew = null; return f;   // (skin, uv and normals stay: Drivers.cs makes one mesh of him, the seats and the wheel)
         }
 
         /// <summary>

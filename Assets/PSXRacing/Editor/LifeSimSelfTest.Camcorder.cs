@@ -129,13 +129,13 @@ namespace PSXRacing.EditorTools
                     if (c.tIn < clips[i - 1].tOut - 1e-3f) noOverlap = false;
                     if (c.tPass <= clips[i - 1].tPass) inOrder = false;
                     // 150 m in, 70 m out at 40 m/s (a 30 Hz sample either side).
-                    if (i < clips.Count - 1 && (Mathf.Abs((c.tPass - c.tIn) - 150f / V) > 0.15f || Mathf.Abs((c.tOut - c.tPass) - 70f / V) > 0.15f)) window = false;
+                    if (i < clips.Count - 1 && (Mathf.Abs((c.tPass - c.tIn) - 150f / V) > 0.15f || Mathf.Abs((c.tOut - c.tPass) - (FilmSpots.On ? FilmSpots.GoneM : TapeClips.OutM) / V) > 0.15f)) window = false;
                     int wantLap = (i - 1) / (K + 1) + 1;
                     if (c.kind == TapeClip.Kind.Checkpoint && c.lap != wantLap) lapsOk = false;
                 }
                 int mid = 1 + K;   // the line after lap 1
                 Check(kinds && inOrder && noOverlap, "start first, finish last, in the order driven, never two at once", kinds + "/" + inOrder + "/" + noOverlap);
-                Check(window, "each picks the car up 150 m out and lets it go 70 m past");
+                Check(window, "each picks the car up 150 m out and lets it go " + (FilmSpots.On ? FilmSpots.GoneM : TapeClips.OutM) + " m past");
                 Check(lapsOk && clips[mid].kind == TapeClip.Kind.Lap && clips[mid].lap == 2, "the line between laps is LAP 2, the checkpoints know their lap");
                 Check(Mathf.Abs(clips[clips.Count - 1].tOut - times[times.Count - 1]) < 1e-3f, "the finish clip runs to the end of the tape");
                 // The car is at the point at tPass (the first checkpoint: a share of a lap + the 20 m to the line).
