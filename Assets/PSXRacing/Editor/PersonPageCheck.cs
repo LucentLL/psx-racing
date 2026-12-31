@@ -84,14 +84,15 @@ namespace PSXRacing.EditorTools
             PersonLook.On = true; PeopleLife.Look = Environment.GetEnvironmentVariable("PSX_PEOPLELOOK") != "0"; Say(PeopleKit.Ready, "the kit is staged"); if (!PeopleKit.Ready) { Done(); yield break; }
             try { pad = InputSystem.AddDevice<Gamepad>(); } catch (Exception e) { Line("no virtual pad: " + e.Message); }
             for (int i = 0; i < Sizes.Length; i++) { yield return Open(Sizes[i]); if (over) yield break; yield return Look(Sizes[i], i == 0); }
-            yield return Walk(); Old(); Done();
+            yield return Walk(); Old(); yield return House(); Done();
         }
 
         /// <summary>The home scene again, laid out for this screen: no career, so the wizard is up.</summary>
-        IEnumerator Open((string name, int w, int h) size)
+        IEnumerator Open((string name, int w, int h) size, bool house = false)
         {
             Line(size.name + " " + size.w + " x " + size.h); MenuKit.ScreenSizeOverride = new Vector2(size.w, size.h); SceneManager.LoadScene(0); yield return Frames(25);
-            var root = Wizard(); Say(root != null, "the wizard is up"); if (root == null) { Done(); yield break; }
+            if (house) Say(Wizard() == null && GameObject.Find("HomeCanvas") != null, "his house, no wizard");
+            else { var root = Wizard(); Say(root != null, "the wizard is up"); if (root == null) { Done(); yield break; } }
             if (glass != null) glass.Release(); glass = new RenderTexture(size.w, size.h, 24, RenderTextureFormat.ARGB32);
             var g = new GameObject("PageEye"); eye = g.AddComponent<Camera>(); eye.enabled = false; eye.orthographic = true; eye.clearFlags = CameraClearFlags.SolidColor; eye.backgroundColor = Color.black; eye.targetTexture = glass;
             foreach (var c in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
@@ -234,6 +235,42 @@ namespace PSXRacing.EditorTools
             Named(page, "NEXT").onClick.Invoke(); yield return Frames(4); ask = root.Find("License"); Named(ask, "YES").onClick.Invoke(); yield return Frames(3); Photo("license_skip_16x9"); Named(ask, "YES, SKIP IT").onClick.Invoke(); yield return Frames(20);
             var S = LifeSimManager.State; Say(S != null && S.person != null && S.person.Chosen && S.person.Figure == mine && S.person.shoes == PersonLook.KeyOf(mine), "the career keeps him, part by part", S != null ? JsonUtility.ToJson(S.person) : "none");
             Say(PersonLook.Mine == mine && PeopleCast.Job(PeopleCast.Clerk) != mine && !PeopleCast.Shuffled(PeopleCast.Meet, 5).Contains(mine), "nobody else at the places looks like him"); Say(GameObject.Find("CarPick") != null, "WHAT ARE YOU DRIVING? is up"); Say(GameObject.Find("PersonStageRig") == null && Loaded() == 0 && Maps() == 0, "nothing of the stage is left", Loaded() + " figures, " + Maps() + " maps"); Photo("carpick_16x9");
+        }
+
+        /// <summary>The save without the one block that says who he is.</summary>
+        static string Rest(string json) { int a = json.IndexOf("\"person\":{", StringComparison.Ordinal), b = a < 0 ? -1 : json.IndexOf('}', a); return a < 0 ? json : json.Remove(a, b - a + 1); }
+        static Transform Over() { var c = GameObject.Find("HomeCanvas"); return c != null ? c.transform.Find("Person") : null; }
+        static Transform Hall => GameObject.Find("HomeCanvas").transform;
+
+        /// <summary>
+        /// Careers that are already there: asked once on the first screen, LATER is an answer, OPTIONS has the page ever after, and nothing but who he is
+        /// changes in the save. On the copies of PSX_PERSON_SAVES, else on this check's own career with the block taken out.
+        /// </summary>
+        IEnumerator House()
+        {
+            Line("a career that is already there"); var texts = new List<(string name, string json)>();
+            foreach (var f in (Environment.GetEnvironmentVariable("PSX_PERSON_SAVES") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)) texts.Add((Path.GetFileNameWithoutExtension(f), File.ReadAllText(f)));
+            if (texts.Count == 0) texts.Add(("scratch", Rest(JsonUtility.ToJson(LifeSimManager.State)).Replace(",,", ",")));
+            foreach (var (name, json) in texts)
+            {
+                Line(name); LifeSimManager.UseScratchSave("PERSONHOUSE"); PlayerPrefs.SetString(LifeSimManager.SaveKey, json); string Now() => JsonUtility.ToJson(LifeSimManager.State); string Kept() => JsonUtility.ToJson(JsonUtility.FromJson<LifeState>(PlayerPrefs.GetString(LifeSimManager.SaveKey)));
+                Environment.SetEnvironmentVariable("PSX_PERSONASK", null); yield return Open(Sizes[0], true); Say(Over() == null, "a test run is not asked");
+                Environment.SetEnvironmentVariable("PSX_PERSONASK", "1"); yield return Open(Sizes[0], true); var page = Over(); Say(page != null, "WHO ARE YOU? is up on the first screen"); if (page == null) continue;
+                var stage = page.GetComponentInChildren<PersonStage>(); yield return Settle(stage); Say(stage.Who != null && stage.Who.fig.id == PersonLook.Default && Cursor() == "Btn_THIS IS ME", "somebody stands there, one press takes him", Cursor()); Apart(page, Sizes[0]);
+                clipped = 0; LifeHomePreview.ReportClippedText(eye, "person/house", Sizes[0].w, Sizes[0].h); Say(clipped == 0, "no clipped text", clipped); Photo("house_ask_" + name);
+                string was = Rest(Now()); Named(page, "LATER").onClick.Invoke(); yield return Frames(4); var p = LifeSimManager.State.person; Say(Over() == null && p.asked && !p.Chosen && p.Figure == PersonLook.Default, "LATER: the house, nobody chosen"); Say(Rest(Now()) == was && Kept() == Now(), "nothing else in the career changed, and it is written");
+                Say(GameObject.Find("PersonStageRig") == null && Cursor() != "nothing", "nothing of the stage is left, the cursor is in the house", Cursor()); LifeSimManager.Reload(); yield return Open(Sizes[0], true); Say(Over() == null, "the next start does not ask again");
+
+                foreach (var size in Sizes) { LifeHomeScreen.PendingTab = "options"; yield return Open(size, true); Say(Named(Hall, "WHO ARE YOU?") != null, "OPTIONS has the door"); clipped = 0; LifeHomePreview.ReportClippedText(eye, "person/options", size.w, size.h); Say(clipped == 0, "no clipped text", clipped); Photo("house_options_" + size.name + "_" + name); }
+                LifeHomeScreen.PendingTab = "options"; yield return Open(Sizes[0], true); was = Now(); Named(Hall, "WHO ARE YOU?").onClick.Invoke(); yield return Frames(4); page = Over(); Say(page != null && Named(page, "<  BACK") != null && Named(page, "LATER") == null, "the same page, with BACK"); if (page == null) continue;
+                Named(page, ">").onClick.Invoke(); yield return Frames(4); if (pad != null) yield return Press(GamepadButton.East); else { Named(page, "<  BACK").onClick.Invoke(); yield return Frames(4); }
+                Say(Over() == null && Now() == was, "B goes back and changes nothing"); Say(Named(Hall, "WHO ARE YOU?") != null && Cursor() == "Btn_WHO ARE YOU?", "still on OPTIONS, the cursor on the door", Cursor());
+                Named(Hall, "WHO ARE YOU?").onClick.Invoke(); yield return Frames(4); page = Over(); Named(page, ">").onClick.Invoke(); Named(page, ">").onClick.Invoke(); yield return Settle(page.GetComponentInChildren<PersonStage>()); int him = Shown(page);
+                MenuKit.ScreenSizeOverride = new Vector2(Sizes[1].w, Sizes[1].h); yield return Frames(90); page = Over(); Say(page != null && Shown(page) == him && page.GetSiblingIndex() > Hall.Find("Body").GetSiblingIndex(), "another window shape: the page is still over the house, with him on it", page != null ? Shown(page) : 0); MenuKit.ScreenSizeOverride = new Vector2(Sizes[0].w, Sizes[0].h); yield return Frames(90); page = Over(); if (page == null) continue;
+                Named(page, "THIS IS ME").onClick.Invoke(); yield return Frames(4); p = LifeSimManager.State.person; Say(Over() == null && p.Chosen && p.Figure == him && p.shoes == PersonLook.KeyOf(him) && PersonLook.Mine == him, "THIS IS ME: he is it", him); Say(Rest(Now()) == Rest(was) && Kept() == Now(), "nothing else in the career changed, and it is written");
+                Photo("house_chosen_" + name); LifeSimManager.Reload(); yield return Open(Sizes[0], true); Say(Over() == null, "the next start does not ask");
+            }
+            Environment.SetEnvironmentVariable("PSX_PERSONASK", null);
         }
 
         static float FrontOf(float aside) => 180f - aside;
