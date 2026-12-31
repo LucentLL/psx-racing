@@ -69,7 +69,12 @@ namespace PSXRacing
         /// <summary>The whole screen, in tag_person_WHAT.png.</summary>
         IEnumerator PersonScreen(string what, Action<string> tell)
         {
-            yield return new WaitForEndOfFrame(); var t = ScreenCapture.CaptureScreenshotAsTexture(); var png = t.EncodeToPNG(); int w = t.width, h = t.height; Destroy(t); PSXPerfTour_Post(tag + "_person_" + what + ".png", png, png.Length); tell("picture " + what + ", " + w + " x " + h);
+            // (a hidden run has no window to photograph: the scene's camera and every overlay go into pictures of our own, as the desk looks do it: PerfTour.Desk.cs)
+            deskW = 2572; deskH = 1447; deskRt = new RenderTexture(deskW, deskH, 32, RenderTextureFormat.Default) { antiAliasing = 1, name = "PersonScreen" }; deskUi = new RenderTexture(deskW, deskH, 32, RenderTextureFormat.Default) { antiAliasing = 1, name = "PersonScreenUi" }; deskRt.Create(); deskUi.Create();
+            var sizeWas = MenuKit.ScreenSizeOverride; MenuKit.ScreenSizeOverride = new Vector2(deskW, deskH); if (SceneManager.GetActiveScene().buildIndex != 0 && Camera.main != null) DeskViewOn();
+            for (int i = 0; i < 8; i++) yield return null;
+            string how; try { DeskShot("person_" + what); foreach (var p in deskPics) StillPng(p.name, p.px, deskW, deskH, false); how = "picture " + what + ", " + deskW + " x " + deskH; } catch (Exception e) { how = "FAIL: no picture of " + what + ": " + e.Message; }
+            deskPics.Clear(); DeskViewOff(); MenuKit.ScreenSizeOverride = sizeWas; deskRt.Release(); deskUi.Release(); Destroy(deskRt); Destroy(deskUi); tell(how); yield return null;
         }
 
         /// <summary>The regular meet on its night, or Tony's at noon, on a clear day, by the row as the build has it: how many stand there, and a picture as he sees them on foot.</summary>
@@ -81,7 +86,7 @@ namespace PSXRacing
             // (PSX_TOUR_SAVE = a copy of a real career, read into this scratch one, as TourSave does)
             string file = Environment.GetEnvironmentVariable("PSX_TOUR_SAVE"); bool his = !string.IsNullOrEmpty(file) && LifeSimManager.SaveKey.EndsWith(".perftour_people");
             if (his) { PlayerPrefs.SetString(LifeSimManager.SaveKey, System.IO.File.ReadAllText(file)); LifeSimManager.Reload(); RaceHandoff.ClearAll(); Town.TownReturn.Clear(); }
-            var S = LifeSimManager.State; int from = Mathf.Max(100, S.day); S.money = 9000; S.health = 100f; int slot = meet || Environment.GetEnvironmentVariable("PSX_TOUR_TONYSNIGHT") == "1" ? CarMeets.MeetSlot : 2; S.slotIndex = slot;
+            var S = LifeSimManager.State; int from = Mathf.Max(100, S.day); S.money = 9000; S.health = 100f; string when = Environment.GetEnvironmentVariable("PSX_TOUR_TONYSNIGHT"); int slot = meet || when == "1" ? CarMeets.MeetSlot : int.TryParse(when, out int block) ? block : 2; S.slotIndex = slot;
             for (int d = from; d < from + 360; d++) { if (meet && !CarMeets.MeetOn(d)) continue; S.day = d; if (Seasons.WeatherFor(d) == Weather.Clear) break; }
             LifeSimManager.Save(); PizzaRun.GoingToWork = !meet; RaceHandoff.TimeOfDayIndex = TimeOfDay.ForSlot(slot, S.day); SceneManager.LoadScene(TrackCatalog.TownSceneIndex); yield return null; yield return null;
             float t0 = Time.realtimeSinceStartup; Town.TownWorld town = null; while ((town = FindFirstObjectByType<Town.TownWorld>()) == null || ForecourtMode.Instance == null || Person.All.Count == 0) { if (Time.realtimeSinceStartup - t0 > 60f) break; yield return null; }
