@@ -49,6 +49,8 @@ namespace PSXRacing
         public Action onClosed, again, toLine, toPits;
         /// <summary>He came by the menu: LEAVE ends the drive. null = he drove here, and drives on.</summary>
         public Action leave;
+        /// <summary>Opened from the ladder of an event: back to it is the only way from here.</summary>
+        public Action back;
         public bool IsOpen { get; private set; }
         Canvas canvas;
         static readonly Color Paper = new Color(0.93f, 0.92f, 0.86f, 1f), Ink = new Color(0.13f, 0.13f, 0.16f), Pale = new Color(0.42f, 0.42f, 0.44f), RedInk = new Color(0.70f, 0.10f, 0.08f);
@@ -84,10 +86,12 @@ namespace PSXRacing
             sheet.sizeDelta = new Vector2(wide, tall); sheet.anchoredPosition = new Vector2(0f, high * 0.5f - gap - tall * k0 * 0.5f); sheet.localScale = new Vector3(k0, k0, 1f);
             foreach (var o in sheet.GetComponentsInChildren<UnityEngine.UI.Outline>(true)) o.enabled = false;   // (print on paper has no dark edge)
             float bw = Mathf.Min(230f, (MenuKit.HalfWidth * 2f - 60f) / 4f - 10f), bx = bw + 10f; var bottom = new Vector2(0.5f, 0.5f); float by = high * 0.5f - gap - tall * k0 - 14f - 28f;
+            if (back != null) MenuKit.Button(canvas.transform, "BACK TO THE LADDER", bottom, new Vector2(0f, by), new Vector2(Mathf.Min(340f, bw * 2f), 56f), () => Leave(back), 21, new Color(0.20f, 0.30f, 0.24f, 1f));
+            else {
             MenuKit.Button(canvas.transform, "RUN AGAIN", bottom, new Vector2(-1.5f * bx, by), new Vector2(bw, 56f), () => Leave(again), 21, new Color(0.20f, 0.30f, 0.24f, 1f));
             MenuKit.Button(canvas.transform, "BACK IN LINE", bottom, new Vector2(-0.5f * bx, by), new Vector2(bw, 56f), () => Leave(toLine), 21);
             MenuKit.Button(canvas.transform, "PITS", bottom, new Vector2(0.5f * bx, by), new Vector2(bw, 56f), () => Leave(toPits), 21);
-            MenuKit.Button(canvas.transform, leave != null ? "LEAVE" : "DRIVE ON", bottom, new Vector2(1.5f * bx, by), new Vector2(bw, 56f), () => Leave(leave), 21);
+            MenuKit.Button(canvas.transform, leave != null ? "LEAVE" : "DRIVE ON", bottom, new Vector2(1.5f * bx, by), new Vector2(bw, 56f), () => Leave(leave), 21); }
             var rows = MenuNav.Collect(canvas.transform as RectTransform); MenuNav.Row(rows);
             if (rows.Count > 0) { MenuNav.Select(rows[0]); MenuNav.Watch(gameObject, rows[0]); }
         }
@@ -99,7 +103,7 @@ namespace PSXRacing
         void Update()
         {
             if (!IsOpen) return; var kb = UnityEngine.InputSystem.Keyboard.current; var pad = UnityEngine.InputSystem.Gamepad.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame) Leave(null);
+            if (kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame) Leave(back);
         }
         void OnDestroy() { if (canvas != null) Destroy(canvas.gameObject); }
     }

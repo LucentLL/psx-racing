@@ -153,9 +153,9 @@ namespace PSXRacing.LifeSim
             const float G = 8f;
             evConfirmWithdraw = false;
             bool named = StripName("EVENTS");
-            float y = CdTop, th = CdTight ? 44f : 48f, tw = Mathf.Min(230f, ColW * 0.2f);
+            float y = CdTop, th = CdTight ? 44f : 48f, tw = Mathf.Min(230f, ColW * (DragVisit.InMenu ? 0.15f : 0.2f));
             if (!named) { CdName("EVENTS", ColL, y, ColW); y -= 28f; }
-            bool street = evList == "street", results = evList == "results";
+            bool street = evList == "street", results = evList == "results", drags = evList == "drag" && DragVisit.InMenu;
             var news = S.evNews;
             int n = news != null ? news.Count : 0;
             void Tab(int i, string id, string label, bool on)
@@ -164,13 +164,14 @@ namespace PSXRacing.LifeSim
                     () => { evList = id; Rebuild(); }, 20);
                 MenuKit.MarkTab(b, on);
             }
-            Tab(0, "sanctioned", "SANCTIONED", !street && !results);
-            Tab(1, "street", "STREET", street);
-            Tab(2, "results", "RESULTS", results);
-            float rx = ColL + 3f * (tw + G) + 10f, rw = ColR - rx;
+            int tabs = 0; Tab(tabs++, "sanctioned", "SANCTIONED", !street && !results && !drags);
+            if (DragVisit.InMenu) Tab(tabs++, "drag", "DRAG STRIP", drags);
+            Tab(tabs++, "street", "STREET", street);
+            Tab(tabs++, "results", "RESULTS", results);
+            float rx = ColL + tabs * (tw + G) + 10f, rw = ColR - rx;
             EvLine("SIGNED UP FOR " + Events.SignedUpCount(S) + "  ·  RACING REP " + Mathf.FloorToInt(S.racingRep) + "  ·  STREET REP " + Mathf.FloorToInt(S.streetRep), 22,
                 rx, y, rw, th * 0.5f, Color.white, TextAnchor.MiddleRight);
-            EvLine(results ? "WHAT YOUR ENTRIES CAME TO" : street ? "FRI TO SUN AT NIGHT, IN TRAFFIC  ·  THE POT IS THE BUY-INS" : "SAT AND SUN, ROADS CLOSED, NO TRAFFIC  ·  PLACES 1 TO 6 PAY", 20,
+            EvLine(results ? "WHAT YOUR ENTRIES CAME TO" : drags ? "THE QUARTER MILE  ·  EIGHT CARS, THE LOSER IS OUT  ·  NO RUNS IN RAIN" : street ? "FRI TO SUN AT NIGHT, IN TRAFFIC  ·  THE POT IS THE BUY-INS" : "SAT AND SUN, ROADS CLOSED, NO TRAFFIC  ·  PLACES 1 TO 6 PAY", 20,
                 rx, y - th * 0.5f, rw, th * 0.5f, EvSilver, TextAnchor.MiddleRight, false, null, 0.86f);
             y -= th + 12f;
 
@@ -189,7 +190,7 @@ namespace PSXRacing.LifeSim
 
             int hidden = 0;
             var cards = new List<EventDef>();
-            foreach (var ev in Events.OfKind(street)) if (Events.Visible(S, ev)) cards.Add(ev); else hidden++;
+            foreach (var ev in Events.OfKind(street, drags)) if (Events.Visible(S, ev)) cards.Add(ev); else hidden++;
             string word = !street || hidden == 0 ? null
                 : cards.Count == 0 ? "Nobody has told you where they run yet. Street rep " + Events.StreetListRep + " puts you on the lists; car meets and your clubs pass the word on."
                 : hidden + " more run that nobody has told you about. Car meets and your clubs pass them on; street rep " + Events.StreetListRep + " puts you on the lists.";

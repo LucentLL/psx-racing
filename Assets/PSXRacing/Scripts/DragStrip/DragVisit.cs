@@ -59,6 +59,8 @@ namespace PSXRacing
         public static bool Visiting => RaceHandoff.DragSeat != 0 && CityMode.Instance != null;
         /// <summary>He was set down there, the weather shut the strip and he has not run: the way home takes no block of the day (RaceHandoff.DragFree).</summary>
         public static bool Free => Visiting && DragRun.Active != null && DragRun.Active.WashedOut;
+        /// <summary>He is on his way home from a strip that the weather has shut (RaceHandoff.DragRained).</summary>
+        public static bool Rained => DragRun.Active != null && DragRun.Active.shut != DragWeather.Shut.No;
         /// <summary>The seat still to be taken, once the strip stands; asked once a load.</summary>
         internal static int TakeSeat() { if (RaceHandoff.DragSeat == 0 || done) return 0; done = true; return RaceHandoff.DragSeat; }
 

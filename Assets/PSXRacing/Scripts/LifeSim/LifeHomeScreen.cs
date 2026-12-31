@@ -582,7 +582,7 @@ namespace PSXRacing.LifeSim
             string walkout = Blacklist.SweepInFlight(S);
             if (walkout != null) LifeSimManager.Save();
             // ...and an EVENT race that went to the line and never came back (v29).
-            string evWalkout = Events.SweepInFlight(S);
+            string evWalkout = Events.SweepInFlight(S) ?? Clubs.SweepNight(S);
             if (evWalkout != null) { LifeSimManager.Save(); walkout = walkout ?? evWalkout; }
 
             // THE INVITATION. Read before the chrome, because it decides

@@ -350,6 +350,8 @@ namespace PSXRacing.LifeSim
         public System.Func<CarSpec, bool> fits;
         /// <summary>Invitation only (Clubs.EliteInviteRefusal).</summary>
         public bool elite;
+        /// <summary>Its race day is at the drag strip whenever that runs (Clubs.Strip.cs); on a wet one on its road.</summary>
+        public bool strip;
 
         public bool MeetOn(int day) => day >= 1 && LifeRules.WeekCol(day) == meetCol;
         public bool RaceOn(int day) => day >= 1 && LifeRules.WeekCol(day) == raceCol;
@@ -387,7 +389,7 @@ namespace PSXRacing.LifeSim
     /// second week a club race is a FIXTURE against another club, pairs by
     /// rank. Perks come with rank; the ELITE club is invitation only.
     /// </summary>
-    public static class Clubs
+    public static partial class Clubs
     {
         // ---------------- tunables ----------------
         /// <summary>The board: nine members and the player.</summary>
@@ -466,7 +468,7 @@ namespace PSXRacing.LifeSim
             new ClubDef { id = "american", name = "AMERICAN CLUB", shortName = "AMERICAN", rule = "AMERICAN-BUILT",
                 meetCol = WorkSchedule.Fri, meetSlot = LifeRules.NightSlot,
                 raceCol = WorkSchedule.Sun, raceSlot = LifeRules.AfternoonSlot,
-                venues = Drag, fits = c => c.origin == "usa" },
+                venues = Drag, fits = c => c.origin == "usa", strip = true },
             new ClubDef { id = "japanese", name = "JAPANESE CLUB", shortName = "JAPANESE", rule = "JAPANESE-BUILT",
                 meetCol = WorkSchedule.Sat, meetSlot = LifeRules.NightSlot,
                 raceCol = WorkSchedule.Sun, raceSlot = LifeRules.EveningSlot,
@@ -668,6 +670,7 @@ namespace PSXRacing.LifeSim
         public static int RaceVenue(ClubDef c, int day)
         {
             if (c == null) return TrackCatalog.FirstOffered();
+            if (AtStrip(c, day)) return StripRoad;
             var pool = new List<int>();
             foreach (var id in c.venues)
                 if (TrackCatalog.TryIndexOfShipped(id, out int i) && TrackCatalog.Offered(i) && !pool.Contains(i))
@@ -944,6 +947,7 @@ namespace PSXRacing.LifeSim
             if (IsFixtureWeek(day))
             {
                 var other = FixtureOpponent(c, day);
+                if (AtStrip(c, day)) { var his = StripMatch(s, c, day).Find(p => p.a.you); if (his != null) return new Opponent { alias = his.b.name, club = other, rank = System.Array.IndexOf(Roster(other), his.b.name) + 1, spec = his.b.spec, skill = Skill(other, his.b.name) }; }
                 var roster = Roster(other);
                 int k = Mathf.Clamp(r - 1, 0, roster.Length - 1);
                 o.alias = roster[k]; o.club = other; o.rank = k + 1;
@@ -969,7 +973,7 @@ namespace PSXRacing.LifeSim
             {
                 if (!c.RaceOn(s.day) || s.slotIndex != c.raceSlot) continue;
                 if (Duty.Ord(s.day, s.slotIndex) < StandingOf(s, c).from) continue;
-                if (Duty.RecordFor(s, s.day, c.raceSlot, Duty.KindRace, c.id) != null) continue;
+                if (Duty.RecordFor(s, s.day, c.raceSlot, Duty.KindRace, c.id) != null && !NightLive(NightOf(s, c, s.day))) continue;   // (a drag night he has a run left of goes on)
                 list.Add(c);
             }
             return list;
@@ -1085,10 +1089,11 @@ namespace PSXRacing.LifeSim
             var b = Board(s, c);
             var theirs = Roster(other);
             var rec = Duty.RecordFor(s, day, c.raceSlot, Duty.KindRace, c.id);
-            bool playerWon = rec != null && rec.result == "WON";
+            bool playerWon = rec != null && rec.result == "WON"; bool strip = NightOf(s, c, day) != null || AtStrip(c, day);
             var rng = new System.Random(day * 7919 + IndexOf(c) * 131 + IndexOf(other) * 17 + 3);
             int us = 0, them = 0;
-            for (int r = 0; r < b.Count && r < theirs.Length; r++)
+            if (strip) { var at = MatchStands(StripMatch(s, c, day).FindAll(p => !p.a.you)); us = at.us + (playerWon ? 1 : 0); them = at.them + (playerWon ? 0 : 1); }
+            else for (int r = 0; r < b.Count && r < theirs.Length; r++)
             {
                 bool win;
                 if (b[r].IsPlayer) win = playerWon;

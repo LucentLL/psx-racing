@@ -131,12 +131,12 @@ namespace PSXRacing.LifeSim
                 ly -= h + 4f;
             }
             Line(t.name, MenuKit.Accent, 22);
-            Line(VenueNumbers(t), Color.white);
+            Line(t.strip ? NightWords(S.day) : VenueNumbers(t), Color.white);
             Line(c.name + "  ·  " + LifeRules.SlotNames[S.slotIndex] + " " + TimeOfDay.Label(RaceHour()), MenuKit.Accent);
             Line((fixture ? "VS " + (opp.club != null ? opp.club.shortName + " " : "") : "VS ") +
                  "#" + opp.rank + " " + opp.alias, MenuKit.Good);
             if (opp.spec != null) Line(opp.spec.name, MenuKit.Dim);
-            Line("WIN " + MenuKit.Money(Clubs.PurseFor(S.day)) + "  ·  ONE ON ONE", Color.white);
+            Line("WIN " + MenuKit.Money(Clubs.PurseFor(S.day)) + (t.strip ? "" : "  ·  ONE ON ONE"), Color.white);
             Line(fixture ? "A POINT FOR THE CLUB" : "BEAT THEM, TAKE THEIR SPOT", Color.white);
             y = ly - 8f;
             y = Mathf.Min(y, top - mapSize - 10f);
@@ -194,6 +194,7 @@ namespace PSXRacing.LifeSim
         /// club's road, the block's own hour. Attendance is committed here.</summary>
         void StartClubRace(ClubDef c)
         {
+            if (Clubs.AtStrip(c, S.day)) { StartClubNight(c, false); return; }
             if (!CarIsHere()) return;
             if (c == null || !Clubs.RacesDueNow(S).Contains(c)) { Rebuild(); return; }
             int venue = Clubs.RaceVenue(c, S.day);

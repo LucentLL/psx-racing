@@ -609,7 +609,7 @@ namespace PSXRacing.LifeSim
             var e = Events.ActiveEntry(S, ev);
             int edition = e != null ? e.edition : Events.ShownEdition(S, ev);
             for (int r = 0; r < ev.races.Length; r++)
-                AddPrint(new Printout { kind = "map", title = ev.name + "  -  RACE " + (r + 1) + " OF " + ev.races.Length, day = S.day, ev = ev.id, edition = edition, race = r });
+                AddPrint(new Printout { kind = "map", title = ev.name + (ev.drag ? "  -  THE DRAG STRIP" : "  -  RACE " + (r + 1) + " OF " + ev.races.Length), day = S.day, ev = ev.id, edition = edition, race = r });
         }
 
         // =================== INVENTORY: the printed pages ===================
