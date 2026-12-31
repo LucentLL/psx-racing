@@ -46,6 +46,58 @@ namespace PSXRacing.City
             UnityEngine.Debug.Log($"[WalkPaint] junctions that threw {thrown}, bars outside the junction's triangles {off}, laid on top {lies.Count} {first}"); return sb.ToString();
         }
 
+        /// <summary>(tools) Where the pavements of two roads touch or lie over each other: the height between them, one row a metre of a road's side.</summary>
+        public static string RibbonSteps(CityMap map, Trims world)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture; var t = SurfaceTrims(map, world); EnsureMarks(map, world); var sb = new System.Text.StringBuilder("a\tb\troadA\troadB\tside\ts\tx\tz\tdy\tin\n"); const float G = 64f;
+            var grid = new Dictionary<(int, int), List<int>>(); var O = new Outline[map.edges.Length];
+            for (int i = 0; i < map.edges.Length; i++)
+            {
+                try { O[i] = OutlineOf(map, t, i); } catch (System.Exception) { } var o = O[i]; if (o == null || o.L == null) continue;
+                for (int x = Mathf.FloorToInt((o.minX - 1f) / G); x <= Mathf.FloorToInt((o.maxX + 1f) / G); x++) for (int z = Mathf.FloorToInt((o.minZ - 1f) / G); z <= Mathf.FloorToInt((o.maxZ + 1f) / G); z++) { if (!grid.TryGetValue((x, z), out var l)) grid[(x, z)] = l = new List<int>(); l.Add(i); }
+            }
+            for (int i = 0; i < map.edges.Length; i++)
+            {
+                var o = O[i]; if (o == null || o.L == null) continue; var e = map.edges[i];
+                for (int sd = 0; sd < 2; sd++)
+                {
+                    var P = sd == 0 ? o.L : o.R; var Q = sd == 0 ? o.R : o.L; float run = 0f, next = 0f;
+                    for (int k = 1; k < P.Length; k++)
+                    {
+                        float len = new Vector2(P[k].x - P[k - 1].x, P[k].z - P[k - 1].z).magnitude; if (len < 1e-4f) continue;
+                        while (next <= run + len)
+                        {
+                            float u = (next - run) / len; next += 1f; var p = Vector3.Lerp(P[k - 1], P[k], u); var q = Vector3.Lerp(Q[k - 1], Q[k], u); var w = new Vector2(p.x - q.x, p.z - q.z); if (w.sqrMagnitude < 0.25f) continue; w.Normalize();
+                            if (!grid.TryGetValue((Mathf.FloorToInt(p.x / G), Mathf.FloorToInt(p.z / G)), out var L)) continue;
+                            foreach (int j in L)
+                            {
+                                if (j == i || O[j] == null) continue; float h = OutlineHeightAt(O[j], new Vector2(p.x, p.z)); int inside = 1; if (float.IsNaN(h)) { h = OutlineHeightAt(O[j], new Vector2(p.x, p.z) + w * 0.3f); inside = 0; } if (float.IsNaN(h) || Mathf.Abs(p.y - h) > 0.8f || Mathf.Abs(p.y - h) < 0.02f) continue;
+                                sb.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3}\t{4}\t{5:0.0}\t{6:0.0}\t{7:0.0}\t{8:0.000}\t{9}\n", i, j, e.name, map.edges[j].name, sd == 0 ? "L" : "R", next - 1f, p.x, p.z, p.y - h, inside));
+                            }
+                        }
+                        run += len;
+                    }
+                }
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>(tools) Where every median island's nose stands and how far the asphalt before it reaches, at both ends of every road.</summary>
+        public static string NoseTable(CityMap map, Trims world)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture; var t = SurfaceTrims(map, world); EnsureMarks(map, world); var sb = new System.Text.StringBuilder("edge\tnode\troad\tnose\tmouth\tx\tz\tslabnose\tpave\n"); var A = Vector2.zero;
+            foreach (var e in map.edges)
+            {
+                if (e.a == e.b || !e.oneway || e.link) continue;
+                foreach (int n in new[] { e.a, e.b })
+                {
+                    float back = MsNoseBack(map, t, e, n), m = t.TrimAt(e, n), d = m + back, nw = 0f; if (NwNose(map, t, e, n, out float q)) nw = q; float pv = CitySignals.CpNoseEnd(map, t, e, n, out float c) ? c : 0f;
+                    var p = e.PointAt(Mathf.Clamp(e.a == n ? d : e.length - d, 0f, e.length)); sb.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3:0.00}\t{4:0.00}\t{5:0.0}\t{6:0.0}\t{7:0.00}\t{8:0.00}\n", e.index, n, e.name, d, m, p.x, p.y, nw, pv));
+                }
+            }
+            return sb.ToString();
+        }
+
         /// <summary>(tools) For every approach with a stop line: how far before it the painted lines end. The worst of the lines between the road's edges, and the yellow one; -1: no line there.</summary>
         public static string LineEndList(CityMap map, Trims world)
         {
@@ -55,7 +107,7 @@ namespace PSXRacing.City
             {
                 if (!j.signal && a.ctl != 2) continue; var e = map.edges[a.edge]; int n = a.node; bool fromA = e.a == n; float bar = (fromA ? a.sStop : e.length - a.sStop) + 0.2f, mouth = t.TrimAt(e, n); float S(float d) => fromA ? d : e.length - d; if (e.length < 12f) continue;
                 of.TryGetValue(n, out var js); int m0 = int.MaxValue; string kind = js == null ? "old" : js.survey ? "survey" : js.rule ? "rule" : "outline"; ReleaseStrips();
-                try { if (js != null && js.survey) { SpThroughLines(map, t, js, Vector3.zero); SpCarryLines(map, t, js, Vector3.zero); SbBare(map, t, js, Vector3.zero); SpStopBars(map, t, js, Vector3.zero); m0 = throughStrips.Count; SpMarkLines(map, t, js, Vector3.zero); } else ThroughLines(map, t, js != null ? js.ownerNode : n, Vector3.zero, false); } catch (System.Exception) { kind += "!"; }
+                try { if (js != null && js.survey) { SpThroughLines(map, t, js, Vector3.zero); SpCarryLines(map, t, js, Vector3.zero); SbBare(map, t, js, Vector3.zero); SpStopBars(map, t, js, Vector3.zero); m0 = throughStrips.Count; SpMarkLines(map, t, js, Vector3.zero); } else { m0 = 0; ThroughLines(map, t, js != null ? js.ownerNode : FanKey(t, n), Vector3.zero, false); } } catch (System.Exception) { kind += "!"; }
                 // the painted points of the junction's strips in this road's own frame
                 var pts = new List<Vector2>(); float reach = Mathf.Min(e.length * 0.9f, Mathf.Max(mouth, bar) + 12f); var P = new List<Vector2>(); var N = new List<Vector2>(); for (float d = 0f; d <= reach; d += 0.5f) { P.Add(e.PointAt(S(d))); N.Add(LineModel.LineNormal(e, S(d))); }
                 for (int si = 0; si < throughStrips.Count; si++)

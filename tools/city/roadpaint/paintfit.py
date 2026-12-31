@@ -39,7 +39,7 @@ def half(nm,other,boxes):
     cy=np.nan_to_num(other['r0']-(other['p0']+np.array(other['nT'])/2.)*other['w']); H=other['M']+other['N']*cy[:,None]; q,k=cKDTree(H).query(d['M']+d['N']*d['hi'][:,None],distance_upper_bound=60); far=np.array([float((H[min(j,len(H)-1)]-m)@t) if j<len(H) else np.inf for j,m,t in zip(k,d['M'],d['N'])])
     s.flush=s.yl>far-.5   # nothing raised between the halves: the pavement reaches the middle of the other half's lanes
     s.box=boxes
-    s.w=np.zeros(n); s.wt=np.zeros(n); s.tr=np.full(n,np.nan); sh=np.zeros(n); s.c=np.zeros(n,int); w2=s.y2[:,1]-s.y2[:,0]; s.ch0=np.isfinite(w2)&(w2<9)&(s.nL>0)&~s.flush&((s.yl-s.yr)<3.05*(s.nL+s.nT+s.nR))   # a guide island between the lanes and their turn lane
+    s.w=np.zeros(n); s.wt=np.zeros(n); s.tr=np.full(n,np.nan); sh=np.zeros(n); s.c=np.zeros(n,int); w2=s.y2[:,1]-s.y2[:,0]; s.ch0=np.isfinite(w2)&(w2<9)&(s.nL>0)&~s.flush&(s.y2[:,1]<far+.5)   # a guide island between the lanes and their turn lane; pavement that reaches the middle of the other half is the other half
     # one lane width between two crossings where the count stays
     near=lambda x,f,b: MX(x.astype(float),1+f+b,origin=int((f-b)//2)*-1)>0
     zL=np.zeros(n,bool); zR=np.zeros(n,bool)
@@ -158,20 +158,26 @@ def paint(s,nm):
             isl=s.ch[a:b].any() and side=='L'; hatched=side=='L' and (isl or any(HATCH[nm][u:v].any() for u,v,_ in parts)); buf=np.where(buf>.45,buf,0.) if hatched else np.zeros(n)
             if hatched:   # the strip grows from its first metre, never by a jump
                 on=np.zeros(n,bool); on[a:b]=True; buf=np.where(on,buf,0.); 
+            wg=next((w for w in WEDGE if w['nm']==nm and side=='L' and w['at'][0]<b and w['at'][-1]>a),None)
+            if wg:   # a hatched wedge read on the photo: its widths and chevrons as they are there; along a raised island there is no paint
+                on=(g>=wg['at'][0])&(g<=wg['at'][-1]); buf=np.where(on,np.interp(g,wg['at'],wg['w']),np.where(s.ch,np.nan_to_num(s.i0-s.tl),0.)); hatched=True
             bay=np.minimum(m-buf,N*wd) if not hatched else m-buf; sol=max(a,b-60) if b-a>75 else a
             while sol<b-8 and m[sol]<.8*min(full,wd): sol+=1
             if hatched and (buf>0).any(): isl and grow(s,buf,a,b); h0=int(np.flatnonzero(buf>0)[0]); sol=min(sol,h0)
             if side=='R' and EXITS[nm][a:b].any(): sol=b-1; j=max(j,a-1)
             row=next((t for t in TL if t['nm']==nm and t['side']==side and any(u<b and w>a for u,w in t['solid'])),None); dt=np.zeros(n,bool); v=np.zeros(n,bool)
             if row:   # solid and dotted exactly as long as on the photo
-                [v.__setitem__(slice(u,w+1),True) for u,w in row['solid']]; [dt.__setitem__(slice(u,w+1),True) for u,w in row['dots']]; sol=min(u for u,w in row['solid']); b=max(b,max(w for u,w in row['solid'])+1)
-                if not row['dots']: dt[j+1:sol]=True
+                [v.__setitem__(slice(u,w+1),True) for u,w in row['solid']]; [dt.__setitem__(slice(u,w+1),True) for u,w in row['dots']+row['broken']]; sol=min(u for u,w in row['solid']); b=max(b,max(w for u,w in row['solid'])+1)
+                if not row['dots']+row['broken']: dt[j+1:sol]=True
                 dt&=~v; j=int(np.flatnonzero(dt)[0])-1 if dt.any() else sol-1; m[a:b]=np.where(np.isfinite(m[a:b]),m[a:b],full)
             else: dt[j+1:sol]=True; v[sol:b]=True
-            put(s,nm,'turn lane opens','broken' if row and row['broken'] else 'dots',edge,dt); put(s,nm,'turn lane','solid',np.where((side=='L')&(edge>lb)&(edge<lb+.6),lb,edge),v)
+            bk=np.zeros(n,bool); [bk.__setitem__(slice(u,w+1),True) for u,w in(row['broken'] if row else [])]; put(s,nm,'turn lane opens','dots',edge,dt&~bk); put(s,nm,'turn lane opens','broken',edge,dt&bk); put(s,nm,'turn lane','solid',np.where((side=='L')&(edge>lb)&(edge<lb+.6),lb,edge),v)
             if hatched and (buf>0).any():
-                v=v&(buf>0); put(s,nm,'strip beside the turn lane','solid',edge+buf,v); q=np.flatnonzero(v); t=float(q[-1])-2
-                while t>q[0]+4:
+                if wg: v=on.copy()
+                v=v&(buf>=0 if wg else buf>0); put(s,nm,'strip beside the turn lane','solid',edge+buf,v); q=np.flatnonzero(v); t=float(q[-1])-2
+                for t_ in(wg['tips'] if wg else []):
+                    h=buf[int(t_)]; y=edge[int(t_)]; P=[world(s,y+h/2,t_,t_)[0],world(s,y,t_+h/2,t_+h/2)[0],world(s,y+h,t_+h/2,t_+h/2)[0]]; [OUT.append(dict(road=nm,kind='chevron',style='solid',col='w',width=.3,from_m=int(t_),to_m=int(t_),pts=np.round([P[0],p],2).tolist())) for p in P[1:]]
+                while t>q[0]+4 and not wg:
                     if s.ch[int(t)] or s.ch[min(n-1,int(t)+3)]: t-=2.; continue
                     h=buf[int(t)]; 
                     if h>.7: y=edge[int(t)]; P=[world(s,y+h/2,t,t)[0],world(s,y,t+h/2,t+h/2)[0],world(s,y+h,t+h/2,t+h/2)[0]]; [OUT.append(dict(road=nm,kind='chevron',style='solid',col='w',width=.3,from_m=int(t),to_m=int(t),pts=np.round([P[0],p],2).tolist())) for p in P[1:]]
@@ -227,7 +233,11 @@ TL=[]
 for l in open('rd10/strip_tl.txt',encoding='utf-8'):   # turn lanes read on the photo with the paint laid over it
     if l[0]=='#' or not l.strip(): continue
     h_,sd,so,do,ar,wo=l.rstrip('\n').split('|'); g_=lambda x:[rng(h_,[float(u) for u in p.split('-')]) for p in x.split(',') if p]; p_=lambda x:[toE(float(u)) if h_=='o' else toW(float(u)) for u in x.split(',') if u]
-    TL.append(dict(nm=EB if h_=='o' else WB,side=sd,solid=g_(so),dots=g_(do.replace('b','')),broken='b' in do,arrows=p_(ar),words=p_(wo)))
+    TL.append(dict(nm=EB if h_=='o' else WB,side=sd,solid=g_(so),dots=g_(','.join(q for q in do.split(',') if q[:1]!='b')),broken=g_(','.join(q[1:] for q in do.split(',') if q[:1]=='b')),arrows=p_(ar),words=p_(wo)))
+WEDGE=[]
+for l in open('rd10/strip_wedge.txt',encoding='utf-8'):
+    if l[0]=='#' or not l.strip(): continue
+    h_,w_,t_=l.strip('\n').split('|'); w_=sorted((toE(float(u.split(':')[0])) if h_=='o' else toW(float(u.split(':')[0])),float(u.split(':')[1])) for u in w_.split(',')); WEDGE.append(dict(nm=EB if h_=='o' else WB,at=[q[0] for q in w_],w=[q[1] for q in w_],tips=[toE(float(u)) if h_=='o' else toW(float(u)) for u in t_.split(',') if u]))
 HATCH={EB:np.zeros(len(E1['g']),bool),WB:np.zeros(len(W1['g']),bool)}; SEEN={k:np.zeros(len(v),bool) for k,v in HATCH.items()}
 for f in('rd10/strips_10e.txt','rd10/city_all.txt'):
     for l in open(f):
