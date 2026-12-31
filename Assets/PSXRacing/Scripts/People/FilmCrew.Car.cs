@@ -14,6 +14,10 @@ namespace PSXRacing.People
         const float CarLongM = 4.7f, CarWideM = 1.85f; const int CarsMost = 2;
         /// <summary>TOOLS: at every place with room.</summary>
         public static bool CarsForTools;
+        /// <summary>How much one side of the car may stand lower than the other, and how far from him it may stand (m).</summary>
+        public static float LeanM = 0.19f, FarM = 6f;
+        /// <summary>TOOLS: why there was no room: no road beside, not along the edge, onto his feet, no ground or steep, higher or lower than the road, leaning, uneven, something solid, a rail, something growing.</summary>
+        public static readonly int[] NoRoom = new int[10];
         int filmCars; public static int TheFilmCars => me != null ? me.filmCars : 0;
 
         void ParkBy(Filming f, FilmSpots.Spot s, RacePlan plan, int i)
@@ -27,24 +31,25 @@ namespace PSXRacing.People
         public static bool RoomFor(Vector3 foot, RacePlan plan, out Vector3 at, out Quaternion turn)
         {
             at = default; turn = Quaternion.identity; var path = plan.Path; if (path == null || path.Count < 4) return false; int solid = RacePlan.SolidMask | (1 << LayerMask.NameToLayer("Foliage")); float best = float.MaxValue;
-            foreach (float along in new[] { 3.2f, -3.2f, 4.2f, -4.2f, 5.4f, -5.4f })
+            foreach (float along in new[] { 3.2f, -3.2f, 4.2f, -4.2f, 5.4f, -5.4f, 7f, -7f, 9f, -9f, 11f, -11f })
             {
+                if (Mathf.Abs(along) > FarM) break; if (Mathf.Abs(along) > 6f && best < 1f) break;
                 int k = path.NearestIndex(foot + Flat(path.GetTangent(path.NearestIndex(foot))).normalized * along); Vector3 h = Flat(path.GetTangent(k)), c = path.GetPoint(k); if (h.sqrMagnitude < 0.5f) continue; h.Normalize(); var r = new Vector3(h.z, 0f, -h.x); float sd = Vector3.Dot(foot - c, r) >= 0f ? 1f : -1f;
                 // (his own side of the road: the car points the way that side goes)
-                var ahead = sd > 0f ? h : -h; var outward = r * sd; Vector3 beside = foot + h * along; float off = Off(beside, outward); if (off > 9f) continue;
+                var ahead = sd > 0f ? h : -h; var outward = r * sd; Vector3 beside = foot + h * along; float off = Off(beside, outward); if (off > 9f) { NoRoom[0]++; continue; }
                 foreach (float gap in new[] { 1.9f, 1.6f, 2.35f })
                 {
-                    Vector3 mid = beside + outward * (gap + CarWideM * 0.5f - off); float nose = Off(mid + ahead * (CarLongM * 0.46f), outward) - CarWideM * 0.5f, tail = Off(mid - ahead * (CarLongM * 0.46f), outward) - CarWideM * 0.5f; if (Mathf.Min(nose, tail) < 1.45f || Mathf.Max(nose, tail) > 2.75f) continue;
-                    if (Flat2(mid, foot) < CarLongM * 0.5f + 0.45f) continue; bool ok = true; var y = new float[9];
+                    Vector3 mid = beside + outward * (gap + CarWideM * 0.5f - off); float nose = Off(mid + ahead * (CarLongM * 0.46f), outward) - CarWideM * 0.5f, tail = Off(mid - ahead * (CarLongM * 0.46f), outward) - CarWideM * 0.5f; if (Mathf.Min(nose, tail) < 1.45f || Mathf.Max(nose, tail) > 2.75f) { NoRoom[1]++; continue; }
+                    if (Flat2(mid, foot) < CarLongM * 0.5f + 0.45f) { NoRoom[2]++; continue; } bool ok = true; var y = new float[9];
                     for (int n = 0; n < 9 && ok; n++) { Vector3 q = mid + ahead * ((n / 3 - 1) * CarLongM * 0.5f) + r * ((n % 3 - 1) * CarWideM * 0.5f); ok = Physics.Raycast(q + Vector3.up * 2.4f, Vector3.down, out var hit, 4f, RacePlan.GroundMask, QueryTriggerInteraction.Ignore) && hit.normal.y > 0.965f; y[n] = hit.point.y; }
-                    if (!ok || Mathf.Abs(y[4] - c.y) > 0.45f) continue;
+                    if (!ok || Mathf.Abs(y[4] - c.y) > 0.45f) { NoRoom[ok ? 4 : 3]++; continue; }
                     // one plane through the four corners, the ground nowhere far from it, hardly leaning to the side
-                    float rise = (y[6] + y[8]) * 0.5f - (y[0] + y[2]) * 0.5f, side = (y[2] + y[5] + y[8] - y[0] - y[3] - y[6]) / 3f, mean = (y[0] + y[2] + y[6] + y[8]) * 0.25f; if (Mathf.Abs(side) > 0.19f || Mathf.Abs(rise) > 0.50f || Mathf.Abs(side) >= best) continue;
-                    for (int n = 0; n < 9; n++) ok &= Mathf.Abs(mean + rise * (n / 3 - 1) * 0.5f + side * (n % 3 - 1) * 0.5f - y[n]) < 0.07f; if (!ok) continue;
+                    float rise = (y[6] + y[8]) * 0.5f - (y[0] + y[2]) * 0.5f, side = (y[2] + y[5] + y[8] - y[0] - y[3] - y[6]) / 3f, mean = (y[0] + y[2] + y[6] + y[8]) * 0.25f; if (Mathf.Abs(side) > LeanM || Mathf.Abs(rise) > 0.50f) { NoRoom[5]++; continue; } if (Mathf.Abs(side) >= best) continue;
+                    for (int n = 0; n < 9; n++) ok &= Mathf.Abs(mean + rise * (n / 3 - 1) * 0.5f + side * (n % 3 - 1) * 0.5f - y[n]) < 0.07f; if (!ok) { NoRoom[6]++; continue; }
                     var f = (ahead * CarLongM + Vector3.up * rise).normalized; var up = Vector3.Cross(f, (r * CarWideM + Vector3.up * side).normalized); if (up.y < 0f) up = -up; var rot = Quaternion.LookRotation(f, up); mid.y = mean;
-                    if (Physics.CheckBox(mid + up * 0.90f, new Vector3(CarWideM * 0.5f + 0.05f, 0.65f, CarLongM * 0.5f + 0.05f), rot, solid, QueryTriggerInteraction.Ignore)) continue;
-                    if (Physics.CheckBox(mid - outward * (CarWideM * 0.5f + gap * 0.5f) + up * 0.70f, new Vector3(gap * 0.5f, 0.30f, CarLongM * 0.5f), rot, solid, QueryTriggerInteraction.Ignore)) continue;
-                    if (Grown(mid, ahead)) continue; best = Mathf.Abs(side); at = mid; turn = rot;
+                    if (Physics.CheckBox(mid + up * 0.90f, new Vector3(CarWideM * 0.5f + 0.05f, 0.65f, CarLongM * 0.5f + 0.05f), rot, solid, QueryTriggerInteraction.Ignore)) { NoRoom[7]++; continue; }
+                    if (Physics.CheckBox(mid - outward * (CarWideM * 0.5f + gap * 0.5f) + up * 0.70f, new Vector3(gap * 0.5f, 0.30f, CarLongM * 0.5f), rot, solid, QueryTriggerInteraction.Ignore)) { NoRoom[8]++; continue; }
+                    if (Grown(mid, ahead)) { NoRoom[9]++; continue; } best = Mathf.Abs(side); at = mid; turn = rot;
                 }
             }
             return best < 1f;

@@ -94,9 +94,14 @@ namespace PSXRacing.EditorTools
         IEnumerator Film153(RaceManager rm, RaceReplay rp, string n)
         {
             float w0 = Time.realtimeSinceStartup; RacePlan plan = null; while ((plan = RacePlan.For(rm, rp)) == null && Time.realtimeSinceStartup - w0 < 60f) yield return null; if (plan == null) { RaceShots.Say(false, "a plan"); yield break; }
-            PeopleLife.CarsForTools = true; var all = FilmSpots.For(plan); int none = 0, i = 0, near = 0, rooms = 0; FilmSpots.Spot byCar = null; var far = new List<float>(); var lens = new List<Vector3>();
+            PeopleLife.CarsForTools = true; System.Array.Clear(PeopleLife.NoRoom, 0, 10); var all = FilmSpots.For(plan); int none = 0, i = 0, near = 0, rooms = 0; FilmSpots.Spot byCar = null; var far = new List<float>(); var lens = new List<Vector3>();
             foreach (var s in all.spots) { all.Judge(s); if ((++i & 3) == 0) yield return null; if (!s.Stands) { none++; continue; } Vector3 foot = s.lens[0].pos - Vector3.up * RacePlan.EyeM; if (PeopleLife.RoomFor(foot, plan, out _, out _)) { rooms++; if (byCar == null) byCar = s; } float how = RacePlan.PavedWithin(foot, 8f, out float d, out _) ? d : 8f; far.Add(how); lens.Add(s.lens[0].pos); if (how < 2.3f) near++; }
-            far.Sort(); RaceShots.L($"  {all.spots.Count} places, nobody can stand at {none}; from the pavement: nearest {(far.Count > 0 ? far[0] : 0f):0.0} m, middle {(far.Count > 0 ? far[far.Count / 2] : 0f):0.0} m; nearer than 2.3 m: {near}; room for his car at {rooms}"); RaceShots.Say(near == 0 || TrackCatalog.At(RaceHandoff.TrackIndex).city, "nobody films from the road's edge", near);
+            far.Sort(); RaceShots.L($"  {all.spots.Count} places, nobody can stand at {none}; from the pavement: nearest {(far.Count > 0 ? far[0] : 0f):0.0} m, middle {(far.Count > 0 ? far[far.Count / 2] : 0f):0.0} m; nearer than 2.3 m: {near}; room for his car at {rooms}; no room: no road {PeopleLife.NoRoom[0]}, not along the edge {PeopleLife.NoRoom[1]}, his feet {PeopleLife.NoRoom[2]}, steep {PeopleLife.NoRoom[3]}, height {PeopleLife.NoRoom[4]}, leaning {PeopleLife.NoRoom[5]}, uneven {PeopleLife.NoRoom[6]}, solid {PeopleLife.NoRoom[7]}, rail {PeopleLife.NoRoom[8]}, growing {PeopleLife.NoRoom[9]}"); if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                foreach (float lean in new[] { 0.19f, 0.23f, 0.27f, 0.31f, 0.36f }) foreach (float m in new[] { 6f, 12f })
+                { PeopleLife.LeanM = lean; PeopleLife.FarM = m; int got = 0; float far0 = 0f; foreach (var l in lens) { if (PeopleLife.RoomFor(l - Vector3.up * RacePlan.EyeM, plan, out var cat, out var crot)) { got++; far0 += Vector3.Angle(crot * Vector3.up, Vector3.up); } } yield return null; RaceShots.L($"    side lower by {lean:0.00} m at most, {m:0} m from him at most: room at {got}, mean lean {(got > 0 ? far0 / got : 0f):0.0} deg"); }
+                yield break;
+            } RaceShots.Say(near == 0 || TrackCatalog.At(RaceHandoff.TrackIndex).city, "nobody films from the road's edge", near);
             // the first few as one sees them from the road, by day
             int shot = 0; Time.timeScale = 0.2f; var car = rm.playerCar; foreach (var s in all.spots)
             {
