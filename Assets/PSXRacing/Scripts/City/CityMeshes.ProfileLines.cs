@@ -28,8 +28,6 @@ namespace PSXRacing.City
         }
         /// <summary>This street's lines come from its profile, read on the photograph: the rules add none of their own guesses to it (dots through the box: CityMeshes.JunctionMarks.cs).</summary>
         internal static bool PwStreet(int edge) => pwPhase.Count > 0 && pwPhase.ContainsKey(edge);
-        /// <summary>PSX_CITY_PWINSIDE=1: a street with a profile that lies wholly inside a crossing's outline (a slip road) gets no lines but its profile's (SpInsidePaint). Off: as before, both.</summary>
-        internal static readonly bool PwInsideOn = System.Environment.GetEnvironmentVariable("PSX_CITY_PWINSIDE") == "1";
         /// <summary>This piece's line k is not painted by the rules: its lines come from the street's profile (a yellow one only where the profile has the yellow line).</summary>
         internal static bool PwOff(CityMap.Edge e, int k) => pwPhase.Count > 0 && k >= 0 && pwPhase.ContainsKey(e.index) && (pwYellow.Contains(e.index) || !YcIsYellow(e, k));
         /// <summary>(MEDIANS 145) Both pieces of a through road have all their lines from the profile: the patch between them carries none of its own (it drew the same line twice over 17 m at University City Boulevard's opening).</summary>
