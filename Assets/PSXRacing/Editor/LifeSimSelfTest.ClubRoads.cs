@@ -25,6 +25,13 @@ namespace PSXRacing.EditorTools
                 Check(right.Count > 0 && cars.All(x => c.Fits(x) && CarModelLibrary.LooksRight(x)), c.name + "'s members drive cars that look right");
                 Check(cars.Where((x, i) => x != was[i] && CarModelLibrary.LooksRight(was[i])).Count() == 0 && who.All(a => Clubs.MemberCar(c, a) == Clubs.MemberCar(c, a)), c.name + ": whoever had such a car keeps it");
             }
+            // eight on a grid, four of each club: no car twice in one club's four, whatever he drives
+            int doubles = 0, asked = 0;
+            foreach (var c in Clubs.All) foreach (float dial in new[] { 12f, 13f, 14f, 15f, 16f, 17f, 18f })
+            {
+                var four = Clubs.FourFor(c, dial).Select(a => Clubs.MemberCar(c, a)).ToList(); asked++; if (four.Count != 4 || four.Distinct().Count() != 4) doubles++;
+            }
+            Check(doubles == 0, "four of a club on the grid: four different cars", asked + " asked");
             Line("    on their own or a twin's body and still left out: " + string.Join("; ", CarCatalog.All.Where(x => !x.IsRaceCar && !x.IsRallyCar && !CarModelLibrary.IsPlaced(x) && !CarModelLibrary.LooksRight(x)).Select(x => x.name + " (" + Body(x) + ")")));
         }
 

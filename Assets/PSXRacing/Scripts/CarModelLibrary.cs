@@ -934,12 +934,15 @@ namespace PSXRacing
         {
             if (OwnBody(car)) return true;
             var m = car != null ? Get(KeyFor(car, true)) : null;
-            if (m == null || m.region != RegionOf(car) || Mathf.Abs(car.modelYear - m.year) > LooksYears) return false;
+            if (m == null || m.region != RegionOf(car) || Mathf.Abs(car.modelYear - m.year) > LooksYears || LooksWrong.Contains(car.id)) return false;
             bool behind = car.EnginePos != "F", shellBehind = m.key.StartsWith("flatsix") || m.key == "midship_coupe";
             if (behind != shellBehind && m.body != Body.Hatch && m.body != Body.Roadster) return false;
             return Fitted(car, out _) || BodyAffinity(BodyOf(car), m.body) >= 0.7f;
         }
         public const int LooksYears = 10;
+
+        /// <summary>Right by the rule and wrong to the eye (12-31): a Ford on the flat-six coupe, two Corvettes on the '69 pony car. Out until they have bodies.</summary>
+        static readonly HashSet<string> LooksWrong = new HashSet<string> { "ford_rs200__84", "chevrolet_corvette_coupe__c2___63", "chevrolet_corvette_stingray_l46_350__c3___69" };
 
         // Weights. Body leads, then continent; size is a tie-breaker.
         const float WBody = 60f, WRegion = 34f, WSize = 14f;

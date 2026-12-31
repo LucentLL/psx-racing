@@ -699,22 +699,21 @@ namespace PSXRacing
         void OtherPaint(CarController car, int i)
         {
             var shell = car.GetComponent<CarBody>(); var def = shell != null ? shell.Def : null; if (def == null || def.SkinCount < 1) return;
-            var used = new List<int>();
-            void Note(CarController o) { var b = o != null && o != car ? o.GetComponent<CarBody>() : null; if (b != null && b.Def == def) used.Add(b.skinIndex); }
+            var used = new List<Color>();   // (the two flat-six coupes are one shape to the eye)
+            void Note(CarController o) { var b = o != null && o != car ? o.GetComponent<CarBody>() : null; if (b != null && b.Def != null && (b.Def == def || (b.Def.key ?? "").StartsWith("flatsix") && (def.key ?? "").StartsWith("flatsix"))) used.Add(PaintMix.PaintOf(b.Def, b.skinIndex)); }
+            float Near(int s) { Color c = PaintMix.PaintOf(def, s); float near = float.MaxValue; foreach (var o in used) near = Mathf.Min(near, Mathf.Abs(c.r - o.r) + Mathf.Abs(c.g - o.g) + Mathf.Abs(c.b - o.b)); return near; }
             for (int k = 0; k < i; k++) Note(aiCars[k]);
             Note(playerCar);
-            if (!used.Contains(shell.skinIndex)) return;
+            if (used.Count == 0 || Near(shell.skinIndex) > ClearlyOther) return;
             var may = new List<int>(); for (int s = 0; s < def.SkinCount; s++) may.Add(s);
             if (PaintMix.On && PaintMix.Can(def)) foreach (var c in StreetPaints) may.Add(PaintMix.Code(c));
-            int best = -1; float far = 0.02f;
-            foreach (int s in may)
-            {
-                Color c = PaintMix.PaintOf(def, s); float near = float.MaxValue;
-                foreach (int u in used) { Color o = PaintMix.PaintOf(def, u); near = Mathf.Min(near, Mathf.Abs(c.r - o.r) + Mathf.Abs(c.g - o.g) + Mathf.Abs(c.b - o.b)); }
-                if (near > far) { far = near; best = s; }
-            }
+            int best = -1; float far = Near(shell.skinIndex);
+            foreach (int s in may) { float near = Near(s); if (near > far) { far = near; best = s; } }
             if (best >= 0) shell.Apply(def, best);
         }
+
+        /// <summary>Red, green and blue together: from here two paints are two colors on the road as well.</summary>
+        const float ClearlyOther = 0.5f;
 
         static readonly Color32[] StreetPaints =
         {

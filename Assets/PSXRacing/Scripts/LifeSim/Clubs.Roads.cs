@@ -274,13 +274,18 @@ namespace PSXRacing.LifeSim
         static float Pace(ClubDef c, string alias) { var spec = MemberCar(c, alias); return (spec != null ? DragLadder.Quarter(spec.hp, spec.kg, spec.drv) : 20f) / Skill(c, alias); }
         static float Dial(ClubDef c, string alias) { var spec = MemberCar(c, alias); return spec != null ? DragLadder.Quarter(spec.hp, spec.kg, spec.drv) : 20f; }
 
-        /// <summary>The members whose cars run nearest to his, slowest first.</summary>
+        /// <summary>Four of a club for a car of this quarter mile (the self test).</summary>
+        public static List<string> FourFor(ClubDef c, float dial) => Nearest(c, new List<string>(Roster(c)), dial, 4);
+
+        /// <summary>The members whose cars run nearest to his, slowest first; no car twice while the club has others (six cars for Euro's ten).</summary>
         static List<string> Nearest(ClubDef c, List<string> from, float dial, int n)
         {
             var list = new List<string>(from);
             var at = new Dictionary<string, float>();
             foreach (var a in list) at[a] = Mathf.Abs(Dial(c, a) - dial);
             list.Sort((a, b) => at[a] != at[b] ? at[a].CompareTo(at[b]) : from.IndexOf(a) - from.IndexOf(b));
+            var cars = new HashSet<CarSpec>(); var twice = new List<string>();
+            list.RemoveAll(a => { if (cars.Add(MemberCar(c, a))) return false; twice.Add(a); return true; }); list.AddRange(twice);
             if (list.Count > n) list.RemoveRange(n, list.Count - n);
             list.Sort((a, b) => { int d = Pace(c, b).CompareTo(Pace(c, a)); return d != 0 ? d : from.IndexOf(a) - from.IndexOf(b); });
             return list;
