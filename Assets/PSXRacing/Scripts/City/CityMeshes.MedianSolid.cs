@@ -522,7 +522,7 @@ namespace PSXRacing.City
                 var Q = new MsRun { seam = R.seam, sub = true, inner = side == 0 ? 2 : 1, c = c, i0 = i0, n = n, S = R.S, s = R.s, D = R.D, yP = R.yP, yQ = R.yQ, P = R.P, N = R.N, e = R.e, tw = R.tw, fan = R.fan, own = R.own, ts = R.ts, ra = (float[])R.ra.Clone(), rb = (float[])R.rb.Clone(), ya = (float[])R.ya.Clone(), yb = (float[])R.yb.Clone(), eA = new float[n], eB = new float[n], k = new float[n], st = new byte[n], top = new byte[n], wide = MouthPlanOn ? (bool[])R.wide.Clone() : new bool[n], keep = new bool[n], meet = R.meet }; bool some = false;
                 for (int i = 0; i < n; i++)
                 {
-                    if (r2[i] == 0) continue; float d = side == 0 ? t0[i] : t1[i], y = R.Y(i, d); if (side == 0) { Q.rb[i] = d; Q.yb[i] = y; } else { Q.ra[i] = d; Q.ya[i] = y; }
+                    if (r2[i] == 0) continue; if (RailPlantOn) RpHold(map, R, i, side, t0, t1); float d = side == 0 ? t0[i] : t1[i], y = R.Y(i, d); if (side == 0) { Q.rb[i] = d; Q.yb[i] = y; } else { Q.ra[i] = d; Q.ya[i] = y; }
                     if (Q.rb[i] - Q.ra[i] < 0.3f) continue; Q.st[i] = r2[i]; some = true;
                 }
                 if (!some) continue; MsShape(map, Q); msRuns.Add(Q);
@@ -720,6 +720,13 @@ namespace PSXRacing.City
                 if (r2[i] == 0) { i++; continue; } int a = i; while (i < n && r2[i] != 0) i++; if (a == 0 || i >= n || R.S[i - 1] - R.S[a] > 5f || R.meet == null || !R.meet[a - 1] || !R.meet[i] || !RailBedAt(R, a)) continue;
                 for (int j = a; j < i; j++) { r2[j] = 0; R.st[j] = MsNone; R.meet[j] = true; if (why != null) why[j] = "a track's strip of a few steps, the corner's own land round it"; }
             }
+        }
+        /// <summary>(12-30, LANES' find) Where the track comes close to the curb, the strip between them got under 4 ft and was opened: the curb stopped for 160 ft with a round stub at either end (North Tryon Street (5778,12706); on the photo it runs
+        /// straight through). The strip keeps 4 ft there, out of the 3 m kept free beside the rails, as long as the rails stay 1.5 m off.</summary>
+        static void RpHold(CityMap map, MsRun R, int i, int side, float[] t0, float[] t1)
+        {
+            if (!RailBedAt(R, i)) return; float want = MsMinM + 0.05f + MsKeepBack(map, R.e[i]) + MsKeepBack(map, R.tw[i]), have = side == 0 ? t0[i] - R.ra[i] : R.rb[i] - t1[i], add = want - have;
+            if (add <= 0f || add > MsRailM - 1.5f) return; if (side == 0) t0[i] += add; else t1[i] -= add;
         }
         static bool RailBedAt(MsRun R, int i) => RailPlantOn && (PpZoneAt(R.P[i]) || LineModel.LaneYellowRows(R.e[i], 0) != null);   // (12-30, 11:00) the paint plan's zones are the crossings only: between them the strip stayed concrete. A street whose yellow line was read from the photo from end to end counts as well
         /// <summary>Concrete from kerb to kerb up to this width; wider is planted or grass (a concrete plaza is no median).</summary>
