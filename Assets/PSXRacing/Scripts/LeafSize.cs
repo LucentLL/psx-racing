@@ -51,7 +51,21 @@ namespace PSXRacing
             SceneManager.sceneLoaded += Loaded;
         }
 
-        static void Loaded(Scene s, LoadSceneMode mode) { if (steep || small) Apply(); }
+        static void Loaded(Scene s, LoadSceneMode mode) { StageStretch(); if (steep || small) Apply(); }
+
+        /// <summary>(stretch-1231; the owner's slides 11 and 12, "Texture stretching should never happen") What the check over all mountain
+        /// stages found drawn out by its own uv: the piers of every bridge (one picture a side, whatever the height) and a town's curb
+        /// stones by the metre; the far ground's steep faces from the side, as the near ground's.</summary>
+        public static void StageStretch()
+        {
+            if (Application.isMobilePlatform) return;
+            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (m == null || !m.HasProperty(TriId) || m.GetFloat(TriId) != 0f) continue;
+                if (m.name.EndsWith("_Pier", System.StringComparison.Ordinal) || m.name.EndsWith("_Deck", System.StringComparison.Ordinal) || m.name.EndsWith("WideCurb", System.StringComparison.Ordinal)) m.SetFloat(TriId, -0.25f);
+                else if (m.name.Contains("_GroundFar") && !m.name.Contains("Snow")) m.SetFloat(TriId, 1f / 13f);
+            }
+        }
 
         public static void Apply()
         {

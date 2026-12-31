@@ -388,6 +388,7 @@ namespace PSXRacing
                 farRange = Mathf.Max(farRange, pooled ? CityRingM : StageRingM);
                 otherRange = Mathf.Min(OtherRangeM, Mathf.Max(farRange, meshRange));
             }
+            if (!pooled && MountainLook.FarTrees) farRange = Mathf.Max(farRange, MountainLook.FarTreesM);   // (12-31, LAB "fartrees") every planted tree, however far
             matsNow = new Material[variants.Length][];
             impNow = new Material[variants.Length];
             maxD2 = new float[variants.Length];
