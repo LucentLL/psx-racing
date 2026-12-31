@@ -123,7 +123,8 @@ namespace PSXRacing.EditorTools
                     float side = rhd ? 1f : -1f; Vector3 P(float x, float y, float z) => t.TransformPoint(new Vector3(x, y, z)); var mid = P(0f, 0.85f, -0.1f);
                     Shot($"{who}_{h}_2side_his", P(side * 3.4f, 1.25f, 0.2f), mid, 34f, Vector3.up); Shot($"{who}_{h}_3side_other", P(-side * 3.4f, 1.25f, 0.2f), mid, 34f, Vector3.up);
                     Shot($"{who}_{h}_4front", P(side * 1.6f, 1.45f, 4.4f), P(0f, 0.8f, 0.3f), 30f, Vector3.up); Shot($"{who}_{h}_5rear", P(-side * 2.2f, 1.5f, -4.4f), P(0f, 0.8f, 0f), 30f, Vector3.up);
-                    Shot($"{who}_{h}_6track", P(side * 7f, 1.0f, 6f), mid, 26f, Vector3.up); Shot($"{who}_{h}_7far", P(side * 15f, 2.2f, 16f), mid, 16f, Vector3.up);
+                    Shot($"{who}_{h}_6track", P(side * 7f, 1.0f, 6f), mid, 26f, Vector3.up); Vector3 Open(float x, float z) { var e = P(x, 0f, z); if (Physics.Raycast(e + Vector3.up * 30f, Vector3.down, out var g, 60f, ~(1 << 2), QueryTriggerInteraction.Ignore)) e.y = g.point.y; return e + Vector3.up * 1.7f; }
+                    var far = Open(side * 15f, 16f); if (Physics.Linecast(far, mid + Vector3.up * 0.9f)) far = Open(side * 2f, 21f); Shot($"{who}_{h}_7far", far, mid, 16f, Vector3.up);
                     Steer(car, side * 10f); Drivers.Step(0f); Shot($"{who}_{h}_8turned", P(side * 2.6f, 1.35f, 1.3f), P(side * 0.2f, 0.9f, 0f), 34f, Vector3.up);
                     if (h == "day") { Drivers.On = false; Drivers.Clear(); Steer(car, 0f); Shot($"{who}_{h}_9empty", P(side * 3.4f, 1.25f, 0.2f), mid, 34f, Vector3.up); Drivers.On = true; seat = Drivers.Put(car, id); }
                 }

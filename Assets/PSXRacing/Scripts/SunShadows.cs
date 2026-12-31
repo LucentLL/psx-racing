@@ -121,7 +121,13 @@ namespace PSXRacing
         public static bool Kerbstone(Renderer r) =>
             r.name.IndexOf("Kerb", System.StringComparison.Ordinal) >= 0 &&
             (r.gameObject.layer == City.CityWorld.RoadLayer || r.name != "KerbL" && r.name != "KerbR");
-        /// <summary>Tools only (KerbShadeCheck's "before"): kerbs are roofs again. Never set by the game.</summary>
+        /// <summary>
+        /// NOR IS A PARKED CAR (12-31). One that drives has a body and is left out as a thing that moves; one that only stands there has none, was
+        /// taken for a roof, and the ground round it lost its sky in whole 35 cm texels: a dark patch with square, stepped edges at its nose and
+        /// doors. The shade under it is its own (CarContactShade, or the round one it stands on).
+        /// </summary>
+        static bool Parked(List<Material> painted) { foreach (var m in painted) if (m != null && m.shader != null && m.shader.name == "PSX/CarPaint") return true; return false; }
+        /// <summary>Tools only (KerbShadeCheck's "before"): kerbs and parked cars are roofs again. Never set by the game.</summary>
         public static bool KerbsAreRoofs;
         /// <summary>Nothing smaller than this casts, metres across: a bolt's
         /// shadow is under a pixel and is a draw call all the same. And
@@ -212,7 +218,7 @@ namespace PSXRacing
             public Material[] mats;
             public int solids;
             public bool moves;
-            /// <summary>Never a roof (see Kerbstone).</summary>
+            /// <summary>Never a roof (see Kerbstone and Parked).</summary>
             public bool kerb;
             public Vector3 centre;
             public float radius;
@@ -798,10 +804,10 @@ namespace PSXRacing
                 mats[m] = cast;
                 if (cast == opaque) solids++;
             }
-            matBuf.Clear();
+            bool parked = Parked(matBuf); matBuf.Clear();
             if (mats == null) { notCasters.Add(r); return; }
 
-            var c = new Caster { r = r, mats = mats, solids = solids, moves = r.GetComponentInParent<Rigidbody>() != null, kerb = Kerbstone(r) };
+            var c = new Caster { r = r, mats = mats, solids = solids, moves = r.GetComponentInParent<Rigidbody>() != null, kerb = Kerbstone(r) || parked };
             Measure(c);
             if (!c.moves && c.radius * 2f < MinCasterM) { notCasters.Add(r); return; }
             known[r] = c;

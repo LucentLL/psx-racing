@@ -13,7 +13,7 @@ namespace PSXRacing.People
     /// the garage and the car he is not sitting in stay empty; so does every shell without a trusted glass mask (<see cref="Masked"/>).
     ///
     /// HOW. The panes of a shell are opaque paint. As for a broken pane (DamageCabin.cs) companions of the body mark their pixels in the stencil and
-    /// step the depth back there; driver, seats and wheel are drawn on that mark by PSX/BehindGlass, which ADDS what comes through to the pane as it
+    /// step the depth back there; driver, seats and wheel are drawn on that mark by PSX/BehindGlass, which lays what comes through over the pane as it
     /// stands; then the body puts its own depth back. In a pane that is broken the cockpit is drawn already: there he covers, inside it. Behind
     /// a door that is open, hangs or is gone he is drawn plainly, before the panes are marked. A shut door that is a panel of its own (CarParts)
     /// is marked like the body.
@@ -27,7 +27,7 @@ namespace PSXRacing.People
     {
         public static bool On { get; set; }
         /// <summary>How much of him comes through a pane.</summary>
-        public static float Through = 0.5f;
+        public static float Through = 0.8f;
         /// <summary>TOOLS: he sits there on foot too (an open door beside him).</summary>
         public static bool AlwaysIn;
         public const float ReachM = 40f, FadeM = 30f;
@@ -140,7 +140,7 @@ namespace PSXRacing.People
         static readonly Dictionary<(Texture, int), Material> mats = new Dictionary<(Texture, int), Material>();
         static Mesh chairs, rim;
 
-        /// <summary>what 0: depth alone, 1: added through the glass, 2: covering, where the pane is broken, 3: covering, through an open door.</summary>
+        /// <summary>what 0: depth alone, 1: through the glass, 2: covering, where the pane is broken, 3: covering, through an open door.</summary>
         static Material Mat(Texture t, int what)
         {
             if (mats.TryGetValue((t, what), out var m) && m != null) return m;
@@ -148,7 +148,7 @@ namespace PSXRacing.People
             m = new Material(sh) { name = "Behind glass " + what, hideFlags = HideFlags.DontSave, mainTexture = t };
             if (t == null) m.SetColor("_Color", new Color(0.045f, 0.045f, 0.05f)); else m.SetColor("_Color", Color.white);
             int bit = what == 3 ? 0 : what == 2 ? DamageCabin.StencilBit : StencilBit; m.SetFloat("_PSXStRef", bit); m.SetFloat("_PSXStRead", bit);
-            m.SetFloat("_PSXZWrite", what == 1 ? 0f : 1f); m.SetFloat("_PSXColorMask", what == 0 ? 0f : 14f); m.SetFloat("_PSXDst", what == 1 ? 1f : 0f); m.SetFloat("_PSXCovers", what >= 2 ? 1f : 0f); m.SetFloat("_LapDark", what == 3 ? 0.45f : 1f);
+            m.SetFloat("_PSXZWrite", what == 1 ? 0f : 1f); m.SetFloat("_PSXColorMask", what == 0 ? 0f : 14f); m.SetFloat("_PSXDst", what == 1 ? (float)BlendMode.OneMinusSrcAlpha : 0f); m.SetFloat("_PSXCovers", what >= 2 ? 1f : 0f); m.SetFloat("_LapDark", what == 3 ? 0.45f : 1f);
             m.renderQueue = what == 1 ? QAdd : what == 3 ? QOpen : QDepth; mats[(t, what)] = m; return m;
         }
 
