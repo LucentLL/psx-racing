@@ -28,14 +28,16 @@ nn=0
 for q in range(NN0):
     s=at_.get(q,set())
     if s and s<=off and k.N[q]!=t.N[q]: k.N[q]=list(t.N[q]); nn+=1
-# 1664, North Tryon beyond Harris: today's line, over the first 60 m from the lap's crossing
-if k.N[2639]!=t.N[2639] and 1664 not in off:
-    P=t.P[1664].copy(); c=F.cum(P); d=np.array(k.N[2639][:2])-P[0]; s=np.unique(np.r_[c,np.arange(0,60.1,5)]); P=np.array([F.at(t.P[1664],x) for x in s]); w=np.clip(s/60,0,1); w=1-w*w*(3-2*w); P=(P+d*w[:,None]).astype('<f4').astype(float); P[0]=k.N[2639][:2]; P[-1]=k.N[2640][:2]; k.P[1664]=P; k.E[1664][12]=len(P); print('1664: today\'s line from 60 m on, moved %.1f m at Harris'%np.hypot(*d))
+# 1664, North Tryon beyond Harris: the lap's line up to 40 m from the lap's crossing (its outline lies on it), today's from 110 m on
+k.N[2640]=list(t.N[2640]); A_,B_=k.P[1664].copy(),t.P[1664]; LA,LB=LineString(A_),LineString(B_); s=np.unique(np.r_[F.cum(A_)[F.cum(A_)<110],np.arange(40,110.1,5)]); P=[]
+for x in s: a=np.array(F.at(A_,x)); b=np.array(LB.interpolate(LB.project(Point(a))).coords[0]); w=np.clip((x-40)/70,0,1); w=w*w*(3-2*w); P.append(a+(b-a)*w)
+s0=LB.project(Point(P[-1])); P=np.array(P+[p for p,c in zip(B_,F.cum(B_)) if c>s0+1]); P[0]=k.N[2639][:2]; P[-1]=k.N[2640][:2]; k.P[1664]=P; k.E[1664][12]=len(P); print('1664: today\'s line from %.0f m on'%s0)
 print(n_line,'lines back,',n_h,'height rows back,',nn,'crossings back,',len(relen),'pieces with another length')
 for e in range(len(k.E)):                                          # every piece ends in its crossing
     if e in DEAD: continue
-    for q,p in((k.E[e][0],k.P[e][0]),(k.E[e][1],k.P[e][-1])):
-        d=np.hypot(*(np.array(k.N[q][:2])-p)); d0=np.hypot(*(np.array(t.N[q][:2])-(t.P[e][0] if p is k.P[e][0] else t.P[e][-1]))) if e<NE0 and q<NN0 else 0
+    for i,q in((0,k.E[e][0]),(-1,k.E[e][1])):
+        p=k.P[e][i]
+        d=np.hypot(*(np.array(k.N[q][:2])-p)); d0=np.hypot(*(np.array(t.N[q][:2])-t.P[e][i])) if e<NE0 and q<NN0 else 0
         if d>.05 and d>d0+.02: print('LOOK: piece',e,k.names[k.E[e][2]],'ends %.2f m from node %d'%(d,q),'(today %.2f)'%d0)
 # lane plans, walks
 for q in k.lane:
