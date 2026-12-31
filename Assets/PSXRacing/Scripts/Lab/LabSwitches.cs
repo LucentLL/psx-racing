@@ -2232,6 +2232,26 @@ namespace PSXRacing
                 look = "Sleeves, legs and faces lit round, calmer colors, shade under chin and arms, a soft sheen on leather, skin and shoes. OLD: as painted.",
                 env = new[] { "PSX_PEOPLELOOK" }, members = new[] { "People.PeopleLife.Look" }, def = () => PlatformProfile.PC,
             });
+            // TOO BRIGHT, STIFF (owner, 2026-12-31, PC152 slide 14; people153-1231): he asked for both, so both are ON.
+            Register(new LabRow
+            {
+                id = "peoplelight", group = LabGroup.World, name = "PEOPLE: AS DARK AS WHERE THEY ARE", when = LabWhen.Now, pcOnly = true,
+                look = "Drivers and seats have the light of a cabin, people outside that of the ground and the cars beside them. OLD: as in PC152, too bright.",
+                env = new[] { "PSX_PEOPLELIGHT" }, members = new[] { "People.PeopleLife.Light" }, def = () => PlatformProfile.PC,
+            });
+            Register(new LabRow
+            {
+                id = "peoplemove", group = LabGroup.World, name = "PEOPLE: SMOOTH, WITH STEPS OF THEIR OWN", when = LabWhen.Now, pcOnly = true,
+                look = "Every frame instead of every third, real steps when they move, breath and looks, a flag of cloth; drivers sway, shift and pull the hand brake. OLD: as in PC152.",
+                env = new[] { "PSX_PEOPLEMOVE" }, members = new[] { "People.PeopleLife.Smooth" }, def = () => PlatformProfile.PC,
+            });
+            // HIS OWN BODY IN THE COCKPIT (owner, 2026-12-31, PC152 slide 2: "More than just arms, I don't see the character model in the car", pedals, clutch, heel-and-toe; people153-1231).
+            Register(new LabRow
+            {
+                id = "cockpitbody", group = LabGroup.Cars, name = "COCKPIT: YOUR PERSON'S BODY AND FEET", when = LabWhen.Now, option = true, pcOnly = true,
+                look = "Look down: your person's clothes, sleeves, skin and shoes. The feet work the clutch, brake and gas as you do, and roll over both for heel-and-toe. OFF: bare arms alone.",
+                env = new[] { "PSX_COCKPITBODY" }, members = new[] { "People.CockpitBody.On" }, def = () => PlatformProfile.PC,
+            });
             // WHO ARE YOU? (owner, 2026-12-30: "add to New Game character select"; people151-1230). ON: he saw the page beside the car pick and said "I think it looks great".
             Register(new LabRow
             {

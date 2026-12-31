@@ -126,7 +126,7 @@ namespace PSXRacing.People
                 cloth = new Mesh { name = "Race flag", hideFlags = HideFlags.DontSave }; cloth.SetVertices(v); cloth.SetNormals(n); cloth.SetUVs(0, uv); cloth.SetTriangles(tri, 0); cloth.SetColors(White(v.Count)); cloth.RecalculateBounds();
             }
             var pos = new Vector3[25]; var rot = new Quaternion[25]; p.fig.Pose(p.fig.LoopOf(PeopleKit.Wave), 0f, pos, rot); Vector3 w = pos[RightHand]; float side = Mathf.Sign(w.x);
-            return Hold(p, PeopleKit.Wave, w + new Vector3(0f, 0.07f, 0.02f), Quaternion.Euler(0f, 0f, -side * 38f) * (side > 0f ? Quaternion.identity : Quaternion.Euler(0f, 180f, 0f)), cloth, checks, "Flag");
+            var go = Hold(p, PeopleKit.Wave, w + new Vector3(0f, 0.07f, 0.02f), Quaternion.Euler(0f, 0f, -side * 38f) * (side > 0f ? Quaternion.identity : Quaternion.Euler(0f, 180f, 0f)), cloth, checks, "Flag"); if (go != null) go.AddComponent<FlagCloth>().Take(cloth); return go;
         }
         public static void FlagKind(GameObject flag, int kind) { if (flag == null) return; var r = flag.GetComponent<MeshRenderer>(); var m = kind == 0 ? green : checks; if (m != null && r.sharedMaterial != m) r.sharedMaterial = m; }
     }

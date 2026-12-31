@@ -82,7 +82,7 @@ namespace PSXRacing
     /// SpeedBlur.CarRenderingLayer, and CockpitInterior hides the whole cabin,
     /// arms included, from every camera but the driver's (OnBeginCamera).
     /// </summary>
-    public sealed class CockpitArms
+    public sealed partial class CockpitArms
     {
         public const string GeoName = "arms_geo";
         /// <summary>Wrist to elbow pivot, metres (cockpit_arms.py FOREARM).</summary>
@@ -1962,7 +1962,7 @@ namespace PSXRacing
             a.fore.localPosition = a.forePos;
             a.fore.localRotation = a.foreRot;
             Vector3 e = a.forePos + a.foreRot * eL;
-            Vector3 want = a.shoulder - e;
+            Vector3 want = (sewn[left ? 0 : 1] ?? a.shoulder) - e;   // (his own shoulder, CockpitArms.Person.cs)
             Vector3 dirU = a.foreRot * (endL - eL).normalized;
             Quaternion bend = want.sqrMagnitude > 1e-6f ? Quaternion.FromToRotation(dirU, want.normalized) : Quaternion.identity;
             a.upper.localPosition = e;

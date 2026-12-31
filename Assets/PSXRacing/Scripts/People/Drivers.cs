@@ -267,7 +267,7 @@ namespace PSXRacing.People
         }
 
         // ---- one car's driver ------------------------------------------------------------------------------------------------------------
-        public sealed class Seat
+        public sealed partial class Seat
         {
             public readonly CarController car; public readonly CarBody body; public readonly int id;
             PeopleKit.Figure fig; GameObject root; Transform rig, turn, other, middle; Transform[] bones; SkinnedMeshRenderer man;
@@ -283,6 +283,9 @@ namespace PSXRacing.People
 
             public Seat(CarController c, CarBody b, int figure) { car = c; body = b; id = figure; }
             public bool Sits => root != null || tried;
+            DriverMoves moves;
+            /// <summary>For the checks: what his hands and feet are at.</summary>
+            public DriverMoves Moves => moves;
             /// <summary>For the checks: his root (the player's eye in this shell), his skin, and how far the wheel is turned.</summary>
             public Transform Root => root != null ? root.transform : null;
             public SkinnedMeshRenderer Man => man;
@@ -439,8 +442,9 @@ namespace PSXRacing.People
                 // the wheel with the road wheels, as the cockpit's own (CockpitInterior.SetSteer); a replay turns the hubs alone
                 var hub = car.wheelHubs != null && car.wheelHubs.Length > 0 ? car.wheelHubs[0] : null; float road = hub != null ? Mathf.DeltaAngle(0f, hub.localEulerAngles.y) : car.SteerAngleDeg;
                 float want = Mathf.Clamp(-road / Mathf.Max(5f, Mathf.Max(car.maxSteerLowSpeedDeg, car.maxSteerDriftDeg)), -1.1f, 1.1f) * CockpitInterior.LockDeg;
-                float was = wheelDeg; wheelDeg = float.IsNaN(wheelDeg) || dt <= 0f ? want : Mathf.MoveTowards(wheelDeg, want, 1080f * dt); float yawWas = yaw, look = Mathf.Clamp(road * 1.1f, -26f, 26f); yaw = dt <= 0f ? look : yaw + (look - yaw) * (1f - Mathf.Exp(-5f * dt));
-                if (float.IsNaN(was) || Mathf.Abs(wheelDeg - was) > 0.2f || Mathf.Abs(yaw - yawWas) > 0.05f || dt <= 0f) Pose();
+                bool nu = PeopleLife.Smooth; if (nu) { if (moves == null) moves = new DriverMoves(car, id); moves.Step(dt, want); }
+                float was = wheelDeg; wheelDeg = nu ? moves.Wheel : float.IsNaN(wheelDeg) || dt <= 0f ? want : Mathf.MoveTowards(wheelDeg, want, 1080f * dt); float yawWas = yaw, look = Mathf.Clamp(road * 1.1f, -26f, 26f); yaw = dt <= 0f ? look : yaw + (look - yaw) * (1f - Mathf.Exp(-5f * dt));
+                if (nu || float.IsNaN(was) || Mathf.Abs(wheelDeg - was) > 0.2f || Mathf.Abs(yaw - yawWas) > 0.05f || dt <= 0f) Pose();
                 // the light ends at the cabin's belt: the world's height as the cabin counts it
                 var m = rt.worldToLocalMatrix.GetRow(1) / scaleY; m.w += CockpitModel.L.eye.y; float fade = dt <= 0f ? 1f : Mathf.Clamp01(seen);
                 told = m; toldFade = fade; Tell();
@@ -452,6 +456,7 @@ namespace PSXRacing.People
             void Pose()
             {
                 turn.localRotation = CockpitModel.L.wheel.rot * Quaternion.Euler(0f, 0f, wheelDeg);
+                if (PeopleLife.Smooth && moves != null) { moves.Pose(fig, yaw, rhd, true, p, q); for (int i = 0; i < bones.Length; i++) bones[i].SetLocalPositionAndRotation(p[i], q[i]); return; }
                 // the hands go with the rim to HandDeg; past it the rim runs through them
                 fig.Pose(fig.LoopOf(SeatKind), (HandDeg - Mathf.Clamp(wheelDeg, -HandDeg, HandDeg)) / HandStep, p, q);
                 var half = Quaternion.Euler(0f, yaw * 0.45f, 0f); var all = Quaternion.Euler(0f, yaw, 0f);

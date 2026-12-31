@@ -1,0 +1,122 @@
+using System.Collections.Generic;
+using PSXRacing.LifeSim;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PSXRacing.People
+{
+    /// <summary>
+    /// HIS OWN BODY IN THE COCKPIT (owner, 2026-12-31, PC152 slide 2: "More than just arms, I don't see the character model in the car. I'd like to see them use pedals
+    /// accurately matching inputs, just like steering, gear shifting, and e-brake. This includes clutch and heeltoe"). The person he chose or made, from the shoulders
+    /// down: chest, lap, legs and shoes under the cabin's own light (PSX/Cabin); no head, it would be round his own eye. The hands are CockpitArms' with their
+    /// fingers, in the color of the person's own (or of his gloves). As far as his sleeves go it is his arm, from his shoulder to that wrist; from there on theirs.
+    /// The feet do what the car's pedals do, and the pedals move (CockpitModel.Pedals.cs). LAB "cockpitbody", PSX_COCKPITBODY.
+    /// </summary>
+    public sealed class CockpitBody
+    {
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_COCKPITBODY") is string v ? v == "1" : PlatformProfile.PC;
+        /// <summary>TOOLS: this figure and not the career's.</summary>
+        public static int ForTools;
+
+        readonly Transform root; readonly Transform[] pads = new Transform[3]; Transform rig; Transform[] bones; SkinnedMeshRenderer skin; Mesh mesh; Material cloth;
+        PeopleKit.Figure fig; DriverMoves moves; CarController of; Vector3[] p; Quaternion[] q; int who = -1; bool dressed; float retry;
+        public DriverMoves Moves => moves; public int Who => who;
+        /// <summary>Where his sleeves end, in tenths from the shoulder (10 the elbow, 20 the wrist), and the color of his hands (linear).</summary>
+        public int Sleeve { get; private set; } public Vector3 HandColor { get; private set; }
+
+        public static CockpitBody Create(Transform model, int layer) => new CockpitBody(model, layer);
+
+        CockpitBody(Transform model, int layer)
+        {
+            root = new GameObject("Driver").transform; root.gameObject.layer = layer; root.SetParent(model, false); var trim = CockpitModel.Mat("trim");
+            if (CockpitModel.HasPedals) for (int k = 0; k < 3; k++) { var r = Make("Pedal" + k, layer).AddComponent<MeshRenderer>(); r.gameObject.AddComponent<MeshFilter>().sharedMesh = CockpitModel.PedalMesh[k]; r.sharedMaterial = trim; Plain(r); pads[k] = r.transform; }
+            // (made here, empty: the cabin gathers its renderers once)
+            rig = Make("Body", layer).transform; bones = new Transform[Limbs.Count]; for (int i = 0; i < bones.Length; i++) { bones[i] = new GameObject("b" + i).transform; bones[i].SetParent(rig, false); }
+            skin = rig.gameObject.AddComponent<SkinnedMeshRenderer>(); skin.bones = bones; skin.quality = SkinQuality.Bone4; skin.updateWhenOffscreen = false; skin.enabled = false; Plain(skin);
+        }
+        GameObject Make(string n, int layer) { var g = new GameObject(n) { layer = layer }; g.transform.SetParent(root, false); return g; }
+        static void Plain(Renderer r) { r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; }
+
+        public void Destroy() { Kill(mesh); Kill(cloth); }
+        static void Kill(Object o) { if (o == null) return; if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
+
+        static int Wanted => !On || !PeopleKit.Ready ? 0 : ForTools > 0 ? ForTools : LifeSimManager.State != null && LifeSimManager.State.person != null ? LifeSimManager.State.person.Figure : PersonLook.Default;
+
+        /// <summary>One frame, after the wheel and the hands (CockpitInterior).</summary>
+        public void Tick(float dt, CarController car, CockpitArms arms, bool rhd, float wheelDeg)
+        {
+            if (root == null || CockpitModel.L == null) return; root.localPosition = new Vector3(CockpitModel.L.eye.x, 0f, 0f); root.localScale = new Vector3(rhd ? -1f : 1f, 1f, 1f);
+            if (car != null && (moves == null || of != car)) { of = car; moves = new DriverMoves(car, 7); }
+            if (moves != null) moves.Step(dt, 0f);
+            for (int k = 0; k < 3; k++) if (pads[k] != null) { DriverMoves.Pedal(k, moves == null ? 0f : k == 0 ? moves.Clutch : k == 1 ? moves.Brake : moves.Gas, out var at, out var turn); pads[k].SetLocalPositionAndRotation(at, turn); }
+            int want = Wanted; if (want != who || dressed && fig != null && fig.mesh == null) { who = want; Wear(want, arms); }
+            if (fig == null || moves == null) return;
+            // seated as from outside, only back until his neck is behind and under the eye (the eye is the player's, not his)
+            moves.Pose(fig, 0f, rhd, false, p, q); Vector3 eye = CockpitModel.L.eye, by = new Vector3(0f, Mathf.Clamp(eye.y - 0.17f - p[Limbs.Neck].y, -0.10f, 0.02f), Mathf.Clamp(eye.z - 0.075f - p[Limbs.Neck].z, -0.20f, 0f)); Limbs.Move(Limbs.Pelvis, by, p); moves.Feet(fig, p, q);
+            if (arms != null) for (int side = 0; side < 2; side++) Arm(side, arms, rhd, eye.x);
+            for (int i = 0; i < bones.Length; i++) bones[i].SetLocalPositionAndRotation(p[i], q[i]);
+        }
+
+        /// <summary>His arm between his shoulder and the wrist of the hand that is drawn; the shoulder comes along when the hand is far away.</summary>
+        void Arm(int model, CockpitArms arms, bool rhd, float eyeX)
+        {
+            bool left = model == 0 ^ rhd; int up = left ? Limbs.ArmL : Limbs.ArmR, mid = up + 1, end = up + 2; arms.Joints(model, out var elbow, out var wrist); Vector3 In(Vector3 v) => new Vector3((v.x - eyeX) * (rhd ? -1f : 1f), v.y, v.z); elbow = In(elbow); wrist = In(wrist);
+            float len = (p[mid] - p[up]).magnitude + (p[end] - p[mid]).magnitude; Vector3 d = wrist - p[up]; float miss = d.magnitude - len * 0.985f; if (miss > 0f) Limbs.Move(up, d.normalized * Mathf.Min(miss, 0.12f), p);
+            if (Sleeve >= 20) { var mean = (p[up] + wrist) * 0.5f; Limbs.Reach(up, mid, end, wrist, q[end], (elbow - mean).normalized * 3f, p, q); }
+            else
+            {
+                // short sleeves: the arm that shows is the hand's own, so his sleeve lies along that one
+                q[up] = Quaternion.FromToRotation(p[mid] - p[up], elbow - p[up]) * q[up]; Vector3 was = p[mid]; p[mid] = elbow; q[mid] = Quaternion.FromToRotation(p[end] - was, wrist - elbow) * q[mid]; p[end] = wrist;
+            }
+            var s = p[up]; arms.SewTo(model, Sleeve >= 20 ? (Vector3?)null : new Vector3(s.x * (rhd ? -1f : 1f) + eyeX, s.y, s.z));
+        }
+
+        // ---- who he is ---------------------------------------------------------------------------------------------------------------------
+        void Wear(int id, CockpitArms arms)
+        {
+            Kill(mesh); mesh = null; dressed = false; fig = id > 0 ? PeopleKit.Load(id) : null; if (fig != null && (fig.bones != Limbs.Count || fig.LoopOf(Drivers.SeatKind) < 0)) fig = null; skin.enabled = fig != null; if (fig == null) { if (arms != null) arms.Undress(); return; }
+            p = new Vector3[Limbs.Count]; q = new Quaternion[Limbs.Count]; var pic = fig.color != null ? fig.color : fig.Sheet; Look(pic); int e = Sleeve; var tris = new List<int>(fig.tris.Length);
+            for (int t = 0; t < fig.tris.Length; t += 3)
+            {
+                int b = Bone(fig.tris[t]); if (b == Limbs.Head || b == Limbs.Neck || b == Limbs.HandL || b == Limbs.HandR || b == Limbs.FingersL || b == Limbs.FingersR) continue; int at = Along(t, b); if (at >= 0 && at >= e) continue;
+                tris.Add(fig.tris[t]); tris.Add(fig.tris[t + 1]); tris.Add(fig.tris[t + 2]);
+            }
+            var bind = new Matrix4x4[Limbs.Count]; for (int i = 0; i < bind.Length; i++) bind[i] = Matrix4x4.Translate(-fig.at[i]);
+            mesh = new Mesh { name = "Cockpit body " + id, hideFlags = HideFlags.DontSave }; mesh.SetVertices(fig.v); mesh.SetNormals(fig.n); mesh.SetUVs(0, fig.uv); mesh.SetTriangles(tris, 0); mesh.boneWeights = fig.w; mesh.bindposes = bind; mesh.bounds = new Bounds(new Vector3(0f, 0.5f, 0.2f), Vector3.one * 3f);
+            if (cloth == null) { cloth = new Material(CockpitModel.Mat("trim")) { name = "Cockpit_skin_body", hideFlags = HideFlags.HideAndDontSave }; cloth.SetFloat("_CabPrintN", 0f); cloth.SetFloat("_CabPrintFlip", 0f); cloth.SetFloat("_Rough", 0.88f); CarDots.CabinMark(cloth); }
+            cloth.SetTexture("_AtlasTex", pic); skin.sharedMesh = mesh; skin.sharedMaterial = cloth; skin.localBounds = new Bounds(new Vector3(0f, 0.5f, 0.2f), Vector3.one * 3f); dressed = true;
+            if (arms != null) arms.Dress(HandColor, e >= 20 ? 0.05f : e > 10 ? arms.ForeLen * (20 - e) / 10f + 0.04f : e > 0 ? arms.ForeLen + arms.UpperLen * (10 - e) / 10f + 0.05f : 99f);
+        }
+
+        int Bone(int v) { var w = fig.w[v]; int b = w.boneIndex0; float m = w.weight0; if (w.weight1 > m) { b = w.boneIndex1; m = w.weight1; } if (w.weight2 > m) { b = w.boneIndex2; m = w.weight2; } if (w.weight3 > m) b = w.boneIndex3; return b; }
+
+        /// <summary>Where along his arm a triangle is: 0..9 from the shoulder to the elbow, 10..19 on to the wrist; -1 = not on an arm.</summary>
+        int Along(int t, int bone)
+        {
+            if (bone != Limbs.ArmL && bone != Limbs.ForeL && bone != Limbs.ArmR && bone != Limbs.ForeR) return -1; Vector3 a = fig.at[bone], d = fig.at[bone + 1] - a, c = (fig.v[fig.tris[t]] + fig.v[fig.tris[t + 1]] + fig.v[fig.tris[t + 2]]) / 3f;
+            return Mathf.Clamp((int)(Vector3.Dot(c - a, d) / d.sqrMagnitude * 10f), 0, 9) + (bone == Limbs.ForeL || bone == Limbs.ForeR ? 10 : 0);
+        }
+
+        /// <summary>His hands' color out of his picture, and how far down the arm the same color goes; hands that are no color of his face are gloves.</summary>
+        void Look(Texture pic)
+        {
+            HandColor = CockpitArms.SkinMean; Sleeve = 20; if (pic == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return; const int N = 256;
+            var rt = RenderTexture.GetTemporary(N, N, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); var was = RenderTexture.active; Graphics.Blit(pic, rt); RenderTexture.active = rt; var t2 = new Texture2D(N, N, TextureFormat.RGB24, false); t2.ReadPixels(new Rect(0, 0, N, N), 0, 0, false); RenderTexture.active = was; RenderTexture.ReleaseTemporary(rt); var px = t2.GetPixels32(); Kill(t2);
+            Vector3 At(Vector2 uv) { var c = px[Mathf.Clamp((int)(Mathf.Repeat(uv.y, 1f) * N), 0, N - 1) * N + Mathf.Clamp((int)(Mathf.Repeat(uv.x, 1f) * N), 0, N - 1)]; return new Vector3(Mathf.GammaToLinearSpace(c.r / 255f), Mathf.GammaToLinearSpace(c.g / 255f), Mathf.GammaToLinearSpace(c.b / 255f)); }
+            float Lum(Vector3 c) => c.x * 0.30f + c.y * 0.59f + c.z * 0.11f + 1e-4f; int tn = fig.tris.Length / 3; var see = new Vector3[tn * 4]; var bone = new int[tn]; var hx = new List<float>(); var hy = new List<float>(); var hz = new List<float>();
+            for (int t = 0; t < tn; t++)
+            {
+                Vector2 a = fig.uv[fig.tris[t * 3]], b = fig.uv[fig.tris[t * 3 + 1]], c = fig.uv[fig.tris[t * 3 + 2]], m = (a + b + c) / 3f; see[t * 4] = At(m); see[t * 4 + 1] = At((m + a) * 0.5f); see[t * 4 + 2] = At((m + b) * 0.5f); see[t * 4 + 3] = At((m + c) * 0.5f); int j = bone[t] = Bone(fig.tris[t * 3]);
+                if (j == Limbs.HandL || j == Limbs.HandR || j == Limbs.FingersL || j == Limbs.FingersR) for (int k = 0; k < 4; k++) { var s = see[t * 4 + k]; hx.Add(s.x); hy.Add(s.y); hz.Add(s.z); }
+            }
+            if (hx.Count < 8) return; hx.Sort(); hy.Sort(); hz.Sort(); var h = new Vector3(hx[hx.Count / 2], hy[hy.Count / 2], hz[hz.Count / 2]); HandColor = h; float hl = Lum(h), hs = h.x + h.y + h.z + 1e-4f;
+            float Like(int t) { float n = 0f; for (int k = 0; k < 4; k++) { var s = see[t * 4 + k]; float sum = s.x + s.y + s.z + 1e-4f; if (Mathf.Abs(Mathf.Log(Lum(s) / hl, 2f)) < 1f && Mathf.Abs(s.x / sum - h.x / hs) < 0.055f && Mathf.Abs(s.y / sum - h.y / hs) < 0.055f && Mathf.Abs(s.z / sum - h.z / hs) < 0.055f) n += 0.25f; } return n; }
+            float face = 0f; int faces = 0; var share = new float[20]; var many = new int[20];
+            for (int t = 0; t < tn; t++) { int j = bone[t]; if (j == Limbs.Head) { if (fig.n[fig.tris[t * 3]].z > 0.4f) { face += Like(t); faces++; } continue; } int at = Along(t * 3, j); if (at >= 0) { share[at] += Like(t); many[at]++; } }
+            if (faces == 0 || face / faces < 0.12f) return;   // (gloves)
+            // from the wrist up while it is skin; a watch or a band on it does not end the arm
+            int e = 20, skinny = 0, other = 0; for (int b = 19; b >= 0; b--) { if (many[b] == 0) continue; if (share[b] / many[b] > 0.4f) { skinny++; other = 0; e = b; } else if (++other > (b >= 14 && skinny < 4 ? 3 : 0)) break; }
+            Sleeve = e >= 16 || skinny < 3 ? 20 : e;
+        }
+    }
+}
