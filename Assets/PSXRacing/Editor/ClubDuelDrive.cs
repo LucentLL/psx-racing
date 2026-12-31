@@ -19,7 +19,8 @@ namespace PSXRacing.EditorTools
     /// THE BEST OF THREE, DRIVEN (clubs152): from the page before the race, by its own buttons, onto the road, to the flag, home, and through what the house
     /// says about it. Three careers with the same match, whose other two races stand one to one, so that his race decides it: PSX_DUEL=won,lost,quit
     /// (quit: out of the pause menu after 45 s). PSX_DUEL_ROAD (GillespieGap), PSX_DUEL_SCALE (3). In the lost and the quit race the car is thrown at the
-    /// rail once, for what it brings home.
+    /// rail once, for what it brings home. PSX_DUEL_FROM=1: his race is the second or the third, picked by its button. PSX_DUEL_SHEET=file.png: the sheet at
+    /// the finish as a picture, before black (the software renderer will do; nothing is drawn on the way).
     ///   Unity -batchmode -nographics -projectPath P -executeMethod PSXRacing.EditorTools.ClubDuelDrive.Run   (no -quit)
     /// </summary>
     public static class ClubDuelDrive
@@ -55,7 +56,7 @@ namespace PSXRacing.EditorTools
         const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static;
         int thrown; bool blind; Gamepad pad; ClubDef club; string other; int pick;
 
-        void OnEnable() { Application.logMessageReceived += Heard; blind = SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null; }
+        void OnEnable() { Application.logMessageReceived += Heard; blind = SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || ClubDuelDrive.Env("PSX_DUEL_SHEET", "").Length > 0; }
         void OnDisable() => Application.logMessageReceived -= Heard;
         void Heard(string what, string stack, LogType type) { if (type == LogType.Exception && thrown++ < 5) Say("thrown: " + what + " " + (stack ?? "").Split('\n')[0]); }
         void Update() => LateUpdate();
@@ -96,13 +97,22 @@ namespace PSXRacing.EditorTools
             m.road = hold.road; m.form = Clubs.FormOn(track); m.rows.Clear();
             // the same match for all: the other club and the race of his in which the two others stand one to one
             if (other == null)
-                foreach (var o in Clubs.All) for (int p = 0; p < 3 && other == null; p++)
+                foreach (var o in Clubs.All) for (int p = int.Parse(ClubDuelDrive.Env("PSX_DUEL_FROM", "0")); p < 3 && other == null; p++)
                     {
                         if (o == club || o.elite) continue; m.other = o.id; m.pick = p; var rows = Clubs.Outcome(s, m, 1, null); if (rows.Count != 3) continue;
                         if (rows.Where(r => r.a != Blacklist.PlayerKey).Sum(r => r.points) == 0) { other = o.id; pick = p; }
                     }
             Check(other != null, "a match whose two other races stand one to one"); m.other = other ?? "euro"; m.pick = 0;
             hold.club = m.holder = attack ? m.other : club.id; s.day = 17; s.slotIndex = club.raceSlot; s.dutyFrom = Duty.Ord(17, club.raceSlot); Duty.lastNotice = null; LifeSimManager.Save(); return m;
+        }
+
+        static void Sheet()
+        {
+            string f = ClubDuelDrive.Env("PSX_DUEL_SHEET", ""); if (f.Length == 0 || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            const int W = 1920, H = 1080; var cam = new GameObject("SheetEye").AddComponent<Camera>(); cam.transform.position = Vector3.down * 5000f; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.10f, 0.11f, 0.13f); cam.farClipPlane = 3f; var rt = new RenderTexture(W, H, 24); cam.targetTexture = rt;
+            var moved = FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c => c.isRootCanvas && c.isActiveAndEnabled && c.renderMode == RenderMode.ScreenSpaceOverlay).ToList(); foreach (var c in moved) { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = 1f; }
+            Canvas.ForceUpdateCanvases(); cam.Render(); var was = RenderTexture.active; RenderTexture.active = rt; var tex = new Texture2D(W, H, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply(); RenderTexture.active = was;
+            foreach (var c in moved) c.renderMode = RenderMode.ScreenSpaceOverlay; File.WriteAllBytes(f, tex.EncodeToPNG()); Destroy(tex); cam.targetTexture = null; Destroy(cam.gameObject); rt.Release(); Say("picture " + f);
         }
 
         static string Car(OwnedCar c) => string.Join(", ", typeof(OwnedCar).GetFields(Any).Where(f => !f.IsStatic && (f.FieldType == typeof(float) || f.FieldType == typeof(int) || f.FieldType == typeof(bool) || typeof(IList).IsAssignableFrom(f.FieldType)))
@@ -149,7 +159,7 @@ namespace PSXRacing.EditorTools
                 Check(rm.State == RaceManager.RaceState.Finished && RaceHandoff.ResultReady, "he is home", $"place {RaceHandoff.FinishPos} after {Time.time - g0:0} s"); Check((RaceHandoff.FinishPos == 1) == (how == "won"), "his race: " + how, RaceHandoff.FinishPos);
                 yield return new WaitForSecondsRealtime(2f); string sheet = FindObjectsByType<Text>(FindObjectsSortMode.None).Where(t => t.text.Contains("FINISH!")).Select(t => t.text).FirstOrDefault() ?? ""; Say("the sheet: " + sheet.Replace("\n", " / "));
                 Check(sheet.Contains(us + (how == "won" ? " 2 - 1 " : " 1 - 2 ") + them) && sheet.Contains("YOU " + (how == "won" ? "WON" : "LOST") + " RACE " + (pick + 1)) && rows.Where(r => r.a != Blacklist.PlayerKey).All(r => sheet.Contains(r.a + " ")), "the sheet: two to one, his race and who drove the others");
-                InputSystem.QueueStateEvent(pad, new GamepadState(GamepadButton.South)); float w = Time.realtimeSinceStartup; while (SceneManager.GetActiveScene().name != "LifeHome" && Time.realtimeSinceStartup - w < 5f) yield return null; InputSystem.QueueStateEvent(pad, new GamepadState());
+                Sheet(); InputSystem.QueueStateEvent(pad, new GamepadState(GamepadButton.South)); float w = Time.realtimeSinceStartup; while (SceneManager.GetActiveScene().name != "LifeHome" && Time.realtimeSinceStartup - w < 5f) yield return null; InputSystem.QueueStateEvent(pad, new GamepadState());
                 if (SceneManager.GetActiveScene().name != "LifeHome") { Say("(the pad's A did not reach the race in batch mode: the same scene by hand)"); SceneManager.LoadScene(0); }
             }
             yield return null; yield return AtHome();

@@ -454,10 +454,13 @@ namespace PSXRacing.LifeSim
             s.calendarLog.Add(LifeRules.LogDate(m.day) + ": club match " + told + (hold == null ? "" : ". " + PhoneTalk.RoadName(TrackOf(m.road)) + (m.moved ? " goes to the " : " stays with the ") + Said(ById(hold.club)) + " club"));
             bool lost = m.moved && had == c.id;
             if (!m.taken || lost)
+            {
                 Duty.Notice(s, lost ? "CLUB: WE LOST " + road : "CLUB MATCH: " + score,
                     (m.taken ? "" : "You were not there. ") + told + ". " +
                     (hold == null ? "" : lost ? "The " + Said(o) + " club has " + PhoneTalk.RoadName(TrackOf(m.road)) + " now, and our cut of its purses with it."
                         : PhoneTalk.RoadName(TrackOf(m.road)) + (ById(hold.club) == c ? " is ours." : " is theirs.")));
+                s.calendarLog.RemoveAt(s.calendarLog.Count - 1);   // (the match's own line above says it already, with its names in capitals)
+            }
             m.seen = !m.taken;   // the page opens by itself only for a match he drove in
         }
 
