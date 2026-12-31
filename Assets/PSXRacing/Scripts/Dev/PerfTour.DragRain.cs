@@ -75,6 +75,17 @@ namespace PSXRacing
                 }
                 bool slip = !ReferenceEquals(run.Last, last); yield return Wait(8f); Shot("run_done"); Result(4, "the rain starts when his tree runs", rained && slip && run.shut == DragWeather.Shut.Rain, slip ? "the run counts: " + run.Last.OneLine : "NO SLIP"); yield return DragStand(world, 150f, -158f, 150f, 0.2f);
             }
+            if (Do(6))
+            {
+                // he came in the rain and stays: he looks at the place of the other car for a minute, then he drives up himself (coordinator, 12-31)
+                Begin(); Seasons.Forced = dry; yield return Far(world); Seasons.Forced = wet; yield return Wait(4f); yield return DragStand(world, -52f, -132f, 80f, 0.5f); yield return Wait(6f); bool nobody = Up() == 0 && !run.rival.gameObject.activeSelf;
+                bool was = run.rival.gameObject.activeSelf; int up = Up(); float beside = -1f, woke = -1f; void Watch() { bool on = run.rival.gameObject.activeSelf; int n = Up(); var q = dragSite.Strip(car.Body.position.x, car.Body.position.z); if (on != was) { log += $"\n      {DN(Time.time - t0)} s: the other car {(on ? "is there" : "is gone")}; he stands at s {DN(q.x)} t {DN(q.y)}, its place {(DragRun.Unseen(dragSite.World(DragRival.WaitAt.x, DragRival.WaitAt.y, 99f)) ? "out of sight" : "IN SIGHT")}"; was = on; if (on && woke < 0f) woke = Time.time - t0; } if (n != up) { log += $"\n      {DN(Time.time - t0)} s: {n} cars of the line"; up = n; } if (beside < 0f && run.rival.job == DragRival.Job.Beside) { beside = Time.time - t0; log += $"\n      {DN(beside)} s: it drives up beside him"; } }
+                Seasons.Forced = dry; log += "\n      it stops raining, he stays and looks"; for (float w0 = Time.time; Time.time - w0 < 86f;) { gas = 0f; brk = 1f; wheel = 0f; Hear(); Watch(); yield return null; } bool open = run.shut == DragWeather.Shut.No, stayed = run.rival.gameObject.activeSelf; int seen = Up();
+                log += $"\n      {DN(Time.time - t0)} s: he drives up"; float w6 = Time.time; bool turn = false;
+                while (Time.time - w6 < 240f && !turn) { var q = dragSite.Strip(car.Body.position.x, car.Body.position.z); float goal = -62f - 7f * Mathf.Max(0, line.Ahead), v = car.forwardSpeed, want = Mathf.Min(3f, DragRival.Creep(goal - q.y)); var f = car.transform.forward; wheel = Mathf.Clamp(-(Mathf.Atan2(-50.15f - q.x, 7f) - Mathf.Atan2(Vector3.Dot(f, dragSite.Down), Vector3.Dot(f, dragSite.Right))) * 1.6f, -1f, 1f); gas = want < 0.05f ? 0f : Mathf.Clamp01((want - v) * 0.3f + 0.06f); brk = want < 0.05f ? 0.7f : v > want + 0.2f ? 0.2f : 0f; Hear(); Watch(); turn = (DragRun.Prompt ?? "").StartsWith("YOUR TURN"); yield return null; }
+                bool there = run.rival.gameObject.activeSelf; string whom = there ? run.rival.job.ToString() : "nobody"; Result(6, "he stays while it dries, then drives up", nobody && open && turn && there && beside > 0f, $"after a minute of looking the other car {(stayed ? "stands there" : "is not there")}, {seen} cars of the line; YOUR TURN {turn} after {DN(Time.time - w6)} s of driving up; the other car {whom}, awake at {DN(woke)} s");
+                yield return DragStand(world, 150f, -158f, 150f, 0.2f);
+            }
             Seasons.Forced = dry; yield return Wait(26f); Seasons.Forced = null; DragSay($"RAIN: {good} of {done} -> {(good == done ? "PASS" : "FAIL")}"); run.Tool = null; CrashStopGap.StartClean(car);
         }
         /// <summary>At his house, thirteen miles away: the strip rests.</summary>
