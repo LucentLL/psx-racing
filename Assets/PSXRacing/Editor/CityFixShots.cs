@@ -57,6 +57,7 @@ namespace PSXRacing.EditorTools
         public static void Run()
         {
             foreach (LogType t in Enum.GetValues(typeof(LogType))) if (t != LogType.Exception) Application.SetStackTraceLogType(t, StackTraceLogType.None);
+            ShaderUtil.allowAsyncCompilation = false;      // (no cyan stand-ins in the pictures)
             Open(); CityMeshes.PlayerViewForTools = true;
             int pc = Array.IndexOf(QualitySettings.names, "PC"); if (pc >= 0) QualitySettings.SetQualityLevel(pc, true);
             TexturePrefs.Enhanced = true;
@@ -80,7 +81,9 @@ namespace PSXRacing.EditorTools
     {
         const int Ground = ~((1 << 2) | (1 << 9) | (1 << 10) | (1 << 11));
         float born;
-        void Update() { if (Time.realtimeSinceStartup - born > 1500f) { CityFixShots.Line("HUNG"); EditorApplication.Exit(1); } }
+        // (an editor busy with the city draws under 20 frames a second, and the guard would take the sun's shadows away: slide 19 is about them)
+        static readonly System.Reflection.MethodInfo level = typeof(SunShadows).GetProperty("Level").GetSetMethod(true);
+        void Update() { if (SunShadows.Level != 0) level.Invoke(null, new object[] { 0 }); if (Time.realtimeSinceStartup - born > 1500f) { CityFixShots.Line("HUNG"); EditorApplication.Exit(1); } }
 
         static float[] F(string s) => Array.ConvertAll(s.Split(','), x => float.Parse(x, CultureInfo.InvariantCulture));
 
@@ -106,7 +109,7 @@ namespace PSXRacing.EditorTools
                 rb.isKinematic = true; car.TeleportTo(at + Vector3.up * 1.2f, rot); world.EnsureRing(at, 1);
                 bool there = false; RaycastHit g = default;
                 for (float w = Time.realtimeSinceStartup; !there && Time.realtimeSinceStartup - w < 60f;) { yield return null; there = Physics.Raycast(at + Vector3.up * 2.5f, Vector3.down, out g, 9f, Ground, QueryTriggerInteraction.Ignore); }
-                for (int i = 0; i < 120; i++) yield return null;
+                for (int i = 0; i < 60; i++) yield return null;
                 there = Physics.Raycast(at + Vector3.up * 2.5f, Vector3.down, out g, 9f, Ground, QueryTriggerInteraction.Ignore);
                 if (!there) { CityFixShots.Line(f[0] + ": no ground there"); continue; }
                 // on its wheels, along the slope, and held: a car on a bank would roll into the picture before
@@ -114,9 +117,10 @@ namespace PSXRacing.EditorTools
                 car.TeleportTo(g.point + g.normal * 0.45f, Quaternion.LookRotation(fwd, g.normal)); rb.isKinematic = false; car.handbrakeInput = true;
                 for (int i = 0; i < 25; i++) yield return new WaitForFixedUpdate();
                 rb.isKinematic = true;
+                SunShadows.ContactShade = f[0].StartsWith("rail");      // (the shade at the tires: his LAB row CARS: STAND ON THE ROAD is ON)
                 bool chase = f[3] == "chase"; if (rig != null) rig.enabled = chase;
                 if (!chase) { var c = F(f[3]); var e = new Vector3(c[0], c[1], c[2]); cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(new Vector3(c[3], c[4], c[5]) - e)); if (c.Length > 6) cam.fieldOfView = c[6]; }
-                for (int i = 0; i < 90; i++) yield return null;
+                for (int i = 0; i < 45; i++) yield return null;
                 yield return Grab(cam, f[0]);
                 CityFixShots.Line($"{f[0]}: {f[1]}, car at {car.transform.position:0.0}, ground's slope {Vector3.Angle(g.normal, Vector3.up):0} deg; sun reaches the car {SunShadows.NearSun:0.00}, cars in the shadow map {SunShadows.CarsLast} ({SunShadows.CarCallsLast} calls), strength {SunShadows.Strength:0.00}");
                 if (f[0].StartsWith("rail"))
@@ -133,7 +137,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Grab(Camera cam, string name)
         {
-            yield return new WaitForEndOfFrame();
+            yield return null;      // (no end of a frame ever comes in batch mode)
             const int w = 1920, h = 1080; var rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32); var target = cam.targetTexture; cam.targetTexture = rt;
             var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
             if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, req)) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req); else cam.Render();
