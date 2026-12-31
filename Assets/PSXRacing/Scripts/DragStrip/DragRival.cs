@@ -321,9 +321,11 @@ namespace PSXRacing
         void Clear(Vector2 q, float v)
         {
             if (player == null) return; var o = player.transform.position; var d = site.Strip(o.x, o.z) - q; var f = car.transform.forward; var fs = new Vector2(Vector3.Dot(f, site.Down), Vector3.Dot(f, site.Right));
-            float ahead = Vector2.Dot(d, fs), aside = Mathf.Abs(fs.x * d.y - fs.y * d.x); float gap = DragLine.InFront(q, fs, 2.3f) - 1.5f; if (ahead > 0f && aside < 2.1f) gap = Mathf.Min(gap, ahead - 4.6f - 1.5f); if (gap > 2f + v * v / 6f) return;
+            float ahead = Vector2.Dot(d, fs), aside = Mathf.Abs(fs.x * d.y - fs.y * d.x); float gap = DragLine.InFront(q, fs, 2.3f) - 1.5f; if (HomeLeft > 19f && lane < 2 && DragLine.Crosses) gap = Mathf.Min(gap, HomeLeft - 19f); if (ahead > 0f && aside < 2.1f) gap = Mathf.Min(gap, ahead - 4.6f - 1.5f); if (gap > 2f + v * v / 6f) return;
             Hold(Mathf.Min(wanted, Creep(gap)), v);
         }
+        /// <summary>Metres to his place at the front of the line while he is on his way home, else -1.</summary>
+        internal float HomeLeft => job == Job.Home && cum != null && gameObject.activeSelf ? cum[cum.Length - 1] - along : -1f;
         /// <summary>Hung up somewhere: out of sight he is set back to the front of the line.</summary>
         void Stuck(float v, float dt)
         {
