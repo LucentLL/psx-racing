@@ -13,8 +13,9 @@ namespace PSXRacing.EditorTools
     /// BEFORE - a mirror (a texture) or the picture's own last camera (the screen) - the map would lie mirrored in some pictures and
     /// not in others, also in a pause. This runs PC150's list and today's after each kind of drawing, from each place the game draws
     /// from, every map into a texture of its own, all read back at the end only (a read binds a texture itself).
-    /// THE CONTROLS say what this editor can show at all: is there a screen to draw to (a colour put there and read back), what
-    /// projection does a list get under the target it inherits, and does the order matter (the projection set before the target).
+    /// THE CONTROLS say what this editor can show at all: what projection does a list get under the target it inherits, and does the
+    /// order matter (the projection set before the target). NO WINDOW, NO SCREEN: with Direct3D 12 a drawing to the screen brings the
+    /// editor down (12-30, 20:56), so there the screen is only BOUND before the list, never drawn to; Direct3D 11 takes every case.
     /// -executeMethod PSXRacing.EditorTools.PoolProbe.Run (play mode); PSX_POOL_OUT the report, PSX_POOL_OLDSHADER PC150's PSXLampSplat.shader.
     /// </summary>
     public static class PoolProbe
@@ -45,6 +46,7 @@ namespace PSXRacing.EditorTools
         readonly StringBuilder log = new StringBuilder();
         Camera camT, camS; RenderTexture view; Material now, old, flag; Mesh mesh; CommandBuffer cmd; GraphicsBuffer said;
         readonly List<RenderTexture> maps = new List<RenderTexture>(); readonly List<(int b, int w, int l)> what = new List<(int, int, int)>();
+        readonly List<(int b, int w, int l)> cases = new List<(int, int, int)>();
         int at, called; bool half, pushInCam; Camera wanted; int wantList;
 
         void Say(string s) { log.AppendLine(s); }
@@ -63,24 +65,19 @@ namespace PSXRacing.EditorTools
                 old = new Material(ShaderUtil.CreateShaderAsset(src, false));
                 Say("PC150's shader: " + old.shader.name + (src.Contains("mul(UNITY_MATRIX_VP") ? ", through the view matrix" : ", NOT THE OLD ONE") + (old.shader.isSupported ? "" : ", NOT SUPPORTED"));
                 flag = new Material(ShaderUtil.CreateShaderAsset(FlagShader, false)); if (!flag.shader.isSupported) Say("the control's shader is not supported here");
-                said = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 2 * Before.Length * Where.Length * Reps, 16); said.SetData(new Vector4[said.count]);
+                said = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 2 * Before.Length * Where.Length * Lists.Length * Reps, 16); said.SetData(new Vector4[said.count]);
                 cmd = new CommandBuffer { name = "probe pools" }; mesh = Beam();
                 // only this probe hears a camera begin: the game's own maps, drawn from the same call, would bind their textures first
                 var f = typeof(RenderPipelineManager).GetField("beginCameraRendering", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
                 Say(f != null ? "the game's own listeners are off" : "THE GAME'S OWN LISTENERS ARE STILL ON"); f?.SetValue(null, null);
                 RenderPipelineManager.beginCameraRendering += OnCam;
-                IsThereAScreen();
+                bool twelve = SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D12;
+                for (int n = 0; n < Reps; n++) for (int b = 0; b < Before.Length; b++) for (int w = 0; w < Where.Length; w++) for (int l = 0; l < Lists.Length; l++)
+                    if (!twelve || (b == 0 || b == 2 || b == 3) && w != 3 && !(l == 3 && b == 3 && w < 2)) cases.Add((b, w, l));
+                Say(cases.Count + " cases" + (twelve ? ", none that draws to the screen (Direct3D 12 without a window)" : ", every one"));
+                Say("the screen's own buffer: " + (Display.main.colorBuffer.GetNativeRenderBufferPtr() != System.IntPtr.Zero ? "has one" : "HAS NONE"));
             }
             catch (System.Exception e) { Say(e.ToString()); End(1); }
-        }
-
-        void IsThereAScreen()
-        {
-            Graphics.SetRenderTarget((RenderTexture)null);
-            GL.Clear(false, true, new Color(1f, 0.25f, 0.5f, 1f));
-            var t = new Texture2D(8, 8, TextureFormat.RGBA32, false, true);
-            try { t.ReadPixels(new Rect(4, 4, 8, 8), 0, 0, false); Say("the screen: put 255 64 128 there, read back " + (Color32)t.GetPixel(4, 4)); } catch (System.Exception e) { Say("the screen cannot be read: " + e.Message); }
-            Say("the screen's own buffer: " + (Display.main.colorBuffer.GetNativeRenderBufferPtr() != System.IntPtr.Zero ? "has one" : "has none"));
         }
 
         const string FlagShader = @"Shader ""Hidden/PSX/PoolProbeFlag"" { SubShader { Cull Off ZWrite Off ZTest Always Pass { CGPROGRAM
@@ -113,7 +110,7 @@ namespace PSXRacing.EditorTools
             cmd.Clear();
             if (list == 3)
             {
-                int n = at / Lists.Length * 2;   // (every fourth case is this one)
+                int n = at * 2;
                 cmd.SetRandomWriteTarget(1, said);
                 cmd.SetViewProjectionMatrices(Matrix4x4.identity, proj); cmd.SetGlobalFloat("_SaidAt", n); cmd.DrawProcedural(Matrix4x4.identity, flag, 0, MeshTopology.Triangles, 3);
                 cmd.SetRenderTarget(tex); cmd.ClearRenderTarget(false, true, Color.clear);
@@ -151,9 +148,8 @@ namespace PSXRacing.EditorTools
             if (cmd == null) return;
             try
             {
-                int total = Before.Length * Where.Length * Lists.Length * Reps;
-                if (at >= total) { Report(); return; }
-                int l = at % Lists.Length, w = at / Lists.Length % Where.Length, b = at / (Lists.Length * Where.Length) % Before.Length;
+                if (at >= cases.Count) { Report(); return; }
+                var (b, w, l) = cases[at];
                 if (!half) { var t = new RenderTexture(Res, Res, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear); t.Create(); maps.Add(t); what.Add((b, w, l)); First(b); }
                 if (w == 1 && !half) { half = true; return; }   // (nothing more is drawn in this picture; the push is the next one's first drawing)
                 half = false;
@@ -176,7 +172,7 @@ namespace PSXRacing.EditorTools
                 var (b, w, l) = what[i]; string key = $"{l} {Lists[l]} | {w} {Where[w]} | {b} after {Before[b]}";
                 if (l == 3)
                 {
-                    int n = i / Lists.Length * 2; string V(Vector4 v) => v.w < 0.5f ? "nothing drawn" : (v.x > 0f ? "+" : "-") + Mathf.Abs(v.x * Span * 0.5f).ToString("0.00");
+                    int n = i * 2; string V(Vector4 v) => v.w < 0.5f ? "nothing drawn" : (v.x > 0f ? "+" : "-") + Mathf.Abs(v.x * Span * 0.5f).ToString("0.00");
                     Count(key, "under the target it inherits " + V(got[n]) + ", after its own target " + V(got[n + 1])); continue;
                 }
                 RenderTexture.active = maps[i]; back.ReadPixels(new Rect(0, 0, Res, Res), 0, 0, false); RenderTexture.active = null;
