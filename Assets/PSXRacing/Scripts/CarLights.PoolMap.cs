@@ -3,13 +3,13 @@ using UnityEngine;
 namespace PSXRacing
 {
     /// <summary>
-    /// THE CARS' POOL MAP, DRAWN WHEN IT CHANGES (round LAMPSTILL-1230, LAB row "poolonce", off until it is proven to matter).
+    /// THE CARS' POOL MAP, DRAWN WHEN IT CHANGES (round LAMPSTILL-1230, LAB row "poolonce", on since PC151).
     ///
     /// One map holds the light of every lit car without a place among the four full beams (CarLights.Pools.cs). It was cleared and
     /// drawn again twice in every frame, in a pause too: after the cars have moved, and once more for the camera that looks. In the
     /// owner's video of 12-30 the light of all of them is gone at once in some pictures while nothing in the scene moves. Whether a
     /// picture was taken between the clearing and the drawing is NOT PROVEN; but nothing needs that second drawing when the first
-    /// one put the same lamps in the same places.
+    /// one put the same lamps in the same places. On and off give the same picture (a standing moment, compared pixel by pixel).
     ///
     /// With the row on a map that a picture may still read is never touched:
     ///  - one drawing a picture at most, by the push of the camera that looks (<see cref="PushForView"/>). The push after the cars
@@ -22,7 +22,7 @@ namespace PSXRacing
     /// </summary>
     public partial class CarLights
     {
-        public const bool PoolOnceDefault = false;
+        public const bool PoolOnceDefault = true;
         /// <summary>LAB "poolonce"; PSX_POOLONCE=1/0 holds it.</summary>
         public static bool PoolOnce = System.Environment.GetEnvironmentVariable("PSX_POOLONCE") is string v ? v != "0" : PoolOnceDefault;
         /// <summary>Drawings of the map since the start, and pushes that found it as it was (tests).</summary>
