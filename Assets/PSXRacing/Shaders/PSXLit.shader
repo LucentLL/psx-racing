@@ -852,6 +852,7 @@ Shader "PSX/Lit"
             // grey streaks metres long. A global: 1 = on such a face every one of them is laid from the side it faces, and from
             // about 45 degrees on the snow lies only on what catches it: the ground shows through.
             float _PSXSnowSteep;
+            float _PSXGroundByLight;   // (stretch-1231) 1: a steep ground's plane by the light's normal, as before
             #define SNOW_HOLD_LO 0.24   // N.y (76 degrees) at which no snow lies...
             #define SNOW_HOLD_HI 0.84   // ...and at which (33 degrees) nothing shows through (half and half near 57)
             #if defined(PSX_HD) && defined(PSX_GROUNDBLEND) && !defined(PSX_ROCKFACE) && !defined(PSX_FACADE) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
@@ -1130,6 +1131,34 @@ Shader "PSX/Lit"
                 float a = PSXCanopyHash2(i0).x, b = PSXCanopyHash2(i0 + float2(1, 0)).x;
                 float c = PSXCanopyHash2(i0 + float2(0, 1)).x, d = PSXCanopyHash2(i0 + float2(1, 1)).x;
                 return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+            }
+            // (farfloor-1231, MountainLook.FarFloor; the owner on Lake Lure's far shore: "distractingly plain/barren") A WOOD'S FLOOR FAR OFF.
+            // Past 100 m the leaf picture is its own mean, one flat brown, and no tree throws a shadow there. What an eye still reads of a
+            // real floor at that distance: the shade of the crowns, laurel and saplings in clumps, drifts of leaves, stones on the steep.
+            // World space, turned with the slope so nothing runs down a face; each size only while it spans a pixel or two.
+            float _PSXFarFloor;      // 0 off
+            float _PSXFarTreesAll;   // (MountainLook.FarTrees) 1: a far tree's card never fades
+            float3 PSXFarFloor(float3 col, float3 wp, float3 n, float px, float k)
+            {
+                float st = saturate((1.0 - abs(n.y)) * 2.2);
+                float2 p = wp.xz + wp.y * float2(0.83, 0.61) * (0.4 + st);
+                float v1 = smoothstep(0.7, 1.8, 1.2 / px), v3 = smoothstep(0.7, 1.8, 3.4 / px), v9 = smoothstep(0.7, 1.8, 9.0 / px);
+                float a = PSXFF2Noise(p / 1.2 + 3.1), b = PSXFF2Noise(p / 3.4 + 11.7), c = PSXFF2Noise(p / 9.0 + 27.3), e = PSXFF2Noise(p / 31.0 + 5.9);
+                a = lerp(0.5, a, v1); b = lerp(0.5, b, v3); c = lerp(0.5, c, v9);
+                // the leaves' drifts: lighter where they lie dry, darker and redder in the hollows
+                float drift = (a - 0.5) * 0.55 + (b - 0.5) * 0.55 + (c - 0.5) * 0.45;
+                float3 o = col * (1.0 + drift); o = lerp(o, o * float3(0.78, 0.70, 0.66), smoothstep(0.52, 0.72, 1.0 - c));
+                // laurel and saplings in clumps, thicker in some stands than in others
+                float bush = c * 0.42 + b * 0.34 + a * 0.24 + (e - 0.5) * 0.22;
+                float bk = smoothstep(0.545, 0.60, bush);
+                float3 green = lerp(float3(0.022, 0.034, 0.012), float3(0.075, 0.088, 0.026), a * 0.6 + 0.4 * b);
+                o = lerp(o, green, bk * 0.86);
+                // stones: small on any slope, ledges where it is steep
+                float rk = smoothstep(0.655, 0.70, PSXFF2Noise(p / 2.3 + 71.3) * 0.62 + a * 0.38 + st * 0.10) * v3 * (1.0 - bk);
+                o = lerp(o, float3(0.135, 0.13, 0.12) * (0.65 + 0.7 * a), rk * 0.85);
+                // the crowns' shade: most of the floor, the sun in patches
+                float sh = lerp(0.52, 1.10, smoothstep(0.42, 0.66, PSXFF2Noise(p / 6.2 + 41.9) * 0.62 * v3 + 0.31 * (1.0 - v3) + b * 0.38));
+                return lerp(col, o * sh, k);
             }
             /// The dress's broadleaf crowns as one continuous ramp (P0..P4): a stand's colour drifts, never steps.
             float3 PSXFF2Ramp(float t)
@@ -2826,7 +2855,9 @@ Shader "PSX/Lit"
                 // HOUSE WALLS (CityMeshes.HouseWalls.cs): a house's siding colour, x2 the vertex colour (128 grey = as painted)
                 // (houses round 3: 2 = the roof shingles - only vertices marked alpha 1 by the house roofs take it)
                 half3 hkL = half3(1, 1, 1);
-                if (_HouseTint > 0.5 && (_HouseTint < 1.5 || v.color.a > 0.99)) { half3 hk = (half3)(v.color.rgb * 2.0); amb *= hk; sunL *= hk; if (_PSXPaintLamp > 0.5) hkL = hk; }
+                // (12-31, StageShoulders) 3 = the ground beside the asphalt: g 0 = dirt worn into the grass, b = the shade under the broken edge
+                if (_HouseTint > 2.5) { half3 sk = lerp(half3(1.10, 0.84, 1.20), half3(1, 1, 1), (half3)v.color.g) * (half3)v.color.b; amb *= sk; sunL *= sk; }
+                else if (_HouseTint > 0.5 && (_HouseTint < 1.5 || v.color.a > 0.99)) { half3 hk = (half3)(v.color.rgb * 2.0); amb *= hk; sunL *= hk; if (_PSXPaintLamp > 0.5) hkL = hk; }
             #ifdef PSX_PAINTVARY
                 o.paint = hkL;
             #endif
@@ -3368,14 +3399,26 @@ Shader "PSX/Lit"
                 }
                 // (tunnel2b) THE GROUND ON A STEEP FACE: the side planes where the surface faces sideways (weights
                 // |n|^8, so a facet under ~23 deg is the top plane alone - the uv it always had)
-                if (_GroundTri > 0.0 || snSteep > 0.5)
+                if (_GroundTri != 0.0 || snSteep > 0.5)
                 {
-                    float3 gtN = abs(normalize(i.wnrm));
+                    // (stretch-1231) _GroundTri under 0 (StageStretch: a viaduct's piers, a curb stone): the top plane by the metre too
+                    if (_GroundTri < 0.0 && snSteep <= 0.5) { tex = tex2Dgrad(_MainTex, i.wpos.xz * -_GroundTri, dWx.xz * -_GroundTri, dWy.xz * -_GroundTri); tex.rgb = PSXTexDecode(tex.rgb, _MainTexRaw); tex *= _Color; }
+                    float3 gtN = normalize(i.wnrm);
+                    // (stretch-1231; owner, Bat Cave 2:07: bands of drawn-out leaves between good ones) which plane goes by the
+                    // facet that is drawn, not by the light's normal, smoothed over the crest and the foot of a slope: there a face
+                    // of 60 degrees still took its picture from above. A third of the smoothed one keeps the change from facet
+                    // to facet soft. No plane is then drawn out by more than 1 : 1.9. (_PSXGroundByLight 1: as before)
+                    [branch] if (_PSXGroundByLight < 0.5)
+                    {
+                        float3 gtF = cross(dWy, dWx); float gtL = dot(gtF, gtF);
+                        if (gtL > 1e-14) { gtF *= rsqrt(gtL); gtN = normalize(gtF * (dot(gtF, gtN) < 0.0 ? -1.0 : 1.0) + 0.35 * gtN); }
+                    }
+                    gtN = abs(gtN);
                     gtW = pow(gtN + 1e-3, 8.0); gtW /= (gtW.x + gtW.y + gtW.z);
                     gtSide = 1.0 - gtW.y;
                     if (gtSide > 0.002)
                     {
-                        float s = snSteep > 0.5 ? _SnowWorld : _GroundTri;
+                        float s = snSteep > 0.5 ? _SnowWorld : abs(_GroundTri);
                         float4 tX = tex2Dgrad(_MainTex, i.wpos.zy * s, dWx.zy * s, dWy.zy * s);
                         float4 tZ = tex2Dgrad(_MainTex, i.wpos.xy * s, dWx.xy * s, dWy.xy * s);
                         float4 tS = (tX * gtW.x + tZ * gtW.z) / max(gtW.x + gtW.z, 1e-4);
@@ -3543,6 +3586,11 @@ Shader "PSX/Lit"
                     }
                         tex.rgb = lerp(tex.rgb, bt.rgb * _Color.rgb * _BlendTint.rgb, bm);
                     }
+                }
+                [branch] if (_PSXFarFloor > 0.0 && (_GroundTri > 0.0 || _Horizon > 0.5) && _SnowWorld <= 0.0)
+                {
+                    float flD = length(i.wpos - _WorldSpaceCameraPos), flK = smoothstep(70.0, 190.0, flD) * _PSXFarFloor;
+                    [branch] if (flK > 0.004) tex.rgb = PSXFarFloor(tex.rgb, i.wpos, normalize(i.wnrm), max(sqrt(length(dWx) * length(dWy)), 0.05), flK);
                 }
                 #ifdef PSX_SNOW_EARTH
                 // (snowcar2-1222) WHAT IS TOO STEEP TO HOLD SNOW: the bare winter ground, from the side it faces, the snow caught on
@@ -4045,7 +4093,7 @@ Shader "PSX/Lit"
                 // THE STAGE HORIZON's corridor stand-in: nothing nearer than its cut
                 if (_NearCut > 0.0) clip(length(i.wpos - _WorldSpaceCameraPos) - _NearCut);
                 // and the detail's edge: all but the land dissolves into it
-                if (_PSXDetailFade.y > 0.0 && _Horizon < 0.5)
+                if (_PSXDetailFade.y > 0.0 && _Horizon < 0.5 && !(_PSXFarTreesAll > 0.5 && _PSXFarGrow.z > 1.0))
                 {
                     float dd = length(i.wpos - _WorldSpaceCameraPos);
                     // FAR FOREST 2: a far tree card (it grows with distance) thins out over a longer stretch, so

@@ -128,8 +128,8 @@ namespace PSXRacing
             Shader.SetGlobalVector(NeedleId, town ? EnvVec("PSX_FOL_NEEDLE", CityNeedle) : Needle);
             Shader.SetGlobalVector(TuneId, Tune);
             Shader.SetGlobalVector(LightId, town ? EnvVec("PSX_FOL_LIGHT", CityLight) : Light);
-            Shader.SetGlobalVector(ShadeId, Shade);
-            Shader.SetGlobalFloat(WrapId, Wrap);
+            Shader.SetGlobalVector(ShadeId, town ? MountainLook.TownShade : Shade);
+            Shader.SetGlobalFloat(WrapId, town ? MountainLook.TownWrap : Wrap);
             Shader.SetGlobalFloat(TrunkLineId, Stage && trunkLine ? 1f : 0f);
             var p = new Vector4[8];
             for (int i = 0; i < 8; i++) p[i] = Pal[i].linear;
