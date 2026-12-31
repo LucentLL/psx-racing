@@ -88,7 +88,7 @@ namespace PSXRacing.EditorTools
                     void Feel(Vector3 p) { if (Physics.Raycast(p + flat * 4f, -flat, out var h, 10f)) { var n = h.normal; if (Vector3.Dot(n, flat) < 0f) n = -n; if (n.y > 0.8f || n.y < -0.3f) return; fn += n; hits++; } }
                     foreach (var p in rim) Feel(p); foreach (var p in front) Feel(p); if (hits < 40) { noFace++; continue; } fn.Normalize();
                     float Out(Vector3 p) => Physics.Raycast(p + fn * 5f, -fn, out var h, 11f) ? h.distance - 5f : 1.5f;      // (metres in front of the surface; under 0: in the stone; nothing there: in the air)
-                    float lowest = yLow + 0.4f + 2.2f, reach = float.MinValue; foreach (var p in front) if (p.y < lowest) reach = Mathf.Max(reach, Vector3.Dot(p, flat));
+                    float lowest = yLow + 0.4f + 1.6f;      // (as high as a car: there no stone further out than 0.3 m, the cars meet the smooth cut)
                     float[] r2 = System.Array.ConvertAll(rim, Out), q2 = System.Array.ConvertAll(front, Out);
                     (float rimOut, float seen) Judge(float sink) { float a = 0f; foreach (var g in r2) a += Mathf.Max(0f, g - sink - 0.1f); int c = 0; foreach (var g in q2) if (g - sink > 0.04f) c++; return (a / r2.Length, c / (float)q2.Length); }      // (a hand of closed edge is a stone's own edge)
                     var (o0, s0) = Judge(0f); rim0 += o0; vis0 += s0; hist[0, o0 < 0.03f ? 0 : o0 < 0.15f ? 1 : 2]++;
@@ -97,11 +97,10 @@ namespace PSXRacing.EditorTools
                     foreach (float k in new[] { 1f, 0.85f, 0.7f, 0.55f }) foreach (float d in new[] { 0f, 0.4f, 0.9f, 1.5f })
                     {
                         Vector3 P(Vector3 p) => mid + turn * ((p - mid) * k) + down * d; r2 = System.Array.ConvertAll(rim, p => Out(P(p))); q2 = System.Array.ConvertAll(front, p => Out(P(p)));
-                        var sorted = (float[])r2.Clone(); System.Array.Sort(sorted); float need = sorted[(int)(sorted.Length * 0.9f)] + 0.04f; float ahead = float.MinValue; for (int z = 0; z < front.Length; z++) { var p = P(front[z]); if (p.y < lowest) ahead = Mathf.Max(ahead, Vector3.Dot(p, flat)); }
-                        float cos = Mathf.Max(0.3f, Vector3.Dot(fn, flat)); need = Mathf.Max(need, (ahead - reach - 0.1f) / cos);
-                        foreach (float ease in new[] { 0f, 0.1f, 0.2f, 0.35f })
+                        var sorted = (float[])r2.Clone(); System.Array.Sort(sorted); float need = sorted[(int)(sorted.Length * 0.9f)] - 0.02f, floor = -1f; for (int z = 0; z < front.Length; z++) if (P(front[z]).y < lowest) floor = Mathf.Max(floor, q2[z] - 0.3f);
+                        for (int e = 0; e < 7; e++)
                         {
-                            float sink = Mathf.Max(need - ease, (ahead - reach - 0.1f) / cos); sink = Mathf.Clamp(sink, -1.5f, 3f); var (o, s) = Judge(sink); float score = s * k * k - 5f * o - 0.04f * d; if (score > best) { best = score; bs = k; bd = d; bk = sink; bo = o; bv = s; found = true; }
+                            float sink = Mathf.Clamp(Mathf.Max(need - 0.1f * e, floor), -1f, 3f); var (o, s) = Judge(sink); float seen = s * k * k, score = seen + 1.5f * Mathf.Min(seen, s0) - 5f * o - 0.04f * d; if (score > best) { best = score; bs = k; bd = d; bk = sink; bo = o; bv = s; found = true; }
                         }
                     }
                     if (!found) continue; rim1 += bo; vis1 += bv * bs * bs; hist[1, bo < 0.03f ? 0 : bo < 0.15f ? 1 : 2]++; if (bd > 0f) slid++; if (bs < 1f) small++;
