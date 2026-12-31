@@ -90,17 +90,26 @@ namespace PSXRacing
                     }
                     if (!floor && !skin) { var k = go.AddComponent<MeshCollider>(); k.sharedMaterial = c.sharedMaterial; k.sharedMesh = m; }
                 }
-                r.gameObject.AddComponent<Dress>().Of(mine, g0 != null ? g0 : r, e0 != null ? e0 : r, road); Shown(r).enabled = false; r.enabled = false; c.enabled = false;
+                r.gameObject.AddComponent<Dress>().Of(mine, g0 != null ? g0 : r, e0 != null ? e0 : r, road); var was = Shown(r); r.enabled = false; c.enabled = false;
+                if (r.name == "RoadEdge") was.enabled = false;
+                else
+                {   // far off the old strip is drawn, one piece a side as ever, a hand lower: near the car it lies under the new ground
+                    if (was == r) { var far = new GameObject(r.name + "_Drawn"); far.transform.SetParent(r.transform, false); if (roads >= 0) far.layer = roads; far.AddComponent<MeshFilter>().sharedMesh = c.sharedMesh; was = far.AddComponent<MeshRenderer>(); was.sharedMaterials = r.sharedMaterials; was.receiveShadows = r.receiveShadows; was.lightProbeUsage = r.lightProbeUsage; was.reflectionProbeUsage = r.reflectionProbeUsage; }
+                    was.transform.position += Vector3.down * FarDown; was.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; was.enabled = true;
+                }
             }
             if (near.Count > 0) new GameObject("StageShouldersNear").AddComponent<Near>().all = near.ToArray();
             if (old.Count > 0) Debug.Log($"[StageShoulders] {s.name}: {old.Count} strips and verges with a drop at the asphalt, {pieces} pieces, {Time.realtimeSinceStartup - t0:0.0} s");
             return old.Count;
         }
 
-        /// <summary>The strip (0.9 m wide) is drawn to 1.1 km: there it is a pixel wide at most.</summary>
+        /// <summary>The far strip lies this much under the scene's (m): the new ground is 0.127 lower at the most (the baker's Low).</summary>
+        const float FarDown = 0.16f;
+        /// <summary>The broken edge and its ground are drawn to 500 m, where the edge is two or three pixels wide; past that the old strip, a hand lower.
+        /// (All of it to 1.1 km was up to 125 pieces and +0.5 to +0.9 ms: measured in play 12-31.)</summary>
         class Near : MonoBehaviour
         {
-            public MeshRenderer[] all; const float M = 1100f;
+            public MeshRenderer[] all; const float M = 500f;
             void LateUpdate()
             {
                 if (Time.frameCount % 12 != 0) return; var cam = Camera.main; if (cam == null) return; var p = cam.transform.position;
