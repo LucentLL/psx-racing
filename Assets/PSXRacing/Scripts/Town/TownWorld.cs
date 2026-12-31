@@ -154,6 +154,7 @@ namespace PSXRacing.Town
                 player.ResetTo(pizzaKerb.position + Vector3.up * 0.3f, pizzaKerb.rotation);
             PizzaRun.SpawnAtShop = false;
             if (PizzaRun.GoingToWork && player != null) StartCoroutine(AtTheCounter());
+            gameObject.AddComponent<ShopLamps>();   // (LAB "tonyslights": the shop's ceiling lights at dusk and at night)
             if (LocalDropsHere) gameObject.AddComponent<PageInCar>().car = player;   // (LAB "shoppc": the sheet printed at Tony's is with him)
             PizzaRun.GoingToWork = false;
 

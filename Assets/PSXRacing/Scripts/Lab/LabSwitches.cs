@@ -1060,6 +1060,14 @@ namespace PSXRacing
                 look = "Your car on the rollers: horsepower and torque at the wheels, over the revs. The runs go into DYNO RUNS on the home computer: two over each other, on paper, on a CD.",
                 env = new[] { "PSX_DYNO" }, members = new[] { "LifeSim.Dyno.On" },
             });
+            // (12-30) Tony's had no lamp of its own: almost black on a NIGHT shift
+            Register(new LabRow
+            {
+                id = "tonyslights", group = LabGroup.World, name = "TONY'S: CEILING LIGHTS AT NIGHT", when = LabWhen.Now, option = true,
+                def = () => true,
+                look = "Inside Tony's at dusk and at night the ceiling lights burn, a warm white. By day nothing changes. OFF: the dark room of before.",
+                env = new[] { "PSX_TONYSLIGHTS" }, members = new[] { "Town.ShopLamps.On" },
+            });
             Register(new LabRow
             {
                 id = "dragtree", group = LabGroup.World, name = "DRAG STRIP: THE TREE AND A RUN", when = LabWhen.NextLoad, pcOnly = true, option = true,
