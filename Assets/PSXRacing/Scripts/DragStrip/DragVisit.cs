@@ -57,6 +57,8 @@ namespace PSXRacing
         internal static void Again() { done = false; }
         /// <summary>He is here because he chose the strip in a menu: LEAVE ends the drive.</summary>
         public static bool Visiting => RaceHandoff.DragSeat != 0 && CityMode.Instance != null;
+        /// <summary>He was set down there, the weather shut the strip and he has not run: the way home takes no block of the day (RaceHandoff.DragFree).</summary>
+        public static bool Free => Visiting && DragRun.Active != null && DragRun.Active.WashedOut;
         /// <summary>The seat still to be taken, once the strip stands; asked once a load.</summary>
         internal static int TakeSeat() { if (RaceHandoff.DragSeat == 0 || done) return 0; done = true; return RaceHandoff.DragSeat; }
 
@@ -83,7 +85,7 @@ namespace PSXRacing
         /// <summary>His record in this career, "14.862 AT 93.3 MPH", or null.</summary>
         public static string Best(LifeState s) => s == null || s.dragBestMs <= 0 ? null : Words(s.dragBestMs / 1000f, s.dragBestMph10 / 10f);
         /// <summary>What the diary says of the drive that just ended, or null when it was no visit.</summary>
-        public static string Diary() => RaceHandoff.DragSeat == 0 ? null : "test and tune at " + Title(DragRun.Place) + " — " + (string.IsNullOrEmpty(RaceHandoff.DragBest) ? "no time" : "best " + RaceHandoff.DragBest.ToLowerInvariant());
+        public static string Diary() => RaceHandoff.DragSeat == 0 ? null : RaceHandoff.DragFree ? "at " + Title(DragRun.Place) + ", closed by the weather: no runs" : "test and tune at " + Title(DragRun.Place) + " — " + (string.IsNullOrEmpty(RaceHandoff.DragBest) ? "no time" : "best " + RaceHandoff.DragBest.ToLowerInvariant());
         static string Title(string s) => CI.TextInfo.ToTitleCase(s.ToLowerInvariant());
     }
 }

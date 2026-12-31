@@ -94,7 +94,8 @@ namespace PSXRacing
         /// <summary>Every frame: each car goes with the tile under it, one a frame. away: the whole line rests, and he is out of it.</summary>
         void Stand()
         {
-            var w = CityWorld.Active; if (w == null) return; var p = me.transform.position; bool away = Off(site.Strip(p.x, p.z)) > SeenM + (asleep ? 0f : 60f);
+            var w = CityWorld.Active; if (w == null) return; var p = me.transform.position; bool away = Off(site.Strip(p.x, p.z)) > SeenM + (asleep ? 0f : 60f) || quiet;
+            if (!away) woken = true;
             if (away && !asleep) { order.Remove(his); greeted = false; homeward = false; holdLeft = HoldS; } asleep = away; turning = false; bool done = false;
             // (first whoever has ground and is not seen yet)
             for (int pass = 0; pass < 2 && !done; pass++) foreach (var d in duos) foreach (var c in d.car)
@@ -103,7 +104,31 @@ namespace PSXRacing
                 var clock = DragPace.Begin(); c.Turn(to, site); DragPace.End("a car of the line " + (c.up <= to && to > 0 ? "woken, " : "put to sleep, ") + c.up, clock);
             }
         }
+        /// <summary>The weather had shut the strip when he came: nobody of the line is here. They are back once it runs again and he is far enough off not to see them come.</summary>
+        bool quiet, woken;
+        void Quiet()
+        {
+            if (Shut) { if (!quiet && (asleep || !woken)) quiet = true; return; }
+            if (!quiet || run.Player == null) return; var p = run.Player.transform.position; if (Off(site.Strip(p.x, p.z)) > 200f) quiet = false;
+        }
+        /// <summary>What the sign ahead of the line says while the strip is shut; "" = it is the line's again.</summary>
+        internal static void Bulbs(string s) { var l = Active; if (l == null) return; l.sign.Post(s); l.signT = 0f; }
         bool Stands(CityWorld w, Shown c) { var q = c.Here; var p = site.World(q.x, q.y, 0f); return w.TileLive(new Vector2(p.x, p.z)); }
+        /// <summary>For the tools: true = the line as it was before 12-30 (nobody lets anybody in where the ways home meet).</summary>
+        internal static bool ToolOldOrder;
+        /// <summary>For the tools: nobody waits, two pairs come home at once, one from each side, so many metres from the front; the other two are far off. Returns the two.</summary>
+        internal Duo[] ToolTwoHome(float left, float right)
+        {
+            foreach (var d in duos) foreach (var c in d.car) foreach (var e in duos) foreach (var o in e.car) if (c != o && c.Box != null && o.Box != null) Physics.IgnoreCollision(c.Box, o.Box, !ToolOldOrder);
+            order.Clear(); var two = new[] { duos[0], duos[1] }; for (int k = 0; k < duos.Count; k++) { duos[k].side = k & 1; Send(duos[k], k == 0 ? left : k == 1 ? right : 700f + 500f * (k - 2)); } sinceCall = 0f; return two;
+        }
+        /// <summary>For the tools: who stands where, and what the front of the line waits for.</summary>
+        public static string Tell()
+        {
+            var l = Active; if (l == null) return "no line"; string s = $"asleep {l.asleep} quiet {l.quiet} shut {l.Shut} works {l.isActiveAndEnabled}, his run {l.run.phase} lane {l.run.lane}, other car {(l.run.rival != null ? l.run.rival.job + " lane " + l.run.rival.lane + " on track " + l.run.rival.OnTrack : "none")}, last call {l.sinceCall:0} s ago, sides {l.Box(0)}/{l.HisSide(0)} {l.Box(1)}/{l.HisSide(1)}, order ";
+            foreach (var d in l.order) s += d.player ? "HE " : l.duos.IndexOf(d) + " "; for (int k = 0; k < l.duos.Count; k++) { var d = l.duos[k]; s += $"| {k}: {d.step} {d.t:0} s side {d.side} left {d.car[0].Left:0.0}/{d.car[1].Left:0.0} v {d.car[0].v:0.0}/{d.car[1].v:0.0} loose {d.car[0].loose}/{d.car[1].loose} up {d.car[0].up}/{d.car[1].up} tree {d.clock.Running}"; }
+            return s;
+        }
         /// <summary>For the tools: the line is as it will be (made, and awake if he is near).</summary>
         public static bool Settled => Active == null || !Active.isActiveAndEnabled || !Filling && !Active.turning;
         /// <summary>For the tools: how near the player's car is to ground of the strip that stands without the car that belongs on it (metres; far = none).</summary>

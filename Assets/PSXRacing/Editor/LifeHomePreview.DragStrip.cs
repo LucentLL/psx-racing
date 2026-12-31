@@ -30,6 +30,10 @@ namespace PSXRacing.EditorTools
                 PlayerPrefs.DeleteKey(key); Shoot(outDir, "arcade_card_new", arcadePage: "course:" + TrackCatalog.StripId + ":race", mustFit: true, sizes: EditionSizes, probe: Ways);
                 ArcadeMode.OfferBest(TrackCatalog.StripId, 14.862f, CarCatalog.Get(CityFrontEnd.DefaultCarId())?.name);
                 Shoot(outDir, "arcade_card_best", arcadePage: "course:" + TrackCatalog.StripId + ":trial", mustFit: true, sizes: EditionSizes, probe: Ways);
+                // (dragrain-1230) in the rain: no way in, and the door to the conditions
+                var kept = new ConditionsPage.Kept("psx.arcade"); bool hadPicks = PlayerPrefs.HasKey("psx.arcade.conditions"); var picks = kept.Picks;
+                kept.Picks = WeatherLayers.FromWord((int)Weather.Rain); Shoot(outDir, "arcade_card_rain", arcadePage: "course:" + TrackCatalog.StripId + ":race", mustFit: true, sizes: EditionSizes, probe: (s, where) => { if (GameObject.Find("Btn_start_closed") == null || GameObject.Find("Btn_start") != null || GameObject.Find("Btn_start_tree") != null) Debug.LogError("[DragPages] " + where + ": the strip is not shut in the rain"); });
+                kept.Picks = picks; if (!hadPicks) PlayerPrefs.DeleteKey("psx.arcade.conditions");
                 Shoot(outDir, "arcade_card_uptown", arcadePage: "course:UptownLoop:race", sizes: EditionSizes);   // (an ordinary city course beside it)
                 foreach (bool timed in new[] { true, false })
                     Shoot(outDir, timed ? "arcade_result" : "arcade_result_none", arcadePage: "result", sizes: EditionSizes, before: () =>

@@ -1418,7 +1418,8 @@ namespace PSXRacing.LifeSim
             // ended part-way through a shift in town (PizzaRun.ShiftOn, whose
             // blocks are only spent at END SHIFT) is that one block too, and
             // is written into the day as the work it was.
-            if (!RaceHandoff.Delivery && !RaceHandoff.CommuteLeg && !RaceHandoff.MeetRace)
+            // ... and NOT a visit to the drag strip that the rain ended before his first run (DragVisit.Free, 12-30).
+            if (!RaceHandoff.Delivery && !RaceHandoff.CommuteLeg && !RaceHandoff.MeetRace && !RaceHandoff.DragFree)
                 SpendActivitySlot(s, !RaceHandoff.FreeRoam ? ActRace
                                      : CarMeets.RacedTonight(s) ? ActMeet
                                      : PizzaRun.ShiftOn ? ActWork

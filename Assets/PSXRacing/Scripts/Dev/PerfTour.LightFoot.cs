@@ -35,6 +35,15 @@ namespace PSXRacing
             InputSystem.QueueStateEvent(footPad, new GamepadState()); if (gas > 0f && brake > 0f) PedalKeys(Key.W, Key.S); else if (gas > 0f) PedalKeys(Key.W); else if (brake > 0f) PedalKeys(Key.S); else PedalKeys();
         }
 
+        /// <summary>The whole car by the hands: the pad's stick and triggers, or W S A D pressed and let go four times a second for as long as the foot and the wheel ask for.</summary>
+        void Hands(float gas, float brake, float wheel)
+        {
+            if (brake > 0f && car.forwardSpeed < 0.3f && !car.OnMark) brake = 0f;   // (the brake held in a car that stands is reverse, as in the game: he lets go of it, except on the line)
+            if (!footKeys) { InputSystem.QueueStateEvent(footPad, new GamepadState { rightTrigger = gas, leftTrigger = brake, leftStick = new Vector2(wheel, 0f) }); PedalKeys(); return; }
+            InputSystem.QueueStateEvent(footPad, new GamepadState()); float at = Mathf.Repeat(Time.time, 0.25f) * 4f; bool Down(float x) => x > 0.03f && at < x; var keys = new System.Collections.Generic.List<Key>();
+            if (Down(gas)) keys.Add(Key.W); if (Down(brake)) keys.Add(Key.S); if (Down(-wheel)) keys.Add(Key.A); if (Down(wheel)) keys.Add(Key.D); PedalKeys(keys.ToArray());
+        }
+
         IEnumerator FootFor(float gas, float brake, float s) { float t = Time.time; while (Time.time - t < s) { Foot(gas, brake); yield return null; } }
 
         /// <summary>One stop and one start.</summary>

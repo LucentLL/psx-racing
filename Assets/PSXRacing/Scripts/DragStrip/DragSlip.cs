@@ -20,6 +20,9 @@ namespace PSXRacing
         static readonly string[] Rows = { "REACTION", "60 FT", "330 FT", "1/8 MILE", "MPH", "1000 FT", "1/4 MILE", "MPH" };
         static readonly CultureInfo CI = CultureInfo.InvariantCulture;
 
+        /// <summary>The other lane was empty (DragRun.solo).</summary>
+        public const string Nobody = "NOBODY";
+
         public static Sheet Print(DragClock c, int mine, CarSpec me, CarSpec him, int lane)
         {
             var s = new Sheet { lane = lane, mine = mine };
@@ -34,6 +37,7 @@ namespace PSXRacing
             var a = c.lane[mine]; var b = c.lane[1 - mine]; int w = c.Winner; s.won = w == mine; s.et = a.Finished ? a.Et(DragClock.B1320) : double.NaN; s.mph = a.Finished ? a.QuarterMph : double.NaN; s.reaction = a.Gone ? c.Reaction(mine) : double.NaN;
             string mineTime = a.Finished ? N(s.et, "0.000") + " AT " + N(s.mph, "0.0") + " MPH" : null;
             string why = a.Red ? "RED LIGHT" : a.Out ?? (b.Red ? "RED LIGHT IN THE OTHER LANE" : b.Out != null ? (b.Out.StartsWith("CROSSED") ? "THE OTHER CAR LEFT ITS LANE" : "THE OTHER CAR STOPPED") : null);
+            if (b.Out == Nobody) { s.won = false; s.Verdict = (mineTime != null ? mineTime + "\n" : "") + "A RUN ALONE, NOBODY IN THE OTHER LANE" + (a.Red ? " - RED LIGHT" : a.Out != null ? " - " + a.Out : ""); s.OneLine = $"{s.car[0]} alone | reaction {s.row[mine][0]} | quarter {s.row[mine][6]} at {s.row[mine][7]}{(a.Red ? ", RED LIGHT" : a.Out != null ? ", " + a.Out : "")}"; return s; }
             string by = a.Finished && b.Finished && why == null ? " BY " + N(c.Margin, "0.000") + " SECONDS" : "";
             string end = w < 0 ? "NO WINNER" : s.won ? "YOU WIN" + by : "YOU LOSE" + by;
             s.Verdict = (mineTime != null ? mineTime + "\n" : "") + end + (why != null ? " - " + why : "");

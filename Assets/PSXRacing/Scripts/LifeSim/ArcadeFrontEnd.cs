@@ -486,6 +486,9 @@ namespace PSXRacing.LifeSim
             return twin >= 0 ? twin : course;
         }
 
+        /// <summary>Does the weather chosen here shut the drag strip?</summary>
+        DragWeather.Shut StripShut() => DragWeather.Of(Seasons.AtPicks("Charlotte", Hour, conditions.Picks, conditions.Day));
+
         void BuildCard()
         {
             int venue = Venue();
@@ -552,7 +555,12 @@ namespace PSXRacing.LifeSim
                 ry -= 54f;
             }
 
-            if (t.strip)   // two ways in: with a pair or two before him, or straight at the tree
+            if (t.strip && StripShut() is var shut && shut != DragWeather.Shut.No)   // (no sanctioned runs in the rain: he chose this weather, he can choose another)
+            {
+                var no = Named(MenuKit.Button(body, "CLOSED: " + DragWeather.Word(shut) + "\nCHANGE THE CONDITIONS  >>", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(rx, w), ry), new Vector2(w, 56f), () => { optBack = "card"; Go("options"); }, 19), "start_closed");
+                MenuKit.FitOneLine(no.GetComponentInChildren<Text>(), w - 20f);
+            }
+            else if (t.strip)   // two ways in: with a pair or two before him, or straight at the tree
             {
                 float half = (w - 8f) * 0.5f;
                 Named(MenuKit.Button(body, "GET IN LINE  >>", new Vector2(0.5f, 1f), new Vector2(rx + half * 0.5f, ry), new Vector2(half, 56f),
@@ -1038,6 +1046,7 @@ namespace PSXRacing.LifeSim
             if (spec == null) { Toast("PICK A CAR"); return; }
             if (kind == ArcadeMode.Kind.Cruise) { Roam(spec, null); return; }
             int venue = Venue();
+            if (venue == TrackCatalog.StripIndex && StripShut() != DragWeather.Shut.No) { Toast("THE STRIP IS CLOSED: " + DragWeather.Word(StripShut())); return; }
             if (venue == TrackCatalog.StripIndex) { Roam(spec, () => DragVisit.Ask(seat, false)); return; }
             if (venue < 0 || !TrackCatalog.Offered(venue)) { Toast("PICK A COURSE"); Go("courses"); return; }
             int scene = TrackCatalog.SceneIndex(venue);

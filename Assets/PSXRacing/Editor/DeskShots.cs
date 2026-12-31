@@ -94,6 +94,11 @@ namespace PSXRacing.EditorTools
                 P("strip_tracks_best", strip, before: timed);
                 P("strip_tracks_dark", strip, night: true, before: timed);
                 P("strip_tracks_booked", strip, before: s => LifeRules.Book(s, s.day, s.slotIndex, TrackCatalog.IndexOf("LakeLure"), false, -1, -1));
+                // (dragrain-1230) shut: a block of the calendar in which it rains
+                Action<LifeState> rain = s => { for (int d = s.day; d < s.day + 200; d++) for (int k = 1; k < 5; k++) if (DragWeather.At(d, TimeOfDay.ForSlot(k, d)) == DragWeather.Shut.Rain) { s.day = d; s.slotIndex = k; return; } };
+                P("strip_tracks_rain", strip, before: rain);
+                P("strip_site_rain", Site(DragVisit.PlaceId), before: rain);
+                P("strip_map_rain", s => Set(s, "pcView", "map"), before: rain);
                 P("strip_site", Site(DragVisit.PlaceId));
                 P("strip_site_best", Site(DragVisit.PlaceId), before: timed);
                 P("strip_site_booked", Site(DragVisit.PlaceId), night: true, before: s => LifeRules.Book(s, s.day, s.slotIndex, TrackCatalog.IndexOf("LakeLure"), false, -1, -1));
@@ -218,7 +223,7 @@ namespace PSXRacing.EditorTools
             if (HomeMail.All(s).FindIndex(m => HomeMail.KindOf(m) == HomeMail.Kind.Bill) < 0) L(0, "BILL: RENT, January", "Rent for the house, January.\n\nAmount due: $450\nDue date: Sat Jan 1\n\nIt is taken from your money on that day with the other bills.");
         }
 
-        static readonly string[] Everywhere = { "desk", "lean", "close_ring", "two", "many", "tracks_mountain", "addr", "boot_door", "strip_tracks", "strip_tracks_best", "strip_tracks_booked", "strip_site", "strip_site_best", "dyno_two", "dyno_sheet" }, Often = { "lean_ring", "lean_away", "web", "boot_check", "foot_folder", "foot_cds", "herald", "site_junkyard", "dealer", "map" };
+        static readonly string[] Everywhere = { "desk", "lean", "close_ring", "two", "many", "tracks_mountain", "addr", "boot_door", "strip_tracks", "strip_tracks_rain", "strip_site_rain", "strip_map_rain", "strip_tracks_best", "strip_tracks_booked", "strip_site", "strip_site_best", "dyno_two", "dyno_sheet" }, Often = { "lean_ring", "lean_away", "web", "boot_check", "foot_folder", "foot_cds", "herald", "site_junkyard", "dealer", "map" };
 
         /// <summary>The pictures looked at first are taken first (a run can be cut short).</summary>
         static List<Page> FirstThings(List<Page> all)
