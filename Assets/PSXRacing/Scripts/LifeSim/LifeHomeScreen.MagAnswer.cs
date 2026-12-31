@@ -48,11 +48,20 @@ namespace PSXRacing.LifeSim
         /// <summary>The car of a printed race: his own as it stands today, or (sold since) one like it. False: nobody knows which it was.</summary>
         bool MagPhoto(Transform on, FootageUse u, Tapes.Header file, float left, float top, float w, float h)
         {
+            var still = StillOf(file);
+            if (still != null)
+            {
+                PcRect(on, "StillRim", left, top, w, h, new Color(0.13f, 0.13f, 0.14f, 1f));
+                FillPicture(on, still, left + 2f, top - 2f, w - 4f, h - 4f);
+                return true;
+            }
             string id = !string.IsNullOrEmpty(u.car) ? u.car : file != null && file.playerIndex >= 0 && file.playerIndex < file.cars.Count ? file.cars[file.playerIndex].specId ?? "" : "";
             var spec = CarCatalog.Get(id);
             if (spec == null) return false;
             var own = S.ActiveCar != null && S.ActiveCar.specId == id ? S.ActiveCar : S.cars.Find(c => c != null && c.specId == id);
-            if (own != null) CarPhotoBox(on, own, left, top, w, h); else LotPicFill(LotPicture(on, left, top, w, h), spec);
+            var ground = new Color(0.86f, 0.85f, 0.81f, 1f);
+            PcRect(on, "PhotoGround", left, top, w, h, ground);
+            CarPortrait(on, own, spec, left, top, w, h, ground);
             return true;
         }
 
@@ -106,11 +115,11 @@ namespace PSXRacing.LifeSim
             ry -= 44f;
             if (ran)
             {
-                float now = legal ? S.racingRep : S.streetRep;
+                int now = LifeRules.RepShown(legal ? S.racingRep : S.streetRep);
                 EvLine(RaceFootage.RepWord(u.mag), 20, tx, ry, tw, 24f, MenuKit.Accent, TextAnchor.MiddleLeft, true, null, 0.9f);
                 ry -= 26f;
                 EvLine(u.gain > 0 ? "+" + u.gain : "FULL", 56, tx, ry, tw * 0.5f, 62f, u.gain > 0 ? MenuKit.Good : Color.white, TextAnchor.MiddleLeft, true, null, 1f);
-                EvLine(Mathf.RoundToInt(now) + " / 100", 28, tx + tw * 0.5f, ry, tw * 0.5f, 62f, Color.white, TextAnchor.MiddleRight);
+                EvLine(now + " / 100", 28, tx + tw * 0.5f, ry, tw * 0.5f, 62f, Color.white, TextAnchor.MiddleRight);
                 ry -= 70f;
                 CdBar(null, tx, ry, tw, 14f, now / 100f, MenuKit.Good);
                 ry -= 34f;

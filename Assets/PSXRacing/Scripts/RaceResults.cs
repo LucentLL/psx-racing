@@ -74,7 +74,7 @@ namespace PSXRacing
 
         // =================== who came in when ===================
 
-        sealed class Came { public string place, driver, car, time, gap; public bool you, outOf; }
+        public sealed class Came { public string place, driver, car, time, gap; public bool you, outOf; }
 
         static readonly string[] Drivers =
         {
@@ -106,6 +106,7 @@ namespace PSXRacing
 
         List<Came> Order()
         {
+            if (stagedOrder != null) return stagedOrder;
             var list = new List<Came>();
             var field = new List<RaceManager.CarProgress>();
             foreach (var p in rm.Progress.Values) if (p.car != null) field.Add(p);
@@ -166,12 +167,12 @@ namespace PSXRacing
 
             // ---- 1. the finishing order ----
             const float Cap = 34f;
-            LifeHomeScreen.SheetKit.Round(page, "Order", left, y0, lw, room, Box, 10f);
+            float rh = Mathf.Min(cars <= 3 ? (tight ? 64f : 84f) : tight ? 48f : 62f, (room - Cap - 8f) / Mathf.Max(1, cars));
+            LifeHomeScreen.SheetKit.Round(page, "Order", left, y0, lw, Mathf.Min(room, Cap + cars * rh + 6f), Box, 10f);
             Line("FINISHING ORDER", 20, left + 14f, y0 - 4f, lw * 0.5f, Cap - 4f, MenuKit.Accent);
-            bool laps = t != null && !rm.Sprint && rm.path != null && !rm.path.HasEnds && me != null && !me.outOf;
-            float best = rm.playerCar != null ? rm.GetProgress(rm.playerCar)?.bestLapTime ?? 0f : 0f;
+            bool laps = stagedLap > 0f || rm != null && t != null && !rm.Sprint && rm.path != null && !rm.path.HasEnds && me != null && !me.outOf;
+            float best = rm == null ? stagedLap : rm.playerCar != null ? rm.GetProgress(rm.playerCar)?.bestLapTime ?? 0f : 0f;
             if (laps && best > 0f) Line("YOUR BEST LAP  " + Clock(best), 20, left + lw * 0.5f, y0 - 4f, lw * 0.5f - 14f, Cap - 4f, Silver, TextAnchor.MiddleRight);
-            float rh = Mathf.Min(tight ? 48f : 62f, (room - Cap - 8f) / Mathf.Max(1, cars));
             bool two = rh >= 47f && lw < 760f;
             float tw = 118f, gw = 96f;
             for (int i = 0; i < cars; i++)
@@ -260,11 +261,15 @@ namespace PSXRacing
 
         // =================== tools ===================
 
+        List<Came> stagedOrder;
+        float stagedLap;
+
         /// <summary>TOOLS: the page over whatever is there, with this order and this sheet (the editor's pictures).</summary>
-        public static RaceResults Staged(RaceManager race, RaceSheet with)
+        public static RaceResults Staged(List<Came> order, RaceSheet with, bool lap)
         {
             var r = new GameObject("RaceResults").AddComponent<RaceResults>();
-            r.rm = race;
+            r.stagedOrder = order;
+            r.stagedLap = lap ? 97.412f : 0f;
             r.sheet = with;
             r.canvas = MenuKit.Canvas(r.transform, "ResultsCanvas", 150);
             r.Draw(r.Order());

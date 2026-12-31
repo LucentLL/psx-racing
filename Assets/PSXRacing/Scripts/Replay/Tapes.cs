@@ -1072,6 +1072,7 @@ namespace PSXRacing
                 why = LifeSim.RaceFootage.Up ? "THE DISK IS FULL OR LOCKED" : "THE TAPE JAMMED (" + e.GetType().Name + ")";
                 return null;
             }
+            foreach (var sh in sources) if (File.Exists(RaceStill.FileOf(sh.path))) { RaceStill.Copied(sh.path, h.path); break; }
             // Written: the originals are taped over (files on a computer stay where they are).
             if (!LifeSim.RaceFootage.Up) foreach (var sh in sources) Remove(sh);
             return h;
@@ -1174,7 +1175,7 @@ namespace PSXRacing
         public static bool Remove(Header h)
         {
             if (h == null || string.IsNullOrEmpty(h.path)) return false;
-            try { if (File.Exists(h.path)) File.Delete(h.path); return !File.Exists(h.path); }
+            try { if (File.Exists(h.path)) File.Delete(h.path); RaceStill.Gone(h.path); return !File.Exists(h.path); }
             catch (System.Exception e) { Debug.LogWarning("[Tapes] remove: " + e.Message); return false; }
         }
     }

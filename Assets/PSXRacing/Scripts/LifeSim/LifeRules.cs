@@ -1368,6 +1368,9 @@ namespace PSXRacing.LifeSim
         public static int RefuelCost(OwnedCar car) =>
             car == null ? 0 : FuelProfile.For(car).CostToFill(car.fuel);
 
+        /// <summary>Rep as it is written, the same number on every page: whole, never rounded up to a level that is not reached yet.</summary>
+        public static int RepShown(float rep) => Mathf.FloorToInt(rep + 0.001f);
+
         // ---------------- what a race moves ----------------
 
         /// <summary>What the boards said of the race that is being banked.</summary>

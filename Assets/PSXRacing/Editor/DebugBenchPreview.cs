@@ -27,7 +27,7 @@ namespace PSXRacing.EditorTools
     /// uses — and fails loudly on a control nothing points at, which is the
     /// one thing about a page like this a picture can never show.
     /// </summary>
-    public static class DebugBenchPreview
+    public static partial class DebugBenchPreview
     {
         static readonly (string name, int w, int h)[] Sizes =
         {

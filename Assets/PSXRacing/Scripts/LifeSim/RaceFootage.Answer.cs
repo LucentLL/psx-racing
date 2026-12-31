@@ -91,7 +91,7 @@ namespace PSXRacing.LifeSim
             {
                 float before = legal ? s.racingRep : s.streetRep, after = Mathf.Min(100f, before + CredOf(s, u.mag, u.level));
                 if (legal) s.racingRep = after; else s.streetRep = after;
-                u.gain = Mathf.RoundToInt(after - before);
+                u.gain = LifeRules.RepShown(after) - LifeRules.RepShown(before);
                 string rep = u.gain > 0 ? RepWord(u.mag) + " +" + u.gain : "";
                 subject = name + " RAN YOUR RACE";
                 body = "\"" + u.head + "\"\n" + u.title + ".\n\nIt got " + LevelWord(u.level) + ", and it is on our site for all of " + MonthOf(s.day) + "." +
@@ -185,6 +185,7 @@ namespace PSXRacing.LifeSim
                 string to = Path.Combine(AsideDir, Path.GetFileName(h.path));
                 if (File.Exists(to)) File.Delete(to);
                 File.Move(h.path, to);
+                RaceStill.Moved(h.path, to);
                 return true;
             }
             catch (Exception e) { Debug.LogWarning("[Footage] aside: " + e.Message); return false; }

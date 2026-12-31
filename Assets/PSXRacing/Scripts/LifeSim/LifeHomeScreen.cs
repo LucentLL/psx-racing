@@ -1522,16 +1522,18 @@ namespace PSXRacing.LifeSim
                             LifeRules.SlotNames[Mathf.Clamp(S.slotIndex, 0, LifeRules.SlotCount - 1)] +
                             (weather != null ? "  ·  " + weather : "") +
                             (S.debugMode ? "  ·  DEBUG" : "");
+            // Both kinds by name (coordinator, 2026-12-31: a magazine brought RACING REP +3 and the one number up here, the street's, stood still).
+            int street = LifeRules.RepShown(S.streetRep), racing = LifeRules.RepShown(S.racingRep);
             healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + " (" + LifeRules.HealthLabel(S.health) + ")" +
-                              "   REP " + Mathf.RoundToInt(S.streetRep) + " (" + LifeRules.StreetTier(S.streetRep).name + ")";
+                              "   STREET REP " + street + " (" + LifeRules.StreetTier(S.streetRep).name + ")   RACING REP " + racing;
             // On a 4:3 screen the two lines run into each other when both are long ("AFTERNOON  ·  56F" and "INNER CIRCLE",
             // 2026-12-25): the words in brackets go, the health's first. (The width from MenuKit: the canvas itself does not
             // know its own yet on the first page.)
             float headRoom = MenuKit.HalfWidth * 2f - 60f - 24f;
             if (dateText.preferredWidth + healthText.preferredWidth > headRoom)
-                healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + "   REP " + Mathf.RoundToInt(S.streetRep) + " (" + LifeRules.StreetTier(S.streetRep).name + ")";
+                healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + "   STREET REP " + street + "   RACING REP " + racing;
             if (dateText.preferredWidth + healthText.preferredWidth > headRoom)
-                healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + "   REP " + Mathf.RoundToInt(S.streetRep);
+                healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + "   STREET " + street + "   RACING " + racing;
 
             // The turntable is off unless the page about to be built asks for
             // it. Rebuild destroys the RawImage that was showing it, so a viewer
@@ -7508,7 +7510,7 @@ namespace PSXRacing.LifeSim
                 MenuKit.Accent, aliasW * 1.6f, height: 26f, bold: true);
             MenuKit.Label(body, "YOU ARE #" + myRank + " OF " + board.Count + "  ·  " +
                     (mine != null ? mine.wins + "W " + mine.losses + "L" : "0W 0L") +
-                    "  ·  REP " + Mathf.RoundToInt(S.streetRep),
+                    "  ·  STREET REP " + LifeRules.RepShown(S.streetRep),
                 MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColR, y),
                 TextAnchor.MiddleRight, MenuKit.Dim, span * 0.62f, height: 26f);
             y -= 26f;

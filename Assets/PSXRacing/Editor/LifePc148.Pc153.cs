@@ -67,6 +67,8 @@ namespace PSXRacing.EditorTools
                 Page("13_mail", "mail", s => { Sent(s, "legal", 3); foreach (var u in s.footage) u.seen = true; return None(); });
             }
             finally { DeskSet.Boots = bootsWas; LifeHomeScreen.PcOnline = onlineWas; FootageShots.Done(); LifeSimManager.UseCareerSave(); }
+            LifeSimManager.UseScratchSave("Life148");
+            try { DebugBenchPreview.ShootResults(dir, his, Environment.GetEnvironmentVariable("PSX_PC153_OLDER") ?? his, only); } finally { LifeSimManager.UseCareerSave(); }
             Debug.Log("[LifePc148] pc153 pages -> " + dir + (cut == 0 ? ", no label clipped" : ", CLIPPED " + cut));
         }
     }

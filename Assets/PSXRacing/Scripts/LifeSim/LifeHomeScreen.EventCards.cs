@@ -169,7 +169,7 @@ namespace PSXRacing.LifeSim
             Tab(tabs++, "street", "STREET", street);
             Tab(tabs++, "results", "RESULTS", results);
             float rx = ColL + tabs * (tw + G) + 10f, rw = ColR - rx;
-            EvLine("SIGNED UP FOR " + Events.SignedUpCount(S) + "  ·  RACING REP " + Mathf.FloorToInt(S.racingRep) + "  ·  STREET REP " + Mathf.FloorToInt(S.streetRep), 22,
+            EvLine("SIGNED UP FOR " + Events.SignedUpCount(S) + "  ·  RACING REP " + LifeRules.RepShown(S.racingRep) + "  ·  STREET REP " + LifeRules.RepShown(S.streetRep), 22,
                 rx, y, rw, th * 0.5f, Color.white, TextAnchor.MiddleRight);
             EvLine(results ? "WHAT YOUR ENTRIES CAME TO" : drags ? "THE QUARTER MILE  ·  EIGHT CARS, THE LOSER IS OUT  ·  NO RUNS IN RAIN" : street ? "FRI TO SUN AT NIGHT, IN TRAFFIC  ·  THE POT IS THE BUY-INS" : "SAT AND SUN, ROADS CLOSED, NO TRAFFIC  ·  PLACES 1 TO 6 PAY", 20,
                 rx, y - th * 0.5f, rw, th * 0.5f, EvSilver, TextAnchor.MiddleRight, false, null, 0.86f);

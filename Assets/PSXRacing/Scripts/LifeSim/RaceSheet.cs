@@ -72,8 +72,8 @@ namespace PSXRacing.LifeSim
             if (pay.Count == 0) pay.Add(new Pay { what = RaceHandoff.IsPractice ? "PRACTICE: NO PURSE" : RaceHandoff.RecordRun ? "SOLO RUN: NO PURSE" : "NO PRIZE", value = "$0" });
             void Rep(string name, float from, float to)
             {
-                int d = Mathf.RoundToInt(to) - Mathf.RoundToInt(from);
-                if (d != 0) pay.Add(new Pay { what = name, value = (d > 0 ? "+" : "-") + Mathf.Abs(d) + "  (" + Mathf.RoundToInt(to) + ")", sign = Math.Sign(d) });
+                int d = LifeRules.RepShown(to) - LifeRules.RepShown(from);
+                if (d != 0) pay.Add(new Pay { what = name, value = (d > 0 ? "+" : "-") + Mathf.Abs(d) + "  (NOW " + LifeRules.RepShown(to) + ")", sign = Math.Sign(d) });
             }
             Rep("STREET REP", was.streetRep, s.streetRep);
             Rep("RACING REP", was.racingRep, s.racingRep);
@@ -145,7 +145,7 @@ namespace PSXRacing.LifeSim
                 rows.Add(new Stand
                 {
                     place = "#" + (i + 1), name = you ? "YOU" : name(board[i]), you = you,
-                    value = you && rankWas > 0 && rankWas != i + 1 ? (i + 1 < rankWas ? "UP FROM #" : "DOWN FROM #") + rankWas : board[i].wins + "-" + board[i].losses,
+                    value = you && rankWas > 0 && rankWas != i + 1 ? (i + 1 < rankWas ? "UP FROM #" : "DOWN FROM #") + rankWas : board[i].wins + "W  " + board[i].losses + "L",
                     sign = you && rankWas > 0 ? Math.Sign(rankWas - (i + 1)) : 0,
                 });
             }
@@ -156,7 +156,6 @@ namespace PSXRacing.LifeSim
             if (c == null) return;
             title = "THE " + c.shortName + " CLUB";
             Around(Clubs.Board(s, c), Clubs.PlayerRank(was, c), 7, r => r.alias);
-            note = "WON - LOST, FOR EACH DRIVER";
         }
 
         void OfList(LifeState was, LifeState s)

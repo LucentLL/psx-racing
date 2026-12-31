@@ -201,7 +201,7 @@ namespace PSXRacing.LifeSim
                 cam.aspect = aspect;
                 if (RenderRoom(aspect)) return;   // envpacks-1224: the car in one of the rooms (CarViewer.Room.cs)
             }
-            foreach (var r in new Renderer[] { floorPool, backGlow, softShadow }) if (r != null && !r.enabled) r.enabled = true;
+            foreach (var r in new Renderer[] { floorPool, backGlow, softShadow }) if (r != null) { bool want = !stageGround || r == softShadow; if (r.enabled != want) r.enabled = want; }
             cam.fieldOfView = StudioFov / Mathf.Max(1f, PreviewZoom);
             cam.aspect = aspect;
             PlaceStudioCamera(aspect);
@@ -263,6 +263,7 @@ namespace PSXRacing.LifeSim
 
         void EnsureStudioTargets()
         {
+            if (fixedStage) return;   // (a still has targets of its own: CarViewer.Portrait.cs)
             Vector2 px = PanelPixels(studioImage, new Vector2(1280f, 520f));
             float k = px.x > MaxStudioW ? MaxStudioW / px.x : 1f;
             int w = Mathf.Max(64, Mathf.RoundToInt(px.x * k));
