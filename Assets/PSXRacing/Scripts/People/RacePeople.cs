@@ -1,0 +1,239 @@
+using System.Collections.Generic;
+using PSXRacing.LifeSim;
+using UnityEngine;
+
+namespace PSXRacing.People
+{
+    /// <summary>
+    /// THE PEOPLE OF A RACE (owner, 2026-12-31, slides 21 to 23: "Now that we have character models, there should be race starters/flaggers", "And
+    /// celebration at the finish line", "All checkpoints that are recorded must either have a character standing there to record ..."). A street race:
+    /// somebody stands ahead of the first two cars with the arms out, puts them up at 3, runs to the roadside and drops them at GO; friends wait at the
+    /// finish. A sanctioned race: one with a flag, behind the barrier. And at every place the replay is filmed from, somebody with a camcorder.
+    /// All of it follows the race's clock (RaceReplay.SceneTime), so the replay has the same people doing the same things. None of them is solid and
+    /// none stands on the road once cars move: who sees a car come at him steps aside (<see cref="Guest.Mind"/>).
+    /// </summary>
+    public sealed partial class PeopleLife
+    {
+        /// <summary>LAB row "racepeople": starter, finish line, flagger. The camera people have their own (FilmSpots.On).</summary>
+        public static bool AtRaces { get; set; } = System.Environment.GetEnvironmentVariable("PSX_RACEPEOPLE") is string v ? v == "1" : PlatformProfile.PC;
+
+        /// <summary>One of them.</summary>
+        public sealed class Guest
+        {
+            public Person p; public GameObject holds; public Vector3 home; public Quaternion facing; public int idle, joy; public float late;
+            Vector3 off, way; float fleeUntil; bool away;
+            /// <summary>A car that will pass closer than this within the next second makes him step aside, at a run.</summary>
+            const float NearM = 1.9f, AheadS = 1.1f, FleeMS = 5.5f;
+
+            public bool Minding => away;
+            /// <summary>He watches the cars: out of the way of one that leaves the road. True while he moves.</summary>
+            public bool Mind(List<(Vector3 at, Vector3 v)> cars, float dt)
+            {
+                Vector3 me = home + off; float now = Time.time;
+                foreach (var (at, v) in cars)
+                {
+                    Vector3 d = me - at; d.y = 0f; if (d.sqrMagnitude > 45f * 45f || v.sqrMagnitude < 9f) continue; Vector3 w = v; w.y = 0f; float s = w.magnitude; w /= s;
+                    // (the nose is 2.2 m ahead of the middle: he goes by the nearest point of the way it will drive)
+                    float on = Mathf.Clamp(Vector3.Dot(d, w), 0f, s * AheadS + 3f); Vector3 side = d - w * on; if (side.sqrMagnitude > NearM * NearM) continue;
+                    var r = Vector3.Cross(Vector3.up, w); way = (Vector3.Dot(side, r) >= 0f ? r : -r) + w * 0.25f; way.Normalize(); fleeUntil = now + 0.45f;
+                }
+                if (now < fleeUntil && dt > 0f)
+                {
+                    Vector3 next = me + way * FleeMS * dt; if (Under(next, me.y, out float y) && !Physics.Raycast(me + Vector3.up * 0.8f, way, 0.5f, ~((1 << 2) | (1 << LayerMask.NameToLayer("Foliage"))), QueryTriggerInteraction.Ignore)) { next.y = y; off = next - home; }
+                    if (!away) { away = true; p.Follow(null); p.Pace(FleeMS / RunMS); p.Act(PeopleKit.Run); }
+                    p.transform.SetPositionAndRotation(home + off, Quaternion.Slerp(p.transform.rotation, Quaternion.LookRotation(way), 14f * dt)); return true;
+                }
+                if (away) { away = false; p.Pace(1f); p.Act(idle); p.transform.rotation = facing; }
+                return false;
+            }
+        }
+        /// <summary>The run's own speed over the ground at its own pace (moves.py: 0.66 m a step in 0.25 s).</summary>
+        const float RunMS = 2.6f;
+
+        /// <summary>The ground he walks on: road, sidewalk or grass, never a car.</summary>
+        static bool Under(Vector3 at, float near, out float y)
+        {
+            y = near; if (!Physics.Raycast(new Vector3(at.x, near + 1.6f, at.z), Vector3.down, out var hit, 4f, ~((1 << 2) | (1 << 4) | (1 << LayerMask.NameToLayer("Foliage"))), QueryTriggerInteraction.Ignore) || hit.rigidbody != null) return false;
+            y = hit.point.y; return true;
+        }
+
+        // ---- the scene ---------------------------------------------------------------------------------------------------------------------
+        GameObject raceRoot; RaceManager raceOf; Guest starter; List<Guest> crowd; Guest flagger; bool startLaid, finishLaid; double goAt = double.MaxValue; float cheerUntil; int raceSeed;
+        Vector3 mark, aside; Quaternion markFace, asideFace; float runS;
+        readonly List<(Vector3 at, Vector3 v)> cars = new List<(Vector3, Vector3)>(); readonly Dictionary<CarController, (Vector3 at, double t, Vector3 v)> track = new Dictionary<CarController, (Vector3, double, Vector3)>();
+        PeopleKit.Coming fetching; static Material raceLike; Material raceShade;
+
+        
+        public static Guest TheStarter => me?.starter; public static Guest TheFlagger => me?.flagger; public static List<Guest> TheCrowd => me?.crowd;
+
+        void RaceForget()
+        {
+            if (raceRoot != null) Destroy(raceRoot); raceRoot = null; raceOf = null; starter = flagger = null; crowd = null; startLaid = finishLaid = false; goAt = double.MaxValue; cheerUntil = 0f; track.Clear();
+            fetching?.Leave(); fetching = null; film.Clear(); if (raceLike != null) Destroy(raceLike); raceLike = null; raceShade = null;
+        }
+
+        /// <summary>He is loaded, or he is asked for now (one at a time, so that no frame has two to take in).</summary>
+        internal bool Fetch(int id) { if (PeopleKit.Has(id)) return true; if (fetching == null) fetching = new PeopleKit.Coming(id); if (fetching.Step(false)) fetching = null; return PeopleKit.Has(id); }
+
+        static bool Sanctioned => EventClosures.SanctionedEventRunning();
+        static bool IsRace(RaceManager rm) => !RaceHandoff.FreeRoam && !RaceHandoff.Delivery && !RaceHandoff.TestDrive && !RaceHandoff.Solo && !RaceHandoff.RecordRun && rm.allCars.Count > 1 && !TapePlayback.Active;
+        static bool Dry => !WeatherFx.Raining && !WeatherFx.Snowing;
+        /// <summary>The race's points are known once the grid is recorded (RacePlan.For keeps the first answer).</summary>
+        static RacePlan PlanOf(RaceManager rm) { var rp = RaceReplay.Instance; return rp == null || rp.TrackCount == 0 || rp.FrameCount < 2 ? null : RacePlan.For(rm, rp); }
+
+        void RaceTick()
+        {
+            var rm = RaceManager.Instance; if (rm == null || !AtRaces && !FilmSpots.On || DragStrip.Site != null || !PeopleKit.Ready) { if (raceRoot != null) RaceForget(); return; }
+            if (raceOf != rm) { RaceForget(); raceOf = rm; raceSeed = (RaceHandoff.CalendarDay * 31 + RaceHandoff.TrackIndex * 7) & 0xffff; }
+            if (raceRoot == null) raceRoot = new GameObject("People at the race");
+            if (raceLike == null) { var sh = Shader.Find("PSX/Lit"); if (sh == null) return; raceLike = new Material(sh) { name = "Race people", hideFlags = HideFlags.DontSave }; }
+            if (raceShade == null) raceShade = Shade();
+            var cam = Camera.main; if (cam == null) return; Vector3 eye = cam.transform.position; double t = RaceReplay.SceneTime; float dt = Time.deltaTime;
+
+            // where the cars are and where they go (a replay moves them by hand: their own speed says nothing)
+            cars.Clear();
+            foreach (var c in rm.allCars)
+            {
+                if (c == null || !c.isActiveAndEnabled) continue; Vector3 at = c.transform.position, v = Vector3.zero;
+                if (track.TryGetValue(c, out var was)) { v = was.v; double d = t - was.t; if (d > 0.04) { v = (at - was.at) / (float)d; if (v.sqrMagnitude > 130f * 130f) v = Vector3.zero; track[c] = (at, t, v); } else if (d < 0) track[c] = (at, t, Vector3.zero); }
+                else track[c] = (at, t, Vector3.zero);
+                cars.Add((at, v));
+            }
+            if (!RaceReplay.Playing) { if (rm.State == RaceManager.RaceState.Countdown) goAt = double.MaxValue; else if (goAt == double.MaxValue) goAt = t; }
+
+            if (AtRaces && IsRace(rm))
+            {
+                if (!startLaid && !rm.RollingStart && rm.State == RaceManager.RaceState.Countdown) LayStart(rm);
+                if (!finishLaid) LayFinish(rm, eye);
+                // (before GO the count says how long it is; afterward, and in a replay, the clock)
+                float s = !RaceReplay.Playing && rm.State == RaceManager.RaceState.Countdown ? -Mathf.Max(0f, rm.CountdownRemaining - 1f) - (LaunchGrid.Staging ? 1f : 0f) : goAt == double.MaxValue ? 99f : (float)(t - goAt);
+                if (starter != null) Signal(s, dt); if (flagger != null) Flag(rm, s, dt); if (crowd != null) Cheer(dt);
+            }
+            FilmTick(rm, eye, dt);
+        }
+
+        Guest Come(int id, int kind, Vector3 at, Quaternion facing, string role)
+        {
+            var f = PeopleKit.Load(id); var p = Person.Put(raceRoot.transform, f, kind, at, facing, raceLike, raceShade, raceSeed + id, role); if (p == null) return null;
+            foreach (int next in new[] { PeopleKit.Run, kind == PeopleKit.Signal ? PeopleKit.Stand : PeopleKit.Cheer }) { int l = f.LoopOf(next); if (l >= 0) f.Shadow(l); }   // (made now, not in the middle of the race)
+            p.BesideRoad(); return new Guest { p = p, home = at, facing = facing, idle = kind, joy = PeopleKit.Cheer };
+        }
+
+        // ---- the start ---------------------------------------------------------------------------------------------------------------------
+        /// <summary>Where the runner stands ahead of the first cars' noses (their middles are 2.2 m behind them).</summary>
+        const float AheadM = 4.7f, RunFastMS = 5.2f, SafeBefore = 0.8f, RunLongS = 1.65f;
+
+        void LayStart(RaceManager rm)
+        {
+            int who = PeopleCast.Shuffled(PeopleCast.Starters, raceSeed)[0]; if (!Fetch(Sanctioned ? PeopleCast.Flagger : who)) return;
+            if (cars.Count < 2 || RaceManager.HoldCountdown != null && RaceManager.HoldCountdown()) return; startLaid = true;   // (the city is still coming: its ground is not there to stand on)
+            var lead = rm.allCars.Find(c => c != null && c.isActiveAndEnabled); if (lead == null) return; Vector3 h = lead.transform.forward; h.y = 0f; h.Normalize(); Vector3 r = Vector3.Cross(Vector3.up, h);
+            float front = float.MinValue; Vector3 o = lead.transform.position; foreach (var c in cars) front = Mathf.Max(front, Vector3.Dot(c.at - o, h));
+            var row = cars.FindAll(c => Vector3.Dot(c.at - o, h) > front - 4f); row.Sort((a, b) => Vector3.Dot(a.at - o, r).CompareTo(Vector3.Dot(b.at - o, r)));
+            Vector3 mid = row.Count > 1 ? (row[0].at + row[1].at) * 0.5f : row[0].at; mid += h * (front - Vector3.Dot(mid - o, h));
+            float half = rm.path != null ? Mathf.Max(rm.path.HalfAt(rm.path.NearestIndex(mid), 1f), rm.path.HalfAt(rm.path.NearestIndex(mid), -1f)) : 5f;
+            Vector3 centre = rm.path != null ? rm.path.GetPoint(rm.path.NearestIndex(mid)) : mid; centre += h * Vector3.Dot(mid - centre, h);
+            if (Sanctioned) { LayFlagger(centre, h, r, half); return; }
+
+            // the roadside he will be at when they go: the nearer side first, ground to stand on, nothing between
+            mark = mid + h * AheadM; if (row.Count < 2) mark += r * (Vector3.Dot(centre - mid, r) >= 0f ? -2.6f : 2.6f); if (!Under(mark, mid.y, out float my)) return; mark.y = my;
+            bool found = false; float best = float.MaxValue;
+            for (int k = 0; k < 2; k++)
+                foreach (float along in new[] { 1.5f, 4f, -1f, 7f }) foreach (float lat in new[] { 1.6f, 2.4f, 3.4f, 4.6f })
+                {
+                    float side = k == 0 ? 1f : -1f; Vector3 at = centre + r * side * (half + lat) + h * (AheadM + along); if (!RacePlan.Stand(at, mid.y, r * side, false, out var e)) continue; at.y = e.y - RacePlan.EyeM;
+                    float far = (at - mark).magnitude; if (far >= best || far > 13f || Mathf.Abs(at.y - mark.y) > 0.7f || Physics.Linecast(mark + Vector3.up * 0.7f, at + Vector3.up * 0.7f, ~((1 << 2) | (1 << LayerMask.NameToLayer("Foliage"))), QueryTriggerInteraction.Ignore)) continue;
+                    best = far; aside = at; found = true; asideFace = Quaternion.LookRotation(-r * side * 0.6f - h);
+                }
+            if (!found) { Debug.Log("[People] no roadside within reach of this start: no starter"); return; }
+            // (a wide road: he stands ahead of the outer car, as far in as he can come back from in time)
+            if (best > RunFastMS * RunLongS) { mark = aside + (mark - aside) * (RunFastMS * RunLongS / best); if (Under(mark, mid.y, out my)) mark.y = my; best = RunFastMS * RunLongS; }
+            markFace = Quaternion.LookRotation(-h); runS = Mathf.Clamp(best / RunFastMS, 0.4f, RunLongS);
+            starter = Come(who, PeopleKit.Signal, mark, markFace, "starter"); if (starter == null) return; starter.idle = PeopleKit.Stand; starter.p.Act(PeopleKit.Signal, 1.2f);
+            Debug.Log($"[People] starter {who} between {row.Count} cars, {best:0.0} m from the roadside");
+        }
+
+        /// <summary><paramref name="s"/>: seconds to GO (below 0) or since. The same for a race and for its replay.</summary>
+        void Signal(float s, float dt)
+        {
+            float off = -SafeBefore, leave = off - runS; var p = starter.p;
+            if (s > 2.5f) { if (starter.Mind(cars, dt)) return; }
+            if (s < leave) { PutAt(p, mark, markFace); p.Act(PeopleKit.Signal, s < -2.99f ? 1.2f : 1.9f + Mathf.Clamp01((s + 2.99f) / 0.35f) * 0.75f); }                  // arms out; up at 3
+            else if (s < off) { float k = (s - leave) / runS; var at = Vector3.Lerp(mark, aside, k); if (Under(at, Mathf.Lerp(mark.y, aside.y, k), out float y)) at.y = y; p.Pace((aside - mark).magnitude / runS / RunMS); PutAt(p, at, Quaternion.LookRotation(Flat(aside - mark))); p.Act(PeopleKit.Run); }
+            else if (s < 0f) { p.Pace(1f); PutAt(p, aside, asideFace); p.Act(PeopleKit.Signal, Mathf.Lerp(1.9f, 2.7f, Mathf.Clamp01((s - off) / 0.4f))); }                 // both up at the roadside
+            else if (s < 0.9f) { PutAt(p, aside, asideFace); p.Act(PeopleKit.Signal, 3f + s); }                                                                            // GO: down
+            else { if (!starter.Minding) starter.home = aside; starter.facing = asideFace; if (s < 6f) p.Act(PeopleKit.Cheer); else p.Act(PeopleKit.Stand); }
+        }
+        static Vector3 Flat(Vector3 v) { v.y = 0f; return v.sqrMagnitude > 1e-6f ? v : Vector3.forward; }
+        static void PutAt(Person p, Vector3 at, Quaternion facing) { p.transform.SetPositionAndRotation(at, Quaternion.RotateTowards(p.transform.rotation, facing, Time.deltaTime > 0f ? 720f * Time.deltaTime : 180f)); p.Sunward(ToSun()); }
+
+        /// <summary>A closed road: he stands behind the barrier (or the wall) at the line, never on the race's side of it.</summary>
+        void LayFlagger(Vector3 centre, Vector3 h, Vector3 r, float half)
+        {
+            Vector3 at = default; bool found = false; float side = 1f; int solid = ~((1 << 2) | (1 << 4) | (1 << LayerMask.NameToLayer("Foliage")));
+            foreach (float along in new[] { AheadM + 3f, AheadM + 8f, AheadM - 1f, AheadM + 14f, AheadM + 22f })
+            {
+                for (int k = 0; k < 2 && !found; k++)
+                {
+                    side = k == 0 ? 1f : -1f; Vector3 c = centre + h * along; if (!Under(c, centre.y, out float cy)) continue; c.y = cy;
+                    if (Physics.Raycast(c + Vector3.up * 0.55f, r * side, out var wall, half + 9f, solid, QueryTriggerInteraction.Ignore) && wall.rigidbody == null && wall.distance > half - 1f)
+                    {
+                        // (over the wall: from above it down on the other side)
+                        Vector3 b = wall.point + r * side * 0.95f; if (Under(b, cy + 0.3f, out float by) && Mathf.Abs(by - cy) < 1.2f && !Physics.CheckCapsule(new Vector3(b.x, by + 0.5f, b.z), new Vector3(b.x, by + 1.6f, b.z), 0.28f, solid, QueryTriggerInteraction.Ignore)) { b.y = by; at = b; found = true; }
+                    }
+                }
+                if (found) break;
+            }
+            string where = "behind the barrier";
+            if (!found) { where = "at the roadside"; foreach (float lat in new[] { 4f, 5.5f, 3f, 7f }) for (int k = 0; k < 2 && !found; k++) { side = k == 0 ? 1f : -1f; Vector3 q = centre + h * (AheadM + 5f) + r * side * (half + lat); if (RacePlan.Stand(q, centre.y, r * side, false, out var e)) { q.y = e.y - RacePlan.EyeM; at = q; found = true; } } }
+            if (!found) { Debug.Log("[People] no place for a flagger at this line"); return; }
+            flagger = Come(PeopleCast.Flagger, PeopleKit.Stand, at, Quaternion.LookRotation(-r * side - h * 0.8f), "flagger"); if (flagger != null) { flagger.holds = Props.Flag(flagger.p, raceLike); Debug.Log("[People] flagger " + where); }
+        }
+
+        void Flag(RaceManager rm, float s, float dt)
+        {
+            if (flagger.Mind(cars, dt)) return; bool near = false; foreach (var c in cars) near |= c.v.sqrMagnitude > 64f && (c.at - flagger.home).sqrMagnitude < 170f * 170f;
+            bool over = rm.State == RaceManager.RaceState.Finished || RaceReplay.Playing || LastLap(rm); Props.FlagKind(flagger.holds, s < 12f ? 0 : 1);
+            flagger.p.Act(s > -0.1f && s < 5f || near && over && s > 12f ? PeopleKit.Wave : PeopleKit.Stand);
+        }
+        static bool LastLap(RaceManager rm) { var p = rm.playerCar != null ? rm.GetProgress(rm.playerCar) : null; return p == null || p.lap >= rm.totalLaps; }
+
+        // ---- the finish --------------------------------------------------------------------------------------------------------------------
+        public const float CrowdSeenM = 320f; const int CrowdOne = 6, CrowdOther = 3;
+
+        void LayFinish(RaceManager rm, Vector3 eye)
+        {
+            if (Sanctioned || !Dry) { finishLaid = true; return; }
+            var plan = PlanOf(rm); if (plan == null) return; int fi = plan.course.IndexOf(RacePoint.Kind.Finish); if (fi < 0) { finishLaid = true; return; }
+            var f = plan.course.points[fi]; if ((f.pos - eye).sqrMagnitude > CrowdSeenM * CrowdSeenM || !plan.Ensure(fi)) return;
+            var ids = PeopleCast.Shuffled(PeopleCast.Meet, raceSeed + 1); foreach (int id in PeopleCast.Starters) ids.Remove(id); int want = Mathf.Min(CrowdOne + CrowdOther, ids.Count);
+            for (int i = 0; i < want; i++) if (!Fetch(ids[i])) return;
+            finishLaid = true; crowd = new List<Guest>(); Vector3 h = f.heading, r = Vector3.Cross(Vector3.up, h); var rnd = new System.Random(raceSeed);
+            Vector3? lens = plan.stations[fi].lenses.Count > 0 ? plan.stations[fi].lenses[0].pos : (Vector3?)null; float lensSide = lens.HasValue ? Mathf.Sign(Vector3.Dot(lens.Value - f.pos, r)) : -1f; int next = 0;
+            for (int k = 0; k < 2; k++)
+            {
+                float side = k == 0 ? -lensSide : lensSide; int here = 0, most = k == 0 ? CrowdOne : CrowdOther;   // (the bigger group stands across from the camera)
+                for (int row = 0; row < 3 && here < most && next < want; row++) for (int i = 0; i < 9 && here < most && next < want; i++)
+                {
+                    float along = 7f - i * 1.05f + (float)rnd.NextDouble() * 0.3f + row * 0.4f, lat = 2.3f + row * 1.05f + (float)rnd.NextDouble() * 0.35f; if ((i + row) % 4 == 3) continue;
+                    Vector3 at = f.pos + h * along + r * side * (f.halfWidth + lat); if (!RacePlan.Stand(at, f.pos.y, r * side, false, out var e)) continue; at.y = e.y - RacePlan.EyeM;
+                    if (lens.HasValue && (Off(at, lens.Value, f.pos - h * 80f) < 0.9f || Off(at, lens.Value, f.pos) < 0.9f || Off(at, lens.Value, f.pos + h * 90f) < 0.9f)) continue;
+                    bool close = false; foreach (var g in crowd) close |= (g.home - at).sqrMagnitude < 0.75f * 0.75f; if (close) continue;
+                    var look = Quaternion.LookRotation(Flat(f.pos - h * (14f + 10f * (float)rnd.NextDouble()) - at)); var who = Come(ids[next++], next % 3 == 0 ? PeopleKit.Fold : next % 3 == 1 ? PeopleKit.Stand : PeopleKit.Hips, at, look, "finish"); if (who == null) continue;
+                    who.joy = next % 3 == 2 ? PeopleKit.Clap : PeopleKit.Cheer; who.late = 0.5f * (float)rnd.NextDouble(); crowd.Add(who); here++;
+                }
+            }
+            Debug.Log($"[People] {crowd.Count} at the finish");
+        }
+        /// <summary>How far a point lies from the line between two, on the map.</summary>
+        static float Off(Vector3 p, Vector3 a, Vector3 b) { p.y = a.y = b.y = 0f; Vector3 d = b - a; float k = Mathf.Clamp01(Vector3.Dot(p - a, d) / Mathf.Max(0.01f, d.sqrMagnitude)); return (p - a - d * k).magnitude; }
+
+        float joySince;
+        void Cheer(float dt)
+        {
+            if (crowd.Count == 0) return; bool near = false; Vector3 there = crowd[0].home; foreach (var c in cars) near |= c.v.sqrMagnitude > 49f && (c.at - there).sqrMagnitude < 130f * 130f;
+            float now = Time.time; if (near) { if (now > cheerUntil) joySince = now; cheerUntil = now + 9f; } bool joy = now < cheerUntil;
+            foreach (var g in crowd) { if (g.Mind(cars, dt)) continue; g.p.Act(joy && now - joySince > g.late ? g.joy : g.idle); }
+        }
+    }
+}

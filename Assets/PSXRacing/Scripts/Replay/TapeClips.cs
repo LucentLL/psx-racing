@@ -37,6 +37,9 @@ namespace PSXRacing
     {
         /// <summary>The camera picks the car up this far out and leaves it this far past.</summary>
         public const float InM = 150f, OutM = 70f;
+        // (owner, 2026-12-31: a shot lasts from the approach until the car is well past, so the engine is heard coming, passing and going in one piece)
+        static float ComeM => FilmSpots.On ? FilmSpots.ComeM : InM; static float ComeS => FilmSpots.On ? FilmSpots.ComeS : 0f;
+        static float GoneM => FilmSpots.On ? FilmSpots.GoneM : OutM; static float GoneS => FilmSpots.On ? FilmSpots.GoneS : 0f;
         /// <summary>The grid shot before the lights, seconds.</summary>
         public const float GridSeconds = 2.5f;
 
@@ -70,7 +73,7 @@ namespace PSXRacing
             while (move < n - 1 && f[move].speedKmh < 3f) move++;
             int startPass = Cross(course.points[iStart], f, n, 0);
             if (startPass < 0) startPass = move;
-            int startOut = Ahead(dist, n, Mathf.Max(startPass, move), OutM);
+            int startOut = Ahead(dist, n, Mathf.Max(startPass, move), GoneM);
             var start = new TapeClip
             {
                 kind = TapeClip.Kind.Start, point = iStart, lap = 1,
@@ -103,7 +106,8 @@ namespace PSXRacing
         static void Add(List<TapeClip> clips, TapeClip.Kind kind, int point, int index, int lap, int at,
                         float[] dist, IReadOnlyList<float> times, int n, bool toEnd)
         {
-            int i0 = Behind(dist, at, InM), i1 = toEnd ? n - 1 : Ahead(dist, n, at, OutM);
+            int i0 = Behind(dist, at, ComeM), i1 = toEnd ? n - 1 : Ahead(dist, n, at, GoneM);
+            while (i0 > 0 && times[at] - times[i0] < ComeS) i0--; while (i1 < n - 1 && times[i1] - times[at] < GoneS) i1++;
             var c = new TapeClip { kind = kind, point = point, index = index, lap = lap, tPass = times[at], tIn = times[i0], tOut = times[i1] };
             // Never back into the clip before it: two points close together
             // cut where the first one's camera let go.
@@ -184,6 +188,12 @@ namespace PSXRacing
             if (n < 4) return;
             int i0 = Index(times, n, c.tIn), i1 = Index(times, n, c.tOut), ip = Index(times, n, c.tPass);
             c.kmh = Mathf.Abs(f[ip].speedKmh);
+            // (what counts is what happened near the point, however long the shot is: a tape is worth what it was before the shots grew)
+            if (FilmSpots.On)
+            {
+                float d = 0f; int k = ip; while (k > i0 && d < InM) { d += Flat(f[k].pos - f[k - 1].pos).magnitude; k--; } i0 = k;
+                if (c.kind != TapeClip.Kind.Finish) { d = 0f; k = ip; while (k < i1 && d < OutM) { d += Flat(f[k + 1].pos - f[k].pos).magnitude; k++; } i1 = k; }
+            }
 
             float airSec = 0f, spinSec = 0f;
             int misses = 0;

@@ -40,15 +40,16 @@ namespace PSXRacing.People
         void Update()
         {
             var s = SceneManager.GetActiveScene().handle;
-            if (s != seenScene) { seenScene = s; stood = false; wait = 1; if (root != null) Destroy(root); root = null; StripForget(); Forget(); }
-            if (!On) { if (stood) Send(); return; }
+            if (s != seenScene) { seenScene = s; stood = false; wait = 1; if (root != null) Destroy(root); root = null; StripForget(); RaceForget(); Forget(); }
+            if (!On) { if (stood) Send(); RaceForget(); return; }
             // (one frame after the scene: its own first frame parks the cars they stand by)
             if (!stood && wait-- <= 0) { stood = true; if (PeopleKit.Ready) Stand(); }
             if (root != null) StripTick();   // (the strip's city comes and goes under him: PeopleStrip.cs)
+            RaceTick();                      // (starter, finish line, camera people: RacePeople.cs)
         }
 
         /// <summary>Everybody goes, and may come back (the switch, a block of the day that passed).</summary>
-        void Send() { if (root != null) Destroy(root); root = null; stood = false; wait = 0; }
+        void Send() { if (root != null) Destroy(root); root = null; stood = false; wait = 0; RaceForget(); }
         public static void Again() { if (me != null) me.Send(); }
 
         void Stand()

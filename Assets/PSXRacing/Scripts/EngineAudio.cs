@@ -507,13 +507,30 @@ namespace PSXRacing
             src.rolloffMode = AudioRolloffMode.Linear;
             src.minDistance = e == Ear.Outside ? outsideMin : Mathf.Max(outsideMin, ChaseMinDistance);
             src.maxDistance = outsideMax;
+            // (a replay filmed from the roadside: heard from the approach until it is gone, the near 60 m as loud as ever: FilmSpots)
+            if (e == Ear.Outside && FilmSpots.On && RaceReplay.Playing) { src.maxDistance = Mathf.Max(FilmSpots.HearM, outsideMax); src.SetCustomCurve(AudioSourceCurveType.CustomRolloff, Far(outsideMin, outsideMax)); src.rolloffMode = AudioRolloffMode.Custom; }
+        }
+
+        bool farHeard;
+        static AnimationCurve far; static float farOf = -1f;
+        /// <summary>The old straight line near the camera, then a long tail instead of nothing: half at 45 m, a sixth at 95 m, a twentieth at 200 m, nothing at 340 m.</summary>
+        static AnimationCurve Far(float min, float max)
+        {
+            if (far != null && farOf == max) return far; farOf = max; far = new AnimationCurve(); float reach = Mathf.Max(FilmSpots.HearM, max);
+            foreach (var (m, v) in new[] { (0f, 1f), (min, 1f), (max * 0.5f, 0.52f), (max * 0.72f, 0.32f), (max * 1.05f, 0.17f), (max * 1.6f, 0.095f), (max * 2.4f, 0.045f), (reach, 0f) }) far.AddKey(new Keyframe(m / reach, v));
+            for (int i = 0; i < far.length; i++) far.SmoothTangents(i, 0f); return far;
         }
 
         /// <summary>Follow the listener (player car only): the ear, and the
         /// blend eased toward it; sources are only touched when it moves.</summary>
         void UpdateSpatial(float dt)
         {
-            if (spatial) return;
+            if (spatial)
+            {
+                // (a rival in a replay from the roadside is heard as far as the player's car: FilmSpots)
+                bool f = FilmSpots.On && RaceReplay.Playing; if (f == farHeard) return; farHeard = f; ear = Ear.Outside; blendNow = 1f;
+                ApplyPlayerSpatial(oneShotSrc, 1f, ear, OutsideMinDistance, spatialMaxDistance, OutsideDoppler); ApplyPlayerSpatial(crackleSrc, 1f, ear, OutsideMinDistance, spatialMaxDistance, OutsideDoppler); ApplySet(live); ApplySet(fading); return;
+            }
             var e = EarFor(car);
             float target = BlendFor(e);
             if (blendNow < 0f) blendNow = target;

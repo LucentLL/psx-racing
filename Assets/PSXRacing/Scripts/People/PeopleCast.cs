@@ -19,6 +19,10 @@ namespace PSXRacing.People
         public const int Starter = 75, LaneOfficial = 71, Gate = 17, Deputy = 67, Medic = 52, CrewChief = 36, Cleanup = 60, Slips = 87;
         public static readonly int[] Crew = { 68, 11, 48 }, Racers = { 10, 31 }, Watching = { 15, 65, 6, 47, 14, 3, 16, 1 };
 
+        // a race's people: who starts a street race, who holds the flag at a sanctioned one, who films (RacePeople.cs)
+        public static readonly int[] Starters = { 5, 20, 3, 2 }, Filming = { 15, 65, 6, 31, 10, 80 };
+        public const int Flagger = 71;
+
         /// <summary>Everyday clothes only: the new-game page (part 2) and who sits in the cars.</summary>
         public static readonly int[] Select =
         {

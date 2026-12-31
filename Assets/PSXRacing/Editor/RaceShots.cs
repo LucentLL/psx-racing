@@ -1,0 +1,146 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using PSXRacing.People;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// A RACE AND ITS REPLAY WITH THE PEOPLE IN IT (owner, 2026-12-31, slides 21 to 23), played by itself in the editor: the starter's signal from the
+    /// chase view and from the side, the finish, somebody with a camcorder, then the replay: every shot with how long it lasts, from how far to how far, and
+    /// how loud the car is at its cuts. PSX_RS_PLAN = "Venue:Hour[:closed]" list, PSX_RS_OUT folder, PSX_RS_MAXRACE seconds, PSX_RS_WATCH replay seconds.
+    /// </summary>
+    public static class RaceShots
+    {
+        internal static StringBuilder log = new StringBuilder(); internal static int fails; internal static string dir; internal static List<(int venue, int hour, string name, bool closed)> plan;
+        internal static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
+        internal static void L(string s) { log.AppendLine(s); Debug.Log("[peoplerace] " + s); File.WriteAllText(Path.Combine(dir, "race_shots.txt"), log.ToString()); }
+        internal static void Say(bool ok, string what, object got = null) { if (!ok) fails++; L((ok ? "ok    " : "FAIL  ") + what + (got != null ? "  [" + got + "]" : "")); }
+
+        public static void Run()
+        {
+            dir = Env("PSX_RS_OUT", Env("PSX_PEOPLE_OUT", "RaceShots")); Directory.CreateDirectory(dir); log.Clear(); fails = 0; TitleScreen.Skip = true; plan = new List<(int, int, string, bool)>(); var scenes = EditorBuildSettings.scenes;
+            foreach (var item in Env("PSX_RS_PLAN", "GillespieGap:noon").Split(','))
+            {
+                var p = item.Split(':'); if (!TrackCatalog.TryIndexOf(p[0].Trim(), out int v)) { L("FAIL no venue " + p[0]); continue; } int s = TrackCatalog.SceneIndex(v); if (s < 0 || s >= scenes.Length || !File.Exists(scenes[s].path)) { L("FAIL no scene " + p[0]); continue; }
+                int hour = (p.Length > 1 ? p[1].ToLowerInvariant() : "noon") switch { "morning" => TimeOfDay.Morning, "afternoon" => TimeOfDay.Afternoon, "sunset" => TimeOfDay.Sunset, "dusk" => TimeOfDay.Dusk, "night" => TimeOfDay.Night, _ => TimeOfDay.Noon };
+                bool closed = p.Length > 2 && p[2] == "closed"; plan.Add((v, hour, p[0] + "_" + (p.Length > 1 ? p[1] : "noon") + (closed ? "_closed" : ""), closed));
+            }
+            if (plan.Count == 0) { EditorApplication.Exit(1); return; }
+            Tapes.DirOverride = Path.Combine(dir, "tapes"); EditorSceneManager.OpenScene(scenes[TrackCatalog.SceneIndex(plan[0].venue)].path); Prime(0);
+            EditorSettings.enterPlayModeOptionsEnabled = true; EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload; EditorApplication.playModeStateChanged += Entered; EditorApplication.EnterPlaymode();
+        }
+
+        static void Entered(PlayModeStateChange s) { if (s != PlayModeStateChange.EnteredPlayMode) return; EditorApplication.playModeStateChanged -= Entered; new GameObject("RaceShotsRunner").AddComponent<RaceShotsRunner>(); }
+
+        internal static void Prime(int k)
+        {
+            RaceHandoff.ClearAll(); RaceHandoff.FromLifeSim = true; RaceHandoff.TrackIndex = plan[k].venue; RaceHandoff.TimeOfDayIndex = plan[k].hour; RaceHandoff.CalendarDay = 320; RaceHandoff.WeatherOverride = (int)Weather.Clear; RaceHandoff.StartFuelPct = 100f; RaceHandoff.TrafficLevel = 1;
+            var cars = CarCatalog.All; var me = cars.FirstOrDefault(c => CarModelLibrary.KeyFor(c) == "rx7_fd_93") ?? cars[0]; RaceHandoff.CarSpecId = me.id; RaceHandoff.OpponentSpecIds = cars[1].id + ";" + cars[2].id + ";" + cars[3].id; RaceHandoff.OpponentSkills = "1.0;0.98;0.96";
+            if (plan[k].closed) { var ev = LifeSim.Events.All.FirstOrDefault(e => !e.street); if (ev != null) RaceHandoff.EventKey = ev.id + "#1"; }
+        }
+    }
+
+    public class RaceShotsRunner : MonoBehaviour
+    {
+        float began;
+        void Update() { AudioListener.volume = 0f; if (Time.realtimeSinceStartup - began > 1500f) { RaceShots.Say(false, "the run ended in time"); End(); } }
+        void End() { RaceShots.L(RaceShots.fails == 0 ? "RACE PEOPLE: ALL GOOD" : "RACE PEOPLE: " + RaceShots.fails + " FAILED"); EditorApplication.Exit(RaceShots.fails == 0 ? 0 : 1); enabled = false; }
+
+        IEnumerator Start()
+        {
+            began = Time.realtimeSinceStartup; DontDestroyOnLoad(gameObject); yield return null;
+            for (int k = 0; k < RaceShots.plan.Count; k++) { RaceShots.L(RaceShots.plan[k].name + ":"); if (k > 0) { RaceShots.Prime(k); SceneGate.Load(TrackCatalog.SceneIndex(RaceShots.plan[k].venue)); yield return null; } yield return Item(k); Time.timeScale = 1f; }
+            End();
+        }
+
+        // ---- pictures: 1080 lines from the game's camera, where it stands or from another place ------------------------------------------------------
+        static void Shoot(string name, Vector3? eye = null, Vector3? at = null, float fov = 0f)
+        {
+            var cam = Camera.main; if (cam == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return; Vector3 p = cam.transform.position; var q = cam.transform.rotation; float f = cam.fieldOfView; var hidden = new List<Renderer>();
+            if (eye.HasValue) { cam.transform.SetPositionAndRotation(eye.Value, Quaternion.LookRotation(at.Value - eye.Value)); cam.fieldOfView = fov; }
+            var rt = RenderTexture.GetTemporary(1920, 1080, 32, RenderTextureFormat.ARGB32); RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt }); var was = RenderTexture.active; RenderTexture.active = rt;
+            var t = new Texture2D(1920, 1080, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); t.Apply(); RenderTexture.active = was; RenderTexture.ReleaseTemporary(rt); File.WriteAllBytes(Path.Combine(RaceShots.dir, name + ".png"), t.EncodeToPNG()); Destroy(t);
+            cam.transform.SetPositionAndRotation(p, q); cam.fieldOfView = f;
+        }
+
+        static float Nearest(RaceManager rm, Vector3 at) { float d = float.MaxValue; foreach (var c in rm.allCars) if (c != null) d = Mathf.Min(d, Vector3.Distance(c.transform.position, at)); return d; }
+
+        IEnumerator Item(int k)
+        {
+            string n = RaceShots.plan[k].name; int want = TrackCatalog.SceneIndex(RaceShots.plan[k].venue); float t0 = Time.realtimeSinceStartup;
+            while ((SceneManager.GetActiveScene().buildIndex != want || RaceManager.Instance == null || RaceReplay.Instance == null) && Time.realtimeSinceStartup - t0 < 180f) yield return null;
+            var rm = RaceManager.Instance; var rp = RaceReplay.Instance; if (rm == null || rp == null) { RaceShots.Say(false, "the race is up"); yield break; } LaunchGrid.ForTools = true;
+            var car = rm.playerCar; var input = car.GetComponent<PlayerCarInput>(); if (input != null) { input.inputEnabled = false; input.enabled = false; } var auto = car.gameObject.AddComponent<AIDriver>(); auto.path = rm.path; auto.skill = 0.97f; car.allowReverse = false; if (rm.path != null && !rm.path.HasEnds && !rm.Sprint) rm.totalLaps = 1;
+
+            // ---- the start ----
+            t0 = Time.realtimeSinceStartup; Vector3? lane = null; int took = 0; float[] marks = { 3.9f, 3.0f, 2.35f, 1.5f, 1.05f }; string[] names = { "1arms", "2up", "3run", "4side", "5ready" };
+            while (rm.State == RaceManager.RaceState.Countdown && Time.realtimeSinceStartup - t0 < 480f)
+            {
+                var g = PeopleLife.TheStarter ?? PeopleLife.TheFlagger;
+                if (g != null && took < marks.Length && (took == 0 ? LaunchGrid.Staging || rm.CountdownRemaining < 3.95f : rm.CountdownRemaining <= marks[took]))
+                {
+                    yield return null; if (took == 0) for (int i = 0; i < 20; i++) yield return null; if (rm.State != RaceManager.RaceState.Countdown) break; lane ??= g.p.transform.position; Vector3 b = car.transform.position; var h = car.transform.forward;
+                    Shoot($"{n}_start_{names[took]}"); Shoot($"{n}_side_{names[took]}", lane.Value + h * 6.5f + car.transform.right * 1.5f + Vector3.up * 1.5f, lane.Value + Vector3.up * 1f - h * 3f, 55f); took++;
+                }
+                yield return null;
+            }
+            var st = PeopleLife.TheStarter; RaceShots.Say(PeopleLife.TheStarter != null || PeopleLife.TheFlagger != null, "somebody gives the start", st != null ? "starter" : PeopleLife.TheFlagger != null ? "flagger" : "nobody"); RaceShots.Say(took == marks.Length, "every step of the signal was seen", took);
+            if (st != null) { Vector3 at = st.p.transform.position; RaceShots.Say(!RacePlan.RoadUnder(at + Vector3.up * 0.2f), "at GO the starter is off the road", $"{Nearest(rm, at):0.0} m from the next car"); }
+            for (float g0 = Time.time; Time.time - g0 < 0.7f;) yield return null; if (lane.HasValue) Shoot($"{n}_side_6go", lane.Value + car.transform.forward * 9f + car.transform.right * 1.5f + Vector3.up * 1.6f, lane.Value + Vector3.up - car.transform.forward * 3f, 60f); Shoot($"{n}_start_6go");
+
+            // ---- the race ----
+            float max = float.Parse(RaceShots.Env("PSX_RS_MAXRACE", "300"), System.Globalization.CultureInfo.InvariantCulture); Time.timeScale = float.Parse(RaceShots.Env("PSX_RS_FAST", "3"), System.Globalization.CultureInfo.InvariantCulture); float r0 = Time.time; t0 = Time.realtimeSinceStartup; int filmed = 0, joy = 0; float closest = 99f; string who = ""; var near = new HashSet<Person>(); var seen = new HashSet<Person>();
+            while (Time.time - r0 < max && Time.realtimeSinceStartup - t0 < 700f && !(rm.State == RaceManager.RaceState.Finished && rp.RecordingDone))
+            {
+                foreach (var p in Person.All)
+                {
+                    if (p == null) continue; seen.Add(p); float d = Nearest(rm, p.transform.position); if (d < closest) { closest = d; who = p.name + " at " + p.transform.position.ToString("0") + " " + (Time.time - r0).ToString("0") + " s"; }
+                    if (p.role == "camera" && filmed < 2 && !near.Contains(p)) { float e = Vector3.Distance(p.transform.position, car.transform.position); if (e < 24f && Vector3.Dot(p.transform.position - car.transform.position, car.transform.forward) > 8f) { near.Add(p); float ts = Time.timeScale; Time.timeScale = 1f; yield return null; Shoot($"{n}_film_{filmed}_drive"); Vector3 f = p.transform.forward; Shoot($"{n}_film_{filmed}_him", p.transform.position + Quaternion.Euler(0f, 38f, 0f) * f * 2.6f + Vector3.up * 1.6f, p.transform.position + Vector3.up * 1.35f, 38f); Time.timeScale = ts; filmed++; break; } }
+                }
+                var crowd = PeopleLife.TheCrowd; if (crowd != null && crowd.Count > 0 && joy < 3)
+                {
+                    Vector3 c = crowd[0].home; float d = Vector3.Distance(c, car.transform.position); bool ahead = Vector3.Dot(c - car.transform.position, car.transform.forward) > 0f;
+                    if (Time.time - r0 > 15f && (joy == 0 && d < 45f && ahead || joy == 1 && d < 16f || joy == 2 && rm.State == RaceManager.RaceState.Finished)) { Time.timeScale = 1f; yield return null; Shoot($"{n}_finish_{joy}"); Vector3 m = Vector3.zero; foreach (var g in crowd) m += g.home; m /= crowd.Count; Vector3 road = rm.path != null ? rm.path.GetPoint(rm.path.NearestIndex(m)) : car.transform.position; Shoot($"{n}_finish_{joy}_people", road + (road - m).normalized * 2f + Vector3.up * 1.6f, m + Vector3.up * 1.1f, 62f); joy++; }
+                }
+                yield return null;
+            }
+            Time.timeScale = 1f; bool over = rm.State == RaceManager.RaceState.Finished; if (!over) typeof(RaceReplay).GetField("recording", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(rp, false);
+            RaceShots.L($"  the race: {Time.time - r0:0} s, {(over ? "to the flag" : "cut by the check")}, {seen.Count} people met, nearest a car came to one {closest:0.0} m ({who}); at the finish {(PeopleLife.TheCrowd != null ? PeopleLife.TheCrowd.Count : 0)}");
+            RaceShots.Say(closest > 1.25f, "no car touched anybody", closest.ToString("0.00") + " m from the car's middle"); if (rp.FrameCount < 60) yield break;
+
+            // ---- where they stand ----
+            var plan = RacePlan.For(rm, rp); var all = FilmSpots.For(plan); int judged = 0, none = 0, road2 = 0, wall = 0;
+            foreach (var s in all.spots) { if (!s.judged) continue; judged++; if (s.lens.Count == 0) { none++; continue; } var l = s.lens[0].pos; if (RacePlan.RoadUnder(l)) road2++; if (Physics.CheckSphere(l, 0.3f, ~((1 << 2) | (1 << LayerMask.NameToLayer("Foliage"))), QueryTriggerInteraction.Ignore)) wall++; }
+            RaceShots.L($"  places to film from: {all.spots.Count} ({all.spots.Count(s => s.point >= 0)} of the race's points), judged {judged}, nobody can stand at {none}"); RaceShots.Say(road2 == 0 && wall == 0, "nobody films from the road or in a wall", $"road {road2}, wall {wall}");
+
+            // ---- the replay, both outside views ----
+            rp.Begin(); RaceShots.Say(RaceReplay.Playing, "the replay plays"); float watch = float.Parse(RaceShots.Env("PSX_RS_WATCH", "45"), System.Globalization.CultureInfo.InvariantCulture);
+            foreach (var mode in new[] { RaceReplay.CamMode.Trackside, RaceReplay.CamMode.Camcorder })
+            {
+                rp.ToolLens(mode); rp.Seek(0f, true); yield return null; yield return null; var cam = Camera.main; Vector3 stand = cam.transform.position; float s0 = rp.ReplayTime, first = 0f, min = 999f, last = 0f, minAt = 0f; int shot = 0, bare = 0; bool half = false, startShot = false; var lines = new List<string>(); int cuts = 0; float w0 = Time.realtimeSinceStartup; var shorter = 0;
+                while (rp.ReplayTime - 0f < watch && RaceReplay.Playing && Time.realtimeSinceStartup - w0 < watch * 4f + 60f)
+                {
+                    yield return null; if (rp.Focus == null) break; Vector3 now = cam.transform.position; float d = Vector3.Distance(now, rp.Focus.transform.position), t = rp.ReplayTime;
+                    if (!startShot && t > 1.2f && mode == RaceReplay.CamMode.Trackside && PeopleLife.TheStarter != null) { startShot = true; Shoot($"{n}_replay_start"); }
+                    if ((now - stand).sqrMagnitude > 1f)
+                    {
+                        lines.Add($"{shot}: {t - s0:0.0} s, from {first:0} m, nearest {min:0} m, cut at {last:0} m ({(minAt > 0f ? t - minAt : 0f):0.0} s after the pass)"); if (shot > 0 && t - minAt < 2.6f && min < 60f) shorter++; cuts++; stand = now; s0 = t; first = d; min = 999f; half = false; shot++;
+                        bool his = false; foreach (var f in FilmSpots.For(RacePlan.For(rm, rp)).spots) if (f.Stands && (f.lens[0].pos - now).sqrMagnitude < 0.5f) his = true; if (!his) bare++;
+                    }
+                    last = d; if (d < min) { min = d; minAt = t; }
+                    if (!half && shot < 4 && d < 45f && shot > 0) { half = true; Shoot($"{n}_{mode}_{shot}"); }
+                }
+                RaceShots.L($"  {mode}: {cuts} cuts in {rp.ReplayTime:0} s"); foreach (var s in lines) RaceShots.L("    " + s); RaceShots.Say(bare == 0, mode + ": somebody stands where every shot is taken", bare + " without"); RaceShots.Say(shorter == 0, mode + ": every shot holds the car past the pass", shorter + " cut short");
+            }
+            rp.End(); yield return null; yield return null;
+        }
+    }
+}

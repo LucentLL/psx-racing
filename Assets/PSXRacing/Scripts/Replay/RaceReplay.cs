@@ -395,7 +395,7 @@ namespace PSXRacing
             CaptureTraffic();
             // The camcorders' bystanders are found as the field reaches each
             // race point (a streamed city has ground only round the cars).
-            if ((Camcorder.Enabled || Tapes.Enabled) && times.Count % 15 == 3) RacePlan.Scout(rm, this);
+            if ((Camcorder.Enabled || Tapes.Enabled || FilmSpots.On) && times.Count % 15 == 3) RacePlan.Scout(rm, this);
         }
 
         void CaptureTraffic()

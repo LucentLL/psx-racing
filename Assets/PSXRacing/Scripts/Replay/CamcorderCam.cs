@@ -326,7 +326,8 @@ namespace PSXRacing
             }
 
             // FRONT until the car is at the point, BACK after it.
-            int li = st.lenses.Count > 1 && t >= clip.tPass ? 1 : 0;
+            // (FilmSpots: one person at a point films it coming, passing and going)
+            int li = st.lenses.Count > 1 && t >= clip.tPass && !FilmSpots.On ? 1 : 0;
             if (li != curLens) { curLens = li; Cut(); }
             var lens = st.lenses[li];
 

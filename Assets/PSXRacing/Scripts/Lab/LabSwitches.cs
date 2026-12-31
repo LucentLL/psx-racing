@@ -2186,6 +2186,19 @@ namespace PSXRacing
                 look = "The cook and the counter at Tony's, groups by the cars at a meet, the crews, drivers and fans at the drag strip. OFF: nobody there.",
                 env = new[] { "PSX_PEOPLE" }, members = new[] { "People.PeopleLife.On" }, def = () => PlatformProfile.PC,
             });
+            // THE PEOPLE OF A RACE (owner, 2026-12-31, PC151, slides 21 to 23; people152-1231): he asked for each of them, so both rows are ON.
+            Register(new LabRow
+            {
+                id = "racepeople", group = LabGroup.World, name = "RACES: STARTER, FLAGGER AND FRIENDS AT THE FINISH", when = LabWhen.NextLoad, option = true, pcOnly = true,
+                look = "Street race: somebody gives the start between the first cars, friends cheer at the finish. Closed road: a flagger behind the barrier. OFF: nobody.",
+                env = new[] { "PSX_RACEPEOPLE" }, members = new[] { "People.PeopleLife.AtRaces" }, def = () => PlatformProfile.PC,
+            });
+            Register(new LabRow
+            {
+                id = "filmers", group = LabGroup.World, name = "REPLAYS: SOMEBODY FILMS EVERY SHOT, LONGER SHOTS", when = LabWhen.NextLoad, option = true, pcOnly = true,
+                look = "A person with a camcorder at every place a replay is filmed from; each shot holds the car until it is well past, and its engine is heard all the way. OFF: as before.",
+                env = new[] { "PSX_FILMERS" }, members = new[] { "FilmSpots.On" }, def = () => PlatformProfile.PC,
+            });
             // ... and their look (owner, 2026-12-30: "slightly more realistic and less cartoonish with improved lighting"): from light and surface, the figures stay. ON: one person looks the same on NEW GAME's page, at Tony's and at a meet.
             Register(new LabRow
             {
