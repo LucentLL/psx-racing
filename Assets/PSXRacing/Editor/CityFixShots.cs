@@ -52,6 +52,20 @@ namespace PSXRacing.EditorTools
             Line($"{n} tiles read, {bad} not readable; {Did()}");
             EditorApplication.Exit(0);
         }
+        /// <summary>(glass 12-31) PSX/Lit's wall and facade, with and without the HD pictures, compiled for the player's Direct3D (no card asked for).</summary>
+        public static void Compile()
+        {
+            Open(); int bad = 0; var pass = ShaderUtil.GetShaderData(Shader.Find("PSX/Lit")).GetSubshader(0).GetPass(0);
+            foreach (var set in new[] { "", "PSX_HD", "PSX_FACADE", "PSX_FACADE PSX_HD", "PSX_FACADE PSX_HD PSX_SKYVIS", "PSX_FACADE PSX_HD PSX_UPTOWN_LOOK" })
+            {
+                var r = pass.CompileVariant(UnityEditor.Rendering.ShaderType.Fragment, set.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64, true);
+                string err = ""; foreach (var m in r.Messages) if (m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error) err += $" [{m.message} line {m.line}]";
+                if (!r.Success || err != "") bad++;
+                Line($"PSX/Lit [{set}]: {(r.Success && err == "" ? "compiles" : "FAILS" + err)}, {(r.TextureBindings != null ? r.TextureBindings.Length : 0)} textures, {(r.ShaderData != null ? r.ShaderData.Length : 0)} bytes");
+            }
+            Line(bad == 0 ? "ALL COMPILE" : bad + " FAIL"); EditorApplication.Exit(bad == 0 ? 0 : 1);
+        }
+
         /// <summary>(glass 12-31) A test box whose kit is older than the houses' own sheets draws them in siding: this run's copy gets them (nothing is saved).</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Houses()
@@ -122,6 +136,9 @@ namespace PSXRacing.EditorTools
                 var p = F(f[2]); var at = new Vector3(p[0], p[1], p[2]); var rot = Quaternion.Euler(0f, p[3], 0f);
                 int h = Array.FindIndex(TimeOfDay.All, t => t.name.Equals(f[1], StringComparison.OrdinalIgnoreCase));
                 if (h != hour) { hour = h; RaceHandoff.TimeOfDayIndex = h; var sun = RenderSettings.sun; if (sun == null) foreach (var x in FindObjectsByType<Light>(FindObjectsSortMode.None)) if (x.type == LightType.Directional) sun = x; TimeOfDay.Apply(h, sun); }
+                // (glass 12-31) a fifth field: "bldg" = the LAB row for the buildings' HD pictures on; "nohd" = no HD picture at all, from here on
+                if (f.Length > 4 && f[4] == "bldg") TextureHD.BuildingsHD = true;
+                if (f.Length > 4 && f[4] == "nohd") { TextureHD.BuildingsHD = false; Environment.SetEnvironmentVariable("PSX_HD", "0"); CityFixShots.Line("HD pictures off: " + TextureHD.OffAll() + " materials"); }
                 rb.isKinematic = true; car.TeleportTo(at + Vector3.up * 1.2f, rot); world.EnsureRing(at, 1);
                 bool there = false; RaycastHit g = default;
                 for (float w = Time.realtimeSinceStartup; !there && Time.realtimeSinceStartup - w < 60f;) { yield return null; there = Physics.Raycast(at + Vector3.up * 2.5f, Vector3.down, out g, 9f, Ground, QueryTriggerInteraction.Ignore); }

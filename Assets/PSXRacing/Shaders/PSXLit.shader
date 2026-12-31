@@ -5544,7 +5544,13 @@ Shader "PSX/Lit"
                                 * step(0.5, mPerU) * step(0.5, storeyM);
                     // (BLDGCLT 12-23) most flats have their curtains or blinds drawn: the picture's own, lit from behind
                     if (facHome > 0.5 && _PSXPaintLamp > 0.5) { roomK *= step(frac(hw * 53.7), 0.25); detail = 0.12 + 1.55 * sqrt(max(lumT, 0.0));
-                        detail = max(detail, WIN_DETAIL_LO * (1.0 - facArr)); }   // (glass 12-31) the cover is glass alone now: an open sash in the photo is no dark hole in a lit pane
+                        // (glass 12-31) the cover is glass alone now: an open sash in the photo is no dark hole in a lit pane (an HD picture has its own gain)
+                    #ifdef PSX_HD
+                        detail = max(detail, WIN_DETAIL_LO * (1.0 - facArr));
+                    #else
+                        detail = max(detail, WIN_DETAIL_LO);
+                    #endif
+                    }
                 #ifdef PSX_HD
                     detail *= facLitK;
                 #endif
