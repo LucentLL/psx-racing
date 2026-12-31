@@ -1,0 +1,16 @@
+# uc/set10c.py DATA_IN DATA_OUT SET_IN SET_OUT : piece 25627 = the divided drive to the shopping center at University City Boulevard x Harris ramp (6953,12437), from crossing 296 past the end of its divider, and its arm in outline 296 with the photo's curbs (12-30, coordinator 22:33: one of the eight places)
+import sys,os,shutil,json,struct; sys.path[:0]=['uc','.','D:/Claude Code/scratch_1224/ground']; import streetfile as F,numpy as np,olblock as O; from streetfile import at; from dem import dem; from shapely.geometry import Polygon,LineString; from olsplit import split
+px=lambda u,v:(6915+u*76/1400.,12468-v*76/1400.); k=F.Kit(sys.argv[1]); assert len(k.E)==25627
+P=[tuple(k.N[296][:2]),px(665,690),px(810,945),px(955,1200),px(1030,1332)]; W=[[0,8.4,-7.3],[46,8.4,-7.3],[54,8.2,-7.5],[99,8.2,-7.5]]   # from the middle of the divider, off the photo
+f=k.street(296,P,None,'',0,(1,1,0x01,0,0),W,speed=25,way=4200000401,walk=(0,0)); assert f==25627 and max(x[11] for x in k.E[:-1])!=4200000401
+L=k.L(f); Q=k.P[f]; assert k.E[11617][0]==296; h0=k.H[11617][0][0]/100.; nq=int(round(L/10))+1; t=np.linspace(0,L,nq); s=np.arange(0,L+.01,1.); g=np.array([float(dem(*at(Q,x))) for x in s]); g=np.convolve(np.pad(g,4,'edge'),np.ones(9)/9,'valid'); g=np.interp(t,s,g)
+y=g+(h0-g[0])*np.clip(1-t/25,0,1); k.H[f]=(np.round(100*y).astype(int),[]); print('length %.1f'%L,'ground',g.round(2),'street',y.round(2),'crossing',h0,'end',k.P[f][-1]); k.save(sys.argv[2],[]); K=F.Kit(sys.argv[2]); print(len(K.E),len(K.N))
+S,D=sys.argv[3:5]; h,B,rest=O.read(S+'/charlotte_outlines.bytes'); b=[x for x in B if x['own']==296][0]; R=[tuple(q) for q in b['ring']]; ST=28.1; p=at(K.P[f],ST); u=at(K.P[f],ST+1)-at(K.P[f],ST-1); u/=np.hypot(*u); nl=np.array([-u[1],u[0]]); Lp=tuple(map(float,p+nl*8.4)); Rp=tuple(map(float,p-nl*7.3)); print('row',Rp,Lp)
+def smooth(q):
+    q=np.array(q,float)
+    for _ in range(3): a=.75*q[:-1]+.25*q[1:]; c=.25*q[:-1]+.75*q[1:]; q=np.vstack([q[:1],np.stack([a,c],1).reshape(-1,2)[1:-1],q[-1:]])
+    return [tuple(map(float,v)) for v in np.array(LineString(q).simplify(.03).coords)]
+i0=min(range(len(R)),key=lambda i:np.hypot(R[i][0]-6926.5,R[i][1]-12429.7)); i1=min(range(len(R)),key=lambda i:np.hypot(R[i][0]-6957.2,R[i][1]-12447.0)); assert i0<i1
+a=smooth([R[i0]]+[px(*q) for q in((275,681),(320,676),(362,672),(400,671),(440,679),(480,697),(520,725),(555,762),(583,803),(604,846))]+[Rp]); c=smooth([Lp]+[px(*q) for q in((850,707),(820,662),(790,615),(768,570),(754,525),(750,485),(753,446),(763,411))]+[R[i1]])
+n=len(a)+len(c); R2=R[:i0]+a+c+R[i1+1:]; b['flag']=b['flag'][:i0]+[0]*n+b['flag'][i1+1:]; b['ring']=R2; j=[x[0] for x in b['arms']].index(11617); b['arms'].insert(j,[f,1,ST,Rp,Lp,0,(float(p[0]),float(p[1]))]); G=Polygon(R2); print('ring',len(R),'->',len(R2),len(b['flag']),'valid',G.is_valid,'ccw',G.exterior.is_ccw,'%.0f -> %.0f sq m'%(Polygon(R).area,G.area)); assert G.is_valid and G.exterior.is_ccw
+os.makedirs(D,exist_ok=True); [shutil.copy(S+'/'+q,D) for q in os.listdir(S) if os.path.isfile(S+'/'+q)]; O.write(D+'/charlotte_outlines.bytes',h,B,rest,len(K.E),len(K.N)); hh,B2,_=O.read(D+'/charlotte_outlines.bytes'); print(len(B2),'outlines',struct.unpack_from('<iii',hh,4)); json.dump([[(60,255,60),[list(q) for q in R2+R2[:1]]],[(255,40,40),[list(Rp),list(Lp)]]],open('uc/sc_new.json','w'))
