@@ -1,5 +1,6 @@
 # WHERE DOES A LINE TURN A CORNER? Reads lines_<stage>.txt (Editor/MtnLineDump.cs: every line as it is drawn) and lists the places where a painted line
-# changes its direction by more than 2 degrees within 10 ft, over and above the bend it lies in (the median of the 4 to 12 m before and after).
+# changes its direction by more than 2 degrees within 10 ft, over and above the bend it lies in (the median of the 4 to 12 m before
+# and after, and at least 2 degrees and a third of the whole more than 2.5 to 4 m beside it: the top of a round hairpin is no corner).
 #   A  along the race road: middle, left and right edge line, read as one line each through the lap's strip and the laid stretches
 #   B  every painted stripe's outline by itself: laid stretches and side roads
 # kinks.py <folder> <stage[,stage..]> [_eased]        -> list on the screen, kinks_<stage><_eased>.txt beside the dump
@@ -20,12 +21,16 @@ class Lap:
     def __init__(s,W,sp):
         s.P=W[:,[0,2]]; s.y=W[:,1]; s.T=W[:,[3,5]]/np.linalg.norm(W[:,[3,5]],axis=1,keepdims=True); s.sp=sp; s.n=len(W); s.loop=np.hypot(*(s.P[0]-s.P[-1]))<2.5*sp; s.len=(s.n if s.loop else s.n-1)*sp
         from scipy.spatial import cKDTree
-        s.K=cKDTree(s.P)
+        s.F=8; f=np.arange(0,s.n if s.loop else s.n-1+1e-9,1./s.F); s.Q,_=s.curve(f); s.K=cKDTree(s.Q)
+    def curve(s,u):
+        # round, not the waypoints' polygon: Catmull-Rom like the ribbon itself; station = waypoint index x spacing
+        i=np.floor(u).astype(int); i=i if s.loop else np.clip(i,0,s.n-2); k=(u-i)[...,None]; w=(lambda j:j%s.n) if s.loop else (lambda j:np.clip(j,0,s.n-1)); a,b,c,d=(s.P[w(i+j)] for j in(-1,0,1,2))
+        if not s.loop: a=np.where((i==0)[...,None],2*b-c,a); d=np.where((i>=s.n-2)[...,None],2*c-b,d)
+        return .5*(2*b+(c-a)*k+(2*a-5*b+4*c-d)*k*k+(3*b-a-3*c+d)*k**3),.5*((c-a)+2*(2*a-5*b+4*c-d)*k+3*(3*b-a-3*c+d)*k*k)
     def at(s,m):
-        u=np.asarray(m,float)/s.sp; i=np.floor(u).astype(int); k=(u-i)[...,None]; w=(lambda j:j%s.n) if s.loop else (lambda j:np.clip(j,0,s.n-1)); a,b=w(i),w(i+1); t=s.T[a]*(1-k)+s.T[b]*k; t/=np.linalg.norm(t,axis=-1,keepdims=True)
-        return s.P[a]*(1-k)+s.P[b]*k,t,np.stack([t[...,1],-t[...,0]],-1)
+        c,t=s.curve(np.asarray(m,float)/s.sp); t=t/np.linalg.norm(t,axis=-1,keepdims=True); return c,t,np.stack([t[...,1],-t[...,0]],-1)
     def of(s,q):
-        d,i=s.K.query(q); m=i*s.sp*1.
+        d,i=s.K.query(q); m=i*s.sp/s.F
         for _ in range(9): c,t,r=s.at(m); m=m+np.clip(((q-c)*t).sum(-1),-4,4)*.8
         c,t,r=s.at(m); v=((q-c)*r).sum(-1); return (m%s.len if s.loop else np.clip(m,0,s.len)),v
 def turns(X):
@@ -35,11 +40,16 @@ def turns(X):
     d0=X[HALF3:n-HALF3]-X[:n-2*HALF3]; d1=X[2*HALF3:]-X[HALF3:n-HALF3]; a[HALF3:n-HALF3]=np.degrees(np.arctan2(d0[:,0]*d1[:,1]-d0[:,1]*d1[:,0],(d0*d1).sum(1)))
     o=np.zeros(n); off=[k*q for q in range(8,25,2) for k in(-1,1)]; S=np.full((len(off),n),np.nan)
     for j,q in enumerate(off):
-        if q>0: S[j,:n-q]=a[q:]
-        else: S[j,-q:]=a[:n+q]
+        if q>0: S[j,:max(n-q,0)]=a[q:]
+        elif n+q>0: S[j,-q:]=a[:n+q]
     c=(~np.isnan(S)).sum(0); ok=(c>=6)&~np.isnan(a); m=np.zeros(n)
     if ok.any(): m[ok]=np.nanmedian(S[:,ok],axis=0)
-    o[ok]=a[ok]-m[ok]; return a,o
+    o[ok]=a[ok]-m[ok]
+    # a corner, not the top of a round bend: 2.5 to 4 m on either side the line turns much less than here (a third of the turn at least is in the corner itself)
+    N=np.full((8,n),np.nan)
+    for j,q in enumerate((5,6,7,8)): N[j,:max(n-q,0)]=a[q:]; N[j+4,q:]=a[:n-q] if n>q else []
+    side=np.stack([np.nanmean(np.where(np.isnan(N[:4]),0,N[:4]),0),np.nanmean(np.where(np.isnan(N[4:]),0,N[4:]),0)]); big=np.where(a>0,side.max(0),side.min(0)); c=a-big; round_=(np.abs(c)<LIM)|(c*a<0)|(np.abs(c)<np.abs(a)/3)
+    o[round_&~np.isnan(a)]=0; return a,o
 def runs(o,gap):
     k=np.flatnonzero(np.abs(o)>LIM); g=[]
     for i in k:
@@ -54,7 +64,7 @@ def raceline(lap,half,M,flags):
                 if x1<x0-lap.len/2: x1+=lap.len
                 elif x0<x1-lap.len/2: x0+=lap.len
             if x1<x0: x0,y0,x1,y1=x1,y1,x0,y0
-            if x1-x0>12: continue
+            if x1-x0>12 or abs(y0)>6 or abs(y1)>6: continue
             k=np.arange(math.ceil(x0/ST-1e-3),int((x1+1e-3)/ST)+1)
             if len(k)==0: continue
             kk=k%N if lap.loop else k[k<N]; a[kk]=np.interp(k[:len(kk)]*ST,[x0,x1],[y0,y1])
@@ -69,9 +79,9 @@ def raceline(lap,half,M,flags):
         for key,u in (('Y',.5),('L',None),('R',None)):
             P0=[];P1=[]
             for a,b in seg:
-                if not all(x in rows[a] and x in rows[b] for x in(0.,.5,1.)): continue
+                if not all(x in rows[a] and x in rows[b] for x in((.5,) if u else (0.,.5) if key=='L' else (.5,1.))): continue       # (0.08: the edge line taken off there)
                 f=(half-.32)/half; g=lambda r:r[.5] if u else r[.5]+(r[0.]-r[.5])*f if key=='L' else r[.5]+(r[1.]-r[.5])*f; P0.append(g(rows[a])); P1.append(g(rows[b]))
-            if P0: s0,v0=lap.of(np.array(P0)); s1,v1=lap.of(np.array(P1)); put(A[key],s0,v0,s1,v1,key=='Y')
+            if P0: s0,v0=lap.of(np.array(P0)); s1,v1=lap.of(np.array(P1)); c0=0 if u else half-.32; k=(np.abs(np.abs(v0)-c0)<1)&(np.abs(np.abs(v1)-c0)<1); put(A[key],s0[k],v0[k],s1[k],v1[k],key=='Y')
     if flags is None: return A,ring,[]
     fl=np.array([f[0] for f in flags]); J=[(i if fl[i] else i+1)*lap.sp for i in range(lap.n-(0 if lap.loop else 1)) if (fl[i]!=0)!=(fl[(i+1)%lap.n]!=0)]
     X={'y':collections.defaultdict(list),'w':collections.defaultdict(list)}
@@ -109,7 +119,7 @@ def raceline(lap,half,M,flags):
                         x0,x1=l[int(np.argmin(e))]
                         if c=='y':
                             for x,y in l:
-                                if (x>x1-.01 and y<x0+.5) or (y<x0+.01 and x>x1-.5): x0,x1=min(x0,x),max(x1,y)
+                                if (x>x1-.01 and y<x0+.8) or (y<x0+.01 and x>x1-.8): x0,x1=min(x0,x),max(x1,y)
                         got=(x0+x1)/2
                     if got is None:
                         blank+=1
@@ -160,8 +170,8 @@ for id in IDS:
     for key,nm in(('Y','middle'),('L','left line'),('R','right line')):
         X=C+r*A[key][:,None]; X=np.vstack([X[-40:],X,X[:40]]) if lap.loop else X; a,o=turns(X)
         if lap.loop: a,o=a[40:-40],o[40:-40]
-        nA+=len(runs(o,20))
-        for k in runs(o,20): say(f'  A {s[k]:7.1f} m  {nm:10} {abs(o[k]):4.1f} deg within 10 ft over its bend ({a[k]:+.1f} in all), {A[key][k]:+.2f} m from the race line'+(', JOINT' if any(abs(s[k]-j)<12 for j in J) else ''))
+        nA+=sum(1 for k in runs(o,20) if ring[k] or any(abs(s[k]-j)<12 for j in J))      # (inside a laid stretch list B reads every line by itself)
+        for k in [k for k in runs(o,20) if ring[k] or any(abs(s[k]-j)<12 for j in J)]: say(f'  A {s[k]:7.1f} m  {nm:10} {abs(o[k]):4.1f} deg within 10 ft over its bend ({a[k]:+.1f} in all), {A[key][k]:+.2f} m from the race line'+(', JOINT' if any(abs(s[k]-j)<12 for j in J) else ''))
         for j in J:
             k=int(round(j/ST)); q=[abs(x) for x in o[max(k-24,0):k+25]]; b=[x for x in np.abs(np.diff(X[(k if not lap.loop else k+40)-24:(k if not lap.loop else k+40)+25],axis=0)).sum(1)]
             if q: say(f'    joint {j:.0f} m, {nm}: at most {max(q):.1f} deg within 12 m of it'+('' if not np.isnan(A[key][max(k-24,0):k+25]).any() else ' (the line is not there all the way)'))
