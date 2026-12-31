@@ -18,6 +18,11 @@ for _ in range(nt):
 print(nt,"trims"); mine=[tr.get(i,g) for i,g in enumerate(osm) if g is not None and g.intersects(box(*bx))]; H=unary_union([g.buffer(0) for g in have+mine]); print(len(have),'lots there from the survey,',len(mine),'of the map')
 TR=unary_union([Polygon(r).buffer(0) for r in EX]); sv=[(g,t) for g,t in SV.load('C:/Users/mcgee/PSXWork/dd/county_impervious_2026-12-20/commercial/unzipped/Impervious_Commercial.gpkg','Impervious_Commercial',*bx,('subtheme',))]; bld=unary_union([g for g,t in sv if t=='Building']); add=[]
 wayin=ends.buffer(7,cap_style='flat')
+from bldsee import bld as _bld   # a building the game does not have leaves no hole in the lot round it
+GB=unary_union([Polygon(q).buffer(0) for q,h_,hid,st in _bld('C:/Users/mcgee/PSXLab/Assets/PSXRacing/Resources/charlotte_bld.bytes') if len(q)>2 and not hid and q[:,0].min()<bx[2] and q[:,0].max()>bx[0] and q[:,1].min()<bx[3] and q[:,1].max()>bx[1]]); NB=[g for g,t in sv if t=='Building' and g.intersection(GB).area<.15*g.area and not any(g.distance(Polygon(r))<25 for r in (json.load(open(sys.argv[8])) if len(sys.argv)>8 else [])[:1])]   # (a building site stays bare ground)
+for i,(g,t) in enumerate(sv):
+    m=[q for q in NB if q.distance(g)<1.5] if t=='Paved' else []
+    if m: print('  %d missing building(s) filled in the lot at (%.0f,%.0f)'%(len(m),g.centroid.x,g.centroid.y)); sv[i]=(max(pl(unary_union([g]+m).buffer(.8,join_style='mitre').buffer(-.8,join_style='mitre')),key=lambda q:q.area),t)
 for g in [q for g,t in sv if t=='Paved' for q in SL.clean(g,SL.KIND_COM)]:
     ov=g.intersection(H).area/g.area
     if ov>.3 : A=g; g=g.difference(H.buffer(.05)); g=unary_union([q for q in pl(g) if q.distance(ends)<1. and q.area>2]); print('  lot already there: only what is missing at a mouth, %.0f m2'%g.area)
@@ -26,11 +31,18 @@ for g in [q for g,t in sv if t=='Paved' for q in SL.clean(g,SL.KIND_COM)]:
     j=unary_union([g,S]).buffer(4,join_style='mitre').buffer(-4,join_style='mitre').intersection(wayin); q=unary_union([g.difference(road.buffer(4.2)),g.intersection(wayin),j]).difference(S.buffer(.02)).difference(H.buffer(.02))
     if EX and g.intersects(TR): q=unary_union([q,TR]).buffer(.6,join_style='mitre').buffer(-.6,join_style='mitre').difference(S.buffer(.02)).difference(H.buffer(.02))
     if DV: q=q.difference(AP)
+    q=q.difference(q.difference(q.buffer(-1.7).buffer(1.8)).intersection(S.buffer(4)).difference(wayin.buffer(.3)))   # no thin strip of lot beside a lane that leads into it
     add+=[z for z in SL.clean(q.buffer(.02),SL.KIND_COM) if z.area>4]
 EXS=json.load(open(sys.argv[8])) if len(sys.argv)>8 else []   # lots traced from the photo where the survey has none
-for r in EXS: add+=[z for z in pl(Polygon(r).difference(S.buffer(.02)).difference(AP).difference(H.buffer(.02))) if z.area>4]
 if H.distance(ends)<8:   # a lot of the map's own that stops short of its mouth
     j=unary_union([H.intersection(ends.buffer(25)),S]).buffer(4,join_style='mitre').buffer(-4,join_style='mitre').intersection(ends.buffer(7,cap_style='flat')).difference(S.buffer(.02)).difference(unary_union([H]+add).buffer(.02)); j=j.difference(AP) if DV else j; add+=[z for z in pl(j) if z.area>4 and z.distance(H)<.2]
+add=[max(pl(a.difference(unary_union(add[:i]).buffer(.02))),key=lambda q:q.area) if i else a for i,a in enumerate(add)]
+add=[a for a in add if not a.is_empty and a.area>4]
+if DV:
+    BK=unary_union([LineString(d['back']).buffer(1.2,cap_style='flat') for d in DV]); add=[a if a.area>25 or a.intersection(BK).area<1 else max(pl(a.intersection(BK)),key=lambda q:q.area) for a in add]   # what joins lot and apron stays at the apron
+out=[a for a in add if (a.area<400 and a.distance(ends)>3 or a.area<25 and a.distance(ends)>.5) and not any(a.distance(Polygon(r))<.1 for r in EXS)]; add=[a for a in add if not((a.area<400 and a.distance(ends)>3 or a.area<25 and a.distance(ends)>.5) and not any(a.distance(Polygon(r))<.1 for r in EXS))]   # (12-31) paths and patios beside a house are no parking lot, and no splinters
+print('  left out, no lot:',[(round(a.area),round(a.centroid.x),round(a.centroid.y)) for a in out])
+for r in EXS: add+=[z for z in pl(Polygon(r).difference(S.buffer(.02)).difference(AP).difference(H.buffer(.02))) if z.area>4]
 add=[max(pl(a.difference(unary_union(add[:i]).buffer(.02))),key=lambda q:q.area) if i else a for i,a in enumerate(add)]
 for a in add: a=shapely.geometry.polygon.orient(a.simplify(.1),1.); P.append((1,[np.array(r.coords)[:-1] for r in [a.exterior]+[q for q in a.interiors if Polygon(q).area>3]],b'\0')); print('  new %.0f m2 at (%.0f,%.0f), to the mouths %.2f m'%(a.area,a.centroid.x,a.centroid.y,a.distance(ends)))
 if DV:   # their records: lot, street piece, place, side, half width, reach from the street's line to the apron's back
@@ -49,3 +61,7 @@ if DV:   # their records: lot, street piece, place, side, half width, reach from
         M+=struct.pack(f,lot[0],e,s_,sd,d['half'],r+dep,s_-d['half'],s_+d['half'],0); print('  driveway',d['name'],'piece',e,'s %.1f side %d half %.1f reach %.1f (curb %.1f, apron %.1f)'%(s_,sd,d['half'],r+dep,r,dep),'lot',lot[0],'%.1f m away'%lot[1].distance(shapely.Point(b)))   # (the slab runs into the lot by itself: SurveyMouthIntoM)
     rest=struct.pack('<i',n0+len(DV))+rest[4:4+n0*z]+M+rest[4+n0*z:]
 open(Q,'wb').write(L.write(h,P,rest)); print(len(add),'added,',len(P),'polygons')
+if len(sys.argv)>9:
+    import ow
+    for a in add:
+        if a.area<60: print('small',round(a.area,1),np.round(ow.sy(np.array(a.exterior.coords)),2).tolist())
