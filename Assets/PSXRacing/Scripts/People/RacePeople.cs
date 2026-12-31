@@ -195,29 +195,41 @@ namespace PSXRacing.People
             }
             return true;
         }
+        /// <summary>From where the game looks at his car on the grid: that spot is in the picture and nothing solid is before it (a rock at a bend, a wall; cars do not count).</summary>
+        bool InHisSight(Vector3 at)
+        {
+            var c = raceOf != null ? raceOf.playerCar : null; if (c == null) return true; Vector3 f = c.transform.forward; f.y = 0f; f.Normalize();
+            foreach (float up in new[] { 1.5f, 0.9f })
+            {
+                Vector3 e = c.transform.position - f * 4.5f + Vector3.up * 1.9f, d = at + Vector3.up * up - e; if (Vector3.Angle(f, new Vector3(d.x, 0f, d.z)) > 34f) return false;
+                foreach (var hit in Physics.RaycastAll(e, d.normalized, d.magnitude - 0.4f, ~((1 << 2) | (1 << 4) | (1 << LayerMask.NameToLayer("Foliage"))), QueryTriggerInteraction.Ignore)) if (hit.rigidbody == null) return false;
+            }
+            return true;
+        }
         void LayFlagger(Vector3 centre, Vector3 h, Vector3 r, float half)
         {
-            Vector3 at = default; bool found = false; float side = 1f; int solid = ~((1 << 2) | (1 << 4) | (1 << LayerMask.NameToLayer("Foliage")));
-            foreach (float along in new[] { AheadM + 3f, AheadM + 8f, AheadM - 1f, AheadM + 14f, AheadM + 22f })
+            Vector3 at = default; bool found = false; float side = 1f; int solid = ~((1 << 2) | (1 << 4) | (1 << LayerMask.NameToLayer("Foliage"))); string where = "";
+            // (first a place he can see from his car, behind the barrier or else at the roadside; without one, any)
+            bool Good(Vector3 q) { foreach (var p in Person.All) if (p != null && (p.transform.position - q).sqrMagnitude < 4f) return false; return Footing(q) && !RacePlan.PavedWithin(q, OffPavedM, out _, out _); }   // (a stage's unseen wall runs on across the mouth of a side road)
+            for (int pass = 0; pass < 2 && !found; pass++)
             {
-                for (int k = 0; k < 2 && !found; k++)
+                foreach (float along in new[] { 3f, 8f, -1f, 14f, 22f, 30f }) for (int k = 0; k < 2 && !found; k++)
                 {
-                    side = k == 0 ? 1f : -1f; Vector3 c = centre + h * along; if (!Under(c, centre.y, out float cy)) continue; c.y = cy;
-                    if (Physics.Raycast(c + Vector3.up * 0.55f, r * side, out var wall, half + 9f, solid, QueryTriggerInteraction.Ignore) && wall.rigidbody == null && wall.distance > half - 1f)
+                    side = k == 0 ? 1f : -1f; Vector3 c = centre + h * (AheadM + along); if (!Under(c, centre.y, out float cy)) continue; c.y = cy;
+                    if (!Physics.Raycast(c + Vector3.up * 0.55f, r * side, out var wall, half + 9f, solid, QueryTriggerInteraction.Ignore) || wall.rigidbody != null || wall.distance <= half - 1f) continue;
+                    foreach (float over in new[] { 0.95f, 1.5f, 2.1f })   // (over the wall: from above it down on the other side)
                     {
-                        // (over the wall: from above it down on the other side)
-                        foreach (float over in new[] { 0.95f, 1.5f, 2.1f })
-                        {
-                            Vector3 b = wall.point + r * side * over; if (Under(b, cy + 0.3f, out float by) && Mathf.Abs(by - cy) < 1.2f && Footing(new Vector3(b.x, by, b.z))
-                                && !RacePlan.PavedWithin(new Vector3(b.x, by, b.z), OffPavedM, out _, out _)   // (a stage's unseen wall runs on across the mouth of a side road)
-                                && !Physics.CheckCapsule(new Vector3(b.x, by + 0.5f, b.z), new Vector3(b.x, by + 1.6f, b.z), 0.28f, solid, QueryTriggerInteraction.Ignore)) { b.y = by; at = b; found = true; break; }
-                        }
+                        Vector3 b = wall.point + r * side * over; if (!Under(b, cy + 0.3f, out float by) || Mathf.Abs(by - cy) >= 1.2f) continue; b.y = by;
+                        if (pass == 0 && !InHisSight(b) || Physics.CheckCapsule(b + Vector3.up * 0.5f, b + Vector3.up * 1.6f, 0.28f, solid, QueryTriggerInteraction.Ignore) || !Good(b)) continue; at = b; found = true; where = "behind the barrier"; break;
                     }
                 }
-                if (found) break;
+                if (!found) foreach (float al in new[] { 5f, 9f, 1f, 14f, 20f, 27f, 34f }) foreach (float lat in new[] { 3f, 4f, 5.5f, 7f }) for (int k = 0; k < 2 && !found; k++)
+                {
+                    side = k == 0 ? 1f : -1f; Vector3 q = centre + h * (AheadM + al) + r * side * (half + lat); if (!RacePlan.Stand(q, centre.y, r * side, false, out var e)) continue; q.y = e.y - RacePlan.EyeM;
+                    if (pass == 0 && !InHisSight(q) || !Good(q)) continue; at = q; found = true; where = "at the roadside";
+                }
+                if (found) where += pass == 0 ? ", in his sight" : ", out of his sight";
             }
-            string where = "behind the barrier";
-            if (!found) { where = "at the roadside"; foreach (float al in new[] { 5f, 9f, 1f, 14f, 20f, 27f }) foreach (float lat in new[] { 3f, 4f, 5.5f, 7f }) for (int k = 0; k < 2 && !found; k++) { side = k == 0 ? 1f : -1f; Vector3 q = centre + h * (AheadM + al) + r * side * (half + lat); if (RacePlan.Stand(q, centre.y, r * side, false, out var e)) { q.y = e.y - RacePlan.EyeM; if (RacePlan.PavedWithin(q, OffPavedM, out _, out _) || !Footing(q)) continue; at = q; found = true; } } }
             if (!found) { Debug.Log("[People] no place for a flagger at this line"); return; }
             flagger = Come(PeopleCast.Flagger, PeopleKit.Stand, at, Quaternion.LookRotation(-r * side - h * 0.8f), "flagger"); if (flagger != null) { flagger.holds = Props.Flag(flagger.p, raceLike); Debug.Log($"[People] flagger {where}, {Vector3.Distance(at, centre):0} m from the first cars, on {(Physics.Raycast(at + Vector3.up, Vector3.down, out var on, 3f, solid, QueryTriggerInteraction.Ignore) ? on.collider.name : "nothing")}"); }
         }

@@ -3,7 +3,7 @@
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\flagger-list.ps1 -Project C:\Users\mcgee\PSXLab
 #
-# The project's own code is run, nothing is copied into it (the people kit must be staged: tools\people-kit.ps1). About 9 minutes for ten roads, silent, no window.
+# The project's own code is run, nothing is copied into it (the people kit must be staged: tools\people-kit.ps1). 10 to 15 minutes for ten roads, silent, no window.
 # FAILED = a road without its scene, nobody there, a foot on a rail or a wall (layer Solid), a foot more than 10 cm (4 in) off the ground,
 # pavement nearer than 0.61 m (2 ft). Exit code 0 = none failed, 1 = some did, 2 = the editor did not get to the end. The whole report: <Out>\race_shots.txt. Pure ASCII.
 param([Parameter(Mandatory = $true)][string]$Project, [string]$Out = "", [int]$Minutes = 30, [int]$MaxGB = 114, [string]$Unity = "C:\Program Files\Unity\Hub\Editor\6000.5.5f1\Editor\Unity.exe")
