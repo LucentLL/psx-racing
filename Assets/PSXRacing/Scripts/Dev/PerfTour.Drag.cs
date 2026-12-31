@@ -538,12 +538,12 @@ namespace PSXRacing
             var line = DragLine.Active; var run = DragRun.Active; if (line == null || run == null) { DragSay("QUEUE none: the row dragline or dragtree is off"); yield break; }
             CollisionResponder.HitDetail -= DragHit; CollisionResponder.HitDetail += DragHit; car.manualMode = false; DebugWorldOps.SetHour(2); { var hand = car.GetComponent<PlayerCarInput>(); if (hand != null) hand.inputEnabled = true; }
             float gas = 0f, brk = 1f, wheel = 0f; run.Tool = () => { car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = false; }; int good = 0;
-            var plan = new (string name, float row, float left, float sleep, float start)[] { ("other car 900 m away, row 4", -53.25f, 900f, 0f, -98f), ("other car 900 m away, row 3", -50.15f, 900f, 0f, -98f), ("other car near, between the rows", -51.7f, 200f, 0f, -98f), ("he sleeps for 45 s", -53.25f, 200f, 45f, -98f), ("other car from the right side", -50.15f, 500f, 0f, -98f) };
+            var plan = new (string name, float row, float left, float sleep, float start)[] { ("other car 900 m away, row 4", -53.25f, 900f, 0f, -98f), ("other car 900 m away, row 3", -50.15f, 900f, 0f, -98f), ("other car near, between the rows", -51.7f, 200f, 0f, -98f), ("he sleeps for 45 s", -53.25f, 200f, 45f, -98f), ("other car from the right side", -50.15f, 500f, 0f, -98f), ("in between the two of a pair from the left", -51.7f, 200f, 0f, -98f), ("in between the two of a pair from the right", -51.7f, 200f, 0f, -98f), ("the same from the left, with the old look", -51.7f, 200f, 0f, -98f), ("the same from the right, with the old look", -51.7f, 200f, 0f, -98f) };   // (the last two show what was, and do not count)
             string only = System.Environment.GetEnvironmentVariable("PSX_QUEUE"); int tried = 0;   // ("1,3": these only)
             for (int k = 0; k < plan.Length; k++)
             {
-                if (!string.IsNullOrEmpty(only) && System.Array.IndexOf(only.Split(','), (k + 1).ToString()) < 0) continue; tried++;
-                var p = plan[k]; if (DragLate("queue " + p.name)) break; gas = 0f; brk = 1f; wheel = 0f; run.rival.ToolHome(k == 4 ? 2 : 0, p.left); yield return DragStand(world, p.row, p.start, 90f, 0.5f); dragHits = ""; dragHitN = 0;
+                if (!string.IsNullOrEmpty(only) && System.Array.IndexOf(only.Split(','), (k + 1).ToString()) < 0) continue; if (k < 7) tried++;
+                var p = plan[k]; if (DragLate("queue " + p.name)) break; gas = 0f; brk = 1f; wheel = 0f; run.rival.ToolHome(k == 4 ? 2 : 0, p.left); yield return DragStand(world, p.row, p.start, 90f, 0.5f); DragLine.ToolOldOrder = k > 6; if (k == 5 || k == 7) line.ToolTwoHome(30f, 900f); else if (k == 6 || k == 8) line.ToolTwoHome(900f, 30f); dragHits = ""; dragHitN = 0;
                 float t0 = Time.time, turn = -1f, slept = 0f; string said = null, end = "NEVER HIS TURN"; int runs0 = line.Runs; var log = new StringBuilder(); float tellAt = 25f;
                 while (Time.time - t0 < 260f)
                 {
@@ -556,8 +556,8 @@ namespace PSXRacing
                     if (Time.time - t0 > tellAt && line.Runs == runs0) { tellAt += 60f; log.Append($"\n      {DN(Time.time - t0)} s: {DragLine.Tell()}"); }
                     if (!words.StartsWith("YOUR TURN")) continue; if (turn < 0f) turn = Time.time - t0; slept += Time.deltaTime; if (slept < Mathf.Max(1f, p.sleep)) continue; end = "HIS TURN"; break;
                 }
-                bool ok = end == "HIS TURN" && turn < 200f && dragHitN == 0; if (ok) good++;
-                DragSay($"QUEUE {k + 1}, {p.name}: {end} after {DN(turn)} s, {line.Runs - runs0} pairs ran meanwhile, {dragHitN} contacts{dragHits} -> {(ok ? "PASS" : "FAIL")}{log}");
+                bool ok = end == "HIS TURN" && turn < 200f && dragHitN == 0; if (ok && k < 7) good++;
+                DragSay($"QUEUE {k + 1}, {p.name}: {end} after {DN(turn)} s, {line.Runs - runs0} pairs ran meanwhile, {dragHitN} contacts{dragHits} -> {(k > 6 ? "as it was before" : ok ? "PASS" : "FAIL")}{log}"); DragLine.ToolOldOrder = false;
                 // out of the rows again, the line gets going without him
                 gas = 0f; brk = 1f; wheel = 0f; yield return DragStand(world, 150f, -158f, 150f, 0.2f); for (float w = Time.time; Time.time - w < 45f;) yield return null;
             }
