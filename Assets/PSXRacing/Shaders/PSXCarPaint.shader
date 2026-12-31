@@ -243,7 +243,7 @@ Shader "PSX/CarPaint"
         // so the cockpit model (PSX/Cabin, stencil-tested, 2003) draws inside
         // the hole and nowhere else. Every other material keeps these defaults:
         // stencil untouched, depth as before, all colour.
-        [HideInInspector] _PSXHoleMode ("Hole pass 0 / 1 mark / 2 depth", Float) = 0
+        [HideInInspector] _PSXHoleMode ("Hole pass 0 / 1 mark / 1.25 mark the panes / 2 depth / 3 depth back", Float) = 0
         [HideInInspector] _PSXStRef ("Stencil ref", Float) = 0
         [HideInInspector] _PSXStRead ("Stencil read mask", Float) = 255
         [HideInInspector] _PSXStWrite ("Stencil write mask", Float) = 255
@@ -745,7 +745,7 @@ Shader "PSX/CarPaint"
                 {
                     float3 vp = UnityObjectToViewPos(v.vertex.xyz);
                     vp *= 1.0 + HOLE_DEPTH_M / max(length(vp), 1e-3);
-                    clipPos = mul(UNITY_MATRIX_P, float4(vp, 1.0));
+                    if (_PSXHoleMode < 2.5) clipPos = mul(UNITY_MATRIX_P, float4(vp, 1.0));   // (3: its own depth put back, to the bit)
                 }
 
             #ifndef PSX_CAR_HD
@@ -954,7 +954,9 @@ Shader "PSX/CarPaint"
                 // round 3: the hole's mark - its pixels and nothing else (ColorMask 0, stencil replace)
                 if (_PSXHoleMode > 0.5)
                 {
-                    if (glsCave < 0.5) discard;
+                    // (drivers151) 1.25: the panes of a masked shell instead, whole ones only (Drivers.cs draws who sits behind them)
+                    if (_PSXHoleMode > 1.1) { if (glsCave > 0.5 || _CarMatMaskOn < 0.5 || tex2Dgrad(_CarMatMask, uvD, uvDx, uvDy).r < 0.5) discard; }
+                    else if (glsCave < 0.5) discard;
                     return fixed4(0, 0, 0, 0);
                 }
                 if (_PSXWheelRash.x > 0.001)
