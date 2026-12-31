@@ -72,14 +72,14 @@ namespace PSXRacing.EditorTools
                 float w = 0.27f + 0.20f * N(al / 7.3f, 91.7f) + 0.22f * N(al / 1.9f, 95.3f) + 0.20f * N(al / 0.8f, 99.1f) - 0.22f * Mathf.Clamp01(N(al / 2.7f, 103.9f) * 4f - 1.2f);
                 return m * Mathf.Clamp(w, 0.09f, 0.46f);
             }
-            /// <summary>How much gravel lies at a place, 0 (grass or leaves up to the asphalt) to 1: in stretches, and outside of bends.</summary>
-            float Patch(float al) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.38f, N(al / 47f, 3.1f) + 0.45f * N(al / 17f, 9.7f) + 0.8f * Bend(al) + 0.08f));
+            /// <summary>How much gravel lies at a place, 0 (grass or leaves up to the asphalt) to 1: in stretches, outside of bends (thrown there) and inside (tires cut the corner).</summary>
+            float Patch(float al) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.38f, N(al / 47f, 3.1f) + 0.45f * N(al / 17f, 9.7f) + 0.8f * Mathf.Abs(Bend(al)) + 0.10f));
             /// <summary>How far the dirt is worn into the grass from the asphalt on, metres: uneven, in places nothing.</summary>
-            public float Dirt(float al) => Mathf.Clamp(0.24f + 0.42f * N(al / 11f, 131.3f) + 0.36f * N(al / 3.7f, 137.9f) + 0.22f * N(al / 1.2f, 141.1f), 0.01f, 0.75f);
+            public float Dirt(float al) => Mathf.Clamp(0.40f + 0.6f * Mathf.Max(0f, -Bend(al)) + 0.46f * N(al / 11f, 131.3f) + 0.36f * N(al / 3.7f, 137.9f) + 0.22f * N(al / 1.2f, 141.1f), 0.01f, 0.75f);
             /// <summary>The gravel's outer line before it is held to the asphalt and to the verge (its picture runs in from here).</summary>
             float Loose0(float al)
             {
-                float b = Mathf.Lerp(0.20f + 0.16f * N(al / 5.3f, 15.7f), 0.95f + 0.60f * N(al / 23f, 27.9f) + 0.30f * Bend(al), Patch(al)) + 0.12f * N(al / 2.9f, 21.3f) + 0.05f * N(al / 1.1f, 33.7f);
+                float b = Mathf.Lerp(0.46f + 0.50f * N(al / 5.3f, 15.7f) + 0.12f * N(al / 0.9f, 35.1f) + 0.5f * Mathf.Max(0f, -Bend(al)), 0.95f + 0.60f * N(al / 23f, 27.9f) + 0.30f * Bend(al), Patch(al)) + 0.12f * N(al / 2.9f, 21.3f) + 0.05f * N(al / 1.1f, 33.7f);
                 return Mathf.Lerp(Strip, b, M(al));
             }
             float Border0(float al) => Mathf.Lerp(Strip, Mathf.Clamp(Loose(al), Rim(al) + 0.012f, Mathf.Max(Strip * 0.98f, Mathf.Min(Wide(al) - 0.2f, MaxB))), M(al));
@@ -91,7 +91,7 @@ namespace PSXRacing.EditorTools
                 float rough = 0.018f * N(al / 1.7f, 63.1f + e * 1.3f) + 0.010f * N(al / 0.8f, 71.7f + e * 2.1f), rut = 0.020f * Mathf.Exp(-(x - 0.22f) * (x - 0.22f) / 0.03f) * Mathf.Clamp01(N(al / 15f, 83.3f) + 0.35f);
                 float outw = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(Mathf.Min(Mathf.Clamp(b, 0.55f, 1.5f), w * 0.5f), w, e));
                 float sod = w - b > 0.6f && e > b + 0.3f ? 0.05f * Mathf.Clamp01(N(al / 23f, 117.3f) * 1.1f + 0.35f) * Mathf.Sin(Mathf.PI * Mathf.Clamp01(Mathf.InverseLerp(b + 0.3f, w, e))) : 0f;
-                return m * Mathf.Max(0.035f, h + rough + rut) * outw - m * sod;
+                return m * Mathf.Clamp(h + rough + rut, 0.050f, 0.127f) * outw - m * sod;
             }
             float H0(float al) => Mathf.Clamp(0.092f + 0.075f * N(al / 61f, 41.1f) + 0.050f * N(al / 17f, 57.9f) + 0.015f * Bend(al), 0.050f, 0.132f);
             /// <summary>The drawn ground: under the asphalt's broken edge at once.</summary>
@@ -148,15 +148,16 @@ namespace PSXRacing.EditorTools
             var dips = new SortedDictionary<int, byte>(); foreach (var R in rails) for (int i = 0; i + 1 < R.s.Count; i++) { if (!R.joined[i]) continue; Vector3 o = (R.outp[i] - R.inn[i]); o.y = 0f; o.Normalize(); float L1 = R.s[i + 1] - R.s[i]; for (float t = 0f; t < L1; t += 0.24f) for (float e = 0.06f; e < Reach; e += 0.24f) { float d = R.Low(e, R.s[i] + t); if (d < 0.004f) continue; var p = Vector3.Lerp(R.inn[i], R.inn[i + 1], t / L1) + o * e; int key = StageShoulders.Cell(p.x, p.z); byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(d * 1000f), 0, 255); if (!dips.TryGetValue(key, out byte was) || was < b) dips[key] = b; } }
             if (!AssetDatabase.IsValidFolder("Assets/PSXRacing/Resources/StageShoulders")) AssetDatabase.CreateFolder("Assets/PSXRacing/Resources", "StageShoulders");
             string file = Dir + "/" + id + ".asset"; var asset = ScriptableObject.CreateInstance<StageShoulders>(); AssetDatabase.CreateAsset(asset, file); int tb = 0, ta = 0, got = 0; float low = 0f; string warn = "";
-            Tick("ready"); for (int k = 0; k < 2; k++) { Do(strips[k], rails[k], null, true); Tick("strip " + k); }
+            var kinds = new SortedDictionary<string, (long t, long v)>(); Tick("ready"); for (int k = 0; k < 2; k++) { Do(strips[k], rails[k], null, true); Tick("strip " + k); }
             foreach (var f in verges) Do(f, rails[0], rails[1], false); Tick("verges");
             void Do(MeshFilter f, Rail A, Rail B, bool strip)
             {
                 var src = f.sharedMesh; var cut = Cut(src, f.transform.localToWorldMatrix, A, B, strip, tile, ux, uz, ref low, ref warn); if (strip) Tick("cut " + cut?.Count); tb += src.triangles.Length / 3; if (cut == null) return; got++;
-                foreach (var made in cut) { if (!made.name.StartsWith("SC")) for (int q = 0; q < made.subMeshCount; q++) ta += (int)made.GetIndexCount(q) / 3; made.name = made.name + "_" + src.name; AssetDatabase.AddObjectToAsset(made, asset); from.Add(src.name); to.Add(made); }
+                foreach (var made in cut) { string kd = made.name; kinds.TryGetValue(kd, out var kc); long ti = 0; for (int q = 0; q < made.subMeshCount; q++) ti += made.GetIndexCount(q) / 3; kinds[kd] = (kc.t + ti, kc.v + made.vertexCount); if (!made.name.StartsWith("SC")) for (int q = 0; q < made.subMeshCount; q++) ta += (int)made.GetIndexCount(q) / 3; made.name = made.name + "_" + src.name; AssetDatabase.AddObjectToAsset(made, asset); from.Add(src.name); to.Add(made); }
             }
             asset.from = from.ToArray(); asset.to = to.ToArray(); asset.dipAt = System.Linq.Enumerable.ToArray(dips.Keys); asset.dip = System.Linq.Enumerable.ToArray(dips.Values); EditorUtility.SetDirty(asset); AssetDatabase.SaveAssets(); Object.DestroyImmediate(root);
-            sb.AppendLine($"{id}: {got} of {verges.Count + 2} meshes in {to.Count} pieces, free shoulder {held:0} of {len:0} m, deepest {low * 100f:0} cm, {tb} -> {ta} triangles, ground tile {tile:0.00} m, gravel tile {rails[0].kTile:0.00} m, {others} other parts beside the road, file {new FileInfo(file).Length / 1048576f:0.0} MB{warn}; held level by " + string.Join(", ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Take(System.Linq.Enumerable.OrderByDescending(blocks, x => x.Value), 7), x => x.Key + " " + x.Value)));
+            var high = new List<float>(); foreach (var R in rails) for (float a = R.s[0]; a < R.s[R.s.Count - 1]; a += 0.5f) if (R.M(a) > 0.99f) high.Add(R.Low(R.Rim(a) + 0.001f, a) / 0.0254f); high.Sort(); string Hq(float q) => high.Count > 0 ? high[Mathf.Min(high.Count - 1, (int)(q * high.Count))].ToString("0.0") : "-";
+            sb.AppendLine($"{id}: the asphalt's edge stands {Hq(0f)} to {Hq(1f)} in over the ground (one in twenty under {Hq(0.05f)}, half under {Hq(0.5f)}, one in twenty over {Hq(0.95f)}); "); sb.AppendLine($"{id}: {got} of {verges.Count + 2} meshes in {to.Count} pieces, free shoulder {held:0} of {len:0} m, deepest {low * 100f:0} cm, {tb} -> {ta} triangles, ground tile {tile:0.00} m, gravel tile {rails[0].kTile:0.00} m, {others} other parts beside the road, file {new FileInfo(file).Length / 1048576f:0.0} MB{warn}; " + string.Join(", ", System.Linq.Enumerable.Select(kinds, x => $"{x.Key} {x.Value.t / 1000} k triangles {x.Value.v / 1000} k corners")) + "; held level by " + string.Join(", ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Take(System.Linq.Enumerable.OrderByDescending(blocks, x => x.Value), 7), x => x.Key + " " + x.Value)));
         }
 
         struct V { public Vector3 p, n; public Color c; public Vector2 uv; public float e, s; public sbyte rail; }
@@ -228,19 +229,20 @@ namespace PSXRacing.EditorTools
             }
             if (strip)
             {   // the asphalt past the painted line, and its side where it breaks off (its picture from the middle of the lane: no line there)
-                float su = A.left ? -1f : 1f; Vector2 U(float e, float al) => new Vector2(0.25f + su * e / A.across, al / 12.192f); var map = new Dictionary<int, int>(); int hint = 0;
+                float su = A.left ? -1f : 1f; Vector2 U(float e, float al) => new Vector2(0.25f + su * e / A.across, al / 12.192f); var map = new Dictionary<int, int>(); var upper = new Dictionary<int, int>(); var lower = new Dictionary<int, int>(); int hint = 0;
                 foreach (int i in tar) { if (!map.TryGetValue(i, out int o)) map[i] = o = Put(v[i].p + (Tar(v[i]) == 0f ? Vector3.down * 0.006f : Vector3.zero), v[i].n, v[i].c, U(v[i].e, v[i].s)); parts[2].Add(o); }
                 for (int q = 0; q < tar.Count; q += 3) for (int k = 0; k < 3; k++)
                 {
-                    int a = tar[q + k], b = tar[q + (k + 1) % 3]; if (Tar(v[a]) != 0f || Tar(v[b]) != 0f || Tar(v[tar[q + (k + 2) % 3]]) >= 0f) continue; var o = Outw(A, v[a].s, ref hint); var nn = (o + Vector3.up * 0.35f).normalized;
-                    int T(int i) => Put(v[i].p + Vector3.down * 0.006f, nn, v[i].c, U(v[i].e, v[i].s)); int B1(int i) { var c = v[i].c; c.r *= 0.55f; float d = A.Sink(Edge(v[i]), v[i].s) + 0.03f; return Put(v[i].p + Vector3.down * d + o * 0.012f, nn, c, U(v[i].e + d, v[i].s)); }
+                    int a = tar[q + k], b = tar[q + (k + 1) % 3]; if (Tar(v[a]) != 0f || Tar(v[b]) != 0f || Tar(v[tar[q + (k + 2) % 3]]) >= 0f) continue; var o = Outw(A, v[a].s, ref hint); var nn = (o * 0.5f + Vector3.up * 0.87f).normalized;      // (broken asphalt: the road's own gray and stones, a little darker; standing upright it was plain black)
+                    int T(int i) { if (!upper.TryGetValue(i, out int m)) upper[i] = m = Put(v[i].p + Vector3.down * 0.006f, nn, v[i].c, U(v[i].e, v[i].s)); return m; } int B1(int i) { if (lower.TryGetValue(i, out int m)) return m; var c = v[i].c; c.r *= 0.85f; float d = A.Sink(Edge(v[i]), v[i].s) + 0.03f; return lower[i] = Put(v[i].p + Vector3.down * d + o * 0.012f, nn, c, U(v[i].e + d, v[i].s)); }
                     int ta = T(a), tb1 = T(b), ba = B1(a), bb = B1(b); if (Vector3.Dot(Vector3.Cross(op[tb1] - op[ta], op[ba] - op[ta]), o) > 0f) parts[2].AddRange(new[] { ta, tb1, ba, tb1, bb, ba }); else parts[2].AddRange(new[] { ta, ba, tb1, tb1, ba, bb });
                 }
             }
-            // in pieces of 128 m: what is behind the car is not drawn
+            // the strip in pieces of 256 m, the verges in the pieces they had (128 m of everything was 600 draws where the old scene had 52: +4 ms, measured in play 12-31)
+            float piece = strip ? Tile * 2f : 1e6f;
             var cells = new Dictionary<Vector2Int, List<int>[]>(); for (int k = 0; k < 3; k++) if (!strip || k != 1) for (int q = 0; q < parts[k].Count; q += 3)
             {
-                var c = (op[parts[k][q]] + op[parts[k][q + 1]] + op[parts[k][q + 2]]) / (3f * Tile); var at = new Vector2Int(Mathf.FloorToInt(c.x), Mathf.FloorToInt(c.z)); if (!cells.TryGetValue(at, out var l)) cells[at] = l = new[] { new List<int>(), new List<int>(), new List<int>() };
+                var c = (op[parts[k][q]] + op[parts[k][q + 1]] + op[parts[k][q + 2]]) / (3f * piece); var at = new Vector2Int(Mathf.FloorToInt(c.x), Mathf.FloorToInt(c.z)); if (!strip) at = Vector2Int.zero; if (!cells.TryGetValue(at, out var l)) cells[at] = l = new[] { new List<int>(), new List<int>(), new List<int>() };
                 l[k].Add(parts[k][q]); l[k].Add(parts[k][q + 1]); l[k].Add(parts[k][q + 2]);
             }
             var all = new List<Mesh>(); foreach (var l in cells.Values)
@@ -253,7 +255,7 @@ namespace PSXRacing.EditorTools
             {   // the ground on the strip as pieces of their own (the live grass stands on what is called RoadEdge), and the solid under all of it
                 void Piece(string name, List<int> t3, System.Func<int, Vector3> P1, bool bare)
                 {
-                    var by = new Dictionary<Vector2Int, List<int>>(); for (int q = 0; q < t3.Count; q += 3) { var c = (P1(t3[q]) + P1(t3[q + 1]) + P1(t3[q + 2])) / (3f * Tile); var at = new Vector2Int(Mathf.FloorToInt(c.x), Mathf.FloorToInt(c.z)); if (!by.TryGetValue(at, out var l)) by[at] = l = new List<int>(); l.Add(t3[q]); l.Add(t3[q + 1]); l.Add(t3[q + 2]); }
+                    var by = new Dictionary<Vector2Int, List<int>>(); for (int q = 0; q < t3.Count; q += 3) { var c = (P1(t3[q]) + P1(t3[q + 1]) + P1(t3[q + 2])) / (3f * (bare ? Tile : piece)); var at = new Vector2Int(Mathf.FloorToInt(c.x), Mathf.FloorToInt(c.z)); if (!by.TryGetValue(at, out var l)) by[at] = l = new List<int>(); l.Add(t3[q]); l.Add(t3[q + 1]); l.Add(t3[q + 2]); }
                     foreach (var l in by.Values)
                     {
                         var map = new Dictionary<int, int>(); var vp = new List<Vector3>(); var vn = new List<Vector3>(); var vc = new List<Color32>(); var vu = new List<Vector2>(); var ix = new List<int>(l.Count); foreach (int i in l) { if (!map.TryGetValue(i, out int o)) { map[i] = o = vp.Count; vp.Add(P1(i)); if (!bare) { vn.Add(on[i]); vc.Add(oc[i]); vu.Add(ou[i]); } } ix.Add(o); }

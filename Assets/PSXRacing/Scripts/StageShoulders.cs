@@ -31,8 +31,20 @@ namespace PSXRacing
         {
             if (!on || f == null || f.pooled || f.inst == null) return 0; var all = Resources.Load<StageShoulders>(Folder + f.gameObject.scene.name); if (all == null || all.dipAt.Length == 0) return 0;
             var by = new Dictionary<int, byte>(all.dipAt.Length); for (int i = 0; i < all.dipAt.Length; i++) by[all.dipAt[i]] = all.dip[i];
-            Vector4[] inst = null; int n = 0; for (int i = 0; i < f.inst.Length; i++) { var p = f.inst[i]; if (!by.TryGetValue(Cell(p.x, p.z), out byte d)) continue; if (inst == null) inst = (Vector4[])f.inst.Clone(); inst[i].y -= d * 0.001f; n++; }
-            if (n > 0) { f.inst = inst; Debug.Log($"[MeshForest] {n} plants let down with the shoulder (StageShoulders)"); }
+            // (the builder's grass stood in one straight row, 0.9 m off the asphalt all along: now up to 0.45 m to any side of it, and of any height)
+            var tuft = new bool[f.variants.Length]; for (int v = 0; v < tuft.Length; v++) { var l = f.variants[v] != null ? f.variants[v].lods : null; tuft[v] = l != null && l.Length > 0 && l[0] != null && l[0].name.IndexOf("grass", System.StringComparison.OrdinalIgnoreCase) >= 0; }
+            Vector4[] inst = null; Vector2[] size = null; int n = 0, moved = 0; for (int i = 0; i < f.inst.Length; i++)
+            {
+                var p = f.inst[i]; if (!by.TryGetValue(Cell(p.x, p.z), out byte d)) continue; if (inst == null) { inst = (Vector4[])f.inst.Clone(); size = (Vector2[])f.instScaleVar.Clone(); } n++;
+                int k = (int)size[i].y; if (k >= 0 && k < tuft.Length && tuft[k])
+                {
+                    float a = Mathf.Repeat(Mathf.Sin(p.x * 12.9898f + p.z * 78.233f) * 43758.547f, 1f), b = Mathf.Repeat(Mathf.Sin(p.x * 39.346f + p.z * 11.135f) * 24634.635f, 1f), r = 0.45f * Mathf.Sqrt(b);
+                    float x = p.x + r * Mathf.Cos(a * 6.2832f), z = p.z + r * Mathf.Sin(a * 6.2832f); if (by.TryGetValue(Cell(x, z), out byte d2)) { d = d2; inst[i].x = x; inst[i].z = z; inst[i].y -= 0.02f; }
+                    size[i].x *= 0.45f + 0.65f * Mathf.PerlinNoise(p.x * 0.35f + 91f, p.z * 0.35f + 17f) + 0.25f * b; moved++;
+                }
+                inst[i].y -= d * 0.001f;
+            }
+            if (n > 0) { f.inst = inst; f.instScaleVar = size; Debug.Log($"[MeshForest] {n} plants let down with the shoulder, {moved} of them grass out of its row (StageShoulders)"); }
             return n;
         }
 
@@ -60,25 +72,44 @@ namespace PSXRacing
                     if (c != null && c.sharedMesh != null && by.TryGetValue(c.sharedMesh.name, out var m)) old.Add((r, c, m));
                 }
             if (gravel == null || ground == null || road == null) return 0;
-            MeshRenderer g0 = null, e0 = null; foreach (var o in old) if (o.r.name == "RoadEdge") e0 = e0 ?? o.r; else g0 = g0 ?? o.r;
-            int pieces = 0; foreach (var (r, c, ms) in old)
+            // (12-31, seen in play only: StageCulling draws a stage-long strip from a child of its own, "_Drawn" on the road's layer - it lay over the new ground)
+            MeshRenderer Shown(MeshRenderer r) { var t = r.transform.Find(r.name + "_Drawn"); var c = t != null ? t.GetComponent<MeshRenderer>() : null; return c != null ? c : r; }
+            MeshRenderer g0 = null, e0 = null; foreach (var o in old) if (o.r.name == "RoadEdge") e0 = e0 ?? Shown(o.r); else g0 = g0 ?? Shown(o.r); int roads = LayerMask.NameToLayer("Road");
+            int pieces = 0; var near = new List<MeshRenderer>(); foreach (var (r, c, ms) in old)
             {
                 var mine = new List<MeshRenderer>(); foreach (var m in ms)
                 {   // (the same name: the live grass, the snow and the shadows find it as they found the old one; the strip's ground is called as the verge is)
                     bool bare = m.name.StartsWith("SC_", System.StringComparison.Ordinal), floor = m.name.StartsWith("SG_", System.StringComparison.Ordinal), skin = m.name.StartsWith("SK_", System.StringComparison.Ordinal);
-                    var go = new GameObject(floor ? "RoadEdge" : r.name) { layer = r.gameObject.layer }; go.transform.SetParent(r.transform, false); if (!bare) pieces++;
+                    var go = new GameObject(floor ? "RoadEdge" : r.name) { layer = r.gameObject.layer }; go.transform.SetParent(r.transform, false); if (!bare) pieces++; var face = Shown(r); var eye = go; if (!bare && !floor && !skin) { eye = new GameObject(r.name) { layer = go.layer }; eye.transform.SetParent(go.transform, false); }      // (the picture apart from the solid: the wheels read a solid's layer for the grip)
+                    if (!bare && roads >= 0) eye.layer = roads;      // (never culled by distance, as the old strip was not)
                     if (!bare)
                     {
-                        go.AddComponent<MeshFilter>().sharedMesh = m; var n = go.AddComponent<MeshRenderer>(); mine.Add(n);
-                        n.shadowCastingMode = r.shadowCastingMode; n.receiveShadows = r.receiveShadows; n.lightProbeUsage = r.lightProbeUsage; n.reflectionProbeUsage = r.reflectionProbeUsage;
+                        eye.AddComponent<MeshFilter>().sharedMesh = m; var n = eye.AddComponent<MeshRenderer>(); mine.Add(n);
+                        n.shadowCastingMode = floor || skin ? UnityEngine.Rendering.ShadowCastingMode.Off : r.shadowCastingMode;      // (flat ground: nothing under it to shade)
+                        if (floor || skin) near.Add(n); n.receiveShadows = r.receiveShadows; n.lightProbeUsage = r.lightProbeUsage; n.reflectionProbeUsage = r.reflectionProbeUsage;
                     }
                     if (!floor && !skin) { var k = go.AddComponent<MeshCollider>(); k.sharedMaterial = c.sharedMaterial; k.sharedMesh = m; }
                 }
-                r.gameObject.AddComponent<Dress>().Of(mine, g0 != null ? g0 : r, e0 != null ? e0 : r, road); r.enabled = false; c.enabled = false;
+                r.gameObject.AddComponent<Dress>().Of(mine, g0 != null ? g0 : r, e0 != null ? e0 : r, road); Shown(r).enabled = false; r.enabled = false; c.enabled = false;
             }
+            if (near.Count > 0) new GameObject("StageShouldersNear").AddComponent<Near>().all = near.ToArray();
             if (old.Count > 0) Debug.Log($"[StageShoulders] {s.name}: {old.Count} strips and verges with a drop at the asphalt, {pieces} pieces, {Time.realtimeSinceStartup - t0:0.0} s");
             return old.Count;
         }
+
+        /// <summary>The strip (0.9 m wide) is drawn to 1.1 km: there it is a pixel wide at most.</summary>
+        class Near : MonoBehaviour
+        {
+            public MeshRenderer[] all; const float M = 1100f;
+            void LateUpdate()
+            {
+                if (Time.frameCount % 12 != 0) return; var cam = Camera.main; if (cam == null) return; var p = cam.transform.position;
+                foreach (var r in all) { if (r == null) continue; float d = r.bounds.SqrDistance(p); bool on = d < (r.enabled ? (M + 60f) * (M + 60f) : M * M); if (r.enabled != on) r.enabled = on; }
+            }
+        }
+
+        /// <summary>After a change of season outside of play (the editor's picture box has no frames).</summary>
+        public static void Refresh() => Dress.Again();
 
         /// <summary>The season's and the weather's materials go on the scene's own renderers (now not drawn): what they wear, these wear.</summary>
         class Dress : MonoBehaviour
@@ -91,7 +122,9 @@ namespace PSXRacing
             /// <summary>What the season, the weather and the LAB rows write into the scene's own materials goes over too; on top of it the dirt and the shade per corner (PSX/Lit _HouseTint 3).</summary>
             static void Tint(Material m, Material o, bool dirt) { o.CopyPropertiesFromMaterial(m); if (dirt) { var c = m.GetColor(ColorId); o.SetColor(ColorId, new Color(c.r * 1.12f, c.g * 1.02f, c.b * 0.90f, c.a)); } o.SetFloat(TintId, 3f); }
             static int nextTint;
-            public void Of(List<MeshRenderer> m, MeshRenderer gr, MeshRenderer ed, Material rd) { me = m; gravel = gr; ground = ed; road = rd; LateUpdate(); }
+            static readonly List<Dress> worn = new List<Dress>(); void OnDestroy() { worn.Remove(this); }
+            public static void Again() { foreach (var d in worn) if (d != null) { d.LateUpdate(); if (d.g != null) Tint(d.g, Stone(d.g, true), true); if (d.e != null) Tint(d.e, Stone(d.e, false), false); } }
+            public void Of(List<MeshRenderer> m, MeshRenderer gr, MeshRenderer ed, Material rd) { me = m; gravel = gr; ground = ed; road = rd; worn.Add(this); LateUpdate(); }
             void LateUpdate()
             {
                 if (gravel == null || ground == null) return;
