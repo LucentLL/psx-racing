@@ -458,6 +458,7 @@ namespace PSXRacing.EditorTools
             yield return null;
             { var ts = TrafficSystem.Instance; int on = 0; if (ts != null) for (int j = 0; j < ts.PoolCount; j++) if (ts.PoolOn(j)) on++; FlickerCheck.Line("traffic: " + (ts == null ? "none" : "level " + ts.Level + ", pool " + ts.PoolCount + ", " + on + " on now; its first sample at " + rp.TrafficFirstSample)); }
             FlickerCheck.Line("replay " + rp.Duration.ToString("0.0", Inv) + " s, view " + rp.Mode + ", playing " + RaceReplay.Playing);
+            if (Draw && EnvF("PSX_FLK_METER", 0f) > 0f) { yield return Meter(rp, EnvF("PSX_FLK_METER", 0f), EnvF("PSX_FLK_METERAT", 4f)); QualitySettings.vSyncCount = quality; Application.targetFrameRate = -1; yield break; }
             string spec = Env("PSX_FLK_PAUSE", "7");
             foreach (var p in spec.Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries))
             {
