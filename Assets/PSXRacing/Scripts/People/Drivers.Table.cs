@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace PSXRacing.People
 {
@@ -50,5 +51,14 @@ namespace PSXRacing.People
             ["sedan_98"] = new Cab(-0.24f, 1.29f, 1.367f),   // eye -0.20, 1.22; stretch 1.000, lift 0.037
             ["viper_gts"] = new Cab(-1.01f, 1.07f, 1.144f),   // eye -0.78, 1.09; stretch 1.000, lift 0.023
         };
+
+        /// <summary>TOOLS: how light a figure's face is, 0..1: its sheet read back at the middles of the faces of its head, the lighter ones of them (hair and hat are the darker).</summary>
+        public static float FaceOf(int id)
+        {
+            var f = PeopleKit.Load(id); if (f == null) return -1f; var sheet = f.color != null ? f.color : f.sheet; var rt = RenderTexture.GetTemporary(256, 256, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear); Graphics.Blit(sheet, rt); var was = RenderTexture.active; RenderTexture.active = rt;
+            var t = new Texture2D(256, 256, TextureFormat.RGB24, false, true); t.ReadPixels(new Rect(0, 0, 256, 256), 0, 0); RenderTexture.active = was; RenderTexture.ReleaseTemporary(rt); var l = new List<float>();
+            for (int k = 0; k < f.tris.Length; k += 3) { int a = f.tris[k]; if (f.w[a].boneIndex0 != f.head) continue; var uv = (f.uv[a] + f.uv[f.tris[k + 1]] + f.uv[f.tris[k + 2]]) / 3f; l.Add(t.GetPixelBilinear(uv.x, uv.y).grayscale); }
+            if (Application.isPlaying) Destroy(t); else DestroyImmediate(t); l.Sort(); return l.Count == 0 ? -1f : l[l.Count * 6 / 10];
+        }
     }
 }

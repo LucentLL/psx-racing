@@ -82,36 +82,11 @@ namespace PSXRacing.EditorTools
                 }
             if (parts.Contains("cost")) Cost(mine, field, pairs);
             if (parts.Contains("all")) All(mine);
-            if (parts.Contains("cut")) Cuts(mine);
+            if (parts.Contains("dark")) Dark(mine);
             if (parts.Contains("panes")) foreach (var key in Keys()) Panes(mine, key);
         }
 
         static IEnumerable<string> Keys() => CarCatalog.All.Select(s => CarModelLibrary.KeyFor(s)).Where(k => !string.IsNullOrEmpty(k)).Distinct().OrderBy(k => k);
-
-        /// <summary>Resources/CarPanes.bytes: of every shell with a glass mask the triangles that carry glass (its body as it is and the one with its lamps' own mesh).</summary>
-        static void Cuts(CarController car)
-        {
-            var rows = new List<(string key, int corners, byte[] bits, int tris)>(); var mask = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
-            foreach (var key in Keys())
-            {
-                var body = Shell(car, key); if (body == null || !Drivers.Masked(body)) continue; mask.LoadImage(File.ReadAllBytes(Path.Combine(Application.dataPath, "PSXRacing/Resources/CarMatMask/" + key + "_matmask.png")));
-                int W = mask.width, H = mask.height; var px = mask.GetPixels32(); var near = new bool[W * H]; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (px[y * W + x].r > 64) for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) near[(y + dy + H) % H * W + (x + dx + W) % W] = true;   // (two texels more: the far, smaller pictures of the mask run over its edge)
-                foreach (var m in new[] { body.Def.bodyMesh, body.Def.lensBodyMesh }.Where(m => m != null).Distinct())
-                {
-                    if (m.subMeshCount != 1 || !m.isReadable) { L($"  {key}: {m.name} stays whole ({m.subMeshCount} parts, readable {m.isReadable})"); continue; }
-                    var t = m.triangles; var uv = m.uv; var bits = new byte[(t.Length / 3 + 7) / 8]; int n = 0;
-                    for (int k = 0; k < t.Length; k += 3)
-                    {
-                        Vector2 a = Vector2.Scale(uv[t[k]], new Vector2(W, H)), b = Vector2.Scale(uv[t[k + 1]], new Vector2(W, H)), c = Vector2.Scale(uv[t[k + 2]], new Vector2(W, H)); int N = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max((a - b).magnitude, Mathf.Max((b - c).magnitude, (c - a).magnitude))), 2, 400); bool g = false;
-                        for (int i = 0; i <= N && !g; i++) for (int j = 0; j <= N - i && !g; j++) { var p = (a * i + b * j + c * (N - i - j)) / N; int x = Mathf.FloorToInt(p.x) % W, y = Mathf.FloorToInt(p.y) % H; if (x < 0) x += W; if (y < 0) y += H; g = near[y * W + x]; }
-                        if (g) { bits[k / 3 >> 3] |= (byte)(1 << (k / 3 & 7)); n++; }
-                    }
-                    rows.Add((key, m.vertexCount, bits, t.Length / 3)); L($"cut {key} {m.name}: {n} of {t.Length / 3} triangles");
-                }
-            }
-            Object.DestroyImmediate(mask); var ms = new MemoryStream(); using (var w = new BinaryWriter(ms)) { w.Write(rows.Count); foreach (var r in rows) { w.Write(r.key); w.Write(r.tris); w.Write(r.corners); w.Write(r.bits); } }
-            File.WriteAllBytes(Path.Combine(Application.dataPath, "PSXRacing/Resources/CarPanes.bytes"), ms.ToArray()); AssetDatabase.ImportAsset("Assets/PSXRacing/Resources/CarPanes.bytes"); L($"cut: {rows.Count} meshes, {ms.ToArray().Length / 1024} KB");
-        }
 
         /// <summary>The side glass on his side along the car, at a hand under his eye, in 1 cm steps, read off the shell's own mask; the roof over everybody's head.</summary>
         static void Panes(CarController car, string key)
@@ -198,6 +173,29 @@ namespace PSXRacing.EditorTools
                 finally { Drivers.Clear(); DriveSide.Override = null; }
             }
             L($"all: {n} shells");
+        }
+        /// <summary>The figure in black, the darkest and the lightest face in the same car, by the hour, with the numbers of the shader as they are or as PSX_DRV_LOOKS gives them
+        /// ("floor:lift:window:edge", several with a comma).</summary>
+        static void Dark(CarController car)
+        {
+            foreach (var o in Object.FindObjectsByType<CarController>(FindObjectsSortMode.None)) if (o != car && Vector3.Distance(o.transform.position, car.transform.position) < 30f) o.gameObject.SetActive(false);
+            var by = PeopleCast.Select.Select(i => (id: i, skin: Drivers.FaceOf(i))).OrderBy(x => x.skin).ToList(); L("faces, dark to light: " + string.Join(", ", by.Select(x => $"{x.id:000} {x.skin:0.000}")));
+            var who = Env("PSX_DRV_WHO", "") is { Length: > 0 } w ? w.Split(',').Select(int.Parse).ToArray() : new[] { 20, by[0].id, by[by.Count - 1].id }; var looks = Env("PSX_DRV_LOOKS", "").Split(',');
+            foreach (var key in Env("PSX_DRV_ONLY", "rx7_fd_93").Split(','))
+            {
+                var body = Shell(car, key); if (body == null) continue; Steer(car, 0f); float side = DriveSide.IsRHD(car) ? 1f : -1f; var t = car.transform; Vector3 P(float x, float y, float z) => t.TransformPoint(new Vector3(x, y, z));
+                foreach (var h in Env("PSX_DRV_HOURS", "day,dusk").Split(','))
+                {
+                    Hour(h);
+                    for (int k = 0; k < looks.Length; k++) foreach (int id in who)
+                    {
+                        var seat = Drivers.Put(car, id); if (seat == null || seat.Root == null) { L($"FAIL {id} does not sit in {key}"); continue; }
+                        Drivers.Step(0f); var f = looks[k].Split(':'); string[] names = { "_OwnFloor", "_OwnLift", "_FarWindow", "_FarEdge" }; if (f.Length == 4) foreach (var m in seat.Man.sharedMaterials) for (int i = 0; i < 4; i++) if (m.HasProperty(names[i])) m.SetFloat(names[i], float.Parse(f[i], System.Globalization.CultureInfo.InvariantCulture));
+                        float eye = seat.Root.localPosition.y; string n = $"dark_{key}_{h}_{k}_{id:000}"; Small(n + "_side", P(side * 3.3f, eye + 0.1f, -0.1f), P(0f, eye - 0.25f, -0.15f), 34f); if (Env("PSX_DRV_FRONT", "1") == "1") Small(n + "_front", P(side * 1.3f, eye + 0.35f, 4.6f), P(0f, eye - 0.3f, 0.2f), 27f); Drivers.Clear();
+                    }
+                }
+                DriveSide.Override = null;
+            }
         }
         static void Small(string name, Vector3 eye, Vector3 at, float fov) { cam.fieldOfView = fov; File.WriteAllBytes(Path.Combine(dir, name + ".png"), Pixels(eye, Quaternion.LookRotation(at - eye, Vector3.up), 960, 540)); }
 

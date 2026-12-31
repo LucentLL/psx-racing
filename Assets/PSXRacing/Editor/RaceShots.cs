@@ -64,26 +64,28 @@ namespace PSXRacing.EditorTools
         }
 
         // ---- pictures: 1080 lines from the game's camera, where it stands or from another place ------------------------------------------------------
+        /// <summary>The woods for this eye now: they are laid out once a frame, after this tool has had its turn (without this a picture had the far cards of trees close by, or none).</summary>
+        static void Woods() { foreach (var f in FindObjectsByType<MeshForest>(FindObjectsSortMode.None)) if (f.isActiveAndEnabled) f.SendMessage("LateUpdate", SendMessageOptions.DontRequireReceiver); }
+
         static void Shoot(string name, Vector3? eye = null, Vector3? at = null, float fov = 0f)
         {
             var cam = Camera.main; if (cam == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return; Vector3 p = cam.transform.position; var q = cam.transform.rotation; float f = cam.fieldOfView; var hidden = new List<Renderer>();
             if (eye.HasValue) { cam.transform.SetPositionAndRotation(eye.Value, Quaternion.LookRotation(at.Value - eye.Value)); cam.fieldOfView = fov; }
-            var rt = RenderTexture.GetTemporary(1920, 1080, 32, RenderTextureFormat.ARGB32); RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt }); var was = RenderTexture.active; RenderTexture.active = rt;
+            Woods(); var rt = RenderTexture.GetTemporary(1920, 1080, 32, RenderTextureFormat.ARGB32); RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt }); var was = RenderTexture.active; RenderTexture.active = rt;
             var t = new Texture2D(1920, 1080, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); t.Apply(); RenderTexture.active = was; RenderTexture.ReleaseTemporary(rt); File.WriteAllBytes(Path.Combine(RaceShots.dir, name + ".png"), t.EncodeToPNG()); Destroy(t);
             cam.transform.SetPositionAndRotation(p, q); cam.fieldOfView = f;
         }
 
         /// <summary>What the drivers take of a frame on a full grid seen from behind, the game all but standing still: the same instant five times in one frame (thrown
-        /// away, without, with, with, without), the picture alone, drawn and waited for. "With" by turns: all of it, the glass passes alone, he alone, all of it with
-        /// whole shells for the panes.</summary>
+        /// away, without, with, with, without), the picture alone, drawn and waited for. "With" by turns: all of it, the glass passes alone, he alone.</summary>
         static IEnumerator Cost(RaceManager rm)
         {
             var cam = Camera.main; if (cam == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) yield break; float was = Time.timeScale; Time.timeScale = 0.02f; var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32); var dot = new Texture2D(1, 1, TextureFormat.RGB24, false);
-            string[] names = { "all of it", "the glass passes alone", "the driver alone", "all of it, whole shells for the panes" }; var off = new List<double>[4]; var on = new List<double>[4]; var by = new List<double>[4]; var cpu = new List<double>[4]; for (int i = 0; i < 4; i++) { off[i] = new List<double>(); on[i] = new List<double>(); by[i] = new List<double>(); cpu[i] = new List<double>(); }
+            string[] names = { "all of it", "the glass passes alone", "the driver alone" }; var off = new List<double>[4]; var on = new List<double>[4]; var by = new List<double>[4]; var cpu = new List<double>[4]; for (int i = 0; i < 4; i++) { off[i] = new List<double>(); on[i] = new List<double>(); by[i] = new List<double>(); cpu[i] = new List<double>(); }
             int most = 0; var one = new double[4]; var sub = new double[4]; for (int i = 0; i < 60; i++) yield return null;
             for (int k = 0; k < 720; k++)
             {
-                yield return null; int w = k & 3; Drivers.Part = w; Drivers.Step(0f); most = Mathf.Max(most, Drivers.Seats.Count); var to = cam.targetTexture; cam.targetTexture = rt; var act = RenderTexture.active;
+                yield return null; int w = k % 3; Drivers.Part = w; Drivers.Step(0f); most = Mathf.Max(most, Drivers.Seats.Count); Woods(); var to = cam.targetTexture; cam.targetTexture = rt; var act = RenderTexture.active;
                 for (int i = 0; i < 5; i++)
                 {
                     Drivers.Unseen = i != 2 && i != 3; var sw = System.Diagnostics.Stopwatch.StartNew(); cam.Render(); double sent = sw.Elapsed.TotalMilliseconds; RenderTexture.active = rt; dot.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); RenderTexture.active = act; double took = sw.Elapsed.TotalMilliseconds; if (i > 0) { one[i - 1] = took; sub[i - 1] = sent; }
@@ -94,7 +96,7 @@ namespace PSXRacing.EditorTools
             var st = System.Diagnostics.Stopwatch.StartNew(); int drawn = 0; Drivers.ForCamera(cam); foreach (var d in Drivers.Seats) if (d.Drawn) drawn++; for (int k = 0; k < 400; k++) { Drivers.ForCamera(cam); Drivers.Step(0.016f); } double pose = st.Elapsed.TotalMilliseconds / 400.0;
             Time.timeScale = was; rt.Release(); Destroy(rt); Destroy(dot); double At(List<double> l, double q) { l.Sort(); return l[(int)((l.Count - 1) * q)]; }
             RaceShots.L($"  COST {rm.allCars.Count} cars on the grid, {most} drivers, {drawn} of them near enough to be drawn; hands, head and wheel of all {pose:0.000} ms");
-            for (int w = 0; w < 4; w++) RaceShots.L($"  COST {names[w]}: fast tenth {At(off[w], .1):0.00} without, {At(on[w], .1):0.00} with ({At(on[w], .1) - At(off[w], .1):+0.00;-0.00}); middle {At(off[w], .5):0.00} / {At(on[w], .5):0.00} ({At(on[w], .5) - At(off[w], .5):+0.00;-0.00}); side by side in one frame: middle {At(by[w], .5):+0.00;-0.00} ms, of it handing it over {At(cpu[w], .5):+0.00;-0.00} ms");
+            for (int w = 0; w < 3; w++) RaceShots.L($"  COST {names[w]}: fast tenth {At(off[w], .1):0.00} without, {At(on[w], .1):0.00} with ({At(on[w], .1) - At(off[w], .1):+0.00;-0.00}); middle {At(off[w], .5):0.00} / {At(on[w], .5):0.00} ({At(on[w], .5) - At(off[w], .5):+0.00;-0.00}); side by side in one frame: middle {At(by[w], .5):+0.00;-0.00} ms, of it handing it over {At(cpu[w], .5):+0.00;-0.00} ms");
         }
 
         static Vector3 Flat2(Vector3 v) { v.y = 0f; return v; }
