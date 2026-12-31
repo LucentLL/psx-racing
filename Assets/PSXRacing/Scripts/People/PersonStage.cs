@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using PSXRacing.LifeSim;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -9,7 +10,7 @@ namespace PSXRacing.People
     /// <summary>
     /// ONE FIGURE, LARGE, on the showroom's dark stage: drawn with the game's own PSX/Lit under one key light, in the size it has on the screen and
     /// twice that before it is filtered down (as the cars on their stage, CarViewer.Studio.cs). It turns slowly on its own; a drag, the right stick and
-    /// , . turn it. The rig is far below everything, one figure is loaded at a time, and all of it goes when the page goes.
+    /// , . turn it. The rig is far below everything; the figure, his neighbors and the last few seen are in memory, and all of it goes when the page goes.
     /// </summary>
     public sealed class PersonStage : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
@@ -28,28 +29,61 @@ namespace PSXRacing.People
         PSXGlobals globals;
         Material like, shade, floorMat, glowMat;
         Person who;
-        int id, wait;
+        int id, wait, want;
+        /// <summary>Who is in memory, the one seen last at the end; who is to be fetched next to him.</summary>
+        readonly List<int> kept = new List<int>(); int[] beside = System.Array.Empty<int>();
+        readonly List<PeopleKit.Coming> coming = new List<PeopleKit.Coming>();
+        /// <summary>He, the two on either side and the last few seen.</summary>
+        const int Keep = 7;
         float yaw = FrontDeg, coast, spin, startAt, closeM;
         bool held;
 
         public Person Who => who;
+        /// <summary>Who was asked for last (he may still be on his way).</summary>
+        public int Asked => want != 0 ? want : id;
         public RenderTexture Picture => shown;
         public float Yaw => yaw;
 
         void Awake() { view = GetComponent<RawImage>(); view.color = Dark; }
 
-        /// <summary>This figure, facing the viewer. False: the kit has none of that number.</summary>
+        /// <summary>
+        /// This figure as soon as he is here; the one before stays until then. Once he stands, those <paramref name="next"/> to him are fetched while he is
+        /// looked at, so that a step finds them loaded.
+        /// </summary>
+        public void Ask(int figure, params int[] next) { want = figure; beside = next; if (id == figure && who != null) want = 0; }
+
+        /// <summary>One frame of the fetching.</summary>
+        void Fetch()
+        {
+            // (one that was asked for is always finished, also when the player has gone on: he may come back)
+            for (int i = 0; i < coming.Count; i++) if (coming[i].Step()) { int k = coming[i].id; coming.RemoveAt(i); Held(k); break; }   // (one set of meshes a frame)
+            if (want != 0) { if (PeopleKit.Has(want)) { int k = want; want = 0; Show(k); } else Bring(want); return; }
+            if (coming.Count == 0) foreach (int b in beside) if (!PeopleKit.Has(b)) { Bring(b); return; }
+        }
+        void Bring(int figure) { foreach (var c in coming) if (c.id == figure) return; coming.Add(new PeopleKit.Coming(figure)); }
+
+        /// <summary>He stands, and those beside him are loaded.</summary>
+        public bool Settled { get { if (want != 0 || coming.Count > 0) return false; foreach (int b in beside) if (!PeopleKit.Has(b)) return false; return true; } }
+
+        /// <summary>He is the one used last; whoever is too many goes.</summary>
+        void Held(int figure)
+        {
+            kept.Remove(figure); kept.Add(figure);
+            for (int i = 0; kept.Count > Keep && i < kept.Count;) { int k = kept[i]; if (k == id || k == want || k == figure || System.Array.IndexOf(beside, k) >= 0) { i++; continue; } kept.RemoveAt(i); PeopleLife.Drop(k); }
+        }
+
+        /// <summary>This figure now, facing the viewer. False: the kit has none of that number.</summary>
         public bool Show(int figure)
         {
             if (view == null) Awake();   // (the editor's pictures: no lifecycle there)
+            want = 0;
             var f = PeopleKit.Load(figure); if (f == null) return false;
             Rig(); if (like == null) return false;
-            int had = id; if (who != null) Kill(who.gameObject);
-            if (had != 0 && had != figure) PeopleLife.Drop(had);
+            if (who != null) Kill(who.gameObject);
             who = Person.Put(table, f, PeopleKit.Stand, table.position, table.rotation, like, shade, 1, "player", casts: false); if (who == null) return false;
             // (his skin is worked out after this frame's LateUpdate: until then the last picture stays)
             who.Skin.updateWhenOffscreen = true; who.Skin.forceMatrixRecalculationPerRender = true;
-            id = figure; wait = 1; yaw = FrontDeg; coast = spin = 0f; startAt = Time.unscaledTime + WaitS;
+            id = figure; Held(figure); wait = 1; yaw = FrontDeg; coast = spin = 0f; startAt = Time.unscaledTime + WaitS;
             return true;
         }
 
@@ -62,7 +96,7 @@ namespace PSXRacing.People
         void OnDestroy()
         {
             if (rig != null) Kill(rig);
-            if (id != 0) PeopleLife.Drop(id);
+            foreach (var c in coming) c.Leave(); coming.Clear(); foreach (int k in kept) PeopleLife.Drop(k); kept.Clear();
             foreach (var m in new[] { like, shade, floorMat, glowMat }) if (m != null) Kill(m);
             Targets(0, 0);
         }
@@ -71,7 +105,7 @@ namespace PSXRacing.People
 
         void LateUpdate()
         {
-            if (who == null) return;
+            Fetch(); if (who == null) return;
             Turn(Time.unscaledTime, Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.1f)); who.Move(Time.unscaledTime);
             if (wait > 0) { wait--; return; }
             Draw();

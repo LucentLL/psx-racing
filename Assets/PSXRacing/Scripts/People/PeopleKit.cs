@@ -23,7 +23,9 @@ namespace PSXRacing.People
             public float crown, top;
             public Vector3[] at;
             public Mesh mesh;
-            public Texture2D sheet;
+            /// <summary>The pack's own paint: only read from the build when somebody wears it (the look's row off, or a figure without the new maps).</summary>
+            public Texture2D Sheet => sheet != null ? sheet : sheet = PeopleKit.Sheet('t', id);
+            internal Texture2D sheet;
             /// <summary>THE LOOK (LAB "peoplelook"): the same mesh with round bodies lit round, and calmer colors with their own relief, roughness and
             /// the shade where cloth always lies near cloth. Null: this figure has none (a kit from before).</summary>
             public Mesh meshNew;
@@ -32,7 +34,7 @@ namespace PSXRacing.People
             public Loop[] loops;
             readonly Dictionary<int, Mesh> still = new Dictionary<int, Mesh>();
             internal readonly Dictionary<int, Mesh> shades = new Dictionary<int, Mesh>();
-            internal Vector3[] v; internal BoneWeight[] w; internal int[] tris;
+            internal Vector3[] v, n, nNew; internal Vector2[] uv; internal BoneWeight[] w; internal int[] tris;
 
             public int LoopOf(int kind) { for (int i = 0; i < loops.Length; i++) if (loops[i].kind == kind) return i; return -1; }
 
@@ -116,7 +118,7 @@ namespace PSXRacing.People
             var t = Ready ? Resources.Load<TextAsset>("People/p" + id.ToString("000")) : null;
             if (t != null)
             {
-                try { f = Read(t.bytes); f.sheet = Sheet('t', id); if (f.meshNew != null) { f.color = Sheet('c', id); f.relief = Sheet('n', id); f.rough = Sheet('r', id); f.shade = Sheet('o', id); } }
+                try { f = Meshes(Unpack(t.bytes)); if (f.meshNew != null) { f.color = Sheet('c', id); f.relief = Sheet('n', id); f.rough = Sheet('r', id); f.shade = Sheet('o', id); } }
                 catch (System.Exception e) { Debug.LogWarning("People: figure " + id + " cannot be read (" + e.Message + ")"); f = null; }
                 Resources.UnloadAsset(t);
             }
@@ -131,7 +133,8 @@ namespace PSXRacing.People
         /// <summary>One figure nobody wears any more.</summary>
         internal static void Free(int id) { if (have.TryGetValue(id, out var f)) { f?.Drop(); have.Remove(id); } }
 
-        static Figure Read(byte[] raw)
+        /// <summary>The bytes as numbers: no Unity object in here, so a worker can do it.</summary>
+        static Figure Unpack(byte[] raw)
         {
             using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(raw)))
             {
@@ -155,19 +158,71 @@ namespace PSXRacing.People
                     L.d = new short[L.frames * f.bones * 7]; for (int i = 0; i < L.d.Length; i++) L.d[i] = r.ReadInt16();
                     f.loops[k] = L;
                 }
-                f.v = v; f.w = w; f.tris = idx;
-                var m = new Mesh { name = "Person " + f.id, hideFlags = HideFlags.DontSave };
-                m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(idx, 0); m.boneWeights = w;
-                var bind = new Matrix4x4[f.bones]; for (int i = 0; i < f.bones; i++) bind[i] = Matrix4x4.Translate(-f.at[i]);
-                m.bindposes = bind; m.RecalculateBounds();
-                if (r.BaseStream.Position < r.BaseStream.Length && r.ReadInt32() == 1)
-                {
-                    for (int i = 0; i < nv; i++) n[i] = new Vector3(r.ReadInt16(), r.ReadInt16(), r.ReadInt16()).normalized;
-                    var x = Object.Instantiate(m); x.name = m.name + " look"; x.hideFlags = HideFlags.DontSave; x.SetNormals(n); x.UploadMeshData(true); f.meshNew = x;
-                }
-                m.UploadMeshData(true); f.mesh = m; return f;
+                f.v = v; f.w = w; f.tris = idx; f.n = n; f.uv = uv;
+                if (r.BaseStream.Position < r.BaseStream.Length && r.ReadInt32() == 1) { f.nNew = new Vector3[nv]; for (int i = 0; i < nv; i++) f.nNew[i] = new Vector3(r.ReadInt16(), r.ReadInt16(), r.ReadInt16()).normalized; }
+                return f;
             }
         }
+
+        static Figure Meshes(Figure f)
+        {
+            var m = new Mesh { name = "Person " + f.id, hideFlags = HideFlags.DontSave };
+            m.SetVertices(f.v); m.SetNormals(f.n); m.SetUVs(0, f.uv); m.SetTriangles(f.tris, 0); m.boneWeights = f.w;
+            var bind = new Matrix4x4[f.bones]; for (int i = 0; i < f.bones; i++) bind[i] = Matrix4x4.Translate(-f.at[i]);
+            m.bindposes = bind; m.RecalculateBounds();
+            if (f.nNew != null) { var x = Object.Instantiate(m); x.name = m.name + " look"; x.hideFlags = HideFlags.DontSave; x.SetNormals(f.nNew); x.UploadMeshData(true); f.meshNew = x; }
+            m.UploadMeshData(true); f.mesh = m; f.n = f.nNew = null; f.uv = null; return f;
+        }
+
+        /// <summary>
+        /// A figure on his way: his bytes and maps come while the game goes on, a worker unpacks them, and only the meshes are left for the main thread
+        /// (NEW GAME's page fetches the ones beside him). <see cref="Step"/> once a frame until it says true; then Load has him at once.
+        /// </summary>
+        public sealed class Coming
+        {
+            public readonly int id;
+            readonly ResourceRequest raw; readonly ResourceRequest[] maps; System.Threading.Tasks.Task<Figure> work; bool over;
+            static readonly List<int> asked = new List<int>();
+            public Coming(int figure)
+            {
+                id = figure; asked.Add(id); string three = id.ToString("000"), which = PeopleLife.Look ? "cnro" : "cnrot"; raw = Resources.LoadAsync<TextAsset>("People/p" + three);
+                maps = new ResourceRequest[which.Length]; for (int i = 0; i < maps.Length; i++) maps[i] = Resources.LoadAsync<Texture2D>("People/" + which[i] + three);
+            }
+
+            bool End() { if (!over) { over = true; asked.Remove(id); } return true; }
+
+            /// <summary>True: he is here (or there is no such figure).</summary>
+            public bool Step()
+            {
+                if (over || have.ContainsKey(id)) return End();
+                if (work == null)
+                {
+                    if (!raw.isDone) return false; var t = raw.asset as TextAsset; if (t == null) { have[id] = null; return End(); }
+                    var bytes = t.bytes; Resources.UnloadAsset(t);
+#if UNITY_WEBGL && !UNITY_EDITOR
+                    work = System.Threading.Tasks.Task.FromResult(Unpack(bytes));
+#else
+                    work = System.Threading.Tasks.Task.Run(() => Unpack(bytes));
+#endif
+                    return false;
+                }
+                if (!work.IsCompleted) return false; foreach (var m in maps) if (!m.isDone) return false;
+                if (work.IsFaulted) { Debug.LogWarning("People: figure " + id + " cannot be read (" + work.Exception.GetBaseException().Message + ")"); have[id] = null; return End(); }
+                var f = Meshes(work.Result); f.color = maps[0].asset as Texture2D; f.relief = maps[1].asset as Texture2D; f.rough = maps[2].asset as Texture2D; f.shade = maps[3].asset as Texture2D; if (maps.Length > 4) f.sheet = maps[4].asset as Texture2D;
+                have[id] = f; return End();
+            }
+
+            /// <summary>The page has gone: what still arrives is let go (unless the page is up again and waits for the same one).</summary>
+            public void Leave()
+            {
+                if (over) return; End(); int who = id;
+                void Free(ResourceRequest m) => m.completed += _ => { if (m.asset != null && !have.ContainsKey(who) && !asked.Contains(who)) Resources.UnloadAsset(m.asset); };
+                if (work == null) Free(raw); foreach (var m in maps) Free(m);
+            }
+        }
+
+        /// <summary>He is loaded: Load costs nothing.</summary>
+        public static bool Has(int id) => have.ContainsKey(id);
 
         static Vector3 V3(System.IO.BinaryReader r) => new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
     }

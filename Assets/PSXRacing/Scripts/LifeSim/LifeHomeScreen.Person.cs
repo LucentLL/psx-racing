@@ -40,6 +40,7 @@ namespace PSXRacing.LifeSim
             var count = MenuKit.Label(page, "", MenuKit.Small, new Vector2(1f, 1f), new Vector2(x, y - 92f), TextAnchor.MiddleLeft, MenuKit.Dim, colW, height: 30f);
 
             var faces = new RawImage[Near * 2 + 1]; var places = order != null ? new System.Collections.Generic.List<string>(order.text.Split(new[] { ' ', '\n', '\r' }, System.StringSplitOptions.RemoveEmptyEntries)) : null;
+            int way = 1;
             void Stand()
             {
                 // the three before and the three after him: one sheet that is loaded with the page, so a step only moves its windows
@@ -49,9 +50,10 @@ namespace PSXRacing.LifeSim
                     faces[i].enabled = k >= 0; if (k >= 0) faces[i].uvRect = new Rect(k % n / (float)n, 1f - (k / n + 1f) / n, 1f / n, 1f / n);
                 }
                 number.text = list[wizPerson].ToString("000"); count.text = (wizPerson + 1) + " / " + list.Length;
-                if (!figure.Show(list[wizPerson])) Debug.LogWarning("NEW GAME: no figure " + list[wizPerson]);
+                // (he comes a frame or two later; the two beside him, the way of the last step first, are fetched while he is looked at)
+                figure.Ask(list[wizPerson], list[(wizPerson + way + list.Length) % list.Length], list[(wizPerson - way + list.Length) % list.Length]);
             }
-            void Step(int d) { if (d == 0) return; wizPerson = (wizPerson + d + list.Length) % list.Length; Stand(); }
+            void Step(int d) { if (d == 0) return; way = d < 0 ? -1 : 1; wizPerson = (wizPerson + d + list.Length) % list.Length; Stand(); }
 
             var none = new Navigation { mode = Navigation.Mode.None };   // (the mouse's and the finger's: the keys step from any place of the page)
             MenuKit.Button(stage, "<", new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(60f, 104f), () => Step(-1), MenuKit.Head, new Color(0.10f, 0.10f, 0.11f, 0.92f)).navigation = none;

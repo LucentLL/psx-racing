@@ -93,10 +93,10 @@ namespace PSXRacing.People
             bool nu = Look && f.HasLook; if (cloths.TryGetValue((f.id, like, nu), out var m) && m != null) return m;
             m = new Material(like) { name = "Person " + f.id, hideFlags = HideFlags.DontSave };
             m.DisableKeyword("PSX_HD"); m.SetFloat("_MainTexRaw", 0f); m.SetFloat("_Affine", 0f); m.SetFloat("_Cutoff", 0f); m.SetFloat("_Emission", 0f);
-            m.mainTexture = f.sheet; m.mainTextureScale = Vector2.one; m.mainTextureOffset = Vector2.zero; m.SetColor("_Color", Color.white);
+            m.mainTexture = nu ? f.color : f.Sheet; m.mainTextureScale = Vector2.one; m.mainTextureOffset = Vector2.zero; m.SetColor("_Color", Color.white);
             if (nu)
             {
-                m.mainTexture = f.color; m.SetTexture("_HDNormal", f.relief); m.SetTexture("_HDRough", f.rough); m.SetTexture("_HDAO", f.shade); m.EnableKeyword("PSX_HD");
+                m.SetTexture("_HDNormal", f.relief); m.SetTexture("_HDRough", f.rough); m.SetTexture("_HDAO", f.shade); m.EnableKeyword("PSX_HD");
             }
             cloths[(f.id, like, nu)] = m; return m;
         }
