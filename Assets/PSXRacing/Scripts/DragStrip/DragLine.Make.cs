@@ -119,7 +119,7 @@ namespace PSXRacing
         {
             float From(int k, int i) => 330f + 200f * k + 14f * i;
             for (int k = 0; k < Pairs; k++) for (int i = 0; i < 2; i++) { var w = home[i]; var q = w[Mathf.Max(0, w.Length - 1 - (int)From(k, i))]; var at = site.World(q.x, q.y, his0.y); if ((at - his0).sqrMagnitude < 80f * 80f || !DragRun.Unseen(at)) return; }
-            order.Clear(); for (int k = 0; k < Pairs; k++) { duos[k].side = 0; Send(duos[k], From(k, 0)); } sinceCall = 0f; quiet = false; Debug.Log("[DragLine] it is dry and he is still here: the pairs come up the return road");
+            order.Clear(); for (int k = 0; k < Pairs; k++) { duos[k].side = 0; Send(duos[k], From(k, 0)); } sinceCall = 0f; quiet = false; var h = site.Strip(his0.x, his0.z); greeted = true; if (!(h.x > -64f && h.x < -44f && h.y > -108f && h.y < -54f) && run.lane < 0) run.Say("THE TRACK IS DRY: RUNS GO ON\nGET IN LINE BY THE TOWER, OR TAKE A FREE LANE", 6f); Debug.Log("[DragLine] it is dry and he is still here: the pairs come up the return road");
         }
         /// <summary>What the sign ahead of the line says while the strip is shut; "" = it is the line's again.</summary>
         internal static void Bulbs(string s) { var l = Active; if (l == null) return; l.sign.Post(s); l.signT = 0f; }
