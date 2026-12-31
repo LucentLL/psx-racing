@@ -77,11 +77,11 @@ namespace PSXRacing
         {
             string what = meet ? "meet" : "tonys"; if (TrackCatalog.TownSceneIndex <= 0) { tell("FAIL: no town in this build"); yield break; }
             bool talk = ShopTalk.On, line = PhoneLine.On, shop = Town.ShopScreen.On; ShopTalk.On = PhoneLine.On = Town.ShopScreen.On = false;   // (nobody calls into the picture)
-            LifeSimManager.UseScratchSave("perftour_people"); LifeSimManager.StartNewGame("People Check", 24, LifeRules.DefaultJobIndex); RaceHandoff.ClearAll(); Town.TownReturn.Clear();
+            LifeSimManager.UseScratchSave("perftour_people"); SeedCareer(); RaceHandoff.ClearAll(); Town.TownReturn.Clear();
             // (PSX_TOUR_SAVE = a copy of a real career, read into this scratch one, as TourSave does)
             string file = Environment.GetEnvironmentVariable("PSX_TOUR_SAVE"); bool his = !string.IsNullOrEmpty(file) && LifeSimManager.SaveKey.EndsWith(".perftour_people");
             if (his) { PlayerPrefs.SetString(LifeSimManager.SaveKey, System.IO.File.ReadAllText(file)); LifeSimManager.Reload(); RaceHandoff.ClearAll(); Town.TownReturn.Clear(); }
-            var S = LifeSimManager.State; int from = Mathf.Max(100, S.day); S.money = 9000; S.health = 100f; int slot = meet ? CarMeets.MeetSlot : 2; S.slotIndex = slot;
+            var S = LifeSimManager.State; int from = Mathf.Max(100, S.day); S.money = 9000; S.health = 100f; int slot = meet || Environment.GetEnvironmentVariable("PSX_TOUR_TONYSNIGHT") == "1" ? CarMeets.MeetSlot : 2; S.slotIndex = slot;
             for (int d = from; d < from + 360; d++) { if (meet && !CarMeets.MeetOn(d)) continue; S.day = d; if (Seasons.WeatherFor(d) == Weather.Clear) break; }
             LifeSimManager.Save(); PizzaRun.GoingToWork = !meet; RaceHandoff.TimeOfDayIndex = TimeOfDay.ForSlot(slot, S.day); SceneManager.LoadScene(TrackCatalog.TownSceneIndex); yield return null; yield return null;
             float t0 = Time.realtimeSinceStartup; Town.TownWorld town = null; while ((town = FindFirstObjectByType<Town.TownWorld>()) == null || ForecourtMode.Instance == null || Person.All.Count == 0) { if (Time.realtimeSinceStartup - t0 > 60f) break; yield return null; }
