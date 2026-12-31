@@ -1,7 +1,6 @@
 // WHO SITS BEHIND THE GLASS (drivers151, 2026-12-30; Scripts/People/Drivers.cs): the driver, the seats' backs and the wheel, seen from outside
-// through a shell whose panes are opaque paint. The shell marks its panes in the stencil and steps its depth back there (PSX/CarPaint
-// _PSXHoleMode 1.25 and 2), this draws on those pixels alone, and the shell puts its depth back (3). Two materials of it a renderer: the first
-// only the depth, so that the nearest surface wins; the second adds the light that comes through to the pane as it is drawn (blend One One), never
+// through a shell whose panes are opaque paint. The shell marks its panes in the stencil, this draws on those pixels alone, with a depth laid before the
+// pane (PSXBehindGlass.cginc), and the shell puts its own back. First only the depth (PSX/BehindGlassDepth), so that the nearest surface wins; then this adds the light that comes through to the pane as it is drawn (blend One One), never
 // less than the pane alone: a reflection lies on the glass and covers everything behind it alike, so no outline of him cuts through it. In a broken
 // pane, and through an open door, it covers (blend One Zero): there is no glass there.
 // At the corners (Drivers.Whole): alpha 1 = his picture, alpha 0 = the corner's own color (seats, wheel), alpha 0.5 = the light of the windows on the far side.
@@ -23,10 +22,10 @@ Shader "PSX/BehindGlass"
         [HideInInspector] _PSXZWrite ("Depth write", Float) = 0
         [HideInInspector] _PSXColorMask ("Colour mask", Float) = 14
         _LapDark ("Dark down in the lap 0/1", Range(0, 1)) = 1
-        _OwnFloor ("The darkest thing on him", Range(0, 0.3)) = 0.06
-        _OwnLift ("His dark half lifted, 1 = not", Range(0.4, 1)) = 0.80
-        _FarWindow ("The windows of the far side", Range(0, 0.6)) = 0.16
-        _FarEdge ("Their light on his edge", Range(0, 1)) = 0.25
+        _OwnFloor ("The darkest thing on him", Range(0, 0.3)) = 0.05
+        _OwnLift ("His dark half lifted, 1 = not", Range(0.4, 1)) = 0.75
+        _FarWindow ("The windows of the far side", Range(0, 0.6)) = 0.26
+        _FarEdge ("Their light on his edge", Range(0, 1)) = 0.18
         [HideInInspector] _PSXCovers ("Covers, does not add 0/1", Float) = 0
         [HideInInspector] _PSXSeatUp ("The cabin's height at a world point, a plane", Vector) = (0, 0, 0, 1)
         [HideInInspector] _PSXSeatSeen ("How much of it is seen", Vector) = (1, 0, 0, 0)
@@ -66,6 +65,7 @@ Shader "PSX/BehindGlass"
             #pragma fragment frag
             #include "UnityCG.cginc"
             #include "PSXCameraRel.cginc"
+            #include "PSXBehindGlass.cginc"
             #include "PSXHeadlights.cginc"
             #include "PSXLamps.cginc"
             #include "PSXTone.cginc"
@@ -99,7 +99,7 @@ Shader "PSX/BehindGlass"
             v2f vert(appdata v)
             {
                 v2f o;
-                o.pos = PSXObjectToClipRel(v.vertex);
+                o.pos = PSXObjectToClipRel(v.vertex); if (_PSXCovers < 0.5) o.pos = PSXBeforeThePane(o.pos);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
                 o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.wnrm = UnityObjectToWorldNormal(v.normal);

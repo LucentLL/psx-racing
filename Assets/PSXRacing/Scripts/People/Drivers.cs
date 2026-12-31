@@ -12,9 +12,9 @@ namespace PSXRacing.People
     /// rival's, seen from outside through the panes: seated, hands on the wheel up to a quarter turn, eyes into the corner. Traffic, parked cars,
     /// the garage and the car he is not sitting in stay empty; so does every shell without a trusted glass mask (<see cref="Masked"/>).
     ///
-    /// HOW. The panes of a shell are opaque paint. As for a broken pane (DamageCabin.cs) companions of the body mark their pixels in the stencil and
-    /// step the depth back there; driver, seats and wheel (one mesh) are drawn on that mark by PSX/BehindGlass, which adds their light to the pane as it
-    /// stands, so that a reflection covers them as it covers all else; then the body puts its own depth back. In a pane that is broken the cockpit is drawn already: there he covers, inside it. Behind
+    /// HOW. The panes of a shell are opaque paint. As for a broken pane (DamageCabin.cs) a companion of the body marks their pixels in the stencil,
+    /// nothing more; driver, seats and wheel (one mesh) are drawn on that mark with a depth laid just before the pane, by PSX/BehindGlass, which adds their
+    /// light to the pane as it stands, so that a reflection covers them as it covers all else; then the panes get their depth back, for the smoke before them: four drawings a car. In a pane that is broken the cockpit is drawn already: there he covers, inside it. Behind
     /// a door that is open, hangs or is gone he is drawn plainly, before the panes are marked. A shut door that is a panel of its own (CarParts)
     /// is marked like the body.
     /// Placed by the cockpit view's own fit (CockpitInterior.FitFor + Fit3), so he sits where the player's eye would.
@@ -40,7 +40,7 @@ namespace PSXRacing.People
         /// <summary>The kit's loop of a seated body: not time but the wheel, from HandDeg one way to the other.</summary>
         public const int SeatKind = 4;
         public const float HandDeg = 60f, HandStep = 15f;
-        const int QOpen = 2000, QMark = 2001, QPush = 2002, QDepth = 2004, QAdd = 2005, QBack = 2006;
+        const int QOpen = 2000, QMark = 2001, QDepth = 2004, QAdd = 2005, QBack = 2006;
 
         static Drivers me;
         static readonly List<Seat> seats = new List<Seat>();
@@ -169,17 +169,17 @@ namespace PSXRacing.People
             if (wholes.TryGetValue(f.id, out var m)) { Off(m); wholes.Remove(f.id); }
         }
 
-        static readonly Material[] deep = new Material[4]; static Shader deepSh;
-        /// <summary>Depth and marks alone, one material for every car: 0 a figure's depth, 2 the panes' depth stepped back, 3 put back.</summary>
-        static Material Deep(int mode) { if (deep[mode] == null) deep[mode] = Deep(mode, null); return deep[mode]; }
+        static Material deep; static Shader deepSh;
+        /// <summary>A figure's depth alone, one material for every car.</summary>
+        static Material Deep() { if (deep == null) deep = Deep(0, null); return deep; }
+        /// <summary>...and with a car's paint: 1 the mark on its panes, 2 their own depth again and the mark wiped off.</summary>
         static Material Deep(int mode, Material paint)
         {
             if (deepSh == null) deepSh = Shader.Find("PSX/BehindGlassDepth"); if (deepSh == null) return null;
-            var m = new Material(deepSh) { name = "Behind glass, depth " + mode, hideFlags = HideFlags.HideAndDontSave, renderQueue = mode == 0 ? QDepth : mode == 1 ? QMark : mode == 2 ? QPush : QBack };
-            m.SetFloat("_PaneMode", mode); m.SetFloat("_PSXStRef", StencilBit); m.SetFloat("_PSXStRead", StencilBit); m.SetFloat("_PSXStWrite", mode == 1 || mode == 3 ? StencilBit : 0f);
-            m.SetFloat("_PSXStComp", (float)(mode == 1 ? CompareFunction.Always : CompareFunction.Equal)); m.SetFloat("_PSXStPass", (float)(mode == 1 ? StencilOp.Replace : mode == 3 ? StencilOp.Zero : StencilOp.Keep));
-            m.SetFloat("_PSXZWrite", mode == 1 ? 0f : 1f); m.SetFloat("_PSXZTest", (float)(mode == 0 || mode == 1 ? CompareFunction.LessEqual : CompareFunction.Always));
-            m.SetFloat("_PaneOffset", mode == 1 ? -1f : 1f);   // (another shader than the one it is compared with: a hair on the safe side)
+            var m = new Material(deepSh) { name = mode == 0 ? "Behind glass, depth" : mode == 1 ? "Pane, marked" : "Pane, mended", hideFlags = HideFlags.HideAndDontSave, renderQueue = mode == 0 ? QDepth : mode == 1 ? QMark : QBack };
+            m.SetFloat("_PaneMode", mode); m.SetFloat("_PSXStRef", StencilBit); m.SetFloat("_PSXStRead", StencilBit); m.SetFloat("_PSXStWrite", mode == 0 ? 0f : StencilBit);
+            m.SetFloat("_PSXStComp", (float)(mode == 1 ? CompareFunction.Always : CompareFunction.Equal)); m.SetFloat("_PSXStPass", (float)(mode == 1 ? StencilOp.Replace : mode == 2 ? StencilOp.Zero : StencilOp.Keep));
+            m.SetFloat("_PSXZWrite", mode == 1 ? 0f : 1f); m.SetFloat("_PSXZTest", (float)(mode == 2 ? CompareFunction.Always : CompareFunction.LessEqual)); m.SetFloat("_PaneOffset", mode == 1 ? -1f : mode == 0 ? 1f : 0f);   // (another shader than the one it is compared with: a hair on the safe side)
             if (paint != null) { m.SetTexture("_CarMatMask", paint.GetTexture("_CarMatMask")); Vector2 k = paint.mainTextureScale, o = paint.mainTextureOffset; m.SetVector("_PaneST", new Vector4(k.x, k.y, o.x, o.y)); }
             return m;
         }
@@ -258,8 +258,8 @@ namespace PSXRacing.People
                 bool turnIt = Vector3.Dot(Vector3.Cross(v[at + 4] - v[at], v[at + 5] - v[at]), into) < 0f;
                 for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) { int a = at + y * 4 + x; foreach (var (i, j, k) in new[] { (a, a + 4, a + 5), (a, a + 5, a + 1) }) { t.Add(i); t.Add(turnIt ? k : j); t.Add(turnIt ? j : k); } }
             }
-            float eye = CockpitModel.L.eye.y; Far(new Vector3(-0.70f, eye, -0.10f), Vector3.forward, 0.95f, -0.34f, 0.12f); Far(new Vector3(0.70f, eye, -0.10f), Vector3.forward, 0.95f, -0.34f, 0.12f);
-            Far(new Vector3(0f, eye, -1.25f), Vector3.right, 0.62f, -0.20f, 0.10f); Far(new Vector3(0f, eye, 0.95f), Vector3.right, 0.66f, -0.26f, 0.10f);
+            float eye = CockpitModel.L.eye.y; Far(new Vector3(-0.70f, eye, -0.45f), Vector3.forward, 1.35f, -0.34f, 0.24f); Far(new Vector3(0.70f, eye, -0.45f), Vector3.forward, 1.35f, -0.34f, 0.24f);
+            Far(new Vector3(0f, eye, -1.65f), Vector3.right, 0.62f, -0.20f, 0.20f); Far(new Vector3(0f, eye, 0.95f), Vector3.right, 0.66f, -0.26f, 0.20f);
             var bind = new Matrix4x4[f.bones + 4]; for (int i = 0; i < bind.Length; i++) bind[i] = i < f.bones ? Matrix4x4.Translate(-f.at[i]) : Matrix4x4.identity;
             var r = new Mesh { name = "Driver " + f.id, hideFlags = HideFlags.DontSave }; r.SetVertices(v); r.SetNormals(n); r.SetUVs(0, uv); r.SetColors(c); r.boneWeights = w.ToArray(); r.bindposes = bind; r.SetTriangles(t, 0);
             r.subMeshCount = 4; r.SetSubMesh(1, new SubMeshDescriptor(0, t.Count)); r.SetSubMesh(2, new SubMeshDescriptor(0, own)); r.SetSubMesh(3, new SubMeshDescriptor(0, own)); r.RecalculateBounds(); r.UploadMeshData(true); return wholes[f.id] = r;
@@ -270,10 +270,10 @@ namespace PSXRacing.People
         {
             public readonly CarController car; public readonly CarBody body; public readonly int id;
             PeopleKit.Figure fig; GameObject root; Transform rig, turn, other, middle; Transform[] bones; SkinnedMeshRenderer man;
-            /// <summary>A painted piece with panes in it: the body, and each door or hatch that is a panel of its own now. Three twins: mark, push, back.</summary>
-            sealed class Glass { public Renderer of; public MeshFilter mesh; public readonly MeshRenderer[] r = new MeshRenderer[3]; public readonly MeshFilter[] f = new MeshFilter[3]; public int version = -1; public bool bent, outs; }
+            /// <summary>A painted piece with panes in it: the body, and each door or hatch that is a panel of its own now, and its twins that mark them and mend their depth.</summary>
+            sealed class Glass { public Renderer of; public MeshFilter mesh; public readonly MeshRenderer[] r = new MeshRenderer[2]; public readonly MeshFilter[] f = new MeshFilter[2]; public int version = -1; public bool bent, outs; }
             static readonly int[] Panels = { CarParts.DoorL, CarParts.DoorR, CarParts.DoorRL, CarParts.DoorRR, CarParts.Trunk };
-            readonly Glass[] glass = new Glass[6]; readonly Material[] pane = new Material[2], mine = new Material[4];   // (0 the mark, 1 the mark as the paint itself makes it: a car with a pane out)
+            readonly Glass[] glass = new Glass[6]; readonly Material[] pane = new Material[3], mine = new Material[4];   // (0 the mark, 1 the mark as the paint itself makes it: a car with a pane out; 2 their depth again)
             Material from; Mesh wornMesh; CarParts up; DamageCabin broken; CockpitInterior cockpit; bool rhd, tried, shown = true, hole, open; int order = -1, layer = -1, part; uint layers; float scaleY = 1f, wheelDeg = float.NaN, yaw, best = -99f, seen; Vector3 rest, shift;
             /// <summary>How far he, his seat and his wheel stand from where the cockpit view has them.</summary>
             public Vector3 Shift => root != null ? shift : default;
@@ -295,12 +295,12 @@ namespace PSXRacing.People
             public void Sit()
             {
                 tried = true; fig = PeopleKit.Load(id); int loop = fig != null ? fig.LoopOf(SeatKind) : -1; var filter = body.bodyRenderer.GetComponent<MeshFilter>(); if (loop < 0 || filter == null) return;
-                var sheet = fig.color != null ? fig.color : fig.sheet; if (Mat(sheet, 1) == null || Deep(0) == null) return;
+                var sheet = fig.color != null ? fig.color : fig.sheet; if (Mat(sheet, 1) == null || Deep() == null) return;
                 root = new GameObject("Driver " + id.ToString("000")); if (!Application.isPlaying) root.hideFlags = HideFlags.DontSave; root.transform.SetParent(car.transform, false);
                 rig = Node("Cabin", root.transform); turn = Node("Wheel", root.transform); var seat = Node("Man", rig); bones = new Transform[fig.bones]; for (int i = 0; i < bones.Length; i++) bones[i] = Node("b" + i, seat);
                 other = Node("Other seat", rig); middle = Node("Middle", rig); var all = new List<Transform>(bones) { Node("Seat", rig), other, turn, middle };
                 man = seat.gameObject.AddComponent<SkinnedMeshRenderer>(); man.sharedMesh = Whole(fig); man.bones = all.ToArray(); man.rootBone = seat; man.quality = SkinQuality.Bone2; man.updateWhenOffscreen = false; man.skinnedMotionVectors = false;
-                man.localBounds = new Bounds(new Vector3(0f, 0.6f, -0.1f), new Vector3(2.4f, 1.3f, 2.5f)); hole = open = false; Clothe();
+                man.localBounds = new Bounds(new Vector3(0f, 0.6f, -0.4f), new Vector3(2.4f, 1.3f, 3.0f)); hole = open = false; Clothe();
                 glass[0] = Twins(body.bodyRenderer, body.bodyFilter != null ? body.bodyFilter : filter);
                 foreach (var r in root.GetComponentsInChildren<Renderer>(true)) Plain(r); SunShadows.Exclude(root); Place(); Dress(); Show(false); Tick(0f);
             }
@@ -310,11 +310,7 @@ namespace PSXRacing.People
             static Glass Twins(Renderer of, MeshFilter mesh)
             {
                 var g = new Glass { of = of, mesh = mesh };
-                for (int k = 0; k < 3; k++)
-                {
-                    var t = Node(k == 0 ? "PaneMark" : k == 1 ? "PaneDepth" : "PaneDepthBack", of.transform); g.f[k] = t.gameObject.AddComponent<MeshFilter>(); g.r[k] = t.gameObject.AddComponent<MeshRenderer>();
-                    Plain(g.r[k]); if (!Application.isPlaying) t.gameObject.hideFlags = HideFlags.DontSave;
-                }
+                for (int k = 0; k < 2; k++) { var t = Node(k == 0 ? "PaneMark" : "PaneMended", of.transform); g.f[k] = t.gameObject.AddComponent<MeshFilter>(); g.r[k] = t.gameObject.AddComponent<MeshRenderer>(); Plain(g.r[k]); if (!Application.isPlaying) t.gameObject.hideFlags = HideFlags.DontSave; }
                 return g;
             }
             static void Drop(Object o) { if (o == null) return; if (Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
@@ -322,7 +318,7 @@ namespace PSXRacing.People
 
             public void Leave()
             {
-                Drop(root); root = null; for (int i = 0; i < glass.Length; i++) { Drop(glass[i]); glass[i] = null; } for (int k = 0; k < 2; k++) { Drop(pane[k]); pane[k] = null; } for (int k = 0; k < 4; k++) { Drop(mine[k]); mine[k] = null; } from = null;
+                Drop(root); root = null; for (int i = 0; i < glass.Length; i++) { Drop(glass[i]); glass[i] = null; } for (int k = 0; k < 3; k++) { Drop(pane[k]); pane[k] = null; } for (int k = 0; k < 4; k++) { Drop(mine[k]); mine[k] = null; } from = null;
             }
 
             /// <summary>The top of his hair or hat over the seated eye, in the kit's own metres (his skin, seated, hands level).</summary>
@@ -346,18 +342,18 @@ namespace PSXRacing.People
                     shift.z = Mathf.Clamp(cab.rear * ls + BehindM - rest.z, 0f, 0.30f); shift.y = -Mathf.Clamp(Mathf.Max(rest.y + BrowM * f.ScaleY - (cab.pane + up), rest.y + crown * f.ScaleY + AirM - (cab.roof + up)), 0f, MostDownM); rest += shift;
                 }
                 // (he is not mirrored with a right-hand cabin: only his seat is, and which side the other seat stands on)
-                var s = new Vector3(f.scale * f.widthFit, f.ScaleY, f.scale); rig.localScale = s; rig.localPosition = -Vector3.Scale(s, new Vector3(0f, L.eye.y, L.eye.z)); other.localPosition = new Vector3(rhd ? -OtherSeatM : OtherSeatM, 0f, 0f); middle.localPosition = other.localPosition * 0.5f;
+                var s = new Vector3(f.scale * f.widthFit, f.ScaleY, f.scale); rig.localScale = s; rig.localPosition = -Vector3.Scale(s, new Vector3(0f, L.eye.y, L.eye.z)); other.localPosition = new Vector3(rhd ? -OtherSeatM : OtherSeatM, 0f, 0f); middle.localPosition = other.localPosition * 0.5f - new Vector3(0f, shift.y / f.ScaleY, shift.z / f.scale);   // (the windows stay where the car has them)
                 CockpitInterior.WheelFrame(f, out var at, out var size, out _); at.x = 0f; turn.localPosition = at; turn.localScale = new Vector3(Mathf.Abs(size.x), size.y, size.z);
             }
 
-            /// <summary>The body's paint, its mesh, its dents and its layers on the three that mark and mend its panes; the panels that are up.</summary>
+            /// <summary>The body's paint, its mesh, its dents and its layers on the two that mark and mend its panes; the panels that are up.</summary>
             void Dress()
             {
                 var b = body.bodyRenderer; var src = b.sharedMaterial; bool anew = src != from && src != null; if (block == null) block = new MaterialPropertyBlock();
                 if (anew)
                 {
                     from = src; foreach (var m in pane) Drop(m);
-                    pane[0] = Deep(1, src); pane[1] = null;
+                    pane[0] = Deep(1, src); pane[1] = null; pane[2] = Deep(2, src);
                 }
                 // (a car with a panel up wears its open body, its doors and hatch are renderers of their own: CarParts)
                 var worn = body.bodyFilter != null ? body.bodyFilter.sharedMesh : null; bool fresh = false;
@@ -373,11 +369,10 @@ namespace PSXRacing.People
                 {
                     if (g == null || g.of == null || g.mesh == null) continue; var mesh = g.mesh.sharedMesh; bool see = g.of.enabled; int n = Mathf.Max(1, g.of.sharedMaterials.Length);                     bool dents = g.version != DamageLook.BlockVersion; if (dents) { g.version = DamageLook.BlockVersion; g.of.GetPropertyBlock(block); var gl = block.GetVector(PaneStateId); g.bent = block.GetFloat(DmgOnId) > 0.5f || block.GetVector(ArchId).w > 0.5f; g.outs = block.GetFloat(DmgOnId) > 0.5f && block.GetFloat(GlsOnId) > 0.5f && Mathf.Max(Mathf.Max(gl.x, gl.y), Mathf.Max(gl.z, gl.w)) > 0.7f; }
                     if (g.outs && pane[1] == null) pane[1] = Pane(from); var mark = pane[g.outs ? 1 : 0]; bool wear = anew || g.r[0].sharedMaterial != mark;
-                    for (int k = 0; k < 3; k++)
+                    for (int k = 0; k < 2; k++)
                     {
                         if (g.f[k].sharedMesh != mesh) g.f[k].sharedMesh = mesh; if (g.r[k].enabled != see) g.r[k].enabled = see; if (dents) g.r[k].SetPropertyBlock(g.bent ? block : null);   // (only where it moves the corners: a renderer with one is off the fast path)
-                       
-                        if (wear) { var l = new Material[n]; for (int j = 0; j < n; j++) l[j] = k == 0 ? mark : Deep(k + 1); g.r[k].sharedMaterials = l; }
+                        if (wear) { var l = new Material[n]; for (int j = 0; j < n; j++) l[j] = k == 0 ? mark : pane[2]; g.r[k].sharedMaterials = l; }
                         if (relayer) { g.r[k].renderingLayerMask = ls; g.r[k].gameObject.layer = la; g.r[k].sortingOrder = Mathf.Max(0, order); g.r[k].forceRenderingOff = !shown; }
                     }
                 }
@@ -391,7 +386,7 @@ namespace PSXRacing.People
             /// <summary>What he is drawn with: through the panes always, through a broken one and an open door when there is one.</summary>
             void Clothe()
             {
-                var t = fig.color != null ? fig.color : fig.sheet; var l = new List<Material> { Deep(0) }; bool more = false;
+                var t = fig.color != null ? fig.color : fig.sheet; var l = new List<Material> { Deep() }; bool more = false;
                 for (int k = 1; k < 4; k++) { if (k == 1 || k == 2 && hole || k == 3 && open) { if (mine[k] == null) { mine[k] = new Material(Mat(t, k)) { hideFlags = HideFlags.HideAndDontSave }; more = true; } l.Add(mine[k]); } }
                 man.sharedMaterials = l.ToArray(); if (more) Tell();
             }
