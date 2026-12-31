@@ -187,8 +187,37 @@ namespace PSXRacing.City
                 for (int i = 0; i < rowR.Length; i++) { var ab = rowL[i] - rowR[i]; float l2 = ab.sqrMagnitude, t = l2 > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p - rowR[i], ab) / l2) : 0f; dr = Mathf.Min(dr, (rowR[i] + ab * t - p).sqrMagnitude); }
                 return hs / us * most * Mathf.Clamp01(Mathf.Sqrt(dr) / SideRowM);
             }
+            /// <summary>(CityMeshes.Outline145.cs, PSX_CITY_TRACED) A road drawn as one surface over hundreds of feet lies on no plane through its ends: the lines of its streets and their own heights. Null: a junction.</summary>
+            public List<(Vector2[] q, float[] y)> far;
+            public const float FarRowM = 8f;
+            /// <summary>The height of the nearest street of the surface (its line's own, level across it; between two lines eased over by distance), and at a row exactly the row's.</summary>
+            float FarHeight(Vector2 p)
+            {
+                float h = FarLines(p); double ws = 0, hs = 0; float near = float.MaxValue;
+                for (int i = 0; i < rowR.Length; i++)
+                {
+                    var ab = rowL[i] - rowR[i]; float t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p - rowR[i], ab) / ab.sqrMagnitude) : 0f; var foot = rowR[i] + ab * t; float d2 = (foot - p).sqrMagnitude; if (d2 >= FarRowM * FarRowM) continue;
+                    float e = yR[i] + (yL[i] - yR[i]) * t - FarLines(foot); if (d2 < 1e-8f) return h + e; double w = 1.0 / d2; ws += w; hs += w * e; near = Mathf.Min(near, d2);
+                }
+                if (ws <= 0) return h; float u = 1f - Mathf.Sqrt(near) / FarRowM; return h + (float)(hs / ws) * u * u * (3f - 2f * u);
+            }
+            float FarLines(Vector2 p)
+            {
+                double ws = 0, hs = 0;
+                foreach (var (q, y) in far)
+                {
+                    float bd = float.MaxValue, by = 0f;
+                    for (int i = 0; i + 1 < q.Length; i++)
+                    {
+                        var ab = q[i + 1] - q[i]; float l2 = ab.sqrMagnitude, t = l2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - q[i], ab) / l2) : 0f, d = (q[i] + ab * t - p).sqrMagnitude; if (d < bd) { bd = d; by = y[i] + (y[i + 1] - y[i]) * t; }
+                    }
+                    double w = 1.0 / (bd + 0.25); w *= w; ws += w; hs += w * by;
+                }
+                return ws > 0 ? (float)(hs / ws) : 0f;
+            }
             public float HeightRows(Vector2 p)
             {
+                if (far != null) return FarHeight(p);
                 if (rowR == null || arms == null) return 0f;
                 double ws = 0, hs = 0;
                 for (int i = 0; i < rowR.Length; i++)

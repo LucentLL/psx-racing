@@ -446,7 +446,7 @@ namespace PSXRacing.City
                     for (int k = 0; k < n; k++)
                     {
                         float s0 = Mathf.Lerp(r.x, r.y, (float)k / n), s1 = Mathf.Lerp(r.x, r.y, (float)(k + 1) / n), sm = 0.5f * (s0 + s1);
-                        if (e.ElevatedAt(sm)) continue;
+                        if (e.ElevatedAt(sm) || TracedOn && OlTraced(map, e.PointAt(sm))) continue;   // (GROUND 12-31) beside a road laid as the survey drew it the lots end where the survey ends them
                         float corner = (ja && sm < StripCornerRunM) || (jb && e.length - sm < StripCornerRunM) ? StripCornerM : 0f;
                         float wP = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, 1, sm) + StripPast(map, e, 1, sm))), wM = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, -1, sm) + StripPast(map, e, -1, sm)));
                         float wP0 = wP, wP1 = wP, wM0 = wM, wM1 = wM;

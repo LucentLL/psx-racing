@@ -1204,6 +1204,7 @@ namespace PSXRacing.City
         {
             LotEntFrame(e, s, side, out var mouth, out var n, out var t);
             // (GROUND 12-30) the photo shows a closed curb here: no way is paved over the grass either (its entrance is left out already, CurbShutEntrance)
+            if (TracedOn && (OlTraced(map, mouth) || OlTraced(map, mouth - n * 4f))) return;   // (GROUND 12-31) beside a road laid as the survey drew it only the survey's own mouths
             if (ShutWaysOn && CurbShutMouth(mouth, n)) { CurbShutWays++; Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture, "[City] SHUTWAYS: no way paved to lot {0} at ({1:0.0}, {2:0.0}), the curb is closed there", li, mouth.x, mouth.y)); return; }
             var lot = map.lots[li];
             // from INSIDE the pavement as this pass reads it: the road's eases (a turn bay, a taper: after

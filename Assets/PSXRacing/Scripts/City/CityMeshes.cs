@@ -2631,6 +2631,7 @@ namespace PSXRacing.City
             stepPart = 0;
             yield return 0;
             stepItem = 1;
+            if (OnePaveOn && PaveGrainOn) PaveGrain(map, tm.origin, min, max);   // (GROUND 12-31) the grain runs with the street (CityMeshes.PaveGrain.cs)
             if (OnePaveOn) OnePaveGrain();   // (ROADS-1220) the plain asphalt's texels square (CityMeshes.OnePave.cs)
             if (DeckKitOn) DkFinish(tm);   // (the road slab's own faces under a deck's floors: their place in the plan)
             CurbParkTile(tm, min, max);   // (LANES 145) the cars parked at the curb (CityMeshes.CurbPark.cs)

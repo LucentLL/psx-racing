@@ -175,25 +175,35 @@ namespace PSXRacing.City
         /// with the two outer streets' widths. Beside such a street the survey's own strip and walk hold; the walk comes back to the curb at 1 in 4 at most. False: nothing of the kind here.</summary>
         static bool WsInside(CityMap map, Trims trims, int node, List<FanCorner> ring, CornerWalk c, Vector3 origin, float[] at, float st0, float wk0, float st1, float wk1, out float[] st, out float[] wk)
         {
-            st = wk = null; if (!WalkStripOn) return false; var set = WsNodesOf(trims, node); if (set == null) return false; List<int> inner = null;
-            foreach (int m in set) foreach (int ei in map.nodeEdges[m]) { var e = map.edges[ei]; if (!set.Contains(e.a) || !set.Contains(e.b) || e.length < 20f || e.link || e.tunnel || e.a == e.b) continue; if (inner == null) inner = new List<int>(4); if (!inner.Contains(ei)) inner.Add(ei); }
+            st = wk = null; if (!WalkStripOn) return false; var set = WsNodesOf(trims, node); if (set == null) return false; List<int> inner = null; bool far = TracedOn && olOf.TryGetValue(node, out var rec) && rec.b.res.far != null;   // (a road as one surface: its arms run inside it for hundreds of feet)
+            foreach (int m in set) foreach (int ei in map.nodeEdges[m]) { var e = map.edges[ei]; if ((!set.Contains(e.a) || !set.Contains(e.b)) && !far || e.length < 20f || e.link && !far || e.tunnel || e.a == e.b) continue; if (inner == null) inner = new List<int>(4); if (!inner.Contains(ei)) inner.Add(ei); }
             bool tell = WsTellEdge >= 0 && (set.Contains(map.edges[WsTellEdge].a) || set.Contains(map.edges[WsTellEdge].b)); if (tell) Debug.Log($"[WsTell] n{node} cluster {string.Join(",", set)} inner {(inner == null ? "none" : string.Join(",", inner))}; {at.Length} points");
-            if (inner == null) return false; int n = at.Length; st = new float[n]; wk = new float[n]; bool any = false; st[0] = st0; wk[0] = wk0; st[n - 1] = st1; wk[n - 1] = wk1;
+            if (inner == null) return false; int n = at.Length; st = new float[n]; wk = new float[n]; bool any = false; st[0] = st0; wk[0] = wk0; st[n - 1] = st1; wk[n - 1] = wk1; var along = far ? new bool[n] : null; var curb = far ? new bool[n] : null;
             for (int q = 1; q + 1 < n; q++)
             {
-                float t = LineModel.Smooth(at[q] / at[n - 1]); st[q] = Mathf.Lerp(st0, st1, t); wk[q] = Mathf.Lerp(wk0, wk1, t); var p = new Vector2(ring[q].pos.x + origin.x, ring[q].pos.z + origin.z); var ow = GroupOut(ring, c, q); float best = 2.5f;
+                float t = LineModel.Smooth(at[q] / at[n - 1]); st[q] = Mathf.Lerp(st0, st1, t); wk[q] = Mathf.Lerp(wk0, wk1, t); var p = new Vector2(ring[q].pos.x + origin.x, ring[q].pos.z + origin.z); var ow = GroupOut(ring, c, q); float best = far ? 16f : 2.5f; bool none = false;
                 foreach (int ei in inner)
                 {
                     var e = map.edges[ei]; float d2 = float.MaxValue, s = 0f, lat = 0f; Vector2 dir = default;
                     for (int k = 0; k + 1 < e.pts.Length; k++) { Vector2 a = e.pts[k], ab = e.pts[k + 1] - a; float l2 = ab.sqrMagnitude; if (l2 < 1e-6f) continue; float f = Mathf.Clamp01(Vector2.Dot(p - a, ab) / l2); float dd = (p - a - ab * f).sqrMagnitude; if (dd >= d2) continue; d2 = dd; float l = Mathf.Sqrt(l2); s = e.s[k] + f * l; dir = ab / l; lat = dir.x * (p.y - a.y) - dir.y * (p.x - a.x); }
                     if (tell && q % 5 == 0) { LineModel.Extents(e, s, out float tM, out float tP); Debug.Log($"[WsTell]  {q} ({p.x:0.0},{p.y:0.0}) e{ei} s {s:0.0} lat {lat:0.0} edge {tM:0.0}/{tP:0.0} out {Vector2.Dot(ow, new Vector2(-dir.y, dir.x) * (lat > 0f ? 1 : -1)):0.00} at {(SurveyWalkScope(() => WsAt(map, e, lat > 0f ? 1 : -1, s, out float tx, out float ty) ? $"{tx:0.0}+{ty:0.0}" : "nothing"))}"); }
-                    if (s < 2f || s > e.length - 2f || e.ElevatedAt(s)) continue; int side = lat > 0f ? 1 : -1; if (Vector2.Dot(ow, new Vector2(-dir.y, dir.x) * side) < 0.8f) continue;
-                    LineModel.Extents(e, s, out float eM, out float eP); float off = Mathf.Abs(Mathf.Abs(lat) - (side > 0 ? eP : eM)); if (off >= best) continue;
-                    var r = SurveyWalkScope(() => WalkSide(map, e, side) && WsAt(map, e, side, s, out float x, out float y) ? new Vector2(x, y) : Vector2.zero); if (r.y < WalkMinM) continue; best = off; st[q] = r.x; wk[q] = r.y; any |= r.x > 0f;
+                    if (s < 2f || s > e.length - 2f || e.ElevatedAt(s)) continue; int side = lat > 0f ? 1 : -1; if (Vector2.Dot(ow, new Vector2(-dir.y, dir.x) * side) < 0.8f) continue; if (far) along[q] = true;
+                    LineModel.Extents(e, s, out float eM, out float eP); float off = far ? Mathf.Abs(lat) : Mathf.Abs(Mathf.Abs(lat) - (side > 0 ? eP : eM)); if (off >= best) continue;   // (one surface: its edge is the survey's, not the street's own; the nearest street that runs along)
+                    var r = SurveyWalkScope(() => { float x = 0f, y = 0f; return (far ? WsLoaded(map) && WsRead(e, side, s, out x, out y) : WalkSide(map, e, side) && WsAt(map, e, side, s, out x, out y)) ? new Vector2(x, y) : Vector2.zero; }); if (r.y < WalkMinM) { if (far) { best = off; none = true; } continue; } best = off; none = false; st[q] = r.x; wk[q] = r.y; any |= r.x > 0f;
                 }
+                if (far && (none || wk[q] < WalkMinM)) { st[q] = 0f; wk[q] = CurbOnlyW; curb[q] = any = true; }   // (no walk there in the survey: the curb runs on alone)
             }
+            if (far)   // (GROUND 12-31) at a driveway the walk goes straight on and stops at its paving; round the driveway's own two corners runs the curb alone
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    float left = 0f; for (int z = 1; z + 1 < n; z++)
+                    {
+                        int q = pass == 0 ? z : n - 1 - z, b = pass == 0 ? q - 1 : q + 1; var p = new Vector2(ring[q].pos.x + origin.x, ring[q].pos.z + origin.z); if (OlMouth(node, p)) { left = 14f; curb[q] = true; continue; }
+                        left -= Mathf.Abs(at[q] - at[b]); if (left <= 0f) continue; if (along[q]) { left = 0f; continue; } curb[q] = true; st[q] = 0f; wk[q] = CurbOnlyW; any = true;
+                    }
+                }
             if (!any) return false;
-            for (int pass = 0; pass < 2; pass++) for (int z = 1; z + 1 < n; z++) { int q = pass == 0 ? z : n - 1 - z, b = pass == 0 ? q - 1 : q + 1; st[q] = Mathf.Min(st[q], st[b] + WsTaper * Mathf.Max(0.05f, Mathf.Abs(at[q] - at[b]))); }
+            for (int pass = 0; pass < 2; pass++) for (int z = 1; z + 1 < n; z++) { int q = pass == 0 ? z : n - 1 - z, b = pass == 0 ? q - 1 : q + 1; if (curb != null && (curb[q] || curb[b])) continue; st[q] = Mathf.Min(st[q], st[b] + WsTaper * Mathf.Max(0.05f, Mathf.Abs(at[q] - at[b]))); }
             WsInsides++; return true;
         }
         public static int WsInsides;

@@ -67,6 +67,7 @@ namespace PSXRacing.City
                     olCurb.Clear();
                     if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "CURB")
                         for (int k = r.ReadInt32(); k > 0; k--) { int e = r.ReadInt32(); var v = new float[5 * r.ReadInt32()]; for (int q = 0; q < v.Length; q++) v[q] = r.ReadSingle(); if (v.Length > 0) olCurb[e] = v; }
+                    olTr.Clear(); if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "TRCD") for (int k = r.ReadInt32(); k > 0; k--) olTr.Add(r.ReadInt32());   // (GROUND 12-31) which outlines are a whole road laid as the survey drew it (by their owner node)
                 }
                 olAll = l; Debug.Log($"[Outline145] {l.Count} junction outlines from the survey loaded (CityPlan/{OlFile})");
             }
@@ -169,7 +170,7 @@ namespace PSXRacing.City
                 if (di.magnitude > 0.02f) { Cut(0.5f * Li); Cut(Li); } if (dj.magnitude > 0.02f) { float tot = arc[cnt]; Cut(tot - Lj); Cut(tot - 0.5f * Lj); }
                 float at0 = 0f, all = arc[cnt]; for (int q = 1; q + 1 < S.Count; q++) { at0 += (S[q] - S[q - 1]).magnitude; ring.Add(S[q] + di * (1f - SpSm(at0 / Li)) + dj * (1f - SpSm((all - at0) / Lj))); }
             }
-            r.rowR = nR; r.rowL = nL; string fit = JunctionOutline.FitRows(r); if (fit != null) { why = fit; return false; } r.prof = null; if (OutlineProfileOn) { OlProfile(map, b); if (ThruPlaneOn) OlThru(map, b); }
+            r.rowR = nR; r.rowL = nL; r.far = null; string fit = JunctionOutline.FitRows(r); if (TracedOn && OlTrc(b)) { OlFar(map, b); fit = null; } if (fit != null) { why = fit; return false; } r.prof = null; if (OutlineProfileOn && r.far == null) { OlProfile(map, b); if (ThruPlaneOn) OlThru(map, b); }
             var holes = new List<List<Vector2>>(r.holes); int nh = holes.Count; var hk = new List<int>(r.holeKind); bool ok, lean = JunctionOutline.Lean; float floor = JunctionOutline.LeanFloorM; JunctionOutline.Lean = true; JunctionOutline.LeanFloorM = 2.5f;
             try { ok = JunctionOutline.Refill(r, ring, holes); } finally { JunctionOutline.Lean = lean; JunctionOutline.LeanFloorM = floor; }
             if (!ok) { why = "the outline crosses itself or does not fill (" + (JunctionOutline.SelfCross(ring) ?? "fill") + ")"; return false; } if (r.holes.Count != nh) { why = "an island the fill does not hold"; return false; } for (int h = 0; h < nh; h++) r.holeKind[h] = hk[h];
@@ -190,6 +191,114 @@ namespace PSXRacing.City
                 for (int k = 0; k <= 4; k++) { float s = Mathf.Lerp(u, v, k / 4f); h = Mathf.Min(h, e.plan.P(s)); l = Mathf.Max(l, -e.plan.M(s)); }
                 if (h - l < 1.2f) continue; Vector2 A = Vector2.Lerp(e.pts[seg], e.pts[seg + 1], (u - s0) / Mathf.Max(1e-3f, s1 - s0)), B = Vector2.Lerp(e.pts[seg], e.pts[seg + 1], (v - s0) / Mathf.Max(1e-3f, s1 - s0)); var m = lf * (0.5f * (h + l)); G2Add(A + m, B + m, 0.5f * (h - l) - 0.3f, 0f, 0f, 2);
             }
+        }
+        /// <summary>(GROUND 12-31, Albemarle Road) A ROAD AS ONE SURFACE. The county's survey has a road's pavement as one drawn shape from block to block; such a shape is cut in the middle of a block, not at every crossing, and laid as
+        /// one sheet with the medians standing on it. It is longer than a junction (over 500 ft), so it takes its heights from its streets' own lines and not from a plane through its ends.
+        /// PSX_CITY_TRACED=1 (anything else: OFF, a shape that long is refused as before when its rows lie off one plane).</summary>
+        public static readonly bool TracedOn = System.Environment.GetEnvironmentVariable("PSX_CITY_TRACED") == "1";
+        static readonly HashSet<int> olTr = new HashSet<int>(); static bool OlTrc(JunctionSurfaces.Built b) => olTr.Contains(b.ownerNode);
+        // ---- (GROUND 12-31) A ROAD LAID AS ONE SURFACE: the pavement edge of every street in it is the surface's own edge. The halves of a divided road without a lane plan kept today's width (Albemarle Road: 9 ft too wide):
+        // lots were cut off 9 ft from the curb, the walks found no street beside them, and past the last row the road stood 9 ft out. Per street and side the distance to the surveyed edge every 2 m (NaN: nothing beside it, as
+        // across the median); past the row it goes over into today's width in 100 ft.
+        static volatile Dictionary<int, float[][]> olOwn; static readonly object olOwnLock = new object(); const float OlOwnStep = 2f, OlOwnOut = 30f;
+        internal static void OlOwnExt(CityMap.Edge e, float s, ref float eMinus, ref float ePlus)
+        {
+            var all = olOwn; if (all == null || !all.TryGetValue(e.index, out var v)) return;
+            for (int side = 0; side < 2; side++)
+            {
+                var d = v[side]; if (d == null) continue; float u = Mathf.Clamp(s, 0f, e.length) / OlOwnStep; int i = Mathf.Min((int)u, d.Length - 2), n = d.Length; float own = side == 0 ? ePlus : eMinus, a = d[i], b = d[i + 1], w = 1f, x;
+                if (!float.IsNaN(a) && !float.IsNaN(b)) x = Mathf.Lerp(a, b, u - i);
+                else if (!float.IsNaN(a) || !float.IsNaN(b)) { bool first = !float.IsNaN(a); x = first ? a : b; w = 1f - Mathf.Clamp01((first ? u - i : i + 1 - u) * OlOwnStep / OlOwnOut); }
+                else { int lo = i, hi = i + 1; while (lo >= 0 && float.IsNaN(d[lo])) lo--; while (hi < n && float.IsNaN(d[hi])) hi++; float dl = lo >= 0 ? (u - lo) * OlOwnStep : 1e9f, dh = hi < n ? (hi - u) * OlOwnStep : 1e9f; if (Mathf.Min(dl, dh) >= OlOwnOut) continue; x = dl <= dh ? d[lo] : d[hi]; w = 1f - Mathf.Min(dl, dh) / OlOwnOut; }
+                w = w * w * (3f - 2f * w); own = Mathf.Lerp(own, x, w); if (side == 0) ePlus = own; else eMinus = own;
+            }
+        }
+        /// <summary>Once, when the streets have their planned widths: the edges of all streets in the long surfaces that have no plan of their own.</summary>
+        internal static void OlOwnBuild(CityMap map)
+        {
+            if (!TracedOn || olOwn != null) return; lock (olOwnLock)
+            {
+                if (olOwn != null) return; var all = new Dictionary<int, float[][]>(); var l = OlLoad(map);
+                if (l != null) foreach (var x in l)
+                {
+                    var o = x.b.res.outline; if (!OlTrc(x.b)) continue; var org = x.b.origin;
+                    void One(int ei, float from, float to)
+                    {
+                        if (slN != null && slN[ei] > 0 || to - from < 6f) return; var e = map.edges[ei]; int n = Mathf.CeilToInt(e.length / OlOwnStep) + 1; if (!all.TryGetValue(ei, out var v)) all[ei] = v = new float[2][];
+                        for (int side = 0; side < 2; side++)
+                        {
+                            var d = v[side]; if (d == null) { d = new float[n + 1]; for (int i = 0; i <= n; i++) d[i] = float.NaN; } int got = 0;
+                            for (int i = 0; i < n; i++)
+                            {
+                                float s = i * OlOwnStep; if (s < from - 0.01f || s > to + 0.01f) continue; var p = e.PointAt(s) - org; var t = e.TangentAt(s); var m = LineModel.SectionLeft(e, s) * (side == 0 ? 1f : -1f); float best = 12f;
+                                for (int k = 0; k < o.Count; k++)
+                                {
+                                    Vector2 a = o[k] - p, ab = o[(k + 1) % o.Count] - o[k]; float den = m.x * ab.y - m.y * ab.x; if (Mathf.Abs(den) < 1e-6f || Mathf.Abs(Vector2.Dot(ab.normalized, t)) < 0.94f) continue;
+                                    float r = (a.x * ab.y - a.y * ab.x) / den, q = (a.x * m.y - a.y * m.x) / den; if (q < -1e-3f || q > 1.001f || r < 1.5f || r >= best) continue; best = r;
+                                }
+                                if (best < 12f) { d[i] = best; got++; }
+                            }
+                            if (got < 3) continue;
+                            // over driveway mouths and side streets: from the curb before to the curb behind
+                            int last = -1; for (int i = 0; i < n; i++) { if (float.IsNaN(d[i])) continue; if (last >= 0) for (int k = last + 1; k < i; k++) d[k] = Mathf.Lerp(d[last], d[i], (float)(k - last) / (i - last)); last = i; }
+                            v[side] = d;
+                        }
+                        if (v[0] == null && v[1] == null) all.Remove(ei);
+                        else Debug.Log(System.FormattableString.Invariant($"[OlOwn] piece {ei} {e.name}: the surface's own edge from {from:0} to {to:0} m, left {(v[0] == null ? "-" : v[0][Mathf.Clamp((int)(0.5f * (from + to) / OlOwnStep), 0, n - 1)].ToString("0.0"))} right {(v[1] == null ? "-" : v[1][Mathf.Clamp((int)(0.5f * (from + to) / OlOwnStep), 0, n - 1)].ToString("0.0"))}"));
+                    }
+                    foreach (int ei in x.b.inside) One(ei, 0f, map.edges[ei].length);
+                    foreach (var a in x.b.res.arms) if (x.b.rowOf.TryGetValue(a.id, out float r)) One(a.id, a.fromA ? 0f : r, a.fromA ? r : map.edges[a.id].length);
+                }
+                olOwn = all;
+            }
+        }
+        /// <summary>The driveway mouths of a road laid as the survey drew it, for the mouth grade: the lot behind meets the end of the mouth at its height (three lots east of Central Avenue lay 7 in under it, behind a green bank).
+        /// The same mouth from the driveway lists, read at the street's edge, goes.</summary>
+        static void OlTracedMouths(CityMap map, Vector2 min, Vector2 max)
+        {
+            var l = OlLoad(map); if (l == null) return;
+            foreach (var x in l)
+            {
+                if (!OlTrc(x.b)) continue; var o = x.b.res.outline; float turn = 0f; for (int i = 0; i < o.Count; i++) { Vector2 a = o[i], b = o[(i + 1) % o.Count]; turn += a.x * b.y - a.y * b.x; }
+                foreach (var (a, b) in x.mouths)
+                {
+                    var d = b - a; float len = d.magnitude; if (len < 2.2f) continue; d /= len; var F = 0.5f * (a + b); if (F.x < min.x - 30f || F.x > max.x + 30f || F.y < min.y - 30f || F.y > max.y + 30f) continue;
+                    var n = turn > 0f ? new Vector2(d.y, -d.x) : new Vector2(-d.y, d.x); var t = new Vector2(-n.y, n.x); int ne = Mathf.Max(3, Mathf.CeilToInt(len / 0.5f) + 1); var m = new MouthRec { F = F, n = n, t = t, hw = Mathf.Max(0.6f, 0.5f * len - 1f), lot = false, side = 1, edge = -1, ea = new float[ne], ev = new float[ne], ey = new float[ne] };
+                    bool ok = true; for (int i = 0; i < ne && ok; i++) { m.ea[i] = Mathf.Lerp(-0.5f * len, 0.5f * len, i / (ne - 1f)); ok = SpFillY(x.b.res, F + t * Mathf.Clamp(m.ea[i], 0.05f - 0.5f * len, 0.5f * len - 0.05f) - n * 0.05f - x.b.origin, out m.ey[i]); }
+                    if (!ok) { Debug.LogWarning(System.FormattableString.Invariant($"[OlTracedMouths] mouth at ({F.x:0.0}, {F.y:0.0}): no height of its own, left as it is")); continue; }
+                    float best = 60f; void Near(int ei) { var e = map.edges[ei]; for (int k = 0; k + 1 < e.pts.Length; k++) { Vector2 p = e.pts[k], ab = e.pts[k + 1] - p; float l2 = ab.sqrMagnitude; if (l2 < 1e-6f) continue; float f = Mathf.Clamp01(Vector2.Dot(F - p, ab) / l2), dd = (F - p - ab * f).magnitude; if (dd >= best) continue; best = dd; m.edge = ei; m.s = e.s[k] + f * Mathf.Sqrt(l2); } }
+                    foreach (int ei in x.b.inside) Near(ei); foreach (var q in x.b.res.arms) Near(q.id); if (m.edge < 0) continue;
+                    mouthRecs.RemoveAll(z => z.ea == null && Vector2.Dot(z.n, n) > 0.5f && Mathf.Abs(Vector2.Dot(z.F - F, t)) < z.hw + 0.5f * len && Mathf.Abs(Vector2.Dot(z.F - F, n)) < 12f); mouthRecs.Add(m);
+                }
+            }
+        }
+        /// <summary>Does the point lie on a driveway mouth's end of a road laid as the survey drew it?</summary>
+        static bool OlTracedMouthAt(CityMap map, Vector2 p) { var l = OlLoad(map); if (l != null) foreach (var x in l) if (OlTrc(x.b) && OlMouth(x.b.ownerNode, p)) return true; return false; }
+        /// <summary>A way to a parking lot that the game had made up from an old road's edge, beside a road that now lies as the survey drew it: the survey's own mouths lead in there.</summary>
+        static bool OlOldWay(CityMap map, CityMap.Lot L)
+        {
+            if (L.survey != 0 || !L.aisleOnly || L.filler || L.ring == null || L.ring.Length > 12 || SvRingArea(L.ring) > 400f) return false; foreach (var q in L.ring) if (OlTraced(map, q)) { Debug.Log(System.FormattableString.Invariant($"[OlOldWay] way at ({q.x:0.0}, {q.y:0.0}) left out")); return true; } return false;
+        }
+        /// <summary>Does the point lie on a road drawn as one surface, or within 10 ft of it?</summary>
+        static bool OlTraced(CityMap map, Vector2 p)
+        {
+            var l = OlLoad(map); if (l == null) return false;
+            foreach (var x in l)
+            {
+                var o = x.b.res.outline; if (!OlTrc(x.b)) continue; var q = p - x.b.origin; if (JunctionOutline.InPoly(o, q)) return true; for (int i = 0; i < o.Count; i++) if (PvSeg(q, o[i], o[(i + 1) % o.Count]) < 3f) return true;
+            }
+            return false;
+        }
+        static void OlFar(CityMap map, JunctionSurfaces.Built b)
+        {
+            var L = new List<(Vector2[], float[])>();
+            void Line(int ei, float s0, float s1)
+            {
+                var e = map.edges[ei]; if (s1 - s0 < 0.5f || e.tunnel) return; int n = Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / 3f)); var q = new Vector2[n + 1]; var y = new float[n + 1]; for (int i = 0; i <= n; i++) { float s = Mathf.Lerp(s0, s1, i / (float)n); q[i] = e.PointAt(s) - b.origin; y[i] = e.YAt(s); } L.Add((q, y));
+            }
+            foreach (int ei in b.inside) Line(ei, 0f, map.edges[ei].length);
+            foreach (var a in b.res.arms) { if (b.inside.Contains(a.id) || !b.rowOf.TryGetValue(a.id, out float row)) continue; var e = map.edges[a.id]; if (a.fromA) Line(a.id, 0f, Mathf.Min(row, e.length)); else Line(a.id, Mathf.Max(0f, e.length - row), e.length); }
+            if (L.Count > 0) b.res.far = L;
         }
         /// <summary>The streets inside the outline and the arms up to their rows, a point every 10 ft, and how much higher each runs there than the surface through the rows alone.</summary>
         static void OlProfile(CityMap map, JunctionSurfaces.Built b)

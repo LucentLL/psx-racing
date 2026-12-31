@@ -96,6 +96,7 @@ namespace PSXRacing.City
             for (int i = 0; i < nl; i++)
             {
                 if (LotEntHiddenLot(map, i)) continue;   // (lot entrances) a tool's "before"
+                if (TracedOn && OlOldWay(map, map.lots[i])) continue;   // (GROUND 12-31)
                 var b = map.lots[i].box;
                 for (int tx = Mathf.FloorToInt(b.x / TileSize); tx <= Mathf.FloorToInt(b.z / TileSize); tx++)
                     for (int tz = Mathf.FloorToInt(b.y / TileSize); tz <= Mathf.FloorToInt(b.w / TileSize); tz++)
@@ -154,6 +155,7 @@ namespace PSXRacing.City
                 c = p + side * (edgeOff + reach) + t * en.half;
                 d = p + side * (edgeOff + reach) - t * en.half;
                 }
+                if (i < na && TracedOn && OlTraced(map, 0.5f * (a + b))) { apronQuads[i] = new[] { Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero }; continue; }   // (GROUND 12-31) beside a road laid as the survey drew it, only the survey's own mouths
                 apronQuads[i] = new[] { a, b, c, d };
                 float x0 = Mathf.Min(Mathf.Min(a.x, b.x), Mathf.Min(c.x, d.x)), x1 = Mathf.Max(Mathf.Max(a.x, b.x), Mathf.Max(c.x, d.x));
                 float z0 = Mathf.Min(Mathf.Min(a.y, b.y), Mathf.Min(c.y, d.y)), z1 = Mathf.Max(Mathf.Max(a.y, b.y), Mathf.Max(c.y, d.y));

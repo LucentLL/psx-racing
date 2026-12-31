@@ -347,7 +347,7 @@ namespace PSXRacing.City
             for (int j = cw.g0; j != cw.g1; j = (j + 1) % nR)
             {
                 int jn = (j + 1) % nR; var a = ring[j].pos; var b = ring[jn].pos; var oa = GroupOut(ring, cw, j); var ob = GroupOut(ring, cw, jn); float wa = GroupW(ring, cw, j), wb = GroupW(ring, cw, jn); float len = Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z)); if (len < 0.02f) continue;
-                if (wa <= 0f && wb <= 0f) { EmitVergeLine(map, trims, tm, a, b, oa, ob, VergeShoulderM); KrOpens++; u += len; continue; }
+                if (wa <= 0f && wb <= 0f) { if (!(TracedOn && OlTracedMouthAt(map, new Vector2(0.5f * (a.x + b.x) + o.x, 0.5f * (a.z + b.z) + o.z)))) EmitVergeLine(map, trims, tm, a, b, oa, ob, VergeShoulderM); KrOpens++; u += len; continue; }   // (GROUND 12-31: no grass strip across the driveway mouth of a road laid as one surface; the lot behind is graded up to its end)
                 cutT.Clear(); cutC.Clear(); cutA.Clear(); wingRampU.Clear(); CsReach(u, len); cs3NoCutNow = cr > 0.5f; cutWingNow = CutWingOf(map, ring[j].edge);
                 float sa = cw.sj == null ? 0f : cw.sj[j], sb = cw.sj == null ? 0f : cw.sj[jn]; bool strip = sa > 0f || sb > 0f;   // (sj comes with rg: the ring's own numbers)
                 wsNow = strip; bool cut = CurbCutWings(map, o, a, b, oa, ob, wa, wb, len, Mathf.Clamp(Mathf.CeilToInt(len / CurbWingStepM), 1, 63)); cs3NoCutNow = wsNow = false; if (strip) WsFindCuts(map, trims, o, a, b, oa, ob, len, pv0 - u, pv1 - u);
