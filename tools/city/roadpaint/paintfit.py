@@ -341,5 +341,20 @@ for o in OUT:
         else: J_.append(t)
     for t in J_: KEEP.append({**o,'pts':np.round(t,2).tolist()})
 print('cut off outside the pavement, metres:',{k:round(v,1) for k,v in off.items() if v>.5}); OUT=KEEP
+# the join: over the last 100 m the lines run over to where today's game has them (3.3 ft to the left in both halves), slowly, never by a step
+JOIN_M,JOIN_BY=100.,1.0
+for o in OUT:
+    q=np.array(o['pts'])
+    if np.hypot(*(q-E1['M'][toE(13098.)]).T).min()>JOIN_M+60: continue
+    k_=np.array([int(te.query(p)[1]) for p in q]); u_=np.clip((k_-(toE(13098.)-JOIN_M))/JOIN_M,0,1); q=q+E1['N'][k_]*(JOIN_BY*u_*u_*(3-2*u_))[:,None]; o['pts']=np.round(q,2).tolist()
+# STOP: from here to the county line today's game stays (the county's pavement is older than the photo there); nothing of this paint may lie beyond
+STOP=13098.; j_=toE(STOP); p0,t0=E1['M'][j_],E1['T'][j_]; KEEP=[]
+for o in OUT:
+    q=np.array(o['pts']); far_=((q-p0)@t0>0)&(np.hypot(*(q-p0).T)<400)
+    if not far_.any(): KEEP.append(o); continue
+    if far_.all(): LOG['left out beyond the stop'].append(o['kind']); continue
+    for a_,b_,x_ in runs(list(~far_)):
+        if x_ and (b_-a_>1 or len(q)==1): t_=tw if o['road']==WB else te; z_=sorted(int(t_.query(p)[1]) for p in(q[a_],q[b_-1])); KEEP.append({**o,'pts':q[a_:b_].tolist(),'from_m':z_[0],'to_m':z_[1]})
+OUT=KEEP; LOG['left out beyond the stop']=[dict(collections.Counter(LOG['left out beyond the stop']))]
 json.dump(OUT,open(A[2],'w')); print(len(OUT),collections.Counter(o['kind'] for o in OUT))
 for k,v in LOG.items(): print(k,len(v),v)
