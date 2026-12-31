@@ -1015,7 +1015,7 @@ Shader "PSX/Lit"
             // changed at once: over a brick or stone tower ran a line, windows on one side, their gaps lit too on the other (tower 8 at 952 m in 4K,
             // 440 m at 998 lines). The two levels are mixed over the middle half of the way; near a level it is the one read it was. PC picture only.
             #if defined(PSX_FACADE) && defined(PSX_HD)
-            #define NIGHT_MASK_TEXELS float2(2048.0, 256.0)   // city_facade_atlas_night.png
+            #define NIGHT_MASK_TEXELS float2(4096.0, 512.0)   // city_facade_atlas_night.png (glass 12-31: twice the atlas, tools/city/facade_glass.py)
             float _PSXMaskHard;   // (for the pictures. 0: mixed; 1: the levels jump, as before)
             float4 PSXNightMaskSoft(float2 u, float2 gx, float2 gy)
             {
@@ -2398,6 +2398,9 @@ Shader "PSX/Lit"
                 float4 facade : TEXCOORD7;
                 // the wall, as given (full float: metres along a 200 m wall)
                 float4 fac : TEXCOORD8;
+                // (cityfix-1231, slide 2) the way from the eye. World metres 5 km out come in steps of half a millimetre, a sixth of a pixel up
+                // close: the parallax into a window, solved from their derivatives, jumped from pixel to pixel, and the edge of a lit room was ragged
+                float3 eyeTo : TEXCOORD13;
             #endif
                 // CITY POP-IN: xy the fade table's texel, z 1 = a proxy of a tile
                 // the proxies wholly draw
@@ -2870,6 +2873,9 @@ Shader "PSX/Lit"
             #endif
                 o.sun = sunL;
                 o.wpos = wpos;
+            #ifdef PSX_FACADE
+                o.eyeTo = wpos - _WorldSpaceCameraPos;
+            #endif
                 o.wnrm = n;
 
                 // Manual fog by view distance: a linear band, bent by a curve
@@ -2997,8 +3003,13 @@ Shader "PSX/Lit"
                 float3 gy = ddy(float3(i.wpos.xz, uv.x));
                 // ...and the world position's own, for the terrain detail's
                 // fetch (taken here for the same reason)
+              #ifdef PSX_FACADE
+                float3 dWx = ddx(i.eyeTo);
+                float3 dWy = ddy(i.eyeTo);
+              #else
                 float3 dWx = ddx(i.wpos);
                 float3 dWy = ddy(i.wpos);
+              #endif
             #ifdef PSX_HD
                 // ...and the uv's, for the HD normal's frame (taken here too)
                 float2 uvDx = ddx(uv), uvDy = ddy(uv);
@@ -3094,7 +3105,7 @@ Shader "PSX/Lit"
                 // glass seen there, or - where the ray meets the opening's side, head
                 // or sill on the way - the wall's own texel just outside the opening
                 // (what the reveal is built of), shaded as that face (FAC_REVEAL_*).
-                // The night mask (R = A = glass) is the opening, so a lit window is
+                // The night mask (R; its A is the glass alone) is the opening, so a lit window is
                 // set in too, its reveal dark. Curtain walls (0-2) are flush; column
                 // 7 is no facade. The wall's own frame (metres per repeat along and
                 // up it) as NIGHT-LOOK PASS 5's rooms solve it. _PSXFacInset 0
@@ -3120,11 +3131,11 @@ Shader "PSX/Lit"
                         float lu2 = max(dot(tU, tU), 1e-8), lv2 = max(dot(tV, tV), 1e-8);
                         float2 dRep = float2(dot(dP, tU) / lu2, dot(dP, tV) / lv2) * insOn;
                         float4 m0 = tex2Dgrad(_NightMask, uv, fdx, fdy);
-                        if (m0.r * m0.a > 0.5)
+                        if (m0.r > 0.5)
                         {
                             float2 uvG = float2((facCol + frac(winUV.x + dRep.x)) * (1.0 / FACADE_COLS), winUV.y + dRep.y);
                             float4 mG = tex2Dgrad(_NightMask, uvG, fdx, fdy);
-                            facReveal = 1.0 - step(0.5, mG.r * mG.a);
+                            facReveal = 1.0 - step(0.5, mG.r);
                             float mu = abs(dot(dP, tU)) * rsqrt(lu2), mv = abs(dot(dP, tV)) * rsqrt(lv2);
                             facRevealK = mv > mu ? (dRep.y > 0.0 ? FAC_REVEAL_HEAD : FAC_REVEAL_SILL) : FAC_REVEAL_JAMB;
                             facWinMask = insOn * (1.0 - facReveal);
@@ -5442,6 +5453,13 @@ Shader "PSX/Lit"
                     float detail = lerp(WIN_DETAIL_LO, WIN_DETAIL_HI, sqrt(max(lumT, 0.0)));
                     float cityGain = lerp(1.0, WIN_CITY_GAIN, cityNight);
                 #ifdef PSX_FACADE
+                    // GLASS ONLY (owner, 12-31: "Light from inside building tints the air conditioner"): on the facades the mask's R is the
+                    // window's opening and its A the panes in it; frame, sash and sill keep the street's light. A column that wears its HD
+                    // picture has that picture's own glass (already read with its roughness).
+                    cover = m.a;
+                #ifdef PSX_HD
+                    cover = lerp(cover, facGlassHD * (1.0 - facReveal), facArr);
+                #endif
                     // THE ATLAS FACADES (the city-night correction). The lit
                     // unit was keyed by the mask's G id through the mask's MIPS:
                     // a mip averages neighbouring ids into a new number every
@@ -5573,7 +5591,14 @@ Shader "PSX/Lit"
                                 * (1.0 - smoothstep(ROOM_NEAR, ROOM_FAR, eyeDist)) * smoothstep(3.0, 6.0, roomPx)
                                 * step(0.5, mPerU) * step(0.5, storeyM);
                     // (BLDGCLT 12-23) most flats have their curtains or blinds drawn: the picture's own, lit from behind
-                    if (facHome > 0.5 && _PSXPaintLamp > 0.5) { roomK *= step(frac(hw * 53.7), 0.25); detail = 0.12 + 1.55 * sqrt(max(lumT, 0.0)); }
+                    if (facHome > 0.5 && _PSXPaintLamp > 0.5) { roomK *= step(frac(hw * 53.7), 0.25); detail = 0.12 + 1.55 * sqrt(max(lumT, 0.0));
+                        // (glass 12-31) the cover is glass alone now: an open sash in the photo is no dark hole in a lit pane (an HD picture has its own gain)
+                    #ifdef PSX_HD
+                        detail = max(detail, WIN_DETAIL_LO * (1.0 - facArr));
+                    #else
+                        detail = max(detail, WIN_DETAIL_LO);
+                    #endif
+                    }
                 #ifdef PSX_HD
                     detail *= facLitK;
                 #endif

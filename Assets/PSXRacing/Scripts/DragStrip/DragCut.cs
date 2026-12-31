@@ -47,7 +47,9 @@ namespace PSXRacing
             lock (said) { done.Clear(); failWhy = null; }
             Volatile.Write(ref failed, 0);
             plan = site == null ? null : new Plan { site = site, gen = ++gens, built = new Lazy<List<Vector2[]>>(() => Standing(site), LazyThreadSafetyMode.ExecutionAndPublication) };
-            CityTileCache.Edit = site == null ? null : (Action<CityTileCache.Decoded>)Hook;
+            // (only its own hook, and first: until PC152 this put away whatever else reads a tile - KnockWorld's signs, CityTileFixes)
+            Action<CityTileCache.Decoded> mine = Hook;
+            CityTileCache.Edit -= mine; if (site != null) CityTileCache.Edit = mine + CityTileCache.Edit;
         }
         public static bool Armed => plan != null;
         /// <summary>The list of what stands on the site is made now, from the map as it is (DragStrip then thins the map's lists).</summary>

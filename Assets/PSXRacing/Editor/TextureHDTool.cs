@@ -249,6 +249,9 @@ namespace PSXRacing.EditorTools
             // Classic masks are imported - linear, exact, point, no mips - but
             // never capped at 256 (TextureHD.NightSuffix)
             string night = Path.Combine(dir, key + Suffix + TextureHD.NightSuffix + ".png");
+            // (glass 12-31) a mask of ours for the same sheet wins: the delivered one was a copy of it, and frames lit up in both
+            string own = "Assets/PSXRacing/Art/City/Night/" + key + TextureHD.NightSuffix + ".png";
+            if (File.Exists(night) && File.Exists(own)) night = own;
             string nd = TextureHD.EditorSrcRoot + key + TextureHD.NightSuffix + ".png";
             if (!File.Exists(night)) { if (File.Exists(nd)) AssetDatabase.DeleteAsset(nd); return; }
             if (!File.Exists(nd) || new FileInfo(nd).Length != new FileInfo(night).Length || File.GetLastWriteTimeUtc(nd) < File.GetLastWriteTimeUtc(night))

@@ -172,7 +172,11 @@ Shader "PSX/DeckRoom"
                 float3 col, glow = 0.0;
                 float3 dpx = ddx(i.plan) * float3(1.0, k.lh, 1.0), dpy = ddy(i.plan) * float3(1.0, k.lh, 1.0);
 
-                [branch] if (i.kind.w > 3.5)
+                // (cityfix-1231, slide 17) below the lowest floor there is no room: solid wall. An entrance whose street lies lower than the deck
+                // showed what the trace made of a place under its own floor - gray smears, and above them parked cars with nothing under them.
+                float kw = i.kind.w < 0.5 && p0.y < 0.0 && _PSXDeckRoom > 0.5 ? 7.0 : i.kind.w;
+
+                [branch] if (kw > 3.5)
                 {
                     // A DRIVABLE DECK'S INSIDE (CityMeshes.DeckInside.cs): real faces. 4 floor, 5 ceiling, 6 column, 7 wall, 8 tube, 9 metal, 10 hazard bar, 12 floor with its sheet
                     float w = px * eyeDist / max(abs(dot(N, V)), 0.05);
@@ -180,14 +184,14 @@ Shader "PSX/DeckRoom"
                     float3 q = float3(p0.x, clamp(p0.y, 0.02, k.hc - 0.02), p0.z), alb;
                     float key = storey * 7.0 + k.seed * 613.0, x0 = 0.8 - k.h.x, shine = 0.0;
                     bool side = abs(nf.x) > 0.5;
-                    if (i.kind.w > 11.5 && _DrFloorOn > 0.5) alb = DrFloorReal(k, _DrFloor, q, dpx.xz, dpy.xz, storey, shine);
-                    else if (i.kind.w < 4.5 || i.kind.w > 11.5) alb = DrAlbFloor(k, _DrTex, q, w, key, x0);
-                    else if (i.kind.w < 5.5) alb = float3(0.38, 0.375, 0.36) * lerp(1.0, side ? DrLumG(_DrTex, p0.zy, 3.0, float4(0, 1, 0, 0), dpx.zy, dpy.zy) : DrLumG(_DrTex, p0.xz, 3.0, float4(0, 1, 0, 0), dpx.xz, dpy.xz), 0.5);
-                    else if (i.kind.w < 6.5) alb = DrColumnPaint(side ? DrLumG(_DrTex, p0.zy, 2.0, float4(0, 0, 0, 1), dpx.zy, dpy.zy) : DrLumG(_DrTex, p0.xy, 2.0, float4(0, 0, 0, 1), dpx.xy, dpy.xy), p0, w);
-                    else if (i.kind.w < 7.5) alb = float3(0.36, 0.355, 0.34) * (side ? DrLumG(_DrTex, p0.zy, 3.0, float4(1, 0, 0, 0), dpx.zy, dpy.zy) : DrLumG(_DrTex, p0.xy, 3.0, float4(1, 0, 0, 0), dpx.xy, dpy.xy));
-                    else if (i.kind.w < 8.5) alb = float3(0.62, 0.62, 0.60);
-                    else if (i.kind.w < 9.5) alb = float3(0.20, 0.205, 0.21) * DrLum(_DrTex, p0.xz + p0.yy, 3.0, float4(1, 0, 0, 0), w);
-                    else if (i.kind.w > 10.5) alb = float3(0.36, 0.355, 0.34) * DrLum(_DrTex, p0.xz + p0.yy, 3.0, float4(1, 0, 0, 0), w);
+                    if (kw > 11.5 && _DrFloorOn > 0.5) alb = DrFloorReal(k, _DrFloor, q, dpx.xz, dpy.xz, storey, shine);
+                    else if (kw < 4.5 || kw > 11.5) alb = DrAlbFloor(k, _DrTex, q, w, key, x0);
+                    else if (kw < 5.5) alb = float3(0.38, 0.375, 0.36) * lerp(1.0, side ? DrLumG(_DrTex, p0.zy, 3.0, float4(0, 1, 0, 0), dpx.zy, dpy.zy) : DrLumG(_DrTex, p0.xz, 3.0, float4(0, 1, 0, 0), dpx.xz, dpy.xz), 0.5);
+                    else if (kw < 6.5) alb = DrColumnPaint(side ? DrLumG(_DrTex, p0.zy, 2.0, float4(0, 0, 0, 1), dpx.zy, dpy.zy) : DrLumG(_DrTex, p0.xy, 2.0, float4(0, 0, 0, 1), dpx.xy, dpy.xy), p0, w);
+                    else if (kw < 7.5) alb = float3(0.36, 0.355, 0.34) * (side ? DrLumG(_DrTex, p0.zy, 3.0, float4(1, 0, 0, 0), dpx.zy, dpy.zy) : DrLumG(_DrTex, p0.xy, 3.0, float4(1, 0, 0, 0), dpx.xy, dpy.xy));
+                    else if (kw < 8.5) alb = float3(0.62, 0.62, 0.60);
+                    else if (kw < 9.5) alb = float3(0.20, 0.205, 0.21) * DrLum(_DrTex, p0.xz + p0.yy, 3.0, float4(1, 0, 0, 0), w);
+                    else if (kw > 10.5) alb = float3(0.36, 0.355, 0.34) * DrLum(_DrTex, p0.xz + p0.yy, 3.0, float4(1, 0, 0, 0), w);
                     else alb = lerp(float3(0.58, 0.37, 0.035), float3(0.02, 0.02, 0.02), smoothstep(0.25 - w, 0.25 + w, abs(frac((p0.x + p0.z + p0.y) / 0.8) - 0.5)));
                     float3 light, spec = 0.0;
                     [branch] if (storey > k.levels - 1.5)
@@ -202,7 +206,7 @@ Shader "PSX/DeckRoom"
                     else
                     {
                         // under a slab: the day by the openings, a low sun's patches, the storey's own tubes (they burn by day too, seen only where it is dim)
-                        float on = max(tubes, 0.80), open = DrOpen(k, q);
+                        float on = i.kind.w > 3.5 ? max(tubes, 0.80) : tubes, open = DrOpen(k, q);
                         light = skyA * (open * (nf.y < -0.5 ? 0.62 : nf.y > 0.5 ? 1.0 : 0.85)) + _PSXLightColor.rgb * (saturate(L.y) * open * (nf.y < -0.5 ? 0.20 : 0.05));
                         float nl = dot(nf, lf);
                         [branch] if (nl > 0.0 && lf.y > 0.02 && lf.y < 0.80)
@@ -211,24 +215,24 @@ Shader "PSX/DeckRoom"
                             if (in_ > 0.01) light += _PSXLightColor.rgb * (nl * in_);
                         }
                         light += DR_TUBE_COL * (DR_TUBE_LIGHT * on * DrTubeLight(k, q, nf, storey));
-                        if (i.kind.w > 7.5 && i.kind.w < 8.5) glow = DR_TUBE_COL * (DR_TUBE_GLOW * on);
+                        if (kw > 7.5 && kw < 8.5) glow = DR_TUBE_COL * (DR_TUBE_GLOW * on);
                         if (shine > 0.0) spec = DR_TUBE_COL * (DR_TUBE_SPEC * on * DrTubeShine(k, q, nf, d, storey, shine));
                     }
                     light += PSXHeadlights(i.wpos, N);
                     col = PSXTone((alb * _Color.rgb * light + spec) * expo);
                 }
-                else if (i.kind.w > 2.5)
+                else if (kw > 2.5)
                 {
                     // a lamp's lens over the open top
                     col = 0.10 * skyA * expo;
                     glow = DR_POLE_COL * (1.1 * tubes);
                     col = PSXTone(col);
                 }
-                else if (i.kind.w > 0.5)
+                else if (kw > 0.5)
                 {
                     // THE OPEN TOP, and the faces inside the entrance: a surface like any other
                     float w = px * eyeDist / max(abs(dot(N, V)), 0.05);
-                    bool top = i.kind.w < 1.5, soffit = N.y < -0.5;
+                    bool top = kw < 1.5, soffit = N.y < -0.5;
                     float l = DrLum(_DrTex, i.plan.xz, 3.0, soffit ? float4(0, 1, 0, 0) : float4(0, 0, 1, 0), w);
                     float3 alb = soffit ? float3(0.38, 0.375, 0.36) : top ? float3(0.300, 0.293, 0.278) : float3(0.235, 0.230, 0.220);
                     // the weather's broad stains, the tees' joints

@@ -104,6 +104,37 @@ namespace PSXRacing
             public float sort;
             /// <summary>The car map this car was last drawn into (carStamp).</summary>
             public int stamp;
+            /// <summary>How much of the sun reaches it, 0..1 (<see cref="SunOn"/>), where that is going, and when it was last looked at.</summary>
+            public float sun = 1f, sunTo = 1f; public int sunAt = -1;
+        }
+
+        /// <summary>
+        /// (cityfix-1231; the owner's slide 19: "the shadow is not beneath my car", a dark blob 15 to 20 ft off on the far bank of a railroad
+        /// cut) A CAR THE GROUND KEEPS THE SUN FROM THROWS NO SHADOW. The city's ground is no caster (a tile's lawn would shade itself), so
+        /// at a low sun its rays went through the bank the car stood on, through the car, and drew the car on the bank across. Now three rays
+        /// from the car towards the sun look for ground close by: where they meet it the car's own shadow goes, and the dark under its body
+        /// (PSX/Shadow, CarContactShade) stays whole, as at any place in the shade. PSX_CARHILL=0: as before.
+        /// </summary>
+        public static bool HillShade = System.Environment.GetEnvironmentVariable("PSX_CARHILL") != "0";
+        const float HillNearM = 20f, HillFarM = 40f;    // ground nearer than this keeps the sun off; from this far on it does not count
+        const int HillMask = ~((1 << 2) | (1 << 9) | (1 << 10) | (1 << 11));   // the ground, the roads, the buildings; no car, rail or post
+        /// <summary>The nearest car's share of the sun: its shadow fades with it, the others' come and go at a half.</summary>
+        public static float NearSun { get; private set; } = 1f;
+
+        static void SunOn(CarGroup g, Vector3 toSun, bool nearest)
+        {
+            if (!HillShade || !Application.isPlaying) { g.sun = g.sunTo = 1f; return; }
+            int f = Time.frameCount; bool first = g.sunAt < 0;
+            if (nearest || first || f - g.sunAt >= 8 || f < g.sunAt)
+            {
+                var side = Vector3.Cross(Vector3.up, toSun); side = side.sqrMagnitude > 1e-4f ? side.normalized : Vector3.right;
+                float open = 0f;
+                for (int i = -1; i <= 1; i++)
+                    open += Physics.Raycast(g.centre + Vector3.up * 0.3f + side * (0.9f * i), toSun, out var h, HillFarM, HillMask, QueryTriggerInteraction.Ignore)
+                        ? Mathf.SmoothStep(0f, 1f, (h.distance - HillNearM) / (HillFarM - HillNearM)) : 1f;
+                g.sunTo = open / 3f; g.sunAt = f;
+            }
+            g.sun = first ? g.sunTo : Mathf.MoveTowards(g.sun, g.sunTo, Time.unscaledDeltaTime * 4f);
         }
 
         /// <summary>
@@ -184,6 +215,7 @@ namespace PSXRacing
             carStamp++;
             carMapThisFrame = false;
             CarsLast = CarCallsLast = 0;
+            NearSun = 1f;
             Fit(ref carMap, small ? CarResolutionTouch : softCarEdge ? CarResolutionFine : CarResolution, "PSXCarShadowMap");
 
             Vector3 fwd = rot * Vector3.forward, right = rot * Vector3.right, up = rot * Vector3.up;
@@ -227,6 +259,8 @@ namespace PSXRacing
             if (chosen.Count == 0) return false;
             chosen.Sort((a, b2) => a.sort.CompareTo(b2.sort));
             if (chosen.Count > max) chosen.RemoveRange(max, chosen.Count - max);
+            for (int i = 0; i < chosen.Count; i++) SunOn(chosen[i], -fwd, i == 0);
+            NearSun = chosen[0].sun;
 
             if (softCarEdge && chosen[0].body != null)
             {
@@ -255,7 +289,8 @@ namespace PSXRacing
             // cutout is as solid as anything else where it is not cut.
             foreach (var g in chosen)
             {
-                g.stamp = carStamp;
+                g.stamp = carStamp;      // (one the ground shades too: it stays out of the sun's map as well)
+                if (Shaded(g)) continue;
                 foreach (var c in g.parts)
                 {
                     if (c.r == null || c.solids == 0 || !c.r.enabled || !c.r.gameObject.activeInHierarchy) continue;
@@ -267,7 +302,7 @@ namespace PSXRacing
                 }
             }
             foreach (var g in chosen)
-                foreach (var c in g.parts)
+                if (!Shaded(g)) foreach (var c in g.parts)
                 {
                     if (c.r == null || c.solids == c.mats.Length || !c.r.enabled || !c.r.gameObject.activeInHierarchy) continue;
                     for (int m = 0; m < c.mats.Length; m++)
@@ -279,6 +314,8 @@ namespace PSXRacing
             carMapThisFrame = true;
             return true;
         }
+
+        static bool Shaded(CarGroup g) => g.sun < (g == chosen[0] ? 0.02f : 0.5f);
 
         static void DropGroup(int i)
         {
@@ -299,7 +336,7 @@ namespace PSXRacing
         /// the blob's share.</summary>
         static void PushCars()
         {
-            Shader.SetGlobalFloat(BlobFadeId, BlobDayFade * Strength);
+            Shader.SetGlobalFloat(BlobFadeId, BlobDayFade * Strength * NearSun);
             // (the box of a car's own body reaches up the rays of both maps: PSXSunShadow.cginc, NO CAR SHADES ITSELF)
             float carMetre = 1f / (CarTowardM + CarAwayM), sunMetre = 1f / (TowardSunM + AwayM);
             if (!carMapThisFrame)
@@ -311,7 +348,7 @@ namespace PSXRacing
             float texel = CarHalf * 2f / carMap.width;
             Shader.SetGlobalTexture(CarMapId, carMap);
             Shader.SetGlobalMatrix(CarMatrixId, WorldToCarMap);
-            Shader.SetGlobalVector(CarParamsId, new Vector4(Strength, carMap.width, texel * CarNormalOffsetTexels,
+            Shader.SetGlobalVector(CarParamsId, new Vector4(Strength * NearSun, carMap.width, texel * CarNormalOffsetTexels,
                                                             CarDepthBiasM / (CarTowardM + CarAwayM)));
             Shader.SetGlobalVector(CarSelfId, new Vector4(CarSelfBiasM * carMetre, texel * carMetre, carMetre, sunMetre));
         }

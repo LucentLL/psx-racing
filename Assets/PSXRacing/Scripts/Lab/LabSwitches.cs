@@ -1506,16 +1506,10 @@ namespace PSXRacing
                 look = "Parking decks from the street: floors, columns, tube lights and parked cars behind the openings. OLD: a dark band.",
                 env = new[] { "PSX_DECKROOMS" }, members = new[] { "CityDeckLook.Rooms" }, apply = () => City.CityDeckLook.Push(),
             });
-            // uptown-1224 (Codex's Uptown pass): materials, windows, ribs and lamps live; the blank ground floors' new base is in the tiles
-            // (PC143, the coordinator 12-25 10:20: OFF until its cost is measured. Said here and not in UptownFacades.cs, whose own default is ON:
-            // one changed letter in Scripts/City makes every baked tile stale. ON again = this commit taken back)
+            // UPTOWN LOOK (uptown-1224) IS GONE (12-31, slide 3: he had it on and finds it awful, blurry and dark at the top). No row, so a
+            // saved ON is never read, and the look stays off for everybody. Said here and not in City/UptownFacades.cs, whose own default is
+            // ON: one changed letter in Scripts/City makes every baked tile stale. Its wall arrays (188 MB) no longer ship: Editor/UptownKitGuard.cs.
             if (!uptownOff) { uptownOff = true; if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(City.UptownFacades.Env))) City.UptownFacades.Look = false; }
-            Register(new LabRow
-            {
-                id = "uptownr2", group = LabGroup.World, name = "UPTOWN LOOK", when = LabWhen.Now, pcOnly = true, def = () => false,
-                look = "Uptown's towers and the buildings round them: new stone, glass and metal, ribs and slab edges, uneven rooms, lit lobbies, street lamps that differ. OLD: the walls and even lamps of before. The new ground floors on blank walls are baked in and stay.",
-                env = new[] { City.UptownFacades.Env }, members = new[] { "UptownFacades.Look" }, apply = () => City.UptownFacades.Sync(),
-            });
             // ---- CARS -----------------------------------------------------------
             Register(new LabRow
             {

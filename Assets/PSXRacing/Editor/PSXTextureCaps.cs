@@ -18,6 +18,10 @@ namespace PSXRacing.EditorTools
             || p.EndsWith("/Art/City/city_house_detail.png") || p.EndsWith("/Art/City/city_house_shingle.png")
             || p.EndsWith("/Art/City/Night/city_house_detail_night.png");
 
+        /// <summary>(glass 12-31) The facades' night mask: R = a window's opening, A = its panes (tools/city/facade_glass.py). Never
+        /// "alpha is transparency": that bleeds R out over the wall wherever there is no glass, and the opening would be lost.</summary>
+        public static bool IsGlassMask(string p) => p.EndsWith("/Art/City/Facade/city_facade_atlas_night.png");
+
         public static int MaxFor(string assetPath)
         {
             // The forest atlas is 4x4 species on one 512 sheet: clamping it to
@@ -44,6 +48,8 @@ namespace PSXRacing.EditorTools
             // legend reads crisp from under the sign bridge; written at its size.
             if (assetPath.EndsWith("/Art/City/Signs/CityGuide.png")) return 1024;
             // BUILDING PASS (2026-10-28): the facade atlas is sixteen columns, 2048 x 256
+            // (glass 12-31) its night mask is written at twice that, a texel of glass per texel of the Enhanced picture; a phone keeps 2048
+            if (IsGlassMask(assetPath)) return SignsHD ? 4096 : 2048;
             if (assetPath.Contains("/Art/City/Facade/city_facade_atlas")) return 2048;
             // THE BRIDGES PASS (2026-10-29): the structure atlas is seven bands
             // of the owner's 512 pack concrete and steel on one sheet; at 256 a

@@ -1236,7 +1236,8 @@ namespace PSXRacing.EditorTools
                 bool dirty = imp.filterMode != wantFilter || imp.mipmapEnabled != wantMips ||
                              imp.textureCompression != wantComp ||
                              (wantMax != 256 && imp.maxTextureSize != wantMax) ||
-                             (smooth && (imp.anisoLevel != 4 || Mathf.Abs(imp.mipMapBias + 0.4f) > 0.001f));
+                             (smooth && (imp.anisoLevel != 4 || Mathf.Abs(imp.mipMapBias + 0.4f) > 0.001f)) ||
+                             (PSXTextureCaps.IsGlassMask(p) && imp.alphaIsTransparency);
                 imp.filterMode = wantFilter;
                 imp.mipmapEnabled = wantMips;
                 if (smooth) { imp.anisoLevel = 4; imp.mipMapBias = -0.4f; }
@@ -1245,7 +1246,7 @@ namespace PSXRacing.EditorTools
                 // authentic look and a 4x cut in download size for mobile.
                 imp.maxTextureSize = wantMax;
                 imp.wrapMode = TextureWrapMode.Repeat;
-                if (p.EndsWith(".png")) imp.alphaIsTransparency = true;
+                if (p.EndsWith(".png")) imp.alphaIsTransparency = !PSXTextureCaps.IsGlassMask(p);
                 if (dirty) { imp.SaveAndReimport(); n++; }
             }
             Log($"Configured {n} texture importers (point filter, no mips).");
