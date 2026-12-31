@@ -342,6 +342,10 @@ namespace PSXRacing.City
                 }
                 else
                 {
+                    // (GROUND 12-31) a tree read off the photo says its size and whether it keeps its leaves (no other street tree is an evergreen, narrower than 6 m or wider than 8.5 m)
+                    if (sp == CityTrees.Species.Pine && gMagnolia != null && gMagnolia.Length > 0) St(gMagnolia, Mathf.Clamp(t.w * 1.1f, 4f, 10f), 3.5f, 10.5f);
+                    if (t.w > 9.5f) { St(gLarge, Mathf.Clamp(t.w, 11f, 17f), 9f, 19f); St(gMedium, 11f, 7f, 13f); }
+                    if (t.w < 5.8f) St(g3Myrtle, L(4.2f, 6.2f), 3.4f, 6.6f);
                     // a median row: crape myrtles where the island holds one clear of the lanes, else small round trees
                     if (r1 < 0.5f) St(g3Myrtle, L(4.2f, 6.2f), 3.4f, 6.6f);
                     St(g3Street, L(7.6f, 9.6f), 7.3f, 10.6f, true, 0.38f);

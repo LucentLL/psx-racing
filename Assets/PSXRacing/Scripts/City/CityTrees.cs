@@ -1169,7 +1169,8 @@ namespace PSXRacing.City
                 var p = new Vector2(w3.x, w3.z);
                 bool main = st.dress == CityMeshes.DressMain;
                 int salt = st.side > 0 ? 31 : 37;
-                float w = Mathf.Lerp(main ? 7f : 6f, main ? 8.5f : 7.5f, Hash01(st.edge, st.station, 300 + salt));
+                bool listed = st.dress == CityMeshes.DressPoint; if (listed) salt += Mathf.RoundToInt(p.x + 3f * p.y) & 1023;   // (GROUND 12-31) a tree read off the photo: its own crown, and no rule moves it
+                float w = listed ? st.station * 0.1f : Mathf.Lerp(main ? 7f : 6f, main ? 8.5f : 7.5f, Hash01(st.edge, st.station, 300 + salt));
                 float ground = w3.y - SinkM;
                 float road = occ.RoadEdgeDistance(p, RoadsideOccupancy.NearReachM, out _, out _, out var roadDir);
                 if (roadDir.sqrMagnitude < 1e-6f) roadDir = map.edges[st.edge].TangentAt(0f);
@@ -1180,10 +1181,10 @@ namespace PSXRacing.City
                 var t = new Tree
                 {
                     foot = new Vector3(p.x, ground, p.y), w = w, yawDeg = yaw, cell = StreetCells[first],
-                    species = Species.Oak, road = road, street = true,
+                    species = listed && st.side == 2 ? Species.Pine : Species.Oak, road = road, street = true,
                 };
                 // a road standing higher than the walk (a crossfall, a ramp beside it) takes a longer stem
-                bool fit = false;
+                bool fit = false; if (listed) { fit = true; t.stem = StreetStemM; t.h = t.stem + (1f - StreetCrownV0) * w; }
                 for (int a = 0; a < 3 && !fit; a++)
                 {
                     t.stem = StreetStemM + 0.5f * a;

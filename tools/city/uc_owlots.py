@@ -27,6 +27,8 @@ for g in [q for g,t in sv if t=='Paved' for q in SL.clean(g,SL.KIND_COM)]:
     if EX and g.intersects(TR): q=unary_union([q,TR]).buffer(.6,join_style='mitre').buffer(-.6,join_style='mitre').difference(S.buffer(.02)).difference(H.buffer(.02))
     if DV: q=q.difference(AP)
     add+=[z for z in SL.clean(q.buffer(.02),SL.KIND_COM) if z.area>4]
+EXS=json.load(open(sys.argv[8])) if len(sys.argv)>8 else []   # lots traced from the photo where the survey has none
+for r in EXS: add+=[z for z in pl(Polygon(r).difference(S.buffer(.02)).difference(AP).difference(H.buffer(.02))) if z.area>4]
 if H.distance(ends)<8:   # a lot of the map's own that stops short of its mouth
     j=unary_union([H.intersection(ends.buffer(25)),S]).buffer(4,join_style='mitre').buffer(-4,join_style='mitre').intersection(ends.buffer(7,cap_style='flat')).difference(S.buffer(.02)).difference(unary_union([H]+add).buffer(.02)); j=j.difference(AP) if DV else j; add+=[z for z in pl(j) if z.area>4 and z.distance(H)<.2]
 add=[max(pl(a.difference(unary_union(add[:i]).buffer(.02))),key=lambda q:q.area) if i else a for i,a in enumerate(add)]
@@ -38,7 +40,9 @@ if DV:   # their records: lot, street piece, place, side, half width, reach from
         for e in ids:
             if k.E[e][3]!=4: continue
             Pe=k.P[e]; L_=LineString(Pe); s_=L_.project(shapely.Point(c)); 
-            if s_<1 or s_>L_.length-1: continue
+            if s_<1 or s_>L_.length-1:   # at a joint of two pieces: the place one meter inside
+                s_=min(max(s_,1.),L_.length-1.)
+                if np.hypot(*(c-np.array(at(Pe,s_))))>12: continue
             v=np.array(at(Pe,s_)); t=np.array(at(Pe,min(s_+1,L_.length)))-np.array(at(Pe,max(s_-1,0))); w=c-v; r=np.hypot(*w)
             if best is None or r<best[0]: best=(r,e,s_,1 if t[0]*w[1]-t[1]*w[0]>0 else -1)
         r,e,s_,sd=best; dep=np.hypot(*(b-c)); lot=min(new,key=lambda q:q[1].distance(shapely.Point(b)))
