@@ -864,7 +864,7 @@ namespace PSXRacing.City
         static void EmitCutFan(TileMeshes tm, int node, Bucket fanBk, List<FanCorner> corners, Vector3 centre,
                                List<Vector3> steiner, List<int> fanTris, out int fanTriStart, out int fanTriCount)
         {
-            fanTriStart = fanBk.t.Count;
+            fanTriStart = fanBk.t.Count; if (TracedOn && PaintPlanOn) OlPlanStrips(node, new Vector2(tm.origin.x, tm.origin.z));   // (GROUND 12-31, CityMeshes.Outline145.cs)
             int stripV0 = -1, stripT0 = -1; Bucket stripBk = null; int stripSlot = -1; if (OneAsphaltOn && !cutWeld) BsStripSlots(fanBk);   // (LANES-144) a line across the junction lies on the junction's asphalt, not on a ribbon of its own road's
             for (int ti = 0; ti + 2 < fanTris.Count; ti += 3)
             {

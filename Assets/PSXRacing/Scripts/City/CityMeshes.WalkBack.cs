@@ -201,7 +201,8 @@ namespace PSXRacing.City
                 if (y0 - crossFall * Mathf.Min(e, shoulder) - slope * Mathf.Max(0f, e - shoulder) <= l) return;
                 bool on = false; foreach (int li in rayLots) { var b = map.lots[li].box; if (q.x >= b.x && q.x <= b.z && q.y >= b.y && q.y <= b.w && InRing(map.lots[li].ring, q)) { on = true; break; } }
                 if (!on) continue;
-                float room = e - LotBankStepM, drop = y0 - l; if (room < 0.5f || drop < 0.03f) return;
+                float room = e - LotBankStepM, drop = y0 - l; if (drop < 0.03f) return;
+                if (room < 0.5f) { if (TracedOn && drop < 0.6f) { shoulder = 0f; slope = Mathf.Max(slope, RoadsideRules.CityBankSlope); LotBanks++; } return; }   // (a traced street: the lot lies right behind the walk, so no more grass than the drop needs)
                 float lv = Mathf.Min(shoulder, 0.3f), t = drop / (room - lv); if (t > RoadsideRules.CityBankSlope) { lv = 0f; t = drop / room; }
                 if (t <= slope) { shoulder = Mathf.Max(0f, room - drop / slope); return; }   // (only the level run was too long)
                 LotBanks++; if (t > RoadsideRules.CityBankSlope) { t = RoadsideRules.CityBankSlope; LotBanksOver++; }

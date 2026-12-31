@@ -286,7 +286,8 @@ namespace PSXRacing.City
                     float r = (a.x * ab.y - a.y * ab.x) / den, q = (a.x * dir.y - a.y * dir.x) / den; if (q < 0f || q > 1f || r <= 0f || r >= best) continue; best = r; t = ab.normalized;
                 }
                 if (best > 40f) return true; var n = new Vector2(-t.y, t.x); if (Vector2.Dot(n, dir) < 0f) n = -n; t = new Vector2(n.y, -n.x); var F = Q + dir * best; if (OlMouth(x.b.ownerNode, F)) return true;
-                float len = Mathf.Max(0.6f, m.reach + SurveyMouthIntoM - best); if (len > SurveyMouthMaxM) { SurveyLotStats.mouthsFar++; return true; }
+                float len = Mathf.Max(0.6f, m.reach + 0.35f - best);   // (the lot begins at the apron's back: ten feet of slab on the lot's asphalt at the same height came through it in splinters, Albemarle Road, 12-31)
+                if (len > SurveyMouthMaxM) { SurveyLotStats.mouthsFar++; return true; }
                 var T = F + n * len; d = new CityHouses.Driveway { foot = F, target = T, nrm = n, along = t, edge = e.index, s = s, len = len, owner = -1 - i }; float fw = hw + CityHouses.FlareM, fr = Mathf.Min(CityHouses.FlareRunM, len);
                 d.quad[0] = F - t * hw; d.quad[1] = F + t * hw; d.quad[2] = T + t * hw; d.quad[3] = T - t * hw; d.flare[0] = F - t * fw; d.flare[1] = F + t * fw; d.flare[2] = F + n * fr + t * hw; d.flare[3] = F + n * fr - t * hw;
                 d.min = d.max = F; foreach (var v in d.quad) { d.min = Vector2.Min(d.min, v); d.max = Vector2.Max(d.max, v); } foreach (var v in d.flare) { d.min = Vector2.Min(d.min, v); d.max = Vector2.Max(d.max, v); }
@@ -316,7 +317,27 @@ namespace PSXRacing.City
                 var w = SurveyWalkScope(() => { float sx = 0f, sy = 0f; return WsLoaded(map) && WsRead(e, m.side, d.s, out sx, out sy) ? new Vector2(sx, sy) : Vector2.zero; }); m.wb = Mathf.Max(CurbOnlyW, w.y < WalkMinM ? 0f : w.x + w.y); mouthRecs.Add(m); return;
             }
         }
+        /// <summary>The streets inside the surfaces traced from the survey, and those that meet them (there the rules' crosswalk stood 60 ft behind the traced one, at the surface's end).</summary>
+        static HashSet<int> OlTracedArms(CityMap map)
+        {
+            if (olTrStreets == null) { var h = new HashSet<int>(); var l = OlLoad(map); if (l != null) foreach (var x in l) if (OlTrc(x.b)) { h.UnionWith(x.b.inside); foreach (var a in x.b.res.arms) h.Add(a.id); } olTrStreets = h; }
+            return olTrStreets;
+        }
+        /// <summary>A street with lanes of its own (class 1 and up) that a surface traced from the survey covers or meets, and whose sides the walk plan gives a curb (tools/city/uc_owwalk.py, "curb"): Albemarle Road had walk and curb only near its lights.</summary>
+        static HashSet<int> olTrStreets;
+        static bool OlTracedStreet(CityMap map, CityMap.Edge e)
+        {
+            if (e.cls < 1 || e.link || e.bridge || e.tunnel || !SurveyLoaded(map) || swSide[e.index, 0] != 1 && swSide[e.index, 1] != 1) return false;
+            return OlTracedArms(map).Contains(e.index);
+        }
         /// <summary>Does the point lie on a driveway mouth's end of a road laid as the survey drew it?</summary>
+        /// <summary>On a road laid as one surface the paint is the plan's alone. The old lanes' lines were still laid across it as strips and then recolored with the asphalt beside the line: from far off the line bled back in, faint second dashes and a thin
+        /// reddish yellow line between the traced lanes (Albemarle Road, 12-31, seen by the coordinator from above). Where the plan has the word no such strip is laid, and the surface is not cut for it.</summary>
+        static void OlPlanStrips(int node, Vector2 o)
+        {
+            if (!olTr.Contains(node)) return;
+            foreach (var st in throughStrips) for (int q = 0; q + 1 < st.c.Count && q < st.paint.Count; q++) if (st.paint[q] && PpZoneAt(0.5f * (st.c[q] + st.c[q + 1]) + o) && PpZoneAt(st.c[q] + o) && PpZoneAt(st.c[q + 1] + o)) st.paint[q] = false;
+        }
         static bool OlTracedMouthAt(CityMap map, Vector2 p) { var l = OlLoad(map); if (l != null) foreach (var x in l) if (OlTrc(x.b) && OlMouth(x.b.ownerNode, p)) return true; return false; }
         /// <summary>A way to a parking lot that the game had made up from an old road's edge, beside a road that now lies as the survey drew it: the survey's own mouths lead in there.</summary>
         static bool OlOldWay(CityMap map, CityMap.Lot L)

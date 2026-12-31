@@ -227,7 +227,7 @@ namespace PSXRacing.City
         /// is then in <see cref="TileMeshes.roadsCollider"/>.</summary>
         static bool PaintPlanTile(TileMeshes tm, Vector2 min, Vector2 max)
         {
-            ppNew.Clear(); if (!PaintPlanOn || !PpLoad()) return false;
+            ppNew.Clear(); psUnder.Clear(); psUnderTri.Clear(); if (!PaintPlanOn || !PpLoad()) return false;
             ppZ.Clear(); ppS.Clear(); lsNow.Clear(); bool ls = LineSheetsOn && lsAll.Count > 0;
             // a tile's streets run on past its edge, some by more than 40 m: as far as its road really reaches (University City Boulevard lost a dash 41 m out)
             bool close = false; foreach (var z in ppZones) if (z.x1 > min.x - TileSize && z.x0 < max.x + TileSize && z.z1 > min.y - TileSize && z.z0 < max.y + TileSize) { close = true; break; }
@@ -238,7 +238,7 @@ namespace PSXRacing.City
             if (ppZ.Count == 0 && !ls) return false;
             foreach (var s in ppShapes) if (s.x1 > rx0 && s.x0 < rx1 && s.z1 > rz0 && s.z0 < rz1) ppS.Add(s);
             ThinRoadsFirst(); if (ls) { LsPick(new Vector2(tm.origin.x, tm.origin.z)); if (ppZ.Count == 0 && lsNow.Count == 0) return false; }   // (MEDIANS 145) CityMeshes.LineOnSheets.cs
-            var before = MeshFrom("roads", RoadAndStructureSlots, out _, false); if (before == null) return false;
+            var before = MeshFrom("roads", RoadAndStructureSlots, out _, false); if (before == null) return false; if (PaintSeamOn) PsRowsOf(new Vector2(tm.origin.x, tm.origin.z), rx0, rx1, rz0, rz1);
             var o = new Vector2(tm.origin.x, tm.origin.z); int nb = 0, na = 0; bool any = false;
             var add = new List<(int slot, List<Vector3> p, List<Vector2> uv, int src, int a, int b, int c)>();
             var pieces = new List<(List<Vector3> p, float du)>(); var next = new List<(List<Vector3> p, float du)>();
@@ -259,9 +259,10 @@ namespace PSXRacing.City
                     {
                         foreach (var q in pieces) FreePoly(q.p); pieces.Clear();
                         var f = NewPoly(); f.Add(A); f.Add(B); f.Add(C); if (PpArea(f) < 0f) f.Reverse(); pieces.Add((f, 0f));
-                        Vector2 ua = bk.uv[ia], ub = bk.uv[ib], uc = bk.uv[ic]; bool changed = false, cut = false;
+                        Vector2 ua = bk.uv[ia], ub = bk.uv[ib], uc = bk.uv[ic]; bool changed = false, cut = false, between = PaintSeamOn && zone && lay != null && PsBetween(A, B, C);
                         // the generator's own paint out: each line column the triangle's U range meets becomes the asphalt beside it
-                        if (lay != null)
+                        if (between) changed = true;   // (the few feet of road between two surfaces: plain pavement like both of them)
+                        else if (lay != null)
                         {
                             float u0 = Mathf.Min(ua.x, Mathf.Min(ub.x, uc.x)), u1 = Mathf.Max(ua.x, Mathf.Max(ub.x, uc.x));
                             for (int k = 0; k < lay.x0.Length; k++)
@@ -310,13 +311,13 @@ namespace PSXRacing.City
                         }
                         if (changed)
                         {
-                            keep = false; any = true; PpCutTris++;
+                            keep = false; any = true; PpCutTris++; if (PaintSeamOn) PsJoin(pieces);
                             // the generator's solid line inside a junction is a strip of its own with ONE row of the picture on it: erased, that row stood as a plain dark stripe across the lane
                             // (University City Boulevard, 12-28). Such a piece takes the junction's asphalt in the ground's own coordinates, like the pavement round it.
                             bool row = lay != null && Mathf.Max(ua.y, Mathf.Max(ub.y, uc.y)) - Mathf.Min(ua.y, Mathf.Min(ub.y, uc.y)) < 1e-3f; int plain = (int)SlotOf(JunctionProfile, (Surface)surf);
                             foreach (var pc in pieces)
                             {
-                                if (row && pc.du != 0f) { PpRows++; add.Add((plain, pc.p, pc.p.ConvertAll(q => new Vector2((q.x + o.x) / 12f, (q.z + o.y) / 12f)), (int)sl, ia, ib, ic)); }
+                                if (between || row && pc.du != 0f) { if (!between) PpRows++; add.Add((plain, pc.p, pc.p.ConvertAll(q => new Vector2((q.x + o.x) / 12f, (q.z + o.y) / 12f)), (int)sl, ia, ib, ic)); }
                                 else add.Add(((int)sl, pc.p, PpUv(pc.p, A, B, C, ua, ub, uc, pc.du), (int)sl, ia, ib, ic));
                             }
                             pieces.Clear();
@@ -325,7 +326,7 @@ namespace PSXRacing.City
                                 var un = NewPoly(); un.Add(A); un.Add(B); un.Add(C); if (PpArea(un) < 0f) un.Reverse(); for (int k = 0; k < 3; k++) un[k] += Vector3.down * PpUnderM;
                                 float ug = ua.x; if (lay != null) { GapOf(lay, lay.x0.Length > 1 ? 0 : -1, lay.x0.Length > 1 ? 1 : 0, out float gl, out float gr); ug = 0.5f * (gl + gr); }
                                 var uu = PpUv(un, A, B, C, ua, ub, uc, 0f); if (lay != null) for (int k = 0; k < 3; k++) uu[k] = new Vector2(ug, uu[k].y);
-                                add.Add(((int)sl, un, uu, (int)sl, ia, ib, ic));
+                                psUnder.Add(un); add.Add(((int)sl, un, uu, (int)sl, ia, ib, ic));
                             }
                         }
                     }
@@ -341,12 +342,13 @@ namespace PSXRacing.City
                 var sb = buckets[src]; Vector3 A = sb.v[a], B = sb.v[b], C = sb.v[c]; int v0 = bk.v.Count;
                 int bs = ppBase[src];
                 for (int k = 0; k < p.Count; k++) { PpBary(p[k], A, B, C, out float wa, out float wb, out float wc); bk.v.Add(p[k]); bk.uv.Add(uv[k]); rec.add.Add(new PpNew { a = bs + a, b = bs + b, c = bs + c, wa = wa, wb = wb, wc = wc }); }
-                for (int k = 1; k + 1 < p.Count; k++) { bk.t.Add(v0); bk.t.Add(v0 + k + 1); bk.t.Add(v0 + k); }   // facing up
+                bool low = psUnder.Contains(p); for (int k = 1; k + 1 < p.Count; k++) { if (low) psUnderTri.Add(((long)slot << 40) | (long)bk.t.Count); bk.t.Add(v0); bk.t.Add(v0 + k + 1); bk.t.Add(v0 + k); }   // facing up
                 FreePoly(p);
             }
+            int nc = 0; foreach (var sl in RoadAndStructureSlots) nc += buckets[(int)sl].t.Count / 3; if (PaintSeamOn) { PsShare(); Debug.Log($"[PaintSeams] tile {Mathf.RoundToInt(min.x / TileSize)} {Mathf.RoundToInt(min.y / TileSize)}: {psUnderTri.Count} copies below, pieces joined {PsJoined} and corners shared {PsAdded} so far, {PsGone} splinters gone; rounds{PsRounds}"); } psUnder.Clear(); psUnderTri.Clear();
             foreach (var sl in RoadAndStructureSlots) na += buckets[(int)sl].t.Count / 3;
             PpTrisBefore += nb; PpTrisAfter += na;
-            Debug.Log($"[City] paint plan, tile {Mathf.RoundToInt(min.x / TileSize)} {Mathf.RoundToInt(min.y / TileSize)}: road triangles {nb} before, {na} after; the collision mesh {PpTris(before)}");
+            Debug.Log($"[City] paint plan, tile {Mathf.RoundToInt(min.x / TileSize)} {Mathf.RoundToInt(min.y / TileSize)}: road triangles {nb} before, {nc} cut, {na} after; the collision mesh {PpTris(before)}");
             return true;
         }
         static Vector3[] ppBeforeN; static readonly Dictionary<int, int> ppBase = new Dictionary<int, int>();

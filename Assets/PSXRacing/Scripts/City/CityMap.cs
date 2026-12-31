@@ -1377,7 +1377,7 @@ namespace PSXRacing.City
             // (lot entrances, 11-15) every lot a way in: the data's entrances paved through to their lots, the rest derived
             CityMeshes.InstallLotEntrances(map);
             // (DRIVES-1221, PSX_CITY_SURVEYLOTS=1) the county's surveyed driveways and commercial paving join the lots
-            CityMeshes.InstallSurveyLots(map);
+            CityMeshes.InstallSurveyLots(map); if (CityMeshes.TracedStallsOn) CityMeshes.TsInstall(map);   // (GROUND 12-31) no made-up parking row beside a traced street (CityMeshes.TracedStalls.cs)
             CityHeights.Stage?.Invoke(map, "lots");
             done(map); InWork = null;
         }

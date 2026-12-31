@@ -580,6 +580,7 @@ namespace PSXRacing.City
                                 FreePoly(piece);
                             }
                         }
+                    if (sb != null && TracedStallsOn) TsCut(lotAcc, sb, o, p00, p11);   // (GROUND 12-31) the rows read off the photo (CityMeshes.TracedStalls.cs)
                     var bk = buckets[(int)SlotOf(JunctionProfile, IsFresh(ring[0]) && !SurveyLotsOn ? Surface.AsphaltNew : Surface.AsphaltOld)];   // (DRIVES-1221, round 3: with the switch on EVERY lot takes the weathered tone, one tone where the map's lot meets the survey's) surveyed paving: the weathered tone, no black patch beside a grey lot
                     // (DRIVES-1221) a surveyed driveway is the ground's pavement concrete, as the game's own driveways are
                     bool drv = lot.survey >= 2 || LotCorridorConcrete(map, lot);

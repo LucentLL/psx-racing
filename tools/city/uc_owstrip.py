@@ -7,7 +7,7 @@ def pick(im,h,P,c):
 a=s0; n=0
 while a<s1-5:
     b=min(a+L,s1); W,H=int((b-a)*k),int((y1-y0)*k); S,Y=np.meshgrid(a+(np.arange(W)+.5)/k,y1-(np.arange(H)+.5)/k); P=np.asarray(ow.xy(np.c_[S.ravel(),Y.ravel()])); lo_,hi_=P.min(0),P.max(0); c0=(lo_+hi_)/2
-    T,C,K,U,X,N=seat.scene([TL],c0[0],c0[1],max(hi_-lo_)/2+60); q0=(K!=6)&(K!=20)&(K!=21)&(K!=8); lo=T.reshape(len(T),-1,3).min(1); hi=T.reshape(len(T),-1,3).max(1); O=np.zeros((2,H*W,3)); bl=(((S-a)//30)*100+((y1-Y)//30)).ravel().astype(int)
+    T,C,K,U,X,N=seat.scene([TL],c0[0],c0[1],max(hi_-lo_)/2+300); q0=(K!=6)&(K!=20)&(K!=21)&(K!=8); lo=T.reshape(len(T),-1,3).min(1); hi=T.reshape(len(T),-1,3).max(1); O=np.zeros((2,H*W,3)); bl=(((S-a)//30)*100+((y1-Y)//30)).ravel().astype(int)
     for v in np.unique(bl):
         m=bl==v; Q=P[m]; c=Q.mean(0); h=np.abs(Q-c).max()+1.; Z=int(2*h*k*1.25)
         try: O[0][m]=pick(np.array(ph.crop(*city_to_photo(*c),h,Z)[0].convert('RGB')).astype(float),h,Q,c)

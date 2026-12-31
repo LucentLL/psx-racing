@@ -154,6 +154,7 @@ namespace PSXRacing.City
         static int Cs3ClassUncached(CityMap map, CityMap.Edge e, out bool sure)
         {
             sure = true;
+            if (TracedOn && OlTracedStreet(map, e)) return CurbVertical | CurbResidBit;   // (GROUND 12-31) a road laid as the county measured it has its curb, whatever is built beside it
             if (CityHouses.KeptClass(map, e.index, out int kept)) return kept;   // (SMALL BUILDINGS, CityHouses.Keep.cs) a house moved back or a block added never gives a street another kerb
             if (KerbReturnOn && e.link && KrSlip(map, e, out sure)) return CurbRollOnly;   // (MEDIANS-1222) a turning lane round a junction's island
             if (e.link || e.cls > 3 || e.tunnel || e.bridge || e.a == e.b) return CurbNone;

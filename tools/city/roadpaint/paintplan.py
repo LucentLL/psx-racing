@@ -33,12 +33,17 @@ def strip(P,half,off=0.):
 def cut(P,a,b):
     s=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]; q=[a]+[x for x in s if a+.05<x<b-.05]+[b]; return np.c_[np.interp(q,s,P[:,0]),np.interp(q,s,P[:,1])]
 # arrows: polygons in (along, left) with the tip direction +along, meters, middle at 0 (8 ft turn arrow, 10 ft through arrow of the FHWA drawings, simplified)
-def arrow(kind):
+def arrow(kind,fine=1):   # fine: so many times the points along the bend (12-31: its corners showed from the driver's seat)
     S=[]
+    def bend(P):
+        if fine<2: return P
+        t=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]; M=np.gradient(P,t,axis=0,edge_order=1); u=np.unique(np.concatenate([np.linspace(a,b,fine+1) for a,b in zip(t,t[1:])])); o=[]   # a smooth line through the same points
+        for x in u: i=min(int(np.searchsorted(t,x,'right'))-1,len(t)-2); h=t[i+1]-t[i]; f=(x-t[i])/h; o.append((2*f**3-3*f*f+1)*P[i]+(f**3-2*f*f+f)*h*M[i]+(3*f*f-2*f**3)*P[i+1]+(f**3-f*f)*h*M[i+1])
+        return np.array(o)
     def shaft(a,b,w=.10): S.append([(a,-w),(b,-w),(b,w),(a,w)])
     if kind=='T': shaft(-1.45,.55); S.append([(.55,-.30),(1.45,0),(.55,.30)]); return S
     def turn(sg,dx=0.,dy=0.):
-        c=[(-1.28,-.78),(-.75,-.78),(-.35,-.72),(-.02,-.56),(.22,-.3),(.35,0),(.38,.2)]; w=.15; P=np.array(c)+(dx,dy); N=normals(P)
+        c=[(-1.28,-.78),(-.75,-.78),(-.35,-.72),(-.02,-.56),(.22,-.3),(.35,0),(.38,.2)]; w=.15; P=bend(np.array(c)+(dx,dy)); N=normals(P)
         for i in range(len(P)-1): S.append([tuple((P[i]+N[i]*w)*(1,sg)),tuple((P[i+1]+N[i+1]*w)*(1,sg)),tuple((P[i+1]-N[i+1]*w)*(1,sg)),tuple((P[i]-N[i]*w)*(1,sg))])
         S.append([(-.62+dx,(.17+dy)*sg),(1.28+dx,(.17+dy)*sg),(.38+dx,(1.05+dy)*sg)])
     if len(kind)==1: turn(1 if kind=='L' else -1); return S
@@ -54,7 +59,7 @@ def arrow(kind):
     for x in side:
         sg=1 if x=='L' else -1; w=.15; dw=0 if len(side)==1 else .6
         if 'T' in kind and x==side[0]: S+= [[(-1.8,(w0-w)*sg),(.65,(w0-w)*sg),(.65,(w0+w)*sg),(-1.8,(w0+w)*sg)],[(.65,(w0-.42)*sg),(1.8,w0*sg),(.65,(w0+.42)*sg)]]
-        P=np.array([(-1.15,-.58),(-.75,-.45),(-.42,-.18),(-.2,.1),(-.1,.3)])+(0,dw); N=normals(P)
+        P=bend(np.array([(-1.15,-.58),(-.75,-.45),(-.42,-.18),(-.2,.1),(-.1,.3)])+(0,dw)); N=normals(P)
         for i in range(len(P)-1): S.append([tuple((P[i]+N[i]*w)*(1,sg)),tuple((P[i+1]+N[i+1]*w)*(1,sg)),tuple((P[i+1]-N[i+1]*w)*(1,sg)),tuple((P[i]-N[i]*w)*(1,sg))])
         S.append([(-.95,(.27+dw)*sg),(.75,(.27+dw)*sg),(-.1,(1.05+dw)*sg)])
     return S

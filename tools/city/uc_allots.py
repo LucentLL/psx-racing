@@ -1,7 +1,7 @@
 # uc/owlots.py DATA IN_LOTPLAN OUT_LOTPLAN own x0,z0,x1,z1 : the county's paved lots beside a road laid as one surface, joined to its driveway mouths (survey_lots.py lays only lots on streets of class 0 to 3; the big roads' lots are all missing)
-import sys,struct,json,numpy as np,shapely,importlib.util as iu; sys.path[:0]=['uc','.','D:/Claude Code/wt/ground/tools/city']; import lots9 as L,olblock as O,survey_lots as SL; from shapely.geometry import Polygon,LineString,box; from shapely.ops import unary_union
+import os,sys,struct,json,numpy as np,shapely,importlib.util as iu; sys.path[:0]=['uc','.','D:/Claude Code/wt/ground/tools/city']; import lots9 as L,olblock as O,survey_lots as SL; from shapely.geometry import Polygon,LineString,box; from shapely.ops import unary_union
 D,I,Q=sys.argv[1:4]; own={int(v) for v in sys.argv[4].split(',')}; bx=[float(v) for v in sys.argv[5].split(',')]; pl=lambda g:[p for p in getattr(g,'geoms',[g]) if p.geom_type=='Polygon']
-_s=iu.spec_from_file_location('sv152','C:/Users/mcgee/PSXWork/pc152/trace/survey.py'); SV=iu.module_from_spec(_s); _s.loader.exec_module(SV)
+_s=iu.spec_from_file_location('sv152','C:/Users/mcgee/PSXWork/ground/j145/uc/svx.py'); SV=iu.module_from_spec(_s); _s.loader.exec_module(SV)
 h,P,rest=L.read(open(I,'rb').read()); XS=[b for b in O.read(D+'/CityPlan/charlotte_outlines.bytes')[1] if b['own'] in own]; RS=[np.array(x['ring'],float) for x in XS]; S=unary_union([Polygon(R).buffer(0) for R in RS]).buffer(2.6,join_style='mitre').buffer(-2.6,join_style='mitre'); road=S.buffer(-6.5).buffer(6.5); ends=unary_union([LineString([R[i],R[(i+1)%len(R)]]) for x,R in zip(XS,RS) for i in range(len(R)) if x['flag'][i]])
 DV=json.load(open(sys.argv[6])) if len(sys.argv)>6 else []; EX=json.load(open(sys.argv[7])) if len(sys.argv)>7 else []   # driveways with a dropped curb (owdrv.py), and lots traced from the photo (city meters)
 if DV: ends=unary_union([ends]+[LineString(d['back']) for d in DV]); AP=unary_union([Polygon(list(d['back'])+[[2*d['foot'][j]-(d['back'][0][j]+d['back'][1][j])/2+(d['back'][q][j]-(d['back'][0][j]+d['back'][1][j])/2) for j in(0,1)] for q in(1,0)]).buffer(0) for d in DV]).buffer(.1)
@@ -27,7 +27,7 @@ print(nt,"trims"); mine=[tr.get(i,g) for i,g in enumerate(osm) if g is not None 
 TR=unary_union([Polygon(r).buffer(0) for r in EX]); sv=[(g,t) for g,t in SV.load('C:/Users/mcgee/PSXWork/dd/county_impervious_2026-12-20/commercial/unzipped/Impervious_Commercial.gpkg','Impervious_Commercial',*bx,('subtheme',))]; bld=unary_union([g for g,t in sv if t=='Building']); add=[]
 wayin=ends.buffer(7,cap_style='flat')
 from bldsee import bld as _bld   # a building the game does not have leaves no hole in the lot round it
-GB=unary_union([Polygon(q).buffer(0) for q,h_,hid,st in _bld('C:/Users/mcgee/PSXLab/Assets/PSXRacing/Resources/charlotte_bld.bytes') if len(q)>2 and not hid and q[:,0].min()<bx[2] and q[:,0].max()>bx[0] and q[:,1].min()<bx[3] and q[:,1].max()>bx[1]]); NB=[g for g,t in sv if t=='Building' and g.intersection(GB).area<.15*g.area and not any(g.distance(Polygon(r))<25 for r in (json.load(open(sys.argv[8])) if len(sys.argv)>8 else [])[:1])]   # (a building site stays bare ground)
+GB=unary_union([Polygon(q).buffer(0) for q,h_,hid,st in _bld('D:/Claude Code/wt/ground/Assets/PSXRacing/Resources/charlotte_bld.bytes') if len(q)>2 and not hid and q[:,0].min()<bx[2] and q[:,0].max()>bx[0] and q[:,1].min()<bx[3] and q[:,1].max()>bx[1]]); NB=[g for g,t in sv if t=='Building' and g.intersection(GB).area<.15*g.area and not any(g.distance(Polygon(r))<25 for r in (json.load(open(sys.argv[8])) if len(sys.argv)>8 else [])[:1])]   # (a building site stays bare ground)
 for i,(g,t) in enumerate(sv):
     if g.distance(S)>14 and not g.intersects(GU): continue
     m=[q for q in NB if q.distance(g)<1.5] if t=='Paved' else []
@@ -61,7 +61,7 @@ if DV:   # their records: lot, street piece, place, side, half width, reach from
     for d in DV:
         c=np.array(d['foot']); b=np.array(d['back']).mean(0); best=None
         for e in ids:
-            if k.E[e][3]!=4: continue
+            if k.E[e][3]!=(4 if os.environ.get('OWROAD','albemarle')=='albemarle' else 3): continue
             Pe=k.P[e]; L_=LineString(Pe); s_=L_.project(shapely.Point(c)); 
             if s_<1 or s_>L_.length-1:
                 s_=min(max(s_,1.),L_.length-1.)
@@ -69,7 +69,18 @@ if DV:   # their records: lot, street piece, place, side, half width, reach from
             v=np.array(at(Pe,s_)); t=np.array(at(Pe,min(s_+1,L_.length)))-np.array(at(Pe,max(s_-1,0))); w=c-v; r=np.hypot(*w)
             if best is None or r<best[0]: best=(r,e,s_,1 if t[0]*w[1]-t[1]*w[0]>0 else -1)
         r,e,s_,sd=best; dep=np.hypot(*(b-c)); lot=min(new+old_,key=lambda q:q[1].distance(shapely.Point(b))+(.01 if q in old_ else 0))
+        nv=(b-c)/dep; av=np.array([-nv[1],nv[0]]); gap=0.   # (12-31) where the lot begins a little behind the apron, on any of three lines, the apron reaches it
+        for q_ in(-.8,0,.8):
+            z_=next((g_ for g_ in np.arange(0,2.05,.1) if lot[1].covers(shapely.Point(b+av*q_*d['half']+nv*(g_+.05)))),0.); gap=max(gap,float(z_))
+        dep+=gap; gaps_=globals().setdefault('gaps_',[]); gaps_.append(round(gap,1))
         M+=struct.pack(f,lot[0],e,s_,sd,d['half'],r+dep,s_-d['half'],s_+d['half'],0); print('  driveway',d['name'],'piece',e,'s %.1f side %d half %.1f reach %.1f (curb %.1f, apron %.1f)'%(s_,sd,d['half'],r+dep,r,dep),'lot',lot[0],'%.1f m away'%lot[1].distance(shapely.Point(b)))   # (the slab runs into the lot by itself: SurveyMouthIntoM)
     R_=[v for k,v in raw.items() if k not in gone]+[struct.pack('<iHHH',k,1,1,3)+hide(gone[k]) for k in sorted(gone)]
-    rest=struct.pack('<i',n0+len(DV))+rest[4:4+n0*z]+M+struct.pack('<i',len(R_))+b''.join(R_)+rest[pt1:]
-open(Q,'wb').write(L.write(h,P,rest)); print(len(add),'added,',len(P),'polygons')
+    import ow; dv_=[struct.unpack_from(f,M,i*z) for i in range(len(DV))]; keep_=b''; lost={}; nk=0   # (12-31) the old ways in along the traced street go: the photo's driveways are its ways in; on a side street only one that lies on a new one goes
+    for i in range(n0):
+        q=rest[4+i*z:4+i*z+z]; r_=struct.unpack(f,q); e=r_[1]
+        st_=ow.sy([at(k.P[e],min(max(r_[2],0.),LineString(k.P[e]).length))])[0][0] if e in ids else 0; rg_=[float(v) for v in os.environ.get('OWRANGE','-1e9,1e9').split(',')]
+        if e in ids and rg_[0]<=st_<=rg_[1] and (str(k.names[k.E[e][2]]).startswith(ow.MAIN) and k.E[e][3]==ow.CLS or any(d[1]==e and d[3]==r_[3] and abs(d[2]-r_[2])<3 for d in dv_)): lost.setdefault(r_[0],[]).append((e,round(r_[2],1),r_[3])); continue
+        keep_+=q; nk+=1
+    left_={struct.unpack_from(f,keep_,i*z)[0] for i in range(nk)}|{d[0] for d in dv_}; no_=[l for l in lost if l not in left_]; print('  old ways in dropped',n0-nk,'of',len(lost),'lots; without a way in now:',[(l,lost[l]) for l in no_])
+    rest=struct.pack('<i',nk+len(DV))+rest[4:4+n0*z][:0]+keep_+M+struct.pack('<i',len(R_))+b''.join(R_)+rest[pt1:]
+open(Q,'wb').write(L.write(h,P,rest)); print('  aprons made longer (m)',sorted(x for x in globals().get('gaps_',[]) if x)); print(len(add),'added,',len(P),'polygons')

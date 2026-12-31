@@ -76,7 +76,7 @@ namespace PSXRacing.City
         {
             if (svBaseLots != null) map.lots = svBaseLots;
             SurveyLotsOn = on;
-            InstallSurveyLots(map);
+            InstallSurveyLots(map); if (TracedStallsOn) TsInstall(map);
             lotMapFor = null;
             CityHouses.ResetForTools();
         }

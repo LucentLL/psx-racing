@@ -68,7 +68,7 @@ namespace PSXRacing.City
                 for (int i = 0; i < N; i++)
                 {
                     Vector2 m = a + dir * (x0 + (i + 0.5f) * StallW);
-                    ok[i] = Sb10Asphalt(map, m + n * aisle, false, out _);
+                    ok[i] = !(TracedStallsOn && TsZone(m)) && Sb10Asphalt(map, m + n * aisle, false, out _);
                     float lo = float.MaxValue, hi = float.MinValue;
                     for (int k = 0; k < 6 && ok[i]; k++)
                     {
@@ -129,7 +129,7 @@ namespace PSXRacing.City
         {
             Vector2 v = new Vector2(-stallAlong.y, stallAlong.x); float mid = 0f;
             foreach (var p in piece) mid += (p.x - stallFoot.x) * stallAlong.x + (p.z - stallFoot.y) * stallAlong.y;
-            mid = Mathf.Round(mid / piece.Count / StallW) * StallW;
+            mid = Mathf.Round(mid / piece.Count / stallPitch) * stallPitch;
             foreach (var p in piece)
             {
                 float a = (p.x - stallFoot.x) * stallAlong.x + (p.z - stallFoot.y) * stallAlong.y - mid;

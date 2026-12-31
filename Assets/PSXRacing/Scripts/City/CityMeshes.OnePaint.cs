@@ -112,11 +112,11 @@ namespace PSXRacing.City
             {
                 var e = map.edges[kv.Key]; for (int i = kv.Value.Count - 1; i >= 0; i--)
                 {
-                    var m = kv.Value[i]; if (m.style != MkGlyph || m.what != "crosswalk" || m.pieces == null || m.pieces.Count == 0) continue; int n = 0, near = 0; Vector2 mid = Vector2.zero;
+                    var m = kv.Value[i]; if (m.style != MkGlyph || m.what != "crosswalk" || m.pieces == null || m.pieces.Count == 0) continue; float reach = TracedOn && OlTracedArms(map).Contains(kv.Key) ? 26f : 6f; int n = 0, near = 0; Vector2 mid = Vector2.zero;
                     foreach (var pc in m.pieces)
                     {
                         Vector2 q = Vector2.zero; foreach (var v in pc) q += v / pc.Length; float s = Mathf.Clamp(q.y, 0f, e.length); var t = e.TangentAt(s); var p = e.PointAt(s) + new Vector2(-t.y, t.x) * q.x; mid += p; n++;
-                        foreach (var z in S) { var d = p - z.c; if (Mathf.Abs(Vector2.Dot(d, z.u)) < z.half + 0.5f && Mathf.Abs(d.x * z.u.y - d.y * z.u.x) < 6f && Mathf.Abs(Vector2.Dot(z.u, t)) < 0.8f) { near++; break; } }
+                        foreach (var z in S) { var d = p - z.c; if (Mathf.Abs(Vector2.Dot(d, z.u)) < z.half + 0.5f && Mathf.Abs(d.x * z.u.y - d.y * z.u.x) < reach && Mathf.Abs(Vector2.Dot(z.u, t)) < 0.8f) { near++; break; } }
                     }
                     if (near * 2 < n) continue; kv.Value.RemoveAt(i); OpWalksOut++; why.Append($" {kv.Key} ({mid.x / n:0},{mid.y / n:0});");
                 }

@@ -361,7 +361,8 @@ namespace PSXRacing.City
                     LayWalk(bk, walkProfA, walkProfB, w0, w1, uA, uB); cs2FaceR = face; if (rp) CrDress(pA, pB, qA, qB, w0, w1, walkProfA, walkProfB, cutC[m - 1], cutC[m], r0, r1, cr, uA, uB, o);
                     wsTexA = wsTexB = 0f; if (strip) WsLawn(pA, pB, walkProfA, walkProfB, Mathf.Lerp(sa, sb, t0), Mathf.Lerp(sa, sb, t1), len * t0, len * t1, cr, o);
                     if (Curbs2On && w0 >= CurbOnlyMinM && w1 >= CurbOnlyMinM) Cs2CornerPan(pA, pB, qA, qB, uA, uB, cr);
-                    EmitStrip(map, trims, tm, WalkBack(pA, qA, w0, cutC[m - 1], cr), WalkBack(pB, qB, w1, cutC[m], cr), qA, qB, verge);
+                    var vA = qA; var vB = qB; if (TracedOn && Mathf.Abs(w0 - w1) > 0.5f) { var al = new Vector2(pB.x - pA.x, pB.z - pA.z); float dl = al.magnitude; if (dl > 1e-3f && Mathf.Abs(w0 - w1) > 0.7f * dl) { if (w0 > w1) vB = al / dl; else vA = -al / dl; } }   // (GROUND 12-31) where a landing ends beside a bare curb its side stood open, up to 16 in above the lawn: the grass slopes down from there along the curb too
+                    EmitStrip(map, trims, tm, WalkBack(pA, qA, w0, cutC[m - 1], cr), WalkBack(pB, qB, w1, cutC[m], cr), vA, vB, verge);
                 }
                 u += len;
             }
