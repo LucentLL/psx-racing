@@ -22,6 +22,12 @@ namespace PSXRacing.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
+        /// <summary>The scene's own lanes in one word: a stage built anew with others takes no old ones.</summary>
+        static string LaneSum(TrackPath p)
+        {
+            if (!p.HasWide) return ""; double a = 0; for (int i = 0; i < p.Count; i++) a += (i % 97 + 1) * (p.wideL[i] + 2.0 * p.wideR[i] + 3.0 * p.laneF[i] + 5.0 * p.laneB[i] + 7.0 * p.ownMid[i]);
+            return p.Count + ":" + a.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+        }
         static readonly RaycastHit[] hits = new RaycastHit[32];
         static bool Top(Vector3 p, out RaycastHit best)
         {
@@ -34,6 +40,10 @@ namespace PSXRacing.EditorTools
         internal static void One(string id, StringBuilder sb)
         {
             var path = Object.FindFirstObjectByType<TrackPath>(); if (path == null) { sb.AppendLine(id + ": no path"); return; }
+            // first the lines (the meshes themselves: islands, pits and joints are then measured on the road as it now lies). Run again on a stage already done it
+            // finds no corner; the lanes it gave then are kept as long as the scene's own are the same
+            var eased = StageLineEase.Run(id, path, sb); string of0 = LaneSum(path); var had = AssetDatabase.LoadAssetAtPath<StageMends>(Dir + "/" + id + ".asset"); var laneAt = eased.ConvertAll(l => l.at).ToArray(); var lanes = eased.ConvertAll(l => l.w).ToArray(); var laneOwn = eased.ConvertAll(l => l.own).ToArray();
+            if (laneAt.Length == 0 && had != null && had.laneAt != null && had.laneAt.Length > 0 && had.laneOf == of0) { laneAt = had.laneAt; lanes = had.lanes; laneOwn = had.laneOwn; sb.AppendLine($"{id}: the lanes of {laneAt.Length} waypoints as before"); }
             foreach (var c in Object.FindObjectsByType<Collider>(FindObjectsSortMode.None)) c.enabled = false;
             var root = new GameObject("mends"); MeshFilter jf = null; var meshOf = new Dictionary<string, Mesh>();
             foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
@@ -149,10 +159,10 @@ namespace PSXRacing.EditorTools
                 if (cut > 0.05f) { joints = new Mesh { name = id + "_joints", vertices = V, uv = U, triangles = m.triangles }; joints.RecalculateNormals(); joints.RecalculateBounds(); }
                 sb.AppendLine($"{id}: {quads} joint pieces, {(cut > 0.05f ? $"{cut:0.00} m cut off beyond the rail" : "none reaches past the rail")}");
             }
-            string file = Dir + "/" + id + ".asset"; AssetDatabase.DeleteAsset(file); Object.DestroyImmediate(root); if (patch.Count == 0 && joints == null) { sb.AppendLine(id + ": nothing to mend"); return; }
+            string file = Dir + "/" + id + ".asset"; AssetDatabase.DeleteAsset(file); Object.DestroyImmediate(root); if (patch.Count == 0 && joints == null && laneAt.Length == 0) { sb.AppendLine(id + ": nothing to mend"); return; }
             if (!AssetDatabase.IsValidFolder(Dir)) AssetDatabase.CreateFolder("Assets/PSXRacing/Resources", "StageMends");
             var asset = ScriptableObject.CreateInstance<StageMends>(); AssetDatabase.CreateAsset(asset, file); foreach (var m in patch) AssetDatabase.AddObjectToAsset(m, asset); if (joints != null) AssetDatabase.AddObjectToAsset(joints, asset);
-            asset.patch = patch.ToArray(); asset.of = of.ToArray(); asset.solid = solid.ToArray(); asset.joints = joints; EditorUtility.SetDirty(asset); AssetDatabase.SaveAssets(); sb.AppendLine($"{id}: {patch.Count} pieces: islands {seen}, pits {pits}");
+            asset.patch = patch.ToArray(); asset.of = of.ToArray(); asset.solid = solid.ToArray(); asset.joints = joints; asset.laneAt = laneAt; asset.lanes = lanes; asset.laneOwn = laneOwn; asset.laneOf = laneAt.Length > 0 ? of0 : ""; EditorUtility.SetDirty(asset); AssetDatabase.SaveAssets(); sb.AppendLine($"{id}: {patch.Count} pieces: islands {seen}, pits {pits}");
         }
     }
 }

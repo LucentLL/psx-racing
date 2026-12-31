@@ -105,11 +105,11 @@ namespace PSXRacing
 
         /// <summary>The far strip lies this much under the scene's (m): the new ground is 0.127 lower at the most (the baker's Low).</summary>
         const float FarDown = 0.16f;
-        /// <summary>The broken edge and its ground are drawn to 260 m, where the change is a pixel or two; past that the old strip, a hand lower.
-        /// (All of it to 1.1 km was up to 125 pieces and +0.5 to +0.9 ms, 500 m still 65 and +0.6 to +1.1: measured in play 12-31.)</summary>
+        /// <summary>The broken edge and its ground are drawn to 180 m, where the change is a pixel or two; past that the old strip, a hand lower.
+        /// (All of it to 1.1 km was up to 125 pieces and +0.5 to +0.9 ms, 500 m still 65 and +0.6 to +1.1, 260 m +0.44 to +0.53: measured in play 12-31.)</summary>
         class Near : MonoBehaviour
         {
-            public MeshRenderer[] all; public (MeshRenderer was, MeshRenderer[] now)[] banks; const float M = 260f;
+            public MeshRenderer[] all; public (MeshRenderer was, MeshRenderer[] now)[] banks; const float M = 180f;
             void LateUpdate()
             {
                 if (Time.frameCount % 12 != 0) return; var cam = Camera.main; if (cam == null) return; var p = cam.transform.position;

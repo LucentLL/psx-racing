@@ -15,6 +15,9 @@ namespace PSXRacing
         public Mesh[] patch = new Mesh[0]; public string[] of = new string[0]; public Mesh joints;
         /// <summary>A pit beside the road filled: the wheels stand on it too.</summary>
         public bool[] solid = new bool[0];
+        /// <summary>Where the lines of a laid stretch were led in one curve into the lap (Editor/StageLineEase): the race room left and right, the lanes of both directions
+        /// and the middle of the race's own, by the waypoint's place (the list may be turned round or begin elsewhere when this comes).</summary>
+        public Vector3[] laneAt = new Vector3[0]; public Vector4[] lanes = new Vector4[0]; public float[] laneOwn = new float[0]; public string laneOf = "";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook() { SceneManager.sceneLoaded -= Loaded; SceneManager.sceneLoaded += Loaded; }
@@ -24,6 +27,7 @@ namespace PSXRacing
         public static int Apply(Scene s)
         {
             var all = Resources.Load<StageMends>(Folder + s.name); if (all == null) return 0; int n = 0; var done = new bool[all.patch.Length];
+            if (all.laneAt.Length > 0) foreach (var root in s.GetRootGameObjects()) foreach (var p in root.GetComponentsInChildren<TrackPath>(true)) p.SetLanes(all.laneAt, all.lanes, all.laneOwn);
             foreach (var root in s.GetRootGameObjects())
                 foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
                 {
