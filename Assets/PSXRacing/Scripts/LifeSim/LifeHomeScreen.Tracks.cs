@@ -488,7 +488,7 @@ namespace PSXRacing.LifeSim
             var beat = TrackRecords.On && TrackRecords.HasBoard(t.id) ? TrackRecords.ToBeat(S, t.id, TrackRecords.ClassOf(S.ActiveCar), out _) : null;
             if (beat != null) Line(beat.player ? "YOUR TIME" : "TO BEAT", TrackRecords.Clock(beat.ms) + (beat.player ? "" : "  " + beat.name), PcInk);
             else Line("ROAD", VenueNumbers(t).ToUpperInvariant(), PcInk);
-            if (held != null) Line("CLUB", held.Substring("HELD BY THE ".Length), Clubs.IsMember(S, Clubs.HolderOf(S, venue)) ? PcAccentInk : PcInk);
+            if (held != null) Line("HELD BY", held.Substring("HELD BY THE ".Length).Replace(" CLUB SINCE", ", SINCE"), Clubs.IsMember(S, Clubs.HolderOf(S, venue)) ? PcAccentInk : PcInk);
             y -= 4f;
 
             float half = (w - 5f) * 0.5f, sh = Mathf.Min(50f, y - by - 5f);

@@ -43,25 +43,31 @@ namespace PSXRacing
             return "[" + LifeSim.Clubs.Letter(s.ours ? LifeSim.Clubs.ById(RaceHandoff.ClubRaceClub) : Against) + "] " + s.name + " - ";
         }
 
+        /// <summary>Every place once: side by side (the grid) two cars have the same position, and the frame a car goes out the places have a hole; he is
+        /// first among equals, as his own place says it. seat -1 = his.</summary>
+        static int Place(RaceManager rm, int seat)
+        {
+            int P(int i) => i < 0 ? (rm.PlayerOut ? 0 : rm.GetPosition(rm.playerCar)) : seats[i].car == null || rm.IsRetired(seats[i].car) ? 0 : rm.GetPosition(seats[i].car);
+            int mine = P(seat), place = 1; if (mine < 1) return 0;
+            for (int i = -1; i < seats.Count; i++) { int p = i == seat ? 0 : P(i); if (p >= 1 && (p < mine || p == mine && i < seat)) place++; }
+            return place;
+        }
+
         /// <summary>The places as they stand, in the order of the match's rows without the player's (0 = out of the race).</summary>
         public static List<int> Places(RaceManager rm)
         {
-            var by = new List<Seat>(seats); by.Sort((a, b) => a.row.CompareTo(b.row));
-            var list = new List<int>();
-            foreach (var s in by) list.Add(s.car == null || rm.IsRetired(s.car) ? 0 : rm.GetPosition(s.car));
-            return list;
+            var by = new List<(int row, int place)>();
+            for (int i = 0; i < seats.Count; i++) by.Add((seats[i].row, Place(rm, i)));
+            by.Sort((a, b) => a.row.CompareTo(b.row));
+            return by.ConvertAll(b => b.place);
         }
 
         /// <summary>The score as it stands: his club's, the other's.</summary>
         public static (int us, int them) Score(RaceManager rm)
         {
             int Worth(int place) => place >= 1 && place <= LifeSim.Clubs.MatchPoints.Length ? LifeSim.Clubs.MatchPoints[place - 1] : 0;
-            int us = rm.PlayerOut ? 0 : Worth(rm.GetPosition(rm.playerCar)), them = 0;
-            for (int i = 0; i < seats.Count; i++)
-            {
-                var s = seats[i]; if (s.car == null || rm.IsRetired(s.car)) continue;
-                int w = Worth(rm.GetPosition(s.car)); if (s.ours) us += w; else them += w;
-            }
+            int us = Worth(Place(rm, -1)), them = 0;
+            for (int i = 0; i < seats.Count; i++) { int w = Worth(Place(rm, i)); if (seats[i].ours) us += w; else them += w; }
             return (us, them);
         }
     }

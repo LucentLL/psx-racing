@@ -2523,7 +2523,7 @@ namespace PSXRacing.LifeSim
                 int cv = Clubs.RaceVenue(S, club, day);
                 var opp = Clubs.RaceOpponent(S, club, day);
                 string vs = Clubs.IsFixtureWeek(day) || Clubs.NightMatch(club, day)
-                    ? "VS " + (opp.club != null ? opp.club.shortName : "A CLUB")
+                    ? "VS " + (opp.club != null ? opp.club.shortName : "A CLUB") + (Clubs.IsFixtureWeek(day) && Clubs.MatchOf(S, club, day) is ClubMatch cm && Clubs.AtStake(cm) ? (Clubs.Attacks(cm) ? " FOR " : ", DEFEND ") + Clubs.RoadShort(cm.road) : "")
                     : opp.Valid ? "VS #" + opp.rank + " " + opp.alias : "RACE";
                 return (cname + " RACE", MenuKit.Good,
                         rec != null ? (rec.IsMiss ? Duty.MissShort(rec) : "ON THE GRID") : vs,

@@ -171,8 +171,13 @@ namespace PSXRacing.LifeSim
                 CdPanel("Road", rx, ry, cw, rh - 6f, mine ? new Color(0.13f, 0.27f, 0.19f, 1f) : CdPanelBg);
                 float line = two ? (rh - 10f) * 0.5f : rh - 6f, nw = cw * (two ? 0.62f : 0.46f);
                 EvLine(TrackCatalog.At(roads[i].track).name, 22, rx + 14f, ry - (two ? 2f : 0f), nw, line, Color.white);
-                EvLine(c.shortName + (mine ? "  ·  YOURS" : ""), 22, rx + cw * 0.64f, ry - (two ? 2f : 0f), cw * 0.36f - 14f, line, mine ? MenuKit.Good : MenuKit.Accent, TextAnchor.MiddleRight);
-                if (!two) continue;
+                EvLine(c.shortName + (mine ? "  ·  YOURS" : ""), 22, rx + cw * (two ? 0.64f : 0.69f), ry - (two ? 2f : 0f), cw * (two ? 0.36f : 0.31f) - 14f, line, mine ? MenuKit.Good : MenuKit.Accent, TextAnchor.MiddleRight);
+                if (!two)
+                {
+                    // (many roads, low rows: what matters most of the second line, between the name and the club)
+                    if (match != null || hold.since > 0) EvLine(match != null ? "MATCH " + LifeRules.LogDate(match.day) : Clubs.Since(hold), 20, rx + cw * 0.47f, ry, cw * 0.21f, line, match != null ? MeetInk : EvSilver, TextAnchor.MiddleLeft, false);
+                    continue;
+                }
                 EvLine(match != null ? "MATCH " + LifeRules.LogDate(match.day) + ": " + Clubs.ById(match.holder).shortName + " VS " + Clubs.ById(match.holder == match.club ? match.other : match.club).shortName
                         : Clubs.FormOn(roads[i].track) == Clubs.FormTeam ? "RACED IN TEAMS" : "RACED ONE ON ONE",
                     20, rx + 14f, ry - line - 2f, nw, line - 2f, match != null ? MeetInk : MenuKit.Dim, TextAnchor.MiddleLeft, false);

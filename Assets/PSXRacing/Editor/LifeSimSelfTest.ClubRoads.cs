@@ -137,7 +137,7 @@ namespace PSXRacing.EditorTools
                             if (mode > 0 && Clubs.IsMember(s, am) && am.RaceOn(s.day) && Clubs.IsFixtureWeek(s.day))
                             {
                                 while (s.slotIndex < am.raceSlot) Pass(s); var m = Clubs.MatchOf(s, am, s.day);
-                                if (m != null) { raced++; Clubs.BeginRace(s, am); bool w = mode == 1 || mode == 2 && (seed + week) % 4 != 0;
+                                if (m != null) { raced++; Clubs.BeginRace(s, am); bool w = mode == 1 || mode == 2 && raced % 4 != 0;
                                     // (the extremes are of the MATCH: his mates win and lose with him)
                                     Clubs.TakeStart(s, m); int us = w ? 1 : Clubs.SideOf(m) + 1, th = w ? Clubs.SideOf(m) + 1 : 1; foreach (var r in m.rows) if (m.form == Clubs.FormTeam) { r.place = r.ours ? us++ : th++; r.points = Clubs.MatchPoints[r.place - 1]; } else r.points = w ? 1 : -1;
                                     settle.Invoke(null, new object[] { s, m, w ? 1 : 8, null, m.rows }); if (!Clubs.AtStake(m)) bareMatches++; if (m.us > m.them != w) Check(false, "the match goes as the test wants it", m.us + " - " + m.them); }

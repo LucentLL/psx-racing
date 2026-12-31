@@ -34,6 +34,20 @@ namespace PSXRacing.EditorTools
             Say(club.shortName + " against " + Clubs.ById(match.other).shortName + " for " + match.road + ", " + Clubs.FormWords(match) + "; he drives " + spec.name + "; " + string.Join(", ", match.rows.Select(r => (r.ours ? "ours " : "theirs ") + r.a)));
         }
 
+        /// <summary>PSX_RACE_CLUBSHOTS=folder: the screen as he sees it, HUD and all (needs a graphics device). above: over the whole grid, from behind.</summary>
+        static void Shoot(string name, Transform above = null)
+        {
+            string dir = System.Environment.GetEnvironmentVariable("PSX_RACE_CLUBSHOTS"); var cam = Camera.main;
+            if (string.IsNullOrEmpty(dir) || cam == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            const int W = 1920, H = 1080; System.IO.Directory.CreateDirectory(dir); var rt = new RenderTexture(W, H, 24); var was = cam.targetTexture; var p0 = cam.transform.position; var r0 = cam.transform.rotation;
+            if (above != null) { cam.transform.position = above.position - above.forward * 11f + Vector3.up * 8f; cam.transform.rotation = Quaternion.LookRotation(above.forward * 34f - Vector3.up * 11f); }
+            cam.targetTexture = rt; var moved = new List<Canvas>();
+            if (above == null) foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) if (c.isRootCanvas && c.isActiveAndEnabled && c.renderMode == RenderMode.ScreenSpaceOverlay) { moved.Add(c); c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.05f; }
+            Canvas.ForceUpdateCanvases(); cam.Render(); var prev = RenderTexture.active; RenderTexture.active = rt; var tex = new Texture2D(W, H, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
+            RenderTexture.active = prev; cam.targetTexture = was; foreach (var c in moved) c.renderMode = RenderMode.ScreenSpaceOverlay; cam.transform.SetPositionAndRotation(p0, r0);
+            string f = System.IO.Path.Combine(dir, name + ".png"); System.IO.File.WriteAllBytes(f, tex.EncodeToPNG()); Object.Destroy(tex); rt.Release(); Object.Destroy(rt); Say("picture " + f);
+        }
+
         sealed class Pass { public float near = -1f, asked, faster; public bool done; }
         static readonly Dictionary<CarController, Pass> passes = new Dictionary<CarController, Pass>(); static readonly Dictionary<string, int> touches = new Dictionary<string, int>(); static readonly List<string> over = new List<string>();
         static string Who(RaceManager rm, CarController c) => c == rm.playerCar ? "YOU" : TeamRace.Tag(c).Replace(" - ", "");
@@ -53,6 +67,7 @@ namespace PSXRacing.EditorTools
             foreach (var c in rm.allCars) if (c != null && c.gameObject.activeInHierarchy) { var d = c.transform.position - you.transform.position; grid.Add((Vector3.Dot(d, fwd), Vector3.Dot(d, right), (c == you ? "OURS " : TeamRace.Mate(c) ? "ours " : "THEIRS ") + Who(rm, c))); }
             grid.Sort((a, b) => b.along.CompareTo(a.along)); Say("GRID, front to back (meters before him, to his right): " + string.Join("; ", grid.Select(g => $"{g.who} {g.along:0}/{g.side:+0;-0;0}")));
             RacePlayCheck.Check(grid.Count == 8 && grid[7].who.StartsWith("OURS YOU") && grid.Take(7).Count(g => g.who.StartsWith("ours")) == 3, "eight cars on the grid, three of his club among them, he at the back", grid.Count);
+            Shoot("grid_above", you.transform); Shoot("grid"); int shot = 0;
             // ---- the drive ----
             string outOf = System.Environment.GetEnvironmentVariable("PSX_RACE_OUT") ?? ""; float at = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_OUTAT") ?? "", out float v) ? v : 60f, t0 = Time.time; float said = 0f;
             while (rm.State == RaceManager.RaceState.Racing)
@@ -70,10 +85,12 @@ namespace PSXRacing.EditorTools
                     var o = rm.allCars.Where(c => c != null && c != you && !rm.IsRetired(c) && TeamRace.Mate(c) == (outOf == "A")).OrderBy(c => rm.GetPosition(c)).FirstOrDefault(); outOf = "";
                     if (o != null) { Say($"taken out at {Time.time - t0:0} s by the test: {Who(rm, o)}, place {rm.GetPosition(o)}"); rm.RetireCar(o); }
                 }
+                if (shot < 4 && Time.time - t0 > new[] { 8f, 25f, 45f, 70f }[shot]) Shoot("drive" + ++shot);
                 if (Time.time - t0 > said) { said += 20f; var sc = TeamRace.Score(rm); Say($"{Time.time - t0:0} s: {sc.us} - {sc.them}, he is {rm.GetPosition(you)}; " + Order(rm)); }
             }
             Say("at his finish: " + Order(rm)); yield return new WaitForSecondsRealtime(0.5f);
             foreach (var t in Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsSortMode.None)) if (t.text.Contains("FINISH!")) Say("SHEET: " + t.text.Replace("\n", " / "));
+            yield return new WaitForSecondsRealtime(1.5f); Shoot("sheet");
             CollisionResponder.HitReported -= Hit;
         }
         static string Order(RaceManager rm) => string.Join(" ", rm.allCars.Where(c => c != null).OrderBy(c => rm.IsRetired(c) ? 99 : rm.GetPosition(c)).Select(c => (rm.IsRetired(c) ? "OUT" : rm.GetPosition(c).ToString()) + ":" + (c == rm.playerCar ? "[A]YOU" : (TeamRace.Mate(c) ? "[A]" : "[B]") + Who(rm, c).Split(' ').Last())));

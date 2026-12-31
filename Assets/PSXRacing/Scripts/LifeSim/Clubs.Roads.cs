@@ -248,6 +248,8 @@ namespace PSXRacing.LifeSim
                     : Attacks(m) ? "We go for " + road + ". The " + Said(o) + " club has it."
                             : "The " + Said(o) + " club wants " + road + " from us.") +
                 " " + when + ". " + char.ToUpperInvariant(form[0]) + form.Substring(1) + (AtStake(m) ? ". The winner has the road." : "."));
+            // (the calendar's own line of it says more than the subject)
+            s.calendarLog[s.calendarLog.Count - 1] = LifeRules.LogDate(s.day) + ": club match set for " + LifeRules.LogDate(m.day) + ", " + Said(c) + " against " + Said(o) + (AtStake(m) ? ", for " + road : "");
         }
 
         /// <summary>"MATCH VS EURO  ·  FOR BLOWING ROCK  ·  BEST OF THREE, ONE ON ONE"; before the draw the other club alone.</summary>

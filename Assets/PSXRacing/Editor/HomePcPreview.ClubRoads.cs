@@ -27,7 +27,7 @@ namespace PSXRacing.EditorTools
                 if (!string.IsNullOrEmpty(file) && File.Exists(file))
                 {
                     LifeSimManager.UseScratchSave("preview.clubroads"); LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex); var h = LifeSimManager.State; JsonUtility.FromJsonOverwrite(File.ReadAllText(file), h); LifeSimManager.Migrate(h); Clubs.EnsureRoads(h); Duty.lastNotice = null; LifeSimManager.Save();
-                    Shoot(outDir, "his_club", "club", new (string, object)[] { ("clubView", am.id) }); Shoot(outDir, "his_roads", "clubroads");
+                    Shoot(outDir, "his_club", "club", new (string, object)[] { ("clubView", am.id) }); Shoot(outDir, "his_roads", "clubroads"); h.day = 192; h.slotIndex = 2; Clubs.EnsureRoads(h); Duty.lastNotice = null; LifeSimManager.Save(); Shoot(outDir, "his_club_jul11", "club", new (string, object)[] { ("clubView", am.id) }); Shoot(outDir, "his_roads_jul11", "clubroads");
                     var old = h.clubMatches.Find(m => m.form == Clubs.FormPairs); if (old != null) Shoot(outDir, "his_jul4", "clubmatch", Match(old)); else Fail("his match of July 4 is not there");
                 }
 
@@ -44,12 +44,12 @@ namespace PSXRacing.EditorTools
                         string pre = (team ? "team_" : "duels_") + (win ? "won_" : "lost_"); Duty.lastNotice = null; LifeSimManager.Save();
                         if (win) { Shoot(outDir, pre + "week_main", "main"); Shoot(outDir, pre + "week_club", "club", new (string, object)[] { ("clubView", am.id) }); }
                         s.day = 17; s.slotIndex = am.raceSlot; s.dutyFrom = Duty.Ord(17, am.raceSlot); Duty.lastNotice = null; LifeSimManager.Save();
-                        if (win) { Shoot(outDir, pre + "day_main", "main"); Shoot(outDir, pre + "day_race", "race"); }
+                        if (win) { Shoot(outDir, pre + "day_main", "main"); Shoot(outDir, pre + "day_race", "prerace"); Shoot(outDir, pre + "day_line", "prerace", new (string, object)[] { ("raceFromLine", true) }); }
                         s.trackIndex = Clubs.TrackOf(road.road); if (win) { Shoot(outDir, pre + "track", "computer", new (string, object)[] { ("pcView", "win"), ("pcWinKey", "trk:list"), ("trkAt", s.trackIndex) }); Shoot(outDir, pre + "records", "records", new (string, object)[] { ("recTrack", TrackCatalog.At(s.trackIndex).id), ("recView", "") }); }
                         Clubs.BeginRace(s, am); Clubs.TakeStart(s, m); int side = Clubs.SideOf(m); if (team) Clubs.FillMatch(m); RaceHandoff.ClearAll();
                         Clubs.RecordRaceResult(s, am, 17, "", win, team ? win ? 2 : 6 : win ? 1 : 2, team ? RowPlaces(m, win ? 2 : 6, win, side) : null); if (!m.done) { Fail("the match is not settled"); return; }
                         m.money = win ? Clubs.FixturePurse : 0; s.dutyFrom = Duty.Ord(17, am.raceSlot + 1); s.slotIndex = Mathf.Min(LifeRules.SlotCount - 1, am.raceSlot + 1); Duty.lastNotice = null; LifeSimManager.Save();
-                        m.seen = false; Shoot(outDir, pre + "home", "main"); if (!m.seen) Fail("the result did not open by itself"); Shoot(outDir, pre + "home_again", "main");
+                        m.seen = false; Shoot(outDir, pre + "home", "main"); if (!m.seen) Fail("the result did not open by itself"); Shoot(outDir, pre + "result", "clubmatch", Match(m)); Shoot(outDir, pre + "home_again", "main");
                     }
             }
             catch (System.Exception x) { errors++; Debug.LogError("[ClubRoadPages] threw " + x); }
