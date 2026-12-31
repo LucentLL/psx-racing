@@ -32,7 +32,7 @@ namespace PSXRacing.EditorTools
         sealed class Rail
         {
             public readonly List<Vector3> inn = new List<Vector3>(), outp = new List<Vector3>(); public readonly List<float> s = new List<float>(); public readonly List<bool> joined = new List<bool>();
-            readonly Dictionary<long, List<int>> grid = new Dictionary<long, List<int>>(); const float C = 8f; public float[] mask, bend; public float kTile, seed; public int first;
+            readonly Dictionary<long, List<int>> grid = new Dictionary<long, List<int>>(); const float C = 8f; public float[] mask, bend; public float kTile, seed; public bool left;
             static long K(int a, int b) => ((long)a << 32) ^ (uint)b;
             public void Index() { for (int i = 0; i + 1 < outp.Count; i++) if (joined[i]) { var a = outp[i]; var b = outp[i + 1]; for (int x = Mathf.FloorToInt(Mathf.Min(a.x, b.x) / C) ; x <= Mathf.FloorToInt(Mathf.Max(a.x, b.x) / C); x++) for (int z = Mathf.FloorToInt(Mathf.Min(a.z, b.z) / C); z <= Mathf.FloorToInt(Mathf.Max(a.z, b.z) / C); z++) { long k = K(x, z); if (!grid.TryGetValue(k, out var l)) grid[k] = l = new List<int>(); l.Add(i); } } }
             /// <summary>Metres past the asphalt and along it of a place on the verge (false: not within reach).</summary>
@@ -89,7 +89,7 @@ namespace PSXRacing.EditorTools
             Physics.SyncTransforms(); float held = 0f, len = 0f;
             for (int k = 0; k < 2; k++)
             {
-                var m = strips[k].sharedMesh; var v = m.vertices; var uv = m.uv; var xf = strips[k].transform.localToWorldMatrix; var R = rails[k] = new Rail { seed = 100f + 57.3f * k + id.Length * 13.7f };
+                var m = strips[k].sharedMesh; var v = m.vertices; var uv = m.uv; var xf = strips[k].transform.localToWorldMatrix; var R = rails[k] = new Rail { left = k == 0, seed = 100f + 57.3f * k + id.Length * 13.7f };
                 var tri = m.triangles; var has = new HashSet<long>(); for (int q = 0; q < tri.Length; q++) { int a = tri[q] / 2, b = tri[q - q % 3 + (q + 1) % 3] / 2; if (b == a + 1) has.Add(a); if (a == b + 1) has.Add(b); }
                 float per = 0f; int np = 0; for (int i = 0; i + 1 < v.Length / 2 && np < 400; i++) { float du = uv[2 * i + 2].x - uv[2 * i].x; if (has.Contains(i) && du > 0.01f) { per += (v[2 * i + 2] - v[2 * i]).magnitude / du; np++; } } R.kTile = per / Mathf.Max(1, np);
                 for (int i = 0; i < v.Length / 2; i++) { R.inn.Add(xf.MultiplyPoint3x4(v[2 * i])); R.outp.Add(xf.MultiplyPoint3x4(v[2 * i + 1])); R.s.Add(uv[2 * i].x * R.kTile); R.joined.Add(has.Contains(i)); }
@@ -174,13 +174,14 @@ namespace PSXRacing.EditorTools
                 var map = new Dictionary<int, int>(); var l = k == 0 ? gravel : ground;
                 foreach (int i in l)
                 {
-                    if (!map.TryGetValue(i, out int o)) { var q = v[i]; var nn = (q.n + (n1[id[i]].normalized - n0[id[i]].normalized)).normalized; var kt = q.rail >= 0 ? Ra(q.rail).kTile : 1f; var u = strip == (k == 0) ? q.uv : k == 0 ? new Vector2(q.s / kt, q.e / Strip) : new Vector2((q.p.x - ux) / tile, (q.p.z - uz) / tile); map[i] = o = Put(np[i], nn, q.c, u); }
+                    if (!map.TryGetValue(i, out int o)) { var q = v[i]; var nn = (q.n + (n1[id[i]].normalized - n0[id[i]].normalized)).normalized; var kt = q.rail >= 0 ? Ra(q.rail).kTile : 1f; var u = k == 0 && q.rail >= 0 ? new Vector2(q.s / kt, 1f - (Ra(q.rail).Border(q.s) - q.e) / Strip) : !strip ? q.uv : new Vector2((q.p.x - ux) / tile, (q.p.z - uz) / tile);      // (v 1 = the gravel's outer line: the shader's grass creeps in from there)
+                        map[i] = o = Put(np[i], nn, q.c, u); }
                     parts[k].Add(o);
                 }
             }
             if (strip)
             {   // the asphalt's side: from its edge down past the gravel
-                var rim = new List<int>(); for (int i = 0; i < v.Count; i++) if (v[i].e < 0.001f) rim.Add(i); rim.Sort((a, b) => v[a].s.CompareTo(v[b].s)); bool left = A.seed < 130f; int prevT = -1, prevB = -1; float ps = 0f; int hint = 0;
+                var rim = new List<int>(); for (int i = 0; i < v.Count; i++) if (v[i].e < 0.001f) rim.Add(i); rim.Sort((a, b) => v[a].s.CompareTo(v[b].s)); bool left = A.left; int prevT = -1, prevB = -1; float ps = 0f; int hint = 0;
                 foreach (int i in rim)
                 {
                     float d = A.Sink(0f, v[i].s); var o = Outw(A, v[i].s, ref hint); if (A.M(v[i].s) <= 0f) { prevT = -1; continue; }

@@ -18,6 +18,9 @@ namespace PSXRacing
         public Mesh[] open = new Mesh[0], closed = new Mesh[0];
         public static bool On = System.Environment.GetEnvironmentVariable("PSX_ROCKBACKS") != "0";
 
+        /// <summary>The pack's shell a closed one was made of (the checks).</summary>
+        public static Mesh OpenOf(Mesh closed) { var all = Resources.Load<StageRockBacks>(ResourcePath); int i = all == null ? -1 : System.Array.IndexOf(all.closed, closed); return i >= 0 ? all.open[i] : null; }
+
         public static MeshForest.Variant[] Swap(MeshForest.Variant[] from)
         {
             if (!On || from == null) return from;

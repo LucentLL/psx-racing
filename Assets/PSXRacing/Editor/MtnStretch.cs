@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -28,10 +29,10 @@ namespace PSXRacing.EditorTools
         static string N(float v, string f = "0.0") => v.ToString(f, Inv);
 
         public static void Run() => Each("stretch152.txt", Stretch);
-        public static void Rocks() => Each("rocks152.txt", (d, p, sb) => { RockBacks(d, p, sb, false); RockBacks(d, p, sb, true); });
+        public static void Rocks() => Each("rocks152.txt", (d, p, sb) => { RockBacks(d, p, sb, 0); RockBacks(d, p, sb, 1); RockBacks(d, p, sb, 2); });
         /// <summary>The rocks' closed backs made anew (PSX_PC_CONTENT=1), then both checks.</summary>
         public static void BacksThenBoth() { PSXRacingBuilder.EnsureStageRockBacks(true); Both(); }
-        public static void Both() => Each("both152.txt", (d, p, sb) => { Stretch(d, p, sb); RockBacks(d, p, sb, false); RockBacks(d, p, sb, true); });
+        public static void Both() => Each("both152.txt", (d, p, sb) => { Stretch(d, p, sb); RockBacks(d, p, sb, 0); RockBacks(d, p, sb, 1); RockBacks(d, p, sb, 2); });
 
         static void Each(string file, System.Action<TrackCatalog.TrackDef, Vector3[], StringBuilder> f)
         {
@@ -169,8 +170,9 @@ namespace PSXRacing.EditorTools
         // ------------------------------------------------------------------
         /// <summary>From every second station within 45 m, an eye on each lane: rays at the triangles of the rock whose BACK is turned to it.
         /// The first thing met is a rock's back = the player looks through an open side (backs are not drawn).</summary>
-        static void RockBacks(TrackCatalog.TrackDef def, Vector3[] pts, StringBuilder sb, bool closed)
-        {
+        static void RockBacks(TrackCatalog.TrackDef def, Vector3[] pts, StringBuilder sb, int mode)
+        {   // 0 as today, 1 closed behind, 2 closed and laid in
+            bool closed = mode > 0; string said = mode == 0 ? "as today" : mode == 1 ? "CLOSED BEHIND" : "CLOSED AND LAID IN";
             float sp = TrackCatalog.Spacing; var near = new Near(pts); var root = new GameObject("rockbacks"); var temp = new List<Object>();
             bool was = Physics.queriesHitBackfaces; Physics.queriesHitBackfaces = true;
             // the drawn ground, cuts and walls: their own faces, not the solids the cars meet
@@ -184,10 +186,10 @@ namespace PSXRacing.EditorTools
                 g.AddComponent<MeshCollider>().sharedMesh = m;
             }
             var local = typeof(MeshForest).GetMethod("LocalOf", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            var rocks = new List<(string name, Matrix4x4 at, Mesh mesh, MeshCollider mc, int f, int i)>(); var open = new Dictionary<Mesh, float>();
+            var rocks = new List<(string name, Matrix4x4 at, Mesh mesh, MeshCollider mc, int b0, int b1, int i)>(); var open = new Dictionary<Mesh, float>();
             foreach (var f in Object.FindObjectsByType<MeshForest>(FindObjectsSortMode.None))
             {
-                if (f.inst == null) continue; var kindsOf = closed ? StageRockBacks.Swap(f.variants) : f.variants;
+                if (f.inst == null) continue; var (i0, s0, t0) = (f.inst, f.instScaleVar, f.instTilt); StageRockFit.On = mode == 2; if (mode == 2) StageRockFit.Apply(f); var kindsOf = closed ? StageRockBacks.Swap(f.variants) : f.variants;
                 for (int i = 0; i < f.inst.Length; i++)
                 {
                     var v = kindsOf[(int)f.instScaleVar[i].y]; if (v == null || v.lods[0] == null || !(v.lods[0].name.StartsWith("cliff_") || v.lods[0].name.StartsWith("RB_") || IsRock(v)) || v.lods[0].name.StartsWith("beech_forest_stones")) continue;      // (the woods' stones are closed as they come)
@@ -196,12 +198,14 @@ namespace PSXRacing.EditorTools
                     // (a baked copy: the matrix may turn and scale unevenly)
                     var src = v.lods[0]; var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; temp.Add(m); using (var d = Mesh.AcquireReadOnlyMeshData(src))
                     { var vs = new Unity.Collections.NativeArray<Vector3>(d[0].vertexCount, Unity.Collections.Allocator.Temp); d[0].GetVertices(vs); var o = new Vector3[vs.Length]; for (int q = 0; q < o.Length; q++) o[q] = at.MultiplyPoint3x4(vs[q]); m.vertices = o; vs.Dispose(); m.triangles = Tris(d[0]); }
-                    var mc = g.AddComponent<MeshCollider>(); mc.sharedMesh = m; rocks.Add((src.name, at, m, mc, 0, i));
+                    var mc = g.AddComponent<MeshCollider>(); mc.sharedMesh = m; int bk = 0, b1 = 0; if (closed && StageRockBacks.OpenOf(src) is Mesh om) { bk = (int)(om.GetIndexCount(0) / 3); b1 = (int)(src.GetIndexCount(0) / 3); }
+                    rocks.Add((src.name, at, m, mc, bk, b1, i));
                 }
+                (f.inst, f.instScaleVar, f.instTilt) = (i0, s0, t0);
             }
             Physics.SyncTransforms();
             var by = new Dictionary<Collider, int>(); for (int r = 0; r < rocks.Count; r++) by[rocks[r].mc] = r;
-            var seenM2 = new float[rocks.Count]; var worst = new float[rocks.Count]; var from = new int[rocks.Count];
+            var seenM2 = new float[rocks.Count]; var worst = new float[rocks.Count]; var slab = new float[rocks.Count]; var from = new int[rocks.Count];
             for (int r = 0; r < rocks.Count; r++)
             {
                 var m = rocks[r].mesh; var vs = m.vertices; var tr = m.triangles; var c0 = m.bounds.center; int st = near.At(c0, 80f, out _); if (st < 0) continue;
@@ -211,15 +215,15 @@ namespace PSXRacing.EditorTools
                     int i = st + z; if (i < 0 || i >= pts.Length) continue; Vector3 fw = pts[Mathf.Min(i + 1, pts.Length - 1)] - pts[Mathf.Max(i - 1, 0)]; fw.y = 0f; fw.Normalize(); var rt = new Vector3(fw.z, 0f, -fw.x);
                     foreach (float lane in new[] { -1.6f, 1.6f })
                     {
-                        Vector3 eye = pts[i] + rt * lane + Vector3.up * 1.25f; float px = 0f;
+                        Vector3 eye = pts[i] + rt * lane + Vector3.up * 1.25f; float px = 0f, bx = 0f;
                         for (int q = 0; q < tr.Length / 3; q += step)
                         {
                             Vector3 a = vs[tr[q * 3]], b = vs[tr[q * 3 + 1]], c = vs[tr[q * 3 + 2]], n = Vector3.Cross(b - a, c - a), mid = (a + b + c) / 3f, d = mid - eye; float dl = d.magnitude; if (dl < 1f || dl > 60f) continue;
-                            float faceOn = Vector3.Dot(n, d) / dl * 0.5f; if (faceOn <= 0f) continue;         // (turned to the eye: drawn)
+                            float faceOn = Vector3.Dot(n, d) / dl * 0.5f; bool made = q >= rocks[r].b0 && q < rocks[r].b1; if (faceOn <= 0f && !made) continue;         // (turned to the eye: drawn; of the new backs: how much of them is to be seen)
                             if (!Physics.Raycast(eye, d / dl, out var h, dl + 0.02f)) continue; if (h.collider != rocks[r].mc || h.distance < dl - 0.01f) continue;
-                            px += faceOn * step / (dl * dl);     // (solid angle)
+                            if (faceOn > 0f) px += faceOn * step / (dl * dl); else bx -= faceOn * step / (dl * dl);     // (solid angle)
                         }
-                        if (px > worst[r]) { worst[r] = px; from[r] = i; }
+                        if (bx > slab[r]) slab[r] = bx; if (px > worst[r]) { worst[r] = px; from[r] = i; }
                     }
                 }
             }
@@ -229,11 +233,11 @@ namespace PSXRacing.EditorTools
             {
                 float px = worst[r] * 889f * 889f; kinds.TryGetValue(rocks[r].name, out var k); bool b = px > 200f; if (b) bad++; kinds[rocks[r].name] = (k.n + 1, k.bad + (b ? 1 : 0), Mathf.Max(k.worst, px));
                 var p = rocks[r].mesh.bounds.center; int st = near.At(p, 80f, out float ds); if (st < 0) continue; Vector3 f = pts[Mathf.Min(st + 1, pts.Length - 1)] - pts[Mathf.Max(st - 1, 0)];
-                if (px > 50f) rows.Add((px, string.Join("\t", N(st * sp), Vector3.Dot(p - pts[st], new Vector3(f.z, 0f, -f.x)) > 0f ? "r" : "l", rocks[r].name, N(px, "0"), N(from[r] * sp), N(p.x), N(p.y), N(p.z), rocks[r].i)));
+                if (px > 50f || slab[r] * 889f * 889f > 1000f) rows.Add((px, string.Join("\t", N(st * sp), Vector3.Dot(p - pts[st], new Vector3(f.z, 0f, -f.x)) > 0f ? "r" : "l", rocks[r].name, N(px, "0"), N(slab[r] * 889f * 889f, "0"), N(from[r] * sp), N(p.x), N(p.y), N(p.z), rocks[r].i)));
             }
             rows.Sort((x, y) => y.px.CompareTo(x.px));
-            sb.AppendLine($"=== {def.id}: {(closed ? "CLOSED BEHIND" : "as today")}, {rocks.Count} rocks within 45 m, {bad} show more than 200 pixels of open back to a driver"); foreach (var k in kinds) if (k.Value.bad > 0) sb.AppendLine($"  {k.Key}: {k.Value.bad} of {k.Value.n}, worst {k.Value.worst:0} px");
-            using (var o = new StreamWriter(Out("rocks152_" + def.id + (closed ? "_closed" : "") + ".tsv"))) { o.WriteLine("metre\tside\trock\tpixels\tseen_from\tx\ty\tz\tplant"); foreach (var q in rows) o.WriteLine(q.s); }
+            sb.AppendLine($"=== {def.id}: {said}, {rocks.Count} rocks within 45 m, {bad} show more than 200 pixels of open back to a driver; of the made backs {slab.Count(x => x * 889f * 889f > 2000f)} show more than 2000 pixels, {slab.Count(x => x * 889f * 889f > 10000f)} more than 10000"); foreach (var k in kinds) if (k.Value.bad > 0) sb.AppendLine($"  {k.Key}: {k.Value.bad} of {k.Value.n}, worst {k.Value.worst:0} px");
+            using (var o = new StreamWriter(Out("rocks152_" + def.id + (mode == 0 ? "" : mode == 1 ? "_closed" : "_laid") + ".tsv"))) { o.WriteLine("metre\tside\trock\tpixels\tback_pixels\tseen_from\tx\ty\tz\tplant"); foreach (var q in rows) o.WriteLine(q.s); }
             Physics.queriesHitBackfaces = was; Object.DestroyImmediate(root); foreach (var t in temp) Object.DestroyImmediate(t);
         }
         static bool IsRock(MeshForest.Variant v) { if (v.mats == null) return false; foreach (var m in v.mats) if (m != null && (m.name.Contains("cliff") || m.name.Contains("rock") || m.name.Contains("Rock") || m.name.Contains("stone") || m.name.Contains("boulder"))) return true; return false; }

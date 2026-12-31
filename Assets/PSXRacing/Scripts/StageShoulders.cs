@@ -48,7 +48,8 @@ namespace PSXRacing
             MeshRenderer g0 = null, e0 = null; foreach (var o in old) if (o.r.name == "RoadEdge") e0 = e0 ?? o.r; else g0 = g0 ?? o.r;
             foreach (var (r, c, m) in old)
             {
-                var go = new GameObject(r.name + "_Shoulder") { layer = r.gameObject.layer }; go.transform.SetParent(r.transform, false);
+                // (the same name: the live grass, the snow and the shadows find it as they found the old one)
+                var go = new GameObject(r.name) { layer = r.gameObject.layer }; go.transform.SetParent(r.transform, false);
                 go.AddComponent<MeshFilter>().sharedMesh = m; var n = go.AddComponent<MeshRenderer>();
                 n.shadowCastingMode = r.shadowCastingMode; n.receiveShadows = r.receiveShadows; n.lightProbeUsage = r.lightProbeUsage; n.reflectionProbeUsage = r.reflectionProbeUsage;
                 go.AddComponent<Dress>().Of(n, g0 != null ? g0 : r, e0 != null ? e0 : r, road, m.subMeshCount);
