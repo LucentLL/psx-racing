@@ -350,6 +350,20 @@ namespace PSXRacing.EditorTools
                     }
                 }),
             };
+            // (PSX_HOLD_TRY=press,side,spring,damp,creep;...: other hands, one table each)
+            string tries = System.Environment.GetEnvironmentVariable("PSX_HOLD_TRY");
+            if (!string.IsNullOrEmpty(tries))
+            {
+                System.Environment.SetEnvironmentVariable("PSX_HOLD_TRY", "");
+                foreach (var one in tries.Split(';'))
+                {
+                    var v = System.Array.ConvertAll(one.Split(','), x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
+                    (PizzaCargo.HoldPressN, PizzaCargo.HoldSideN, PizzaCargo.HoldSpring, PizzaCargo.HoldDamp, PizzaCargo.HoldCreep) = (v[0], v[1], v[2], v[3], v[4]);
+                    Debug.Log("[HoldTable] ==== " + one);
+                    HoldTable();
+                }
+                return;
+            }
             var prev = Physics.simulationMode;
             UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene,
                                                                     UnityEditor.SceneManagement.NewSceneMode.Single);

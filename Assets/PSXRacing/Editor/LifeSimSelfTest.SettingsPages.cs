@@ -51,7 +51,7 @@ namespace PSXRacing.EditorTools
                 foreach (var size in SettingsScreens)
                 {
                     MenuKit.ScreenSizeOverride = new Vector2(size.w, size.h);
-                    foreach (var set in new[] { SettingsPages.Main, LabCatalog.Pages, WheelSetupCatalog.Pages })
+                    foreach (var set in new[] { SettingsPages.Main, LabCatalog.Pages, WheelSetupCatalog.Pages, ButtonsCatalog.Pages })
                     {
                         set.Forget();
                         if (go != null) Object.DestroyImmediate(go);

@@ -129,6 +129,7 @@ namespace PSXRacing.EditorTools
             ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
             yield return Sec(0.5f);
             float sign = CockpitLook.PassengerSign;
+            Vector3 start = car.transform.position; Quaternion way = car.transform.rotation;
             Check(Road, "at first the head looks at the road", Head);
 
             // ---- the stick
@@ -261,7 +262,11 @@ namespace PSXRacing.EditorTools
             yield return Frames(2);
             Check(CockpitLook.Yaw > 25f && CockpitLook.Tilt < -8f, "a finger slid right and up: so does the head", Head);
             Finger(5, UnityEngine.InputSystem.TouchPhase.Ended, from); yield return Sec(0.6f); Check(Road, "lifted: the road", Head);
-            car.Body.linearVelocity = Vector3.zero; Keys(Key.Space); yield return Sec(1f);
+            // (back at the start with a fresh load: the drive above ended in the scenery)
+            Destroy(cargo.gameObject); yield return Frames(3);
+            car.TeleportTo(start, way); Keys(Key.Space); yield return Sec(1f);
+            cargo = PizzaCargo.Spawn(car, new[] { 0, 3, 6 }, 2); yield return Sec(1f);
+            Check(PizzaHold.Available, "(a fresh load)");
             Check(!PizzaHold.TouchShown, "standing: no HOLD PIZZA button (OPEN has that place)");
             Keys(Key.W); for (float t = Time.time; Time.time - t < 6f && car.speedKmh < 15f;) yield return null;
             yield return Frames(3); Keys(Key.W);

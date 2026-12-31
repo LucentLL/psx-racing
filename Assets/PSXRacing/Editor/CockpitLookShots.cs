@@ -10,12 +10,30 @@ namespace PSXRacing.EditorTools
     /// and ride, CockpitInterior.LeanAt) straight ahead, out of both side windows, down at the boxes without and with the
     /// hand on them, up, and back over both shoulders. And a sweep without a picture: at every pose the head can take, is
     /// any piece of the cabin cut by the near plane, and how near is the nearest.
-    ///   PSX_LOOK_CARS=shell:L,shell:R,...   PSX_LOOK_SET=all|back|hold   PSX_LOOK_SWEEP=1 (only the sweep, no card needed)
+    ///   PSX_LOOK_CARS=shell:L,shell:R:back,...   PSX_LOOK_SET=all|front|back|hold   PSX_LOOK_SWEEP=1 (only the sweep, no card needed)
     ///   Screenshots\CockpitLook\&lt;shell&gt;_&lt;L|R&gt;_&lt;pose&gt;.png
     /// </summary>
     public static class CockpitLookShots
     {
         static string Env(string n, string d) { var v = System.Environment.GetEnvironmentVariable(n); return string.IsNullOrEmpty(v) ? d : v; }
+
+        /// <summary>Everything of this round that needs no picture, in one editor: the hand's table, the LAB and settings pages, the sweep.</summary>
+        public static void Checks()
+        {
+            PizzaCargoSim.HoldTable();
+            LifeSimSelfTest.RunLab();
+            LifeSimSelfTest.RunSettingsPages();
+            System.Environment.SetEnvironmentVariable("PSX_LOOK_SWEEP", "1");
+            Capture();
+        }
+
+        /// <summary>Its pictures: the driver's eye, and OPTIONS > CONTROLS with the BUTTONS pages.</summary>
+        public static void Pictures()
+        {
+            Capture();
+            System.Environment.SetEnvironmentVariable("PSX_CONTROLS_ONLY", "buttons");
+            DebugBenchPreview.CaptureControls();
+        }
 
         public static void Capture()
         {
@@ -66,6 +84,7 @@ namespace PSXRacing.EditorTools
 
                 float back = CockpitLook.BackPassenger * sign, door = -CockpitLook.BackDoor * sign;
                 var poses = new List<(string name, float yaw, float tilt, bool hand)>();
+                if (two.Length > 2) set = two[2];
                 if (set == "all" || set == "front")
                 {
                     poses.Add(("1_straight", 0f, 0f, false));

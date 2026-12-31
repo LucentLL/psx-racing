@@ -344,7 +344,8 @@ namespace PSXRacing
             if (strayed <= 0f || L == null) return n;
             // (the cabin's smallest scale: across or up, on a narrow or a low car)
             float thin = Mathf.Min(s * (Current.widthFit > 0f ? Mathf.Min(1f, Current.widthFit) : 1f), Current.ScaleY > 0f ? Current.ScaleY : s);
-            return Mathf.Min(n, Mathf.Lerp(n, L.nearLook * thin / NearMargin, strayed));
+            // Turned round the eye leans to within a hand of the pillar and of the seat (CockpitLookShots' sweep of every car).
+            return Mathf.Min(n, Mathf.Lerp(n, L.nearLook * thin / NearMargin, strayed)) * Mathf.Lerp(1f, 0.79f, CockpitLook.BackAmount(yaw));
         }
 
         /// <summary>The driver's lean at a yaw (<see cref="CockpitLook.LeanFor"/>), car metres in this cabin.</summary>

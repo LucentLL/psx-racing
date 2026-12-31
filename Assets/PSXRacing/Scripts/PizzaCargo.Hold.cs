@@ -18,10 +18,14 @@ namespace PSXRacing
         /// <summary>How firmly the hand is on the boxes, 0..1 (PizzaHold sets it; the harness too).</summary>
         [System.NonSerialized] public float Hold;
 
-        /// <summary>A hand leaning on a box: about four kilos down, five across before it slips.</summary>
-        public const float HoldPressN = 40f, HoldSideN = 48f;
-        /// <summary>The arm's give: at HoldSideN it has moved 5 cm; no swing in it.</summary>
-        const float HoldSpring = 950f, HoldDamp = 45f;
+        /// <summary>A hand leaning on a box: newtons down, and across before it slips.</summary>
+        public static float HoldPressN = 11f, HoldSideN = 33f;
+        /// <summary>The arm's give, newtons a metre and newtons a metre a second: the driver is thrown about as well.</summary>
+        public static float HoldSpring = 330f, HoldDamp = 25f;
+        /// <summary>A load that stays walks the hand along: this share of the arm's way, a second.</summary>
+        public static float HoldCreep = 0.32f;
+        /// <summary>A box torn away faster than this is lost, metres a second; so long until the hand is back on it.</summary>
+        const float HoldLostMps = 4f, HoldLostSec = 0.7f;
         /// <summary>Level enough to lay a hand on.</summary>
         const float HoldUpness = 0.9f;
         /// <summary>From the box's inboard edge to the palm, and the farthest over the seat an arm gets, metres.</summary>
@@ -29,6 +33,7 @@ namespace PSXRacing
 
         int heldBox = -1;
         bool pressing;
+        float lostFor;
         Vector3 palmOnBox;       // from the box's middle, in the box's turn (metres), on its top face
         Vector3 palmAnchor;      // where the arm has it with no load, in the tray's frame
 
@@ -107,25 +112,29 @@ namespace PSXRacing
                 palmOnBox = PalmSpot(heldBox);
                 pressing = false;
             }
-            at = PalmWorld(heldBox);
             up = slots[heldBox].box.transform.up;
+            at = PalmWorld(heldBox);
+            if (lostFor > 0f) { at = tray.TransformPoint(palmAnchor); up = tray.up; }   // (torn away: the hand is where it was)
             return true;
         }
 
         /// <summary>The hand has gone: next time it looks for its place anew.</summary>
-        public void PalmOff() { heldBox = -1; pressing = false; }
+        public void PalmOff() { heldBox = -1; pressing = false; lostFor = 0f; }
 
         /// <summary>One step of the hand on the boxes (Tick).</summary>
         void HoldStep()
         {
             if (Hold <= 0f) { pressing = false; return; }
-            if (!Palm(out var at, out _)) return;
+            if (lostFor > 0f && (lostFor -= Time.fixedDeltaTime) <= 0f) PalmOff();
+            if (lostFor > 0f || !Palm(out var at, out _)) return;
             var rb = slots[heldBox].box;
             var here = tray.InverseTransformPoint(at);
             if (!pressing) { palmAnchor = here; pressing = true; }
             // down, and along the seat against the box's slide
             var off = here - palmAnchor; off.y = 0f;
             var v = tray.InverseTransformDirection(rb.GetPointVelocity(at)); v.y = 0f;
+            if (v.magnitude > HoldLostMps) { palmAnchor = here; lostFor = HoldLostSec; return; }
+            palmAnchor += off * (HoldCreep * Time.fixedDeltaTime);
             var f = -off * HoldSpring - v * HoldDamp;
             float cap = HoldSideN * Hold;
             if (f.sqrMagnitude > cap * cap)
