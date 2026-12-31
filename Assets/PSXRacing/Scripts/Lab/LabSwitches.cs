@@ -2246,6 +2246,13 @@ namespace PSXRacing
                 look = "You at your own wheel and a person at every rival's, seen through the glass from outside. Traffic and parked cars stay empty.",
                 env = new[] { "PSX_DRIVERS" }, members = new[] { "People.Drivers.On" }, def = () => PlatformProfile.PC,
             });
+            // THE DRIVER'S HEAD (owner, 2026-12-31: "full freedom to look around"; cockpit153-1231): ON. Shifting by the right stick is gone either way.
+            Register(new LabRow
+            {
+                id = "cockpitlook", group = LabGroup.Cars, name = "COCKPIT: LOOK ANYWHERE", when = LabWhen.Now, option = true,
+                look = "Cockpit view: right stick, mouse or a finger looks left, right, up and down; far round, the driver leans and looks back past the seat. OLD: left and right only.",
+                env = new[] { "PSX_COCKPITLOOK" }, members = new[] { "CockpitLook.Free" },
+            });
             // GO AND SEE A CAR IN CHARLOTTE (owner, 2026-12-26; cltlife145-1226): OFF until he has seen it.
             Register(new LabRow
             {

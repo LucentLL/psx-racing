@@ -307,8 +307,8 @@ namespace PSXRacing.EditorTools
 
             log.AppendLine("MENU ROWS");
             var ctl = SettingsCatalog.Items(null, SettingsTab.Controls);
-            Check(ctl.Select(i => i.name).SequenceEqual(new[] { "RUMBLE", "RUMBLE LEVEL", "WHEEL", "WHEEL SETUP" }),
-                  "CONTROLS: RUMBLE, RUMBLE LEVEL, WHEEL, WHEEL SETUP", string.Join(",", ctl.Select(i => i.name)));
+            Check(ctl.Select(i => i.name).SequenceEqual(new[] { "RUMBLE", "RUMBLE LEVEL", "WHEEL", "WHEEL SETUP", "MOUSE LOOK", "HOLD PIZZA", "BUTTONS" }),
+                  "CONTROLS: RUMBLE, RUMBLE LEVEL, WHEEL, WHEEL SETUP, MOUSE LOOK, HOLD PIZZA, BUTTONS", string.Join(",", ctl.Select(i => i.name)));
             var lvl = ctl.FirstOrDefault(i => i.name == "RUMBLE LEVEL");
             Check(lvl != null && lvl.IsSlider && lvl.show(lvl.min) == "0%" && lvl.show(lvl.max) == "100%", "RUMBLE LEVEL is a 0-100% slider");
             Check(SettingsCatalog.TabNames.Length == 5 && SettingsCatalog.TabNames[1] == "CONTROLS", "five tabs, CONTROLS second");

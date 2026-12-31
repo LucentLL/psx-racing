@@ -654,6 +654,18 @@ namespace PSXRacing
             /// <summary>The handbrake is held with the other hand off the rim:
             /// that one comes back first.</summary>
             bool reachWait;
+            /// <summary>The held reach is to the pizza boxes (PizzaHold): a flat hand, not a fist.</summary>
+            public bool Flat;
+
+            /// <summary>The held reach has another end now (the boxes, the lever, the shifter to let go):
+            /// over there from where the hand is.</summary>
+            public void Redirect(bool lever)
+            {
+                if (R.mode != Mode.Away || !R.brake) return;
+                if (!lever) { R.brake = false; R.free = true; }
+                if (R.phase == 0 || R.phase == 3) return;
+                R.phase = 1; R.t = 0f; R.cartGen++; R.fromRest = true;
+            }
 
             public Planner() { Reset(0f); }
 
@@ -988,6 +1000,8 @@ namespace PSXRacing
                 switch (h.phase)
                 {
                     case 0: h.relaxT = 1f; h.openT = 0.2f; if (h.t >= ReleaseSec) { h.phase = 1; h.t = 0f; h.cartGen++; h.fromRest = false; } break;
+                    case 1 when h.brake && Flat: case 2 when h.brake && Flat && brake:
+                        h.relaxT = 0.12f; h.openT = 0.85f; if (h.phase == 1 && h.t >= DropSec) { h.phase = 2; h.t = 0f; } break;
                     case 1: h.relaxT = h.brake ? 0.15f : 1f; h.openT = 0f; if (h.t >= DropSec) { h.phase = 2; h.t = 0f; } break;
                     case 2:
                         h.relaxT = h.brake ? 0f : 1f; h.openT = 0f;
@@ -1143,13 +1157,31 @@ namespace PSXRacing
                 lastShifts = n;
                 brake = car.handbrakeInput;
             }
+            HoldBoxes(ref brake);
             Plan.Step(dt, wheelDeg, shift, brake);
             Solve(dt <= 0f, dt);
+        }
+
+        /// <summary>THE HAND ON THE PIZZA (PizzaHold): where the palm lies on the top box now and the lid's up, model
+        /// frame (CockpitInterior, every frame); null = nothing to hold.</summary>
+        public (Vector3 at, Vector3 up)? Boxes;
+        /// <summary>The palm's skin under the grip's centre, metres: laid on the lid, not in it.</summary>
+        const float PalmDepth = 0.012f;
+        (Vector3 at, Vector3 up) boxes;
+
+        /// <summary>The boxes are one more thing the held reach goes to, beside the lever.</summary>
+        void HoldBoxes(ref bool brake)
+        {
+            bool on = Boxes.HasValue;
+            if (on) boxes = Boxes.Value;
+            if (on != Plan.Flat) { Plan.Redirect(on || brake); Plan.Flat = on; }
+            brake |= on;
         }
 
         /// <summary>For previews and tests: step the planner with explicit inputs.</summary>
         public void Drive(float dt, float wheelDeg, bool shift, bool brake)
         {
+            HoldBoxes(ref brake);
             Plan.Step(dt, wheelDeg, shift, brake);
             Solve(dt <= 0f, dt);
         }
@@ -1263,6 +1295,14 @@ namespace PSXRacing
                 pos = Eye + MX(KneeRest);
                 var q = Quaternion.LookRotation(new Vector3(-0.15f, -0.2f, 1f), Vector3.down);
                 rot = new Quaternion(q.x, -q.y, -q.z, q.w);   // M R M, M = mirror in x
+                return;
+            }
+            if (h.brake && Plan.Flat)
+            {
+                // Flat on the lid, the fingers across it toward the door and a little ahead.
+                Vector3 up = boxes.up, z = new Vector3(1f, 0f, 0.32f);
+                rot = Quaternion.LookRotation((z - Vector3.Dot(z, up) * up).normalized, -up);
+                pos = boxes.at - up * PalmDepth - rot * data.right.tube;
                 return;
             }
             pos = Eye + (h.brake ? BrakeLever : ShiftKnob);

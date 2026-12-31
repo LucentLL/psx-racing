@@ -48,7 +48,7 @@ namespace PSXRacing
             bool canOpen = CarParts.PlaceAllows() && Mathf.Abs(car.speedKmh) < CarParts.OpenBelowKmh;
             int next = CarParts.NextStep(now, avail, !cockpit);
             if (touch != null)
-                touch.SetOpen(canOpen && touch.Visible, next == 0 ? "SHUT ALL" : "OPEN " + CarParts.StepName(next, avail & (cockpit ? CarParts.Lids : CarParts.All)));
+                touch.SetOpen(canOpen && touch.Visible && !PizzaHold.TouchShown, next == 0 ? "SHUT ALL" : "OPEN " + CarParts.StepName(next, avail & (cockpit ? CarParts.Lids : CarParts.All)));
 
             bool held;
             if (ScriptedHeld.HasValue) held = ScriptedHeld.Value;

@@ -71,6 +71,8 @@ namespace PSXRacing
         public WheelBinding pause = new WheelBinding();
         /// <summary>carparts: opens the hood, trunk and doors (unbound by default).</summary>
         public WheelBinding open = new WheelBinding();
+        /// <summary>PizzaHold: the off hand on the boxes (unbound by default).</summary>
+        public WheelBinding holdPizza = new WheelBinding();
         public bool ffbOn = true;
         public int ffbStrengthPct = WheelConfig.DefaultFfbStrength;
         public bool ffbInvert;
@@ -146,6 +148,7 @@ namespace PSXRacing
             d.camera = d.camera ?? new WheelBinding();
             d.pause = d.pause ?? new WheelBinding();
             d.open = d.open ?? new WheelBinding();
+            d.holdPizza = d.holdPizza ?? new WheelBinding();
             d.rotationDeg = Mathf.Clamp(Mathf.RoundToInt(d.rotationDeg / (float)RotationStep) * RotationStep,
                                         MinRotation, MaxRotation);
             d.ratioMode = Mathf.Clamp(d.ratioMode, RatioCar, RatioFullLock);

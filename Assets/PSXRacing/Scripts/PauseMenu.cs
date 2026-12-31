@@ -85,6 +85,8 @@ namespace PSXRacing
         /// <summary>From the screen's left edge to where a line of text beside the button begins, in this canvas's units
         /// (1280 x 720, half width half height).</summary>
         public const float BesideButton = 24f + 120f + 18f;
+        /// <summary>That button (CockpitLook: it alone is no reason to give the pointer back).</summary>
+        public static bool IsMenuButton(Component c) => theButton != null && c != null && c.transform == theButton;
         /// <summary>The button is in the top left corner now: a PC, and a walker's phone (the wheel is put away).</summary>
         public static bool InCorner => theButton != null && theButton.gameObject.activeInHierarchy && !TouchControls.Showing;
 

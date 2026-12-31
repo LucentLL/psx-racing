@@ -28,7 +28,7 @@ namespace PSXRacing
             "Throttle, brake and clutch: press each one to teach it.",
             "Paddles and buttons for the gears, the e-brake, the camera and the rest.",
             "Force feedback through the browser, on a PC.",
-            "Buttons for the rest: opening the car.",
+            "Buttons for the rest: opening the car, a hand on the pizza.",
         };
 
         public const int StrengthStep = 10;
@@ -212,8 +212,8 @@ namespace PSXRacing
                     if (CarParts.On)
                         Capture("OPEN", WheelCapture.Target.Open, () => ButtonLive(WheelConfig.Data.open),
                                 "Parked: opens the hood, trunk and doors in turn; hold it to shut them all." + wait4);
-                    else
-                        Step("NO MORE BUTTONS", () => "-", "Nothing else to set here.", () => { });
+                    Capture("HOLD PIZZA", WheelCapture.Target.HoldPizza, () => ButtonLive(WheelConfig.Data.holdPizza),
+                            "Hold it to keep a hand on the pizza boxes." + wait4);
                     break;
                 }
 
