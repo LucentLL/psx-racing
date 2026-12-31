@@ -2182,8 +2182,8 @@ namespace PSXRacing
             // PEOPLE (owner, 2026-12-30: "Yes, add them to the drag strip, car meets and Tony's"; people151-1230): ON at Tony's and the meets; the strip comes later and its name then goes in here.
             Register(new LabRow
             {
-                id = "people", group = LabGroup.World, name = "PEOPLE AT TONY'S AND THE MEETS", when = LabWhen.Now, option = true, pcOnly = true,
-                look = "The cook and the counter at Tony's, groups by the cars at a meet. They stand, talk and look at you. OFF: nobody there.",
+                id = "people", group = LabGroup.World, name = "PEOPLE AT THE STRIP, TONY'S AND THE MEETS", when = LabWhen.Now, option = true, pcOnly = true,
+                look = "The cook and the counter at Tony's, groups by the cars at a meet, the crews, drivers and fans at the drag strip. OFF: nobody there.",
                 env = new[] { "PSX_PEOPLE" }, members = new[] { "People.PeopleLife.On" }, def = () => PlatformProfile.PC,
             });
             // ... and their look (owner, 2026-12-30: "slightly more realistic and less cartoonish with improved lighting"): from light and surface, the figures stay. ON: one person looks the same on NEW GAME's page, at Tony's and at a meet.

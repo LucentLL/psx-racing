@@ -6,9 +6,9 @@ using UnityEngine.SceneManagement;
 namespace PSXRacing.People
 {
     /// <summary>
-    /// PEOPLE AT TONY'S AND THE MEETS (the strip's come later; owner, 2026-12-30: "Yes, add them to the drag strip, car meets and Tony's"). This object looks
+    /// PEOPLE AT THE STRIP, TONY'S AND THE MEETS (owner, 2026-12-30: "Yes, add them to the drag strip, car meets and Tony's"). This object looks
     /// at what scene is loaded and puts the people there; the places' own files do not know it. One switch for all (LAB row "people").
-    /// Where they stand and who they are: PeopleTown.cs, PeopleCast.cs.
+    /// Where they stand and who they are: PeopleTown.cs, PeopleStrip.cs, PeopleCast.cs.
     /// </summary>
     public sealed partial class PeopleLife : MonoBehaviour
     {
@@ -40,10 +40,11 @@ namespace PSXRacing.People
         void Update()
         {
             var s = SceneManager.GetActiveScene().handle;
-            if (s != seenScene) { seenScene = s; stood = false; wait = 1; if (root != null) Destroy(root); root = null; Forget(); }
+            if (s != seenScene) { seenScene = s; stood = false; wait = 1; if (root != null) Destroy(root); root = null; StripForget(); Forget(); }
             if (!On) { if (stood) Send(); return; }
             // (one frame after the scene: its own first frame parks the cars they stand by)
             if (!stood && wait-- <= 0) { stood = true; if (PeopleKit.Ready) Stand(); }
+            if (root != null) StripTick();   // (the strip's city comes and goes under him: PeopleStrip.cs)
         }
 
         /// <summary>Everybody goes, and may come back (the switch, a block of the day that passed).</summary>
