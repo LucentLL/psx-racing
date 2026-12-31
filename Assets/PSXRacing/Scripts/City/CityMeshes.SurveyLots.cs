@@ -517,6 +517,7 @@ namespace PSXRacing.City
                 foreach (var en in map.lotEntrances)
                     if (en.edge == m.edge && en.side == m.side && en.s >= m.s0 - 5f && en.s <= m.s1 + 5f) { SurveyLotStats.mouthsFrontageServed++; return null; }
             float hw = Mathf.Max(1.2f, m.half);
+            if (TracedOn && OlTracedDrive(map, m, e, s, hw, i, out var od)) { if (od == null) return null; svDrive[i] = od; svDriveState[i] = 1; return od; }   // (GROUND 12-31) on a road laid as one surface
             // clear of a junction's fan, as the game's own driveways are (CityHouses.JunctionClearM)
             if (trims != null)
                 for (int k = 0; k < 2; k++)

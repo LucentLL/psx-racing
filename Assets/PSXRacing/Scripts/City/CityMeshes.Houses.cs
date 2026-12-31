@@ -39,6 +39,7 @@ namespace PSXRacing.City
             CityHouses.DrivewaysNearBound(map, min - Vector2.one * 4f, max + Vector2.one * 4f, tileDrives);
             // (inlet 2) what the inlet plan reads: a neighbour's inlets near the border are planned as it plans them
             if (Curbs2On && Inlet2On) CityHouses.DrivewaysNearBound(map, min - Vector2.one * 20f, max + Vector2.one * 20f, tileDrivesWide);
+            if (TracedOn) OlTracedDrives(map, min, max, tileDrives);   // (GROUND 12-31)
         }
 
         /// <summary>The driveways (of this tile's) whose box meets a cell, into

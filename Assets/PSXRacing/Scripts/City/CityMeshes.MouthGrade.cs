@@ -30,7 +30,7 @@ namespace PSXRacing.City
                 $"mean depth {(mouths > 0 ? depth / mouths : 0f):0.0} m, largest move {maxCut:0.00} / +{maxFill:0.00} m; {ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0} ms";
         }
 
-        struct MouthRec { public Vector2 F, n, t; public float hw; public int edge; public float s; public int side; public bool lot; public float[] ea, ev, ey; }   // (ea, ev, ey set: the mouth of a road laid as one surface, its end as the surface has it)
+        struct MouthRec { public Vector2 F, n, t; public float hw; public int edge; public float s; public int side; public bool lot; public float[] ea, ev, ey; public float wb; }   // (ea, ev, ey set: the mouth of a road laid as one surface, its end as the surface has it)
         static readonly List<CityHouses.Driveway> mouthDrives = new List<CityHouses.Driveway>(64);
         static readonly List<MouthRec> mouthRecs = new List<MouthRec>(64);
         static readonly List<MouthGrade.Tri> mgWork = new List<MouthGrade.Tri>(4096), mgNext = new List<MouthGrade.Tri>(4096), mgIn = new List<MouthGrade.Tri>(2048), mgRoad = new List<MouthGrade.Tri>(2048);
@@ -80,7 +80,7 @@ namespace PSXRacing.City
             }
             foreach (var d in mouthDrives)
             {
-                if (d.toLot) continue;
+                if (d.toLot) continue; if (TracedOn && OlTraced(map, d.foot)) { OlTracedDriveMouth(map, d); continue; }   // (GROUND 12-31)
                 Add(d.foot, d.nrm, 0.5f * (d.quad[1] - d.quad[0]).magnitude, d.edge, d.s, false);
             }
             if (TracedOn) OlTracedMouths(map, min, max);   // (GROUND 12-31)
@@ -151,7 +151,7 @@ namespace PSXRacing.City
                 foreach (var r in mouthRecs)
                 {
                     var e = map.edges[r.edge]; var m = new MouthGrade.Mouth { F = r.F - o2, n = r.n, t = r.t, hw = r.hw, lotBackSlot = (int)Slot.Pavement, firstRoadSlot = (int)Slot.RoadFirst };
-                    if (r.ea != null) { m.walkBack = 0f; m.ea = r.ea; m.ev = r.ev; m.ey = r.ey; }
+                    if (r.ea != null) { m.walkBack = r.wb; m.ea = r.ea; m.ev = r.ev; m.ey = r.ey; }
                     else { m.walkBack = Mathf.Max(PlannedWalkW(map, e, r.side, r.s), TodayWalkW(map, e, r.side)); MouthEdge(map, trims, e, r, m, o2); }
                     m.land = (a, v) => { var q = r.F + r.n * v + r.t * a; return LatticeY(map, q.x, q.y); };
                     // a building in the way: the grade ends short of it

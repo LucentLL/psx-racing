@@ -272,6 +272,50 @@ namespace PSXRacing.City
                 }
             }
         }
+        /// <summary>(GROUND 12-31) A DRIVEWAY ON A ROAD LAID AS ONE SURFACE. The surface's edge runs straight past it (a street has round corners and an open end in the outline, a driveway has neither): the curb only drops over
+        /// its width, the sidewalk goes through on its own line and the apron is concrete, as at every driveway of the game. Here it stands at the surface's own edge and square to it. False: the place is not on such a road.</summary>
+        static bool OlTracedDrive(CityMap map, in SurveyMouth m, CityMap.Edge e, float s, float hw, int i, out CityHouses.Driveway d)
+        {
+            d = null; var l = OlLoad(map); if (l == null) return false; var Q = e.PointAt(s); var dir = LineModel.SectionLeft(e, s) * (m.side > 0 ? 1f : -1f);
+            foreach (var x in l)
+            {
+                if (!OlTrc(x.b)) continue; var o = x.b.res.outline; var p = Q - x.b.origin; if (!JunctionOutline.InPoly(o, p)) continue; float best = 1e9f; Vector2 t = default;
+                for (int k = 0; k < o.Count; k++)
+                {
+                    Vector2 a = o[k] - p, ab = o[(k + 1) % o.Count] - o[k]; float den = dir.x * ab.y - dir.y * ab.x; if (Mathf.Abs(den) < 1e-6f) continue;
+                    float r = (a.x * ab.y - a.y * ab.x) / den, q = (a.x * dir.y - a.y * dir.x) / den; if (q < 0f || q > 1f || r <= 0f || r >= best) continue; best = r; t = ab.normalized;
+                }
+                if (best > 40f) return true; var n = new Vector2(-t.y, t.x); if (Vector2.Dot(n, dir) < 0f) n = -n; t = new Vector2(n.y, -n.x); var F = Q + dir * best; if (OlMouth(x.b.ownerNode, F)) return true;
+                float len = Mathf.Max(0.6f, m.reach + SurveyMouthIntoM - best); if (len > SurveyMouthMaxM) { SurveyLotStats.mouthsFar++; return true; }
+                var T = F + n * len; d = new CityHouses.Driveway { foot = F, target = T, nrm = n, along = t, edge = e.index, s = s, len = len, owner = -1 - i }; float fw = hw + CityHouses.FlareM, fr = Mathf.Min(CityHouses.FlareRunM, len);
+                d.quad[0] = F - t * hw; d.quad[1] = F + t * hw; d.quad[2] = T + t * hw; d.quad[3] = T - t * hw; d.flare[0] = F - t * fw; d.flare[1] = F + t * fw; d.flare[2] = F + n * fr + t * hw; d.flare[3] = F + n * fr - t * hw;
+                d.min = d.max = F; foreach (var v in d.quad) { d.min = Vector2.Min(d.min, v); d.max = Vector2.Max(d.max, v); } foreach (var v in d.flare) { d.min = Vector2.Min(d.min, v); d.max = Vector2.Max(d.max, v); }
+                SurveyLotStats.mouthsBuilt++; return true;
+            }
+            return false;
+        }
+        /// <summary>The tile that draws such a road draws its curbs and walks far out of its own square: it must know every driveway along them.</summary>
+        static void OlTracedDrives(CityMap map, Vector2 min, Vector2 max, List<CityHouses.Driveway> into)
+        {
+            var l = OlLoad(map); if (l == null) return;
+            foreach (var x in l)
+            {
+                if (!OlTrc(x.b)) continue; var c = map.nodes[x.b.ownerNode]; if (c.x < min.x || c.x >= max.x || c.y < min.y || c.y >= max.y) continue; var all = new List<CityHouses.Driveway>(32); var g = Vector2.one * 4f;
+                CityHouses.DrivewaysNearBound(map, x.b.origin + x.b.min - g, x.b.origin + x.b.max + g, all); foreach (var d in all) if (!into.Contains(d)) into.Add(d);
+            }
+        }
+        /// <summary>The grade behind a driveway that crosses such a road's sidewalk: from the surface's own edge and height, the walk's back where the survey has it.</summary>
+        static void OlTracedDriveMouth(CityMap map, CityHouses.Driveway d)
+        {
+            var l = OlLoad(map); float hw = 0.5f * (d.quad[1] - d.quad[0]).magnitude; var e = map.edges[d.edge]; int ne = Mathf.CeilToInt((2f * hw + 2f) / 0.5f) + 1;
+            foreach (var x in l)
+            {
+                if (!OlTrc(x.b) || !JunctionOutline.InPoly(x.b.res.outline, d.foot - d.nrm * 0.3f - x.b.origin)) continue;
+                var m = new MouthRec { F = d.foot, n = d.nrm, t = d.along, hw = hw, lot = false, side = Vector2.Dot(d.nrm, LineModel.SectionLeft(e, d.s)) > 0f ? 1 : -1, edge = d.edge, s = d.s, ea = new float[ne], ev = new float[ne], ey = new float[ne] };
+                for (int i = 0; i < ne; i++) { float a = m.ea[i] = Mathf.Lerp(-hw - 1f, hw + 1f, i / (ne - 1f)); if (!SpFillY(x.b.res, d.foot + d.along * a - d.nrm * 0.1f - x.b.origin, out m.ey[i])) { Debug.LogWarning(System.FormattableString.Invariant($"[OlTracedMouths] driveway at ({d.foot.x:0.0}, {d.foot.y:0.0}): no height of its own, left as it is")); return; } }
+                var w = SurveyWalkScope(() => { float sx = 0f, sy = 0f; return WsLoaded(map) && WsRead(e, m.side, d.s, out sx, out sy) ? new Vector2(sx, sy) : Vector2.zero; }); m.wb = Mathf.Max(CurbOnlyW, w.y < WalkMinM ? 0f : w.x + w.y); mouthRecs.Add(m); return;
+            }
+        }
         /// <summary>Does the point lie on a driveway mouth's end of a road laid as the survey drew it?</summary>
         static bool OlTracedMouthAt(CityMap map, Vector2 p) { var l = OlLoad(map); if (l != null) foreach (var x in l) if (OlTrc(x.b) && OlMouth(x.b.ownerNode, p)) return true; return false; }
         /// <summary>A way to a parking lot that the game had made up from an old road's edge, beside a road that now lies as the survey drew it: the survey's own mouths lead in there.</summary>
