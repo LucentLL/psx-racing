@@ -116,6 +116,13 @@ namespace PSXRacing
         /// <summary>What the sign ahead of the line says while the strip is shut; "" = it is the line's again.</summary>
         internal static void Bulbs(string s) { var l = Active; if (l == null) return; l.sign.Post(s); l.signT = 0f; }
         bool Stands(CityWorld w, Shown c) { var q = c.Here; var p = site.World(q.x, q.y, 0f); return w.TileLive(new Vector2(p.x, p.z)); }
+        /// <summary>For the tools: true = the line as it was before 12-30 (nobody lets anybody in where the ways home meet).</summary>
+        internal static bool ToolOldOrder;
+        /// <summary>For the tools: nobody waits, two pairs come home at once, one from each side, so many metres from the front; the other two are far off. Returns the two.</summary>
+        internal Duo[] ToolTwoHome(float left, float right)
+        {
+            order.Clear(); var two = new[] { duos[0], duos[1] }; for (int k = 0; k < duos.Count; k++) { duos[k].side = k & 1; Send(duos[k], k == 0 ? left : k == 1 ? right : 700f + 500f * (k - 2)); } sinceCall = 0f; return two;
+        }
         /// <summary>For the tools: who stands where, and what the front of the line waits for.</summary>
         public static string Tell()
         {
