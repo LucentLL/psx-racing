@@ -39,6 +39,7 @@ namespace PSXRacing.EditorTools
         /// <summary>The same standing moment by both rules: NAME_old.jpg, NAME_new.jpg.</summary>
         IEnumerator Pair(string name)
         {
+            if (!Draw) yield break;   // (without a card: does the hunt find anybody?)
             float scale = Time.timeScale; Time.timeScale = 0f;
             yield return null; yield return null;
             foreach (bool now in new[] { false, true })
@@ -97,7 +98,7 @@ namespace PSXRacing.EditorTools
                     var pr = l.ProbeNow(); float d = Vector3.Distance(l.transform.position, cam.transform.position); if (d < 30f || d > 120f || !pr.lit || pr.tableW > 0.5f) continue;
                     if (!OnScreen(cam.WorldToViewportPoint(l.transform.position + Vector3.up))) continue;
                     if (!heldGround.TryGetValue(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(l), out var k) || float.IsNaN(k.old)) continue;
-                    var b = fBeams.GetValue(l) as Light[]; if (b == null || b[0] == null) continue; var lamp = b[0].transform;
+                    var b = fBeams.GetValue(l) as Component[]; if (b == null || b[0] == null) continue; var lamp = b[0].transform;
                     if (!Physics.Raycast(lamp.position + Vector3.up * 0.2f, Vector3.down, out var h, 6f, ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
                     var fh = new Vector3(lamp.forward.x, 0f, lamp.forward.z).normalized; float road = Physics.Raycast(lamp.position + fh * 10f + Vector3.up * 2.5f, Vector3.down, out var rh, 9f, ~(1 << 2), QueryTriggerInteraction.Ignore) ? rh.point.y : h.point.y;
                     float t = PoolOnRoad(lamp.position, lamp.forward, lamp.right, 10f, h.point.y, road); if (t < 0.4f) continue;

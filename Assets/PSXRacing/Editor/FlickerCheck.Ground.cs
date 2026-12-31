@@ -60,7 +60,7 @@ namespace PSXRacing.EditorTools
                 float dist = Vector3.Distance(tr.position, eye);
                 if (!racer && dist > 320f) continue;
                 var pr = l.ProbeNow();
-                var beams = fBeams.GetValue(l) as Light[];
+                var beams = fBeams.GetValue(l) as Component[];   // (MeshRenderers: "as Light[]" gave no lamp at all, and every number below was one for a lamp 1 m over the car's own origin)
                 var lamp = beams != null && beams.Length > 0 && beams[0] != null ? beams[0].transform : null;
                 Vector3 top = lamp != null ? lamp.position : tr.position + Vector3.up;
                 bool met = Physics.Raycast(top + Vector3.up * 0.2f, Vector3.down, out var h, 6f, ~(1 << 2), QueryTriggerInteraction.Ignore);

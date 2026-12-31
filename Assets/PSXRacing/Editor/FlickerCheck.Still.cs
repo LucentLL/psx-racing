@@ -445,7 +445,7 @@ namespace PSXRacing.EditorTools
                 FlickerCheck.Line(LieLine()); liesCount.Clear();
                 Flush("race");
             }
-            int pairs = Draw ? (int)EnvF("PSX_FLK_PAIRS", 0f) : 0;
+            int pairs = (int)EnvF("PSX_FLK_PAIRS", 0f);
             if (pairs > 0) yield return Pairs(pairs, Env("PSX_FLK_JUMP", "0") != "0", rm, car);
             // the flag, STAGED (CamcorderShots' way), and the live replay from the grid, as he opened it on the results page
             if (rm.State == RaceManager.RaceState.Finished) { t0 = Time.realtimeSinceStartup; while (!rp.Available && Time.realtimeSinceStartup - t0 < 60f) yield return null; FlickerCheck.Line("the race is over"); }
