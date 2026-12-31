@@ -1228,9 +1228,11 @@ namespace PSXRacing.City
         static bool Group(CityMap map, Trims t, CityMap.Edge e, float sRef, bool forward, float laneLat, int turn, float sy, string what, bool withWord = true, int glyph = 0)
         {
             if (rpArrows.Count > 0 && what != "TWLTL arrow" && what != "centre pocket" && ArrowsRead(e, forward)) return false;   // (LANES 145) this approach has the photograph's
-            float len = (withWord ? WordH + GroupGap + ArrowH : ArrowH) * sy;
+            bool alone = withWord && glyph == 0 && what == ReadArrow;   // (LANES 145, 12-30) the word by itself: its arrow is worn off on the photograph
+            float len = (alone ? WordH : withWord ? WordH + GroupGap + ArrowH : ArrowH) * sy;
             float sLo = forward ? sRef - len : sRef, sHi = forward ? sRef : sRef + len;
             float d0 = t.TrimAt(e, e.a) + 1f, d1 = e.length - t.TrimAt(e, e.b) - 1f;
+            if (what == ReadArrow && PwStreet(e.index)) { d0 = 0f; d1 = e.length; }   // (LANES 145) read on the photograph: it may lie on a crossing's paving (PwFan, SpGlyphs)
             if (sLo < d0 || sHi > d1) { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, "no room", sLo - d0, d1 - sHi); return false; }
             bool prof = LineModel.PlHas(e);   // (LANES 145) on a street with a profile SqueezeLat puts even lanes on the profile's own: the plan's shift is in those already. Counted twice it laid the arrow of a lane on its neighbor's line, or not at all (100 of 186 on the University City lap)
             float sMidG = 0.5f * (sLo + sHi), shMid = prof ? 0f : LineModel.ShiftAt(e, sMidG);
@@ -1269,7 +1271,8 @@ namespace PSXRacing.City
             int wordFrom = glyphLocal.Count;
             if (withWord) Only(glyphLocal);
             int wordTo = glyphLocal.Count;
-            if (glyph != 0) LaneArrow(glyphLocal, glyph);   // DOT-3 (PSX_CITY_TURNLANES): the lane's own arrow from turn:lanes
+            if (alone) { }
+            else if (glyph != 0) LaneArrow(glyphLocal, glyph);   // DOT-3 (PSX_CITY_TURNLANES): the lane's own arrow from turn:lanes
             else Arrow(glyphLocal, turn);
             var pieces = new List<Vector2[]>(glyphLocal.Count);
             var bps = new List<float>(32);

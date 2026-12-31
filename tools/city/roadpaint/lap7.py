@@ -4,7 +4,7 @@ MORE={'Harris back':[6378,13942,13943,13944,13945],'University east':[]}   # beh
 PRE={}
 TODAY='D:/Claude Code/scratch_1224/batch1/ten/Assets/PSXRacing/Resources/'; TW='tmp/e8_ways.txt'   # today's street file, lane plan and car lanes of the neighbors
 import sys,os; sys.argv=['x']; import streetnum as S,roadline as RL,profile as PF,json,csv,collections
-PF.Road.own=json.load(open('rd10/own7.json')); PF.Road.ybars=PF.Road.own.pop('ybars',{}); PF.Road.noses=PF.Road.own.pop('noses',{})   # single places read by eye where the lines' reader took the edge line for a lane line (readings are not in the repo)
+PF.Road.own=json.load(open('rd10/own7.json')); PF.Road.ybars=PF.Road.own.pop('ybars',{}); PF.Road.noses=PF.Road.own.pop('noses',{}); PF.Road.off=json.load(open('rd10/off8.json'))   # single places read by eye where the lines' reader took the edge line for a lane line (readings are not in the repo)
 def roads(verbose=True):
     c=S.city(); u=json.load(open('tmp/uclap.json')); I=set(u['lap'])|set(u['opp']); CH,P=RL.chains(c); rd=PF.Read(c,['rd10/ext10.txt','rd10/ext8.txt','rd10/race7.txt','rd10/pile_a.txt','rd10/pile_b.txt','rd10/ext7.txt']); LN=PF.table(['tmp/race_lines.tsv','tmp/lap_opp_lines.tsv','tmp/ext_lines.tsv','tmp/ext_lines2.tsv','tmp/ext_lines3.tsv','tmp/ext_lines4.tsv','tmp/ext_lines5.tsv']); O={}; PF.Road.sig=PF.signals('D:/Claude Code/scratch_1224/batch1/ten/Assets/PSXRacing/Resources/charlotte_city.bytes')
     PF.Road.pts=json.load(open('rd10/link8.json'))['PTS']

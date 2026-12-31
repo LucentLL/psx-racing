@@ -344,7 +344,18 @@ class Road:
                 k=np.isfinite(b[q])&(np.abs(b[q]-old)<1e-6)&(W>0); b[q]=np.where(k,new_,b[q])
             if sd=='L': s.hi=new_; s.EL=s.EL+d
             else: s.lo=new_; s.lo2=new_; s.ER=s.ER+d
-    cur=(); own={}; unsure=.3; pts={}; force={}   # force = {road: {station: lanes that end (+) or begin (-) at the left}} where the photo says so and the lines do not
+        for sd in 'LR':   # off['road'] = {'L' | 'R': [[[station, metres], ..], ..]}: how far the outer line of the turn lane at that side stands off its place, + = away from the lane: read on pictures in which this line is laid straight (bays.py). Only where such a lane is there
+            q=s.off.get(s.name,{}).get(sd,()); d=np.zeros(len(s.g))
+            if not q: continue
+            on=np.zeros(len(s.g),bool); [on.__setitem__((s.g>=z.o0)&(s.g<=z.c1),True) for z in s.slots if z.kind==sd]
+            for L in q: st,y=map(np.array,zip(*L)); d=np.where((s.g>=st[0])&(s.g<=st[-1])&on,PCH(st,y)(np.clip(s.g,st[0],st[-1])),d)
+            old=s.hi if sd=='L' else s.lo; new_=old+(d if sd=='L' else -d)
+            for b in s.band:
+                i_=1 if sd=='L' else 2
+                if b[0].kind==sd: k=np.isfinite(b[i_])&(np.abs(b[i_]-old)<1e-6); b[i_]=np.where(k,new_,b[i_])
+            if sd=='L': s.hi=new_; s.EL=s.EL+d
+            else: s.lo=new_; s.lo2=new_; s.ER=s.ER-d
+    off={}; cur=(); own={}; unsure=.3; pts={}; force={}   # force = {road: {station: lanes that end (+) or begin (-) at the left}} where the photo says so and the lines do not
     def curbs(s,outer,med):   # curb points -> places of the line r0, where no turn lane stands at that side; only those within 1.5 m of the first fit
         O=[]; C=[]
         for P,sd in((outer,'R'),(med,'L')):
@@ -464,13 +475,13 @@ class Road:
                     for z2,ya2,yb2 in B.get(p+1,()):
                         o_=np.isfinite(yb)&np.isfinite(ya2); d_=o_&(np.abs(yb-ya2)>.05); L_=z.side=='L'; y=np.where(o_,ya2 if L_ else yb,y); y2=np.where(d_,yb if L_ else ya2,y2)
                 pm=None
-                for a,b,ds in PT[p]: add(y,(g>=a)&(g<b),'w',int(ds)); (add(y2,(g>=a)&(g<b),'w',0) if int(ds)==0 else None)
+                for a,b,ds,*bo in PT[p]: add(y,(g>=a)&(g<b),'w',int(ds)); (add(y2,(g>=a)&(g<b),'w',int(ds)) if int(ds)==0 or bo and bo[0] else None)   # a fourth entry 1: both lines of the strip in this style (a bicycle lane that right-turning cars cross)
                 continue
             for z,ya,yb in B[p]:
                 pm=np.array([any(a<=t<b for a,b in LA[p]) for t in g]) if p in LA else None
                 for z2,ya2,yb2 in B.get(p+1,()):   # the line between lane p and lane p+1
-                    rb=s.rbuf(z2); pw_=next((q_[3] for q_ in s.own.get(s.name,{}).get('rbuf',()) if len(q_)>3 and z2.kind=='R' and z2.k==q_[1] and z2.o0-5<q_[0]<z2.c0+5),(-1,1e9)); (add(ya2,(np.asarray(rb)>.04)&(z2.w(g)>.5)&(g>=pw_[0])&(g<pw_[1]),'w',0) if np.ndim(rb) else None)
-                    v1,v2=z.w(g),z2.w(g); v=np.minimum(v1,v2); bf=s.buff(z)-(s.buff(z2) if z2.kind=='L' else 0.) if z.kind=='L' else 0.; sp=(np.asarray(bf)>.04)&(v1>.5)&(v2>.25) if np.ndim(bf) else ((np.asarray(rb)>.04)&(v2>.5) if np.ndim(rb) else np.zeros(n,bool)); (add(yb,sp,'w',0) if np.ndim(bf) else None); y=ya2 if z.side=='L' and not np.ndim(rb) else yb; op=np.array([any(x.o1>x.o0 and x.o0<=t<x.o1 for x in(z,z2)) for t in g])&~sp; th1=(s.p0<=p)&(p<s.p0+s.nT); th2=(s.p0<=p+1)&(p+1<s.p0+s.nT)
+                    rb=s.rbuf(z2); rd=np.zeros(n,bool); [rd.__setitem__((g>=a_)&(g<b_),True) for a_,b_ in s.own.get(s.name,{}).get('stripdots',())]; rd=rd&(np.asarray(rb)>.04)&(z2.w(g)>.02) if np.ndim(rb) and z2.kind=='R' else rd&False; pw_=next((q_[3] for q_ in s.own.get(s.name,{}).get('rbuf',()) if len(q_)>3 and z2.kind=='R' and z2.k==q_[1] and z2.o0-5<q_[0]<z2.c0+5),(-1,1e9)); (add(ya2,(np.asarray(rb)>.04)&(z2.w(g)>.5)&(g>=pw_[0])&(g<pw_[1])&~rd,'w',0) if np.ndim(rb) else None); (add(yb,rd,'w',2),add(ya2,rd,'w',2)) if rd.any() else None   # own['stripdots'] = where turning cars cross the bicycle lane: both its lines are dots
+                    v1,v2=z.w(g),z2.w(g); v=np.minimum(v1,v2); bf=s.buff(z)-(s.buff(z2) if z2.kind=='L' else 0.) if z.kind=='L' else 0.; sp=(np.asarray(bf)>.04)&(v1>.5)&(v2>.25) if np.ndim(bf) else ((np.asarray(rb)>.04)&(v2>.5) if np.ndim(rb) else np.zeros(n,bool)); (add(yb,sp,'w',0) if np.ndim(bf) else None); y=ya2 if z.side=='L' and not np.ndim(rb) else yb; y=np.where(rd,np.nan,y) if rd.any() else y; op=np.array([any(x.o1>x.o0 and x.o0<=t<x.o1 for x in(z,z2)) for t in g])&~sp; th1=(s.p0<=p)&(p<s.p0+s.nT); th2=(s.p0<=p+1)&(p+1<s.p0+s.nT)
                     stop=min([z0.c1 for z0,t in((z,th1),(z2,th2)) if not t[int(max(0,min(n-1,z0.c1-3)))]]+[1e9]) ; turn=~(th1&th2); so_=next((m_ for st_,m_ in s.own.get(s.name,{}).get('solid',()) if abs(st_-stop)<8 and z.kind==z2.kind),s.SOLID); near=turn&((g>stop-so_)|sp)&(not z.kind==z2.kind=='T')&(g<=stop+.5)&(not any(getattr(x,'dots',False) for x in(z,z2)))
                     mg=(v<=.98)&~op&~sp; add(y,(v>.98)&~op&~near&~turn,'w',1); add(y,(v>.25)&mg,'w',2); add(y,((v>.98)|sp)&near&~op,'w',0); far=(g<stop-s.SOLID-45.)&(stop-s.SOLID-45.-max([x.o1 for x in(z,z2)])>60.); far=far|(z.kind==z2.kind!='T');   # between two turn lanes of one side runs a lane line (long dashes), the short dots stand between turn and through (photo: University City Boulevard 1,870 to 1,910 m)
                     add(y,(v>.98)&turn&~near&~op&~far,'w',2); add(y,(v>.98)&turn&~near&~op&far,'w',1); add(y,(v>(.6 if z.o1>z.o0 and z2.o1>z2.o0 and abs(z.o0-z2.o0)<1 else .1))&op,'w',2)
@@ -478,6 +489,7 @@ class Road:
         N=J.copy(); N|=s.gap if s.gap is not None else False; [N.__setitem__(slice(int(max(0,a)),int(b)+1),True) for a,b in tuple(s.open)+tuple(getattr(s,'blank',()))+tuple(s.own.get(s.name,{}).get('noyel',()))]; [(add(s.hi-.05,(g>=a)&(g<b),'w',d),N.__setitem__(slice(int(a),int(b)),True)) for a,b,d in s.wh]; N|=s.noy; add(s.hi-.05,np.isfinite(s.hi),'y',0,N) if not getattr(s,'two',None) else [O.append((y,a_,b_,'y',d_)) for R_,y,a_,b_,d_ in s.two.yellow() if R_ is s]
         E=J.copy(); [E.__setitem__(slice(int(max(0,np.ceil(z.c1)-1)),int(max(np.ceil(z.c1),z.c1+getattr(z,'eo',0 if s.slip(z.c1) else 15)))),True) for z in s.slots if z.side=='R' and z.kind=='R' and z.c0==z.c1]; [E.__setitem__(slice(int(max(0,z.o0-getattr(z,'tip',12))),int(z.o0)+1),True) for z in s.slots if z.side=='R' and z.o0==z.o1 and z.o0>20 and not J[int(max(0,z.o0-6)):int(z.o0)+1].any()]; [E.__setitem__(slice(int(a),int(b)),True) for a,b in tuple(s.eoff)+tuple(s.own.get(s.name,{}).get('noedge',()))]   # own['noedge'] = stretches with no edge line at the curb on the photo | open at the mouth a right turn lane ends at
         for a,b in s.mouths(): E[int(max(0,a)):int(max(0,b))+1]=True
+        ed_=s.own.get(s.name,{}).get('edgedots',()); [E.__setitem__(slice(int(a),int(b)),True) for a,b in ed_]; [add(s.lo2+.05,(g>=a)&(g<b)&~J,'w',2) for a,b in ed_]   # own['edgedots'] = across the mouth of a side street the photo has the edge line as short dots (North Tryon beside the bicycle lane, 12-30)
         if s.shR>.9 or s.edge: add(s.lo2+.05,np.isfinite(s.lo2),'w',0,E)   # the white edge line where a shoulder lies beside the lanes
         cut=s.own.get(s.name,{}).get('cut',())   # own['cut'] = stretches without any line on the photo, the yellow one included (the opening of a side street the map has not)
         if cut:
@@ -489,6 +501,10 @@ class Road:
             st_,y_=map(np.array,zip(*pts)); y=np.where((g>=st_[0])&(g<=st_[-1]),PCH(st_,y_)(np.clip(g,st_[0],st_[-1])),np.nan); O.append((y,int(st_[0]),int(st_[-1]),col,ds))
         for pts,col,ds in s.extra.get(s.name,()):   # single lines read on the photo (a curve that leads a turn lane through the opening)
             z=np.array(sorted(s.sy(p) for p in pts)); y=np.where((g>=z[0,0])&(g<=z[-1,0]),np.interp(g,z[:,0],z[:,1]),np.nan); O.append((y,int(z[0,0]),int(z[-1,0]),col,ds))
+        U=[]   # two lanes of one number behind each other gave the line beside them twice: one stroke is enough
+        for o in O:
+            if not any(o[1]==q[1] and o[2]==q[2] and o[3]==q[3] and o[4]==q[4] and np.allclose(np.asarray(o[0],float)[int(max(0,o[1])):int(o[2])],np.asarray(q[0],float)[int(max(0,o[1])):int(o[2])],atol=.02,equal_nan=True) for q in U): U.append(o)
+        O=U
         return O
     street=()   # places of crossings that the build's street file has and the map of the readings has not
     extra={}; pw=()   # pw = [road, x, z, k]: places read on the photo of the line k lanes to the right of the through lanes' left edge
