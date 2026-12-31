@@ -27,7 +27,7 @@ namespace PSXRacing.EditorTools
         public static void Run()
         {
             dir = Env("PSX_RS_OUT", Env("PSX_PEOPLE_OUT", "RaceShots")); Directory.CreateDirectory(dir); log.Clear(); fails = 0; TitleScreen.Skip = true; plan = new List<(int, int, string, bool, string)>();
-            string asked = Env("PSX_RS_PLAN", "GillespieGap:noon"); if (asked == "cups") asked = string.Join(",", LifeSim.Events.All.Where(e => !e.street).SelectMany(e => e.races).SelectMany(r => r.tracks).Distinct().Select(s => s + ":noon:flag"));   // (every road of the sanctioned cups)
+            string asked = Env("PSX_RS_PLAN", "GillespieGap:noon"); if (asked == "cups") asked = string.Join(",", LifeSim.Events.All.Where(e => !e.street && !e.drag).SelectMany(e => e.races).SelectMany(r => r.tracks).Distinct().Select(s => s + ":noon:flag"));   // (every road of the sanctioned cups; the drag strip has its own starter and no flagger)
             foreach (var item in asked.Split(','))
             {
                 var p = item.Split(':'); if (!TrackCatalog.TryIndexOf(p[0].Trim(), out int v)) { fails++; L("FAIL no venue " + p[0]); continue; } if (!File.Exists(PathOf(v))) { fails++; L("FAIL no scene " + p[0]); continue; }

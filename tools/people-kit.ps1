@@ -27,5 +27,5 @@ foreach ($a in $files + (Get-Item -LiteralPath "$Kit\kit.txt")) {
 }
 # (a figure struck from the kit goes from the project too)
 $names = @{}; foreach ($a in $files) { $names[$a.Name] = 1 }
-foreach ($b in Get-ChildItem -LiteralPath $to -File | Where-Object { $_.Name -match '^[ptcnro]\d{3}\.' }) { if (-not $names.ContainsKey($b.Name) -and -not ($b.Name -match '\.bytes\.meta$')) { Remove-Item -LiteralPath $b.FullName -Confirm:$false } }
+foreach ($b in Get-ChildItem -LiteralPath $to -File | Where-Object { $_.Name -match '^([ptcnro]\d{3}|w[cms]_\w+)\.' }) { if (-not $names.ContainsKey($b.Name) -and -not ($b.Name -match '\.bytes\.meta$')) { Remove-Item -LiteralPath $b.FullName -Confirm:$false } }
 Write-Host "PEOPLEKIT OK $($files.Count) files in $to, $n copied"

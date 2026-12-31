@@ -81,6 +81,7 @@ namespace PSXRacing.EditorTools
                     Drivers.Clear(); DriveSide.Override = null; foreach (var g in away) g.SetActive(true);
                 }
             if (parts.Contains("cost")) Cost(mine, field, pairs);
+            if (parts.Contains("made")) Extremes(mine);
             if (parts.Contains("all")) All(mine);
             if (parts.Contains("dark")) Dark(mine);
             if (parts.Contains("panes")) foreach (var key in Keys()) Panes(mine, key);
@@ -153,6 +154,35 @@ namespace PSXRacing.EditorTools
             catch (System.Exception e) { L("FAIL panes " + key + ": " + e); }
             finally { Drivers.Clear(); DriveSide.Override = null; Object.DestroyImmediate(mask); Object.DestroyImmediate(baked); }
         }
+
+        /// <summary>Made people for the tool (People/Wear.cs), by number: 1001 the tallest and heaviest, 1002 the smallest and leanest, 1003 one as anybody makes him, 1004 tall and lean, 1005 small and heavy.</summary>
+        static void MadeOnes()
+        {
+            if (!Wear.Ready) return; Wear.Look L_(string of, int frame, int cm, int kg) { var l = Wear.Start(System.Array.FindIndex(Wear.ReadyLooks, q => q.name == of)); l.frame = frame; l.height = cm; l.weight = kg; return l; }
+            var all = new[] { L_("GARAGE", 2, Wear.HighCm, Wear.HeavyBy), L_("CLUB", 1, Wear.LowCm, Wear.LeanBy), L_("STREET", 0, 178, 5), L_("TRACKSIDE", 1, Wear.HighCm, Wear.LeanBy), L_("DOWNTOWN", 2, Wear.LowCm, Wear.HeavyBy) };
+            for (int i = 0; i < all.Length; i++) if (!PeopleKit.Has(Wear.Id + 1 + i) || PeopleKit.Load(Wear.Id + 1 + i) == null) Wear.Aside(all[i], Wear.Id + 1 + i); Wear.Close();
+        }
+
+        /// <summary>The extremes in every car that has a driver: the measures, and a look at the ones named in PSX_DRV_ONLY.</summary>
+        static void Extremes(CarController car)
+        {
+            foreach (var o in Object.FindObjectsByType<CarController>(FindObjectsSortMode.None)) if (o != car && Vector3.Distance(o.transform.position, car.transform.position) < 30f) o.gameObject.SetActive(false);
+            Hour("day"); var see = Env("PSX_DRV_ONLY", "rx7_fd_93").Split(','); foreach (var key in Keys())
+            {
+                try
+                {
+                    var body = Shell(car, key); if (body == null || !Drivers.Masked(body)) continue; Steer(car, 0f); float side = DriveSide.IsRHD(car) ? 1f : -1f; var t = car.transform; Vector3 P(float x, float y, float z) => t.TransformPoint(new Vector3(x, y, z));
+                    foreach (int id in new[] { 8, 1001, 1002, 1004, 1005 })
+                    {
+                        MadeOnes(); var seat = Drivers.Put(car, id); if (seat == null || seat.Root == null) { L($"FAIL {id} does not sit in {key}"); continue; } Drivers.Step(0f); L($"made: {key} {id} at {seat.Root.localPosition:F2} moved {seat.Shift:F2}, fit {seat.Fit.scale:0.000} x {seat.Fit.ScaleY / seat.Fit.scale:0.000} x {seat.Fit.widthFit:0.000}"); Inside(seat, body, 0f); float eye = seat.Root.localPosition.y;
+                        if (see.Contains(key)) { Small($"made_{key}_{id}_side", P(side * 3.3f, eye + 0.1f, -0.1f), P(0f, eye - 0.25f, -0.15f), 34f); Small($"made_{key}_{id}_front", P(side * 1.3f, eye + 0.35f, 4.6f), P(0f, eye - 0.25f, 0f), 24f); if (id != 8) { Drivers.Clear(); CarBodyShown(body, false); seat = Drivers.Put(car, id); Drivers.Step(0f); Small($"made_{key}_{id}_bare", P(side * 2.6f, eye + 0.1f, 0.6f), P(side * 0.35f, eye - 0.3f, 0f), 34f); CarBodyShown(body, true); } }
+                    }
+                }
+                catch (System.Exception e) { L("FAIL " + key + ": " + e); }
+                finally { Drivers.Clear(); DriveSide.Override = null; }
+            }
+        }
+        static void CarBodyShown(CarBody b, bool on) => b.bodyRenderer.enabled = on;
 
         /// <summary>One look into every car that has a driver.</summary>
         static void All(CarController car)
@@ -234,7 +264,7 @@ namespace PSXRacing.EditorTools
         {
             var body = Shell(car, key); if (body == null) { L("FAIL no shell " + key); return; }
             var spec = SpecFor(key); bool rhd = DriveSide.IsRHD(car); var box = car.GetComponent<BoxCollider>(); var t = car.transform; L($"{who}: {key} as {(spec != null ? spec.id : "-")}, {(rhd ? "right" : "left")} hand drive, figure {id:000}, {CarHD.Diag(body.bodyRenderer.sharedMaterial)}");
-            Steer(car, 0f); var seat = Drivers.Put(car, id); if (seat == null || seat.Root == null) { L($"FAIL nobody sits in {key} (mask {Drivers.Masked(body)}, kit loop of the seat {(PeopleKit.Load(id) != null ? PeopleKit.Load(id).LoopOf(Drivers.SeatKind) : -9)})"); return; }
+            Steer(car, 0f); MadeOnes(); var seat = Drivers.Put(car, id); if (seat == null || seat.Root == null) { L($"FAIL nobody sits in {key} (mask {Drivers.Masked(body)}, kit loop of the seat {(PeopleKit.Load(id) != null ? PeopleKit.Load(id).LoopOf(Drivers.SeatKind) : -9)})"); return; }
             L($"  sits at {seat.Root.localPosition:F3}, fit {seat.Fit.scale:0.000} x {seat.Fit.ScaleY / seat.Fit.scale:0.000} high x {seat.Fit.widthFit:0.000} wide, {seat.Man.sharedMesh.vertexCount} corners, {seat.Man.sharedMesh.GetIndexCount(0) / 3} triangles; shell {body.bodyFilter.sharedMesh.triangles.Length / 3}");
             foreach (float s in new[] { 0f, 10f, -10f }) { Steer(car, s); Drivers.Step(0f); Inside(seat, body, s); }
             if (parts.Contains("two"))

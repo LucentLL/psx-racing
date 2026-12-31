@@ -50,11 +50,27 @@ namespace PSXRacing.People
         /// This figure as soon as he is here; the one before stays until then. Once he stands, those <paramref name="next"/> to him are fetched while he is
         /// looked at, so that a step finds them loaded.
         /// </summary>
-        public void Ask(int figure, params int[] next) { want = figure; beside = next; if (id == figure && who != null) want = 0; }
+        public void Ask(int figure, params int[] next) { if (figure == Wear.Id) { Dress(); return; } want = figure; beside = next; if (id == figure && who != null) want = 0; }
+
+        /// <summary>THE PAGE OF THE PERSON HE MAKES: Wear.Draft was changed. He is put there anew as soon as its pieces are here, turned as he was;
+        /// until then the one before stays.</summary>
+        public void Dress() { if (!wearing) { wearing = true; Wear.Users++; } dress = true; want = 0; beside = System.Array.Empty<int>(); }
+        bool dress, wearing, taken = true; public bool Dressing => dress;
+        /// <summary>The head from near (hair, face, a hat), or the whole figure: a soft move of the eye.</summary>
+        public void Near(bool head) => nearWant = head ? 1f : 0f;
+        float near, nearWant;
+        /// <summary>The head alone, standing still (a card's picture).</summary>
+        public void Portrait() { portrait = true; near = nearWant = 1f; } bool portrait;
 
         /// <summary>One frame of the fetching.</summary>
         void Fetch()
         {
+            // (a slider that moves asks anew every frame: his skin is there one frame after he is, so between two of him one picture is taken)
+            if (dress && (id != Wear.Id || taken) && Wear.Come())
+            {
+                dress = false; bool first = id != Wear.Id || who == null; float at = yaw, c = coast, s = spin, from = startAt;
+                if ((first || who.fig.mesh != who.Skin.sharedMesh) && Show(Wear.Id) && !first) { yaw = at; coast = c; spin = s; startAt = from; taken = false; }
+            }
             // (one that was asked for is always finished, also when the player has gone on: he may come back)
             for (int i = 0; i < coming.Count; i++) if (coming[i].Step(coming[i].id == want)) { int k = coming[i].id; coming.RemoveAt(i); Held(k); break; }   // (one set of meshes a frame)
             if (want != 0) { if (PeopleKit.Has(want)) { int k = want; want = 0; Show(k); } else Bring(want); return; }
@@ -96,7 +112,7 @@ namespace PSXRacing.People
         void OnDestroy()
         {
             if (rig != null) Kill(rig);
-            foreach (var c in coming) c.Leave(); coming.Clear(); foreach (int k in kept) PeopleLife.Drop(k); kept.Clear();
+            foreach (var c in coming) c.Leave(); coming.Clear(); foreach (int k in kept) PeopleLife.Drop(k); kept.Clear(); if (wearing && --Wear.Users == 0) Wear.Close();
             foreach (var m in new[] { like, shade, floorMat, glowMat }) if (m != null) Kill(m);
             Targets(0, 0);
         }
@@ -114,13 +130,14 @@ namespace PSXRacing.People
         // ---- the turn --------------------------------------------------------------------------------------------------------------------
         void Turn(float now, float dt)
         {
+            if (portrait) return;
             float stick = CarViewer.TurnInput(); if (stick != 0f) { yaw -= stick * 200f * dt; Rest(now); }
             if (!held && coast != 0f) { yaw += coast * dt; coast *= Mathf.Exp(-5f * dt); if (Mathf.Abs(coast) < 1f) coast = 0f; }
             spin = Mathf.MoveTowards(spin, !held && now >= startAt ? TurnDegPerSec : 0f, TurnDegPerSec * dt); yaw += spin * dt;
         }
 
         void Rest(float now) { startAt = now + WaitS; spin = 0f; }
-        public void OnBeginDrag(PointerEventData e) { held = true; coast = 0f; Rest(Time.unscaledTime); }
+        public void OnBeginDrag(PointerEventData e) { if (portrait) return; held = true; coast = 0f; Rest(Time.unscaledTime); }
         public void OnDrag(PointerEventData e)
         {
             // (the stage's width is about one turn, on any screen)
@@ -143,6 +160,8 @@ namespace PSXRacing.People
             table.localRotation = Quaternion.Euler(0f, yaw, 0f);
             float aspect = (float)shown.width / shown.height, half = Mathf.Tan(Fov * 0.5f * Mathf.Deg2Rad), high = Mathf.Max(ShownM, who.fig.top + UnderM + 0.12f);
             float away = Mathf.Max(high * 0.5f / half, WideM * 0.5f / (half * aspect)); var mid = table.position + Vector3.up * (high * 0.5f - UnderM);
+            near = Mathf.MoveTowards(near, nearWant, Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f) * 3.2f);
+            if (near > 0f) { float e = near * near * (3f - 2f * near); away = Mathf.Lerp(away, Mathf.Max(0.56f * 0.5f / half, 0.44f * 0.5f / (half * aspect)), e); mid = Vector3.Lerp(mid, table.position + Vector3.up * (who.fig.crown - 0.18f), e); }
             if (closeM > 0f) { away = Mathf.Max(0.6f, closeM * 0.5f / half); mid = table.position + Vector3.up * (who.fig.top - closeM * 0.46f); }
             cam.aspect = aspect; cam.transform.position = mid + Quaternion.Euler(PitchDeg, 0f, 0f) * new Vector3(0f, 0f, -away); cam.transform.rotation = Quaternion.LookRotation(mid - cam.transform.position, Vector3.up);
 
@@ -155,7 +174,7 @@ namespace PSXRacing.People
             if (RenderPipeline.SupportsRenderRequest(cam, req)) RenderPipeline.SubmitRenderRequest(cam, req);
             else { cam.targetTexture = big; cam.Render(); cam.targetTexture = null; }
             Graphics.Blit(big, shown);
-            Shader.SetGlobalFloat(BlobFadeId, blob); globals.Apply();
+            Shader.SetGlobalFloat(BlobFadeId, blob); globals.Apply(); taken = true;
             if (view.texture != shown) view.texture = shown; view.color = Color.white;
         }
 

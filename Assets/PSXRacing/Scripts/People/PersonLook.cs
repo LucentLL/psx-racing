@@ -28,6 +28,8 @@ namespace PSXRacing.People
         public float height, build;
         /// <summary>Empty = as painted.</summary>
         public string colors = "";
+        /// <summary>THE PERSON HE MADE (save version 41, Wear.cs): the look as text; empty = the ready figure above, which stays in the record for a build without the wardrobe.</summary>
+        public string wear = "";
 
         public static string KeyOf(int figure) => Pack + figure.ToString("000");
 
@@ -38,10 +40,16 @@ namespace PSXRacing.People
             return new PersonLook { version = Format, body = k, head = k, hair = k, top = k, bottom = k, shoes = k };
         }
 
-        public bool Chosen => version > 0 && FigureOf(body) > 0;
+        /// <summary>A person he made; <paramref name="ready"/>: the ready figure he had, for a build that has no wardrobe.</summary>
+        public static PersonLook Of(Wear.Look look, int ready) { var p = Of(ready > 0 && ready <= 100 ? ready : Default); p.wear = look.Json; return p; }
+        public bool Made => version > 0 && !string.IsNullOrEmpty(wear);
+        /// <summary>The ready figure of the record, whatever else he wears.</summary>
+        public int ReadyFigure { get { int n = version > 0 ? FigureOf(body) : 0; return n > 0 ? n : Default; } }
+
+        public bool Chosen => version > 0 && (Made || FigureOf(body) > 0);
 
         /// <summary>The ready figure to draw today: the one chosen, else the default. A key of a later build that this one cannot read is the default too.</summary>
-        public int Figure { get { int n = version > 0 ? FigureOf(body) : 0; return n > 0 ? n : Default; } }
+        public int Figure => Made && Wear.Ready ? Wear.Id : ReadyFigure;
 
         static int FigureOf(string key) =>
             key != null && key.Length == Pack.Length + 3 && key.StartsWith(Pack, StringComparison.Ordinal) && int.TryParse(key.Substring(Pack.Length), out int n) && n >= 1 && n <= 100 ? n : 0;

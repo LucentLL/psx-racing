@@ -21,6 +21,7 @@ namespace PSXRacing.LifeSim
 
         void AskPerson(RectTransform root, string chosen) => PersonPage(root, "NEXT", (page, again) =>
         {
+            wizMade = null;
             licenseBack = () => { if (page == null) return; page.gameObject.SetActive(true); again(); };
             page.gameObject.SetActive(false); AskLicense(root, chosen);
         }, "<  BACK", page =>
@@ -28,10 +29,13 @@ namespace PSXRacing.LifeSim
             page.SetParent(null); Destroy(page.gameObject); licenseBack = null; WirePanelNavigation(root);
             WizardPlanLinks(root); var w = GetComponent<MenuNavWatch>(); if (w != null) w.applied = () => { if (root != null) WizardPlanLinks(root); };
             foreach (var s in root.GetComponentsInChildren<Selectable>(false)) if (s.name == "Btn_NEXT: PICK A CAR") MenuNav.Select(s);
+        }, onMade: (page, again, look) =>
+        {
+            wizMade = look; licenseBack = () => { if (page != null) creatorOpen?.Invoke(); }; AskLicense(root, chosen);   // (BACK from there: his own person again, as he left him)
         });
 
         /// <summary>The page itself, over <paramref name="root"/>. <paramref name="yes"/> hands on the page and the way to put the cursor back on it.</summary>
-        RectTransform PersonPage(RectTransform root, string yes, System.Action<RectTransform, System.Action> onYes, string no, System.Action<RectTransform> onNo, string note = null, bool keepHeads = false)
+        RectTransform PersonPage(RectTransform root, string yes, System.Action<RectTransform, System.Action> onYes, string no, System.Action<RectTransform> onNo, string note = null, bool keepHeads = false, System.Action<RectTransform, System.Action, Wear.Look> onMade = null)
         {
             var list = PeopleCast.Select; if (wizPerson < 0) wizPerson = Mathf.Max(0, System.Array.IndexOf(list, PersonLook.Default));
             var page = MenuKit.Stretch(root, "Person", Vector2.zero, Vector2.one, 0f, 0f, 0f, 0f, tunnelBlack ? new Color(0.045f, 0.045f, 0.045f, 1f) : new Color(0.08f, 0.08f, 0.08f, 1f));
@@ -84,16 +88,26 @@ namespace PSXRacing.LifeSim
                 }
             }
 
-            Button next = null, back = null;
+            Button next = null, back = null, own = null;
             void Cursor(Selectable on)
             {
-                MenuNav.Column(new Selectable[] { next, back }); MenuNav.Select(on);
+                MenuNav.Column(own != null ? new Selectable[] { next, back, own } : new Selectable[] { next, back }); MenuNav.Select(on);
                 MenuNav.Defer(MenuNav.Watch(gameObject, next), null, null, null);   // (no grid: the arrows are not on the cursor's way)
             }
             void Back() => onNo(page);
             next = MenuKit.Button(page, yes, new Vector2(1f, 0f), new Vector2(-Side, Foot + 62f), new Vector2(colW, 62f), () => onYes(page, () => Cursor(next)), MenuKit.Body, new Color(0.62f, 0.48f, 0.12f, 1f));
             back = MenuKit.Button(page, no, new Vector2(1f, 0f), new Vector2(-Side, Foot), new Vector2(colW, 52f), Back, MenuKit.Small);
-            foreach (var b in new[] { next, back }) b.gameObject.AddComponent<ShowroomBrowseKeys>().browse = Step;
+            if (onMade != null && Wear.Ready)
+            {
+                // a person of his own: the page over this one, which waits (LifeHomeScreen.Creator.cs)
+                void Create()
+                {
+                    var from = creatorFrom ?? wizMade ?? (S != null && S.person != null && S.person.Made ? Wear.Read(S.person.wear) : Wear.Start(Random.Range(0, Wear.ReadyLooks.Length))); creatorFrom = null;
+                    page.gameObject.SetActive(false); creatorOver = CreatorPage(root, from.Copy(), look => { creatorOver = null; onMade(page, () => Cursor(next), look); }, () => { creatorOver = null; page.gameObject.SetActive(true); Cursor(own); });
+                }
+                own = MenuKit.Button(page, wizMade != null || S != null && S.person != null && S.person.Made ? "CHANGE YOUR OWN" : "CREATE YOUR OWN", new Vector2(1f, 0f), new Vector2(-Side, Foot + 62f + 74f), new Vector2(colW, 62f), Create, MenuKit.Small, new Color(0.20f, 0.26f, 0.34f, 1f)); creatorOpen = Create;
+            }
+            foreach (var b in new[] { next, back, own }) if (b != null) b.gameObject.AddComponent<ShowroomBrowseKeys>().browse = Step;
             var keys = page.gameObject.AddComponent<PersonPageKeys>(); keys.step = Step; keys.back = Back; keys.heads = keepHeads ? null : heads;
             Cursor(next); Stand(); return page;
         }
@@ -109,7 +123,9 @@ namespace PSXRacing.LifeSim
 
         // ---- a career that is already there (owner, 2026-12-30: existing careers pick once) ---------------------------------------------------
         /// <summary>The page over the house; everything of the house waits under it.</summary>
-        RectTransform personOver; int personShut = -1;
+        RectTransform personOver, creatorOver; int personShut = -1;
+        /// <summary>The door of the page that is up, and what the creator opens with (the window changed its shape while it was up).</summary>
+        System.Action creatorOpen; Wear.Look creatorFrom;
         bool personFirst;
         bool PersonBusy => personOver != null || personShut == Time.frameCount;
 
@@ -128,8 +144,8 @@ namespace PSXRacing.LifeSim
         /// <summary>From OPTIONS, any day: the same page with the one he is on it, and BACK.</summary>
         void OpenPerson(bool first)
         {
-            wizPerson = Mathf.Max(0, System.Array.IndexOf(PeopleCast.Select, S.person != null ? S.person.Figure : PersonLook.Default));
-            personFirst = first; PutPerson();
+            wizPerson = Mathf.Max(0, System.Array.IndexOf(PeopleCast.Select, S.person != null ? S.person.ReadyFigure : PersonLook.Default));
+            personFirst = first; wizMade = null; PutPerson(); if (S.person != null && S.person.Made && Wear.Ready) creatorOpen?.Invoke();
         }
 
         void PutPerson() => personOver = PersonPage((RectTransform)canvas.transform, "THIS IS ME", (page, again) =>
@@ -141,7 +157,11 @@ namespace PSXRacing.LifeSim
         {
             if (personFirst) { if (S.person == null) S.person = new PersonLook(); S.person.asked = true; LifeSimManager.Save(); }
             ShutPerson();
-        }, personFirst ? "You can change this any day in OPTIONS." : null, keepHeads: true);
+        }, personFirst ? "You can change this any day in OPTIONS." : null, keepHeads: true, onMade: (page, again, look) =>
+        {
+            string was = S.person != null ? S.person.wear : ""; if (S.person == null || !S.person.Made || was != look.Json) { S.person = PersonLook.Of(look, S.person != null ? S.person.ReadyFigure : 0); LifeSimManager.Save(); }
+            ShutPerson();
+        });
 
         void ShutPerson()
         {
@@ -154,7 +174,8 @@ namespace PSXRacing.LifeSim
         void PersonAgain()
         {
             if (personOver == null) return;
-            var gone = personOver.gameObject; gone.SetActive(false); Destroy(gone); PutPerson();
+            var made = creatorOver != null ? creatorOver.GetComponent<PersonCreator>() : null; Wear.Look at = made != null ? made.Look.Copy() : null; if (creatorOver != null) { ShutCreator(creatorOver); creatorOver = null; }
+            var gone = personOver.gameObject; gone.SetActive(false); Destroy(gone); PutPerson(); if (at != null) { creatorFrom = at; creatorOpen?.Invoke(); }
         }
 
         const string PersonDoor = "WHO ARE YOU?";
@@ -162,15 +183,16 @@ namespace PSXRacing.LifeSim
         /// <summary>OPTIONS' first card: his name, his face, and the way to the page. Returns the top of what comes under it.</summary>
         float PersonCard(float y)
         {
-            const float H = 92f; float l = -ColW * 0.5f; bool chosen = S.person != null && S.person.Chosen; int him = S.person != null ? S.person.Figure : PersonLook.Default;
+            const float H = 92f; float l = -ColW * 0.5f; bool chosen = S.person != null && S.person.Chosen, made = S.person != null && S.person.Figure == Wear.Id; int him = S.person != null ? S.person.Figure : PersonLook.Default;
             var b = CdButton("Btn_" + PersonDoor, ColL, y, ColW, H, CdPressBg, () => OpenPerson(false));
             var frame = PcRect(b.transform, "Face", l + 14f, -11f, 70f, 70f, MenuKit.Accent); frame.GetComponent<Image>().raycastTarget = false;
             var face = MenuKit.Stretch(frame, "Head", Vector2.zero, Vector2.one, 2f, 2f, 2f, -2f).gameObject.AddComponent<RawImage>(); face.raycastTarget = false;
-            face.enabled = HeadAt(HeadPlaces(Resources.Load<TextAsset>("People/facelist")), him, out var at); if (face.enabled) { face.texture = Resources.Load<Texture2D>("People/faces"); face.uvRect = at; }
+            if (made) { var small = face.gameObject.AddComponent<PersonStage>(); small.Portrait(); small.Ask(Wear.Id); }   // (no sheet of heads has him: he looks out of his own small window)
+            face.enabled = HeadAt(HeadPlaces(Resources.Load<TextAsset>("People/facelist")), him, out var at) || made; if (!made && face.enabled) { face.texture = Resources.Load<Texture2D>("People/faces"); face.uvRect = at; }
             float pw = CdPill(b.transform, chosen ? "CHANGE" : "CHOOSE", l + ColW - 44f, -(H - 28f) * 0.5f, StWaitBg);
             CdChevron(b.transform, l + ColW - 14f, -(H - 36f) * 0.5f, 36f); float tw = ColW - 102f - pw - 60f;
             EvLine(string.IsNullOrEmpty(S.playerName) ? "DRIVER" : S.playerName.ToUpperInvariant(), 28, l + 102f, -12f, tw, 36f, Color.white, TextAnchor.MiddleLeft, true, b.transform);
-            EvLine(chosen ? "This is you: figure " + him.ToString("000") + "." : "Who are you? Nobody is chosen yet.", 22, l + 102f, -50f, tw, 28f, EvSilver, TextAnchor.MiddleLeft, false, b.transform);
+            EvLine(made ? "This is you, as you made yourself." : chosen ? "This is you: figure " + him.ToString("000") + "." : "Who are you? Nobody is chosen yet.", 22, l + 102f, -50f, tw, 28f, EvSilver, TextAnchor.MiddleLeft, false, b.transform);
             return y - H - 12f;
         }
 
@@ -178,7 +200,7 @@ namespace PSXRacing.LifeSim
         void KeepPerson()
         {
             if (!PersonPageOn || wizPerson < 0) return;
-            LifeSimManager.State.person = PersonLook.Of(PeopleCast.Select[wizPerson]); LifeSimManager.Save();
+            LifeSimManager.State.person = wizMade != null ? PersonLook.Of(wizMade, PeopleCast.Select[wizPerson]) : PersonLook.Of(PeopleCast.Select[wizPerson]); LifeSimManager.Save();
         }
     }
 

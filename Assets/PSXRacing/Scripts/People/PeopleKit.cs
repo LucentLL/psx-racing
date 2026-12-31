@@ -26,12 +26,12 @@ namespace PSXRacing.People
             public Vector3[] at;
             public Mesh mesh;
             /// <summary>The pack's own paint: only read from the build when somebody wears it (the look's row off, or a figure without the new maps).</summary>
-            public Texture2D Sheet => sheet != null ? sheet : sheet = PeopleKit.Sheet('t', id);
-            internal Texture2D sheet;
+            public Texture Sheet => sheet != null ? sheet : id >= Wear.Id ? color : sheet = PeopleKit.Sheet('t', id);
+            internal Texture sheet;
             /// <summary>THE LOOK (LAB "peoplelook"): the same mesh with round bodies lit round, and calmer colors with their own relief, roughness and
             /// the shade where cloth always lies near cloth. Null: this figure has none (a kit from before).</summary>
             public Mesh meshNew;
-            public Texture2D color, relief, rough, shade;
+            public Texture color, relief, rough, shade;
             public bool HasLook => meshNew != null && color != null && relief != null && rough != null && shade != null;
             public Loop[] loops;
             readonly Dictionary<int, Mesh> still = new Dictionary<int, Mesh>();
@@ -100,26 +100,39 @@ namespace PSXRacing.People
             }
             Vector3[] stillAt; int stillOf = -1;
 
-            internal void Drop() { Drivers.Let(this); Kill(mesh); Kill(meshNew); foreach (var m in still.Values) Kill(m); still.Clear(); foreach (var m in shades.Values) Kill(m); shades.Clear(); foreach (var t in new[] { sheet, color, relief, rough, shade }) if (t != null) Resources.UnloadAsset(t); }
+            internal void Drop() { Bare(); if (id >= Wear.Id) { Wear.Gone(this); return; } foreach (var t in new[] { sheet, color, relief, rough, shade }) if (t != null) Resources.UnloadAsset(t); }
+            void Bare() { Drivers.Let(this); Kill(mesh); if (meshNew != mesh) Kill(meshNew); foreach (var m in still.Values) Kill(m); still.Clear(); foreach (var m in shades.Values) Kill(m); shades.Clear(); }
+
+            /// <summary>The made person (Wear.cs) in another shape: whoever shows him is put there anew.</summary>
+            internal void Renew(Vector3[] at_, Vector3[] normals, Vector2[] places, BoneWeight[] weights, int[] faces)
+            {
+                Bare(); stillAt = null; stillOf = -1; v = at_; n = normals; uv = places; w = weights; tris = faces; var bind = new Matrix4x4[bones]; for (int i = 0; i < bones; i++) bind[i] = Matrix4x4.Translate(-at[i]);
+                var m = new Mesh { name = "Person " + id, hideFlags = HideFlags.DontSave }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(tris, 0); m.boneWeights = w; m.bindposes = bind; m.RecalculateBounds(); m.UploadMeshData(true); mesh = meshNew = m;
+            }
             static void Kill(Object o) { if (o == null) return; if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
         }
 
         static readonly Dictionary<int, Figure> have = new Dictionary<int, Figure>();
         static int ready;   // 0 not looked, 1 there, 2 not there
+        static bool wear;
+        /// <summary>The kit has the wardrobe too (Wear.cs).</summary>
+        internal static bool HasWear => Ready && wear;
+        internal static void Give(int id, Figure f) => have[id] = f;
 
         /// <summary>The kit was staged into this build.</summary>
         public static bool Ready
         {
             get
             {
-                if (ready == 0) { var t = Resources.Load<TextAsset>("People/kit"); ready = t != null ? 1 : 2; if (t != null) Resources.UnloadAsset(t); }
+                if (ready == 0) { var t = Resources.Load<TextAsset>("People/kit"); ready = t != null ? 1 : 2; if (t != null) { wear = t.text.Contains("wearmoves.bytes "); Resources.UnloadAsset(t); } }
                 return ready == 1;
             }
         }
 
         public static Figure Load(int id)
         {
-            if (have.TryGetValue(id, out var f)) return f;
+            Figure f; if (id == Wear.Id) { Wear.Come(true); have.TryGetValue(id, out f); return f; }
+            if (have.TryGetValue(id, out f)) return f;
             var t = Ready ? Resources.Load<TextAsset>("People/p" + id.ToString("000")) : null;
             if (t != null)
             {
@@ -190,7 +203,7 @@ namespace PSXRacing.People
             static readonly List<int> asked = new List<int>();
             public Coming(int figure)
             {
-                id = figure; asked.Add(id); three = id.ToString("000"); which = "cnro";   // (the page wears the new look; the pack's paint is read when somebody in the crowd wears it)
+                id = figure; asked.Add(id); three = id.ToString("000"); which = "cnro"; if (id == Wear.Id) return;   // (the page wears the new look; the pack's paint is read when somebody in the crowd wears it)
                 raw = Resources.LoadAsync<TextAsset>("People/p" + three);
                 maps = new ResourceRequest[which.Length];
             }
@@ -201,6 +214,7 @@ namespace PSXRacing.People
             /// <paramref name="hurry"/> (the player waits for him) all at once.</summary>
             public bool Step(bool hurry)
             {
+                if (id == Wear.Id) return over || Wear.Come() && End();
                 if (over || have.ContainsKey(id)) return End();
                 for (int i = 0; i < maps.Length; i++) { if (maps[i] == null) maps[i] = Resources.LoadAsync<Texture2D>("People/" + which[i] + three); if (!hurry && !maps[i].isDone) break; }
                 if (work == null)
@@ -223,14 +237,14 @@ namespace PSXRacing.People
             /// <summary>The page has gone: what still arrives is let go (unless the page is up again and waits for the same one).</summary>
             public void Leave()
             {
-                if (over) return; End(); int who = id;
+                if (over) return; End(); int who = id; if (id == Wear.Id) return;
                 void Free(ResourceRequest m) => m.completed += _ => { if (m.asset != null && !have.ContainsKey(who) && !asked.Contains(who)) Resources.UnloadAsset(m.asset); };
                 if (work == null) Free(raw); foreach (var m in maps) if (m != null) Free(m);
             }
         }
 
         /// <summary>He is loaded: Load costs nothing.</summary>
-        public static bool Has(int id) => have.ContainsKey(id);
+        public static bool Has(int id) => have.ContainsKey(id) && (id != Wear.Id || Wear.Dressed);
 
         static Vector3 V3(System.IO.BinaryReader r) => new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
     }

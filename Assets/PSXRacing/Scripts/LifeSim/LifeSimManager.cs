@@ -1609,6 +1609,7 @@ namespace PSXRacing.LifeSim
             if (s.saveVersion < 38) MigrateToTrunk(s);
             if (s.saveVersion < 39) MigrateToPistons(s);
             if (s.saveVersion < 40) MigrateToShells(s);
+            if (s.saveVersion < 41) MigrateToWear(s);
             RepairPreCareerMisses(s);
         }
 
@@ -1654,6 +1655,17 @@ namespace PSXRacing.LifeSim
             s.roadsideMonth = 0;
             s.roadsideUsed = 0;
             s.saveVersion = 32;
+        }
+
+        /// <summary>
+        /// v41, THE PERSON HE MADE (2026-12-31, PersonLook.wear): one new text, empty in an older career, which keeps its ready figure. An older
+        /// build would drop it without a word, hence the number. Idempotent; throws nothing on a null.
+        /// </summary>
+        public static void MigrateToWear(LifeState s)
+        {
+            if (s == null || CodeVersion < 41) return;
+            if (s.person != null && s.person.wear == null) s.person.wear = "";
+            s.saveVersion = 41;
         }
 
         /// <summary>

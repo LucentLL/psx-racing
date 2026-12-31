@@ -68,7 +68,8 @@ namespace PSXRacing.People
             if (wait-- > 0) return;
             wait = 0; if (Time.frameCount % 15 == 0) Who();
             // (a figure is read from disk once: one a frame, on the grid)
-            foreach (var s in seats) if (!s.Sits) { if (!CockpitModel.Ready) CockpitModel.Request(); else s.Sit(); break; }
+            // (a person the player made comes in the background: the others sit down meanwhile)
+            foreach (var s in seats) if (!s.Sits) { if (!CockpitModel.Ready) CockpitModel.Request(); else if (s.id == Wear.Id && !Wear.Come()) continue; else s.Sit(); break; }
         }
 
         void LateUpdate() { if (On) Step(Time.deltaTime); }

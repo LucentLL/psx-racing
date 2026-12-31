@@ -91,7 +91,7 @@ namespace PSXRacing.EditorTools
                 string set = PeopleShots.sets[k];
                 if (k > 0) { PeopleShots.Ready(set); EditorSceneManager.LoadSceneInPlayMode(PeopleShots.Town, new LoadSceneParameters(LoadSceneMode.Single)); yield return Frames(2); }
                 yield return Until(() => FindFirstObjectByType<TownWorld>() != null && ForecourtMode.Instance != null, 120f); yield return Frames(30);
-                if (set.StartsWith("tonys")) yield return Tonys(set); else yield return Meet(set);
+                if (set.StartsWith("made")) yield return Made(set); else if (set.StartsWith("tonys")) yield return Tonys(set); else yield return Meet(set);
                 if (Environment.GetEnvironmentVariable("PSX_PEOPLE_COST") == "1" && Person.All.Count > 0) yield return Cost(set);
             }
             stopAt = -1f; PeopleShots.End();
@@ -183,6 +183,35 @@ namespace PSXRacing.EditorTools
                 Person.Put(go.transform, PeopleKit.Load(side > 0f ? 8 : 2), PeopleKit.Stand, foot, go.transform.rotation * Quaternion.Euler(0f, side * 55f, 0f), town.blockMaterial, shade, 7, "staged");
             }
             yield return Frames(10); yield return Pair(set);
+        }
+
+        /// <summary>
+        /// CREATE YOUR OWN (12-31): three made people and one of the ready ones beside a clean HD car outside Tony's, in one light. STAGED: the game puts nobody there.
+        /// PSX_PEOPLE_MADE = four looks or ready figures, in the order from the car's nose: a name of Wear.ReadyLooks or a figure's number.
+        /// </summary>
+        IEnumerator Made(string set)
+        {
+            Say(Wear.Ready, "the wardrobe is in the kit"); if (!Wear.Ready) yield break; yield return Until(() => ForecourtMode.OnFoot, 60f);
+            var town = FindFirstObjectByType<TownWorld>(); var go = new GameObject("StagedMade"); var at = GameObject.Find("PizzaFrontAnchor").transform.position + new Vector3(-1.6f, 0f, 2.9f); at.y = Physics.Raycast(at + Vector3.up, Vector3.down, out var ground, 5f, ~(1 << 2), QueryTriggerInteraction.Ignore) ? ground.point.y : 0f; go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, 24f, 0f));
+            CarShell.Spawn(go.transform, CarModelLibrary.Load(Environment.GetEnvironmentVariable("PSX_PEOPLE_CAR") ?? "rx7_fd_99"), 0, out _); PSXTexDecode.StampTree(go); foreach (var r in go.GetComponentsInChildren<MeshRenderer>()) foreach (var m in r.sharedMaterials) CarHD.Apply(m); yield return Until(() => Bodies().Exists(b => b.body.IsChildOf(go.transform)), 30f); var shade = PeopleLife.Shade(); var mine = Bodies().Find(b => b.body.IsChildOf(go.transform)); Say(mine != null, "a clean HD car outside Tony's"); if (mine == null) foreach (var r in go.GetComponentsInChildren<MeshRenderer>()) { PeopleShots.log.AppendLine("    " + r.name + ", " + (r.sharedMaterial != null ? r.sharedMaterial.name + " " + string.Join(" ", r.sharedMaterial.shaderKeywords) : "no material")); if (mine == null || r.bounds.size.sqrMagnitude > 9f) mine = new Parked { body = r.transform, box = r.GetComponent<MeshFilter>().sharedMesh.bounds, name = r.name }; } if (mine == null) yield break;   // (its paint comes in the background)
+            var who = (Environment.GetEnvironmentVariable("PSX_PEOPLE_MADE") ?? "GARAGE,8,CLUB,STREET").Split(','); var put = new List<Person>();
+            foreach (float side in new[] { 1f, -1f })
+            {
+                // (the side of the car where there is room to stand and to look from)
+                Vector3 In(float x, float z) => go.transform.TransformPoint(new Vector3(side * x, 0f, z)); float x0 = mine.box.extents.x + 0.55f; bool free = true; for (int i = 0; i < 4; i++) free &= !Physics.CheckCapsule(In(x0, 0.9f - i * 0.82f) + Vector3.up * 0.5f, In(x0, 0.9f - i * 0.82f) + Vector3.up * 1.6f, 0.24f, ~(1 << 2), QueryTriggerInteraction.Ignore);
+                var eye = In(x0 + 3.9f, 1.9f) + Vector3.up * 1.62f; free &= !Physics.CheckSphere(eye, 0.3f, ~(1 << 2), QueryTriggerInteraction.Ignore); PeopleShots.log.AppendLine("    side " + side + (free ? " free" : " not free")); if (!free && side > 0f) continue;
+                for (int i = 0; i < who.Length; i++)
+                {
+                    PeopleKit.Figure f = null; float t0 = Time.realtimeSinceStartup; if (int.TryParse(who[i], out int id)) f = PeopleKit.Load(id); else { int k = Array.FindIndex(Wear.ReadyLooks, q => q.name == who[i].Trim()); f = Wear.Aside(Wear.Start(Mathf.Max(0, k)), Wear.Id + 1 + i); PeopleShots.log.AppendLine("    " + who[i] + " put together in " + ((Time.realtimeSinceStartup - t0) * 1000f).ToString("F0") + " ms, " + f.mesh.GetIndexCount(0) / 3 + " triangles, crown " + f.crown.ToString("F2") + " m"); }
+                    var foot = In(x0, 0.9f - i * 0.82f); if (Physics.Raycast(foot + Vector3.up, Vector3.down, out var fl, 2f, ~(1 << 2), QueryTriggerInteraction.Ignore)) foot = fl.point; var to = eye - foot; to.y = 0f;
+                    put.Add(Person.Put(go.transform, f, PeopleKit.Stand, foot, Quaternion.LookRotation(to) * Quaternion.Euler(0f, 6f * (i - 1), 0f), town.blockMaterial, shade, 7 + i * 5, "staged"));
+                }
+                Wear.Close(); yield return new WaitForSecondsRealtime(1.5f);
+                IEnumerator From(string name, Vector3 e, Vector3 to) { Stand(e - Vector3.up * 1.62f, to); yield return new WaitForSecondsRealtime(1.2f); feet = new Pose(e, Quaternion.LookRotation(to - e, Vector3.up)); yield return One(set + "_" + name, 1920, 1080); feet = null; }
+                yield return From("row", eye, In(x0 - 0.4f, 0.1f) + Vector3.up * 0.95f);
+                for (int i = 0; i < put.Count; i++) { var f = put[i].transform; var e = f.position + f.forward * 1.15f + Vector3.up * (put[i].fig.crown - 0.12f); yield return From("head" + i, e, f.position + Vector3.up * (put[i].fig.crown - 0.17f)); }
+                break;
+            }
         }
 
         IEnumerator Meet(string set)
