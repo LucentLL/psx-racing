@@ -73,7 +73,7 @@ namespace PSXRacing.EditorTools
         static void TestEventCatalogue()
         {
             Line("events - the catalogue and the schedule:");
-            var all = Events.All;
+            var all = Events.All.Where(e => !e.drag).ToArray();   // (the drag events have a check of their own, LifeSimSelfTest.DragEvents.cs)
             int sanc = all.Count(e => !e.street), street = all.Count(e => e.street);
             Check(sanc >= 8 && street >= 6, "about 8 sanctioned and 6 street events", sanc + " + " + street);
             Check(all.Select(e => e.id).Distinct().Count() == all.Length, "every event id is unique");

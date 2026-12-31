@@ -160,7 +160,7 @@ namespace PSXRacing.LifeSim
                 case "ev.fee": return MenuKit.Money(EventFee(t));
                 case "ev.fee2": return MenuKit.Money(ev.fee * 2);
                 case "ev.day": return DaySay(t.s, Events.RaceDay(ev, run, 0));
-                case "ev.races": return ev.races.Length == 1 ? "one race" : ev.races.Length == 2 ? "two races" : ev.races.Length == 3 ? "three races" : ev.races.Length + " races";
+                case "ev.races": return ev.drag ? "eight cars, three rounds" : ev.races.Length == 1 ? "one race" : ev.races.Length == 2 ? "two races" : ev.races.Length == 3 ? "three races" : ev.races.Length + " races";
                 case "ev.acar": return t.car != null ? An(CarWord(t.car)) : "whatever you find";
                 case "ev.friend": { var p = Events.Vouch(t.s, ev); return p != null ? Title(p.name).Replace("The ", "the ") : "A friend"; }
                 case "ev.left": return MenuKit.Money(t.s.money);

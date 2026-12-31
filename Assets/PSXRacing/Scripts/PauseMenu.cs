@@ -295,9 +295,20 @@ namespace PSXRacing
         /// A race that is quit was asked about at its start line.</summary>
         static void AskHome(System.Action go)
         {
+            if (LeavesEvent(go)) return;
             if (!RaceHandoff.FromLifeSim || !RaceHandoff.FreeRoam || RaceHandoff.Delivery || !Edition.HasCareer || DragVisit.Free) { go(); return; }
             if (!LifeSim.SkipPrompt.Ask(LifeSim.LifeSimManager.State, 1, LifeSim.SkipPrompt.Driving("THE WAY HOME", "GO HOME ANYWAY", "STAY OUT"), go)) go();
         }
+
+        /// <summary>In the middle of a drag event the way home is the end of it: asked first. False: he is in none.</summary>
+        static bool LeavesEvent(System.Action go)
+        {
+            var m = DragRun.Active != null ? DragRun.Active.meet : null; if (m == null || !m.Live || DragVisit.Rained) return false;
+            var list = new System.Collections.Generic.List<LifeSim.SkipAsk.Miss> { new LifeSim.SkipAsk.Miss { kind = LifeSim.SkipAsk.Event, key = "drag", name = m.ev.name + " - " + m.RoundName, cost = m.LeaveCost(), when = LifeSim.LifeRules.DateLabel(m.s.day) + "  ·  " + LifeSim.LifeRules.SlotNames[Mathf.Clamp(m.s.slotIndex, 0, LifeSim.LifeRules.SlotCount - 1)] } };
+            return LifeSim.SkipPrompt.Put(m.s, list, new LifeSim.SkipPrompt.Doing { ask = "LEAVE {0}?", line = "GOING HOME ENDS IT FOR YOU", yes = "GO HOME ANYWAY", no = "STAY", group = "dragevent" }, go);
+        }
+        /// <summary>END DRIVE from a page of the strip: a drag event he is still in is asked about, as from this menu.</summary>
+        public static void EndDriveAsked() { if (!LeavesEvent(EndDrive)) EndDrive(); }
 
         /// <summary>
         /// CALL TOW TRUCK (owner, 2026-11-12: "If stuck, player can call tow
@@ -599,7 +610,7 @@ namespace PSXRacing
             // Free roam has no finish line, so leaving IS the finish: the city
             // session banks its metres, fuel and damage on the way out, where a
             // race would bank nothing because abandoning one voids the result.
-            RaceHandoff.DragFree = DragVisit.Free;   // (rained out at the strip before a run)
+            RaceHandoff.DragFree = DragVisit.Free; RaceHandoff.DragRained = DragVisit.Rained;   // (rained out at the strip before a run)
             City.CityMode.Instance?.StampExitResult();
             Town.CityVisit.Stamped();   // without the miles in the seller's car
             // R0a: the located hardest hit and what was rolled at it.

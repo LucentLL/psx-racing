@@ -55,7 +55,7 @@ namespace PSXRacing.LifeSim
             var d = Events.DueNow(S);
             if (!d.Valid && !clubDue) GapRow(ref label, ref act, ref bg);
             if (!d.Valid || (clubDue && !EventOverClub)) return;
-            label = Clip(d.ev.shortName + " · RACE " + (d.race + 1) + " OF " + d.ev.races.Length, 28);
+            label = Clip(d.ev.shortName + " · " + DragStands(d.ev, d.entry, d.race), 28);
             act = () => { tab = "prerace"; Rebuild(); };
             bg = RaceBg;
         }
@@ -119,7 +119,7 @@ namespace PSXRacing.LifeSim
                          MenuKit.Bad);
                 return true;
             }
-            string l2 = "RACE " + (d.race + 1) + " OF " + d.ev.races.Length;
+            string l2 = d.ev.drag ? DragBlockWord : "RACE " + (d.race + 1) + " OF " + d.ev.races.Length;
             Color c2 = MenuKit.Good;
             var obs = Duty.At(S, day, slot);
             if (obs.Count > 0) { l2 = "CONFLICTS WITH " + Duty.Word(obs[0]); c2 = MenuKit.Bad; }
@@ -133,6 +133,7 @@ namespace PSXRacing.LifeSim
         {
             if (line.StartsWith("EVENT · ")) return "EVENT";
             if (line == "DYNO") return line;
+            if (line == DragBlockWord) return "DRAGS";
             if (line.StartsWith("RACE ") && line.Contains(" OF "))
             {
                 var bits = line.Split(' ');
@@ -207,7 +208,8 @@ namespace PSXRacing.LifeSim
             int shown = 0, hidden = 0;
             // The same cards as the computer's board (LifeHomeScreen.EventLook.cs), two across where there is room.
             var cards = new System.Collections.Generic.List<EventDef>();
-            foreach (var ev in Events.OfKind(street))
+            var posted = Events.OfKind(street); if (!street && DragVisit.InMenu) posted.AddRange(Events.OfKind(false, true));
+            foreach (var ev in posted)
             {
                 if (!Events.Visible(S, ev)) { hidden++; continue; }
                 cards.Add(ev);
@@ -256,7 +258,7 @@ namespace PSXRacing.LifeSim
             if (p >= 1)
             {
                 int prize = e.prize != null && r < e.prize.Count ? e.prize[r] : 0;
-                return ((p == 1 ? "WON  ·  " : "P" + p + "  ·  ") + (prize > 0 ? MenuKit.Money(prize) : "NO PRIZE"),
+                return ((p == 1 ? "WON  ·  " : ev.drag ? DragLadder.PlaceWord(p) + "  ·  " : "P" + p + "  ·  ") + (prize > 0 ? MenuKit.Money(prize) : "NO PRIZE"),
                         p == 1 ? MenuKit.Accent : MenuKit.Good);
             }
             if (p == Events.NoShow) return ("NO-SHOW", MenuKit.Bad);
@@ -292,7 +294,7 @@ namespace PSXRacing.LifeSim
             if (!raceFromLine) { BuildHouseEventRace(d); return; }   // MENUS-1222: at home this is the event's own page (LifeHomeScreen.RacePage.cs)
 
             float y = -14f;
-            PageHeader(ref y, ev.shortName + " · RACE " + (d.race + 1) + " OF " + ev.races.Length);
+            PageHeader(ref y, ev.shortName + " · " + DragStands(ev, d.entry, d.race));
             float vw = Mathf.Min(ColW, 760f);
             float vx = -vw * 0.5f;
             float mapSize = Mathf.Clamp(vw * 0.31f, 180f, 236f);
@@ -312,12 +314,13 @@ namespace PSXRacing.LifeSim
                  (traffic == TrafficLevels.None ? "NO TRAFFIC" : TrafficLevels.Name(traffic) + " TRAFFIC"),
                  ev.street ? MeetInk : MenuKit.Good);
             Line("FIELD ~" + field.roughHp + " HP  ·  " + (field.cars.Count + 1) + " CARS", Color.white);
-            Line("1ST " + MenuKit.Money(ev.prizes[0]) + "  ·  2ND " + MenuKit.Money(ev.prizes[1]) + "  ·  3RD " +
+ if (ev.drag) Line("WINNER " + MenuKit.Money(ev.prizes[0]) + "  ·  RUNNER-UP " + MenuKit.Money(ev.prizes[1]) + "  ·  SEMIFINAL " + MenuKit.Money(ev.prizes[2]), Color.white);
+            else Line("1ST " + MenuKit.Money(ev.prizes[0]) + "  ·  2ND " + MenuKit.Money(ev.prizes[1]) + "  ·  3RD " +
                  MenuKit.Money(ev.prizes[2]) + "  ·  4TH " + MenuKit.Money(ev.prizes[3]) + "  ·  5TH " +
                  MenuKit.Money(ev.prizes[4]) + "  ·  6TH " + MenuKit.Money(ev.prizes[5]), Color.white);
             bool bonusLive = true;
             for (int i = 0; i < d.race; i++) if (Events.PlaceOf(d.entry, i) != 1) bonusLive = false;
-            Line(bonusLive ? "WIN EVERY RACE: BONUS " + MenuKit.Money(ev.bonus) : "NO BONUS THIS TIME - A RACE GOT AWAY",
+            if (!ev.drag) Line(bonusLive ? "WIN EVERY RACE: BONUS " + MenuKit.Money(ev.bonus) : "NO BONUS THIS TIME - A RACE GOT AWAY",
                  bonusLive ? MenuKit.Accent : MenuKit.Dim);
             // A CLUB RACE DUE AT ONCE: run one, and the other is a miss.
             var club = Clubs.RaceDueNow(S);
@@ -387,6 +390,7 @@ namespace PSXRacing.LifeSim
             if (!CarIsHere()) return;
             var now = Events.DueNow(S);
             if (!now.Valid || now.entry != d.entry || now.race != d.race) { Rebuild(); return; }
+            if (d.ev.drag) { StartDragEvent(d, false); return; }
             int venue = Events.VenueOf(d.ev, d.race);
             if (venue < 0 || !VenueHere(venue)) return;
             string wrong = Events.CarRefusal(d.ev, S.ActiveCar, d.entry);

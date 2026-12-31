@@ -59,7 +59,7 @@ namespace PSXRacing
                 aimT = open && his.x > -46f && his.x < -8f && Mathf.Abs(his.y) < 18f && player.forwardSpeed > 0.5f && Vector3.Dot(player.transform.forward, site.Down) > 0.9f ? aimT + dt : 0f;
                 if (aimT > 0.4f && run.shut == DragWeather.Shut.No) { Take(From(q, Trunk(Row(q.x), out _))); sideOn = 0; aimT = 0f; Now(Job.Behind); return; }
                 met = false; if (rowsT < 0.3f || run.shut != DragWeather.Shut.No) return; int r = Next(q); if (r < 0) return; Take(Into(q, r)); into = r; sideT = 0f; came = false; met = true; Now(Job.Beside);
-                run.Say("YOUR OPPONENT PULLS UP BESIDE YOU\n" + Name, 6f);
+                run.Say((who ?? "YOUR OPPONENT") + " PULLS UP BESIDE YOU\n" + Name, 6f);
                 Debug.Log($"[DragRun] the other car ({spec.name}) comes up beside him: he is in row {Row(his.x) + 1} at t {his.y:0.0}, it goes into row {r + 1}"); return;
             }
             if (job == Job.Behind && rowsT > 0.3f && q.y < -57f) { Take(new[] { q, P(Painted[into = Row(q.x)], -55f) }); Now(Job.Beside); }   // (he rolled out of the front and back again)
@@ -70,7 +70,7 @@ namespace PSXRacing
                 int r = Next(q); if (r >= 0 && r != into && Mathf.Abs(Painted[into] - q.x) < 0.5f) { Take(Into(q, r)); into = r; }   // (he has changed his row)
                 if (IsLevel) came = true;
                 sideT = IsLevel && Mathf.Abs(car.forwardSpeed) < 0.3f ? sideT + dt : 0f;
-                if (!met && sideT > 0.4f) { met = true; Debug.Log($"[DragRun] the other car stands beside him, {Mathf.Abs(q.x - his.x):0.0} m to the {(q.x < his.x ? "right" : "left")}, {q.y - his.y:0.0} m ahead"); if (!DragLine.HisTurn) run.Say("YOU RUN AGAINST THE CAR BESIDE YOU\n" + Name, 4.5f); }   // (never over YOUR TURN)
+                if (!met && sideT > 0.4f) { met = true; Debug.Log($"[DragRun] the other car stands beside him, {Mathf.Abs(q.x - his.x):0.0} m to the {(q.x < his.x ? "right" : "left")}, {q.y - his.y:0.0} m ahead"); if (!DragLine.HisTurn) run.Say(who != null && run.meet != null ? run.meet.RoundName + ": YOU RUN AGAINST " + who + "\n" + Name : "YOU RUN AGAINST THE CAR BESIDE YOU\n" + Name, 4.5f); }   // (never over YOUR TURN)
             }
         }
         string Name => spec.name.ToUpperInvariant() + ", " + spec.hp + " HP";
