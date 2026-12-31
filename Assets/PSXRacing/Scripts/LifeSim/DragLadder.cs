@@ -111,11 +111,13 @@ namespace PSXRacing.LifeSim
         }
 
         // ---- what a car promises --------------------------------------------------------------------------------------------
-        /// <summary>The quarter mile of a car on this track, s: what its driven tires hold, then what its engine gives (DragLine.Pull, by which the pairs of the line run too).</summary>
+        /// <summary>The quarter mile of a car on this track, s: what its driven tires hold, then what its engine gives (DragLine.Pull). How much of the
+        /// engine reaches the road is measured, 12-31: rivals driven against him ran 0.9 to 2.5 s slower than the 0.76 of the line's own pairs had promised here, at
+        /// the trap speeds of 0.5 to 0.55, and the sheet showed the other pairs too quick beside his slips. A number on paper: nobody drives by it.</summary>
         public static float Quarter(float hp, float kg, string drv)
         {
             const float Dt = 0.02f; float v = 0f, x = 0f, t = 0f; if (hp < 5f || kg < 100f) return 30f; var key = (hp, kg, drv); if (quarters.TryGetValue(key, out float known)) return known;
-            while (x < DragSite.QuarterMile && t < 60f) { v = Mathf.Max(0.5f, v + DragLine.Pull(hp, kg, drv, v) * Dt); x += v * Dt; t += Dt; }
+            while (x < DragSite.QuarterMile && t < 60f) { v = Mathf.Max(0.5f, v + DragLine.Pull(hp, kg, drv, v, 0.53f) * Dt); x += v * Dt; t += Dt; }
             if (quarters.Count > 4000) quarters.Clear(); return quarters[key] = t;
         }
         /// <summary>(worked out once a car: the board's page asks for whole fields of them)</summary>
