@@ -143,6 +143,11 @@ namespace PSXRacing.EditorTools
                 if (g != null && took < marks.Length && (took == 0 ? LaunchGrid.Staging || rm.CountdownRemaining < 3.95f : rm.CountdownRemaining <= marks[took]))
                 {
                     yield return null; if (took == 0) for (int i = 0; i < 20; i++) yield return null; if (rm.State != RaceManager.RaceState.Countdown) break; lane ??= g.p.transform.position; Vector3 b = car.transform.position; var h = car.transform.forward;
+                    if (took == 0 && PeopleLife.TheStarter != null) foreach (var (from, side) in new[] { (1.2f, "0one"), (2.4f, "0other") })
+                    {
+                        while (LaunchGrid.Staging && (PeopleLife.Pointing < from || PeopleLife.Pointing > from + 0.4f)) yield return null; if (!LaunchGrid.Staging) break;
+                        Shoot($"{n}_start_{side}"); Shoot($"{n}_side_{side}", lane.Value + h * 6.5f + car.transform.right * 1.5f + Vector3.up * 1.5f, lane.Value + Vector3.up * 1f - h * 3f, 55f);
+                    }
                     Shoot($"{n}_start_{names[took]}"); Shoot($"{n}_side_{names[took]}", lane.Value + h * 6.5f + car.transform.right * 1.5f + Vector3.up * 1.5f, lane.Value + Vector3.up * 1f - h * 3f, 55f); took++;
                 }
                 yield return null;
