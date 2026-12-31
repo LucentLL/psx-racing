@@ -73,13 +73,13 @@ namespace PSXRacing
             }
             foreach (var one in what.Split(','))
             {
-                string part = one.Trim(); bool look = part == "pics" || part == "cost" || part == "draws" || part == "first" || part == "set" || part == "yard" || part == "pop" || part == "plate" || part == "slip" || part == "his" || part == "decks" || part == "parkcost" || part == "ahead" || part == "see"; if (!dragGo) { DragSay("STOP: " + part + " not run"); continue; }
+                string part = one.Trim(); bool look = part == "pics" || part == "cost" || part == "draws" || part == "first" || part == "set" || part == "yard" || part == "pop" || part == "plate" || part == "slip" || part == "his" || part == "decks" || part == "parkcost" || part == "ahead" || part == "see" || part == "mergepics"; if (!dragGo) { DragSay("STOP: " + part + " not run"); continue; }
                 if (blind && look) { DragSay(part + " left out: no graphics card"); continue; }
                 if (part != "check" && DragLate(part)) continue;
                 // (without a card, and in the check always, game time goes on one physics step a frame, as fast as frames come)
-                bool plain = part == "check" || part == "drive" || part == "off"; float frame = Time.fixedDeltaTime; while (frame < 0.0125f) frame *= 2f; dragStills = !blind && (part == "beside" || part == "rain" || part == "event" || part == "slab") && SystemInfo.graphicsDeviceName.Contains("Basic Render");   // (Windows' own renderer draws a frame in seconds: such a part runs unseen and draws only its pictures)
+                bool plain = part == "check" || part == "drive" || part == "off"; float frame = Time.fixedDeltaTime; while (frame < 0.0125f) frame *= 2f; dragStills = !blind && (part == "beside" || part == "rain" || part == "event" || part == "slab" || part == "mergepics") && SystemInfo.graphicsDeviceName.Contains("Basic Render");   // (Windows' own renderer draws a frame in seconds: such a part runs unseen and draws only its pictures)
                 Time.captureDeltaTime = blind || dragStills || part == "check" ? frame : 0f; if (!plain) View(); if (off != null) off.enabled = !plain && !dragStills;
-                IEnumerator it = part == "queue" ? DragQueue(world) : part == "beside" ? DragBeside(world, off) : part == "rain" ? DragRain(world, off) : part == "event" ? DragEventPart(world, off) : part == "check" ? DragCheck(world) : part == "pics" ? DragPics(world, off, rig) : part == "first" ? DragFirst(world, off, rig) : part == "draws" ? DragDraws(world, off) : part == "cost" ? DragCost(world, off) : part == "parkcost" ? DragParkCost(world) : part == "ahead" ? DragAhead(world, off) : part == "race" ? DragRace(world, off, off != null) : part == "whole" ? DragWhole(world, off) : part == "shade" ? DragShade(world, off) : part == "ten" ? DragRace(world, off, false, ten: true) : part == "line" ? DragLines(world, off, rig) : part == "drive" ? DragDrives(world) : part == "off" ? DragOff() : part == "set" || part == "yard" ? DragSet(world, off, rig, part == "yard") : part == "pop" ? DragPop(world, off, rig) : part == "wheels" ? DragWheels() : part == "menu" ? DragMenu() : part == "there" ? DragMenu(false) : part == "feet" ? DragFeet(world) : part == "people" ? DragPeople(world) : part == "see" ? DragSee(world, off) : part == "light" ? DragLight(world) : part == "gear" ? DragGear(world) : part == "leave" ? DragLeaves() : part == "load" || part == "near" ? DragLoads(part == "load") : part == "plate" ? DragPlate(world, off) : part == "his" ? DragHis(world, off) : part == "decks" ? DeckLook(world, off, rig) : part == "slip" ? DragSlips(world, off, rig) : part == "still" ? DragStill(world, off) : part == "slab" ? DragSlab(world, off) : part == "merge" ? DragMerge(world) : null;
+                IEnumerator it = part == "queue" ? DragQueue(world) : part == "beside" ? DragBeside(world, off) : part == "rain" ? DragRain(world, off) : part == "event" ? DragEventPart(world, off) : part == "check" ? DragCheck(world) : part == "pics" ? DragPics(world, off, rig) : part == "first" ? DragFirst(world, off, rig) : part == "draws" ? DragDraws(world, off) : part == "cost" ? DragCost(world, off) : part == "parkcost" ? DragParkCost(world) : part == "ahead" ? DragAhead(world, off) : part == "race" ? DragRace(world, off, off != null) : part == "whole" ? DragWhole(world, off) : part == "shade" ? DragShade(world, off) : part == "ten" ? DragRace(world, off, false, ten: true) : part == "line" ? DragLines(world, off, rig) : part == "drive" ? DragDrives(world) : part == "off" ? DragOff() : part == "set" || part == "yard" ? DragSet(world, off, rig, part == "yard") : part == "pop" ? DragPop(world, off, rig) : part == "wheels" ? DragWheels() : part == "menu" ? DragMenu() : part == "there" ? DragMenu(false) : part == "feet" ? DragFeet(world) : part == "people" ? DragPeople(world) : part == "see" ? DragSee(world, off) : part == "light" ? DragLight(world) : part == "gear" ? DragGear(world) : part == "leave" ? DragLeaves() : part == "load" || part == "near" ? DragLoads(part == "load") : part == "plate" ? DragPlate(world, off) : part == "his" ? DragHis(world, off) : part == "decks" ? DeckLook(world, off, rig) : part == "slip" ? DragSlips(world, off, rig) : part == "still" ? DragStill(world, off) : part == "slab" ? DragSlab(world, off) : part == "merge" ? DragMerge(world) : part == "mergepics" ? DragMergePics(world, off) : null;
                 CrashStopGap.StartClean(car);   // (a car that hit something in one part must not limp through the next)
                 if (it == null) DragSay("no such part: " + part); else yield return DragSafe(part, it);
                 Time.captureDeltaTime = 0f;
@@ -550,6 +550,8 @@ namespace PSXRacing
                     yield return null; var q = dragSite.Strip(car.Body.position.x, car.Body.position.z); string words = DragRun.Prompt ?? ""; int cut = words.IndexOf('\n'); if (cut >= 0) words = words.Substring(0, cut);
                     if (words != said) { said = words; log.Append($"\n      {DN(Time.time - t0)} s, t {DN(q.y, "0")}, {line.Ahead} ahead, other car {run.rival.job}: \"{words}\""); }
                     float goal = -62f - 7f * Mathf.Max(0, line.Ahead), v = car.forwardSpeed, want = Mathf.Min(4f, DragRival.Creep(goal - q.y)); var f = car.transform.forward; float dev = Mathf.Atan2(p.row - q.x, 7f) - Mathf.Atan2(Vector3.Dot(f, dragSite.Down), Vector3.Dot(f, dragSite.Right)); wheel = Mathf.Clamp(-dev * 1.6f, -1f, 1f);
+                    // (he looks where he drives: two metres behind whoever is in front of him he stops)
+                    { var h = new Vector2(Vector3.Dot(f, dragSite.Down), Vector3.Dot(f, dragSite.Right)).normalized; foreach (var d in line.Cars) foreach (var c in d.car) { var x = c.Here - q; float to = Vector2.Dot(x, h); if (to > 1f && to < 30f && Mathf.Abs(h.x * x.y - h.y * x.x) < 1.9f) want = Mathf.Min(want, DragRival.Creep(to - 6.4f)); } }
                     if (want < 0.05f) { gas = 0f; brk = 0.7f; } else if (v > want + 0.2f) { gas = 0f; brk = Mathf.Clamp01((v - want) * 0.25f); } else { brk = 0f; gas = Mathf.Clamp01((want - v) * 0.3f + 0.06f); }
                     if (Time.time - t0 > tellAt && line.Runs == runs0) { tellAt += 60f; log.Append($"\n      {DN(Time.time - t0)} s: {DragLine.Tell()}"); }
                     if (!words.StartsWith("YOUR TURN")) continue; if (turn < 0f) turn = Time.time - t0; slept += Time.deltaTime; if (slept < Mathf.Max(1f, p.sleep)) continue; end = "HIS TURN"; break;
@@ -557,7 +559,7 @@ namespace PSXRacing
                 bool ok = end == "HIS TURN" && turn < 200f && dragHitN == 0; if (ok) good++;
                 DragSay($"QUEUE {k + 1}, {p.name}: {end} after {DN(turn)} s, {line.Runs - runs0} pairs ran meanwhile, {dragHitN} contacts{dragHits} -> {(ok ? "PASS" : "FAIL")}{log}");
                 // out of the rows again, the line gets going without him
-                yield return DragStand(world, 150f, -158f, 150f, 0.2f); for (float w = Time.time; Time.time - w < 45f;) yield return null;
+                gas = 0f; brk = 1f; wheel = 0f; yield return DragStand(world, 150f, -158f, 150f, 0.2f); for (float w = Time.time; Time.time - w < 45f;) yield return null;
             }
             DragSay($"QUEUE: {good} of {tried} -> {(good == tried ? "PASS" : "FAIL")}"); CollisionResponder.HitDetail -= DragHit; run.Tool = null;
         }
@@ -571,14 +573,37 @@ namespace PSXRacing
                 int stuck = 0, n = 0; foreach (float by in old ? new[] { -3f, 0f, 3f } : new[] { -20f, -9f, -3f, 0f, 3f, 9f, 20f })
                 {
                     if (DragLate("merge")) break; DragLine.ToolOldOrder = old; var two = line.ToolTwoHome(120f, 120f + by); float t0 = Time.time; var at = new[] { -1f, -1f }; n++; float close = 99f; bool thrown = false;
-                    // (the free space between a car of the one pair and a car of the other: three rounds of 1.8 m on each)
-                    void Space() { foreach (var a in two[0].car) foreach (var b in two[1].car) { thrown |= a.loose || b.loose; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) close = Mathf.Min(close, (a.Here + a.Heading * (1.3f * i) - b.Here - b.Heading * (1.3f * j)).magnitude - 1.8f); } }
+                    void Space() { close = Mathf.Min(close, DragRoom(two)); foreach (var d in two) foreach (var c in d.car) thrown |= c.loose; }
                     while (Time.time - t0 < 100f && (at[0] < 0f || at[1] < 0f)) { yield return null; Space(); for (int k = 0; k < 2; k++) if (at[k] < 0f && two[k].step != DragLine.Step.Home && two[k].step != DragLine.Step.Line) at[k] = Time.time - t0; }
                     bool ok = at[0] >= 0f && at[1] >= 0f && !thrown && close > 0.2f; if (!ok) stuck++; DragSay($"MERGE {(old ? "OLD" : "new")}, the right pair {DN(by)} m behind the left one: called at {DN(at[0])} s and {DN(at[1])} s, nearest {DN(close, "0.0")} m{(thrown ? ", THEY TOUCHED" : "")} -> {(ok ? "PASS" : at[0] < 0f || at[1] < 0f ? "STUCK" : "TOO CLOSE")}{(ok ? "" : "\n      " + DragLine.Tell())}");
                 }
                 DragSay($"MERGE {(old ? "OLD" : "new")}: {stuck} of {n} stuck or too close{(old ? "" : stuck == 0 ? " -> PASS" : " -> FAIL")}");
             }
             DragLine.ToolOldOrder = false;
+        }
+
+        /// <summary>The free space between a car of the one pair and a car of the other, m: three rounds of 1.8 m on each.</summary>
+        static float DragRoom(DragLine.Duo[] two)
+        {
+            float close = 99f; foreach (var a in two[0].car) foreach (var b in two[1].car) for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) close = Mathf.Min(close, (a.Here + a.Heading * (1.3f * i) - b.Here - b.Heading * (1.3f * j)).magnitude - 1.8f); return close;
+        }
+        /// <summary>The same from his seat, behind the rows on his way into the line: PSX_MERGE_BY = how far the right pair is behind the left one, m.</summary>
+        IEnumerator DragMergePics(CityWorld world, OffscreenView off)
+        {
+            var line = DragLine.Active; if (off == null || line == null) { DragSay("MERGEPICS none"); yield break; } DebugWorldOps.SetHour(2); if (!float.TryParse(System.Environment.GetEnvironmentVariable("PSX_MERGE_BY"), NumberStyles.Float, DragCI, out float by)) by = 3f;
+            foreach (var view in new[] { ChaseCamera.View.Chase, ChaseCamera.View.Cockpit })
+            {
+                ChaseCamera.PreviewView(view); yield return DragStand(world, -62f, -124f, 62f, 1f); for (float w0 = Time.realtimeSinceStartup; !DragLine.Settled && Time.realtimeSinceStartup - w0 < 60f;) yield return null;
+                var run = DragRun.Active; if (run != null) run.Tool = () => { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; };
+                var two = line.ToolTwoHome(120f, 120f + by); float t0 = Time.time, next = 0f; int n = 0;
+                while (Time.time - t0 < 100f && n < 14 && (two[0].step == DragLine.Step.Home || two[1].step == DragLine.Step.Home))
+                {
+                    yield return null; car.throttleInput = 0f; car.brakeInput = 1f; float first = 999f; foreach (var d in two) foreach (var c in d.car) first = Mathf.Min(first, c.Left); if (first > 64f || Time.time < next) continue; next = Time.time + 1.4f;
+                    string name = $"merge_{view}_{++n:00}"; DragSay($"MERGEPICS {name}: {DN(Time.time - t0)} s, to the front {DN(two[0].car[0].Left)}/{DN(two[0].car[1].Left)} and {DN(two[1].car[0].Left)}/{DN(two[1].car[1].Left)} m, nearest {DN(DragRoom(two))} m");
+                    if (dragStills) yield return DragStill(off, name); else DragShot(off, name);
+                }
+                if (run != null) run.Tool = null;
+            }
         }
 
         // ---- the waiting line (dragline) -----------------------------------------------------------------------------------
