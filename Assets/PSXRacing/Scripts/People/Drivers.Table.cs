@@ -21,7 +21,7 @@ namespace PSXRacing.People
             ["coupe_03"] = new Cab(-0.48f, 1.27f, 1.310f),   // eye -0.21, 1.19; stretch 1.000, lift 0.030
             ["coupe_97"] = new Cab(-0.51f, 1.19f, 1.257f),   // eye -0.44, 1.19; stretch 1.000, lift 0.034
             ["coupe_99"] = new Cab(-0.55f, 1.21f, 1.271f),   // eye -0.34, 1.17; stretch 1.000, lift 0.042
-            ["fastback_96"] = new Cab(-0.57f, 1.13f, 1.178f),   // eye -0.40, 1.07; stretch 1.000, lift 0.038
+            ["fastback_96"] = new Cab(-0.57f, 1.15f, 1.210f),   // eye -0.42, 1.08; stretch 1.000, lift 0.038
             ["fixed_roof_99"] = new Cab(-0.74f, 1.10f, 1.145f),   // eye -0.51, 1.08; stretch 1.000, lift 0.024
             ["flatsix_coupe"] = new Cab(-0.57f, 1.08f, 1.154f),   // eye -0.29, 1.11; stretch 1.000, lift 0.063
             ["flatsix_coupe_87"] = new Cab(-0.57f, 1.08f, 1.154f),   // eye -0.29, 1.11; stretch 1.000, lift 0.063
