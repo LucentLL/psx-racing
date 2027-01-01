@@ -59,12 +59,23 @@ namespace PSXRacing.EditorTools
         }
         static bool Frame0(CarViewer v) => v.Inspecting != CarViewer.InspectView.Under || v.GetComponentInChildren<InspectionGear>() == null || v.GetComponentInChildren<InspectionGear>().Inspecting;
 
+        /// <summary>The first time the tab opens after the start, with everything still to load: once, so only the room has it.</summary>
+        IEnumerator RoomFirst()
+        {
+            Garage153Shots.RoomSave(true, 2, "nissan_240sx__96", "honda_civic_type_r__ek___97");
+            Go("main"); yield return Frames(20); yield return Seconds(2f);
+            var clock = System.Diagnostics.Stopwatch.StartNew(); Go("garage"); double build = clock.Elapsed.TotalMilliseconds;
+            float top = 0f; int at = 0;
+            for (int i = 1; i <= 40; i++) { yield return null; if (Time.unscaledDeltaTime > top) { top = Time.unscaledDeltaTime; at = i; } }
+            DeskShots.Say($"the room the first time: opens with {top * 1000f:0.0} ms (frame {at}; building the page {build:0.0})");
+        }
+
         /// <summary>The page as it was and the room, the same car: the longest frame when the tab opens, and a frame at rest.</summary>
         IEnumerator RoomTimes()
         {
             hardStop = Time.realtimeSinceStartup + 1800f;
             Garage153Shots.RoomSave(true, 2, "nissan_240sx__96", "honda_civic_type_r__ek___97");
-            DeskShots.Say("-- a frame of MY CARS, " + SystemInfo.graphicsDeviceName + ", " + Screen.width + "x" + Screen.height);
+            DeskShots.Say("-- a frame of MY CARS: the room beside the GARAGE page as it was (LAB row garageroom off), the same save and box, by turns, " + SystemInfo.graphicsDeviceName + ", " + Screen.width + "x" + Screen.height);
             int fps = Application.targetFrameRate, sync = QualitySettings.vSyncCount; Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
             var table = new List<string>(); var ft = new FrameTiming[1];
             foreach (string from in new[] { "main", "computer" })
