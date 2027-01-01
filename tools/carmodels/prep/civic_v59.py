@@ -82,7 +82,7 @@ if SHUT:
     # ---- behind a gap that has no floor of its own: v39's closed skin, 14 mm further in, in the sheet's dark texel. The ray test below
     # keeps the few faces somebody can see through a gap.
     lin = body_from("hatch_93_v39.obj"); lin.name = "Gap_Liner"; me = lin.data; uv = me.uv_layers.active.data
-    DARK = (280.0 / 1600, 1 - 765.0 / 800)
+    DARK = (240.0 / 1600, 1 - 771.0 / 800)      # matte in the paint mask
     n_at = {}
     for p in me.polygons:
         for v in p.vertices: n_at.setdefault(tuple(round(x, 4) for x in me.vertices[v].co), []).append(p.normal * p.area)

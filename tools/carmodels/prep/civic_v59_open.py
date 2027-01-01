@@ -4,7 +4,7 @@
 #   backs for the loose covers where one could look through them from behind
 #   the slits beside the lower gate, which stays shut in the game
 #   Engine_Mount as glb2parts.py wants it, and the seats of the stand-in kit: both v39's, the mount and the engine have not moved
-UV_DARK = (280.0 / 1600, 1 - 765.0 / 800)
+UV_DARK = (240.0 / 1600, 1 - 771.0 / 800)      # dark and, in the paint mask, matte (the texel at 280, 765 mirrors the sky)
 def add_tris(o, tris_w, uv=UV_DARK, off=None):   # world triangles into an object, one texel
     me = o.data; MI = o.matrix_world.inverted(); nn = [tuple(l.vector) for l in me.corner_normals]
     bm = bmesh.new(); bm.from_mesh(me); l0 = bm.loops.layers.uv.active; R = o.matrix_world.to_3x3().inverted()
