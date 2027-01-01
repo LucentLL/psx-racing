@@ -52,9 +52,23 @@ namespace PSXRacing.People
             int want = Wanted; if (want != who || dressed && fig != null && fig.mesh == null) { who = want; Wear(want, arms); }
             bool sits = fig != null && moves != null; if (skin.enabled != sits) skin.enabled = sits; if (!sits) return;
             // seated as from outside, only back until his neck is behind and under the eye (the eye is the player's, not his)
-            moves.Pose(fig, 0f, rhd, false, p, q); Vector3 eye = CockpitModel.L.eye, by = new Vector3(0f, Mathf.Clamp(eye.y - 0.17f - p[Limbs.Neck].y, -0.10f, 0.02f), Mathf.Clamp(eye.z - 0.075f - p[Limbs.Neck].z, -0.20f, 0f)); Limbs.Move(Limbs.Pelvis, by, p); moves.Feet(fig, p, q);
+            moves.Pose(fig, 0f, rhd, false, p, q); Vector3 eye = CockpitModel.L.eye, by = new Vector3(0f, Mathf.Clamp(eye.y - 0.17f - p[Limbs.Neck].y, -0.10f, 0.02f), Mathf.Clamp(eye.z - 0.075f - p[Limbs.Neck].z, -0.20f, 0f)); Limbs.Move(Limbs.Pelvis, by, p); Seat(); moves.Feet(fig, p, q);
             if (arms != null) for (int side = 0; side < 2; side++) Arm(side, arms, rhd, eye.x);
-            for (int i = 0; i < bones.Length; i++) bones[i].SetLocalPositionAndRotation(p[i], q[i]);
+            for (int i = 0; i < bones.Length; i++) bones[i].SetLocalPositionAndRotation(p[i], q[i]); var s = new Vector3(1f, squeeze, 1f); for (int i = Limbs.Pelvis; i <= Limbs.Chest; i++) bones[i].localScale = s;
+        }
+
+        /// <summary>ON the cushion and not in it. Behind a pane nobody sees the seat and he sits as deep as the roof asks for; here the player looks down his own lap. His neck stays
+        /// where the eye needs it, his hips come up until the thighs lie on the cushion, and the trunk between is that much shorter (from above one cannot tell).</summary>
+        void Seat()
+        {
+            float neck = p[Limbs.Neck].y, low = p[Limbs.Pelvis].y, want = Mathf.Clamp(CushionY + thigh, low, neck - 0.30f); squeeze = Mathf.Clamp((neck - want) / Mathf.Max(0.1f, neck - low), 0.5f, 1f); if (want <= low) return;
+            Limbs.Move(Limbs.ThighL, Vector3.up * (want - low), p); Limbs.Move(Limbs.ThighR, Vector3.up * (want - low), p); for (int j = Limbs.Pelvis; j <= Limbs.Chest; j++) p[j].y = neck - (neck - p[j].y) * squeeze;
+        }
+        /// <summary>The cushion's top in the cabin's model (0.24 to 0.26 over its whole length), and how thick his thigh is under its bone.</summary>
+        const float CushionY = 0.252f; float thigh = 0.08f, squeeze = 1f;
+        float ThighUnder()
+        {
+            Vector3 a = fig.at[Limbs.ThighL], d = fig.at[Limbs.ShinL] - a; float most = 0f; for (int i = 0; i < fig.v.Length; i++) { if (Bone(i) != Limbs.ThighL) continue; float t = Vector3.Dot(fig.v[i] - a, d) / d.sqrMagnitude; if (t > 0.25f && t < 0.7f) most = Mathf.Max(most, a.z + d.z * t - fig.v[i].z); } return Mathf.Clamp(most * 0.9f, 0.06f, 0.12f);
         }
 
         /// <summary>His arm between his shoulder and the wrist of the hand that is drawn; the shoulder comes along when the hand is far away.</summary>
@@ -75,7 +89,7 @@ namespace PSXRacing.People
         void Wear(int id, CockpitArms arms)
         {
             Kill(mesh); mesh = null; dressed = false; fig = id > 0 ? PeopleKit.Load(id) : null; if (fig != null && (fig.bones != Limbs.Count || fig.LoopOf(Drivers.SeatKind) < 0)) fig = null; skin.enabled = fig != null; if (fig == null) { if (arms != null) arms.Undress(); return; }
-            p = new Vector3[Limbs.Count]; q = new Quaternion[Limbs.Count]; float high = fig.at[Limbs.Neck].y + 0.03f; var pic = fig.color != null ? fig.color : fig.Sheet; Look(pic); int e = Sleeve; var tris = new List<int>(fig.tris.Length);
+            p = new Vector3[Limbs.Count]; q = new Quaternion[Limbs.Count]; thigh = ThighUnder(); float high = fig.at[Limbs.Neck].y + 0.03f; var pic = fig.color != null ? fig.color : fig.Sheet; Look(pic); int e = Sleeve; var tris = new List<int>(fig.tris.Length);
             for (int t = 0; t < fig.tris.Length; t += 3)
             {
                 // (no corner of it may hang on the head, which is not there: long hair, the collar's upper edge)
