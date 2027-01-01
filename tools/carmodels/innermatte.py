@@ -12,7 +12,11 @@ import sys, os, math
 import numpy as np
 from PIL import Image
 
-INNER = ('Hood_Inner', 'Hatch_Inner', 'Trunk_Inner', 'Bay')
+INNER = ('Hood_Inner', 'Hatch_Inner', 'Trunk_Inner', 'Bay',
+         # the Type X of 12-31: frame rails, towers, jambs, crash bars and wheel wells are objects of their own
+         'Bumper_F_Inner', 'Bumper_R_Inner', 'Door_L_Inner', 'Door_R_Inner', 'Fender_L_Inner', 'Fender_R_Inner', 'Jamb_L', 'Jamb_R', 'TrunkWell',
+         'Crash_F', 'Crash_R', 'Well_L', 'Well_R', 'CoreSide_L', 'CoreSide_R', 'CornerPanel_L', 'CornerPanel_R', 'FrontTie', 'UpperTie',
+         'HingePillar_L', 'HingePillar_R', 'LowerRail_L', 'LowerRail_R', 'UpperRail_L', 'UpperRail_R', 'TopMount_FL', 'TopMount_FR')
 key, objs = sys.argv[1], sys.argv[2:]
 path = os.path.join(os.path.dirname(__file__), '..', '..', 'Assets', 'PSXRacing', 'Resources', 'CarMatMask', key + '_matmask.png')
 m = np.asarray(Image.open(path).convert('RGBA')).copy()

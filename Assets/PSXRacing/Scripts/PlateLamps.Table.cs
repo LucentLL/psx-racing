@@ -58,7 +58,7 @@ namespace PSXRacing
             { "rally_sedan_99", new Vector4(0.818f, -2.044f, -0.000f, -1.000f) },
             { "rally_sedan_99#b", new Vector4(0.000f, 0.305f, 0.152f, 0f) },
             { "rally_sedan_99#h", new Vector4(0.416f, 0.176f, 0f, 0f) },
-            { "fastback_96", new Vector4(0.358f, -2.273f, -0.186f, -0.983f) },
+            { "fastback_96", new Vector4(0.346f, -2.247f, -0.000f, -1.000f) },
             { "fastback_96#b", new Vector4(0.000f, 0.305f, 0.152f, 0f) },
             { "liftback_95", new Vector4(0.414f, -2.104f, -0.209f, -0.978f) },
             { "liftback_95#b", new Vector4(0.000f, 0.305f, 0.152f, 0f) },

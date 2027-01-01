@@ -83,8 +83,15 @@ namespace PSXRacing.EditorTools
         /// Found, measured against the closed car and written by tools/carmodels/innermatte.py; here so that a bake keeps them.</summary>
         static readonly Dictionary<string, int[]> InnerMatte = new Dictionary<string, int[]>
         {
-            { "fastback_96", new[] { 12, 73, 15, 219, 89, 246, 206, 116, 214, 237, 458, 192 } },
+            { "fastback_96", Block(18, 234, 14, 14) },   // the shell of 12-31: one white patch of the sheet is the painted inner faces' alone
         };
+        /// <summary>A whole patch of the sheet as InnerMatte's points: column, row from the top, width, height (even numbers).</summary>
+        static int[] Block(int x, int y, int w, int h)
+        {
+            var p = new List<int>();
+            for (int j = 0; j < h; j += 2) for (int i = 0; i < w; i += 2) { p.Add(x + i); p.Add(y + j); }
+            return p.ToArray();
+        }
         const string ModelsDir = "Assets/PSXRacing/Resources/CarModels/";
         const string LampDir = "Assets/PSXRacing/Resources/CarLights/";
         const string DefaultStage = @"C:\Users\mcgee\PSXHDStage\carhd";

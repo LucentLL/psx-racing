@@ -32,11 +32,11 @@ from paintref import P, W, lin, surface, tap
 # The cars whose shipped mask leaves painted places out (looked at one by one, 12-24): one() grows their paint before its edge is made exact.
 # coupe_88 has no shipped mask at all. Every other shell's mask has all its paint and only its EDGES are made exact (plain()): grown freely, a
 # finer mask took a turn signal or a side marker along (roadster_na_popup, longnose_71, rx7_fd_93, 12-24).
-FINER = "midship_coupe flatsix_coupe flatsix_coupe_87 rotary_coupe_87 rally_coupe_98 coupe_99 pony_coupe_67 civic_eg coupe_88 hatch_83_popup hatch_76 sedan_98 fastback_96".split()
+FINER = "midship_coupe flatsix_coupe flatsix_coupe_87 rotary_coupe_87 rally_coupe_98 coupe_99 pony_coupe_67 civic_eg coupe_88 hatch_83_popup hatch_76 sedan_98".split()   # (fastback_96 until 12-31: the mask of its new shell has all its paint)
 # Painted parts a delivered mask leaves out, as boxes of the 2048x1024 sheet (x0 y0 x1 y1). By name only: on a white sheet a
-# plate or a lens has the paint's colour too. fastback_96 (Type X v20): the top of the rear bumper, a white line on a black car.
+# plate or a lens has the paint's colour too.
 # rally_coupe_98: the two slats of the hood vents, which the shipped mask calls trim (they stayed blue on a white car).
-PATCH = {'fastback_96': [(22, 967, 482, 1016)], 'rally_coupe_98': [(1784, 874, 1936, 956)]}
+PATCH = {'rally_coupe_98': [(1784, 874, 1936, 956)]}
 # Where a pane of glass is cut at the car's middle and a painted patch lies right beside the cut: nothing grows in here, or a
 # dark line runs down the middle of the glass (coupe_88 has no glass class in a mask that would stop it: windshield, rear window).
 CUT = {'coupe_88': [(150, 250, 274, 260), (538, 250, 710, 260)]}
