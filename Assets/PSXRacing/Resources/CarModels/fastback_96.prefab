@@ -55,32 +55,32 @@ MonoBehaviour:
   farMesh: {fileID: 0}
   wheelMaterial: {fileID: 2100000, guid: 03087464c48fe6d48b8e2a21a6004508, type: 2}
   skinColors:
-  - {r: 0.46755797, g: 0.45336822, b: 0.4390294, a: 1}
+  - {r: 0.47589305, g: 0.4541536, b: 0.4459279, a: 1}
   bodyYaw: 180
-  bodyYOffset: -0.021840803
+  bodyYOffset: -0.02182905
   bodyZOffset: 0
-  wheelbase: 2.463249
-  trackWidth: 1.458044
-  wheelRadius: 0.2901707
+  wheelbase: 2.4619281
+  trackWidth: 1.457263
+  wheelRadius: 0.29001495
   wheelMeshScale: 0.93
-  trackRear: 1.453068
-  tyreRadiusRear: 0.3120115
-  tyreWidthRear: 0.20402598
-  lowerBodyWidth: 1.703872
-  cowlZ: 0.80031496
-  cowlY: 0.78628075
-  noseZ: 2.22694
-  roofY: 1.2053187
-  headLamp: {x: 0.56029886, y: 0.5015036, z: 2.103056}
-  headLampNormal: {x: 0.16842774, y: 0.83205056, z: 0.52851105}
-  headLampSize: {x: 0.25957516, y: 0.13081008}
-  tailLamp: {x: 0.5486749, y: 0.6572975, z: -2.0878572}
-  tailLampNormal: {x: 0.27323186, y: 0.030198684, z: -0.96147406}
-  tailLampSize: {x: 0.36258814, y: 0.15115035}
+  trackRear: 1.452289
+  tyreRadiusRear: 0.31184402
+  tyreWidthRear: 0.20391703
+  lowerBodyWidth: 1.703196
+  cowlZ: 0.7995551
+  cowlY: 0.78583217
+  noseZ: 2.22618
+  roofY: 1.2446477
+  headLamp: {x: 0.5387635, y: 0.50049084, z: 2.1028109}
+  headLampNormal: {x: 0.14793299, y: 0.6555275, z: 0.7405401}
+  headLampSize: {x: 0.16662018, y: 0.09761748}
+  tailLamp: {x: 0.55769175, y: 0.65782, z: -2.1022174}
+  tailLampNormal: {x: 0.24519983, y: 0.06434645, z: -0.96733487}
+  tailLampSize: {x: 0.3478701, y: 0.14680895}
   lampsUpMesh: {fileID: -2432090755550338912, guid: 9168ac1a8c421be4e921bd5a492bbb91, type: 3}
-  headLampUp: {x: 0.5384312, y: 0.60939336, z: 2.0686378}
-  headLampUpNormal: {x: 0, y: -0.06562494, z: 0.9978444}
-  headLampUpSize: {x: 0.190713, y: 0.15175763}
+  headLampUp: {x: 0.53330076, y: 0.60295016, z: 2.0615504}
+  headLampUpNormal: {x: 0, y: -0.06560733, z: 0.9978455}
+  headLampUpSize: {x: 0.16216485, y: 0.12485239}
   lensBodyMesh: {fileID: 0}
   lensHeadMesh: {fileID: 0}
   lensTailMesh: {fileID: 0}
@@ -92,55 +92,111 @@ MonoBehaviour:
   bodyOpenMesh: {fileID: -2432090755550338912, guid: f0c30781926b27b4b88ba16ffda5507e, type: 3}
   bodyOpenUpMesh: {fileID: -2432090755550338912, guid: f28ecb459eb39a44f8f85f8e2a95f916, type: 3}
   openingParts:
-  - name: Hood
-    mesh: {fileID: -2432090755550338912, guid: 1e348e9f10874764dbef92b3d3a79fdf, type: 3}
-    pivot: {x: -0, y: 0.7623629, z: -0.7106098}
-    axis: {x: 1, y: -0, z: -0}
-    openDeg: 54
+  - name: Door_L
+    mesh: {fileID: -2432090755550338912, guid: f1c25689cb781e24cb7bb77dcdb93280, type: 3}
+    pivot: {x: 0.85346836, y: 0.5202377, z: -0.6913293}
+    axis: {x: -0.09950384, y: 0.9950372, z: -0}
+    openDeg: 65
     mountA: {x: 0, y: 0, z: 0}
     mountB: {x: 0, y: 0, z: 0}
     coverMesh: {fileID: 0}
-  looseParts: []
+  - name: Door_R
+    mesh: {fileID: -2432090755550338912, guid: b4c349776a85ca34eb2dbd61a0c3e756, type: 3}
+    pivot: {x: -0.85346836, y: 0.5202377, z: -0.6913293}
+    axis: {x: -0.09950384, y: -0.9950372, z: -0}
+    openDeg: 65
+    mountA: {x: 0, y: 0, z: 0}
+    mountB: {x: 0, y: 0, z: 0}
+    coverMesh: {fileID: 0}
+  - name: Hatch
+    mesh: {fileID: -2432090755550338912, guid: 9e773be44aaf6b243a85cc11d299fdb3, type: 3}
+    pivot: {x: -0, y: 1.2576473, z: 0.82163733}
+    axis: {x: -1, y: -0.00000010640652, z: -0.00000010640652}
+    openDeg: 80
+    mountA: {x: 0, y: 0, z: 0}
+    mountB: {x: 0, y: 0, z: 0}
+    coverMesh: {fileID: 0}
+  - name: Hood
+    mesh: {fileID: -2432090755550338912, guid: 1e348e9f10874764dbef92b3d3a79fdf, type: 3}
+    pivot: {x: -0, y: 0.79080105, z: -0.762949}
+    axis: {x: 1, y: -0, z: -0}
+    openDeg: 41
+    mountA: {x: 0, y: 0, z: 0}
+    mountB: {x: 0, y: 0, z: 0}
+    coverMesh: {fileID: 0}
+  looseParts:
+  - name: Bumper_F
+    mesh: {fileID: -2432090755550338912, guid: 9ea5186123c8e0a4fb2c591218ba83b8, type: 3}
+    pivot: {x: -0, y: 0.47050178, z: -1.8352553}
+    axis: {x: 1, y: -0, z: -0}
+    openDeg: 0
+    mountA: {x: 0.7927905, y: 0.47050175, z: -1.8352553}
+    mountB: {x: -0.7927905, y: 0.47050175, z: -1.8352553}
+    coverMesh: {fileID: 0}
+  - name: Bumper_R
+    mesh: {fileID: -2432090755550338912, guid: 84cf69ebd2609ad499187126165d8b9e, type: 3}
+    pivot: {x: -0, y: 0.47050178, z: 2.006347}
+    axis: {x: 1, y: -0, z: -0}
+    openDeg: 0
+    mountA: {x: 0.78582746, y: 0.47050175, z: 2.006347}
+    mountB: {x: -0.78582746, y: 0.47050175, z: 2.006347}
+    coverMesh: {fileID: 0}
+  - name: Fender_L
+    mesh: {fileID: -2432090755550338912, guid: 39ab9f0bdc1d9b64ba3fa9bd54f4196b, type: 3}
+    pivot: {x: 0.7420599, y: 0.77090675, z: -0.7161972}
+    axis: {x: 0.028342752, y: 0.122822, z: 0.9920239}
+    openDeg: 0
+    mountA: {x: 0.7420599, y: 0.7709067, z: -0.7161972}
+    mountB: {x: 0.7092342, y: 0.628662, z: -1.8650968}
+    coverMesh: {fileID: 0}
+  - name: Fender_R
+    mesh: {fileID: -2432090755550338912, guid: c7d27f4e13e9cae468cf6a2b8ccb92a7, type: 3}
+    pivot: {x: -0.7420599, y: 0.77090675, z: -0.7161972}
+    axis: {x: -0.028343644, y: 0.12282201, z: 0.99202394}
+    openDeg: 0
+    mountA: {x: -0.7420599, y: 0.7709067, z: -0.7161972}
+    mountB: {x: -0.7092342, y: 0.628662, z: -1.8650968}
+    coverMesh: {fileID: 0}
   coverOpenMesh: {fileID: 0}
   coverOpenUpMesh: {fileID: 0}
   hasEngineMount: 1
-  engineMountPos: {x: -0, y: 0.27568477, z: -0.9016982}
+  engineMountPos: {x: -0, y: 0.27553698, z: -0.9012148}
   engineMountRot: {x: -0.7071068, y: -0, z: 0, w: 0.7071068}
   engineLayout: 1
   engineClearBox:
-  - 0.8668644
-  - 0.63497066
-  - 0.45283958
-  - 0.45283958
-  - 0.50359744
-  - 0.16570944
-  engineDownpipe: {x: 0.24483196, y: 0.24881296, z: -0.9614133}
+  - 0.86639965
+  - 0.63463026
+  - 0.45259684
+  - 0.45259684
+  - 0.5033275
+  - 0.1656206
+  engineDownpipe: {x: 0.24470071, y: 0.24867958, z: -0.9608979}
   engineDownpipeSide: 1
   kitMounts:
   - name: Kit_Battery
-    pos: {x: -0.3622717, y: 0.4100438, z: -1.58046}
+    pos: {x: -0.36207747, y: 0.40982398, z: -1.5796127}
     rot: {x: 0, y: 0, z: 0, w: 1}
   - name: Kit_BrakeMaster
-    pos: {x: -0.21995068, y: 0.6210372, z: -1.0131664}
+    pos: {x: -0.21983276, y: 0.62070423, z: -1.0126232}
     rot: {x: 0, y: 0, z: 0, w: 1}
   - name: Kit_FuseBox
-    pos: {x: 0.34634766, y: 0.57426035, z: -1.3097515}
+    pos: {x: 0.346162, y: 0.5739525, z: -1.3090494}
     rot: {x: 0, y: 0, z: 0, w: 1}
   - name: Kit_Intercooler
-    pos: {x: -0, y: 0.22592218, z: -1.9307886}
+    pos: {x: -0, y: 0.22580107, z: -1.9297535}
     rot: {x: 0, y: 0, z: 0, w: 1}
   - name: Kit_Overflow
-    pos: {x: 0.4050675, y: 0.3931245, z: -1.6521182}
+    pos: {x: 0.40485036, y: 0.39291373, z: -1.6512325}
     rot: {x: 0, y: 0, z: 0, w: 1}
   - name: Kit_PSReservoir
-    pos: {x: -0.3493334, y: 0.54539806, z: -1.3575236}
+    pos: {x: -0.34914613, y: 0.5451057, z: -1.3567959}
     rot: {x: 0, y: 0, z: 0, w: 1}
   - name: Kit_Radiator
-    pos: {x: -0, y: 0.19606462, z: -1.7397003}
+    pos: {x: -0, y: 0.19595952, z: -1.7387676}
     rot: {x: 0, y: 0, z: 0, w: 1}
   - name: Kit_WasherBottle
-    pos: {x: 0.35829067, y: 0.39810073, z: -1.5267164}
+    pos: {x: 0.3580986, y: 0.39788732, z: -1.525898}
     rot: {x: 0, y: 0, z: 0, w: 1}
-  colliderCenter: {x: 0, y: 0.6629947, z: -0.033060074}
-  colliderSize: {x: 1.6966498, y: 1.012184, z: 4.3166}
-  blobSize: {x: 2.2621996, y: 4.8364}
+  colliderCenter: {x: 0, y: 0.679518, z: -0.033819914}
+  colliderSize: {x: 1.6856296, y: 1.0532844, z: 4.3166}
+  blobSize: {x: 2.2475061, y: 4.8364}
