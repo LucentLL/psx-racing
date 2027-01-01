@@ -119,8 +119,11 @@ namespace PSXRacing.EditorTools
                     var eng = new GameObject("Engine"); eng.transform.SetParent(root.transform, false);
                     var local = Matrix4x4.Scale(Vector3.one / scale) * Matrix4x4.Rotate(Quaternion.Euler(0, def.bodyYaw, 0)) * body.transform.worldToLocalMatrix * r.transform.localToWorldMatrix;
                     eng.transform.localPosition = local.GetColumn(3); eng.transform.localRotation = local.rotation; eng.transform.localScale = local.lossyScale;
-                    eng.AddComponent<MeshFilter>().sharedMesh = r.GetComponent<MeshFilter>().sharedMesh; eng.AddComponent<MeshRenderer>().sharedMaterials = r.sharedMaterials; kit.engine = eng;
-                    Say($"engine {bay.Choice.key} at {eng.transform.localPosition} x{eng.transform.localScale.x:0.000}, {(AssetDatabase.Contains(r.GetComponent<MeshFilter>().sharedMesh) ? "the game's own mesh" : "FAIL a mesh that is no asset")}");
+                    kit.engine = eng; int laid = 0;
+                    // (piece by piece, by their own names: the page lights them, and the bay's merged mesh is no asset)
+                    var model = CarEngineBay.EngineAssets.Get(EngineReal.Engine(bay.Choice));
+                    foreach (var q in model.pieces) if (q.hd != null) { var g = new GameObject(q.name); g.transform.SetParent(eng.transform, false); g.AddComponent<MeshFilter>().sharedMesh = q.hd; g.AddComponent<MeshRenderer>().sharedMaterial = model.material; laid++; }
+                    Say($"engine {bay.Choice.key} at {eng.transform.localPosition} x{eng.transform.localScale.x:0.000}, {laid} pieces");
                 }
                 finally { CarEngineBay.Release(bf); Object.DestroyImmediate(body); CarParts.On = was; }
 
