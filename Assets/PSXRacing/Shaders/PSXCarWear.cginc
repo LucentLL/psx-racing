@@ -46,11 +46,14 @@ void PSXCarWear(inout float3 col, float cover, float nearGlass, float3 p, float3
     float peel = smoothstep(-e, e, d) * step(0.01, _PSXWear.x);
     float rim = smoothstep(-0.030, -0.004, d) * (1.0 - peel) * step(0.01, _PSXWear.x);
     float3 chalk = lerp(col, dot(col, LW).xxx, 0.30) * (0.86 + 0.38 * fine) + 0.030;
+    // light paint has no darker chalk of its own: it dulls and yellows, and dirt lies along the lifted rim
+    float light = smoothstep(0.25, 0.75, dot(col, LW));
+    chalk *= lerp(1.0, float3(0.80, 0.77, 0.70), light);
     // in the heart of a big, old island the colour is gone too: the gray primer
-    float primer = smoothstep(0.15, 0.19, d + (small_ - 0.5) * 0.12) * smoothstep(0.55, 0.95, _PSXWear.x);
-    chalk = lerp(chalk, float3(0.215, 0.205, 0.195) * (0.8 + 0.4 * small_), primer);
+    float primer = smoothstep(0.17, 0.21, d + (small_ - 0.5) * 0.12) * smoothstep(0.55, 0.95, _PSXWear.x);
+    chalk = lerp(chalk, float3(0.150, 0.146, 0.142) * (0.62 + 0.76 * small_) * (0.85 + 0.3 * fine), primer);
     col = lerp(col, chalk, peel);
-    col = lerp(col, dot(col, LW) + 0.16, 0.34 * rim);
+    col = lerp(col, lerp(dot(col, LW) + 0.16, dot(col, LW) * float3(0.62, 0.57, 0.48), light), 0.34 * rim * (1.0 + light));
 
     // 3. RUST where the water sits: round the wheel openings, along the sills and the foot of the doors, round the
     // glass, under the trunk's edge. First bubbles under the paint, then brown with a dark heart, and a thin stain running down.
@@ -75,7 +78,7 @@ void PSXCarWear(inout float3 col, float cover, float nearGlass, float3 p, float3
     float margin = smoothstep(th - 1.0, th - 0.1, v) * (1.0 - rust) * on;
     float bubble = smoothstep(0.60, 0.74, WearFine(q + 1.9, 62.0, px)) * margin;
     float grain = WearFine(q + 5.5, 88.0, px);
-    float3 brown = lerp(float3(0.235, 0.082, 0.026), float3(0.070, 0.028, 0.016), smoothstep(0.25, 1.5, v - th + (small_ - 0.5) * 1.4));
+    float3 brown = lerp(float3(0.190, 0.066, 0.024), float3(0.058, 0.025, 0.016), smoothstep(0.25, 1.5, v - th + (small_ - 0.5) * 1.4));
     brown *= 0.62 + 0.76 * grain;
     // the stain: the same rust a hand higher, drawn out in threads
     float run = 0.0;
