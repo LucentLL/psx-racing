@@ -29,6 +29,7 @@ namespace PSXRacing.EditorTools
                 foreach (var id in (System.Environment.GetEnvironmentVariable("PSX_MTN_STAGES") ?? StageRockFitBaker.All).Split(','))
                 {
                     UnityEditor.SceneManagement.EditorSceneManager.OpenScene(Root + "/Scenes/" + id + ".unity"); StageRockFitBaker.One(id, sb);
+                    UnityEditor.SceneManagement.EditorSceneManager.OpenScene(Root + "/Scenes/" + id + ".unity"); StageMendBaker.One(id, sb);
                     if (System.Environment.GetEnvironmentVariable("PSX_STAGE_EXTRAS") == "rocks") continue;
                     UnityEditor.SceneManagement.EditorSceneManager.OpenScene(Root + "/Scenes/" + id + ".unity"); StageShoulderBaker.One(id, sb);
                 }

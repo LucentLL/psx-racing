@@ -5236,6 +5236,8 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>How far from the middle a mountain bridge's joint goes: to the guardrail's face (DeckHalfWidth - 1.35 m).</summary>
+        internal static float JointReach(float half) => half + StageVerge - 0.15f;
         /// <summary>Metal band across the deck at each joint. One merged mesh —
         /// 50-odd quads on a 1.4 km bridge, and fifty GameObjects for something
         /// you drive over at 200 km/h would be fifty draw calls for four
@@ -5249,7 +5251,7 @@ namespace PSXRacing.EditorTools
             // Half the joint's width along the road. 0.34 m reads as a band at
             // this texture resolution without becoming a stripe.
             const float halfLen = 0.34f;
-            float hw = DeckHalfWidth - 0.15f;
+            float hw = track != null && track.stage ? DeckHalfWidth - 1.35f : DeckHalfWidth - 0.15f;     // (a stage: to its guardrail, not over the rim behind it)
 
             foreach (int i in joints)
             {
