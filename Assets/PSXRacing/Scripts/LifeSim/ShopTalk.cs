@@ -246,6 +246,8 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Dealer:
                 case PlaceKind.Paint:
                 case PlaceKind.Dyno:
+                case PlaceKind.Clothes:
+                case PlaceKind.Wheels:
                 case PlaceKind.Junkyard:
                 case PlaceKind.Paper: return slot >= 1 && slot <= 4;                  // MORNING to EVENING
                 case PlaceKind.Boss: return LifeRules.ShiftSlot(slot);                // while the shop is open

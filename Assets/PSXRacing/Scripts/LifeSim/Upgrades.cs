@@ -1027,7 +1027,7 @@ namespace PSXRacing.LifeSim
             // parts, light parts and panels are the old ladder's third and fourth stage.
             float step = spec == null ? 0f : 0.25f * Mathf.Max(0, spec.kg - spec.minKg) * PerKg * CarCostMult(spec);
             if (mod == Mod.StripInterior) { o.skillReq = 0; o.labor = Mathf.RoundToInt(0.6f * step); }
-            else if (mod == Mod.TrackWheels) o.labor = 60;   // (four tires over and balanced)
+            else if (mod == Mod.TrackWheels) { o.price = baseCost; o.labor = 60; }   // (one price for one wheel, whatever the car is worth; four tires over and balanced)
             else if (mod == Mod.LightParts || mod == Mod.CarbonPanels)
             {
                 o.price = Mathf.RoundToInt((mod == Mod.LightParts ? 3f : 4f) * step);

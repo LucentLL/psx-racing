@@ -103,7 +103,7 @@ namespace PSXRacing.LifeSim
                 void Create()
                 {
                     var from = creatorFrom ?? wizMade ?? (S != null && S.person != null && S.person.Made ? Wear.Read(S.person.wear) : Wear.Start(Random.Range(0, Wear.ReadyLooks.Length))); creatorFrom = null;
-                    page.gameObject.SetActive(false); creatorOver = CreatorPage(root, from.Copy(), look => { creatorOver = null; onMade(page, () => Cursor(next), look); }, () => { creatorOver = null; page.gameObject.SetActive(true); Cursor(own); });
+                    page.gameObject.SetActive(false); creatorOver = CreatorPage(root, from.Copy(), look => { creatorOver = null; onMade(page, () => Cursor(next), look); }, () => { creatorOver = null; page.gameObject.SetActive(true); Cursor(own); }, keepHeads ? S : null);   // (a career that is there: out of his closet)
                 }
                 own = MenuKit.Button(page, wizMade != null || S != null && S.person != null && S.person.Made ? "CHANGE YOUR OWN" : "CREATE YOUR OWN", new Vector2(1f, 0f), new Vector2(-Side, Foot + 62f + 74f), new Vector2(colW, 62f), Create, MenuKit.Small, new Color(0.20f, 0.26f, 0.34f, 1f)); creatorOpen = Create;
             }
@@ -159,7 +159,7 @@ namespace PSXRacing.LifeSim
             ShutPerson();
         }, personFirst ? "You can change this any day in OPTIONS." : null, keepHeads: true, onMade: (page, again, look) =>
         {
-            string was = S.person != null ? S.person.wear : ""; if (S.person == null || !S.person.Made || was != look.Json) { S.person = PersonLook.Of(look, S.person != null ? S.person.ReadyFigure : 0); LifeSimManager.Save(); }
+            string was = S.person != null ? S.person.wear : ""; if (S.person == null || !S.person.Made || was != look.Json) { S.person = PersonLook.Of(look, S.person != null ? S.person.ReadyFigure : 0); Closet.Fill(S); LifeSimManager.Save(); }
             ShutPerson();
         });
 
@@ -200,7 +200,7 @@ namespace PSXRacing.LifeSim
         void KeepPerson()
         {
             if (!PersonPageOn || wizPerson < 0) return;
-            LifeSimManager.State.person = wizMade != null ? PersonLook.Of(wizMade, PeopleCast.Select[wizPerson]) : PersonLook.Of(PeopleCast.Select[wizPerson]); LifeSimManager.Save();
+            LifeSimManager.State.person = wizMade != null ? PersonLook.Of(wizMade, PeopleCast.Select[wizPerson]) : PersonLook.Of(PeopleCast.Select[wizPerson]); Closet.Fill(LifeSimManager.State); LifeSimManager.Save();
         }
     }
 

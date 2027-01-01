@@ -33,6 +33,8 @@ namespace PSXRacing
             ("THE CAR", "standinengine", null, null),
 
             ("LIFE, PC, PHONE", "dyno", "DYNO SHOP", null),
+            ("LIFE, PC, PHONE", "clothesshop", "CLOTHING SHOP", "SECOND GEAR in town: try it on at the mirror, pay at the counter. A person you made dresses from his closet. OFF: every piece is free."),
+            ("LIFE, PC, PHONE", "wheelshop", "WHEEL SHOP", "ROLLING STOCK in town: wheels seen on your own car before you pay. OFF: no shop."),
             ("LIFE, PC, PHONE", "cityvisit", "GO AND SEE A CAR", "An advert names an address in Charlotte: drive there, look at the car, drive it, buy it. OFF: the seller's own lot."),
             ("LIFE, PC, PHONE", "relations", "STANDING WITH BUSINESSES", "Orders for businesses, what they think of you, special deliveries, two hidden shops. OFF: none of it."),
             ("LIFE, PC, PHONE", "homemenu", "HOUSE MENU: PC AND PHONE", "At home: GARAGE, COMPUTER, PHONE. OFF: the older tabs."),

@@ -88,7 +88,7 @@ namespace PSXRacing.LifeSim
         // v36 (2026-12-24): THE PHONE - phone (see ShopTalk): each car's business with the shop it stands at and its open bill, what was done and paid at each place, the answering machine. ADDED field; the step gives an old career an empty one.
         // v38 (2026-12-28): BETWEEN THE RACES - evTrack / evPacked here, EventEntry.plan / awake / packed, CarFault.patched (see EventGap): what lies in the trunk. ADDED fields; the step gives an old career the floor jack and the hand tools.
         // v40 (2026-12-31): PC152 - yardShells / yardShellWeek, CarListing.shell / yard, Viewing.shell (Shells), ShopCase.colorAsked, DynoVisit.paid; and the clubs' lists of the same build. ADDED fields, an empty step: a PC151 must not open and write back such a career.
-        public int saveVersion = 42;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
+        public int saveVersion = 43;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
 
         /// <summary>
         /// The save version of the BUILD that last wrote this career (R0a,
@@ -503,6 +503,10 @@ namespace PSXRacing.LifeSim
         public DriverFile file = new DriverFile();
         /// <summary>v42: where he put the icons on his computer, "id:column,row" each; one that is not in it stands in its place in the row.</summary>
         public List<string> pcIcons = new List<string>();
+        /// <summary>v43: what he owns to wear (Closet, PlaceShops.cs). Empty until he has made a person of his own.</summary>
+        public List<ClosetPiece> closet = new List<ClosetPiece>();
+        /// <summary>Scratched rims among the stored wheels (WheelSets.Rims).</summary>
+        public List<RackRash> rackRash = new List<RackRash>();
         /// <summary>Burned discs on the desk, until the video store has them.</summary>
         public List<FootageDisc> discs = new List<FootageDisc>();
 
@@ -641,6 +645,8 @@ namespace PSXRacing.LifeSim
         public string wheelKey = "";
         /// <summary>Its wheels are on the rack, so it cannot be driven.</summary>
         public bool noWheels;
+        /// <summary>They were taken off in his own garage (WheelSets.Store), not missing when he bought it. ADDED field.</summary>
+        public bool wheelsTaken;
         /// <summary>PLATES-1220: its licence plate text (A-Z, 0-9, space, dash; 1 to 8), the player's own or issued
         /// on first look (PlateLamps.PlateOf). ADDED field: old saves get an issued number.</summary>
         public string plate = "";
@@ -978,6 +984,8 @@ namespace PSXRacing.LifeSim
         /// spends in the boot. 0 on everything a shop or a dealer touched, and
         /// on every job in a save written before the yard existed.</summary>
         public int junkRisk;
+        /// <summary>A used part, from the yard or off his shelf. ADDED field.</summary>
+        public bool used;
 
         /// <summary>A part off the garage shelf going on (v24, see Spares):
         /// owned and paid for, so no service sweep may cancel it, even when it

@@ -144,7 +144,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The home screen's page for a place's counter.</summary>
         public static string PageOf(Place p) =>
             p == null ? "" : p.kind == PlaceKind.Mechanic ? "service" : p.kind == PlaceKind.Paint ? "paint"
-            : p.kind == PlaceKind.Dealer ? "dealer" : "";
+            : p.kind == PlaceKind.Dealer ? "dealer" : PlaceShops.PageOf(p.id);
 
         /// <summary>The service place the PLAYER is standing in now: walked in
         /// from the forecourt (Town.TownReturn) or set down by the cab

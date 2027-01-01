@@ -684,6 +684,8 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Strip: return new Color(1f, 0.72f, 0.20f, 1f);
                 case PlaceKind.Insurer: return new Color(0.70f, 0.82f, 1f, 1f);
                 case PlaceKind.Dyno: return new Color(1f, 0.66f, 0.14f, 1f);
+                case PlaceKind.Clothes: return new Color(1f, 0.62f, 0.62f, 1f);
+                case PlaceKind.Wheels: return new Color(0.74f, 0.84f, 0.94f, 1f);
                 default: return new Color(0.70f, 0.70f, 0.70f, 1f);
             }
         }
@@ -1451,6 +1453,7 @@ namespace PSXRacing.LifeSim
                     paintPick = -1;
                 }, ShopTalk.CardState(S, place, out string why, out _) > 0 ? why : null);
             }
+            foreach (var sp in Places.Listed(S)) if (PlaceShops.Is(sp.id)) { var shop = sp; Ride(shop.name, PlaceShops.PageOf(shop.id), () => HomeCalls.TaxiPlaceId = shop.id, PlaceShops.ClothesId == shop.id ? "CLOTHES" : "WHEELS"); }
             Ride(Junkyard.YardName, "junkyard", null, Junkyard.Held(S) != null ? "HOLDING A PART FOR YOU" : null);
             if (PhoneTalkOn && string.IsNullOrEmpty(phoneSaid))   // v36: the fare is said once
                 phoneSaid = "\"" + PhoneTalk.Title(HomeCalls.TaxiName.TrimEnd('.')) + ". Where to? It's " + MenuKit.Money(HomeCalls.TaxiReturnFare) + " there and back, and I'll wait.\"" +

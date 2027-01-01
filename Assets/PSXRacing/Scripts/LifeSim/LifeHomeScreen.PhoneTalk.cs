@@ -698,6 +698,8 @@ namespace PSXRacing.LifeSim
                     if (DynoShop.Booked(S)) { var dv = DynoShop.Of(S); k.rank = DynoShop.DueNow(S) ? 86 : 45; k.line = "YOU ARE BOOKED: " + (dv.day == S.day ? "TODAY" : Day(dv.day)) + ", " + LifeRules.SlotNames[dv.slot]; return k; }
                     k.line = "HORSEPOWER ON PAPER, " + MenuKit.Money(DynoShop.Price);
                     break;
+                case PlaceKind.Clothes: k.line = "CLOTHES AND SHOES"; break;
+                case PlaceKind.Wheels: k.line = "WHEELS"; break;
                 case PlaceKind.Club:
                 {
                     var st = Clubs.StandingOf(S, p.club);

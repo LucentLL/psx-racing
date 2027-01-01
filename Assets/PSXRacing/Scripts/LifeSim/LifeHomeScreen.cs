@@ -327,7 +327,7 @@ namespace PSXRacing.LifeSim
             // ... and "meetrace", which is not a page at all: it is the hop to a
             // start line from the car meet's lot, and the race it launches
             // comes BACK to that lot.
-            if (tab != "service" && tab != "paint" && tab != "dealer" && tab != "junkyard" &&
+            if (tab != "service" && tab != "paint" && tab != "dealer" && tab != "junkyard" && !PlaceShops.IsPage(tab) &&
                 tab != "meetrace")
                 Town.TownReturn.Clear();
             if (!string.IsNullOrEmpty(PendingGarageCar))
@@ -1616,6 +1616,8 @@ namespace PSXRacing.LifeSim
                 case "tapes": BuildTapes(); break;   // camcorder tapes: LifeHomeScreen.Tapes.cs
                 case "videostore": BuildVideoStore(); break;
                 case "dyno": BuildDynoShop(); break;   // LifeHomeScreen.DynoShop.cs
+                case PlaceShops.ClothesPage: BuildClothesShop(); break;   // LifeHomeScreen.ClothesShop.cs
+                case PlaceShops.WheelsPage: BuildWheelShop(); break;   // LifeHomeScreen.WheelShop.cs
                 case "montage": BuildMontage(); break;
                 // The house menu (2026-12-13): LifeHomeScreen.HomePC.cs
                 case "inventory": BuildInventory(); break;
@@ -2024,7 +2026,7 @@ namespace PSXRacing.LifeSim
             if (partsCall != "" && tab == "tune") { PartsCallBack(false); return; }   // life151: they are still on the line
             if (colorCall != "" && tab == "paint") { ColorCallBack(false); return; }
             FlushSetup();
-            bool toCar = (tab == "service" || tab == "paint") &&
+            bool toCar = (tab == "service" || tab == "paint" || PlaceShops.IsPage(tab)) &&
                          Town.TownReturn.Pending && CarWhere.Available(S, S.ActiveCar);
             buyTarget = null;
             confirmNewGame = false;

@@ -636,7 +636,7 @@ namespace PSXRacing.LifeSim
                 venue = 0,                      // DIY: it is a yard, you fit it
                 upgradeKind = q.isUpgrade ? Upgrades.JobKey(part.upgradeKind, q.stage) : "",
                 upgradeStage = q.isUpgrade ? q.stage : 0,
-                junkRisk = q.risk,
+                junkRisk = q.risk, used = true,
             });
             // Bought a used turbo for an unbuilt NA engine: it is on the turbo
             // path from here, as a turbo kit from the shop would put it.
@@ -906,7 +906,7 @@ namespace PSXRacing.LifeSim
                 venue = 0,                      // DIY twice over: you pulled it AND you fit it
                 upgradeKind = o.quote.isUpgrade ? Upgrades.JobKey(o.part.upgradeKind, o.quote.stage) : "",
                 upgradeStage = o.quote.isUpgrade ? o.quote.stage : 0,
-                junkRisk = o.quote.risk,
+                junkRisk = o.quote.risk, used = true,
             });
             if (o.quote.isUpgrade && IsTurboPull(o.part)) Upgrades.StartKit(s, car, carSpec);
 

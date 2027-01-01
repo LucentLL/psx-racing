@@ -21,7 +21,9 @@ namespace PSXRacing.People
         const int MaxPx = 1920;
         static readonly Color Dark = new Color(0.016f, 0.016f, 0.02f, 1f);
 
-        RawImage view;
+        /// <summary>TOOLS: the scale the page will be photographed in (the editor sets it on the canvas later); 0: the canvas'.</summary>
+        public static float ToolScale;
+        static int rigs; RawImage view;
         RenderTexture shown, big;
         GameObject rig;
         Transform table;
@@ -44,7 +46,9 @@ namespace PSXRacing.People
         public RenderTexture Picture => shown;
         public float Yaw => yaw;
 
-        void Awake() { view = GetComponent<RawImage>(); view.color = Dark; }
+        void Awake() { view = GetComponent<RawImage>(); view.color = ground; }
+        /// <summary>Another dark behind him than the showroom's, and the pale light there (a mirror in a shop). Before he is first drawn.</summary>
+        public void Ground(Color behind, Color pool) { ground = behind; glow = pool; if (view != null) view.color = ground; } Color ground = Dark, glow = new Color(0.15f, 0.15f, 0.165f, 1f);
 
         /// <summary>
         /// This figure as soon as he is here; the one before stays until then. Once he stands, those <paramref name="next"/> to him are fetched while he is
@@ -161,7 +165,7 @@ namespace PSXRacing.People
         public void Draw()
         {
             if (who == null || cam == null || view == null) return;
-            var r = view.rectTransform.rect; float s = view.canvas != null ? view.canvas.rootCanvas.scaleFactor : 1f; if (r.width < 4f || r.height < 4f) return;
+            var r = view.rectTransform.rect; float s = ToolScale > 0f ? ToolScale : view.canvas != null ? view.canvas.rootCanvas.scaleFactor : 1f; if (r.width < 4f || r.height < 4f) return;
             float k = Mathf.Min(s, MaxPx / Mathf.Max(r.width, r.height)); Targets(Mathf.RoundToInt(r.width * k), Mathf.RoundToInt(r.height * k));
 
             table.localRotation = Quaternion.Euler(0f, yaw, 0f);
@@ -199,13 +203,13 @@ namespace PSXRacing.People
         void Rig()
         {
             if (rig != null) return;
-            rig = new GameObject("PersonStageRig") { hideFlags = HideFlags.DontSave }; rig.transform.position = new Vector3(0f, DeepM, 0f);
+            rig = new GameObject("PersonStageRig") { hideFlags = HideFlags.DontSave }; rig.transform.position = new Vector3(0f, DeepM - 12f * (rigs++ % 16), 0f);
             table = new GameObject("Table").transform; table.SetParent(rig.transform, false);
             var lit = Shader.Find("PSX/Lit"); if (lit != null) like = new Material(lit) { name = "Person stage" };
             if (CarViewer.ShadowMat != null) { shade = new Material(CarViewer.ShadowMat) { name = "Person stage shade" }; shade.SetFloat("_Ground", 1f); shade.SetFloat("_ContactOff", 1f); shade.SetFloat("_Strength", PeopleLife.SoleDark); }
 
             var c = new GameObject("Eye"); c.transform.SetParent(rig.transform, false); cam = c.AddComponent<Camera>(); cam.enabled = false;
-            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Dark; cam.fieldOfView = Fov; cam.nearClipPlane = 0.3f; cam.farClipPlane = 60f;
+            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = ground; cam.fieldOfView = Fov; cam.nearClipPlane = 0.3f; cam.farClipPlane = 60f;
 
             // (PSX/Lit takes its light from shader globals; the menu has none of its own, and a race may have left its night in them)
             var sun = new GameObject("Light"); sun.transform.SetParent(rig.transform, false); sun.transform.rotation = Quaternion.Euler(38f, 44f, 0f);
@@ -215,7 +219,7 @@ namespace PSXRacing.People
             var ui = Shader.Find("UI/Default"); if (ui == null) return;
             // a pool of light on the floor, and a faint one behind him: black leather is seen against it
             floorMat = new Material(ui) { name = "Person stage floor", color = new Color(0.28f, 0.28f, 0.30f, 0.92f), renderQueue = 1000 }; Disc("Floor", floorMat, new Vector3(0f, 0.002f, 0f), Quaternion.identity, new Vector3(1.5f, 1f, 1.5f));
-            glowMat = new Material(ui) { name = "Person stage glow", color = new Color(0.15f, 0.15f, 0.165f, 1f), renderQueue = 999 }; Disc("Glow", glowMat, new Vector3(0f, 1.05f, 2.6f), Quaternion.Euler(-90f, 0f, 0f), new Vector3(1.9f, 1f, 1.9f));
+            glowMat = new Material(ui) { name = "Person stage glow", color = glow, renderQueue = 999 }; Disc("Glow", glowMat, new Vector3(0f, 1.05f, 2.6f), Quaternion.Euler(-90f, 0f, 0f), new Vector3(1.9f, 1f, 1.9f));
         }
 
         void Disc(string name, Material m, Vector3 at, Quaternion turn, Vector3 size)

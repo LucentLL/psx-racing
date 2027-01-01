@@ -329,7 +329,7 @@ namespace PSXRacing.EditorTools
             LifeSimManager.Migrate(s);
             LifeSimManager.MigrateToPistons(s);
             LifeSimManager.MigrateToShells(s);   // (v40: each step stamps its own number)
-            LifeSimManager.MigrateToWear(s); LifeSimManager.MigrateToDriverFile(s);
+            LifeSimManager.MigrateToWear(s); LifeSimManager.MigrateToDriverFile(s); LifeSimManager.MigrateToCloset(s);
             Check(JsonUtility.ToJson(s) == once, "a second pass changes nothing");
         }
 

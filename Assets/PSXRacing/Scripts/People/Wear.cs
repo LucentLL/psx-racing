@@ -16,7 +16,7 @@ namespace PSXRacing.People
     /// WHAT IS READ. Nothing until somebody asks (<see cref="Come"/>): then the shapes (one file), the movements of 27 bodies (one file) and three
     /// pictures for each piece he wears. The pieces' colors are mixed by the graphics card (Hidden/PSX/Wear) into one picture for the whole person.
     /// </summary>
-    public static class Wear
+    public static partial class Wear
     {
         public const int Id = 1000, Slots = 8, Face = 0, Hair = 1, Top = 2, Bottom = 3, Shoes = 4, Hat = 5, Glasses = 6, Extra = 7;
         public const int LowCm = 150, HighCm = 205, LeanBy = -65, HeavyBy = 100;
@@ -135,6 +135,8 @@ namespace PSXRacing.People
             { "face_029", "face_041" }, { "face_036", "face_023" },   // (the wardrobe's own, left out until the patch round their mouth is cured)
             { "face_NPC03", "face_058" }, { "face_NPC04", "face_008" }, { "face_NPC06", "face_067" }, { "face_NPC08", "face_016" }, { "face_NPC09", "face_037" }, { "face_NPC12", "face_038" },
         };
+        /// <summary>The piece of this build for an id of any build.</summary>
+        public static string Instead(string id) => id != null && instead.TryGetValue(id, out var q) ? q : id;
         public static readonly string[] Beards = { "", "stubble", "moustache", "goatee", "beard" }, BeardNames = { "CLEAN-SHAVEN", "STUBBLE", "MOUSTACHE", "GOATEE", "FULL BEARD" };
 
         /// <summary>Any text to a look that can be worn: what is missing, unknown or of another build becomes something this wardrobe has. Never throws.</summary>
@@ -182,7 +184,7 @@ namespace PSXRacing.People
 
         static void Trim(Look l, int keep)
         {
-            if (cloths.Count <= keep) return; var old = new List<Cloth>(cloths.Values); old.Sort((a, b) => a.used.CompareTo(b.used));
+            if (Shop || cloths.Count <= keep) return; var old = new List<Cloth>(cloths.Values); old.Sort((a, b) => a.used.CompareTo(b.used));
             foreach (var c in old)
             {
                 if (cloths.Count <= keep) return; bool worn = false; if (l != null) for (int s = 0; s < Slots; s++) worn |= l.Piece(s) == c.id; if (worn || c.come != null) continue;

@@ -160,7 +160,10 @@ namespace PSXRacing.LifeSim
         /// stretched to fill it, so the camera draws for that shape.</param>
         /// <param name="planMetresHigh">Plan only: metres of ground the panel's
         /// height covers.</param>
-        public void SetPose(ViewPose p, float aspect = 1.6f, float planMetresHigh = 2f)
+        public void SetPose(ViewPose p, float aspect = 1.6f, float planMetresHigh = 2f) => Pose(p, aspect, planMetresHigh);
+        /// <summary>The showroom's car turned so to begin with (215: its front corner; 250: its side).</summary>
+        public void Face(float degrees) { yaw = degrees; if (rig != null) rig.localRotation = Quaternion.Euler(0f, yaw, 0f); }
+        void Pose(ViewPose p, float aspect, float planMetresHigh)
         {
             if (p == ViewPose.Showroom && pose == ViewPose.Showroom) return;
             EnsureRig();

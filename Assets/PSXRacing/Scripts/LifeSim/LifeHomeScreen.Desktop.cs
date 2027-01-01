@@ -636,6 +636,8 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Tow: paper = new Color(0.95f, 0.93f, 0.86f, 1f); bannerBg = new Color(0.62f, 0.24f, 0.04f, 1f); break;
                 case PlaceKind.Strip: paper = new Color(0.95f, 0.94f, 0.92f, 1f); bannerBg = new Color(0.10f, 0.11f, 0.13f, 1f); bannerInk = new Color(1f, 0.72f, 0.20f, 1f); break;
                 case PlaceKind.Dyno: paper = new Color(0.94f, 0.94f, 0.92f, 1f); bannerBg = new Color(0.13f, 0.16f, 0.19f, 1f); bannerInk = new Color(1f, 0.66f, 0.14f, 1f); break;
+                case PlaceKind.Clothes: paper = new Color(0.95f, 0.93f, 0.90f, 1f); bannerBg = new Color(0.36f, 0.13f, 0.17f, 1f); bannerInk = new Color(1f, 0.93f, 0.80f, 1f); break;
+                case PlaceKind.Wheels: paper = new Color(0.93f, 0.94f, 0.95f, 1f); bannerBg = new Color(0.11f, 0.15f, 0.20f, 1f); bannerInk = new Color(0.84f, 0.90f, 0.96f, 1f); break;
                 case PlaceKind.Taxi: paper = new Color(1f, 0.98f, 0.86f, 1f); bannerBg = new Color(1f, 0.84f, 0.10f, 1f); bannerInk = PcOnBright; break;
             }
             bool hiddenShop = PcHiddenShopLook(p, ref paper, ref bannerBg, ref bannerInk);   // round RELATIONS
@@ -680,6 +682,8 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Insurer: SiteInsurer(ref cy, px, pw); break;
                 case PlaceKind.Magazine: SiteMagazine(p, ref cy, px, pw); break;   // 2026-12-25: LifeHomeScreen.Footage.cs
                 case PlaceKind.Dyno: SiteDyno(ref cy, px, pw); break;   // LifeHomeScreen.DynoShop.cs
+                case PlaceKind.Clothes: SiteClothes(ref cy, px, pw); break;   // LifeHomeScreen.ClothesShop.cs
+                case PlaceKind.Wheels: SiteWheels(ref cy, px, pw); break;   // LifeHomeScreen.WheelShop.cs
                 case PlaceKind.Strip: SiteDragStrip(ref cy, px, pw); break;   // LifeHomeScreen.DragPage.cs
                 default: PcPara("UNDER CONSTRUCTION. Come back later.", 20, px, ref cy, pw, ink); break;
             }

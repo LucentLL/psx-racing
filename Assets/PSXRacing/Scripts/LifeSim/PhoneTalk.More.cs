@@ -40,7 +40,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Who runs on nodes besides the shops.</summary>
         static bool HasMore(PlaceKind k) =>
             k == PlaceKind.Boss || k == PlaceKind.Rival || k == PlaceKind.Seller || k == PlaceKind.Buyer || k == PlaceKind.Paper ||
-            k == PlaceKind.Club || k == PlaceKind.Insurer || k == PlaceKind.Junkyard || k == PlaceKind.Paint || k == PlaceKind.Dyno;
+            k == PlaceKind.Club || k == PlaceKind.Insurer || k == PlaceKind.Junkyard || k == PlaceKind.Paint || k == PlaceKind.Dyno || k == PlaceKind.Clothes || k == PlaceKind.Wheels;
 
         /// <summary>Where a call to one of them begins, or null for a shop.</summary>
         static string MoreStart(Talk t)
@@ -60,6 +60,8 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Club: return "club.hello";
                 case PlaceKind.Insurer: return "ins.hello";
                 case PlaceKind.Dyno: return DynoStart(t);
+                case PlaceKind.Clothes: return "clothes.hello";
+                case PlaceKind.Wheels: return "wheels.hello";
                 case PlaceKind.Junkyard: return "yard.hello";
                 case PlaceKind.Paint:
                     // life148: a car of his that is there, or that they expect, is talked about the way every shop talks (BodyShop)

@@ -339,13 +339,13 @@ namespace PSXRacing.EditorTools
             var s = JsonUtility.FromJson<LifeState>(raw);
             s.pcIcons.Add("bin:1,1"); DriverFile.Of(s).miles = 12.5f; s.file.races = 3;
             string mine = JsonUtility.ToJson(s);
-            Check(s.saveVersion == 42 && mine.Contains("pcIcons") && mine.Contains("\"miles\":12.5"), "PC153 writes version 42", s.saveVersion);
+            Check(s.saveVersion == LifeSimManager.CodeVersion && mine.Contains("pcIcons") && mine.Contains("\"miles\":12.5"), "PC153 writes version 42", s.saveVersion);
             PlayerPrefs.SetString(GuardKey, mine);
             LifeSimManager.SimulateCodeVersion(41);
             try
             {
                 var st = LifeSimManager.Reload();
-                Check(LifeSimManager.ReadOnly && LifeSimManager.TroubleVersion == 42 && st.money == 8888, "PC152 shows it, READ-ONLY", LifeSimManager.Trouble + " v" + LifeSimManager.TroubleVersion);
+                Check(LifeSimManager.ReadOnly && LifeSimManager.TroubleVersion == s.saveVersion && st.money == 8888, "PC152 shows it, READ-ONLY", LifeSimManager.Trouble + " v" + LifeSimManager.TroubleVersion);
                 st.money -= 500; LifeRules.SleepUntilMorning(st); LifeSimManager.Save();
                 Check(Stored == mine, "and never writes it");
             }
@@ -356,7 +356,7 @@ namespace PSXRacing.EditorTools
             was.calendarLog.Add("JUN 3: race P2/8 - won $150");
             PlayerPrefs.SetString(GuardKey, JsonUtility.ToJson(was));
             back = LifeSimManager.Reload();
-            Check(!LifeSimManager.ReadOnly && back.saveVersion == 42 && back.money == 8888 && back.file.late && back.file.since == 60 && back.file.placed == 1 && back.file.won == 150 && back.pcIcons.Count == 0,
+            Check(!LifeSimManager.ReadOnly && back.saveVersion == LifeSimManager.CodeVersion && back.money == 8888 && back.file.late && back.file.since == 60 && back.file.placed == 1 && back.file.won == 150 && back.pcIcons.Count == 0,
                   "a PC152 career comes up to 42: its races read from the calendar, the road counted from today", back.saveVersion + " since " + back.file.since + ", " + back.file.placed + " race, $" + back.file.won);
             // the jack and its stands: bought from 42 on, kept by everybody who had them before
             Check(!JsonUtility.FromJson<LifeState>(raw).tools.Contains(Toolbox.Jack), "a new career has no jack in its list");
@@ -365,7 +365,7 @@ namespace PSXRacing.EditorTools
                 was = JsonUtility.FromJson<LifeState>(raw); was.file = null; was.saveVersion = v; was.writerVersion = v; was.tools.Clear(); if (v == 41) was.tools.Add("shoplamp");
                 PlayerPrefs.SetString(GuardKey, JsonUtility.ToJson(was));
                 back = LifeSimManager.Reload();
-                Check(back.saveVersion == 42 && back.tools.FindAll(t => t == Toolbox.Jack).Count == 1 && back.tools.Count == (v == 41 ? 2 : 1), "a career of version " + v + " has it after loading, once, with its other tools", string.Join(", ", back.tools));
+                Check(back.saveVersion == LifeSimManager.CodeVersion && back.tools.FindAll(t => t == Toolbox.Jack).Count == 1 && back.tools.Count == (v == 41 ? 2 : 1), "a career of version " + v + " has it after loading, once, with its other tools", string.Join(", ", back.tools));
                 LifeSimManager.MigrateToDriverFile(back);
                 Check(back.tools.FindAll(t => t == Toolbox.Jack).Count == 1, "and not twice");
             }

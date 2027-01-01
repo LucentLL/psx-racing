@@ -489,6 +489,7 @@ namespace PSXRacing.LifeSim
         {
             if (s.cars.Count <= 1) return "can't sell your only car";
             if (LifeRules.CarInShop(s, car)) return "car is at the shop";
+            if (WheelKinds.NoCarSale(car) is string bare) return bare;
             int gross = Mathf.RoundToInt(CarValue(car) * 0.5f);
             int payoff = LoanPayoff(s, car.id);
             int net = gross - payoff;
@@ -511,6 +512,7 @@ namespace PSXRacing.LifeSim
         {
             if (s.cars.Count <= 1) return "can't sell your only car";
             if (s.carAds.Exists(a => a.carId == car.id)) return "already listed";
+            if (WheelKinds.NoCarSale(car) is string bare) return bare;
             s.carAds.Add(new CarAd
             {
                 carId = car.id,
@@ -554,6 +556,7 @@ namespace PSXRacing.LifeSim
             var car = s.FindCar(ad.carId);
             if (car == null) return "car is gone";
             if (s.cars.Count <= 1) return "can't sell your only car";
+            if (WheelKinds.NoCarSale(car) is string bare) return bare;
             int payoff = LoanPayoff(s, car.id);
             int net = ad.offerAmount - payoff;
             if (net < 0 && s.money < -net) return "upside down by " + MenuKit.Money(-net);
