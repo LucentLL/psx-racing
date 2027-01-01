@@ -54,7 +54,7 @@ namespace PSXRacing
                         yield return PersonScreen("make_group" + g, Tell);
                     }
                     json = c.Look.Json; var fin = PersonButton(c.transform, "DONE"); if (fin != null) fin.onClick.Invoke(); for (int i = 0; i < 12; i++) yield return null;
-                    Tell((fin != null && root != null && root.Find("License") != null ? "ok" : "FAIL") + ": DONE leads to the license question"); yield return PersonScreen("make_license", Tell);
+                    Tell((fin != null && GameObject.Find("License") != null ? "ok" : "FAIL") + ": DONE leads to the license question"); yield return PersonScreen("make_license", Tell);
                 }
             }
             if (json != null)

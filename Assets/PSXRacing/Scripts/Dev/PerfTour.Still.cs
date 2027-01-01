@@ -280,6 +280,7 @@ namespace PSXRacing
                         break;
                     }
                     case "eye": StillEye(off, A(1) == "0", F(1, 0f), F(2, 1f), F(3, -6f), F(4, 0.4f)); yield return null; yield return null; break;
+                    case "film": yield return StillFilm(off, F(1, 300f)); break; case "auto": StillAuto(); break;   // (PC153: a camera person by his parked car, PerfTour.Garage153.cs)
                     case "cost": yield return StillCost(A(1), F(2, 4f)); break;
                     case "reach": CarLights.ViewKeep = true; StillSay("REACH " + A(1) + " " + CarLights.ViewKept); break;
                     case "look": for (int k = 0; k < 4; k++) { CockpitLook.Pose(F(1, 0f), F(2, 0f)); yield return null; } CockpitLook.Pose(F(1, 0f), F(2, 0f)); break;   // (PC153: the free look from the seat)

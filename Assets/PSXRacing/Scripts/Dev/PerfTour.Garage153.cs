@@ -20,6 +20,27 @@ namespace PSXRacing
             Say("GARAGE153 " + what + ": " + n + " frames, " + (sum / Mathf.Max(1, n)).ToString("0.0", SCI) + " ms each, the longest " + top.ToString("0", SCI) + " ms");
         }
 
+        /// <summary>auto - a race from home has nobody in his seat: an autopilot drives his car to the line.</summary>
+        void StillAuto()
+        {
+            var rm = RaceManager.Instance; if (rm == null || rm.path == null || car == null || car.GetComponent<AIDriver>() != null) { StillSay("AUTO: no race, or somebody drives already"); return; }
+            var ai = car.gameObject.AddComponent<AIDriver>(); ai.path = rm.path; ai.skill = 0.95f; car.allowReverse = false; ai.ReseedPath(); StillSay("AUTO: his car is driven");
+        }
+
+        /// <summary>film:secs - drive on until a camera person who came by car stands near the road (or for that long, or to just before the line), then the lens on his car from the road.</summary>
+        IEnumerator StillFilm(OffscreenView off, float secs)
+        {
+            var rm = RaceManager.Instance; var path = rm != null ? rm.path : null; if (path == null) { StillSay("FILM: no road"); yield break; }
+            GameObject Find() => FindObjectsByType<Transform>().Where(t => t.name == "Film car").OrderBy(t => (t.position - car.transform.position).sqrMagnitude).Select(t => t.gameObject).FirstOrDefault();
+            GameObject it = null; float t0 = Time.time; int end = path.finishIndex > 0 ? path.finishIndex * 9 / 10 : path.Count; while ((it = Find()) == null && Time.time - t0 < secs && path.NearestIndex(car.transform.position, -1, path.Count) < end) yield return new WaitForSeconds(0.25f);
+            if (it == null) { StillSay("FILM: no camera person with a car until " + (path.NearestIndex(car.transform.position, -1, path.Count) * path.spacing).ToString("0", SCI) + " m"); yield break; }
+            while ((it.transform.position - car.transform.position).magnitude > 70f && Time.time - t0 < secs + 20f) yield return null;   // (near enough for the good models)
+            Vector3 p = it.transform.position; int i = path.NearestIndex(p, -1, path.Count); Vector3 t = path.GetTangent(i), c = path.GetPoint(i); t.y = 0f; t.Normalize(); var r = Vector3.Cross(Vector3.up, t); float lat = Vector3.Dot(p - c, r);
+            string kind = string.Join(", ", it.GetComponentsInChildren<MeshFilter>().Where(m => m.sharedMesh != null).Select(m => m.sharedMesh.name).Distinct().Take(4));
+            StillSay("FILM: car at " + (i * path.spacing).ToString("0", SCI) + " m, its middle " + (Mathf.Abs(lat) - path.HalfAt(i, lat)).ToString("0.0", SCI) + " m outside the road's edge, " + (p.y - c.y).ToString("+0.00;-0.00", SCI) + " m over the road, " + kind);
+            StillEye(off, false, 0f, 1f, 1f, 0f); var rig = stillEye.GetComponent<PopRig>(); rig.pos = c - t * 9f + Vector3.up * 1.7f; rig.rot = Quaternion.LookRotation(p + Vector3.up * 0.8f - rig.pos, Vector3.up); yield return null; yield return null;
+        }
+
         IEnumerator LookGarage153()
         {
             LookFree(); S.money = Mathf.Max(20000, S.money); var mine = S.ActiveCar; if (mine == null) throw new DeskStop("no car in this career");

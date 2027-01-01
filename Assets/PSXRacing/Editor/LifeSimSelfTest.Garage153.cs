@@ -106,7 +106,10 @@ namespace PSXRacing.EditorTools
             {
                 if (file.Trim().Length == 0) continue; string raw = File.ReadAllText(file.Trim()); var own = JsonUtility.FromJson<LifeState>(raw); int from = own.saveVersion, tools = own.tools != null ? own.tools.Count : 0;
                 LifeSimManager.Migrate(own); string once = JsonUtility.ToJson(own); LifeSimManager.Migrate(own);
-                Check(from < 42 && own.saveVersion == 42 && own.tools.FindAll(t => t == Toolbox.Jack).Count == 1 && own.tools.Count == tools + 1 && JsonUtility.ToJson(own) == once && own.cars.Count > 0, "his career of version " + from + ": the jack once, nothing else in the toolbox changed, the next loading changes nothing", string.Join(" ", own.tools) + ", " + own.cars.Count + " cars");
+                Check(from < 42 && own.saveVersion == new LifeState().saveVersion && own.tools.FindAll(t => t == Toolbox.Jack).Count == 1 && own.tools.Count == tools + 1 && JsonUtility.ToJson(own) == once && own.cars.Count > 0, "his career of version " + from + ": the jack once, nothing else in the toolbox changed, the next loading changes nothing", string.Join(" ", own.tools) + ", " + own.cars.Count + " cars");
+                // and the same career as PC153 would have left it at 42
+                var mid = JsonUtility.FromJson<LifeState>(raw); if (from < 41) LifeSimManager.MigrateToWear(mid); LifeSimManager.MigrateToDriverFile(mid); mid = JsonUtility.FromJson<LifeState>(JsonUtility.ToJson(mid)); int at = mid.saveVersion; LifeSimManager.Migrate(mid);
+                Check(at == 42 && mid.saveVersion == own.saveVersion && mid.money == own.money && mid.cars.Count == own.cars.Count && string.Join(" ", mid.tools) == string.Join(" ", own.tools), "and the same career from version 42", at + " to " + mid.saveVersion);
             }
         }
 
