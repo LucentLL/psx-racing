@@ -69,12 +69,16 @@ namespace PSXRacing.EditorTools
             return null;
         }
 
+        /// <summary>The start script asks for the memory back (the file PSX_END_FLAG names is there): a long job ends before its next step.</summary>
+        internal static bool EndSoon { get { string f = Environment.GetEnvironmentVariable("PSX_END_FLAG"); return !string.IsNullOrEmpty(f) && File.Exists(f); } }
+
         static Vector3Int Cell(float x, float y, float z) => new Vector3Int(Mathf.RoundToInt(x * 2000f), Mathf.RoundToInt(y * 2000f), Mathf.RoundToInt(z * 2000f));
 
         /// <summary>
         /// ONE CAR'S NEW SHELL, EVERYTHING THAT IS MEASURED OFF IT, in one go: the shell itself, its HD set, the arches, mirrors, cockpit fit,
         /// chase silhouette, open floors. The tables are written whole; what is not this car's has to come out as it was (git diff).
         /// PSX_SWAP_KEY, PSX_SWAP_DIR (the folder under tools/carmodels/converted), PSX_CAR_HD_SRC; PSX_SWAP_STEPS names the ones to run,
+        /// PSX_SWAP_ALSO more shells to bake,
         /// PSX_SWAP_FROM a folder of files to lay over the project first.
         /// Log: PSXRacing_carswap.txt.
         /// </summary>
@@ -86,6 +90,7 @@ namespace PSXRacing.EditorTools
             void Step(string name, Func<string> work)
             {
                 if (!steps.Split(',').Contains(name)) return;
+                if (EndSoon) { ok = false; log.Add("== " + name + ": not run, told to end"); File.WriteAllLines(outFile, log); return; }
                 var sw = System.Diagnostics.Stopwatch.StartNew(); string r;
                 try { r = work(); } catch (Exception e) { r = "FAIL " + e; }
                 if (r.Contains("FAIL")) ok = false;
@@ -99,7 +104,7 @@ namespace PSXRacing.EditorTools
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); log.Add(n + " files laid over the project");
             }
             void Set(string n, string v) => Environment.SetEnvironmentVariable(n, v);
-            Step("shell", () => { CarModelBaker.BakeKeys(new[] { key }); return string.Join("\n", CarModelBaker.LastLog); });
+            Step("shell", () => { CarModelBaker.BakeKeys((key + "," + Environment.GetEnvironmentVariable("PSX_SWAP_ALSO")).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)); return string.Join("\n", CarModelBaker.LastLog); });
             Step("hd", () => { string e = CarHDTool.Import(out int n); return e == null ? n + " sets" : "FAIL " + e; });
             Step("arch", () => { ArchProbe.Bake(); ArchProbe.BakeExact(); return "ok"; });
             Step("mirror", () => { Set("PSX_DOORMIRROR_EMIT", "1"); DoorMirrorProbe.Run(); return "ok"; });

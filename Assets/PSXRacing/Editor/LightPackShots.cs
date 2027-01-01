@@ -183,6 +183,7 @@ namespace PSXRacing.EditorTools
             foreach (var l in File.ReadAllLines(Env("LP_SCENES", "")))
             {
                 var f = l.Split('|'); if (f.Length < 3 || l[0] == '#') continue;
+                if (RunningGearCut.EndSoon) { Line("TOLD TO END before " + f[0]); EditorApplication.Exit(7); yield break; }
                 foreach (var c in cars) c.here = false;
                 foreach (var w in f[1].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
                 {
