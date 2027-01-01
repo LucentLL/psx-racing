@@ -27,7 +27,7 @@ namespace PSXRacing
         public static WheelDesign Get(string id)
         {
             if (string.IsNullOrEmpty(id)) return null; if (read.TryGetValue(id, out var d) && d != null) return d;
-            var go = Resources.Load<GameObject>("Wheels/" + id); d = go != null ? go.GetComponent<WheelDesign>() : null; read[id] = d; return d;
+            var go = PSXTexDecode.LoadPrefab("Wheels/" + id); d = go != null ? go.GetComponent<WheelDesign>() : null; if (d != null) { PSXTexDecode.Stamp(d.hd); PSXTexDecode.Stamp(d.low); } read[id] = d; return d;   // (its sheets hang on no renderer: stamped by name)
         }
 
         static readonly Dictionary<string, Mesh> built = new Dictionary<string, Mesh>();

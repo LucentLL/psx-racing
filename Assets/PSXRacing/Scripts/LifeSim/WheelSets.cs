@@ -48,7 +48,13 @@ namespace PSXRacing.LifeSim
         public static void Rims(LifeState s, OwnedCar car, string had, string key, bool keep)
         {
             var rows = car.faults.FindAll(f => f != null && f.id != null && f.id.StartsWith(WheelScuff.Id)); car.faults.RemoveAll(f => rows.Contains(f)); if (s.rackRash == null) s.rackRash = new System.Collections.Generic.List<RackRash>();
-            if (keep && rows.Count > 0) s.rackRash.Add(new RackRash { key = had, rows = rows }); var r = key == null ? null : s.rackRash.FindLast(x => x != null && x.key == key && x.rows != null); if (r == null) return; car.faults.AddRange(r.rows); if (keep) s.rackRash.Remove(r);
+            if (keep && rows.Count > 0) s.rackRash.Add(new RackRash { key = had, rows = rows }); var r = key == null ? null : s.rackRash.FindLast(x => x != null && x.key == key && x.rows != null); if (r == null) return; Scratches(s, car, r); if (keep) s.rackRash.Remove(r);
+        }
+        /// <summary>The scratches of a set onto the car it goes on. Each keeps the cause, the day and the mileage it was made with; one that never had any (an old career) says so.</summary>
+        public static void Scratches(LifeState s, OwnedCar car, RackRash r)
+        {
+            foreach (var f in r.rows) if (FaultCause.Missing(f)) FaultCause.Stamp(f, FaultCause.Legacy, s.day, car.odoMiles);
+            car.faults.AddRange(r.rows);
         }
 
         /// <summary>Off the rack and onto the car; whatever it wore takes the

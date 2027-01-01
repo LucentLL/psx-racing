@@ -67,7 +67,7 @@ namespace PSXRacing.LifeSim
         /// <summary>What a set does to this car on the road, its size or its lighter metal.</summary>
         public static WheelSize.Effect EffectOf(CarSpec spec, string key)
         {
-            if (WheelSize.Read(key, out var z)) return WheelSize.On(spec, z, Light(key)); var e = new WheelSize.Effect { gripF = 1f, gripR = 1f, wetF = 1f, wetR = 1f, pull = 1f }; if (spec != null && Light(key)) e.kg = CarTune.WeightAtStage(spec.kg, spec.minKg, CarTune.WeightCode(1 << Upgrades.WeightJob(Upgrades.Mod.TrackWheels))) - spec.kg; return e;
+            if (WheelSize.Read(key, out var z)) return WheelSize.On(spec, z, Light(key)); var e = new WheelSize.Effect { gripF = 1f, gripR = 1f, wetF = 1f, wetR = 1f, pull = 1f }; if (Light(key)) e.kg = -WheelSize.TrackKg(spec); return e;
         }
         /// <summary>A set of four for this car, on the car: the track wheels cost what they cost everywhere.</summary>
         public static int Tag(LifeState s, OwnedCar car, CarSpec spec, string key)
@@ -84,7 +84,7 @@ namespace PSXRacing.LifeSim
             if (!Is(key)) { var d = CarModelLibrary.Load(key); mesh = d != null ? d.wheelMesh : null; mat = CarModelLibrary.WheelMaterial(d); }
             else if (key.StartsWith(Track)) { var of = CarModelLibrary.Load(Part(key, 1)); mesh = of != null ? of.wheelMesh : null; mat = CarModelLibrary.WheelMaterial(of); }
             else if (DesignOf(key) is WheelDesign own) { mesh = own.Build(new WheelSize.Axle(17, 16, 0), 225, 640f, false); mat = own.hd; }   // (as it hangs on the wall)
-            else { var go = Resources.Load<GameObject>(Folder + Part(key, 1)); var f = go != null ? go.GetComponentInChildren<MeshFilter>(true) : null; if (f != null) { mesh = f.sharedMesh; mat = f.GetComponent<MeshRenderer>()?.sharedMaterial; } }
+            else { var go = PSXTexDecode.LoadPrefab(Folder + Part(key, 1)); var f = go != null ? go.GetComponentInChildren<MeshFilter>(true) : null; if (f != null) { mesh = f.sharedMesh; mat = f.GetComponent<MeshRenderer>()?.sharedMaterial; } }
             if (mesh == null || mat == null) return false; PSXTexDecode.Stamp(mat); return true;
         }
         /// <summary>Its sheet in this color (the tire stays black). Null: this sheet cannot be dyed, its material is tinted.</summary>

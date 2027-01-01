@@ -49,6 +49,13 @@ namespace PSXRacing.LifeSim
         public const int SmallerRim = 1;
         /// <summary>How far a wheel comes up in a hard corner or over a bump at full lock (m).</summary>
         public const float Bump = 0.05f;
+        /// <summary>NO DATA HAS THE WEIGHT OF A WHEEL, neither the car table nor GT4's sheet. ASSUMED, one rule for every car: kg for each square inch of rim
+        /// (diameter times width), an ordinary factory casting, one from the shop, and a light one. It is too much for a car that left the factory on forged
+        /// wheels (by the rule 12.4 kg a rim on the '99 R34, in life roughly 10), and that is why there is a limit. With a light 17x9 it cuts in on 102 of the 321 cars:</summary>
+        const float FactoryMetal = 0.069f, ShopMetal = 0.060f, LightMetal = 0.045f;
+        /// <summary>...no set saves more than this a corner, rim and tire together (coordinator, 12-31), and none more on the whole car than the part TRACK
+        /// WHEELS takes off it (<see cref="TrackKg"/>). So no size is quicker on a straight than that part.</summary>
+        public const float MostSaved = 2.5f;
         /// <summary>The lock every car has at low speed (CarController.maxSteerLowSpeedDeg, as it leaves the factory).</summary>
         public const int FullLock = 34;
 
@@ -137,7 +144,7 @@ namespace PSXRacing.LifeSim
             public float trackF, trackR, kg, pull;
         }
         /// <summary>A rim of this size and its tire, kg. <paramref name="metal"/>: 0 the factory's casting, 1 an ordinary one from the shop, 2 a light one.</summary>
-        static float RimKg(Axle a, int metal) => a.dia * a.Inches * (metal == 2 ? 0.045f : metal == 1 ? 0.060f : 0.069f);
+        static float RimKg(Axle a, int metal) => a.dia * a.Inches * (metal == 2 ? LightMetal : metal == 1 ? ShopMetal : FactoryMetal);
         static float TireKg(int mm, float wall) => 0.032f * mm + 0.018f * wall;
         /// <summary>The weight of a corner as the engine feels it beyond what the scales say: a rim has most of its metal near its edge, a tire nearly all of it at the tread.</summary>
         static float SpinKg(Axle a, int metal, int tire, float wall, float tall) { float e = 0.80f * a.dia * 25.4f / tall; return RimKg(a, metal) * e * e + TireKg(tire, wall) * 0.85f; }
@@ -150,12 +157,15 @@ namespace PSXRacing.LifeSim
                 Axle a = size.Of(i), o = own.Of(i); int t = Tire(s, i, a), was = TireMm(s, i); float wall = Sidewall(s, i, a), wallWas = Sidewall(s, i, o), tall = TallMm(s, i);
                 float g = Mathf.Clamp(1f + GripPerMm * (t - was), 1f - GripMost, 1f + GripMost), w = Mathf.Clamp(1f - 2f * GripPerMm * Mathf.Max(0, t - was), 1f - 2f * GripMost, 1f), track = 2f * (o.offset - a.offset) * 0.001f;
                 if (i == 0) { e.gripF = g; e.wetF = w; e.trackF = track; } else { e.gripR = g; e.wetR = w; e.trackR = track; }
-                e.kg += 2f * (RimKg(a, light ? 2 : 1) + TireKg(t, wall) - RimKg(o, 0) - TireKg(was, wallWas)); spin += 2f * (SpinKg(a, light ? 2 : 1, t, wall, tall) - SpinKg(o, 0, was, wallWas, tall));
+                e.kg += 2f * Mathf.Max(-MostSaved, RimKg(a, light ? 2 : 1) + TireKg(t, wall) - RimKg(o, 0) - TireKg(was, wallWas)); spin += 2f * Mathf.Max(-MostSaved, SpinKg(a, light ? 2 : 1, t, wall, tall) - SpinKg(o, 0, was, wallWas, tall));
             }
+            if (s != null) e.kg = Mathf.Max(e.kg, -TrackKg(s));
             // (never more than so far apart, and always by taking from the better axle: a size cannot make a car loose, nor faster that way)
             e.gripF = Mathf.Min(e.gripF, e.gripR + GripApart); e.gripR = Mathf.Min(e.gripR, e.gripF + GripApart);
             float m = Mathf.Max(400f, s != null ? s.kg : 1200f); e.pull = Mathf.Clamp(m / (m + spin), 0.9f, 1f); return e;
         }
+        /// <summary>What the part TRACK WHEELS takes off this car, kg. A car built to race keeps its sheet's weight: nothing.</summary>
+        public static int TrackKg(CarSpec s) => s == null || s.IsBuiltToTune ? 0 : Mathf.Max(0, s.kg - CarTune.WeightAtStage(s.kg, s.minKg, CarTune.WeightCode(1 << Upgrades.WeightJob(Upgrades.Mod.TrackWheels))));
         /// <summary>What a set weighs more than this car's own wheels, whole kg: on the scales and on the road. 0 for a set without a size (the part TRACK WHEELS says what those save).</summary>
         public static int KgOn(string key, CarSpec s) => s != null && Read(key, out var z) ? Mathf.RoundToInt(On(s, z, WheelKinds.Light(key)).kg) : 0;
         /// <summary>In words, as the shop says it before he pays, against what is on the car now (<paramref name="had"/>): MORE GRIP, A LITTLE HEAVIER.</summary>

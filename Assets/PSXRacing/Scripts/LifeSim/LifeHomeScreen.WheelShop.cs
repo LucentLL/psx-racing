@@ -137,7 +137,7 @@ namespace PSXRacing.LifeSim
                 var v = WheelFit.Of(spec, key); if (v.result != WheelFit.Result.Rubs) return false; said = v.axle == 1 || v.lockDeg <= 0 ? "\"Fair warning: on this car it rubs over bumps. A noise, and the tires go sooner. Still want it?\"" : "\"Fair warning: on this car it rubs at full lock. It turns less, it makes a noise, and the tires go sooner. Still want it?\""; return true;
             }
             void Dye(int i) { if (cur == null) return; cur.color = i; cur.key = WheelKinds.InPaint(cur.key, i); just = false; old = null; sure = false; Ink(cur); OnCar(); Words(); }
-            void OnCar() { onIt = JsonUtility.FromJson<OwnedCar>(JsonUtility.ToJson(car)); string key = open ? his?.key : cur?.key; if (key != null && (car.noWheels || open || key != WheelSets.Current(car, spec))) { onIt.noWheels = false; onIt.wheelKey = key; WheelSets.Rims(home.S, onIt, null, null, false); if (open && his.rash != null) onIt.faults.AddRange(his.rash.rows); } home.Viewer.ShowOwned(onIt, spec); }
+            void OnCar() { onIt = JsonUtility.FromJson<OwnedCar>(JsonUtility.ToJson(car)); string key = open ? his?.key : cur?.key; if (key != null && (car.noWheels || open || key != WheelSets.Current(car, spec))) { onIt.noWheels = false; onIt.wheelKey = key; WheelSets.Rims(home.S, onIt, null, null, false); if (open && his.rash != null) WheelSets.Scratches(home.S, onIt, his.rash); } home.Viewer.ShowOwned(onIt, spec); }
 
             void Buy()
             {
