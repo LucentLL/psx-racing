@@ -24,11 +24,13 @@ namespace PSXRacing.People
         {
             if (!Smooth || filmCars >= CarsMost || ((i * 7 + raceSeed) & 1) != 0 && !CarsForTools || plan == null || plan.Path == null || plan.Path.Count < 4) return; f.look = 0; f.lean = float.MaxValue;
         }
+        /// <summary>What they come in: private cars that fit the room that is looked for (no police, no cab, no truck, no bus; 12-31: the city's pool had dealt a police car).</summary>
+        public static readonly string[] Private = { "sedan_98", "volvo_estate", "euro_hatch", "uaa_sedan_small" };
         void LookOn(Filming f, RacePlan plan, int i)
         {
             if (f.look >= Along.Length) return; if (filmCars >= CarsMost || plan == null || plan.Path == null) { f.look = Along.Length; return; }
             if (RoomAt(f.eye - Vector3.up * RacePlan.EyeM, plan, Along[f.look], ref f.lean, ref f.carAt, ref f.carTurn)) f.look++; else f.look = Along.Length; if (f.look < Along.Length || f.lean >= 1f) return; Vector3 at = f.carAt; var turn = f.carTurn;
-            var def = TrafficModels.Load(TrafficModels.CityKey(i + raceSeed)); if (def == null) return; var go = new GameObject("Film car"); go.transform.SetParent(transform, false); go.transform.SetPositionAndRotation(at, turn); CarShell.Spawn(go.transform, def, (i + raceSeed) % 4, out _); f.car = go; filmCars++; Grown(at, Flat(turn * Vector3.forward).normalized, true);
+            var def = TrafficModels.Load(Private[((i + raceSeed) % Private.Length + Private.Length) % Private.Length]); if (def == null) return; var go = new GameObject("Film car"); go.transform.SetParent(transform, false); go.transform.SetPositionAndRotation(at, turn); CarShell.Spawn(go.transform, def, (i + raceSeed) % 4, out _); f.car = go; filmCars++; Grown(at, Flat(turn * Vector3.forward).normalized, true);
         }
 
         /// <summary>Room for his car, pulled over as one does: parallel to the road, its near side 5 to 8 feet off the pavement, on ground as level as the road, bumper
