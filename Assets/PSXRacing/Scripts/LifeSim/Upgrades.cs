@@ -1152,7 +1152,7 @@ namespace PSXRacing.LifeSim
 
         public static int EffectiveKg(OwnedCar car, CarSpec spec) =>
             spec == null ? 0
-            : CarTune.MassAt(spec.kg, spec.minKg, spec.IsBuiltToTune, StagesOf(car));
+            : CarTune.MassAt(spec.kg, spec.minKg, spec.IsBuiltToTune, StagesOf(car)) + (car != null ? WheelSize.KgOn(car.wheelKey, spec) : 0);
 
         /// <summary>This car's top speed AS BUILT, m/s: the stock GT4 figure
         /// times its power build's percentage. The physics is solved to reach

@@ -139,7 +139,7 @@ namespace PSXRacing.LifeSim
         public static void Wear(OwnedCar car, CarSpec spec, string key, string had)
         {
             string own = CarModelLibrary.KeyFor(spec); car.wheelKey = key == own || key == Track + own + ":" ? "" : key;
-            if (Is(key) || Is(had)) Upgrades.SetMod(car, Upgrades.Mod.TrackWheels, Light(key));
+            if (Is(key) || Is(had)) Upgrades.SetMod(car, Upgrades.Mod.TrackWheels, Light(key) && !WheelSize.Has(key));   // (a set with a size brings its own weight)
         }
 
         // ---- what they pay for one (owner, 12-31: "And to be able to sell wheels to it") --------------------------------------------------------

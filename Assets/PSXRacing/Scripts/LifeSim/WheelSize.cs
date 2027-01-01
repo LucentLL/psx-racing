@@ -154,6 +154,8 @@ namespace PSXRacing.LifeSim
             e.gripF = Mathf.Min(e.gripF, e.gripR + GripApart); e.gripR = Mathf.Min(e.gripR, e.gripF + GripApart);
             float m = Mathf.Max(400f, s != null ? s.kg : 1200f); e.pull = Mathf.Clamp(m / (m + spin), 0.9f, 1f); return e;
         }
+        /// <summary>What a set weighs more than this car's own wheels, whole kg: on the scales and on the road. 0 for a set without a size (the part TRACK WHEELS says what those save).</summary>
+        public static int KgOn(string key, CarSpec s) => s != null && Read(key, out var z) ? Mathf.RoundToInt(On(s, z, WheelKinds.Light(key)).kg) : 0;
         /// <summary>In words, as the shop says it before he pays, against what is on the car now (<paramref name="had"/>): MORE GRIP, A LITTLE HEAVIER.</summary>
         public static string Words(Effect e, Effect had)
         {

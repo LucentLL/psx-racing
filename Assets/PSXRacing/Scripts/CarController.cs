@@ -1343,7 +1343,7 @@ namespace PSXRacing
             activeTune = tune;
             spec.Decode();
 
-            massKg = CarTune.MassAt(spec.kg, spec.minKg, spec.IsBuiltToTune, tune);
+            massKg = CarTune.MassAt(spec.kg, spec.minKg, spec.IsBuiltToTune, tune) + SizeKg(spec);   // (+ a set of wheels in another size: CarController.Wheels.cs)
             redlineRPM = spec.redline;
             // TO SPEC: the sheet's rev limiter (it was redline + 500 for all).
             revLimitRPM = spec.RevLimitRPM;
@@ -2707,7 +2707,7 @@ namespace PSXRacing
             // to it the instant the drift flag sets. A brake-stab entry would
             // otherwise hand the player 60 degrees of lock mid-corner.
             float slideT = Mathf.Clamp01((Mathf.Abs(chassisSlipAngle) - DriftBlendStart) / DriftBlendSpan);
-            float maxSteer = Mathf.Lerp(gripSteer, maxSteerDriftDeg, Drifting ? slideT : 0f);
+            float maxSteer = SizeLock(Mathf.Lerp(gripSteer, maxSteerDriftDeg, Drifting ? slideT : 0f));
             // THE RATE FALLS OFF WITH SPEED TOO, not just the lock.
             //
             // The lock was already speed-sensitive and the rate was not, so at
@@ -3360,6 +3360,7 @@ namespace PSXRacing
                         : RoadSurface.OffRoadAt(wn, hit.point);
                     wheelGrip[i] = (isRoad ? roadGrip : offroadGrip) * surf.grip;
                     if (front && isRoad && surf.water > 0f) wheelGrip[i] *= 1f - AquaCut(hit.point, hit.normal, surf.water);
+                    if (isRoad && surf.water > 0.8f) wheelGrip[i] *= Mathf.Lerp(1f, front ? sizeWetF : sizeWetR, (surf.water - 0.8f) * 5f);   // (a wider tire does worse in standing water)
                     wheelContacts[i].wetT = surf.wetT;
                     wheelContacts[i].surface = surf.kind;
                     wheelContacts[i].bridge = onBridge;
@@ -3771,7 +3772,7 @@ namespace PSXRacing
                 RevLimiterActive = currentRPM >= revLimitRPM - 50f;
                 if (RevLimiterActive) torque *= 0.05f;                  // hard ECU cut
                 tractionForce = EngineCurve.Push(torque, ratio, finalDrive, drivetrainEfficiency, wheelRadius,
-                                                 engine.Faults(currentRPM, faultAccelMult), heatAccelMult);
+                                                 engine.Faults(currentRPM, faultAccelMult), heatAccelMult) * sizePull;
             }
             // Engine braking, on the driven axle and gear-scaled, so downshifting
             // into a corner actually does something and lift-off rotates the car.
@@ -3977,6 +3978,7 @@ namespace PSXRacing
                 float mu = wheelGrip[i] * gripBonus * faultGripMult *
                            (front ? tireMuFront : tireMuRear) * CamberMu(front);
                 if (!front) mu *= rearMuMult;
+                mu *= front ? sizeMuF : sizeMuR;   // (exactly 1 on the car's own size)
                 mu *= front ? gridMuFront : gridMuRear;   // a burnout's heat; exactly 1 without one
                 float circle = mu * FzGrip * TyreLoadGain;
                 // FULL circle, not the combined-slip reduced cap: using the

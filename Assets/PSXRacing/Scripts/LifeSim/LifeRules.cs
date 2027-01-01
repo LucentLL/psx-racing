@@ -1596,7 +1596,7 @@ namespace PSXRacing.LifeSim
 
                 // 4. wear: per-meter factors x mileage ramp, plus drift wear
                 float wearMult = (1f + car.odoMiles / 100000f) * RaceWearScale;
-                car.tires = Mathf.Max(0f, car.tires - TireWearPerM * meters * wearMult
+                car.tires = Mathf.Max(0f, car.tires - TireWearPerM * meters * wearMult * WheelFit.Wear(car)   // (a set that rubs wears where it touches)
                                               - 0.01f * (RaceHandoff.DriftSeconds + RaceHandoff.BurnoutSeconds));
                 // (while the brakes are the fault, the pads that will come are new ones)
                 car.brakeWear = car.faults.Exists(f => f != null && FaultCatalog.IsBrakeWear(f.id)) ? 0f

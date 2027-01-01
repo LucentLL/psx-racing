@@ -27,6 +27,8 @@ namespace PSXRacing.LifeSim
             public bool Goes => result != Result.NoClear;
         }
         const float Touch = 0.003f;
+        /// <summary>A tire that rubs is worn out this much sooner; any other car: 1.</summary>
+        public static float Wear(OwnedCar car) => car != null && WheelSize.Has(car.wheelKey) && Of(CarCatalog.Get(car), car.wheelKey).result == Result.Rubs ? 1.35f : 1f;
 
         static readonly Dictionary<string, Verdict> known = new Dictionary<string, Verdict>();
         public static void Forget() => known.Clear();

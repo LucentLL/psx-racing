@@ -196,6 +196,7 @@ namespace PSXRacing
             // drag from the catalog entry AND the parts bolted to this
             // particular car; the fault handicaps multiply on top of that
             // result.
+            playerCar.wheelSet = RaceHandoff.CarWheelKey ?? "";   // (the size of his wheels is part of the spec: CarController.Wheels.cs)
             playerCar.ApplySpec(spec, StagesFromHandoff());
             // The debug bench's DRIVE SIDE pick, after the spec (it is only
             // honoured on a row sold both ways, so it reads activeSpec). The
