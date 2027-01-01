@@ -191,14 +191,15 @@ namespace PSXRacing.EditorTools
                 bool own = f.Length > 3 && f[3] == "own"; foreach (var c in cars) if (c.l != null) c.l.enabled = c.here && (!own || c.id == "P");
                 // (the chase camera stays on for a picture from elsewhere too: without one the paint has no world to mirror, CarReflections)
                 var cam = eye; view = f[2] == "chase" ? null : f[2].Split(',').Select(x => float.Parse(x, Inv)).ToArray();
-                if (soft) { for (int i = 0; i < 20; i++) yield return null; rig.enabled = true; for (int i = 0; i < 2; i++) yield return null; }
+                if (soft) { for (int i = 0; i < 20; i++) yield return null; eye.enabled = rig.enabled = true; for (int i = 0; i < 4; i++) yield return null; }
                 else { rig.enabled = true; for (int i = 0; i < 60; i++) yield return null; }
-                if (Env("LP_MOVE", "") == f[0]) { foreach (var x in Vars()) { var back = Turn(x.sets); yield return Move(cam, f[0] + "_" + x.name); foreach (var b in back) b(); } }
-                else foreach (var x in Vars())
+                if (Env("LP_MOVE", "") == f[0]) { foreach (var x in Vars(f.Length > 5 ? f[5] : null)) { var back = Turn(x.sets); yield return Move(cam, f[0] + "_" + x.name); foreach (var b in back) b(); } }
+                else foreach (var x in Vars(f.Length > 5 ? f[5] : null))
                 {
                     var back = Turn(x.sets); for (int i = 0; i < EnvF("LP_HOLD", 6f); i++) yield return null;
                     yield return Grab(cam, f[0] + "_" + x.name); foreach (var b in back) b();
                 }
+                if (soft) eye.enabled = rig.enabled = false;
                 if (wear >= 0f) Line($"{f[0]}: paint {wear:0}, shine now {Mathf.InverseLerp(25f, 90f, wear):0.00}, with 0.35 kept {Mathf.Lerp(0.35f, 1f, Mathf.InverseLerp(25f, 90f, wear)):0.00}");
                 Line($"{f[0]}: own car at {me.transform.position:0.0}, {Vector3.Dot(me.transform.up, Vector3.up):0.00}; {CarLights.PushedCount} lamps in the table; light on the road ahead (3, 8, 15, 30 m): " +
                      string.Join(" ", new[] { 3f, 8f, 15f, 30f }.Select(d => { Spot(d, 1.6f, 0f, out var p, out _, out var up); var b = CarLights.BeamLightAt(p, up); return b.x.ToString("0.00", Inv); })));
@@ -241,10 +242,10 @@ namespace PSXRacing.EditorTools
             return best;
         }
 
-        static List<(string name, string sets)> Vars()
+        static List<(string name, string sets)> Vars(string own)
         {
             var r = new List<(string, string)>();
-            foreach (var v in Env("LP_VARS", "now:").Split(';')) { int i = v.IndexOf(':'); if (i > 0) r.Add((v.Substring(0, i), v.Substring(i + 1))); }
+            foreach (var v in (own ?? Env("LP_VARS", "now:")).Split(';')) { int i = v.IndexOf(':'); if (i > 0) r.Add((v.Substring(0, i), v.Substring(i + 1))); }
             return r;
         }
         internal static List<Action> Turn(string sets)
