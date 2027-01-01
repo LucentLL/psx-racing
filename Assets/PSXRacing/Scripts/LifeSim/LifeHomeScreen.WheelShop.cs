@@ -80,7 +80,7 @@ namespace PSXRacing.LifeSim
             }
             void Update() { if (home == null || !room.Works) return; foreach (var t in things) { float want = t == cur ? 1f : 0f; if (t.out_ == want) continue; t.out_ = Mathf.MoveTowards(t.out_, want, Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f) * 6f); Stand(t); } }
 
-            void Pick(Thing t) { if (t == cur && old == null && !sure) return; cur = t; just = false; old = null; sure = false; OnCar(); Words(); }
+            void Pick(Thing t) { if (t == cur && (old == null || just) && !sure) return; cur = t; just = false; old = null; sure = false; OnCar(); Words(); }
 
             // ---- his own sets, over the wall ---------------------------------------------------------------------------------------------------
             float SetsW => Mathf.Min(330f, FrameW - 24f); float FrameW => Mathf.Round(ColW * 0.56f);
