@@ -392,8 +392,8 @@ namespace PSXRacing.LifeSim
                 if (showWhy) BLine(Fit("(" + why + ")"), x, w, ref y, MenuKit.Dim);
                 if (showThree) { EvLine(three, 20, x, y, w, benchRowH, Color.white, TextAnchor.MiddleLeft, false, null, 1f); y -= benchRowH; }
                 if (showTime) BLine(Fit("Time " + Workbench.Range(e) + ", " + e.longPct + "% runs long"), x, w, ref y);
-                if (showMishap || showSafe) BLine(Fit(e.fumble > 0 ? "Mishap " + e.fumble + "%: " + e.mishapWhat
-                                       : "Only looking: nothing here can break."), x, w, ref y,
+                if (showMishap || showSafe) BLine(e.fumble > 0 ? Fit("Mishap " + e.fumble + "%: " + e.mishapWhat)
+                                       : "Only looking: nothing here can break.", x, w, ref y,
                       e.fumble > 0 ? MenuKit.Bad : MenuKit.Dim);
                 BenchButton(BenchLookCaption(car, sub), x, btnY, bw, btnH, can ? (System.Action)(() => BenchLook(car, owned, sub))
                     : () => Toast(e.stall), can ? BenchGo : MenuKit.BtnBgDisabled);
