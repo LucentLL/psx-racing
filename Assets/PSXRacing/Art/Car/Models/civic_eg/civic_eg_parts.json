@@ -2,8 +2,8 @@
  "key": "civic_eg",
  "scale": 0.9887385833489621,
  "doors": 2,
- "trisClosed": 15905,
- "trisOpenOnly": 6945,
+ "trisClosed": 15806,
+ "trisOpenOnly": 8677,
  "space": "OBJ / GLB frame (metres, Y up, nose -Z), scaled by the body factor; Unity imports it with x negated",
  "panels": [
   {
@@ -129,13 +129,13 @@
    "openDeg": 0,
    "boundsMin": [
     -0.8251013590661256,
-    0.17500672925276628,
+    0.1433670945855995,
     -2.0986203841455895
    ],
    "boundsMax": [
     0.8248917464864556,
-    0.5975184556437781,
-    -1.466314150185261
+    0.5949833299160714,
+    -1.2705340232963331
    ],
    "mountA": [
     -0.8251015373524266,
@@ -241,7 +241,7 @@
     -1.8010931245985529
    ],
    "boundsMax": [
-    -0.6253247508233011,
+    -0.6330032946615891,
     0.8507136433291971,
     -0.7073188640632638
    ],
@@ -539,7 +539,7 @@
    "parent": "Bumper_F",
    "set": "open",
    "carrier": "Bumper_F",
-   "tris": 915
+   "tris": 938
   },
   {
    "name": "Bumper_R",
@@ -567,7 +567,7 @@
    "parent": "Fender_R",
    "set": "open",
    "carrier": "Fender_R",
-   "tris": 455
+   "tris": 404
   },
   {
    "name": "Fender_L",
@@ -581,7 +581,7 @@
    "parent": "Fender_L",
    "set": "open",
    "carrier": "Fender_L",
-   "tris": 439
+   "tris": 389
   },
   {
    "name": "Wiper_L",
@@ -616,7 +616,7 @@
    "parent": "",
    "set": "open",
    "carrier": "",
-   "tris": 1346
+   "tris": 1391
   },
   {
    "name": "Crash_F",
@@ -637,14 +637,14 @@
    "parent": "",
    "set": "open",
    "carrier": "",
-   "tris": 1671
+   "tris": 3436
   },
   {
    "name": "Floor_Painted",
    "parent": "",
    "set": "closed",
    "carrier": "",
-   "tris": 492
+   "tris": 393
   }
  ]
 }

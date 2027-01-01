@@ -113,7 +113,7 @@ const MODELS = [
   { key: 'civic_eg',     obj: `${here}/converted/hatch_93_v59/hatch_93_v59.obj`,
     openObj: `${here}/converted/hatch_93_v59/hatch_93_v59_open.obj`,
     opening: `${here}/converted/hatch_93_v59/hatch_93_v59_open_parts.json`,
-    closedCap: 16200, openCap: 7800,
+    closedCap: 16200, openCap: 9600,
     tex: `${here}/converted/hatch_93_v59`, skins: /^hatch_93_red_512x256$/,
     // the spokes stand open and the wheel's back looks inward only: from beside the car the road under it showed through the rim
     gt4LengthM: 4.070, closeRims: true },
