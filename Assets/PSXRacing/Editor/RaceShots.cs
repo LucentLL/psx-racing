@@ -60,7 +60,7 @@ namespace PSXRacing.EditorTools
         IEnumerator Start()
         {
             began = Time.realtimeSinceStartup; DontDestroyOnLoad(gameObject); yield return null;
-            for (int k = 0; k < RaceShots.plan.Count; k++) { RaceShots.L(RaceShots.plan[k].name + ":"); if (k > 0) { RaceShots.Prime(k); EditorSceneManager.LoadSceneInPlayMode(RaceShots.PathOf(RaceShots.plan[k].venue), new LoadSceneParameters(LoadSceneMode.Single)); yield return null; yield return null; } yield return Item(k); Time.timeScale = 1f; }
+            for (int k = 0; k < RaceShots.plan.Count; k++) { PeopleLife.Smooth = RaceShots.plan[k].only != "goold"; RaceShots.L(RaceShots.plan[k].name + ":"); if (k > 0) { RaceShots.Prime(k); EditorSceneManager.LoadSceneInPlayMode(RaceShots.PathOf(RaceShots.plan[k].venue), new LoadSceneParameters(LoadSceneMode.Single)); yield return null; yield return null; } yield return Item(k); Time.timeScale = 1f; }
             End();
         }
 

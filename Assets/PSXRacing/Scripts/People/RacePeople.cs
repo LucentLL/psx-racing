@@ -199,6 +199,8 @@ namespace PSXRacing.People
 
         float signFrom; bool armsUp;
         /// <summary>TOOLS: how far into his pointing the starter is, s (1.15 to 1.7 the one side, 2.35 to 2.9 the other).</summary>
+        /// <summary>TOOLS: where at the roadside he stands when they go.</summary>
+        public static Vector3 Roadside => me == null ? Vector3.zero : me.aside;
         public static float Pointing => me == null ? 0f : Mathf.Repeat(Time.time - me.signFrom, 5.2f);
         /// <summary><paramref name="s"/>: seconds to GO (below 0) or since. The same for a race and for its replay.</summary>
         void Signal(float s, float dt)
