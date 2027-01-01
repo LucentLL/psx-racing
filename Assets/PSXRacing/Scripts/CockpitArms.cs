@@ -200,6 +200,11 @@ namespace PSXRacing
         /// handbrake lever (out of frame below the console), RIGHT arm.</summary>
         public static readonly Vector3 ShiftKnob = new Vector3(0.33f, -0.52f, 0.30f);
         public static readonly Vector3 BrakeLever = new Vector3(0.29f, -0.56f, 0.10f);
+        /// <summary>The cabin's own knob and hand-brake grip, the middle of each, from the eye (measured in the v08 mesh,
+        /// 2026-12-31). The two above were reached for while it was all out of frame: 0.2 and 0.4 m short of them.</summary>
+        public static readonly Vector3 KnobAt = new Vector3(0.398f, -0.503f, 0.613f), LeverAt = new Vector3(0.285f, -0.586f, 0.595f);
+        /// <summary>He can look down at them now (CockpitLook; the LAB row off = the old reach).</summary>
+        static bool RealPlaces => CockpitLook.Free && Contact;
         /// <summary>... and where a free door-side hand rests: on its knee,
         /// under the wheel and out of frame (RIGHT arm; the left is the mirror).</summary>
         public static readonly Vector3 KneeRest = new Vector3(0.04f, -0.53f, 0.42f);
@@ -1002,9 +1007,9 @@ namespace PSXRacing
                     case 0: h.relaxT = 1f; h.openT = 0.2f; if (h.t >= ReleaseSec) { h.phase = 1; h.t = 0f; h.cartGen++; h.fromRest = false; } break;
                     case 1 when h.brake && Flat: case 2 when h.brake && Flat && brake:
                         h.relaxT = 0.12f; h.openT = 0.85f; if (h.phase == 1 && h.t >= DropSec) { h.phase = 2; h.t = 0f; } break;
-                    case 1: h.relaxT = h.brake ? 0.15f : 1f; h.openT = 0f; if (h.t >= DropSec) { h.phase = 2; h.t = 0f; } break;
+                    case 1: h.relaxT = h.brake ? 0.15f : RealPlaces ? 0.3f : 1f; h.openT = 0f; if (h.t >= DropSec) { h.phase = 2; h.t = 0f; } break;
                     case 2:
-                        h.relaxT = h.brake ? 0f : 1f; h.openT = 0f;
+                        h.relaxT = RealPlaces ? (h.brake ? 0.15f : 0.08f) : h.brake ? 0f : 1f; h.openT = 0f;
                         h.hold -= dt;
                         if (h.brake && !brake)
                         {
@@ -1305,6 +1310,14 @@ namespace PSXRacing
                 pos = boxes.at - up * PalmDepth - rot * data.right.tube;
                 return;
             }
+            if (RealPlaces)
+            {
+                // Palm down on it from above, the thumb on his side; across the lever, which lies nearly flush in its slot.
+                rot = h.brake ? Quaternion.LookRotation(new Vector3(0.50f, -0.05f, 0.86f), new Vector3(0.3f, -1f, 0f))
+                              : Quaternion.LookRotation(new Vector3(0.25f, -0.30f, 0.92f), new Vector3(-0.15f, -1f, 0f));
+                pos = Eye + (h.brake ? LeverAt : KnobAt) - rot * data.right.tube;
+                return;
+            }
             pos = Eye + (h.brake ? BrakeLever : ShiftKnob);
             rot = h.brake ? Quaternion.LookRotation(new Vector3(0f, -0.45f, 1f), new Vector3(-1f, -0.35f, 0f))
                           : Quaternion.LookRotation(new Vector3(-0.1f, -0.35f, 1f), Vector3.down);
@@ -1350,7 +1363,7 @@ namespace PSXRacing
                             tr = a.startRot; tf = a.startForeRot;
                             u = Mathf.Clamp01(h.t / Planner.ReleaseSec);
                         }
-                        else if (h.phase == 1) { tp = ap; tr = tf = ar; u = Mathf.Clamp01(h.t / Planner.DropSec); arc = Vector3.down * 0.04f; }
+                        else if (h.phase == 1) { tp = ap; tr = tf = ar; u = Mathf.Clamp01(h.t / Planner.DropSec); arc = Vector3.down * (RealPlaces && !h.left && !(h.brake && Plan.Flat) ? -0.05f : 0.04f); }
                         else if (h.phase == 2) { tp = ap; tr = tf = ar; u = 1f; }
                         else
                         {

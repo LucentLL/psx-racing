@@ -39,6 +39,7 @@ namespace PSXRacing.EditorTools
         public static void Run()
         {
             log = new StringBuilder(); fails = 0;
+            if (pictures) { CockpitArmsShots.SelfTest((ok, what, got) => Check(ok, what, got)); LifeSimSelfTest.RunLab(); }
             wasHold = PizzaHold.On; wasMove = MouseLookPrefs.On; wasLookY = LookPrefs.PitchSign > 0f ? 1 : -1;
             PizzaHold.On = true; MouseLookPrefs.On = true;
             if (LookPrefs.PitchSign < 0f) LookPrefs.Toggle();

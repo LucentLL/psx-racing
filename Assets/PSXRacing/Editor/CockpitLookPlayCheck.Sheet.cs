@@ -56,6 +56,19 @@ namespace PSXRacing.EditorTools
             cam.fieldOfView = was; Time.timeScale = 1f; yield return null;
         }
 
+        /// <summary>The inboard arm in every frame it is away from the rim: how far its shoulder came forward, how far the upper arm's end is off it, both lengths, and how deep it is in the wheel and the cabin.</summary>
+        float came, off, deepWheel, deepCabin; Vector2 upper, fore;
+        void Fresh() { came = off = deepWheel = deepCabin = 0f; upper = fore = new Vector2(9f, 0f); }
+        void LateUpdate()
+        {
+            if (ci == null || ci.Arms == null || ci.Arms.Plan.R.mode != CockpitArms.Mode.Away) return; var a = ci.Arms;
+            a.ChainNow(false, out var s, out var e, out var w, out var end, out _); a.Depths(out float f, out float h, out float fa); var at = CockpitArms.ShoulderJoint; at.x = -at.x; at += CockpitModel.L.eye;
+            came = Mathf.Max(came, (s - at).magnitude); off = Mathf.Max(off, (end - s).magnitude); deepWheel = Mathf.Max(deepWheel, f, Mathf.Max(h, fa)); deepCabin = Mathf.Max(deepCabin, a.CabinDepth());
+            float u = (end - e).magnitude, l = (w - e).magnitude; upper = new Vector2(Mathf.Min(upper.x, u), Mathf.Max(upper.y, u)); fore = new Vector2(Mathf.Min(fore.x, l), Mathf.Max(fore.y, l));
+        }
+        void Measured(string what) => Check(off < 0.03f && deepWheel < 0.005f && deepCabin < 0.005f && upper.y - upper.x < 0.002f && fore.y - fore.x < 0.002f, what + ": the arm keeps its length and goes through nothing",
+            $"shoulder {came * 100f:0.0} cm forward, upper arm {upper.x * 100f:0.0}-{upper.y * 100f:0.0} cm, {off * 100f:0.0} cm off it, forearm {fore.x * 100f:0.0}-{fore.y * 100f:0.0} cm, in the wheel {deepWheel * 1000f:0} mm, in the cabin {deepCabin * 1000f:0} mm");
+
         Vector3 From(float inboard, float up, float ahead) => eye + new Vector3(side * inboard, up, ahead) * k;
 
         IEnumerator Sheet()
@@ -71,28 +84,41 @@ namespace PSXRacing.EditorTools
             var start = car.transform.position; var way = car.transform.rotation;
             var knob = ("lever", From(0f, 0f, 0f), From(0.36f, -0.48f, 0.34f), fov);
             var feet = ("feet", From(0.03f, -0.27f, 0.60f), From(0f, -0.80f, 1.04f), 66f);
-            var pane = ("pane", From(1.45f, 0.16f, 0.50f), From(0.20f, -0.34f, 0.14f), 46f);
-            var front = ("front", From(0.55f, 0.34f, 1.75f), From(0.14f, -0.30f, 0.10f), 34f);
+            // (from outside in the car's own meters: DriverShots' places, the passenger's side for the hand)
+            var pane = ("pane", new Vector3(side * 2.9f, eye.y + 0.30f, 0.75f), new Vector3(-side * 0.10f, eye.y - 0.24f, 0f), 24f);
+            var door = ("door", new Vector3(-side * 2.9f, eye.y + 0.35f, 0.55f), new Vector3(0f, eye.y - 0.24f, 0.05f), 24f);
+            var front = ("front", new Vector3(side * 0.5f, eye.y + 0.75f, 4.2f), new Vector3(0f, eye.y - 0.25f, 0.1f), 20f);
 
             // ---- by hand, from the seat: every other frame of a shift, a pull, a downshift on the brake
-            Keys(Key.M); yield return Frames(3); Keys(); yield return Sec(0.4f); Check(car.manualMode, "M: by hand");
-            yield return Snap("in_0rest", knob, feet);
+            // (a pad has no button for it: the first shift by hand is it)
+            PadAll(0f, 0f, GamepadButton.RightShoulder); yield return Frames(3); PadAll(0f, 0f); yield return Sec(1.2f);
+            PadAll(0f, 0f, GamepadButton.LeftShoulder); yield return Frames(3); PadAll(0f, 0f); yield return Sec(1.2f); Check(car.manualMode, "RB, LB: by hand");
+            yield return Snap("in_0rest", knob, feet); Fresh();
             PadAll(0f, 0f, GamepadButton.RightShoulder);
             for (int i = 1; i <= 7; i++) { yield return Frames(2); if (i == 2) PadAll(0f, 0f); yield return Snap("in_1shift" + i, knob, feet); }
-            yield return Sec(0.8f);
-            PadAll(0f, 0f, GamepadButton.East); yield return Sec(0.6f); Check(car.handbrakeInput, "B: the e-brake"); yield return Snap("in_2ebrake", knob);
-            PadAll(0f, 0f); yield return Sec(0.8f);
+            yield return Sec(0.8f); Measured("shift, left-hand drive"); Fresh();
+            PadAll(0f, 0f, GamepadButton.East); for (int i = 1; i <= 4; i++) { yield return Frames(3); yield return Snap("in_2ebrake" + i, knob); }
+            yield return Sec(0.4f); Check(car.handbrakeInput, "B: the e-brake"); yield return Snap("in_2ebrake", knob);
+            PadAll(0f, 0f); yield return Sec(0.8f); Measured("e-brake, left-hand drive");
             PadAll(0f, 0.7f); yield return Sec(0.5f); PadAll(0f, 0.7f, GamepadButton.LeftShoulder);
             for (int i = 1; i <= 5; i++) { yield return Frames(2); if (i == 2) PadAll(0f, 0.7f); yield return Snap("in_3heeltoe" + i, feet); }
             PadAll(0f, 0f); yield return Sec(0.8f);
 
+            // ---- the other drive side (the cabin turns round where it stands)
+            DriveSide.Override = true; yield return Sec(0.6f); side = CockpitLook.PassengerSign; eye = car.transform.InverseTransformPoint(cam.transform.position); Check(side < 0f, "right-hand drive");
+            knob = ("lever", From(0f, 0f, 0f), From(0.36f, -0.48f, 0.34f), fov); Fresh(); PadAll(0f, 0f, GamepadButton.RightShoulder);
+            for (int i = 1; i <= 7; i++) { yield return Frames(2); if (i == 2) PadAll(0f, 0f); if (i == 3 || i == 5 || i == 7) yield return Snap("rhd_1shift" + i, knob); }
+            yield return Sec(0.8f); Measured("shift, right-hand drive"); Fresh(); PadAll(0f, 0f, GamepadButton.East); yield return Sec(0.9f); yield return Snap("rhd_2ebrake", knob);
+            PadAll(0f, 0f, GamepadButton.LeftShoulder); yield return Frames(3); PadAll(0f, 0f); yield return Sec(1.2f); Measured("e-brake, right-hand drive");
+            DriveSide.Override = null; yield return Sec(0.6f); side = CockpitLook.PassengerSign; eye = car.transform.InverseTransformPoint(cam.transform.position);
+
             // ---- the same from outside
             ChaseCamera.PreviewView(ChaseCamera.View.Chase); yield return Sec(0.8f);
-            yield return Snap("out_0rest", pane, front);
+            yield return Snap("out_0rest", pane, door, front);
             PadAll(0f, 0f, GamepadButton.RightShoulder);
-            for (int i = 1; i <= 6; i++) { yield return Frames(2); if (i == 2) PadAll(0f, 0f); yield return Snap("out_1shift" + i, pane, front); }
+            for (int i = 1; i <= 6; i++) { yield return Frames(2); if (i == 2) PadAll(0f, 0f); yield return Snap("out_1shift" + i, pane, door, front); }
             yield return Sec(0.8f);
-            PadAll(0f, 0f, GamepadButton.East); yield return Sec(0.6f); yield return Snap("out_2ebrake", pane, front);
+            PadAll(0f, 0f, GamepadButton.East); yield return Sec(0.6f); yield return Snap("out_2ebrake", pane, door, front);
             PadAll(0f, 0f); yield return Sec(0.8f);
 
             // ---- the hand on the boxes: refused by hand, done by an automatic
