@@ -225,6 +225,7 @@ namespace PSXRacing.LifeSim
                 string engine = BenchPicture.EngineOf(spec, def);
                 var pieces = v == CarViewer.InspectView.Body ? null : BenchPicture.Pieces(inspectComp, part, engine);    // (the whole car: nothing is lit)
                 float pw = w - PicCol, ph = h - PicLineH;
+                Viewer.CarUp = StandsOn(car);
                 Viewer.ShowInspect(car, spec, v, pieces, off, pw / ph);
                 if (Viewer.Shown != null)
                 {

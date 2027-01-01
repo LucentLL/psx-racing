@@ -107,6 +107,7 @@ namespace PSXRacing.LifeSim
                 inspectionGear.ForPage = v == InspectView.Under || v == InspectView.Wheels;
                 inspectionGear.Raise(v == InspectView.Under, 1f);
             }
+            InspectHeld(v == InspectView.Under);   // (up on his stands or his lift: what holds it is in the picture, CarViewer.Raised.cs)
             SetWheelsOff(wheelsAreOff && (v == InspectView.Wheels || v == InspectView.Under));
             if (shadowR == null && shadow != null) shadowR = shadow.GetComponent<Renderer>();
             if (shadowR != null) shadowR.enabled = v != InspectView.Under;
@@ -126,6 +127,7 @@ namespace PSXRacing.LifeSim
             if (shadowR != null) shadowR.enabled = true;
             if (engineStand != null) engineStand.gameObject.SetActive(false);
             if (insideR != null) insideR.enabled = false;
+            InspectHeld(false);
         }
 
         /// <summary>Another picture is about to be drawn: the car as every other page knows it.</summary>
@@ -176,6 +178,8 @@ namespace PSXRacing.LifeSim
             foreach (var m in litMats.Values) Kill(m);
             litMats.Clear();
             Kill(insideMat);
+            foreach (var m in plainLooks.Values) if (m != null) { Kill(m.mainTexture); Kill(m); }
+            plainLooks.Clear();
         }
 
         static void Kill(Object o)

@@ -83,9 +83,10 @@ namespace PSXRacing.LifeSim
             foreach (var t in garageThings)
             {
                 string tool = GarageRoom.Needs(t.Key); if (tool == null || t.Value == null) continue;
-                bool on = GarageHas != null && GarageHas(tool) && (t.Key != "lift" || garage && garagePick == "");
+                bool on = GarageHas != null && GarageHas(tool) && (t.Key != "lift" || garage && garagePick == "" || UpInGarage(Toolbox.Raise.Lift)) && (t.Key != "stands" || !UpInGarage(Toolbox.Raise.Stands));
                 if (t.Value.gameObject.activeSelf != on) t.Value.gameObject.SetActive(on);
             }
+            DressRaise();
         }
 
         /// <summary>What is bought is not in the room's baked light (the floor without it must be clean), so a soft shadow lies under each: where, and how big.</summary>
@@ -184,6 +185,7 @@ namespace PSXRacing.LifeSim
                 if (carGone) return false;
                 float w = carWidth * 0.5f, l = carLength * 0.5f;
                 foreach (float x in new[] { -w, w }) foreach (float z in new[] { -l, l }) { spotPoints.Add(new Vector3(x, 0.05f, z * 0.96f)); spotPoints.Add(new Vector3(x * 0.72f, carHeight, z * 0.45f)); spotPoints.Add(new Vector3(x, carHeight * 0.55f, z)); }
+                for (int i = 0; i < spotPoints.Count; i++) spotPoints[i] += Vector3.up * raisedBy;
             }
             else
             {

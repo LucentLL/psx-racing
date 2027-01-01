@@ -10,7 +10,7 @@ namespace PSXRacing.LifeSim
         CarViewer WithRooms(CarViewer v)
         {
             v.RoomFor = StageRoom;
-            v.GarageHas = tool => S != null && S.cars.Count > 0 && Toolbox.Owned(S, tool);   // (WHAT ARE YOU DRIVING?: the garage of someone who starts)
+            v.GarageHas = tool => S != null && (S.cars.Count > 0 || pickLanes == null) && Toolbox.Owned(S, tool);   // (WHAT ARE YOU DRIVING?: the garage of someone who starts; without a car later on his tools are there)
             v.ShopFor = () => S != null && !wizard && tab == "dyno" && DynoShop.There(S) ? Dyno.PlaceId : null;   // (QUEEN CITY DYNO, not DELMAR AUTO)
             return v;
         }

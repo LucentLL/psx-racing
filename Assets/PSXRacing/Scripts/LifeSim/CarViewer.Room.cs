@@ -159,6 +159,8 @@ namespace PSXRacing.LifeSim
             float turned = garage ? 180f : yaw + room.camYaw;   // (garage153: backed in)
             rig.localRotation = Quaternion.Euler(0f, turned, 0f);
             if (garage) PoseGarage(aspect); else if (plateClose) TailInRoom(aspect); else PlaceRoomCamera(aspect);
+            HangCar(garage);   // (CarViewer.Raised.cs; put back at the frame's end)
+            float up = garage ? raisedBy : 0f;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Color.black;
 
@@ -168,8 +170,8 @@ namespace PSXRacing.LifeSim
             var envEye = Shader.GetGlobalVector(EnvEyeId);
 
             var size = garage && carGone ? new Vector3(0.01f, 0.01f, 0.01f) : new Vector3(carWidth, carHeight, carLength);
-            room.Push(turned, size, garage && carGone ? Vector4.zero : WheelsOnFloor());
-            float inSun = room.CarInSun(turned, size);
+            room.Push(turned, size, garage && carGone || up > 0f ? Vector4.zero : WheelsOnFloor(), up);
+            float inSun = room.CarInSun(turned, size, up);
             // the car's own light: the spot's baked light, and the sun over it as far as it stands in it
             // (the lamps and windows are in what the paint mirrors: the one light that stands for them all laid a second, wide spark over
             // them, a pale blotch in the windscreen. Most of it comes from all round instead, as from rows of tubes; the sun keeps its own)
@@ -207,6 +209,7 @@ namespace PSXRacing.LifeSim
             Send(cam, studioSs);
             Graphics.Blit(studioSs, studioRt);
 
+            HangCar(false);
             foreach (var r in wheelRenderers) CarPaint.DullWheels(r);
             EnvRoom.MirrorOn(null);
             if (blob != null) blob.enabled = true;
@@ -268,7 +271,7 @@ namespace PSXRacing.LifeSim
             mirrorCam.enabled = false;
             mirrorCam.targetTexture = null;
             mirrorCam.aspect = cam.aspect;
-            float fy = rig.position.y;
+            float fy = room.transform.position.y;
             Vector3 M(Vector3 v) => new Vector3(v.x, -v.y, v.z);
             var p = cam.transform.position;
             mirrorCam.transform.position = new Vector3(p.x, 2f * fy - p.y, p.z);

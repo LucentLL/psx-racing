@@ -243,7 +243,8 @@ namespace PSXRacing
 
         /// <summary>The room's own globals, before its frame. The car as a box for its shadow in the sun: yaw in degrees, size in metres.</summary>
         /// <param name="wheels">Where its tires touch the floor: half the track, front axle, rear axle, half a tire's width (0: it has none on).</param>
-        public void Push(float carYaw, Vector3 carSize, Vector4 wheels = default)
+        /// <param name="up">How far it is off the floor, on stands or on the lift.</param>
+        public void Push(float carYaw, Vector3 carSize, Vector4 wheels = default, float up = 0f)
         {
             var o = transform.position;
             Shader.SetGlobalVector(DayId, day); Shader.SetGlobalVector(LampId, lamp);
@@ -266,7 +267,7 @@ namespace PSXRacing
             float a = carYaw * Mathf.Deg2Rad;
             Shader.SetGlobalVector(CarId, new Vector4(o.x, o.y, o.z, a));
             Shader.SetGlobalVector(WheelId, wheels);
-            Shader.SetGlobalVector(CarSizeId, V(carSize * 0.5f, carSize.sqrMagnitude > 0.1f ? 1f : 0f));
+            Shader.SetGlobalVector(CarSizeId, V(carSize * 0.5f, carSize.sqrMagnitude > 0.1f ? 1f + up : 0f));   // (PSX/Room: 1 and how far up)
         }
 
         /// <summary>What lies outside, its lamps at a share of their strength (0: out).</summary>
@@ -293,7 +294,7 @@ namespace PSXRacing
         }
 
         /// <summary>The share of the car standing in the sun that comes in (nine points of it), for the car's own light.</summary>
-        public float CarInSun(float carYaw, Vector3 size)
+        public float CarInSun(float carYaw, Vector3 size, float up = 0f)
         {
             if (wins == null || Lum(sun) < 0.01f) return 0f;
             float ln = Vector3.Dot(sunDir, winN);
@@ -303,7 +304,7 @@ namespace PSXRacing
             for (int x = -1; x <= 1; x++)
                 for (int z = -1; z <= 1; z++)
                 {
-                    var p = q * new Vector3(x * size.x * 0.4f, size.y * 0.6f, z * size.z * 0.4f);
+                    var p = q * new Vector3(x * size.x * 0.4f, size.y * 0.6f + up, z * size.z * 0.4f);
                     float t = -(Vector3.Dot(p, winN) - winD) / ln;
                     var h = p + sunDir * t;
                     float u = Vector3.Dot(h, winU);
