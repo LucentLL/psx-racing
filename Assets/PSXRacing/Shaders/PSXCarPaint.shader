@@ -225,6 +225,10 @@ Shader "PSX/CarPaint"
         // (1 as drawn, less where the sheet carries baked light). Numbers of the MATERIAL (SRP batcher), never a property block.
         [HideInInspector] _PSXTint ("Mixed paint rgb, on", Vector) = (0, 0, 0, 0)
         [HideInInspector] _PSXTintFrom ("The sheet's own paint rgb, shade power", Vector) = (1, 1, 1, 1)
+        [HideInInspector] _PSXWear ("Rust and peeling coat (CarWear.cs)", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXWearB ("Rust and peeling coat (CarWear.cs)", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXWearC ("Rust and peeling coat (CarWear.cs)", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXWearD ("Rust and peeling coat (CarWear.cs)", Vector) = (0,0,0,0)
         // THE SHELL'S INSIDE, DARK (2026-11-11, owner: from the seat "I can see
         // the road ahead under my hood ... I should [not] be able to see
         // through the front bumper area"). A second renderer of the player's
@@ -283,6 +287,7 @@ Shader "PSX/CarPaint"
         float _MainTexRaw;
         float4 _PSXTint;      // (paint mix) at the END: every other number keeps its place, and the program without the mix its bytes
         float4 _PSXTintFrom;
+        float4 _PSXWear, _PSXWearB, _PSXWearC, _PSXWearD;   // (rust154) PSXCarWear.cginc; CarWear.cs writes them
     CBUFFER_END
     ENDCG
     // ==== END OF THE MATERIAL'S OWN BUFFER ====
@@ -313,6 +318,8 @@ Shader "PSX/CarPaint"
             // PAINT MIX (paint-1224): a program of its own for a car in a mixed colour. Every other car runs the program it ran
             // before, instruction for instruction: nothing it can change, nothing it costs.
             #pragma multi_compile_local_fragment __ PSX_PAINT_MIX
+            // RUST AND PEELING CLEAR COAT (rust154): a program of its own for a worn car, as the mix has. A sound car runs what it ran.
+            #pragma multi_compile_local_fragment __ PSX_CAR_WEAR
             #include "UnityCG.cginc"
             // Colour texels of the 16-bit set arrive undecoded: PSXMainTex decodes them.
             #include "PSXTexDecode.cginc"
@@ -446,6 +453,8 @@ Shader "PSX/CarPaint"
             // poor paint (from age or damage) do not reflect) and in rain").
             // A clean coat over the GT4 retune's 0.04 / 0.30, which the owner
             // read as matte now that the world below the horizon is trusted.
+            #define WEAR_GLASS_MIP     4.0    // (rust154) the mask's mip that says "glass is near": 16 texels of 2048, about 3 cm
+            #define WEAR_BARE_COAT     0.20   // ...and what chalk keeps of a dull coat's mirror
             #define SHINE_F0           0.08   // a clean lacquer face-on...
             #define SHINE_FMAX         0.60   // ...and at the edge...
             #define SHINE_LOD          0.0    // ...sharp enough to show the trees (ENV_PAINT_LOD is a dull coat's)
@@ -700,6 +709,9 @@ Shader "PSX/CarPaint"
             #define PSX_FARHAZE_FOG
             #include "PSXFarHaze.cginc"   // no fog brighter than the sky behind it
             #include "PSXArchFlare.cginc"
+            #ifdef PSX_CAR_WEAR
+            #include "PSXCarWear.cginc"
+            #endif
 
             struct appdata
             {
@@ -919,6 +931,20 @@ Shader "PSX/CarPaint"
                     hdRoughLod = HD_ROUGH_LOD * rough;
                 }
             #endif
+            #ifdef PSX_CAR_WEAR
+                // RUST AND PEELING CLEAR COAT (rust154, PSXCarWear.cginc): over the paint, mixed or not, under what a hit does to it
+                float wearBare = 0.0, wearRust = 0.0;
+                {
+                    float2 uvWr = i.uvw.xy / i.uvw.z;
+                    float cov = _CarMatMaskOn > 0.5 ? tex2D(_CarMatMask, uvWr).a * (1.0 - _Dull) : 0.0;
+                    // how near the glass stands, off the mask's own small mips (the sheet draws a car's sides to scale)
+                    float nearG = smoothstep(0.03, 0.30, tex2Dlod(_CarMatMask, float4(uvWr, 0.0, WEAR_GLASS_MIP)).r);
+                    float wearH;
+                    PSXCarWear(tex.rgb, cov, nearG, i.bpos, normalize(i.bnrm), wearBare, wearRust, wearH);
+                    N = WearBump(N, i.wpos, wearH);
+                    hdRoughK *= lerp(1.0, WEAR_BARE_COAT, wearBare) * lerp(1.0, 0.25, wearRust);
+                }
+            #endif
                 // R1a PART 2a: THE HIT ON THE BODY (PSXCarDamage.cginc; 0 on a car never hit)
                 float dmgAlive = 1.0, dmgMatte = 0.0;
                 // DAMAGE ROUND 2: glsFlat = the mirror a break took, glsCave = the cabin through a hole
@@ -988,6 +1014,9 @@ Shader "PSX/CarPaint"
             #ifdef PSX_PAINT_MIX
                 glass *= 1.0 - tintA;     // mixed paint is paint, however dark
             #endif
+            #ifdef PSX_CAR_WEAR
+                glass *= 1.0 - max(wearBare, wearRust);   // ...and so are chalk and rust
+            #endif
                 // (paintrefl) the material classes: the shell's mask when it has one, the sheet rule's glass otherwise
                 float4 mClass = float4(0, 0, 0, 0);
                 if (_CarMatMaskOn > 0.5) mClass = tex2D(_CarMatMask, uvD);
@@ -1045,7 +1074,12 @@ Shader "PSX/CarPaint"
                 // (since the night-paint pass: a beam shades the body by N.L, and
                 // the glints are each lens's mirror image, as sharp as the finish -
                 // THE FINISH below: a clean coat, a dull one, the rain's film)
+            #ifdef PSX_CAR_WEAR
+                // the coat that is still there keeps its shine (the peeled spots and the rust have none): that contrast is the look
+                float shine = max(saturate(_PSXGloss), _PSXWearC.w) * (1.0 - dmgMatte) * (1.0 - wearBare), wetC = saturate(_PSXCarWet);
+            #else
                 float shine = saturate(_PSXGloss) * (1.0 - dmgMatte), wetC = saturate(_PSXCarWet);
+            #endif
                 float imgRough = lerp(lerp(lerp(IMG_ROUGH_DULL, IMG_ROUGH_CLEAN, shine), IMG_ROUGH_WET, wetC),
                                       IMG_ROUGH_GLASS, glass);
                 imgRough = lerp(imgRough, IMG_ROUGH_WHEEL, dull);
