@@ -106,11 +106,15 @@ const MODELS = [
   // driving exterior with its closed floor (the car as it drives), `openObj` the inspection car that opens (doors, upper glass, hood,
   // bay with both towers), converted with prep/civic_v39.py; both have the same skin, so shut and open lie on each other.
   // The lower gate opens in the delivery too; the game knows one rear lid (the upper glass), so it stays shut.
-  { key: 'civic_eg',     obj: `${here}/converted/hatch_93_v39/hatch_93_v39.obj`,
-    openObj: `${here}/converted/hatch_93_v39/hatch_93_v39_open.obj`,
-    opening: `${here}/converted/hatch_93_v39/hatch_93_v39_open_parts.json`,
-    closedCap: 11200, openCap: 4700,
-    tex: `${here}/converted/hatch_93_v39`, skins: /^hatch_93_red_512x256$/,
+  // 2026-12-31 (civic154): the working model of 17:41, Cars/_work/EG_Overhaul_v59/FilletFit.glb, in the place of v39, converted/hatch_93_v59.
+  // Same sheets, lamps, wheels, axles and mount; the skin is cut along real gaps, bumpers and fenders are parts of their own (they come off in
+  // a crash). Both cars come out of that one file with prep/civic_v59.py: `obj` the car as it drives (the skin and what shows behind its
+  // gaps, 15,900 triangles without the wheels), `openObj` the whole of it. Floor and wheel wells are v39's.
+  { key: 'civic_eg',     obj: `${here}/converted/hatch_93_v59/hatch_93_v59.obj`,
+    openObj: `${here}/converted/hatch_93_v59/hatch_93_v59_open.obj`,
+    opening: `${here}/converted/hatch_93_v59/hatch_93_v59_open_parts.json`,
+    closedCap: 16200, openCap: 7800,
+    tex: `${here}/converted/hatch_93_v59`, skins: /^hatch_93_red_512x256$/,
     // the spokes stand open and the wheel's back looks inward only: from beside the car the road under it showed through the rim
     gt4LengthM: 4.070, closeRims: true },
   // The owner's S13 hatch (the 180SX that America sold as the 240SX) — GT4's
