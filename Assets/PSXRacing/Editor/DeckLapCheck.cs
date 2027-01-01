@@ -62,6 +62,17 @@ namespace PSXRacing.EditorTools
             var scenes = EditorBuildSettings.scenes;
             int s = roamIdx >= 0 ? TrackCatalog.SceneIndex(roamIdx) : -1;
             if (s < 0 || s >= scenes.Length || !System.IO.File.Exists(scenes[s].path)) { Fail("Charlotte scene not built"); Finish(); return; }
+            // (light154) on the tiles a build ships (PSX_TILECACHE_DIR), whatever number this checkout would give them: what the player drives on. Built live
+            // here the road's end at deck 1053094969's drive has another shape.
+            string folder = System.Environment.GetEnvironmentVariable("PSX_TILECACHE_DIR");
+            if (!string.IsNullOrEmpty(folder))
+            {
+                System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CityTileBake).TypeHandle);
+                var m = CityTileCache.Manifest.Load(folder);
+                if (m != null) { CityTileCache.EditorFingerprint = () => m.fingerprint; CityTileCache.Reset(); }
+                Line(m == null ? "NO TILES in " + folder : (CityTileCache.On ? "tiles: " : "NO TILES: ") + CityTileCache.Why);
+            }
+            else Line("the city is built live, not read off a build's tiles (PSX_TILECACHE_DIR)");
             EditorSceneManager.OpenScene(scenes[s].path);
             bool night = System.Environment.GetEnvironmentVariable("PSX_DECK_HOUR") == "night";
             bool ok = PSXRacing.LifeSim.CityFrontEnd.FillFreeRoam(PSXRacing.LifeSim.CityFrontEnd.DefaultCarId(),
