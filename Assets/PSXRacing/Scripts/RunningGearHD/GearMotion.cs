@@ -19,7 +19,7 @@ namespace PSX.RunningGearHD
 
     // Coordinates inside the solver match the part authoring files (metres, nose -Z).
     // Reflect Z once when writing a node. No world positions are cached.
-    public sealed class GearMotion
+    public sealed partial class GearMotion
     {
         [Serializable]
         sealed class Axle
@@ -57,6 +57,9 @@ namespace PSX.RunningGearHD
             public Vector3[] sockets;
             public float drop, rise, lockDeg;
             public Axle front, rear;
+            // version 2 (GearMotion.Links.cs)
+            public Vector3 rack;
+            public Link[] links;
         }
 
         static readonly Vector3 X = Vector3.right, Y = Vector3.up, Z = Vector3.forward;
@@ -192,6 +195,13 @@ namespace PSX.RunningGearHD
         {
             if (!root || !profile) throw new ArgumentException("Assign a root and a motion profile");
             fit = JsonUtility.FromJson<Profile>(profile.text);
+            if (fit != null && fit.version == 2)
+            {
+                if (!Linked || fit.sockets == null || fit.sockets.Length != 4 || !(fit.drop > 0 && fit.rise > 0 && fit.lockDeg > 0 && fit.lockDeg < 90))
+                    throw new ArgumentException("Invalid modular gear profile " + profile.name);
+                BindLinks(root);
+                return;
+            }
             if (fit == null || fit.version != 1 || fit.sockets == null || fit.sockets.Length != 4 ||
                 fit.front == null || fit.rear == null || !fit.front.Valid(true) || !fit.rear.Valid(false) ||
                 !(fit.drop > 0 && fit.rise > 0 && fit.lockDeg > 0 && fit.lockDeg < 90) ||
@@ -277,6 +287,7 @@ namespace PSX.RunningGearHD
         // With detail off, only solve the visible wheel centres, yaw, beam roll and spin.
         public void Apply(bool detail)
         {
+            if (fit.version == 2) { ApplyLinks(detail); return; }
             float l = corners[2].pose.travelM, r = corners[3].pose.travelM;
             Vector3 rear = corners[2].center, mid = rear;
             Quaternion roll = I;

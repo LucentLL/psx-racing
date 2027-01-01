@@ -50,7 +50,7 @@ namespace PSXRacing.LifeSim
             ["rackboots"] = ("RACK BOOTS", new[] { "RG_RackBoot_*" }),
             // the suspension
             ["struts"] = ("STRUTS", new[] { "RG_StrutBody_*", "RG_StrutRod_*", "+corner" }),
-            ["controlarms"] = ("CONTROL ARMS", new[] { "RG_LowerArm_*", "RG_TensionRod_*", "RG_UpperLinkA_*", "RG_UpperLinkB_*", "RG_ToeLink_*" }),
+            ["controlarms"] = ("CONTROL ARMS", new[] { "RG_LowerArm_*", "RG_TensionRod_*", "RG_UpperLinkA_*", "RG_UpperLinkB_*", "RG_ToeLink_*", "RG_LowerArmRear_*", "RG_UpperArm_*", "RG_UpperArmRear_*", "RG_TrailingArm_*" }),
             ["balljoints"] = ("KNUCKLES, THE BALL JOINTS ON THEM", new[] { "RG_Knuckle_*", "+corner" }),
             ["springs"] = ("SPRINGS", new[] { "RG_Spring_*", "+corner" }),
             ["endlinks"] = ("SWAY BARS AND END LINKS", new[] { "RG_EndLink_*", "RG_SwayBar_*", "+corner" }),

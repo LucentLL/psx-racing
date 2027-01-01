@@ -18,7 +18,7 @@ namespace PSXRacing
         /// <summary>Is there a set of these parts for this shell, here and now?</summary>
         public static bool HasParts(CarModelDef def) => Application.isPlaying && Supported(def) && CarHD.Want;
 
-        static bool Supported(CarModelDef model) => model && model.key == "fastback_96";
+        static bool Supported(CarModelDef model) => model && (model.key == "fastback_96" || model.key == "civic_eg");
         const string Directory = "RunningGearHD/";
         MeshFilter body, cut;
         MeshRenderer original, skin;
