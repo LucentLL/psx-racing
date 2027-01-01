@@ -47,10 +47,10 @@ namespace PSXRacing.EditorTools
         /// <summary>GO: the starter's arms come down and he leaves, from a place that does not move, a picture every fourth of 60 frames a second; as in PC152 or as now.</summary>
         IEnumerator Go153(RaceManager rm, string n, bool now)
         {
-            PeopleLife.Smooth = now; PeopleLife.Light = now; Drivers.On = true; float w0 = Time.realtimeSinceStartup; while ((PeopleLife.TheStarter == null || rm.CountdownRemaining > 3.55f) && Time.realtimeSinceStartup - w0 < 90f && rm.State != RaceManager.RaceState.Racing) yield return null;
+            PeopleLife.Smooth = now; PeopleLife.Light = now; Drivers.On = true; float w0 = Time.realtimeSinceStartup; while ((PeopleLife.TheStarter == null || rm.CountdownRemaining > 3.4f || LaunchGrid.Staging) && Time.realtimeSinceStartup - w0 < 90f && rm.State != RaceManager.RaceState.Racing) yield return null;
             var st = PeopleLife.TheStarter; if (st == null || st.p == null) { RaceShots.Say(false, "a starter"); yield break; } var me = rm.playerCar; Vector3 f = me.transform.forward, r = me.transform.right, s = st.p.transform.position, to = PeopleLife.Roadside, mid = (s + to) * 0.5f;
             Vector3 eye = Floor(mid + f * 6.4f, 1.5f), at = mid + Vector3.up * 0.95f; Time.captureDeltaTime = 1f / 60f; var was = new Vector3[25]; int stood = 0;
-            for (int i = 0; i < 180; i++)
+            for (int i = 0; i < 165; i++)
             {
                 if (i % 15 == 0) Shoot($"{n}_{(now ? "new" : "old")}_{i / 15:00}", eye, at, 46f); float d = 0f; for (int b = 0; b < 25 && st.p != null; b++) { var q = st.p.Bone(b) != null ? st.p.Bone(b).position : Vector3.zero; d = Mathf.Max(d, (q - was[b]).magnitude); was[b] = q; } if (i > 0 && d < 1e-5f) stood++; yield return null;
             }
