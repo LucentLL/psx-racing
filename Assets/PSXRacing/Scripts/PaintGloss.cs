@@ -34,7 +34,7 @@ namespace PSXRacing
         public static float Of(OwnedCar car)
         {
             if (car == null) return 1f;
-            float g = Mathf.InverseLerp(25f, 90f, car.paint);
+            float g = Mathf.Lerp(0.35f, 1f, Mathf.InverseLerp(25f, 90f, car.paint));   // the deadest paint keeps a third of its shine: old, not primer
             if (car.faults != null)
                 foreach (var f in car.faults)
                     if (Dulls(f)) g *= 0.6f;
