@@ -37,6 +37,7 @@ namespace PSXRacing.EditorTools
             LifeSimManager.StartNewGame("ROBIN", 25, LifeRules.DefaultJobIndex);
             var s = JsonUtility.FromJson<LifeState>(File.ReadAllText(Env("PSX_PC152_SAVE", "")));
             typeof(LifeSimManager).GetField("state", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, s);
+            LifeSimManager.MigrateToDriverFile(s);   // (as loading it in the game does)
             var e = s.evEntries.Find(x => x.id == "rookie"); var ev = Events.ById("rookie");
             s.day = Events.RaceDay(ev, e.edition, 1); s.slotIndex = Events.RaceSlot(ev, 1); s.dutyFrom = Duty.Ord(s.day, s.slotIndex);
             s.ActiveCar.fuel = Mathf.Max(s.ActiveCar.fuel, 60f);
@@ -220,6 +221,7 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < 12; i++) { yield return null; worst = Mathf.Max(worst, Time.unscaledDeltaTime); if (i == 1) InputSystem.QueueStateEvent(kb, new KeyboardState()); }
             Check(RaceResults.Open, "R opens the results", "longest frame of the twelve " + (worst * 1000f).ToString("0") + " ms, the one before " + (usual * 1000f).ToString("0") + " ms");
             Check(SceneManager.GetActiveScene().buildIndex != 0 && JsonUtility.ToJson(LifeSimManager.State) == before, "and the career is still as it was");
+            Check(Find("MENU") == null, "and the race's MENU button is away from its title");
             yield return Shaders();
             yield return Picture("results.png", (int)size.x, (int)size.y);
             var words = FindObjectsByType<RaceResults>(FindObjectsSortMode.None).SelectMany(r => r.GetComponentsInChildren<Text>()).Select(t => t.text).ToList();
