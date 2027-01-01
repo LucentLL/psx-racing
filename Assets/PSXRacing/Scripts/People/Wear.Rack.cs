@@ -21,7 +21,7 @@ namespace PSXRacing.People
             if (hangTo == null)
             {
                 hangFrom = new Vector3[bones]; for (int i = 0; i < bones; i++) hangFrom[i] = Place(boneAt[i], boneGrow, i * 6, l, wide, 0f);
-                var f = new PeopleKit.Figure { bones = bones, loops = Blend(l) }; var to = new Vector3[bones]; hangTurn = new Quaternion[bones]; f.Pose(Mathf.Max(0, f.LoopOf(PeopleKit.Stand)), 0f, to, hangTurn); hangTo = to;
+                var f = new PeopleKit.Figure { bones = bones, at = hangFrom, loops = Blend(l) }; var to = new Vector3[bones]; hangTurn = new Quaternion[bones]; f.Pose(Mathf.Max(0, f.LoopOf(PeopleKit.Stand)), 0f, to, hangTurn); hangTo = to;
             }
             int n = p.corners; var v = new Vector3[n]; var nn = new Vector3[n]; Vector3 lo = Vector3.one * 99f, hi = -lo;
             for (int i = 0; i < n; i++)
