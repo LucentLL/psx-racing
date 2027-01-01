@@ -6,7 +6,10 @@ namespace PSXRacing
     /// <summary>
     /// Feeds keyboard/gamepad/touch input into a CarController using the Input
     /// System. WASD/arrows drive, Space handbrake, Q/E manual shift (enables
-    /// manual mode), M back to automatic, R respawn, C camera toggle.
+    /// manual mode), M back to automatic, R respawn, C camera toggle. A pad
+    /// shifts with RB / LB; its right stick is the driver's head and nothing
+    /// else (CockpitLook; its up / down shifted until 2026-12-31). All of it,
+    /// for the player: OPTIONS > CONTROLS > BUTTONS (ButtonsCatalog).
     ///
     /// Analog sources (the steering wheel, gamepad sticks and triggers, the
     /// pedals) are passed through RAW. CarController already rate-limits the
@@ -96,7 +99,7 @@ namespace PSXRacing
 
         void OnDisable()
         {
-            if (Active == this) Active = null;
+            if (Active == this) { Active = null; PizzaHold.Clear(); }
             if (car != null) { car.ClearWheelSteer(); car.Converter = false; }
         }
 
@@ -106,13 +109,10 @@ namespace PSXRacing
             if (touch != null) touch.BindShift(ShiftBy);
         }
 
-        /// <summary>Right-stick shifting thresholds (see Update).</summary>
-        public const float StickShiftFire = 0.7f, StickShiftRearm = 0.3f;
-        bool stickShiftArmed = true;
-
         void ShiftBy(int dir)
         {
             if (!inputEnabled && !car.OnMark) return;
+            if (!PizzaHold.MayShift()) return;      // the shifting hand is on the boxes
             car.manualMode = true;
             car.ShiftTo(car.currentGear + dir);
         }
@@ -133,6 +133,9 @@ namespace PSXRacing
             var kb = Keyboard.current;
             var pad = Gamepad.current;
 
+            // (before the shifts and the lever: that hand may be on the pizza)
+            PizzaHold.Tick(car, inputEnabled && !DriveSession.ResultsUp, Time.deltaTime);
+
             float kbSteer = 0f, throttle = 0f, brake = 0f;
             bool handbrake = false;
             float? analogSteer = null;
@@ -147,7 +150,7 @@ namespace PSXRacing
 
                 if (kb.eKey.wasPressedThisFrame) ShiftBy(1);
                 if (kb.qKey.wasPressedThisFrame) ShiftBy(-1);
-                if (kb.mKey.wasPressedThisFrame) car.manualMode = false;
+                if (kb.mKey.wasPressedThisFrame && car.manualMode && PizzaHold.MayShift()) car.manualMode = false;
                 // Only while the player HAS the car. inputEnabled is false on
                 // the grid and — the case that got reported — while the driver
                 // is standing on the pavement: the walk-in scenes read this
@@ -183,19 +186,8 @@ namespace PSXRacing
                 handbrake |= pad.buttonEast.isPressed;
                 if (pad.rightShoulder.wasPressedThisFrame) ShiftBy(1);
                 if (pad.leftShoulder.wasPressedThisFrame) ShiftBy(-1);
-                // The right stick's Y shifts too (owner, 2026-10-14: "up/down
-                // should be shifting gears"; its X is the cockpit look-over).
-                // A stick is not a button: edge-triggered past StickShiftFire,
-                // and armed again only once it is back under StickShiftRearm,
-                // so a held stick is one shift and a stick resting off-centre
-                // or drifting across the line never chatters.
-                float ry = pad.rightStick.y.ReadValue();
-                if (stickShiftArmed)
-                {
-                    if (ry > StickShiftFire) { stickShiftArmed = false; ShiftBy(1); }
-                    else if (ry < -StickShiftFire) { stickShiftArmed = false; ShiftBy(-1); }
-                }
-                else if (Mathf.Abs(ry) < StickShiftRearm) stickShiftArmed = true;
+                // (The right stick's up and down shifted too, 2026-10-14 to
+                // 12-31; it is the driver's head now, both ways.)
                 // X/Square as well as Back/Share. Recovering a beached car is
                 // the control a player reaches for in a hurry, and Back is a
                 // button most people have never pressed on purpose — it is not
@@ -264,6 +256,9 @@ namespace PSXRacing
                     DriveSession.Respawn(car, "his key, on the wheel");
                 wheelDeg = WheelInput.RoadDegrees(car);
             }
+
+            // One hand cannot be in two places: on the pizza, or at the lever.
+            handbrake = PizzaHold.Lever(car, handbrake);
 
             // THE GAME HAS THE CONTROLS: coast to a stop, then PARK.
             //

@@ -20,7 +20,7 @@ namespace PSXRacing
         static readonly bool[] held = new bool[System.Enum.GetValues(typeof(B)).Length];
         static readonly bool[] was = new bool[System.Enum.GetValues(typeof(B)).Length];
 
-        enum B { ShiftUp, ShiftDown, Handbrake, LookBack, Reset, Camera, Pause, Open }
+        enum B { ShiftUp, ShiftDown, Handbrake, LookBack, Reset, Camera, Pause, Open, HoldPizza }
 
         /// <summary>Overrides the "is this frame's reading fresh" stamp (tests).</summary>
         public static void Invalidate() { frame = -1; RawPads.Invalidate(); }
@@ -50,6 +50,7 @@ namespace PSXRacing
             held[(int)B.Camera] = WheelConfig.Held(d.camera);
             held[(int)B.Pause] = WheelConfig.Held(d.pause);
             held[(int)B.Open] = WheelConfig.Held(d.open);
+            held[(int)B.HoldPizza] = WheelConfig.Held(d.holdPizza);
         }
 
         static bool Pressed(B b) { Tick(); return held[(int)b] && !was[(int)b]; }
@@ -71,6 +72,8 @@ namespace PSXRacing
         public static bool PausePressed => Pressed(B.Pause);
         /// <summary>The OPEN button (carparts: hood, trunk, doors), held.</summary>
         public static bool OpenHeld => Held(B.Open);
+        /// <summary>The HOLD PIZZA button (PizzaHold), held.</summary>
+        public static bool HoldPizza => Held(B.HoldPizza);
 
         /// <summary>
         /// The road-wheel angle (degrees) this wheel asks of <paramref name="car"/>,

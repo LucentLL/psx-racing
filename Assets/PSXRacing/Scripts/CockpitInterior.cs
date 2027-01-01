@@ -334,6 +334,28 @@ namespace PSXRacing
             return Mathf.Min(ChaseCamera.CockpitNearClip, nearest * scale / NearMargin);
         }
 
+        /// <summary>The near plane for the head at a yaw, <paramref name="strayed"/>
+        /// off the old arc (<see cref="CockpitLook.Strayed"/>): turned round, or
+        /// tipped far up or down, the nearest thing may be any of the cabin's.</summary>
+        public float NearClipAt(float yaw, float strayed)
+        {
+            float s = Current.scale > 0f ? Current.scale : 0.357f;
+            float n = NearClipFor(s, yaw * CockpitLook.PassengerSign / CockpitLook.MaxYaw);
+            if (strayed <= 0f || L == null) return n;
+            // (the cabin's smallest scale: across or up, on a narrow or a low car)
+            float thin = Mathf.Min(s * (Current.widthFit > 0f ? Mathf.Min(1f, Current.widthFit) : 1f), Current.ScaleY > 0f ? Current.ScaleY : s);
+            // Turned round the eye leans to within a hand of the pillar and of the seat (CockpitLookShots' sweep of every car).
+            return Mathf.Min(n, Mathf.Lerp(n, L.nearLook * thin / NearMargin, strayed)) * Mathf.Lerp(1f, 0.79f, CockpitLook.BackAmount(yaw));
+        }
+
+        /// <summary>The driver's lean at a yaw (<see cref="CockpitLook.LeanFor"/>), car metres in this cabin.</summary>
+        public Vector3 LeanAt(float yaw)
+        {
+            float s = Current.scale > 0f ? Current.scale : 1f;
+            return Vector3.Scale(CockpitLook.LeanFor(yaw),
+                                 new Vector3(s * (Current.widthFit > 0f ? Current.widthFit : 1f), Current.ScaleY > 0f ? Current.ScaleY : s, s));
+        }
+
         public static float ActiveNearClip { get; private set; }
         /// <summary>The drawn gauges are on screen: the 2D cluster stands down.</summary>
         public static bool GaugesShowing { get; private set; }
@@ -1264,7 +1286,37 @@ namespace PSXRacing
             if (float.IsNaN(wheelDeg)) return;
             wheelDeg = dt > 0f ? Mathf.MoveTowards(wheelDeg, wheelTarget, CockpitArms.WheelMaxRate * dt) : wheelTarget;
             ApplyWheel();
-            if (arms != null) arms.Tick(dt, wheelDeg, car);
+            if (arms != null)
+            {
+                var held = previewHold != null ? previewHold : PizzaHold.Holding ? PizzaCargo.Instance : null;
+                arms.Boxes = held != null && (held == previewHold || held.Car == car) ? BoxesFor(held, dt) : null;
+                arms.Tick(dt, wheelDeg, car);
+            }
+        }
+
+        Vector3 palmAt;
+        bool palmHas;
+
+        /// <summary>The palm's place on the boxes as they stand in this cabin now, in the arms' (model) frame.
+        /// A new grip further along the lid is walked to, not jumped to.</summary>
+        public (Vector3, Vector3)? BoxesFor(PizzaCargo cargo, float dt)
+        {
+            if (mirror == null || model == null || cargo == null || !cargo.Palm(out var at, out var up)) { palmHas = false; return null; }
+            Vector3 In(Vector3 island) => model.InverseTransformPoint(cargoRoot.TransformPoint(mirror.MapSeat(island)));
+            Vector3 p = In(at), u = (In(at + up * 0.1f) - p).normalized;
+            palmAt = palmHas && dt > 0f && PizzaHold.Amount >= 1f ? Vector3.MoveTowards(palmAt, p, 2.5f * dt) : p;
+            palmHas = true;
+            return (palmAt, u);
+        }
+
+        PizzaCargo previewHold;
+
+        /// <summary>For the shot tool: the hand on the boxes of `cargo` (null: off them), stepped to where it settles,
+        /// through the frame the game goes through.</summary>
+        public void PreviewHold(PizzaCargo cargo, float seconds = 1.2f)
+        {
+            previewHold = cargo;
+            for (float t = 0f; t < seconds; t += 0.02f) Tick(0.02f, cargo);
         }
 
         void ApplyWheel()
@@ -1313,8 +1365,7 @@ namespace PSXRacing
             }
             using (WheelMarker.Auto()) TickWheel(dt);
             if (gauges != null) using (GaugesMarker.Auto()) gauges.Tick(dt, car, cluster, tank, temp, ClusterBulbs.Backlit);
-            ActiveNearClip = NearClipFor(Current.scale > 0f ? Current.scale : 0.357f,
-                                         CockpitLook.Yaw * CockpitLook.PassengerSign / CockpitLook.MaxYaw);
+            ActiveNearClip = NearClipAt(CockpitLook.Yaw, CockpitLook.Strayed);
             TickRain(dt);
             using (MirrorMarker.Auto()) TickMirror();
             if (cargo != null && cargo.Car != null && cargo.Car != car) cargo = null;
@@ -1651,8 +1702,8 @@ namespace PSXRacing
             if (eyeSet && bp == eyeSetPos && bq == eyeSetRot) { bp = eyeBasePos; bq = eyeBaseRot; }
             eyeBasePos = bp;
             eyeBaseRot = bq;
-            // the seat narrowed with the cabin (WidthFitFor)
-            bp += cr.TransformVector(EyeShift);
+            // the seat narrowed with the cabin (WidthFitFor), the shoulders turning (CockpitLook)
+            bp += cr.TransformVector(EyeShift + LeanAt(CockpitLook.Yaw));
             RideOnto(ref bp, ref bq, eyeRot, eyePos);
             ct.SetPositionAndRotation(bp, bq);
             eyeSetPos = ct.position;
