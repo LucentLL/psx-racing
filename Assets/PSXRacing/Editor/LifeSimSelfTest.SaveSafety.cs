@@ -1068,6 +1068,7 @@ namespace PSXRacing.EditorTools
             var worked = LifeRules.SeedNewGame("LADDER", 30, LifeRules.DefaultJobIndex);
             WorkCareer(worked, 4, 20);
             LifeSimManager.Migrate(worked);
+            worked.tools.Add(Toolbox.Jack);   // (step 42 leaves the jack to every older career, and one written back by an older build counts as such)
             string migrated = JsonUtility.ToJson(worked);
             worked.saveVersion = Mathf.Min(worked.saveVersion, top);
             string rerunError = null;
