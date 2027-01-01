@@ -151,7 +151,7 @@ namespace PSXRacing.LifeSim
             var fac = spec.Factory;
             if (fac.CanFitTurboKit) return fac;
             if (p == Path.Turbo) return fac.IsTurbo ? fac : null;
-            return fac.IsTurbo ? fac.WithoutTurbo : p == Path.Blower && fac.IsSupercharged ? fac : null;
+            return fac.IsTurbo ? p == Path.Blower && fac.NoBlower != null ? null : fac.WithoutTurbo : p == Path.Blower && fac.IsSupercharged ? fac : null;
         }
 
         /// <summary>Horsepower fully built on that way, 0 = not offered. A blower without the pistons that open all of it: <paramref name="limit"/>.</summary>
@@ -191,8 +191,9 @@ namespace PSXRacing.LifeSim
             };
             if (spec == null)
             {
-                // (Such engines are built both ways in real life. What is missing is ours: the catalog has their figures with the factory's boost only.)
-                r.never = fac.IsTurbo ? "The game has no figures yet for this engine without its turbo." : "The game has no figures yet for this engine without its blower.";
+                // (Such engines are built both ways in real life. What is missing is ours: the catalog has their figures with the factory's boost only.
+                // A blower nobody sells is another matter: that is the engine's.)
+                r.never = p == Path.Blower && fac.NoBlower != null ? fac.NoBlower : fac.IsTurbo ? "The game has no figures yet for this engine without its turbo." : "The game has no figures yet for this engine without its blower.";
                 return r;
             }
 
@@ -251,9 +252,9 @@ namespace PSXRacing.LifeSim
             r.days = WorkOrder.Days(null, null, 0, work, null);   // (all of them on one work order)
             r.back = own ? -1 : whole;
             r.closes = own ? "THE ONLY WAY OFFERED SO FAR"
-                     : turned && p != Path.Turbo ? (car.turboOff ? "THE TURBO IS OFF. " : "THE TURBO COMES OFF. ") + (p == Path.Blower ? "TAKES EVERY NA STAGE" : car.supercharged ? "YOUR BLOWER STAYS ON" : "A BLOWER CAN STILL GO ON")
+                     : turned && p != Path.Turbo ? (car.turboOff ? "THE TURBO IS OFF. " : "THE TURBO COMES OFF. ") + (p == Path.Blower ? "TAKES EVERY NA STAGE" : given.NoBlower != null ? "CLOSES THE OTHER WAY" : car.supercharged ? "YOUR BLOWER STAYS ON" : "A BLOWER CAN STILL GO ON")
                      : p == Path.Natural ? car.supercharged ? "CLOSES TURBO. YOUR BLOWER STAYS ON" : "CLOSES TURBO. A BLOWER CAN STILL GO ON"
-                     : p == Path.Turbo ? na >= CarTune.HighComp ? "YOUR NA BUILD STAYS UNDER IT" : na > 0 ? "YOUR NA PARTS COME OFF: +" + MenuKit.Money(Upgrades.KitTradeIn(s, car, spec)) : "CLOSES THE OTHER TWO"
+                     : p == Path.Turbo ? na >= CarTune.HighComp ? "YOUR NA BUILD STAYS UNDER IT" : na > 0 ? "YOUR NA PARTS COME OFF: +" + MenuKit.Money(Upgrades.KitTradeIn(s, car, spec)) : given.Ways == 2 ? "CLOSES THE OTHER WAY" : "CLOSES THE OTHER TWO"
                      : "CLOSES TURBO. TAKES EVERY NA STAGE";
             return r;
         }

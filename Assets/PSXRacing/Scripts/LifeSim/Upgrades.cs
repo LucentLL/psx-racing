@@ -340,6 +340,12 @@ namespace PSXRacing.LifeSim
         public static readonly string[] FactoryTurboStageNames =
             { "STOCK", "ECU + BOOST", "BIGGER TURBO + INTERCOOLER", "RACE TURBO + FUEL", "BUILT ENGINE" };
 
+        /// <summary>The ladder without boost of a rotary: it has neither cams nor heads, its ports are its cams.</summary>
+        static readonly string[] RotaryStageNames = { "STOCK", "INTAKE + EXHAUST", "STREET PORT + ECU", "BRIDGE PORT", "BUILT ENGINE" };
+        /// <summary>A sentence of the shop about an engine, in the words of this one: a rotary has rotors where the others have pistons.</summary>
+        public static string PartWords(CarSpec spec, string s) =>
+            s == null || spec == null || !spec.IsRotary ? s : s.Replace("PISTONS", "ROTORS").Replace("pistons", "rotors");
+
         /// <summary>The name of a power stage on this car's own path.</summary>
         public static string PowerStageName(CarSpec spec, bool turboKit, int stage)
         {
@@ -347,7 +353,7 @@ namespace PSXRacing.LifeSim
             if (spec != null && spec.IsTurbo) return FactoryTurboStageNames[stage];
             if (spec != null && spec.TurboOff && stage == 1) return "TURBO OFF + NA MANIFOLDS";
             if (spec != null && spec.OnTurboPath(turboKit)) return TurboKitStageNames[stage];
-            return StageNames[(int)Kind.Power][stage];
+            return spec != null && spec.IsRotary ? RotaryStageNames[stage] : StageNames[(int)Kind.Power][stage];
         }
 
         /// <summary>A stage's name, power on the car's own path.</summary>
@@ -996,6 +1002,8 @@ namespace PSXRacing.LifeSim
             if (spec != null && spec.IsBuiltToTune) return AlreadyBuilt(spec);
             if (mod == Mod.AeroKit && !AeroKitAllowed(spec)) return "RACE CARS ONLY";
             if (mod == Mod.LowPistons && spec != null && !spec.CanFitTurboKit) return "MADE FOR BOOST ALREADY";
+            // (a factory turbo with its turbo off, and nobody sells a blower for it: no boost, no pistons for boost)
+            if ((mod == Mod.LowPistons || mod == Mod.Supercharger) && spec != null && spec.noBlower != null) return "NO BLOWER IS SOLD FOR IT";
             if (mod == Mod.Supercharger && spec != null && spec.IsForcedInduction)
                 return spec.IsTurbo ? "ALREADY TURBOCHARGED" : "ALREADY SUPERCHARGED";
             return null;

@@ -336,7 +336,7 @@ namespace PSXRacing.EditorTools
                 if (all && !nat) opened++;
                 if (nat) na++; else if (spec.IsTurbo) turbo++; else blown++;
                 EnginePaths.Row n = rows[0], t = rows[1], b = rows[2];
-                if (rows.Count != 3 || all != (n.never == null) || (all || spec.IsTurbo) != (t.never == null) || (all || spec.IsSupercharged) != (b.never == null)) offRule = offRule ?? spec.id;
+                if (rows.Count != 3 || all != (n.never == null) || (all || spec.IsTurbo) != (t.never == null) || (all && spec.Ways > 2 || spec.IsSupercharged) != (b.never == null)) offRule = offRule ?? spec.id;
                 EnginePaths.Now(car, spec, out int hpNow, out int nmNow);
                 float near = Mathf.Min(hpNow / (float)CarSpec.ToHp(spec.hp), nmNow / (float)spec.peakTorqueNm);
                 if (nat && (hpNow != CarSpec.ToHp(spec.hp) || Mathf.Abs(nmNow - spec.peakTorqueNm) > 1)) wrong = wrong ?? spec.id + " " + hpNow + "/" + CarSpec.ToHp(spec.hp) + " hp, " + nmNow + "/" + spec.peakTorqueNm + " Nm";
@@ -354,10 +354,10 @@ namespace PSXRacing.EditorTools
                     for (int f = 0; f < Upgrades.MaxStage; f++) { var p = Upgrades.PlanFrom(s, car, sheet, Upgrades.Kind.Power, f, r.path == EnginePaths.Path.Turbo && nat); diy += p.diyPrice; days += p.days; }
                     if (diy != r.diy || r.days >= days || r.days < 3 || r.shop <= r.diy || r.jobs != 4) offSum = offSum ?? spec.id + " " + r.path + " " + r.diy + "/" + diy;
                 }
-                if (all && b.hp <= n.hp) wrong = wrong ?? spec.id + ": the blower adds nothing";
+                if (all && spec.Ways > 2 && b.hp <= n.hp) wrong = wrong ?? spec.id + ": the blower adds nothing";
                 if (t.most) turboTop++; if (b.most) blowerTop++;
             }
-            Check(offRule == null && cars > 250, "each way is open where the shop's rules allow it, and says why where they do not", offRule ?? cars + " cars: " + na + " without a boost of their own, " + turbo + " turbo (" + opened + " of them open to all three), " + blown + " blown from the factory");
+            Check(offRule == null && cars > 250, "each way is open where the shop's rules allow it, and says why where they do not", offRule ?? cars + " cars: " + na + " without a boost of their own, " + turbo + " turbo (" + opened + " of them with a way without it), " + blown + " blown from the factory");
             Check(wrong == null, "a stock car makes its sheet's figures, and a blower adds to them", wrong);
             Check(stockNear > 0.9f, "a stock turbo's figures are near its sheet's (its boost is a little late for some torque peaks)", stockLow);
             Check(offQuote == null, "an NA build makes what the shop sold", offQuote);
@@ -520,16 +520,16 @@ namespace PSXRacing.EditorTools
                     Check(p.Get<string>("tab") == "tune", what + ": BACK twice: the shop", p.Get<string>("tab"));
                 }
 
-                // a turbo from the factory, and no figures without it (EngineNatural)
+                // a blower from the factory, and no figures without it (every factory turbo has them since 12-31: EngineNatural)
                 s = BenchLoad(world, out _);
-                var r34 = CarCatalog.All.First(c => c.IsTurbo && !c.IsBuiltToTune && c.WithoutTurbo == null);
-                var sky = CarMarket.MakeOwnedCar(s, r34, 90, 40000f, r34.price);
+                var one = CarCatalog.All.First(c => c.IsSupercharged && !c.IsBuiltToTune);
+                var sky = CarMarket.MakeOwnedCar(s, one, 90, 40000f, one.price);
                 using (var p = new PageHand("enginepaths", size, ("garageCarId", sky.id)))
                 {
-                    Check(p.Has("way_turbo") && !p.Has("way_natural") && !p.Has("way_blower"), what + ": a factory turbo: its own way can be pressed", p.Buttons());
-                    Check(p.Says("NOT OFFERED YET") && p.Says("no figures yet for this engine without its turbo") && (what == "a phone's" || p.Says("came from the factory with its turbo")) && p.Says("THE ONLY WAY OFFERED SO FAR"),   // (a phone's page has no line for that sentence)
+                    Check(p.Has("way_blower") && !p.Has("way_natural") && !p.Has("way_turbo"), what + ": a factory blower: its own way can be pressed", p.Buttons());
+                    Check(p.Says("NOT OFFERED YET") && p.Says("no figures yet for this engine without its blower") && (what == "a phone's" || p.Says("came from the factory with its blower")) && p.Says("THE ONLY WAY OFFERED SO FAR"),   // (a phone's page has no line for that sentence)
                           what + ": the other two stand there, not offered yet, with the reason", p.Words().Replace('\n', '|'));
-                    Check(p.Press("way_turbo") && p.Get<string>("partLine") == "engine_boost" && p.Has("stage4") && !p.Has("stage0"), what + ": pressed: its stages", p.Buttons());
+                    Check(p.Press("way_blower") && p.Get<string>("partLine") == "engine_na" && p.Has("stage4") && !p.Has("stage0"), what + ": pressed: its stages", p.Buttons());
                     p.Call("GoBack");
                     Check(p.Get<string>("tab") == "enginepaths", what + ": BACK: the engine's page", p.Get<string>("tab"));
                 }

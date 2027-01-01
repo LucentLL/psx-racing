@@ -67,7 +67,7 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < facts.Count; i++) Fact(facts[i].k, facts[i].v, ColL + pad + (i % 2) * (colW + pad), colW, i / 2);
             Fact("BUILDS TO", spec.IsBuiltToTune ? Upgrades.AlreadyBuilt(spec).ToUpperInvariant()
                 : !spec.ThreeWays ? CarSpec.ToHp(spec.builtHp) + " HP AT STAGE 4"
-                : Built(EnginePaths.Path.Natural) + " HP NATURALLY ASPIRATED  ·  " + Built(EnginePaths.Path.Turbo) + " HP TURBO  ·  " + Built(EnginePaths.Path.Blower) + " HP SUPERCHARGED", ColL + pad, ColW - 2f * pad, rows - 1);
+                : Built(EnginePaths.Path.Natural) + " HP NATURALLY ASPIRATED  ·  " + Built(EnginePaths.Path.Turbo) + " HP TURBO" + (spec.Ways > 2 ? "  ·  " + Built(EnginePaths.Path.Blower) + " HP SUPERCHARGED" : ""), ColL + pad, ColW - 2f * pad, rows - 1);
             int Built(EnginePaths.Path p) => EnginePaths.Full(spec, p);   // (the engine page's three)
 
             // The same diagram the inspection draws: the layout of its drivetrain is as much a spec as its power.
