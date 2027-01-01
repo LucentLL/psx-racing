@@ -165,7 +165,7 @@ namespace PSXRacing.People
         /// <summary>Where the runner stands ahead of the first cars' noses (their middles are 2.2 m behind them).</summary>
         const float AheadM = 4.7f, SafeBefore = 0.8f;
         /// <summary>He jogs to the roadside, he does not run for his life: he stands no farther in than that takes him (PC152: 12 mph over the whole road, like a cartoon).</summary>
-        static float RunFastMS => Smooth ? 3.0f : 5.2f; static float RunLongS => Smooth ? 1.75f : 1.65f;
+        static float RunFastMS => Smooth ? 2.6f : 5.2f; static float RunLongS => Smooth ? 1.75f : 1.65f;
 
         void LayStart(RaceManager rm)
         {

@@ -57,14 +57,22 @@ namespace PSXRacing.People
             }
             if (stepping)
             {
-                gait = Mathf.MoveTowards(gait, 1f, dt * 8f); float dur = Mathf.Lerp(0.40f, 0.25f, Mathf.Clamp01(speed / 3f)); bool moves = speed > 0.12f;
+                gait = Mathf.MoveTowards(gait, 1f, dt * 8f); bool moves = speed > 0.12f;
+                // a walk: one foot goes when the other is down. A jog: three steps a second, and the second foot leaves the ground before the first is back on it
+                float jog = Mathf.Clamp01((speed - 1.6f) / 0.7f), dur = Mathf.Lerp(Mathf.Lerp(0.42f, 0.33f, speed / 1.6f), 0.45f, jog), next = Mathf.Lerp(1f, 0.74f, jog);
+                // (where a foot comes down goes by how fast he is now, not when it left the ground: he starts and stops in the middle of a step)
+                if (footL.up) footL.to = wl + vel * (footL.dur * (0.5f - footL.u + next)); if (footR.up) footR.to = wr + vel * (footR.dur * (0.5f - footR.u + next));
                 Swing(ref footL, dt); Swing(ref footR, dt);
                 if (!footL.up && !footR.up)
                 {
                     // the one that is farther behind goes next
-                    Vector3 lead = vel * (dur * 1.5f); float el = Behind(footL, wl, yawNow), er = Behind(footR, wr, yawNow), least = moves ? 0.02f : 0.045f;
+                    Vector3 lead = vel * (dur + dur * (next - 0.5f)); float el = Behind(footL, wl, yawNow), er = Behind(footR, wr, yawNow), least = moves ? 0.02f : 0.045f;
                     if (Mathf.Max(el, er) > least) { if (el >= er) Lift(ref footL, wl + lead, yawNow + turnRate * dur * 0.6f, dur); else Lift(ref footR, wr + lead, yawNow + turnRate * dur * 0.6f, dur); still = 0f; }
                     else if (!moves) { still += dt; if (still > 0.12f) stepping = false; }
+                }
+                else if (footL.up != footR.up && (jog > 0f && (footL.up ? footL.u : footR.u) >= next || speed > 1f && (footL.up ? footL.u : footR.u) > 0.5f && Mathf.Max(footL.up ? 0f : Behind(footL, wl, yawNow), footR.up ? 0f : Behind(footR, wr, yawNow)) > 0.40f))
+                {
+                    Vector3 lead = vel * (dur + dur * (next - 0.5f)); if (footL.up) { if (Behind(footR, wr, yawNow) > 0.08f) Lift(ref footR, wr + lead, yawNow + turnRate * dur * 0.6f, dur); } else if (Behind(footL, wl, yawNow) > 0.08f) Lift(ref footL, wl + lead, yawNow + turnRate * dur * 0.6f, dur);
                 }
             }
             // ---- the body over them
@@ -81,7 +89,15 @@ namespace PSXRacing.People
             }
             // (the shoulders turn against the hips)
             Limbs.Turn(Limbs.Chest, Quaternion.Euler(0f, Mathf.Clamp((fl.z - fr.z) * 9f, -6f, 6f) * gait, 0f), p, q);
+            // (a long step: the hips come down until both legs reach the ground; PC153: in the jog the feet hung in the air)
+            float low = 0f; if (!footL.up) low = Mathf.Max(low, Short(Limbs.ThighL, Limbs.ShinL, Limbs.FootL, fl)); if (!footR.up) low = Mathf.Max(low, Short(Limbs.ThighR, Limbs.ShinR, Limbs.FootR, fr)); if (low > 0f) Limbs.Move(Limbs.Pelvis, new Vector3(0f, -Mathf.Min(low, 0.14f) * gait, 0f), p);
             Legs(fl, ql, fr, qr);
+        }
+
+        /// <summary>How much too high the hip is for the foot to reach there.</summary>
+        float Short(int up, int mid, int end, Vector3 to)
+        {
+            float leg = ((p[mid] - p[up]).magnitude + (p[end] - p[mid]).magnitude) * 0.995f; Vector3 d = p[up] - to; float flat = d.x * d.x + d.z * d.z; return d.y - Mathf.Sqrt(Mathf.Max(0.05f, leg * leg - flat));
         }
 
         float Lifted() => footL.up ? Mathf.Sin(Mathf.PI * footL.u) : footR.up ? Mathf.Sin(Mathf.PI * footR.u) : 0f;
@@ -95,8 +111,8 @@ namespace PSXRacing.People
         /// <summary>A foot in his own frame: over the ground it stands on, lifted while it goes, heel first when he goes forward.</summary>
         Vector3 Local(in Sole f, Vector3 home, Vector3 pos, Quaternion back, Vector3 lv, out Quaternion turn)
         {
-            Vector3 d = f.at - pos; d.y = 0f; Vector3 l = back * d; l.y = home.y; float ahead = Mathf.Clamp(lv.z / 3f, -0.4f, 1f), pitch = 0f;
-            if (f.up) { l.y += Mathf.Sin(Mathf.PI * f.u) * (0.045f + 0.10f * Mathf.Abs(ahead)); pitch = Mathf.Lerp(38f, -14f, Mathf.Clamp01(f.u * 1.25f)) * ahead; }
+            Vector3 d = f.at - pos; d.y = 0f; Vector3 l = back * d; l.y = 0f; var h0 = new Vector3(home.x, 0f, home.z); l = h0 + Vector3.ClampMagnitude(l - h0, 0.44f); l.y = home.y; float ahead = Mathf.Clamp(lv.z / 3f, -0.4f, 1f), pitch = 0f;
+            if (f.up) { l.y += Mathf.Sin(Mathf.PI * f.u) * (0.045f + 0.17f * Mathf.Abs(ahead)); pitch = Mathf.Lerp(38f, -14f, Mathf.Clamp01(f.u * 1.25f)) * ahead; }
             else { float behind = Mathf.Max(0f, home.z - l.z); pitch = Mathf.Clamp(behind * 95f, 0f, 38f) * Mathf.Max(0f, ahead); l.y += behind * 0.16f * Mathf.Max(0f, ahead); }   // (the heel leaves first)
             turn = Quaternion.Euler(0f, Mathf.DeltaAngle(transform.eulerAngles.y, f.yaw), 0f) * Quaternion.Euler(pitch, 0f, 0f); return l;
         }
