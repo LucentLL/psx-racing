@@ -129,7 +129,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Paid. They put it on the car if it is here, and the old set goes to STORED WHEELS; else the new one does. The reason it was not, or null.</summary>
         public static string Buy(LifeState s, OwnedCar car, CarSpec spec, string key, bool his)
         {
-            string no = No(s, car, spec, key, his); if (no != null) return no; int p = his ? MountFee : Price(s, car, spec, key); s.money -= p; if (!his) s.wheelRack.Add(key); bool on = CarHere(s); if (on) WheelSets.Fit(s, car, spec, key);
+            string no = No(s, car, spec, key, his); if (no != null) return no; int p = his ? MountFee : Price(s, car, spec, key); s.money -= p; if (!his) s.wheelRack.Add(key); bool on = CarHere(s); if (on) WheelSets.Fit(s, car, spec, key, !his);
             if (s.calendarLog != null) s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": " + (his ? "had " : "bought ") + WheelSets.Label(key).ToLowerInvariant() + (his ? " put on" : "") + " at Rolling Stock - " + MenuKit.Money(p)); return null;
         }
     }

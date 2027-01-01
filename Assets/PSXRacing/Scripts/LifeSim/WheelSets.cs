@@ -30,7 +30,7 @@ namespace PSXRacing.LifeSim
         public static void Store(LifeState s, OwnedCar car, CarSpec spec)
         {
             if (car.noWheels) return;
-            s.wheelRack.Add(Current(car, spec));   // (the car still knows which ones were on it: PUT BACK, and the weight of the next set)
+            Rims(s, car, Current(car, spec), null, true); s.wheelRack.Add(Current(car, spec));   // (the car still knows which ones were on it: PUT BACK, and the weight of the next set)
             car.noWheels = true;
         }
 
@@ -44,12 +44,12 @@ namespace PSXRacing.LifeSim
 
         /// <summary>Off the rack and onto the car; whatever it wore takes the
         /// rack's place.</summary>
-        public static void Fit(LifeState s, OwnedCar car, CarSpec spec, string key)
+        public static void Fit(LifeState s, OwnedCar car, CarSpec spec, string key, bool brandNew = false)
         {
             if (!s.wheelRack.Remove(key)) return;
             string had = Current(car, spec);
             if (!car.noWheels) s.wheelRack.Add(had);
-            WheelKinds.Wear(car, spec, key, had); Rims(s, car, had, key, true);
+            WheelKinds.Wear(car, spec, key, had); Rims(s, car, had, brandNew ? null : key, true);   // (a set bought this minute has no scratches, whatever lies in storage)
             car.noWheels = false;
         }
     }
