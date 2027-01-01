@@ -189,6 +189,7 @@ Shader "PSX/CarPaint"
         [NoScaleOffset] _LightMask ("Lamp control map (linear: R running, G brake, B projector core, A lens scatter)", 2D) = "black" {}
         [HideInInspector] _RunningLights ("Running lights 0/1", Float) = 0
         [HideInInspector] _Brake ("Brake 0..1", Float) = 0
+        [HideInInspector] _LampRelief ("Brake light follows the painted lens 0/1", Float) = 0
         // The car's own tail lenses on its own body (CarLights.OwnSpillBack):
         // xyz a lens's light (world), w its reach; rgb the light, w on.
         [HideInInspector] _PSXOwnLampA ("Own tail lamp A", Vector) = (0, 0, 0, 1)
@@ -270,6 +271,7 @@ Shader "PSX/CarPaint"
         float _Dull;
         float _RunningLights;
         float _Brake;
+        float _LampRelief;
         float4 _PSXOwnLampA, _PSXOwnLampB, _PSXOwnLampCol;
         float _PSXGloss;
         float4 _PSXCarWind;
@@ -1616,7 +1618,7 @@ Shader "PSX/CarPaint"
                     float4 lampM = PSX_LAMPMAP(_LightMask, i.uvw.xy / i.uvw.z);
                     // A lens variant's body keeps what its covers do not take.
                     float layer = saturate(_LensLayer);
-                    float3 lampE = PSXLampRear(lampM.rg, tex.rgb, _RunningLights, _Brake) * (1.0 - LENS_REAR_SHARE * layer);
+                    float3 lampE = PSXLampRear(lampM.rg, tex.rgb, _RunningLights, _Brake, _LampRelief) * (1.0 - LENS_REAR_SHARE * layer);
                     // The headlamps (an RGBA map with the lights on): the
                     // projector core stays here whole, the scatter splits.
                     if (_HeadLights > 0.001)
