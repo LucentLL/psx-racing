@@ -19,9 +19,15 @@ namespace PSXRacing.People
         public static readonly int[] NoRoom = new int[10];
         int filmCars; public static int TheFilmCars => me != null ? me.filmCars : 0;
 
+        /// <summary>He has just been put there: look for room for his car, one distance along the road per frame (all of them at once were up to 40 ms).</summary>
         void ParkBy(Filming f, FilmSpots.Spot s, RacePlan plan, int i)
         {
-            if (!Smooth || filmCars >= CarsMost || ((i * 7 + raceSeed) & 1) != 0 && !CarsForTools || plan == null) return; Vector3 foot = f.eye - Vector3.up * RacePlan.EyeM; if (!RoomFor(foot, plan, out var at, out var turn)) return;
+            if (!Smooth || filmCars >= CarsMost || ((i * 7 + raceSeed) & 1) != 0 && !CarsForTools || plan == null || plan.Path == null || plan.Path.Count < 4) return; f.look = 0; f.lean = float.MaxValue;
+        }
+        void LookOn(Filming f, RacePlan plan, int i)
+        {
+            if (f.look >= Along.Length) return; if (filmCars >= CarsMost || plan == null || plan.Path == null) { f.look = Along.Length; return; }
+            if (RoomAt(f.eye - Vector3.up * RacePlan.EyeM, plan, Along[f.look], ref f.lean, ref f.carAt, ref f.carTurn)) f.look++; else f.look = Along.Length; if (f.look < Along.Length || f.lean >= 1f) return; Vector3 at = f.carAt; var turn = f.carTurn;
             var def = TrafficModels.Load(TrafficModels.CityKey(i + raceSeed)); if (def == null) return; var go = new GameObject("Film car"); go.transform.SetParent(transform, false); go.transform.SetPositionAndRotation(at, turn); CarShell.Spawn(go.transform, def, (i + raceSeed) % 4, out _); f.car = go; filmCars++; Grown(at, Flat(turn * Vector3.forward).normalized, true);
         }
 
@@ -29,14 +35,19 @@ namespace PSXRacing.People
         /// to him, and nothing in its own footprint: no rock, trunk, bush or fern, no rail or wall between it and the road.</summary>
         public static bool RoomFor(Vector3 foot, RacePlan plan, out Vector3 at, out Quaternion turn)
         {
-            at = default; turn = Quaternion.identity; var path = plan.Path; if (path == null || path.Count < 4) return false; int solid = RacePlan.SolidMask | (1 << LayerMask.NameToLayer("Foliage")); float best = float.MaxValue;
-            foreach (float along in new[] { 3.2f, -3.2f, 4.2f, -4.2f, 5.4f, -5.4f, 7f, -7f, 9f, -9f, 11f, -11f })
+            at = default; turn = Quaternion.identity; float best = float.MaxValue; if (plan.Path == null || plan.Path.Count < 4) return false; foreach (float along in Along) if (!RoomAt(foot, plan, along, ref best, ref at, ref turn)) break; return best < 1f;
+        }
+        static readonly float[] Along = { 3.2f, -3.2f, 4.2f, -4.2f, 5.4f, -5.4f, 7f, -7f, 9f, -9f, 11f, -11f }, Gaps = { 1.9f, 1.6f, 2.35f };
+        /// <summary>That far along the road from him. False: no need to look farther.</summary>
+        static bool RoomAt(Vector3 foot, RacePlan plan, float along, ref float best, ref Vector3 at, ref Quaternion turn)
+        {
+            var path = plan.Path; int solid = RacePlan.SolidMask | (1 << LayerMask.NameToLayer("Foliage"));
             {
-                if (Mathf.Abs(along) > FarM) break; if (Mathf.Abs(along) > 6f && best < 1f) break;
-                int k = path.NearestIndex(foot + Flat(path.GetTangent(path.NearestIndex(foot))).normalized * along); Vector3 h = Flat(path.GetTangent(k)), c = path.GetPoint(k); if (h.sqrMagnitude < 0.5f) continue; h.Normalize(); var r = new Vector3(h.z, 0f, -h.x); float sd = Vector3.Dot(foot - c, r) >= 0f ? 1f : -1f;
+                if (Mathf.Abs(along) > FarM) return false; if (Mathf.Abs(along) > 6f && best < 1f) return false;
+                int k = path.NearestIndex(foot + Flat(path.GetTangent(path.NearestIndex(foot))).normalized * along); Vector3 h = Flat(path.GetTangent(k)), c = path.GetPoint(k); if (h.sqrMagnitude < 0.5f) return true; h.Normalize(); var r = new Vector3(h.z, 0f, -h.x); float sd = Vector3.Dot(foot - c, r) >= 0f ? 1f : -1f;
                 // (his own side of the road: the car points the way that side goes)
-                var ahead = sd > 0f ? h : -h; var outward = r * sd; Vector3 beside = foot + h * along; float off = Off(beside, outward); if (off > 9f) { NoRoom[0]++; continue; }
-                foreach (float gap in new[] { 1.9f, 1.6f, 2.35f })
+                var ahead = sd > 0f ? h : -h; var outward = r * sd; Vector3 beside = foot + h * along; float off = Off(beside, outward); if (off > 9f) { NoRoom[0]++; return true; }
+                foreach (float gap in Gaps)
                 {
                     Vector3 mid = beside + outward * (gap + CarWideM * 0.5f - off); float nose = Off(mid + ahead * (CarLongM * 0.46f), outward) - CarWideM * 0.5f, tail = Off(mid - ahead * (CarLongM * 0.46f), outward) - CarWideM * 0.5f; if (Mathf.Min(nose, tail) < 1.45f || Mathf.Max(nose, tail) > 2.75f) { NoRoom[1]++; continue; }
                     if (Flat2(mid, foot) < CarLongM * 0.5f + 0.45f) { NoRoom[2]++; continue; } bool ok = true; var y = new float[9];
@@ -51,7 +62,7 @@ namespace PSXRacing.People
                     if (Grown(mid, ahead, false)) { NoRoom[9]++; continue; } best = Mathf.Abs(side); at = mid; turn = rot;
                 }
             }
-            return best < 1f;
+            return true;
         }
 
         /// <summary>How far the pavement's edge is from there, straight across the road.</summary>

@@ -11,7 +11,7 @@ namespace PSXRacing.People
     {
         /// <summary>He comes when the eye is this near and goes when it is that far (a person is 5 pixels high there).</summary>
         const float FilmInM = 280f, FilmOutM = 340f, FilmCarM = 190f;
-        public sealed class Filming { public Guest g; public Vector3 eye; public Vector3 waits; public GameObject car; }
+        public sealed class Filming { public Guest g; public Vector3 eye; public Vector3 waits, carAt; public GameObject car; public Quaternion carTurn; public float lean; public int look = 99; }
         readonly Dictionary<FilmSpots.Spot, Filming> film = new Dictionary<FilmSpots.Spot, Filming>(); readonly List<FilmSpots.Spot> filmGone = new List<FilmSpots.Spot>();
         public static Dictionary<FilmSpots.Spot, Filming> TheFilmers => me?.film;
 
@@ -32,7 +32,7 @@ namespace PSXRacing.People
                     var g = Come(id, PeopleKit.Film, at, Quaternion.LookRotation(Flat(waits - at)), "camera"); if (g == null) { film[s] = new Filming { g = new Guest(), eye = lens }; continue; }
                     g.holds = Props.Camcorder(g.p, raceLike); film[s] = f = new Filming { g = g, eye = lens, waits = waits }; ParkBy(f, s, plan, i); continue;
                 }
-                if (f.g.p == null) continue; if ((f.eye - eye).sqrMagnitude > FilmOutM * FilmOutM) { Destroy(f.g.p.gameObject); if (f.car != null) { Destroy(f.car); filmCars--; } filmGone.Add(s); continue; }
+                if (f.g.p == null) continue; LookOn(f, plan, i); if ((f.eye - eye).sqrMagnitude > FilmOutM * FilmOutM) { Destroy(f.g.p.gameObject); if (f.car != null) { Destroy(f.car); filmCars--; } filmGone.Add(s); continue; }
                 bool his = Flat2(eye, f.eye) < 0.8f && Mathf.Abs(eye.y - f.eye.y) < 0.8f; f.g.p.Unseen(his); if (f.g.holds != null && f.g.holds.activeSelf == his) f.g.holds.SetActive(!his); if (f.car != null && f.car.activeSelf == his) f.car.SetActive(!his);   // (his car stands beside him and would fill half his picture)
                 if (f.g.Mind(cars, dt)) { if (f.g.holds != null) f.g.holds.SetActive(!his); continue; }
                 // the player's car while it is near, else the nearest that moves, else he waits for them
