@@ -253,7 +253,7 @@ namespace PSXRacing
                 foreach (var p in new[] { a, b, c, d })
                 {
                     v.Add(m.P(p.x, p.y, p.z)); nrm.Add(n); col.Add(tint);
-                    uv.Add(matte ? new Vector2(Mathf.Lerp(0.475f, 0.486f, p.x / m.w), 0.775f) : new Vector2(uv0.x + (p.x + (ny > 0.9f ? 0f : p.y)) * 0.5f, uv0.y + (ny > 0.9f ? p.y : p.z - at.y) / 8f));   // (CityMeshes.GfUv: 2 m across, 8 m up)
+                    uv.Add(matte ? new Vector2(0.4805f, 0.775f) : new Vector2(uv0.x + (p.x + (ny > 0.9f ? 0f : p.y)) * 0.5f, uv0.y + (ny > 0.9f ? p.y : p.z - at.y) / 8f));   // (CityMeshes.GfUv: 2 m across, 8 m up)
                 }
                 if (Vector3.Dot(Vector3.Cross(v[k + 1] - v[k], v[k + 2] - v[k]), n) >= 0f) idx.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
                 else idx.AddRange(new[] { k, k + 2, k + 1, k, k + 3, k + 2 });
