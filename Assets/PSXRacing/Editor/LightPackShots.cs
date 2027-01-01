@@ -18,9 +18,10 @@ namespace PSXRacing.EditorTools
     /// even tan and the cars flat). A real night race is started, the field is let run until traffic is about, then everybody is stood where
     /// LP_SCENES says and one picture is taken a scene and a variant, as the player gets it (halation and the display's blit included).
     ///   LP_VENUE BlueRidge, LP_CAR / LP_SHELL / LP_SKIN the own car, LP_RIVALS "spec;spec", LP_LEFT metres to the finish at the own car
-    ///   LP_SCENES  a file: name|P:ds,lat,turn R0:ds,lat,turn T0:ds,lat,turn|chase or x,y,z,yaw,pitch,fov in the own car's frame|lights (all, own)
+    ///   LP_SCENES  a file: name|P:ds,lat,turn R0:ds,lat,turn T0:ds,lat,turn|chase or x,y,z,yaw,pitch,fov in the own car's frame|lights (all, own)|own car's open panels (CarParts bits, 1 = hood)
     ///              (ds metres ahead of the spot, lat metres right of the path; a car that is not named is put far away)
     ///   LP_VARS    name:Type.Member=value,...;name:...   every variant of every scene (static members, set back afterwards)
+    ///   LP_TOD     the hour (TimeOfDay's number), else night
     ///   LP_ROWS    his LAB rows by id, all set to NEW / ON before the scene loads
     ///   LP_MOVE    a scene's name: it is driven at LP_KMH for LP_SECS, 30 pictures a second, and the brightness of the road and the car ahead is
     ///              written down for every frame (flicker)
@@ -70,7 +71,7 @@ namespace PSXRacing.EditorTools
             Tiles(); City.CityMeshes.PlayerViewForTools = true; string venue = Env("LP_VENUE", "BlueRidge"); int v = TrackCatalog.IndexOf(venue);
             EditorSceneManager.OpenScene(EditorBuildSettings.scenes[TrackCatalog.SceneIndex(v)].path);
             RaceHandoff.ClearAll(); RaceHandoff.FromLifeSim = true; RaceHandoff.TrackIndex = v; RaceHandoff.StartFuelPct = 100f;
-            RaceHandoff.TimeOfDayIndex = TimeOfDay.Night; RaceHandoff.WeatherOverride = (int)Weather.Clear; RaceHandoff.CalendarDay = (int)EnvF("LP_DAY", 140f);
+            RaceHandoff.TimeOfDayIndex = (int)EnvF("LP_TOD", TimeOfDay.Night); RaceHandoff.WeatherOverride = (int)Weather.Clear; RaceHandoff.CalendarDay = (int)EnvF("LP_DAY", 140f);
             RaceHandoff.TrafficLevel = TrafficLevels.Heavy; RaceHandoff.CarSpecId = Env("LP_CAR", "nissan_silvia_k_s__s13___91");
             var rivals = Env("LP_RIVALS", "mazda_rx_7_type_rz__fd__j___96;honda_civic_sir_ii__eg___95;toyota_supra_rz__97;dodge_viper_gts__99;nissan_silvia_k_s_aero__s14___96;subaru_impreza_sedan_wrx_sti_version_vi__gc___99;mitsubishi_lancer_evolution_vi_gsr__99").Split(';');
             RaceHandoff.OpponentSpecIds = string.Join(";", rivals); RaceHandoff.OpponentSkills = string.Join(";", rivals.Select((_, i) => (1f - 0.01f * i).ToString("0.00", CultureInfo.InvariantCulture)));
@@ -186,6 +187,7 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i < 40; i++) yield return new WaitForFixedUpdate();
                 foreach (var c in cars) if (c.cc != null && c.here && !c.rb.isKinematic) { c.up = Mathf.Max(0.02f, HeightNow(c)); c.rb.isKinematic = true; Put(c, 0f); }
                 bool own = f.Length > 3 && f[3] == "own"; foreach (var c in cars) if (c.l != null) c.l.enabled = c.here && (!own || c.id == "P");
+                { var b = me.GetComponent<CarBody>(); int open = f.Length > 4 ? int.Parse(f[4], Inv) : 0; CarParts.Set(b.bodyFilter, b.Def, open, true); }
                 var cam = Camera.main; bool chase = f[2] == "chase"; rig.enabled = chase;
                 if (!chase) { var v = f[2].Split(',').Select(x => float.Parse(x, Inv)).ToArray(); var o = me.transform; cam.transform.SetPositionAndRotation(o.TransformPoint(new Vector3(v[0], v[1], v[2])), o.rotation * Quaternion.Euler(v[4], v[3], 0f)); if (v.Length > 5) cam.fieldOfView = v[5]; }
                 for (int i = 0; i < 60; i++) yield return null;
