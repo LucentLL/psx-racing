@@ -357,9 +357,10 @@ namespace PSXRacing
             string skyQ = ShotLink.Query(Request() ?? "", "skypano");
             string dragQ = ShotLink.Query(Request() ?? "", "drag");
             if (!string.IsNullOrEmpty(dragQ)) yield return DragTour(mode, dragQ);   // (dragstrip-1225: PerfTour.Drag.cs)
+            string c153Q = ShotLink.Query(Request() ?? "", "city153"); if (!string.IsNullOrEmpty(c153Q)) yield return City153(mode, c153Q);   // (PC153: PerfTour.City153.cs)
             if (!string.IsNullOrEmpty(leakQ)) yield return LeakProbe(mode, leakQ);   // (NIGHT 4: PerfTour.Night4.cs)
             if (!string.IsNullOrEmpty(skyQ)) yield return SkyPano(mode, skyQ);
-            if (!string.IsNullOrEmpty(leakQ) || !string.IsNullOrEmpty(skyQ) || !string.IsNullOrEmpty(dragQ)) { }
+            if (!string.IsNullOrEmpty(leakQ) || !string.IsNullOrEmpty(skyQ) || !string.IsNullOrEmpty(dragQ) || !string.IsNullOrEmpty(c153Q)) { }
             else if (!string.IsNullOrEmpty(clipArg) || !string.IsNullOrEmpty(nshots))
             {
                 if (!string.IsNullOrEmpty(nshots)) yield return NightShots(mode, nshots);
