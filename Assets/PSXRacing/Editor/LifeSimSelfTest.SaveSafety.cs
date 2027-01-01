@@ -358,6 +358,19 @@ namespace PSXRacing.EditorTools
             back = LifeSimManager.Reload();
             Check(!LifeSimManager.ReadOnly && back.saveVersion == 42 && back.money == 8888 && back.file.late && back.file.since == 60 && back.file.placed == 1 && back.file.won == 150 && back.pcIcons.Count == 0,
                   "a PC152 career comes up to 42: its races read from the calendar, the road counted from today", back.saveVersion + " since " + back.file.since + ", " + back.file.placed + " race, $" + back.file.won);
+            // the jack and its stands: bought from 42 on, kept by everybody who had them before
+            Check(!JsonUtility.FromJson<LifeState>(raw).tools.Contains(Toolbox.Jack), "a new career has no jack in its list");
+            foreach (int v in new[] { 40, 41 })
+            {
+                was = JsonUtility.FromJson<LifeState>(raw); was.file = null; was.saveVersion = v; was.writerVersion = v; was.tools.Clear(); if (v == 41) was.tools.Add("shoplamp");
+                PlayerPrefs.SetString(GuardKey, JsonUtility.ToJson(was));
+                back = LifeSimManager.Reload();
+                Check(back.saveVersion == 42 && back.tools.FindAll(t => t == Toolbox.Jack).Count == 1 && back.tools.Count == (v == 41 ? 2 : 1), "a career of version " + v + " has it after loading, once, with its other tools", string.Join(", ", back.tools));
+                LifeSimManager.MigrateToDriverFile(back);
+                Check(back.tools.FindAll(t => t == Toolbox.Jack).Count == 1, "and not twice");
+            }
+            was.tools = null; LifeSimManager.MigrateToDriverFile(was);
+            Check(was.tools != null && was.tools.Contains(Toolbox.Jack), "no list at all: it gets one");
         }
 
         static void SaveGuardPc151()

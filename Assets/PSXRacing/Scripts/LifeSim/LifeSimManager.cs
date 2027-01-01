@@ -1669,6 +1669,9 @@ namespace PSXRacing.LifeSim
             if (s.file == null) s.file = new DriverFile();
             if (s.pcIcons == null) s.pcIcons = new System.Collections.Generic.List<string>();
             DriverFile.Begin(s, true);   // (counts on the road from today; what the calendar knows is read now)
+            // The floor jack and its stands are bought from this version on (the owner, 2026-12-31); a career from before has had them all along and keeps them.
+            if (s.tools == null) s.tools = new System.Collections.Generic.List<string>();
+            if (!s.tools.Contains(Toolbox.Jack)) s.tools.Add(Toolbox.Jack);
             s.saveVersion = 42;
         }
 
