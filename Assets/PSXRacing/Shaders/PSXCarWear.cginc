@@ -45,9 +45,9 @@ void PSXCarWear(inout float3 col, float cover, float nearGlass, float3 p, float3
     float d = f - level, e = max(0.004, px * 1.2);
     float peel = smoothstep(-e, e, d) * step(0.01, _PSXWear.x);
     float rim = smoothstep(-0.030, -0.004, d) * (1.0 - peel) * step(0.01, _PSXWear.x);
-    float3 chalk = lerp(col, dot(col, LW).xxx, 0.30) * (0.86 + 0.38 * fine) + 0.045;
+    float3 chalk = lerp(col, dot(col, LW).xxx, 0.30) * (0.86 + 0.38 * fine) + 0.030;
     // in the heart of a big, old island the colour is gone too: the gray primer
-    float primer = smoothstep(0.13, 0.17, d + (small_ - 0.5) * 0.10) * smoothstep(0.55, 0.9, _PSXWear.x);
+    float primer = smoothstep(0.15, 0.19, d + (small_ - 0.5) * 0.12) * smoothstep(0.55, 0.95, _PSXWear.x);
     chalk = lerp(chalk, float3(0.215, 0.205, 0.195) * (0.8 + 0.4 * small_), primer);
     col = lerp(col, chalk, peel);
     col = lerp(col, dot(col, LW) + 0.16, 0.34 * rim);
@@ -61,27 +61,29 @@ void PSXCarWear(inout float3 col, float cover, float nearGlass, float3 p, float3
     float rocker = side * (1.0 - smoothstep(0.02, 0.24, p.y - sill));
     float edge = nearGlass * (0.55 + 0.45 * smoothstep(0.0, 0.5, n.y));
     float tail = (1.0 - smoothstep(0.03, 0.20, p.y - sill)) * 0.8;
-    float pot = max(max(arch, rocker), max(edge * 0.75, max(tail, primer * 0.8)));
+    float pot = max(max(arch, rocker), max(edge * 0.70, max(tail, primer * 0.55)));
     // a plastic bumper never rusts: all that stands before the front wheels or behind the rear ones, up to its top
     float past = max((abs(p.z) - max(abs(_PSXWearB.x), abs(_PSXWearB.y))) - _PSXWearB.w, 0.0);
     pot *= 1.0 - smoothstep(0.02, 0.05, past) * step(p.y, _PSXWearD.x);
     float amount = _PSXWear.y;
-    float v = (WearNoise(q * 2.9 + 21.0) * 0.40 + WearNoise(q * 8.7 + 33.0) * 0.28 + small_ * 0.18 + fine * 0.14) * (0.45 + 0.55 * pot) + pot * 0.34;
-    float th = lerp(0.98, 0.50, amount), er = max(0.006, px * 1.2);
+    // patches, not an even band: a slow noise says which end of the car caught it, two faster ones draw the patch's edge
+    float where_ = (WearNoise(q * 0.9 + 50.0) - 0.5) * 2.6;
+    float v = (WearNoise(q * 2.9 + 21.0) * 0.38 + WearNoise(q * 8.7 + 33.0) * 0.28 + small_ * 0.20 + fine * 0.14 - 0.5) * 9.0 + where_;
+    float th = lerp(2.3, -0.3, amount) + (1.0 - pot) * 2.4, er = max(0.05, px * 9.0);
     float on = step(0.01, amount) * step(0.02, pot);
     rust = smoothstep(th - er, th + er, v) * on;
-    float margin = smoothstep(th - 0.11, th - 0.01, v) * (1.0 - rust) * on;
+    float margin = smoothstep(th - 1.0, th - 0.1, v) * (1.0 - rust) * on;
     float bubble = smoothstep(0.60, 0.74, WearFine(q + 1.9, 62.0, px)) * margin;
     float grain = WearFine(q + 5.5, 88.0, px);
-    float3 brown = lerp(float3(0.235, 0.082, 0.026), float3(0.070, 0.028, 0.016), smoothstep(0.02, 0.17, v - th + (small_ - 0.5) * 0.14));
+    float3 brown = lerp(float3(0.235, 0.082, 0.026), float3(0.070, 0.028, 0.016), smoothstep(0.25, 1.5, v - th + (small_ - 0.5) * 1.4));
     brown *= 0.62 + 0.76 * grain;
     // the stain: the same rust a hand higher, drawn out in threads
     float run = 0.0;
     if (on > 0.0 && side > 0.05)
     {
-        float3 o = q + float3(0.0, 0.10, 0.0);
-        float above = (WearNoise(o * 2.9 + 21.0) * 0.40 + WearNoise(o * 8.7 + 33.0) * 0.28 + 0.16) * (0.45 + 0.55 * pot) + pot * 0.34;
-        run = smoothstep(th - 0.03, th + 0.06, above) * smoothstep(0.50, 0.80, WearFine(float3(q.x, q.y * 0.07, q.z), 46.0, px)) * side * (1.0 - rust);
+        float3 o = q + float3(0.0, 0.09, 0.0);
+        float above = (WearNoise(o * 2.9 + 21.0) * 0.38 + WearNoise(o * 8.7 + 33.0) * 0.28 + 0.17 - 0.5) * 9.0 + where_;
+        run = smoothstep(th - 0.2, th + 0.5, above) * smoothstep(0.50, 0.80, WearFine(float3(q.x, q.y * 0.07, q.z), 46.0, px)) * side * (1.0 - rust);
     }
     col = lerp(col, col * float3(0.62, 0.40, 0.25) + float3(0.030, 0.010, 0.002), 0.75 * run);
     col = lerp(col, col * float3(0.80, 0.62, 0.48), 0.8 * bubble);
