@@ -393,7 +393,7 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < n; i++)
             {
                 string k = S.wheelRack[i];
-                CdAction("Btn_FIT_" + i, "PUT ON " + WheelSets.Label(k), null, ColL + (i % cols) * (w + G), y - (i / cols) * (rh + G), w, rh, CdPressBg, can ? (UnityEngine.Events.UnityAction)(() =>
+                CdAction("Btn_FIT_" + i, "PUT ON " + WheelSets.Label(k) + WheelSets.Note(spec, k), null, ColL + (i % cols) * (w + G), y - (i / cols) * (rh + G), w, rh, CdPressBg, can && WheelSets.NoFit(spec, k) == null ? (UnityEngine.Events.UnityAction)(() =>
                 {
                     WheelSets.Fit(S, car, spec, k);
                     if (car == InspectTarget) inspectWheelsOff = false;

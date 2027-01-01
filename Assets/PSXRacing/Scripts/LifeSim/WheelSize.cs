@@ -73,6 +73,8 @@ namespace PSXRacing.LifeSim
         {
             var p = new List<string>((key ?? "").Split(':')); while (p.Count < 3) p.Add(""); if (p.Count > 3) p.RemoveRange(3, p.Count - 3); p.Add(size.ToString()); return string.Join(":", p);
         }
+        /// <summary>As a shelf says it: 17X9.0 +25, and the rear beside it where it is another.</summary>
+        public static string Short(Set z) { string One(Axle a) => a.ToString().ToUpperInvariant().Replace("+", " +").Replace("-", " -"); return z.f.Same(z.r) ? One(z.f) : One(z.f) + " / " + One(z.r); }
         /// <summary>The key without its size.</summary>
         public static string Bare(string key) { if (Fourth(key) == null) return key; var p = key.Split(':'); return p[0] + ":" + p[1] + ":" + p[2]; }
 

@@ -30,6 +30,12 @@ namespace PSXRacing.LifeSim
         public static bool CanTakeOff(LifeState s, OwnedCar car) =>
             car.noWheels ? CanFit(s, car) : !CarWhere.Away(s, car) && Inspection.WheelsComeOff(Toolbox.AccessFor(s, car));
 
+        /// <summary>Why a set cannot go on this car, in capitals; null: it can. Only a set in a size of its own can be wrong for a car, and it is judged for every
+        /// car anew. One that sticks out or rubs goes on: <see cref="Note"/> has told him.</summary>
+        public static string NoFit(CarSpec spec, string key) { var v = WheelFit.Of(spec, key); return v.Goes ? null : v.why; }
+        /// <summary>What a set in a size does on this car, to put behind its name; nothing for a set that fits every car.</summary>
+        public static string Note(CarSpec spec, string key) => WheelSize.Has(key) ? "  ·  " + WheelFit.Of(spec, key).why : "";
+
         public static void Store(LifeState s, OwnedCar car, CarSpec spec)
         {
             if (car.noWheels) return;
@@ -49,7 +55,7 @@ namespace PSXRacing.LifeSim
         /// rack's place.</summary>
         public static void Fit(LifeState s, OwnedCar car, CarSpec spec, string key, bool brandNew = false)
         {
-            if (!s.wheelRack.Remove(key)) return;
+            if (NoFit(spec, key) != null || !s.wheelRack.Remove(key)) return;
             string had = Current(car, spec);
             if (!car.noWheels) s.wheelRack.Add(had);
             WheelKinds.Wear(car, spec, key, had); Rims(s, car, had, brandNew ? null : key, true);   // (a set bought this minute has no scratches, whatever lies in storage)

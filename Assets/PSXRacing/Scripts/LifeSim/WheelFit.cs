@@ -30,16 +30,19 @@ namespace PSXRacing.LifeSim
         /// <summary>A tire that rubs is worn out this much sooner; any other car: 1.</summary>
         public static float Wear(OwnedCar car) => car != null && WheelSize.Has(car.wheelKey) && Of(CarCatalog.Get(car), car.wheelKey).result == Result.Rubs ? 1.35f : 1f;
 
-        static readonly Dictionary<string, Verdict> known = new Dictionary<string, Verdict>();
+        static readonly Dictionary<string, (Verdict f, Verdict r)> known = new Dictionary<string, (Verdict f, Verdict r)>();
         public static void Forget() => known.Clear();
 
         /// <summary>A set on a car by its key. One without a size fits every car as it is.</summary>
         public static Verdict Of(CarSpec spec, string key) => WheelSize.Read(key, out var z) ? Of(spec, z) : new Verdict { lockDeg = WheelSize.FullLock, strutMm = WheelSize.StrutRoom };
-        public static Verdict Of(CarSpec spec, WheelSize.Set z)
+        /// <summary>The worse of its two axles.</summary>
+        public static Verdict Of(CarSpec spec, WheelSize.Set z) { var b = Both(spec, z); return b.r.result > b.f.result || b.r.result == b.f.result && b.r.outMm > b.f.outMm ? b.r : b.f; }
+        /// <summary>One axle alone, for the drawing of it.</summary>
+        public static Verdict At(CarSpec spec, WheelSize.Set z, int axle) { var b = Both(spec, z); return axle == 0 ? b.f : b.r; }
+        static (Verdict f, Verdict r) Both(CarSpec spec, WheelSize.Set z)
         {
             if (spec == null) return default; string k = spec.id + "|" + CarModelLibrary.KeyFor(spec) + "|" + z; if (known.TryGetValue(k, out var v)) return v;
-            var def = CarModelLibrary.Load(CarModelLibrary.KeyFor(spec)); var own = CarModelLibrary.Fit(def, spec); var f = Sized(own, CarModelLibrary.SpecGeometry.Of(spec), z); v = Axle(spec, def, own, f, z, 0); var r = Axle(spec, def, own, f, z, 1);
-            if (r.result > v.result || r.result == v.result && r.outMm > v.outMm) v = r; if (known.Count > 400) known.Clear(); known[k] = v; return v;
+            var def = CarModelLibrary.Load(CarModelLibrary.KeyFor(spec)); var own = CarModelLibrary.Fit(def, spec); var f = Sized(own, CarModelLibrary.SpecGeometry.Of(spec), z); v = (Axle(spec, def, own, f, z, 0), Axle(spec, def, own, f, z, 1)); if (known.Count > 400) known.Clear(); known[k] = v; return v;
         }
 
         /// <summary>The car's fit with this set on it: the wheels further out or in and the tires wider or narrower, the body as it was (its arches are not drawn

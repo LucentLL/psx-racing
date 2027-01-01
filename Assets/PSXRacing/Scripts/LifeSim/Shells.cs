@@ -222,8 +222,8 @@ namespace PSXRacing.LifeSim
         // ---- a used set of wheels: a car must never be stuck without ----
         public static int WheelSetPrice(OwnedCar car) => 180 + Mathf.Clamp(Mathf.RoundToInt((car != null ? car.catalogPrice : 0) * 0.008f / 5f) * 5, 0, 420);
 
-        /// <summary>His own car without wheels, and no set in storage.</summary>
-        public static OwnedCar NeedsWheels(LifeState s) => !On || s.wheelRack.Count > 0 ? null : s.cars.Find(c => c != null && c.noWheels);
+        /// <summary>His own car without wheels, and no set in storage that goes on it.</summary>
+        public static OwnedCar NeedsWheels(LifeState s) => !On ? null : s.cars.Find(c => c != null && c.noWheels && !s.wheelRack.Exists(k => WheelSets.NoFit(CarCatalog.Get(c), k) == null));
 
         public static string BuyWheelSet(LifeState s, OwnedCar car)
         {

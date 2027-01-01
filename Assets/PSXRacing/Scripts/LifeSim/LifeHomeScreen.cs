@@ -4877,10 +4877,10 @@ namespace PSXRacing.LifeSim
             float bw = Mathf.Min(ColW, 460f);
             foreach (var key in new System.Collections.Generic.List<string>(S.wheelRack))
             {
-                var k = key;
-                MenuKit.Button(body, "PUT ON " + Clip(WheelSets.Label(k), 32),
+                var k = key; string never = WheelSets.NoFit(spec, k);
+                MenuKit.Button(body, "PUT ON " + (WheelSize.Has(k) ? Clip(WheelFit.Of(spec, k).why + ": " + WheelSets.Label(k), 38) : Clip(WheelSets.Label(k), 32)),
                     new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(bw, 40f),
-                    can ? (UnityEngine.Events.UnityAction)(() =>
+                    can && never == null ? (UnityEngine.Events.UnityAction)(() =>
                     {
                         WheelSets.Fit(S, car, spec, k);
                         // BACK TO THE INSPECTION keeps a wheels-off view, but not past a new set.
@@ -4888,9 +4888,9 @@ namespace PSXRacing.LifeSim
                         LifeSimManager.Save();
                         Rebuild();
                         Toast("installed " + Clip(WheelSets.Label(k), 30));
-                    }) : () => Toast(CarWhere.Away(S, car) ? "it is at the shop. sets go on when it is back"
+                    }) : () => Toast(never != null && can ? never.ToLowerInvariant() : CarWhere.Away(S, car) ? "it is at the shop. sets go on when it is back"
                               : "raise it first, under INSPECT"),
-                    15, can ? (Color?)null : MenuKit.BtnBgDisabled);
+                    15, can && never == null ? (Color?)null : MenuKit.BtnBgDisabled);
                 y -= 46f;
             }
         }

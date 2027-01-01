@@ -29,7 +29,7 @@ namespace PSXRacing.LifeSim
         /// <summary>How many colors he is shown.</summary>
         public static int Shown(LifeState s) => PlaceShops.Family(s, PlaceShops.WheelsId) ? Paints.Length : RarePaint;
         public static int PaintOf(string key) { string c = Is(key) ? Part(key, 2) : ""; for (int i = 0; i < Paints.Length; i++) if (Paints[i].id == c) return i; return 0; }
-        public static string InPaint(string key, int paint) => Part(key, 0) + ":" + Part(key, 1) + ":" + Paints[Mathf.Clamp(paint, 0, Paints.Length - 1)].id;
+        public static string InPaint(string key, int paint) => Part(key, 0) + ":" + Part(key, 1) + ":" + Paints[Mathf.Clamp(paint, 0, Paints.Length - 1)].id + (Part(key, 3) == "" ? "" : ":" + Part(key, 3));   // (its size stays)
 
         // ---- the cards of the wheels that have a folder ------------------------------------------------------------------------------------
         sealed class Card { public string name, says = ""; public int price; public bool light; }
@@ -64,10 +64,15 @@ namespace PSXRacing.LifeSim
         public static string Says(string key) => key.StartsWith(Track) ? "The look of your own, cast in magnesium." : CardOf(key)?.says ?? "";
         /// <summary>Lighter than what a car leaves the factory with: the weight the part TRACK WHEELS takes off.</summary>
         public static bool Light(string key) => Is(key) && (key.StartsWith(Track) || (CardOf(key)?.light ?? false));
+        /// <summary>What a set does to this car on the road, its size or its lighter metal.</summary>
+        public static WheelSize.Effect EffectOf(CarSpec spec, string key)
+        {
+            if (WheelSize.Read(key, out var z)) return WheelSize.On(spec, z, Light(key)); var e = new WheelSize.Effect { gripF = 1f, gripR = 1f, wetF = 1f, wetR = 1f, pull = 1f }; if (spec != null && Light(key)) e.kg = CarTune.WeightAtStage(spec.kg, spec.minKg, CarTune.WeightCode(1 << Upgrades.WeightJob(Upgrades.Mod.TrackWheels))) - spec.kg; return e;
+        }
         /// <summary>A set of four for this car, on the car: the track wheels cost what they cost everywhere.</summary>
         public static int Tag(LifeState s, OwnedCar car, CarSpec spec, string key)
         {
-            if (!key.StartsWith(Track)) { var c = CardOf(key); return c == null ? 0 : c.price; }
+            if (!key.StartsWith(Track)) { var c = CardOf(key); return c == null ? 0 : WheelSize.Read(key, out var z) ? WheelSize.Price(c.price, z) : c.price; }
             var o = Upgrades.OfferFor(s, car, spec, Upgrades.Mod.TrackWheels); return o.price + o.labor;
         }
 
@@ -128,7 +133,7 @@ namespace PSXRacing.LifeSim
         static CarModelDef Shop(string key)
         {
             if (!Cast(key, out var mesh, out _)) return null; var o = new GameObject("Wheel " + key) { hideFlags = HideFlags.HideAndDontSave }; o.SetActive(false); var d = o.AddComponent<CarModelDef>(); d.key = key; int paint = PaintOf(key);
-            d.displayName = Name(key) + (paint == 0 ? "" : ", " + Paints[paint].name) + (WheelSize.Read(key, out var z) ? ", " + z.f.dia + "X" + z.f.Inches.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + (z.Staggered ? " / " + z.r.dia + "X" + z.r.Inches.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "") : "");
+            d.displayName = Name(key) + (paint == 0 ? "" : ", " + Paints[paint].name) + (WheelSize.Read(key, out var z) ? ", " + WheelSize.Short(z) : "");
             d.wheelMesh = mesh; d.wheelMaterial = Sheet(key, false); made[key] = d; return d;
         }
 
@@ -168,7 +173,7 @@ namespace PSXRacing.LifeSim
         /// <summary>A little more for the one who brings their lunch on time (the part he gets off new ones), less for every scratched rim.</summary>
         public static int Offer(LifeState s, Stored t)
         {
-            float b = !Is(t.key) ? FactoryOffer(t.key) : t.key.StartsWith(Track) ? Part(t.key, 2) == Used ? UsedOffer : TrackOffer : (CardOf(t.key)?.price ?? 0) * 0.5f;
+            float b = !Is(t.key) ? FactoryOffer(t.key) : t.key.StartsWith(Track) ? Part(t.key, 2) == Used ? UsedOffer : TrackOffer : WheelSize.Read(t.key, out var z) ? WheelSize.Price(CardOf(t.key)?.price ?? 0, z) * WheelSize.UsedShare(z) : (CardOf(t.key)?.price ?? 0) * 0.5f;
             float more = Mathf.Clamp(1f - Relations.Price(s, PlaceShops.WheelsId, 1000) / 1000f, 0f, 0.15f), less = 0f; if (t.rash != null && t.rash.rows != null) foreach (var f in t.rash.rows) less += 0.05f * Mathf.Clamp(Mathf.Round(f.stage), 1f, 3f);
             return Mathf.FloorToInt(b * (1f + more) * (1f - Mathf.Min(0.4f, less)) / 5f) * 5;
         }
@@ -179,7 +184,11 @@ namespace PSXRacing.LifeSim
             return !PlaceShops.Here(s, PlaceShops.WheelsId) ? "PAID AT THE COUNTER" : Offer(s, t) <= 0 ? "THEY DO NOT TAKE IT" : null;
         }
         /// <summary>The car at home that would be left with nothing to put on it, or null.</summary>
-        public static OwnedCar LeavesBare(LifeState s) { var bare = s.cars.FindAll(c => c != null && c.noWheels); return bare.Count > 0 && bare.Count >= s.wheelRack.Count ? bare[0] : null; }
+        public static OwnedCar LeavesBare(LifeState s, Stored t = null)
+        {
+            var bare = s.cars.FindAll(c => c != null && c.noWheels); if (bare.Count == 0) return null; if (bare.Count >= s.wheelRack.Count) return bare[0]; if (t == null) return null;
+            var rest = new List<string>(s.wheelRack); rest.Remove(t.key); return bare.Find(c => !rest.Exists(k => WheelSets.NoFit(CarCatalog.Get(c), k) == null));   // (a set that does not go on it is none)
+        }
         /// <summary>Sold: the set, its scratches and nothing else are gone for good. The reason it was not, or null.</summary>
         public static string Sell(LifeState s, Stored t)
         {
@@ -208,7 +217,7 @@ namespace PSXRacing.LifeSim
             if (s == null || car == null || spec == null || (his ? !s.wheelRack.Contains(key) : Tag(s, car, spec, key) <= 0)) return "NOT FOR SALE";
             if (!his && PaintOf(key) >= Shown(s)) return "NOT FOR SALE";
             if (!PlaceShops.Here(s, PlaceShops.WheelsId)) return "PAID AT THE COUNTER";
-            if (!car.noWheels && WheelSets.Current(car, spec) == key) return "ON YOUR CAR NOW";
+            if (!car.noWheels && WheelSets.Current(car, spec) == key) return "ON YOUR CAR NOW"; if (WheelSets.NoFit(spec, key) != null) return "DOES NOT GO ON";
             if (his && !CarHere(s)) return "YOUR CAR IS AT HOME"; int p = his ? MountFee : Price(s, car, spec, key); return s.money < p ? MenuKit.Money(p - s.money) + " SHORT" : null;
         }
         /// <summary>Paid. They put it on the car if it is here, and the old set goes to STORED WHEELS; else the new one does. The reason it was not, or null.</summary>

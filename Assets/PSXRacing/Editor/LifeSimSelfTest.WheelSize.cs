@@ -10,7 +10,7 @@ namespace PSXRacing.EditorTools
         /// <summary>Wheels in sizes alone: RunWheelSize, result PSXRacing_selftest_wheelsize.txt.</summary>
         public static void RunWheelSize()
         {
-            log = new System.Text.StringBuilder(); failures = 0; Guard(nameof(TestWheelSize), TestWheelSize); Guard(nameof(TestWheelFit), TestWheelFit); Line(failures == 0 ? "WHEEL SIZES OK" : "WHEEL SIZES FAILED (" + failures + ")");
+            log = new System.Text.StringBuilder(); failures = 0; Guard(nameof(TestWheelSize), TestWheelSize); Guard(nameof(TestWheelFit), TestWheelFit); Guard(nameof(TestWheelTrade), TestWheelTrade); Line(failures == 0 ? "WHEEL SIZES OK" : "WHEEL SIZES FAILED (" + failures + ")");
             Debug.Log(log.ToString()); System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_wheelsize.txt"), log.ToString());
             if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(failures == 0 ? 0 : 1);
         }
@@ -34,6 +34,21 @@ namespace PSXRacing.EditorTools
             var road = CarCatalog.Get("honda_s2000__99"); var wide = WheelSize.On(road, Z(17, 18, 25), true); var small = WheelSize.On(road, Z(15, 14, 45), true);
             Check(WheelSize.Label(road, 0, Z(17, 18, 25).f) == "255/40-17" && WheelSize.Label(road, 0, Z(15, 14, 45).f) == "205/60-15", "its tires", WheelSize.Label(road, 0, Z(17, 18, 25).f)); Check(WheelSize.Words(wide, small) == "MORE GRIP, A LITTLE HEAVIER" && Mathf.Abs(wide.trackF - 0.040f) < 1e-4f, "from 15x7 to 17x9 in words, and the track", WheelSize.Words(wide, small) + ", " + wide.trackF.ToString("0.000"));
             Check(WheelSize.Price(900, Z(15, 14, 45)) == 900 && WheelSize.Price(900, Z(17, 18, 25)) == 1120 && WheelSize.UsedShare(Z(16, 15, 40)) == 0.5f && WheelSize.UsedShare(Z(17, 18, 25)) < 0.4f, "what it costs, and that a wide one brings less", "$" + WheelSize.Price(900, Z(17, 18, 25)));
+        }
+
+        /// <summary>A set in a size in his hands: color, price, offer, and the cars it does not go on. Needs one wheel out of a folder (WheelImport).</summary>
+        static void TestWheelTrade()
+        {
+            Line("A SET IN A SIZE: BOUGHT, SOLD, AND HELD AGAINST ANOTHER CAR"); string id = null; foreach (var g in Resources.LoadAll<GameObject>("Wheels")) { var d = g.GetComponent<WheelDesign>(); if (d != null) { id = d.id; break; } }
+            Check(id != null, "a wheel of the shop's own is in the game (WheelImport)", id ?? "none"); if (id == null) return; var z = Z(17, 18, 25); string key = WheelSize.Sized(WheelKinds.Own + id + ":", z);
+            Check(WheelSize.Short(z) == "17X9.0 +25" && WheelKinds.InPaint(key, 2) == WheelKinds.Own + id + ":gold:" + z && WheelKinds.PaintOf(WheelKinds.InPaint(key, 2)) == 2, "another color keeps the size", WheelKinds.InPaint(key, 2));
+            var s = new LifeState { day = 400, money = 10000 }; s.cars.Add(new OwnedCar { id = "m", specId = "honda_s2000__99" }); s.activeCar = "m"; var spec = CarCatalog.Get(s.ActiveCar); string loses = ""; foreach (int d in new[] { 14, 15, 17, 19 }) foreach (int h in new[] { 11, 14, 18, 21 }) foreach (int o in new[] { 0, 25, 55 }) { string k = WheelSize.Sized(key, Z(d, h, o)); int tag = WheelKinds.Tag(s, s.ActiveCar, spec, k), back = WheelKinds.Offer(s, new WheelKinds.Stored { key = k }); if (tag <= 0 || back >= tag * 0.8f) loses += k + " " + tag + "/" + back + ", "; }
+            Check(loses == "", "bought and sold again always costs him, in every size", loses); Check(WheelKinds.Offer(s, new WheelKinds.Stored { key = WheelSize.Sized(key, Z(16, 15, 40)) }) > 0, "and they take it");
+            // one that no small car's strut clears: judged for the car it is held against, never by the one it came from
+            CarSpec small = CarCatalog.Get("honda_civic_sir_ii__eg___92"); string no = WheelSize.Sized(key, Z(17, 18, 55)); var car = new OwnedCar { id = "sz", specId = small.id, noWheels = true }; s.cars.Add(car); s.wheelRack.Clear(); s.wheelRack.Add(no); WheelSets.Fit(s, car, small, no);
+            Check(WheelSets.NoFit(small, no) != null && s.wheelRack.Count == 1 && car.noWheels, "a set that does not clear the strut is not put on, and not lost", WheelSets.NoFit(small, no)); Check(!Shells.On || Shells.NeedsWheels(s) == car, "and is no set for a car on stands: the yard has one");
+            s.wheelRack.Add(CarModelLibrary.KeyFor(small)); Check(Shells.NeedsWheels(s) == null, "with its own in storage it needs none"); Check(WheelKinds.LeavesBare(s, new WheelKinds.Stored { key = CarModelLibrary.KeyFor(small) }) == car, "and selling those is warned about, whatever else lies there");
+            string rubs = null; foreach (var c in CarCatalog.All) if (WheelFit.Of(c, z).result == WheelFit.Result.Rubs) { rubs = c.name; var o = new OwnedCar { id = "rb", specId = c.id }; s.wheelRack.Clear(); s.wheelRack.Add(key); WheelSets.Fit(s, o, c, key); Check(o.wheelKey == key && WheelFit.Wear(o) > 1f, "a set that rubs goes on, and wears its tires", c.name); break; } if (rubs == null) Line("  --   17x9 +25 rubs on no car: not checked");
         }
 
         static void TestWheelFit()

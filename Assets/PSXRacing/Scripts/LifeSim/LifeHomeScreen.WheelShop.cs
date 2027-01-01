@@ -30,7 +30,7 @@ namespace PSXRacing.LifeSim
             PcPara("Six colors. We put them on it, you look, then you pay. The old set goes home with you, or we buy it.", 20, px, ref y, pw, PcInk);
         }
 
-        public sealed class WheelWall : MonoBehaviour
+        public sealed partial class WheelWall : MonoBehaviour
         {
             sealed class Thing { public string key; public int color; public Vector3 at; public float r, out_; public GameObject o; public Material m; public Mesh mesh; public Button b; }
             LifeHomeScreen home; ShopRoom room; OwnedCar car, onIt; CarSpec spec; readonly List<Thing> things = new List<Thing>(); Thing cur; RectTransform words; Button buy, sets, fit; RectTransform shelf; readonly List<Button> rows = new List<Button>(); List<WheelKinds.Stored> mine = new List<WheelKinds.Stored>(); WheelKinds.Stored his, old; bool sure, open; readonly List<Button> dyes = new List<Button>(); Mesh tire; float top, barH, left, wide, buyW, buyAt, dyesAt; string said = ""; bool just;
@@ -40,7 +40,7 @@ namespace PSXRacing.LifeSim
             public void Open(LifeHomeScreen screen, RectTransform glass, OwnedCar his, CarSpec of, float barTop, float barHigh)
             {
                 home = screen; car = his; spec = of; top = barTop; barH = barHigh; left = ColL; wide = ColW; var s = home.S; room = gameObject.AddComponent<ShopRoom>();
-                room.Open(3.9f, 2.86f, -0.16f, new Color(0.66f, 0.66f, 0.64f), new Color(0.80f, 0.79f, 0.76f), new Color(0.40f, 0.46f, 0.55f)); if (!room.Works) return; Furnish(s);
+                room.Open(3.9f, 2.86f, -0.16f, new Color(0.66f, 0.66f, 0.64f), new Color(0.80f, 0.79f, 0.76f), new Color(0.40f, 0.46f, 0.55f)); if (!room.Works) return; size = WheelSize.Start(spec); Furnish(s);
                 foreach (var t in things)
                 {
                     var k = t; var r = room.OnPage(t.at - new Vector3(t.r, t.r, 0f), t.at + new Vector3(t.r, t.r, 0f)); var go = MenuKit.Rect(glass, "Btn_SHOP_" + t.key, Vector2.zero, Vector2.zero, r.position, r.size, Color.white); var img = go.GetComponent<Image>(); img.raycastTarget = true; var b = k.b = go.gameObject.AddComponent<Button>(); b.targetGraphic = img;
@@ -50,7 +50,7 @@ namespace PSXRacing.LifeSim
                 buyW = CdTight ? 170f : 210f; int inks = WheelKinds.Shown(s); float dw = inks > 6 ? 39f : 46f, M = 14f, row = top - barH + M + 50f; buyAt = left + wide - M - buyW; dyesAt = buyAt - 16f - inks * (dw + 5f);
                 for (int i = 0; i < inks; i++) { int k = i; var b = home.CdButton("Btn_SHOP_COLOR_" + i, dyesAt + i * (dw + 5f), row, dw, 50f, CdPressBg, () => Dye(k), 8f); dyes.Add(b); var ink = MenuKit.Stretch(b.transform, "Dye", Vector2.zero, Vector2.one, 5f, 5f, 5f, -5f, WheelKinds.Paints[i].chip); ink.GetComponent<Image>().raycastTarget = false; }
                 buy = home.CdButton("Btn_SHOP_BUY", buyAt, row, buyW, 50f, MenuKit.Accent, Press, 10f); fit = home.CdButton("Btn_SHOP_FIT", buyAt - 12f - buyW, row, buyW, 50f, CdPressBg, PutOn, 10f); fit.gameObject.SetActive(false);
-                sets = home.CdButton("Btn_SHOP_SETS", left + 12f, top + CdGap + 62f, SetsW, 50f, CdPressBg, () => Shelf(!open), 10f); SetsWord(); said = PlaceShops.Says(s, PlaceShops.WheelsId); Words();
+                sets = home.CdButton("Btn_SHOP_SETS", left + 12f, top + CdGap + 62f, SetsW, 50f, CdPressBg, () => Shelf(!open), 10f); sizes = home.CdButton("Btn_SHOP_SIZE", left + 12f + SetsW + 10f, top + CdGap + 62f, SizeW, 50f, CdPressBg, () => Sizes(!sizing), 10f); SetsWord(); SizeWord(); said = PlaceShops.Says(s, PlaceShops.WheelsId); Words();
             }
 
             void Furnish(LifeState s)
@@ -59,7 +59,7 @@ namespace PSXRacing.LifeSim
                 var kinds = WheelKinds.Stock(spec);
                 // six places on the wall: every kind in as many colors as there is room for
                 const int places = 6; var each = new int[kinds.Count]; for (int i = 0; i < places; i++) each[i % kinds.Count]++;
-                int n = 0; for (int k = 0; k < kinds.Count && n < places; k++) for (int c = 0; c < each[k]; c++, n++) Add(WheelKinds.InPaint(kinds[k], c), new Vector3(x0 + n % 3 * dx, n < 3 ? 2.16f : 1.38f, -0.17f), R);
+                int n = 0; for (int k = 0; k < kinds.Count && n < places; k++) for (int c = 0; c < each[k]; c++, n++) Add(AsSized(WheelKinds.InPaint(kinds[k], c)), new Vector3(x0 + n % 3 * dx, n < 3 ? 2.16f : 1.38f, -0.17f), R);
                 foreach (var t in things) { room.Box(new Vector3(t.at.x, t.at.y, -0.05f), new Vector3(0.05f, 0.05f, 0.10f), ShopRoom.Chrome, steel, 0.8f); }
                 if (WheelKinds.Shown(s) > WheelKinds.RarePaint) Add(WheelKinds.InPaint(kinds[0], WheelKinds.RarePaint), new Vector3(pile, 0.755f + R, -0.62f), R);   // (the set they kept back, on the tires)
                 // tires, for the look of it
@@ -81,10 +81,10 @@ namespace PSXRacing.LifeSim
             }
             void Update() { if (home == null || !room.Works) return; foreach (var t in things) { float want = t == cur ? 1f : 0f; if (t.out_ == want) continue; t.out_ = Mathf.MoveTowards(t.out_, want, Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f) * 6f); Stand(t); } }
 
-            void Pick(Thing t) { if (t == cur && old == null && !sure) return; cur = t; just = false; old = null; sure = false; OnCar(); Words(); }
+            void Pick(Thing t) { if (t == cur && old == null && !sure) return; cur = t; just = false; old = null; sure = false; OnCar(); Words(); SizeWord(); }
 
             // ---- his own sets, over the wall ---------------------------------------------------------------------------------------------------
-            float SetsW => Mathf.Min(330f, FrameW - 24f); float FrameW => Mathf.Round(ColW * 0.56f);
+            float SetsW => Mathf.Min(330f, Mathf.Round((FrameW - 34f) * 0.60f)); float FrameW => Mathf.Round(ColW * 0.56f);
             static string Says(Button b, string words, LifeHomeScreen home, float w, bool can, bool hot)
             {
                 var was = b.transform.Find("Says"); if (was != null) { was.name = "Gone"; was.gameObject.SetActive(false); Kill(was.gameObject); }
@@ -94,7 +94,7 @@ namespace PSXRacing.LifeSim
 
             void Shelf(bool on)
             {
-                open = on; sure = false; old = null; just = false; his = null; cur = null; said = on ? "\"I buy used ones too, cash. What is on the car stays on it until another set is.\"" : PlaceShops.Says(home.S, PlaceShops.WheelsId); foreach (var t in things) if (t.b != null) t.b.gameObject.SetActive(!on); MakeList(); OnCar(); Words(); SetsWord();
+                open = on; sure = sureOn = false; old = null; just = false; his = null; cur = null; said = on ? "\"I buy used ones too, cash. What is on the car stays on it until another set is.\"" : PlaceShops.Says(home.S, PlaceShops.WheelsId); foreach (var t in things) if (t.b != null) t.b.gameObject.SetActive(!on); MakeList(); OnCar(); Words(); SetsWord(); SizeWord();
                 if (on && rows.Count > 0) { Look(0); MenuNav.Select(rows[0]); } else MenuNav.Select(sets);
             }
 
@@ -112,13 +112,13 @@ namespace PSXRacing.LifeSim
                 }
             }
 
-            void Look(int i) { if (i >= mine.Count || his == mine[i]) return; his = mine[i]; sure = false; OnCar(); Words(); }
+            void Look(int i) { if (i >= mine.Count || his == mine[i]) return; his = mine[i]; sure = sureOn = false; OnCar(); Words(); }
 
             /// <summary>The big button: BUY on the wall, SELL on the list and for the set that has just come off. Nothing is sold on the first press.</summary>
             void Press()
             {
                 var t = open ? his : old; if (t == null) { Buy(); return; } var s = home.S; string no = WheelKinds.NoSale(s, t); if (no != null) { home.Toast(no); return; } int p = WheelKinds.Offer(s, t);
-                if (!sure) { sure = true; var bare = WheelKinds.LeavesBare(s); said = bare != null ? "\"That leaves the " + bare.displayName + " on stands with nothing to put on it. " + MenuKit.Money(p) + ", and sold is sold?\"" : "\"" + MenuKit.Money(p) + " for the set, cash. Sold is sold?\""; Words(); return; }
+                if (!sure) { sure = true; sureOn = false; var bare = WheelKinds.LeavesBare(s, t); said = bare != null ? "\"That leaves the " + bare.displayName + " on stands with nothing to put on it. " + MenuKit.Money(p) + ", and sold is sold?\"" : "\"" + MenuKit.Money(p) + " for the set, cash. Sold is sold?\""; Words(); return; }
                 WheelKinds.Sell(s, t); LifeSimManager.Save(); home.moneyText.text = MenuKit.Money(s.money); said = "\"" + MenuKit.Money(p) + ". Good doing business with you.\""; sure = false; old = null;
                 if (!open) { var back = cur != null ? cur.b : null; mine = WheelKinds.Mine(s); Words(); SetsWord(); MenuNav.Select(back != null ? back : sets); return; }
                 his = null; if (s.wheelRack.Count == 0) { Shelf(false); SelectWall(); return; } MakeList(); SetsWord(); Look(0); MenuNav.Select(rows[0]);
@@ -127,16 +127,22 @@ namespace PSXRacing.LifeSim
 
             void PutOn()
             {
-                if (his == null) return; var s = home.S; string no = WheelKinds.Buy(s, car, spec, his.key, true); if (no != null) { home.Toast(no); return; }
+                if (his == null) return; var s = home.S; if (!sureOn && WheelKinds.No(s, car, spec, his.key, true) == null && Warned(his.key)) { sureOn = true; sure = false; Words(); return; } sureOn = false; string no = WheelKinds.Buy(s, car, spec, his.key, true); if (no != null) { home.Toast(no); return; }
                 LifeSimManager.Save(); home.moneyText.text = MenuKit.Money(s.money); said = "\"They are on. The set that came off is on your list.\""; sure = false; his = null; MakeList(); SetsWord(); OnCar(); if (rows.Count > 0) { Look(0); MenuNav.Select(rows[0]); } else Words();
+            }
+            bool sureOn;
+            /// <summary>A set that rubs is put on for him who wants it, after this (coordinator, 12-31).</summary>
+            bool Warned(string key)
+            {
+                var v = WheelFit.Of(spec, key); if (v.result != WheelFit.Result.Rubs) return false; said = v.axle == 1 || v.lockDeg <= 0 ? "\"Fair warning: on this car it rubs over bumps. A noise, and the tires go sooner. Still want it?\"" : "\"Fair warning: on this car it rubs at full lock. It turns less, it makes a noise, and the tires go sooner. Still want it?\""; return true;
             }
             void Dye(int i) { if (cur == null) return; cur.color = i; cur.key = WheelKinds.InPaint(cur.key, i); just = false; old = null; sure = false; Ink(cur); OnCar(); Words(); }
             void OnCar() { onIt = JsonUtility.FromJson<OwnedCar>(JsonUtility.ToJson(car)); string key = open ? his?.key : cur?.key; if (key != null && (car.noWheels || open || key != WheelSets.Current(car, spec))) { onIt.noWheels = false; onIt.wheelKey = key; WheelSets.Rims(home.S, onIt, null, null, false); if (open && his.rash != null) onIt.faults.AddRange(his.rash.rows); } home.Viewer.ShowOwned(onIt, spec); }
 
             void Buy()
             {
-                if (cur == null) return; var s = home.S; bool here = WheelKinds.CarHere(s); string off = WheelSets.Current(car, spec), no = WheelKinds.Buy(s, car, spec, cur.key, false); if (no != null) { home.Toast(no); return; }
-                LifeSimManager.Save(); home.moneyText.text = MenuKit.Money(s.money); just = true; sure = false; mine = WheelKinds.Mine(s); old = here ? mine.FindLast(x => x.key == off) : null; SetsWord(); said = old != null ? "\"They are on. The old set is in your trunk. I would give you " + MenuKit.Money(old.offer) + " for it.\"" : here ? "\"They are on. The old set is in your trunk.\"" : "\"They are yours. Bring the car, or put them on at home.\""; var back = cur.b; Words(); MenuNav.Select(back);
+                if (cur == null) return; var s = home.S; if (!sure && WheelKinds.No(s, car, spec, cur.key, false) == null && Warned(cur.key)) { sure = true; Words(); return; } bool here = WheelKinds.CarHere(s); string off = WheelSets.Current(car, spec), no = WheelKinds.Buy(s, car, spec, cur.key, false); if (no != null) { home.Toast(no); return; }
+                LifeSimManager.Save(); home.moneyText.text = MenuKit.Money(s.money); just = true; sure = false; mine = WheelKinds.Mine(s); old = here ? mine.FindLast(x => x.key == off) : null; SetsWord(); said = old != null ? "\"They are on. The old set is in your trunk. I would give you " + MenuKit.Money(old.offer) + " for it.\"" : here ? "\"They are on. The old set is in your trunk.\"" : "\"They are yours. Bring the car, or put them on at home.\""; var back = sizing ? sizes : cur.b; Words(); MenuNav.Select(back);
             }
 
             void Words()
@@ -145,18 +151,18 @@ namespace PSXRacing.LifeSim
                 Text Line(string t, int size, float lx, float y, float lw, float h, Color ink, bool bold) => home.EvLine(t, size, lx, y, lw, h, ink, TextAnchor.MiddleLeft, bold, words); Line(said, 22, x, -6f, wide - 2f * M, 30f, EvSilver, false);
                 if (open) { foreach (var d in dyes) d.gameObject.SetActive(false); buy.gameObject.SetActive(his != null); fit.gameObject.SetActive(his != null); float tw = buyAt - 12f - buyW - left - 2f * M;
                     if (his == null) { Line("Press a set to have it on your car.", 24, x, row, wide - 2f * M, 50f, Color.white, false); return; }
-                    Line(WheelSets.Label(his.key), 28, x, row + 4f, tw, 30f, Color.white, true); int sc = his.Scratched; Line(sc == 0 ? "YOUR OWN SET, NO SCRATCHES" : "YOUR OWN SET, " + (sc == 1 ? "ONE RIM" : sc + " RIMS") + " SCRATCHED", 20, x, row - 26f, tw, 26f, EvSilver, false);
-                    string none = WheelKinds.NoSale(s, his), not = WheelKinds.No(s, car, spec, his.key, true); int pay = WheelKinds.Offer(s, his); Says(buy, none ?? (sure ? "SURE?  " : "SELL  ") + MenuKit.Money(pay), home, buyW, none == null, true); Says(fit, not ?? "PUT ON  " + MenuKit.Money(WheelKinds.MountFee), home, buyW, not == null, false); return; }
+                    Line(WheelSets.Label(his.key), 28, x, row + 4f, tw, 30f, Color.white, true); int sc = his.Scratched; string what = !WheelSize.Has(his.key) ? "YOUR OWN SET" : WheelFit.Of(spec, his.key).why + "  ·  " + WheelSize.Words(WheelKinds.EffectOf(spec, his.key), WheelKinds.EffectOf(spec, WheelSets.Current(car, spec))); Line(what + (sc == 0 ? ", NO SCRATCHES" : ", " + (sc == 1 ? "ONE RIM" : sc + " RIMS") + " SCRATCHED"), 20, x, row - 26f, tw, 26f, EvSilver, false);
+                    string none = WheelKinds.NoSale(s, his), not = WheelKinds.No(s, car, spec, his.key, true); int pay = WheelKinds.Offer(s, his); Says(buy, none ?? (sure ? "SURE?  " : "SELL  ") + MenuKit.Money(pay), home, buyW, none == null, true); Says(fit, not ?? (sureOn ? "SURE?  " : "PUT ON  ") + MenuKit.Money(WheelKinds.MountFee), home, buyW, not == null, false); return; }
                 fit.gameObject.SetActive(false); if (cur == null) { Line("Every wheel you look at is on your car.", 24, x, row, wide - 2f * M, 50f, Color.white, false); foreach (var d in dyes) d.gameObject.SetActive(false); buy.gameObject.SetActive(false); return; }
                 string no = just ? "ON YOUR CAR NOW" : WheelKinds.No(s, car, spec, cur.key, false); if (just && !WheelKinds.CarHere(s)) no = "IN YOUR GARAGE"; int price = WheelKinds.Price(s, car, spec, cur.key), tag = WheelKinds.Tag(s, car, spec, cur.key);
-                Line(WheelKinds.Name(cur.key), 28, x, row + 4f, w, 30f, Color.white, true); int kg = WheelKinds.Light(cur.key) ? spec.kg - CarTune.WeightAtStage(spec.kg, spec.minKg, CarTune.WeightCode(1 << Upgrades.WeightJob(Upgrades.Mod.TrackWheels))) : 0;
-                string under = old != null ? "ON YOUR CAR NOW  ·  THE OLD SET: " + WheelSets.Label(old.key) : WheelKinds.Paints[cur.color].name + "  ·  " + MenuKit.Money(price) + (price < tag ? " INSTEAD OF " + MenuKit.Money(tag) : "") + (kg > 0 ? "  ·  " + Mathf.RoundToInt(Upgrades.WeightIn(kg)) + " " + Upgrades.WeightUnit.ToUpperInvariant() + " LIGHTER" : ""); Line(under, 20, x, row - 26f, w, 26f, EvSilver, false);
+                Line(WheelKinds.Name(cur.key) + (WheelSize.Read(cur.key, out var at) ? "  ·  " + WheelSize.Short(at) : ""), 28, x, row + 4f, w, 30f, Color.white, true); bool sized = WheelSize.Read(cur.key, out var z); int kg = !sized && WheelKinds.Light(cur.key) ? spec.kg - CarTune.WeightAtStage(spec.kg, spec.minKg, CarTune.WeightCode(1 << Upgrades.WeightJob(Upgrades.Mod.TrackWheels))) : 0;
+                string under = old != null ? "ON YOUR CAR NOW  ·  THE OLD SET: " + WheelSets.Label(old.key) : WheelKinds.Paints[cur.color].name + "  ·  " + MenuKit.Money(price) + (price < tag ? " INSTEAD OF " + MenuKit.Money(tag) : "") + (kg > 0 ? "  ·  " + Mathf.RoundToInt(Upgrades.WeightIn(kg)) + " " + Upgrades.WeightUnit.ToUpperInvariant() + " LIGHTER" : "") + (sized && !sizing ? "  ·  " + WheelFit.Of(spec, z).why + "  ·  " + WheelSize.Words(WheelKinds.EffectOf(spec, cur.key), WheelKinds.EffectOf(spec, WheelSets.Current(car, spec))) : ""); Line(under, 20, x, row - 26f, w, 26f, EvSilver, false);
                 for (int i = 0; i < dyes.Count; i++) { bool on = i == cur.color; dyes[i].gameObject.SetActive(true); ((Image)dyes[i].targetGraphic).color = on ? Color.white : CdPressBg; }
-                buy.gameObject.SetActive(true); if (old != null) Says(buy, (sure ? "SURE?  " : "SELL OLD  ") + MenuKit.Money(WheelKinds.Offer(s, old)), home, buyW, true, true); else Says(buy, no ?? "BUY  " + MenuKit.Money(price), home, buyW, no == null, true);
+                buy.gameObject.SetActive(true); if (old != null) Says(buy, (sure ? "SURE?  " : "SELL OLD  ") + MenuKit.Money(WheelKinds.Offer(s, old)), home, buyW, true, true); else Says(buy, no ?? (sure ? "SURE?  " : "BUY  ") + MenuKit.Money(price), home, buyW, no == null, true);
             }
 
             /// <summary>The editor's pictures: this one in his hand (a part of its key).</summary>
-            public void Now(string key) { if (key.StartsWith("#")) { Shelf(true); if (key == "#sure") Press(); if (key == "#last") Look(mine.Count - 1); foreach (var r in rows) { ((Image)r.targetGraphic).color = r == rows[Mathf.Max(0, mine.IndexOf(his))] ? new Color(0.36f, 0.30f, 0.16f, 1f) : CdPressBg; } room.Draw(); return; } if (key.StartsWith("+")) { key = key.Substring(1); foreach (var t in things) if (t.key.Contains(key) && cur == null) Pick(t); Press(); key = ""; } foreach (var t in things) if (key != "" && t.key.Contains(key) && cur == null) Pick(t); foreach (var t in things) { t.out_ = t == cur ? 1f : 0f; Stand(t); } Words(); room.Draw(); }
+            public void Now(string key) { if (key.StartsWith("%")) { foreach (var t in things) if (cur == null && InSizes(t.key)) Pick(t); if (WheelSize.Read("@w:x::" + key.Substring(1), out var z)) { size = z; foreach (var t in things) t.key = AsSized(t.key); } Sizes(true); foreach (var t in things) { t.out_ = t == cur ? 1f : 0f; Stand(t); } room.Draw(); return; } if (key.StartsWith("#")) { Shelf(true); if (key == "#sure") Press(); if (key == "#last") Look(mine.Count - 1); foreach (var r in rows) { ((Image)r.targetGraphic).color = r == rows[Mathf.Max(0, mine.IndexOf(his))] ? new Color(0.36f, 0.30f, 0.16f, 1f) : CdPressBg; } room.Draw(); return; } if (key.StartsWith("+")) { key = key.Substring(1); foreach (var t in things) if (t.key.Contains(key) && cur == null) Pick(t); Press(); key = ""; } foreach (var t in things) if (key != "" && t.key.Contains(key) && cur == null) Pick(t); foreach (var t in things) { t.out_ = t == cur ? 1f : 0f; Stand(t); } Words(); room.Draw(); }
 
             /// <summary>One tire, its axle along x.</summary>
             static Mesh Tire()
