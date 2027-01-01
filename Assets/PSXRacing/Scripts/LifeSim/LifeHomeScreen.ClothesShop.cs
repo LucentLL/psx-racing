@@ -56,7 +56,7 @@ namespace PSXRacing.LifeSim
             public void Open(LifeHomeScreen screen, RectTransform glass, float barTop, float barHigh)
             {
                 home = screen; top = barTop; barH = barHigh; left = ColL; wide = ColW; var s = home.S; Wear.Shop = true; made = s.person != null && s.person.Made; room = gameObject.AddComponent<ShopRoom>();
-                room.Open(7.24f, 3.06f, -0.14f, new Color(0.80f, 0.66f, 0.49f), new Color(0.38f, 0.25f, 0.16f), new Color(0.46f, 0.20f, 0.19f)); if (!room.Works) return; Furnish(); Hang(s);
+                room.Open(7.24f, 3.06f, -0.14f, new Color(0.80f, 0.66f, 0.49f), new Color(0.38f, 0.25f, 0.16f), new Color(0.46f, 0.20f, 0.19f)); if (!room.Works) return; far = Mathf.Clamp(room.Shows * 0.97f / 7.24f, 1f, 1.25f); Furnish(); Hang(s);
                 // ---- the mirror ----
                 var inside = room.OnPage(new Vector3(MirrorL + 0.06f, 0.10f, -0.07f), new Vector3(MirrorR - 0.06f, 2.74f, -0.07f)); var m = MenuKit.Rect(glass, "Mirror", Vector2.zero, Vector2.zero, inside.position, inside.size, new Color(0.17f, 0.155f, 0.14f, 1f)); var v = MenuKit.Stretch(m, "View", Vector2.zero, Vector2.one, 0f, 0f, 0f, 0f); v.gameObject.AddComponent<RawImage>();
                 him = v.gameObject.AddComponent<PersonStage>(); him.Ground(new Color(0.165f, 0.150f, 0.135f, 1f), new Color(0.33f, 0.30f, 0.27f, 1f)); him.Fill(true);
@@ -74,13 +74,14 @@ namespace PSXRacing.LifeSim
                 buy = home.CdButton("Btn_SHOP_BUY", buyAt, rowTop, buyW, 50f, MenuKit.Accent, Buy, 10f); said = PlaceShops.Says(s, PlaceShops.ClothesId); if (!made) said = "\"Your clothes do not come off, so there is nothing to try on. Make a person of your own under OPTIONS, then come back.\""; Words();
             }
 
-            const float MirrorL = 2.34f, MirrorR = 3.56f, ShelfL = 1.16f, ShelfR = 2.14f;
+            // (a wide screen shows more wall: everything stands that much further apart)
+            float far = 1f; float MirrorL => 2.95f * far - 0.61f; float MirrorR => 2.95f * far + 0.61f; float ShelfL => 1.65f * far - 0.49f; float ShelfR => 1.65f * far + 0.49f;
             static readonly float[] ShelfY = { 0.16f, 0.52f, 0.88f, 1.24f, 1.60f };
 
             void Furnish()
             {
                 Color steel = new Color(0.72f, 0.73f, 0.75f), walnut = new Color(0.20f, 0.12f, 0.08f), white = new Color(0.84f, 0.82f, 0.78f);
-                for (int r = 0; r < 3; r++) { float y = RowY[r] + 0.055f; room.Box(new Vector3(-1.26f, y, -0.20f), new Vector3(4.72f, 0.028f, 0.028f), ShopRoom.Chrome, steel, 0.8f); foreach (float x in new[] { -3.55f, -1.26f, 1.03f }) room.Box(new Vector3(x, y, -0.10f), new Vector3(0.022f, 0.022f, 0.20f), ShopRoom.Chrome, steel, 0.8f); }
+                for (int r = 0; r < 3; r++) { float y = RowY[r] + 0.055f; room.Box(new Vector3(-1.26f * far, y, -0.20f), new Vector3(4.72f * far, 0.028f, 0.028f), ShopRoom.Chrome, steel, 0.8f); foreach (float x in new[] { -3.55f, -1.26f, 1.03f }) room.Box(new Vector3(x * far, y, -0.10f), new Vector3(0.022f, 0.022f, 0.20f), ShopRoom.Chrome, steel, 0.8f); }
                 foreach (float y in ShelfY) room.Box(new Vector3((ShelfL + ShelfR) * 0.5f, y - 0.0125f, -0.19f), new Vector3(ShelfR - ShelfL, 0.025f, 0.38f), ShopRoom.Painted, white, 0.35f);
                 foreach (float x in new[] { ShelfL, ShelfR }) room.Box(new Vector3(x, 0.80f, -0.19f), new Vector3(0.025f, 1.62f, 0.38f), ShopRoom.Painted, white, 0.35f); room.Box(new Vector3((ShelfL + ShelfR) * 0.5f, 0.80f, -0.012f), new Vector3(ShelfR - ShelfL, 1.60f, 0.02f), ShopRoom.Painted, white * 0.55f);
                 room.Box(new Vector3((MirrorL + MirrorR) * 0.5f, 1.42f, -0.035f), new Vector3(MirrorR - MirrorL, 2.76f, 0.07f), ShopRoom.Painted, walnut, 0.5f);
@@ -89,10 +90,10 @@ namespace PSXRacing.LifeSim
             /// <summary>What he sells, each in its place.</summary>
             void Hang(LifeState s)
             {
-                var by = new List<Thing>[Wear.Slots]; for (int i = 0; i < by.Length; i++) by[i] = new List<Thing>(); foreach (var id in PlaceShops.Stock) if (PlaceShops.Shown(s, id)) { int slot = Closet.SlotOf(id); by[slot].Add(new Thing { id = id, slot = slot, colors = PlaceShops.Colors(id) }); }
+                var steel = new Color(0.72f, 0.73f, 0.75f); var by = new List<Thing>[Wear.Slots]; for (int i = 0; i < by.Length; i++) by[i] = new List<Thing>(); foreach (var id in PlaceShops.Stock) if (PlaceShops.Shown(s, id)) { int slot = Closet.SlotOf(id); by[slot].Add(new Thing { id = id, slot = slot, colors = PlaceShops.Colors(id) }); }
                 // (the rare ones hang at the right end of the two rails)
                 by[Wear.Top].Sort((a, b) => PlaceShops.Rare(a.id) != PlaceShops.Rare(b.id) ? (PlaceShops.Rare(a.id) ? 1 : -1) : 0); var tops = by[Wear.Top]; int half = (tops.Count + 1) / 2; if (tops.Count > 14) { var r = tops[tops.Count - 2]; tops.RemoveAt(tops.Count - 2); tops.Insert(half - 1, r); }
-                void Row(List<Thing> l, int from, int n, float y, float z, float x0, float x1, float turn) { for (int i = 0; i < n; i++) { var t = l[from + i]; t.at = new Vector3(n == 1 ? (x0 + x1) * 0.5f : Mathf.Lerp(x0, x1, i / (n - 1f)), y, z); t.turn = turn + ((i * 37 + 11) % 7 - 3) * 1.5f; things.Add(t); } }
+                void Row(List<Thing> l, int from, int n, float y, float z, float x0, float x1, float turn) { for (int i = 0; i < n; i++) { var t = l[from + i]; t.at = new Vector3((n == 1 ? (x0 + x1) * 0.5f : Mathf.Lerp(x0, x1, i / (n - 1f))) * far, y, z); room.Box(t.at + new Vector3(0f, 0.026f, 0f), new Vector3(0.007f, 0.066f, 0.007f), ShopRoom.Chrome, steel, 0.8f); if (t.slot == Wear.Bottom) room.Box(t.at + new Vector3(0f, -0.006f, 0f), new Vector3(0.28f, 0.022f, 0.02f), ShopRoom.Painted, new Color(0.10f, 0.10f, 0.11f), 0.4f); t.turn = turn + ((i * 37 + 11) % 7 - 3) * 1.5f; things.Add(t); } }
                 Row(tops, 0, half, RowY[0], -0.20f, -3.28f, 0.76f, 18f); Row(tops, half, tops.Count - half, RowY[1], -0.20f, -3.28f, 0.76f, 18f); Row(by[Wear.Bottom], 0, by[Wear.Bottom].Count, RowY[2], -0.20f, -3.38f, 0.86f, 20f);
                 for (int i = 0; i < by[Wear.Shoes].Count; i++) { var t = by[Wear.Shoes][i]; t.at = new Vector3(i % 2 == 0 ? ShelfL + 0.27f : ShelfR - 0.27f, ShelfY[3 - i / 2], -0.20f); t.turn = 52f; things.Add(t); }
                 var small = new List<Thing>(by[Wear.Glasses]); small.AddRange(by[Wear.Extra]); for (int i = 0; i < small.Count; i++) { var t = small[i]; t.at = new Vector3(Mathf.Lerp(ShelfL + 0.15f, ShelfR - 0.18f, i / Mathf.Max(1f, small.Count - 1f)), ShelfY[4], -0.22f); t.turn = 14f; things.Add(t); }

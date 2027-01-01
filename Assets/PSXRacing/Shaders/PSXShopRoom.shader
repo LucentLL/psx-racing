@@ -50,11 +50,11 @@ Shader "PSX/ShopRoom"
             // the track lights under the ceiling, each on its own piece of the wall, and the ceiling's own pale light
             void Lights(float3 p, float3 n, float3 eye, float gloss, out float3 soft, out float3 shine)
             {
-                soft = lerp(float3(0.17, 0.155, 0.15), float3(0.36, 0.36, 0.37), n.y * 0.5 + 0.5) + 0.10 * saturate(-n.z) * float3(1, 0.97, 0.93); shine = 0;
+                soft = lerp(float3(0.25, 0.23, 0.22), float3(0.50, 0.50, 0.51), n.y * 0.5 + 0.5) + 0.10 * saturate(-n.z) * float3(1, 0.97, 0.93); shine = 0;
                 for (int i = 0; i < 7; i++)
                 {
                     float3 at = float3(-3.3 + i * 1.1, 3.45, -1.95), to = at - p; float d2 = dot(to, to); to *= rsqrt(d2);
-                    float3 axis = normalize(float3(0, -2.05, 1.95)); float cone = smoothstep(0.80, 0.965, dot(-to, axis)); float3 ink = float3(1, 0.885, 0.735) * (5.4 * cone / d2);
+                    float3 axis = normalize(float3(0, -2.05, 1.95)); float cone = smoothstep(0.80, 0.965, dot(-to, axis)); float3 ink = float3(1, 0.885, 0.735) * (7.2 * cone / d2);
                     soft += ink * saturate(dot(n, to)); float3 h = normalize(to + eye); shine += ink * pow(saturate(dot(n, h)), lerp(6, 90, gloss)) * gloss * gloss * 0.9;
                 }
             }
@@ -73,7 +73,7 @@ Shader "PSX/ShopRoom"
                 if (_Kind < 0.5)
                 {
                     float4 m = tex2D(_WearM, i.uv), s = tex2D(_WearS, i.uv); clip(0.42 - m.r); float3 o = ToPaint(tex2D(_MainTex, i.uv).rgb);
-                    o = lerp(o, Bright(_Dye.rgb * Cloth(o, _Mid.x)), m.b * _Dye.a); o = lerp(o, Bright(_Dye2.rgb * Cloth(o, _Mid.y)), m.a * _Dye2.a); c = ToLight(o); gloss = s.b * 0.75; shade = lerp(0.45, 1, s.a);
+                    o = lerp(o, Bright(_Dye.rgb * Cloth(o, _Mid.x)), m.b * _Dye.a); o = lerp(o, Bright(_Dye2.rgb * Cloth(o, _Mid.y)), m.a * _Dye2.a); c = ToLight(o); gloss = s.b * s.b * 0.8; shade = lerp(0.45, 1, s.a);
                     if (face > 0)
                     {
                         float3 a = ddx(i.p), b = ddy(i.p); float2 u = ddx(i.uv), v = ddy(i.uv); float3 x = cross(b, n), y = cross(n, a), t = x * u.x + y * v.x, k = x * u.y + y * v.y; float big = max(dot(t, t), dot(k, k));

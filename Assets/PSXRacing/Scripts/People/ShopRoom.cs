@@ -69,6 +69,8 @@ namespace PSXRacing.People
         /// <summary>What hangs before the wall and shades it: middle and half size, metres.</summary>
         public void Shades(List<Vector4> l) { boxCount = Mathf.Min(l.Count, boxes.Length); for (int i = 0; i < boxCount; i++) boxes[i] = l[i]; Dirty = true; }
 
+        /// <summary>How many metres of the wall this view shows across.</summary>
+        public float Shows => Mathf.Max(wide, high * Aspect);
         float Aspect { get { var r = ((RectTransform)transform).rect; return r.height > 1f ? r.width / r.height : 2f; } }
         void Aim(float aspect)
         {
