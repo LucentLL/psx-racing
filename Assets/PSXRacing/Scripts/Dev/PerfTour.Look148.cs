@@ -25,8 +25,8 @@ namespace PSXRacing
     /// </summary>
     public partial class PerfTour
     {
-        static bool Is148Place(string id) => id == "pages" || id == "inspect" || id == "ask" || id == "body" || id == "cards";
-        IEnumerator Place148(string id) => id == "pages" ? LookPages() : id == "inspect" ? LookInspect() : id == "ask" ? LookAsk() : id == "body" ? LookBodyShop() : LookStripCards();
+        static bool Is148Place(string id) => id == "pages" || id == "inspect" || id == "ask" || id == "body" || id == "cards" || id == "garage153";
+        IEnumerator Place148(string id) => id == "garage153" ? LookGarage153() : id == "pages" ? LookPages() : id == "inspect" ? LookInspect() : id == "ask" ? LookAsk() : id == "body" ? LookBodyShop() : LookStripCards();
         static bool HisSave => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PSX_TOUR_SAVE"));
         static string LookClock => LifeRules.DateLabel(S.day) + " " + LifeRules.SlotNames[S.slotIndex];
 
