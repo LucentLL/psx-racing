@@ -128,6 +128,7 @@ float4 _PSXVolBits;
 // An overcast deck, a storm and a shower's own cloud keep today's light and edge.
 float _PSXVolWhite;
 float _PSXVolShade;       // 0 every lump has its shade (today), 1 a heap has one
+float _PSXVolMoon;        // (light154) how much of that a heap keeps by the moon: 0 none (a pale rim round a dark heart), 1 all (Scripts/NightClouds.cs)
 float4 _PSXVolHere;       // xyz how far the eye and the wind have come since the map's place (m)
 sampler2D _PSXVolRange;   // r the sum of weight / km, g the weight: how far the cloud in this direction is
 
@@ -518,8 +519,9 @@ float4 VolMarchCalm(float3 dir, float jitter)
     float ph1 = lerp(VolHG(cosT, 0.40), VolHG(cosT, -0.12), 0.25);
     float ph2 = lerp(VolHG(cosT, 0.20), VolHG(cosT, -0.06), 0.25);
     float sigma = VOL_SIGMA * (1.0 + _PSXVolCov.w * 0.8);
-    // (by the moon a heap is today's: a bright rim round a dark heart. The full white and the one wide shade are the sun's)
-    float moonlit = smoothstep(0.10, 0.35, -_PSXSunTrue.y), shade = _PSXVolShade * (1.0 - moonlit);
+    // (by the moon a heap was a bright rim round a dark heart: over the mountains at night dark blobs, each with a pale outline. A share of the
+    // full light and of the one wide shade is the moon's too now)
+    float moonlit = smoothstep(0.10, 0.35, -_PSXSunTrue.y) * (1.0 - _PSXVolMoon), shade = _PSXVolShade * (1.0 - moonlit);
     float white = _PSXVolWhite * (1.0 - saturate(_PSXVolCov.z)) * (1.0 - saturate(_PSXVolCov.w)) * (1.0 - moonlit);
     float low = lerp(0.67, 1.0, smoothstep(0.10, 0.45, L.y));      // (a low sun keeps a third of the blue shade beside its gold)
     float lit = ph0 * 0.3679 + 0.5 * ph1 * 0.7047 + 0.25 * ph2 * 0.8869;      // a lit side, seen from here: tau 1

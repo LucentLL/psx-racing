@@ -167,7 +167,8 @@ Shader "PSX/DeckRoom"
                 float px = 2.0 / max(abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y, 1.0);
                 float3 fogCol = PSXFogTone(PSXFogTowardSun(_PSXFogColor.rgb * PSXFarHazeRing(PSXFogRing(-V, _PSXSkyRotation), -V, i.fog, 0), V));
                 float3 skyA = lerp(_PSXAmbient.rgb, _PSXSkyAmbient.rgb, 0.35);
-                float tubes = saturate(_PSXNight * 1.35 - 0.05);
+                float dark = saturate(_PSXNight * 1.35 - 0.05), tubes = max(dark, 0.80 * _PSXDeckDay);   // (a deck burns its tubes by day too, as the ones one drives into did; its roof's poles do not)
+                float sunUp = saturate(L.y);
                 float3 lf = float3(L.x * cs.x + L.z * cs.y, L.y, -L.x * cs.y + L.z * cs.x);   // the way to the sun, the deck's frame
                 float3 col, glow = 0.0;
                 float3 dpx = ddx(i.plan) * float3(1.0, k.lh, 1.0), dpy = ddy(i.plan) * float3(1.0, k.lh, 1.0);
@@ -206,8 +207,9 @@ Shader "PSX/DeckRoom"
                     else
                     {
                         // under a slab: the day by the openings, a low sun's patches, the storey's own tubes (they burn by day too, seen only where it is dim)
-                        float on = i.kind.w > 3.5 ? max(tubes, 0.80) : tubes, open = DrOpen(k, q);
-                        light = skyA * (open * (nf.y < -0.5 ? 0.62 : nf.y > 0.5 ? 1.0 : 0.85)) + _PSXLightColor.rgb * (saturate(L.y) * open * (nf.y < -0.5 ? 0.20 : 0.05));
+                        float on = i.kind.w > 3.5 ? max(tubes, 0.80) : tubes;
+                        float2 day = DrDay(k, q, nf);
+                        light = skyA * day.x + _PSXLightColor.rgb * (sunUp * day.y);
                         float nl = dot(nf, lf);
                         [branch] if (nl > 0.0 && lf.y > 0.02 && lf.y < 0.80)
                         {
@@ -225,7 +227,7 @@ Shader "PSX/DeckRoom"
                 {
                     // a lamp's lens over the open top
                     col = 0.10 * skyA * expo;
-                    glow = DR_POLE_COL * (1.1 * tubes);
+                    glow = DR_POLE_COL * (1.1 * dark);
                     col = PSXTone(col);
                 }
                 else if (kw > 0.5)
@@ -254,12 +256,13 @@ Shader "PSX/DeckRoom"
                         // its own poles (CityMeshes.DeckFronts.cs stands them): every third bay, on the module's line nearest the middle
                         float zp = (floor(k.nm * 0.5 + 0.01) - k.nm * 0.5) * k.mod, xb = 3.0 * k.bay;
                         float2 q = float2((frac(i.plan.x / xb) - 0.5) * xb, i.plan.z - zp);
-                        light += DR_POLE_COL * (DR_POLE_LIGHT * tubes / (1.0 + dot(q, q) * 0.012) + 0.02 * tubes);
+                        light += DR_POLE_COL * (DR_POLE_LIGHT * dark / (1.0 + dot(q, q) * 0.012) + 0.02 * dark);
                     }
                     else
                     {
                         float3 q = float3(p0.x, clamp(p0.y, 0.05, k.hc - 0.05), p0.z);
-                        light = skyA * (DrOpen(k, q) * (soffit ? 0.6 : 1.0)) + DR_TUBE_COL * (DR_TUBE_LIGHT * tubes * DrTubeLight(k, q, float3(0, soffit ? -1 : 1, 0), storey));
+                        float2 day = DrDay(k, q, float3(0, soffit ? -1 : 1, 0));
+                        light = skyA * day.x + _PSXLightColor.rgb * (sunUp * day.y * _PSXDeckDay) + DR_TUBE_COL * (DR_TUBE_LIGHT * tubes * DrTubeLight(k, q, float3(0, soffit ? -1 : 1, 0), storey));
                     }
                     light += PSXHeadlights(i.wpos, N);
                     col = PSXTone(alb * _Color.rgb * light * expo);
@@ -268,16 +271,15 @@ Shader "PSX/DeckRoom"
                 {
                     // THE ROOM: its mean far out, and all there is on a phone
                     float hy = saturate(p0.y / k.lh);
-                    float3 mean = skyA * (0.050 * (0.55 + 0.9 * hy)) + DR_TUBE_COL * (0.142 * DR_TUBE_LIGHT * tubes * (0.6 + 0.8 * hy));
+                    float3 mean = (skyA * lerp(0.050, 0.140, _PSXDeckDay) + _PSXLightColor.rgb * (0.070 * sunUp * _PSXDeckDay)) * (0.55 + 0.9 * hy) + DR_TUBE_COL * (0.142 * DR_TUBE_LIGHT * tubes * (0.6 + 0.8 * hy));
                     float farK = _PSXDeckRoom > 0.5 ? smoothstep(DR_FLAT_NEAR, DR_FLAT_FAR, eyeDist) : 1.0;
                     col = PSXTone(mean * _Color.rgb * expo);
                     [branch] if (farK < 0.999)
                     {
                         DrHit r = DrTrace(k, _DrTex, p0, d, storey, px, eyeDist, eyeDist < DR_FINE_NEAR ? 1.0 : 0.0);
-                        float open = DrOpen(k, r.p);
                         // the day through the openings; the street's sunlight thrown back up at the ceilings
-                        float3 light = skyA * (open * (r.n.y < -0.5 ? 0.62 : r.n.y > 0.5 ? 1.0 : 0.85));
-                        light += _PSXLightColor.rgb * (saturate(L.y) * open * (r.n.y < -0.5 ? 0.20 : 0.05));
+                        float2 day = DrDay(k, r.p, r.n);
+                        float3 light = skyA * day.x + _PSXLightColor.rgb * (sunUp * day.y);
                         // a low sun's own patch: the way from this place towards it leaves the deck through an opening
                         float ndl = dot(r.n, lf);
                         [branch] if (ndl > 0.0 && lf.y > 0.02 && lf.y < 0.80)
@@ -297,7 +299,9 @@ Shader "PSX/DeckRoom"
                         // the parked cars before all that, in the light where they stand (their pictures hold what the tubes overhead do to a roof and a side)
                         [branch] if (r.car.a > 0.004)
                         {
-                            float3 up = float3(0.0, 1.0, 0.0), cl = skyA * (DrOpen(k, r.carAt) * 0.95) + _PSXLightColor.rgb * (saturate(L.y) * DrOpen(k, r.carAt) * 0.05);
+                            float3 up = float3(0.0, 1.0, 0.0);
+                            float2 cd = DrDay(k, r.carAt, up);
+                            float3 cl = skyA * (cd.x * 0.95) + _PSXLightColor.rgb * (sunUp * cd.y);
                             [branch] if (lf.y > 0.02 && lf.y < 0.80) cl += _PSXLightColor.rgb * (0.55 * DrSun(k, r.carAt, lf, 0.0) * PSXSunShadow(i.wpos + N * 1.4, N, eyeDist, 0.0));
                             cl += DR_TUBE_COL * (DR_TUBE_LIGHT * tubes * DrTubeLight(k, r.carAt, up, storey));
                             [branch] if (storey < 0.5 && eyeDist < 60.0) cl += PSXHeadlights(i.wpos - V * length(r.carAt - p0), V);

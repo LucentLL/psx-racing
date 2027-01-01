@@ -96,6 +96,23 @@ float DrOpen(DrDeck k, float3 p)
     return min(dot(w, float4(0.30, 0.30, 0.42, 0.42)), 0.62) + 0.012;
 }
 
+// THE DAY IN A DECK (light154, 2026-12-31). Seen from the street at noon a deck's openings were nearly black: a ceiling 10 m in had 3 % of
+// the light of the wall round it, the floor one drives in over had 26 of 255. Three things were missing. An opening 1.7 m high lights
+// deeper than DrOpen let it. The sunlit street below it throws its light up at the ceilings and in on the columns. And what comes in goes
+// round: floor, ceiling and walls hand it on, so the middle is dim, not black. x: the sky's share, y: the sun's, both of light on open ground.
+float _PSXDeckDay;      // 1 this (Scripts/DeckDay.cs; LAB "PARKING DECKS: DAYLIGHT"), 0 as it was
+
+float2 DrDay(DrDeck k, float3 p, float3 n)
+{
+    float open = DrOpen(k, p);
+    float2 was = float2(open * (n.y < -0.5 ? 0.62 : n.y > 0.5 ? 1.0 : 0.85), open * (n.y < -0.5 ? 0.20 : 0.05));
+    float4 s = max(float4(k.h.x - p.x, k.h.x + p.x, k.h.y - p.z, k.h.y + p.z), 0.0) / 4.8;
+    float near_ = min(dot(1.0 / (1.0 + s * s), float4(0.34, 0.34, 0.44, 0.44)), 0.66);
+    // ceiling: mostly the street's light from below; floor: the sky over the parapet; a column or a wall: both
+    float2 day = n.y < -0.5 ? float2(0.72, 0.30) : n.y > 0.5 ? float2(1.00, 0.10) : float2(0.92, 0.22);
+    return lerp(was, near_ * day + float2(0.060, 0.030), _PSXDeckDay);
+}
+
 // The tubes over a module's aisle: one a bay, a share of them dead, a few dim. x: this place's light, 0..1
 float DrTubeOn(DrDeck k, float bay, float m, float storey)
 {

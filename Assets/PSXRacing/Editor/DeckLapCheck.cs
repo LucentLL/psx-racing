@@ -199,17 +199,48 @@ namespace PSXRacing.EditorTools
             car.TeleportTo(at + Vector3.up * 0.6f, rot);
             float t0 = Time.realtimeSinceStartup;
             var c = d.W3(0f, 0f, 0f);
+            bool road = false, bay = false;
             while (Time.realtimeSinceStartup - t0 < (fast ? 300f : 120f))
             {
                 yield return null;
-                if (d.built && Physics.Raycast(new Vector3(at.x, at.y + 3f, at.z), Vector3.down, 6f, (1 << 8)) &&
-                    Physics.Raycast(new Vector3(c.x, c.y + 1.5f, c.z) + new Vector3(d.U.x, 0f, d.U.y) * (d.x0 - d.T * 0.5f), Vector3.down, 3f, (1 << 8)))
-                    break;
+                road = Physics.Raycast(new Vector3(at.x, at.y + 3f, at.z), Vector3.down, 6f, (1 << 8));
+                bay = Physics.Raycast(new Vector3(c.x, c.y + 1.5f, c.z) + new Vector3(d.U.x, 0f, d.U.y) * (d.x0 - d.T * 0.5f), Vector3.down, 3f, (1 << 8));
+                if (d.built && road && bay) break;
             }
+            if (!(d.built && road && bay)) DeckLapCheck.Line("  waited " + (Time.realtimeSinceStartup - t0).ToString("0") + " s: built " + d.built + ", road under the car " + road + ", floor of the bay " + bay);
             for (int i = 0; i < 30; i++) yield return null;
-            car.TeleportTo(at + Vector3.up * 0.4f, rot);
+            // ON the surface (light154, 12-31): the lap's first point is the driveway's own height, and the street over it may lie higher - deck
+            // 1053094969's own drive by 0.29 m. Set down by that height the car stood in the road with its floor and never left it.
+            float y = Physics.Raycast(new Vector3(at.x, at.y + 1.5f, at.z), Vector3.down, out var top, 3f, (1 << 8) | 1, QueryTriggerInteraction.Ignore) ? top.point.y : at.y;
+            if (Mathf.Abs(y - at.y) > 0.1f) DeckLapCheck.Line("  the car stands on the road, " + (y - at.y).ToString("+0.00;-0.00") + " m from the lap's own height");
+            car.TeleportTo(new Vector3(at.x, Mathf.Max(y, at.y), at.z) + Vector3.up * 0.4f, rot);
             rb.isKinematic = false;
             yield return new WaitForFixedUpdate();
+        }
+
+        /// <summary>(light154) THE RACES of this deck as the game builds them (UP, DOWN, UP and DOWN): how far each path, from its grid to its last point, lies
+        /// over or under the surface a wheel meets there.</summary>
+        void RacePaths(CityMap map, CityDecks.Deck d)
+        {
+            foreach (var t in TrackCatalog.All)
+            {
+                if (!t.IsDeckRun || t.deckWay != d.way) continue;
+                var go = new GameObject("DeckRacePath"); var tp = go.AddComponent<TrackPath>();
+                if (!DeckRun.BuildPath(map, d, tp, out int line, t.deckLeg)) { DeckLapCheck.Fail(t.id + ": no path"); Destroy(go); continue; }
+                float up = 0f, down = 0f; int iUp = 0, iDown = 0, off = 0, none = 0;
+                for (int i = 0; i < tp.waypoints.Length; i++)
+                {
+                    var p = tp.waypoints[i];
+                    if (!Physics.Raycast(p + Vector3.up * 1.5f, Vector3.down, out var h, 4f, (1 << 8) | 1, QueryTriggerInteraction.Ignore)) { none++; continue; }
+                    float e = h.point.y - p.y;
+                    if (Mathf.Abs(e) > 0.15f) off++;
+                    if (e > up) { up = e; iUp = i; }
+                    if (e < down) { down = e; iDown = i; }
+                }
+                DeckLapCheck.Line("  race " + t.id + ": " + tp.waypoints.Length + " points, line " + line + "; surface up to " + up.ToString("0.00") + " m over the path (" + iUp + " " + tp.waypoints[iUp].ToString("0.0") +
+                                  ") and " + (-down).ToString("0.00") + " m under it (" + iDown + " " + tp.waypoints[iDown].ToString("0.0") + "); " + off + " points off by more than 0.15 m, " + none + " with nothing under them");
+                Destroy(go);
+            }
         }
 
         IEnumerator Lap(CityDecks.Deck d, CarController car, Rigidbody rb, GameObject carGo)
@@ -223,6 +254,7 @@ namespace PSXRacing.EditorTools
             yield return Arrive(d, car, rb, w[0], w[2]);
             if (!d.built) { DeckLapCheck.Fail(d.way + ": its tile never drew the deck (" + d.why + ")"); yield break; }
             DeckLapCheck.Line("  triangles " + d.trisDeck + "; tile draws " + TileDraws(d));
+            RacePaths(CityMode.Instance.world.Map, d);
             var go = new GameObject("DeckLapPath");
             var tp = go.AddComponent<TrackPath>();
             int n = w.Length;

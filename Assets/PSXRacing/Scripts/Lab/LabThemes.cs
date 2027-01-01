@@ -22,7 +22,7 @@ namespace PSXRacing
             (LabGroup.World, "ROAD LINES", "jpaint jthru linefix jointfix fanthru forkgore forklines forks2 baymarks"),
             (LabGroup.World, "JUNCTIONS", "mergefix islandsolid surfjoin baylanes smoothcurb goresplit laneclip"),
             (LabGroup.World, "MEDIANS, WALLS", "medianruns baymedian barfix barfixbeams noisewalls noisewallpanels timberuv"),
-            (LabGroup.World, "BRIDGES, RAIL", "bridgefix decks deckrooms bridgeshade cityrail railfix railgrade"),
+            (LabGroup.World, "BRIDGES, RAIL", "bridgefix decks deckrooms deckday bridgeshade cityrail railfix railgrade"),
             (LabGroup.World, "TUNNELS", "tunnellamps tunnellights easehandback tunnel2 tunnel3 tunnel3b portalgaps tunnelexact"),
             (LabGroup.World, "GROUND, LOTS", "surveywalks surveylots cityground lotfix groundfix cityfloors cityfloorsdrawn roadsideuv2"),
             (LabGroup.World, "ROCK", "bankfit banksolid rockshade rocktile groundsky"),
@@ -31,7 +31,7 @@ namespace PSXRacing
             (LabGroup.World, "GRASS", "realverge mediangrass citylawn stagegrass lawnlow lawnblades"),
             (LabGroup.World, "SNOW", "flakes snowsun snowroad snowbank snowsteep snowhd snownear snowfloor snowcover snowall snowtrees snowtown"),
             (LabGroup.World, "WATER, COAST", "waterphys watermirror seahd cityflow riverwhite farcut beachshore beachdunes"),
-            (LabGroup.World, "SKY, WEATHER", "weatherlayers showers cloudedge cloudcalm cloudwhite moon2 farhaze2"),
+            (LabGroup.World, "SKY, WEATHER", "weatherlayers showers cloudedge cloudcalm cloudwhite cloudmoon moon2 farhaze2"),
             (LabGroup.World, "PLACES, RACES", "lurevideo stagetown2 stagetown3 nofences maparrow gatefade raceflow dragstrip dyno tonyslights tonyswindow"),
             (LabGroup.World, "SPEED, PICTURE", "fasterdraw propview hudsteady aotrue aosmooth"),
 

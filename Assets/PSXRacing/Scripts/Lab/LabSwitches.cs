@@ -818,6 +818,13 @@ namespace PSXRacing
                 look = "Partly cloudy, by day (CLOUDS: SLOW DRIFT must be on): the clouds are white nearly all over, an even gray at the base only, and thin out into the blue at their edges. OLD: gray clouds with dark patches inside and a cut outline.",
                 env = new[] { "PSX_CLOUDWHITE" }, members = new[] { "VolumetricClouds.White" },
             });
+            // light154 (12-31): the soft heaps were the sun's alone (NightClouds.cs)
+            Register(new LabRow
+            {
+                id = "cloudmoon", group = LabGroup.World, name = "CLOUDS AT NIGHT: SOFT", when = LabWhen.Now, pcOnly = true,
+                look = "Partly cloudy, at night in the mountains (CLOUDS: WHITE must be on): the moon lights a cloud through, soft and gray. OLD: dark blobs with a pale outline.",
+                env = new[] { NightClouds.Env }, members = new[] { "NightClouds.On" }, def = () => true,
+            });
             // clouds-1224: the square round the moon in PC143 (Halation.Round: the lens' grime and the lamps' glow)
             Register(new LabRow
             {
@@ -1520,6 +1527,13 @@ namespace PSXRacing
                 id = "deckrooms", group = LabGroup.World, name = "DECK INTERIORS", when = LabWhen.Now, pcOnly = true,
                 look = "Parking decks from the street: floors, columns, tube lights and parked cars behind the openings. OLD: a dark band.",
                 env = new[] { "PSX_DECKROOMS" }, members = new[] { "CityDeckLook.Rooms" }, apply = () => City.CityDeckLook.Push(),
+            });
+            // light154 (12-31): the day comes in through a deck's open sides (DeckDay.cs, PSXDeckRoom.cginc DrDay)
+            Register(new LabRow
+            {
+                id = "deckday", group = LabGroup.World, name = "PARKING DECKS: DAYLIGHT", when = LabWhen.Now,
+                look = "By day, in a parking deck or looking into one: light comes in through the open sides, dimmer toward the middle, and the tubes are lit. OLD: nearly black.",
+                env = new[] { DeckDay.Env }, members = new[] { "DeckDay.On" }, def = () => true,
             });
             // UPTOWN LOOK (uptown-1224) IS GONE (12-31, slide 3: he had it on and finds it awful, blurry and dark at the top). No row, so a
             // saved ON is never read, and the look stays off for everybody. Said here and not in City/UptownFacades.cs, whose own default is
