@@ -101,6 +101,13 @@ namespace PSXRacing.EditorTools
             var old = LifeRules.SeedNewGame("OLD", 25, 3); old.saveVersion = 41; old.tools.Clear();
             LifeSimManager.Migrate(old);
             Check(Toolbox.Owned(old, Toolbox.Jack), "a career from before has them after loading");
+            // his own careers, from copies (PSX_HIS_SAVES: paths with ; between them): each has the jack once after loading, and the next loading changes nothing
+            foreach (string file in (System.Environment.GetEnvironmentVariable("PSX_HIS_SAVES") ?? "").Split(';'))
+            {
+                if (file.Trim().Length == 0) continue; string raw = File.ReadAllText(file.Trim()); var own = JsonUtility.FromJson<LifeState>(raw); int from = own.saveVersion, tools = own.tools != null ? own.tools.Count : 0;
+                LifeSimManager.Migrate(own); string once = JsonUtility.ToJson(own); LifeSimManager.Migrate(own);
+                Check(from < 42 && own.saveVersion == 42 && own.tools.FindAll(t => t == Toolbox.Jack).Count == 1 && own.tools.Count == tools + 1 && JsonUtility.ToJson(own) == once && own.cars.Count > 0, "his career of version " + from + ": the jack once, nothing else in the toolbox changed, the next loading changes nothing", string.Join(" ", own.tools) + ", " + own.cars.Count + " cars");
+            }
         }
 
         /// <summary>Slide 5: everything under the car can be looked at on stands and on a lift, and each step up is a better chance in

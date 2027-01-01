@@ -258,6 +258,8 @@ namespace PSXRacing.EditorTools
                 LifeSimManager.MigrateToTrunk(o);          // (v38: what lies in the trunk)
                 LifeSimManager.MigrateToPistons(o);        // (v39: the pistons under a blower)
                 LifeSimManager.MigrateToShells(o);         // (v40: the shells, the clubs)
+                LifeSimManager.MigrateToWear(o);           // (v41: the person he made)
+                LifeSimManager.MigrateToDriverFile(o);     // (v42: his own page, the floor jack)
                 var worked = JsonUtility.FromJson<LifeState>(JsonUtility.ToJson(o));
                 string before = JsonUtility.ToJson(worked);
                 worked.saveVersion = 31;

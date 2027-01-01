@@ -49,7 +49,7 @@ namespace PSXRacing.EditorTools
             // ---- the shop ----
             var s = LifeRules.SeedNewGame("NOTURBO", 25, 0);
             s.money = 10000000; s.mechSkill = 100f;
-            var spec = open.First(c => c.id.Contains("supra"));
+            var spec = open.First(c => c.id.Contains("supra") && c.NoBlower == null);
             var off = spec.WithoutTurbo;
             var car = new OwnedCar { id = "to", specId = spec.id, displayName = spec.name, catalogPrice = spec.price };
             s.cars.Add(car);
