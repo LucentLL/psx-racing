@@ -232,7 +232,7 @@ namespace PSXRacing.LifeSim
                 }
                 if (standRenderers[i] != null)
                 {
-                    standRenderers[i].enabled = off;
+                    standRenderers[i].enabled = off && !heldInView;
                     if (off)
                     {
                         standRenderers[i].transform.localPosition = standAt[i];

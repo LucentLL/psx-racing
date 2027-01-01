@@ -165,12 +165,14 @@ Shader "PSX/Room"
                 float3 n = min(a, b), f = max(a, b);
                 return max(min(f.x, min(f.y, f.z)) - max(max(n.x, max(n.y, n.z)), 0.0), 0.0);
             }
+            // how far the car is off the floor, on stands or on the lift (EnvRoom.Push)
+            float CarUp() { return max(_RoomCarSize.w - 1.0, 0.0); }
             float CarShade(float3 p, float3 L)
             {
                 if (_RoomCarSize.w < 0.5) return 1.0;
                 float s, c; sincos(_RoomCar.w, s, c);
                 float3 q = p - _RoomCar.xyz;
-                q = float3(q.x * c - q.z * s, q.y, q.x * s + q.z * c);
+                q = float3(q.x * c - q.z * s, q.y - CarUp(), q.x * s + q.z * c);
                 float3 d = float3(L.x * c - L.z * s, L.y, L.x * s + L.z * c), h = _RoomCarSize.xyz;
                 float t = Through(q, d, float3(-h.x * 0.94, h.y * 0.22, -h.z * 0.97), float3(h.x * 0.94, h.y * 1.18, h.z * 0.97))
                         + Through(q, d, float3(-h.x * 0.76, h.y * 1.1, -h.z * 0.62), float3(h.x * 0.76, h.y * 1.96, h.z * 0.28));
@@ -180,7 +182,7 @@ Shader "PSX/Room"
             // WHAT THE CAR KEEPS FROM THE FLOOR (no bake knows the car): under it the body is a lid a hand and a half over the
             // floor, beside it a wall as high as its flank. Both are the plain view factors of an endless edge, 0.5 (1 - d / |d, h|),
             // over the distance d from the body's own rounded footprint, so the shade is black under the sills, soft past them and
-            // gone a car's height away.
+            // gone a car's height away. A car that is up is a lid that much higher, and a wall that begins there.
             float CarOver(float3 p, float3 N)
             {
                 if (_RoomCarSize.w < 0.5) return 1.0;
@@ -188,9 +190,10 @@ Shader "PSX/Room"
                 float3 q = p - _RoomCar.xyz;
                 float2 f = abs(float2(q.x * c - q.z * s, q.x * s + q.z * c)) - _RoomCarSize.xz * float2(0.93, 0.955) + 0.34;
                 float d = length(max(f, 0.0)) + min(max(f.x, f.y), 0.0) - 0.34;
-                float lid = 0.5 - 0.5 * d / sqrt(d * d + 0.17 * 0.17);
-                float h = _RoomCarSize.y * 1.5, o = max(d, 0.0);
-                float flank = 0.34 * (1.0 - o / sqrt(o * o + h * h));
+                float up = CarUp(), gap = 0.17 + up;
+                float lid = 0.5 - 0.5 * d / sqrt(d * d + gap * gap);
+                float h = _RoomCarSize.y * 1.5 + up, o = max(d, 0.0);
+                float flank = 0.34 * ((up > 0.0 ? o / sqrt(o * o + up * up) : 1.0) - o / sqrt(o * o + h * h));
                 float dark = 1.0 - (1.0 - lid) * (1.0 - flank);
                 if (_RoomWheel.w > 0.0)
                 {
@@ -212,7 +215,7 @@ Shader "PSX/Room"
                 if (_RoomCarSize.w < 0.5) return t;
                 float s, c; sincos(_RoomCar.w, s, c);
                 float3 q = p - _RoomCar.xyz, d = float3(R.x * c - R.z * s, R.y, R.x * s + R.z * c), h = _RoomCarSize.xyz;
-                q = float3(q.x * c - q.z * s, q.y, q.x * s + q.z * c);
+                q = float3(q.x * c - q.z * s, q.y - CarUp(), q.x * s + q.z * c);
                 inv = 1.0 / (abs(d) > 1e-4 ? d : 1e-4);
                 float3 lo = float3(-h.x, 0.0, -h.z), hi = float3(h.x, h.y * 1.7, h.z), n = min((lo - q) * inv, (hi - q) * inv), f = max((lo - q) * inv, (hi - q) * inv);
                 float in0 = max(max(n.x, max(n.y, n.z)), 0.02), out0 = min(f.x, min(f.y, f.z));

@@ -696,6 +696,7 @@ namespace PSXRacing.EditorTools
             if (only == "hoist") yield return HoistPlay();   // DeskPlayCheck.Hoist.cs
             if (only == "invite") yield return Invite();   // DeskPlayCheck.Invite.cs
             if (only == "garage") yield return GaragePlay();   // DeskPlayCheck.Garage.cs
+            if (only == "raised") yield return RaisedPlay();   // DeskPlayCheck.Raised.cs
             if (DeskSet.On && only.Contains("desk"))
             {
                 Call("PcShutDown");

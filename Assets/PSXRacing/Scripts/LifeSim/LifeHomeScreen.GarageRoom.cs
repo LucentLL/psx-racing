@@ -53,10 +53,18 @@ namespace PSXRacing.LifeSim
             bool here = InGarage(car);
             if (here) { Viewer.ShowOwned(car, CarCatalog.Get(car)); here = Viewer.Shown != null; }
             roomCar = car;
+            Viewer.CarUp = here ? StandsOn(car) : Toolbox.Raise.Ground;
             Viewer.AttachGarage(at, pick, pick == "" ? 1f : (leftInset + (W - ColWAll) * 0.5f) / W, here);
             return at;
         }
         static float ColWAll => MenuKit.HalfWidth * 2f * 0.95f;
+
+        /// <summary>What the car stands on where it is seen: a car without wheels is on stands, whatever its raise says.</summary>
+        Toolbox.Raise StandsOn(OwnedCar car)
+        {
+            var on = Toolbox.RaiseOf(S, car);
+            return on == Toolbox.Raise.Ground && car != null && car.noWheels ? Toolbox.Raise.Stands : on;
+        }
 
         // =================== the whole room ===================
 
