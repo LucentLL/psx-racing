@@ -415,6 +415,10 @@ namespace PSXRacing
             /// <summary>How far each axle's tyre still stands past the model's
             /// own wheel after the camber, metres (&lt;= 0: tucked).</summary>
             public float pokeF, pokeR;
+            /// <summary>A set of another size is on the car (WheelFit.Sized): the track and the tire width it left the factory with, for the room in its arches.</summary>
+            public bool sized;
+            public float ownTrackF, ownTrackR, ownWideF, ownWideR;
+            public ShellFit Factory() { var f = this; if (!sized) return f; f.sized = false; f.trackF = ownTrackF; f.trackR = ownTrackR; f.wheelScaleF.x = ownWideF; f.wheelScaleR.x = ownWideR; return f; }
 
             /// <summary>A tyre still stands out past the model's own wheel
             /// after the capped camber: a model edit, not a fit.</summary>

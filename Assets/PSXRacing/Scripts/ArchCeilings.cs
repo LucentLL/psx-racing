@@ -218,6 +218,7 @@ namespace PSXRacing
         public static float HubMax(CarModelDef def, CarModelLibrary.ShellFit f, int i, float steerDeg = 0f)
         {
             if (def == null) return float.PositiveInfinity;
+            if (f.sized) return LifeSim.WheelFit.HubMax(def, f.Factory(), f, i, steerDeg);   // (a set of another size: no row knows it)
             // + the arch flare the fit gave this axle (ArchFlare: a borrowed
             // shell's arch raised to take the sheet's tyre).
             if (ArchHubs.TryShellHubMax(f, i, steerDeg, out float exact))

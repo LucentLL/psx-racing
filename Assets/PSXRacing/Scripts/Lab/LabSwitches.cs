@@ -1090,6 +1090,13 @@ namespace PSXRacing
                 look = "ROLLING STOCK in town: wheels on the wall, seen on your own car before you pay. OFF: no shop; the dealer keeps selling factory wheels.",
                 env = new[] { "PSX_WHEELSHOP" }, members = new[] { "LifeSim.PlaceShops.WheelsOn" },
             });
+            Register(new LabRow
+            {
+                id = "wheeldesign", group = LabGroup.World, name = "WHEELS ON TRIAL", when = LabWhen.Now, option = true,
+                def = () => false,
+                look = "ROLLING STOCK also hangs up new wheels whose shape and name are not decided yet, in every size. OFF: only what is sold.",
+                env = new[] { "PSX_WHEELDESIGN" }, members = new[] { "LifeSim.WheelKinds.NewOnes" },
+            });
             // (12-30) Tony's had no lamp of its own: almost black on a NIGHT shift
             Register(new LabRow
             {

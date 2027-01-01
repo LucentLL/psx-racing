@@ -93,7 +93,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The tire that goes on a rim this wide: from 5.5 in by half inches.</summary>
         static readonly int[] Tires = { 175, 185, 195, 205, 215, 225, 235, 255, 265, 275, 295 };
         static int TireFor(int half) => half < MinHalf ? 165 : Tires[Mathf.Clamp(half - MinHalf, 0, Tires.Length - 1)] + 10 * Mathf.Max(0, half - MaxHalf);
-        static int HalfFor(int tireMm) { int best = MinHalf, gap = 999; for (int h = MinHalf - 1; h <= MaxHalf + 6; h++) { int g = Mathf.Abs(TireFor(h) - tireMm); if (g < gap) { gap = g; best = h; } } return best; }
+        public static int HalfFor(int tireMm) { int best = MinHalf, gap = 999; for (int h = MinHalf - 1; h <= MaxHalf + 6; h++) { int g = Mathf.Abs(TireFor(h) - tireMm); if (g < gap) { gap = g; best = h; } } return best; }
 
         /// <summary>The car's own size: the rim off its label, the width that carries its tire, the offset as assumed above.</summary>
         public static Set Stock(CarSpec s)
@@ -101,7 +101,8 @@ namespace PSXRacing.LifeSim
             var d = Rims(s?.id); int f = HalfFor(TireMm(s, 0)), r = HalfFor(TireMm(s, 1)); return new Set(new Axle(d.f, f, StockOffset(f)), new Axle(d.r, r, StockOffset(r)));
         }
         /// <summary>The tire's width on this car, mm: its own on a rim of its own width.</summary>
-        public static int Tire(CarSpec s, int axle, Axle a) { int own = TireMm(s, axle); return a.half == HalfFor(own) ? own : TireFor(a.half); }
+        public static int Tire(CarSpec s, int axle, Axle a) => TireOn(TireMm(s, axle), a);
+        public static int TireOn(int own, Axle a) => a.half == HalfFor(own) ? own : TireFor(a.half);
         /// <summary>The height of its sidewall on this car, mm: the tire is as tall as the car's own.</summary>
         public static float Sidewall(CarSpec s, int axle, Axle a) => (TallMm(s, axle) - a.dia * 25.4f) * 0.5f;
         /// <summary>As it stands on a tire: 255/40-17.</summary>

@@ -614,7 +614,7 @@ namespace PSXRacing.LifeSim
             }
             shownWheelKey = wheelKey;
             shownGeo = geo;
-            var fit = CarModelLibrary.Fit(def, geo);
+            var fit = WheelDraw.Size(CarModelLibrary.Fit(def, geo), geo, wheelKey);
             shownFit = fit;
             float sx = fit.sx;
             shownKey = def.key;
@@ -664,6 +664,7 @@ namespace PSXRacing.LifeSim
                     CarPaint.DullWheels(wheelRenderers[i]);
                     wheelFilters[i].transform.localScale =
                         Vector3.Scale(wheelFilters[i].transform.localScale, donorRatio);
+                    if (WheelDraw.Own(wheelKey, fit, geo, i, false, out var ownMesh, out var ownSheet)) { wheelFilters[i].sharedMesh = ownMesh; wheelRenderers[i].sharedMaterial = ownSheet; wheelFilters[i].transform.localScale = Vector3.one; }
                 }
             }
 

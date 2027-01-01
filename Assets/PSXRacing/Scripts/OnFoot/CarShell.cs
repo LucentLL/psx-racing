@@ -75,8 +75,8 @@ namespace PSXRacing.OnFoot
             if (at == null || def == null) return null;
             // The same fit the car races on (CarModelLibrary.Fit): stretched
             // to the spec, the sheet's track and tyres, the camber.
-            var fit = CarModelLibrary.Fit(def, spec != null ? CarModelLibrary.SpecGeometry.Of(spec)
-                                                            : CarModelLibrary.SpecGeometry.WidthOnly(widthMm));
+            var geo = spec != null ? CarModelLibrary.SpecGeometry.Of(spec) : CarModelLibrary.SpecGeometry.WidthOnly(widthMm);
+            var fit = WheelDraw.Size(CarModelLibrary.Fit(def, geo), geo, owned != null ? owned.wheelKey : null);
             float sx = fit.sx;
 
             var mat = PaintMix.MaterialFor(def, skin);   // a baked livery, or a mixed colour (paint-1224)
@@ -146,6 +146,7 @@ namespace PSXRacing.OnFoot
                 {
                     if (donorMat != null) wr.sharedMaterial = donorMat;
                     w.transform.localScale = Vector3.Scale(w.transform.localScale, donorRatio);
+                    if (WheelDraw.Own(owned.wheelKey, fit, geo, i, false, out var ownMesh, out var ownSheet)) { w.GetComponent<MeshFilter>().sharedMesh = ownMesh; wr.sharedMaterial = ownSheet; w.transform.localScale = Vector3.one; }
                 }
                 else if (wheelMat != null) wr.sharedMaterial = wheelMat;
                 // Rubber has no clear coat: what the driven cars (CarBody) and the traffic

@@ -6,8 +6,9 @@ namespace PSXRacing.LifeSim
     /// <summary>
     /// WHEELS THAT CAN BE BOUGHT (owner, 2026-12-30/31: the wheel shop), as keys beside the shells' own (OwnedCar.wheelKey, LifeState.wheelRack):
     ///   "@t:SHELL:COLOR"   TRACK WHEELS: the look of that shell's wheels, cast in magnesium, in one of six colors
-    ///   "@w:FOLDER:COLOR"  a wheel of its own, Resources/Wheels/FOLDER (a prefab with the wheel and its tire) and Resources/Wheels/FOLDER.txt, its card:
-    ///                      name / price for a set of four / "light" or "plain" / one sentence. A new folder is a new wheel; no code.
+    ///   "@w:ID:COLOR:SIZE" a wheel of its own (WheelDesign, Resources/Wheels/ID.prefab, written by Editor/WheelImport from a WHL_ folder) in a size (WheelSize),
+    ///                      and Resources/Wheels/ID.txt, its card: name / price of a set in 15 x 7 / "light" or "plain" / one sentence. No code for a new one.
+    ///                      WITHOUT A CARD IT IS NOT SOLD: the owner judges a wheel's shape and gives its name first. LAB "wheeldesign" shows those too.
     /// CarModelLibrary.Load knows them, so they are drawn wherever another shell's wheels are: garage, drive, race, replay. A name says the kind of wheel
     /// (owner, 12-30), never its spokes. LAB "wheelshop".
     /// </summary>
@@ -50,9 +51,15 @@ namespace PSXRacing.LifeSim
         /// <summary>The kinds on the wall for this car, as cast.</summary>
         public static List<string> Stock(CarSpec spec)
         {
-            var l = new List<string>(); if (spec != null) l.Add(Track + CarModelLibrary.KeyFor(spec) + ":"); foreach (var c in Cards) l.Add(Own + c.Key + ":"); return l;
+            var l = new List<string>(); if (spec != null) l.Add(Track + CarModelLibrary.KeyFor(spec) + ":"); foreach (var c in Cards) l.Add(Own + c.Key + ":");
+            if (NewOnes) foreach (var g in Resources.LoadAll<GameObject>("Wheels")) { var d = g.GetComponent<WheelDesign>(); if (d != null && !Cards.ContainsKey(d.id)) l.Add(Own + d.id + ":"); } return l;
         }
-        static Card CardOf(string key) => key.StartsWith(Own) && Cards.TryGetValue(Part(key, 1), out var c) ? c : null;
+        /// <summary>LAB "wheeldesign": the wheels nobody has judged yet are on the wall too, for looking at.</summary>
+        public static bool NewOnes = System.Environment.GetEnvironmentVariable("PSX_WHEELDESIGN") == "1";
+        static Card CardOf(string key) => !key.StartsWith(Own) ? null : Cards.TryGetValue(Part(key, 1), out var c) ? c : WheelDesign.Get(Part(key, 1)) != null ? unnamed : null;
+        static readonly Card unnamed = new Card { name = "NEW WHEEL", price = 900, light = true, says = "Cast in one piece." };
+        /// <summary>The model behind a key, or null: another shell's wheels.</summary>
+        public static WheelDesign DesignOf(string key) => !string.IsNullOrEmpty(key) && key.StartsWith(Own) ? WheelDesign.Get(Part(key, 1)) : null;
         public static string Name(string key) => key.StartsWith(Track) ? "TRACK WHEELS" : CardOf(key)?.name ?? "WHEELS";
         public static string Says(string key) => key.StartsWith(Track) ? "The look of your own, cast in magnesium." : CardOf(key)?.says ?? "";
         /// <summary>Lighter than what a car leaves the factory with: the weight the part TRACK WHEELS takes off.</summary>
@@ -71,35 +78,58 @@ namespace PSXRacing.LifeSim
             mesh = null; mat = null;
             if (!Is(key)) { var d = CarModelLibrary.Load(key); mesh = d != null ? d.wheelMesh : null; mat = CarModelLibrary.WheelMaterial(d); }
             else if (key.StartsWith(Track)) { var of = CarModelLibrary.Load(Part(key, 1)); mesh = of != null ? of.wheelMesh : null; mat = CarModelLibrary.WheelMaterial(of); }
+            else if (DesignOf(key) is WheelDesign own) { mesh = own.Build(new WheelSize.Axle(17, 16, 0), 225, 640f, false); mat = own.hd; }   // (as it hangs on the wall)
             else { var go = Resources.Load<GameObject>(Folder + Part(key, 1)); var f = go != null ? go.GetComponentInChildren<MeshFilter>(true) : null; if (f != null) { mesh = f.sharedMesh; mat = f.GetComponent<MeshRenderer>()?.sharedMaterial; } }
             if (mesh == null || mat == null) return false; PSXTexDecode.Stamp(mat); return true;
         }
         /// <summary>Its sheet in this color (the tire stays black). Null: this sheet cannot be dyed, its material is tinted.</summary>
-        static RenderTexture Dyed(Material mat, Color ink)
+        static RenderTexture Dyed(Material mat, Color ink, Texture mask = null)
         {
             var from = mat.mainTexture; var sh = Shader.Find("PSX/ShopRoom"); if (from == null || sh == null || !sh.isSupported || mat.HasProperty(PSXTexDecode.MainTexRawId) && mat.GetFloat(PSXTexDecode.MainTexRawId) > 0.5f || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return null;
             var rt = new RenderTexture(Mathf.Min(2048, from.width), Mathf.Min(2048, from.height), 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "Wheel sheet", hideFlags = HideFlags.HideAndDontSave, useMipMap = true, autoGenerateMips = true, filterMode = from.filterMode, wrapMode = from.wrapMode, anisoLevel = from.anisoLevel };
-            var m = new Material(sh); m.SetVector("_Ink", new Vector4(ink.r, ink.g, ink.b, 1f)); Graphics.Blit(from, rt, m, 1); Kill(m); return rt;
+            var m = new Material(sh); m.SetVector("_Ink", new Vector4(ink.r, ink.g, ink.b, 1f)); m.SetFloat("_ByMask", mask != null ? 1f : 0f); if (mask != null) m.SetTexture("_Mask", mask); Graphics.Blit(from, rt, m, 1); Kill(m); return rt;
+        }
+        // the sheets of the shop's own wheels, by design, color and light or not: the size changes the mesh only
+        static readonly Dictionary<string, Material> sheets = new Dictionary<string, Material>();
+        static string SheetKey(string key, bool light) => Part(key, 1) + ":" + Paints[PaintOf(key)].id + (light ? ":low" : "");
+        /// <summary>The material a wheel of the shop's own wears in the color of its key. Kept until nobody wears or stores that color.</summary>
+        public static Material Sheet(string key, bool light)
+        {
+            var d = DesignOf(key); if (d == null) return null; string k = SheetKey(key, light); if (sheets.TryGetValue(k, out var m) && m != null) return m; var from = light ? d.low : d.hd; if (from == null) return null;
+            m = new Material(from) { name = "Wheel " + k, hideFlags = HideFlags.HideAndDontSave }; int paint = PaintOf(key); var rt = paint > 0 ? Dyed(from, Paints[paint].ink, light ? d.maskLow : d.maskHd) : null; if (rt != null) m.mainTexture = rt; CarHD.KeepOwn(m); sheets[k] = m; return m;
         }
         static readonly Dictionary<string, CarModelDef> made = new Dictionary<string, CarModelDef>();
         /// <summary>He has left the shop: the colors he only looked at go, those somebody wears or stores stay.</summary>
         public static void Forget(LifeState s)
         {
+            var worn = new HashSet<string>(); if (s != null) { foreach (var k in s.wheelRack) if (DesignOf(k) != null) { worn.Add(SheetKey(k, false)); worn.Add(SheetKey(k, true)); } foreach (var c in s.cars) if (c != null && DesignOf(c.wheelKey) != null) { worn.Add(SheetKey(c.wheelKey, false)); worn.Add(SheetKey(c.wheelKey, true)); } }
+            foreach (var k in new List<string>(sheets.Keys)) if (!worn.Contains(k)) { var m = sheets[k]; sheets.Remove(k); if (m == null) continue; if (m.mainTexture is RenderTexture r) { r.Release(); Kill(r); } Kill(m); }
             var all = new List<string>(made.Keys); foreach (var k in all)
             {
                 if (s != null && (s.wheelRack.Contains(k) || s.cars.Exists(c => c != null && c.wheelKey == k))) continue; var d = made[k]; made.Remove(k); CarModelLibrary.Drop(k); if (d == null) continue;
-                if (d.wheelMaterial != null) { if (d.wheelMaterial.mainTexture is RenderTexture rt) { rt.Release(); Kill(rt); } Kill(d.wheelMaterial); } Kill(d.gameObject);
+                if (d.wheelMaterial != null && DesignOf(k) == null) { if (d.wheelMaterial.mainTexture is RenderTexture rt) { rt.Release(); Kill(rt); } Kill(d.wheelMaterial); } Kill(d.gameObject);
             }
+            WheelDesign.Forget(Meshes());
         }
+        /// <summary>The meshes the kept sets are drawn with.</summary>
+        static HashSet<Mesh> Meshes() { var h = new HashSet<Mesh>(); foreach (var d in made.Values) if (d != null && d.wheelMesh != null) h.Add(d.wheelMesh); return h; }
         static void Kill(Object o) { if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
 
         /// <summary>The shell that carries this wheel, as CarModelLibrary hands out any other shell's; null: it is not in this build.</summary>
         internal static CarModelDef Def(string key)
         {
-            string name = Name(key); int paint = PaintOf(key); if (!Cast(key, out var mesh, out var mat)) { Debug.LogWarning("WheelKinds: no wheel for '" + key + "'"); return null; }
+            if (DesignOf(key) != null) return Shop(key); string name = Name(key); int paint = PaintOf(key); if (!Cast(key, out var mesh, out var mat)) { Debug.LogWarning("WheelKinds: no wheel for '" + key + "'"); return null; }
             var own = new Material(mat) { name = "Wheel " + key, hideFlags = HideFlags.HideAndDontSave }; var sheet = paint > 0 ? Dyed(mat, Paints[paint].ink) : null; if (sheet != null) { own.mainTexture = sheet; if (CarHD.OriginalOf(mat.mainTexture) != mat.mainTexture) CarHD.KeepOwn(own); }   // (dyed from the HD sheet: its normal and roughness maps stay)
             else if (own.HasProperty("_Color")) { var c = own.color; var k = Paints[paint].ink; own.color = new Color(c.r * k.r, c.g * k.g, c.b * k.b, c.a); }
             var o = new GameObject("Wheel " + key) { hideFlags = HideFlags.HideAndDontSave }; o.SetActive(false); var d = o.AddComponent<CarModelDef>(); d.key = key; d.displayName = Part(key, 2) == Used ? name + ", USED" : paint == 0 ? name : name + ", " + Paints[paint].name; d.wheelMesh = mesh; d.wheelMaterial = own; made[key] = d; return d;
+        }
+
+        /// <summary>The shop's own wheel as a shell that carries it: the mesh as on the wall, its color, and the size in its name.</summary>
+        static CarModelDef Shop(string key)
+        {
+            if (!Cast(key, out var mesh, out _)) return null; var o = new GameObject("Wheel " + key) { hideFlags = HideFlags.HideAndDontSave }; o.SetActive(false); var d = o.AddComponent<CarModelDef>(); d.key = key; int paint = PaintOf(key);
+            d.displayName = Name(key) + (paint == 0 ? "" : ", " + Paints[paint].name) + (WheelSize.Read(key, out var z) ? ", " + z.f.dia + "X" + z.f.Inches.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + (z.Staggered ? " / " + z.r.dia + "X" + z.r.Inches.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "") : "");
+            d.wheelMesh = mesh; d.wheelMaterial = Sheet(key, false); made[key] = d; return d;
         }
 
         // ---- on a car ----------------------------------------------------------------------------------------------------------------------

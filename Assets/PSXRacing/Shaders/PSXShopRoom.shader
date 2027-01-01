@@ -112,8 +112,8 @@ Shader "PSX/ShopRoom"
             #pragma vertex vert_img
             #pragma fragment frag
             #include "UnityCG.cginc"
-            sampler2D _MainTex; float4 _Ink;
-            float4 frag(v2f_img i) : SV_Target { float4 t = tex2D(_MainTex, i.uv); return float4(t.rgb * lerp(1, _Ink.rgb, smoothstep(0.045, 0.15, max(t.r, max(t.g, t.b)))), t.a); }
+            sampler2D _MainTex, _Mask; float4 _Ink; float _ByMask;   // (_Mask: where the color goes, for a wheel that brings one)
+            float4 frag(v2f_img i) : SV_Target { float4 t = tex2D(_MainTex, i.uv); return float4(t.rgb * lerp(1, _Ink.rgb, _ByMask > 0.5 ? tex2D(_Mask, i.uv).r : smoothstep(0.045, 0.15, max(t.r, max(t.g, t.b)))), t.a); }
             ENDCG
         }
     }

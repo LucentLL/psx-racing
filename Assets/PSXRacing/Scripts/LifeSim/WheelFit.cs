@@ -36,18 +36,19 @@ namespace PSXRacing.LifeSim
         public static Verdict Of(CarSpec spec, WheelSize.Set z)
         {
             if (spec == null) return default; string k = spec.id + "|" + CarModelLibrary.KeyFor(spec) + "|" + z; if (known.TryGetValue(k, out var v)) return v;
-            var def = CarModelLibrary.Load(CarModelLibrary.KeyFor(spec)); var own = CarModelLibrary.Fit(def, spec); var f = Sized(own, spec, z); v = Axle(spec, def, own, f, z, 0); var r = Axle(spec, def, own, f, z, 1);
+            var def = CarModelLibrary.Load(CarModelLibrary.KeyFor(spec)); var own = CarModelLibrary.Fit(def, spec); var f = Sized(own, CarModelLibrary.SpecGeometry.Of(spec), z); v = Axle(spec, def, own, f, z, 0); var r = Axle(spec, def, own, f, z, 1);
             if (r.result > v.result || r.result == v.result && r.outMm > v.outMm) v = r; if (known.Count > 400) known.Clear(); known[k] = v; return v;
         }
 
         /// <summary>The car's fit with this set on it: the wheels further out or in and the tires wider or narrower, the body as it was (its arches are not drawn
         /// out for them, and they stand upright as its own do).</summary>
-        public static CarModelLibrary.ShellFit Sized(CarModelLibrary.ShellFit f, CarSpec spec, WheelSize.Set z)
+        public static CarModelLibrary.ShellFit Sized(CarModelLibrary.ShellFit f, CarModelLibrary.SpecGeometry g, WheelSize.Set z)
         {
-            var own = WheelSize.Stock(spec);
+            if (f.sized) f = f.Factory(); f.sized = true; f.ownTrackF = f.trackF; f.ownTrackR = f.trackR; f.ownWideF = f.wheelScaleF.x; f.ownWideR = f.wheelScaleR.x;
             for (int i = 0; i < 2; i++)
             {
-                float move = (own.Of(i).offset - z.Of(i).offset) * 0.001f, was = WheelSize.Tire(spec, i, own.Of(i)), t = WheelSize.Tire(spec, i, z.Of(i)), more = (t - was) * 0.0005f;
+                int mine = i == 0 || g.tyreRWidthMm <= 0 ? g.tyreFWidthMm : g.tyreRWidthMm; if (mine <= 0) mine = 205;
+                float move = (WheelSize.StockOffset(WheelSize.HalfFor(mine)) - z.Of(i).offset) * 0.001f, was = mine, t = WheelSize.TireOn(mine, z.Of(i)), more = (t - was) * 0.0005f;
                 if (i == 0) { f.trackF += 2f * move; f.wheelScaleF.x *= t / was; f.pokeF += move + more; } else { f.trackR += 2f * move; f.wheelScaleR.x *= t / was; f.pokeR += move + more; }
             }
             return f;

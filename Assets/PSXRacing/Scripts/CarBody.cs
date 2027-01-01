@@ -80,7 +80,7 @@ namespace PSXRacing
             // reference width): honour it and drop the rest of the sheet.
             var g = specGeometry.widthMm == widthMm ? specGeometry
                   : CarModelLibrary.SpecGeometry.WidthOnly(widthMm);
-            return CarModelLibrary.Fit(def, g);
+            return WheelDraw.Size(CarModelLibrary.Fit(def, g), g, wheelKey);
         }
 
         /// <summary>The fit as Apply puts it on the car: <see cref="Fit"/>
@@ -352,6 +352,15 @@ namespace PSXRacing
             var ratio = CarModelLibrary.WheelRatio(def, donor);
             var mat = CarModelLibrary.WheelMaterial(donor);
             PSXTexDecode.Stamp(mat);
+            if (LifeSim.WheelKinds.DesignOf(wheelKey) != null)   // (a wheel of the shop's own: made for this car in its size, the light one on the road)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    if (!WheelDraw.Own(wheelKey, Applied, specGeometry, i, true, out var mesh, out var sheet)) continue; if (wheelFilters[i] != null) wheelFilters[i].sharedMesh = mesh;
+                    if (wheelRenderers[i] != null) wheelRenderers[i].sharedMaterial = sheet; CarPaint.DullWheels(wheelRenderers[i]); if (wheelHolders[i] != null) wheelHolders[i].localScale = Vector3.one;
+                }
+                return;
+            }
             for (int i = 0; i < 4; i++)
             {
                 if (wheelFilters[i] != null) wheelFilters[i].sharedMesh = donor.wheelMesh;
