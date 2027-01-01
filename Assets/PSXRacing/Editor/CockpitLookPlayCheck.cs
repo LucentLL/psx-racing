@@ -24,6 +24,16 @@ namespace PSXRacing.EditorTools
         internal static bool pictures;
         public static void Sheet() { pictures = true; Run(); }
 
+        /// <summary>The arms' own checks alone: -executeMethod PSXRacing.EditorTools.CockpitLookPlayCheck.Arms -nographics -> PSXRacing_cockpitlook_arms.txt</summary>
+        public static void Arms()
+        {
+            log = new StringBuilder(); fails = 0;
+            try { CockpitArmsShots.SelfTest((ok, what, got) => Check(ok, what, got)); } catch (System.Exception e) { Check(false, "it runs through", e); }
+            log.AppendLine(fails == 0 ? "ALL HOLD" : fails + " FAIL");
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_cockpitlook_arms.txt"), log.ToString());
+            EditorApplication.Exit(fails == 0 ? 0 : 1);
+        }
+
         internal static StringBuilder log;
         internal static int fails;
         static bool wasHold, wasMove;

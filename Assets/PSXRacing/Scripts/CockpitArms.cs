@@ -594,6 +594,8 @@ namespace PSXRacing
             /// <summary>Away, phase 1: flying on from one rest to another (the
             /// lever to the shifter), not off the rim.</summary>
             public bool fromRest;
+            /// <summary>Let go in a wide turn (LetGo, Uncross), not off for a shift or the brake: it waits where it always did.</summary>
+            public bool lets;
             /// <summary>Slide: the way round the rim it is held from going (+1
             /// up, -1 down its own side).</summary>
             public float slideSign;
@@ -877,7 +879,7 @@ namespace PSXRacing
                 float co = ClimbOf(o);
                 if (co < LowOf(o) + 10f || co > Far - 10f) return;   // at an end itself
                 Leave(h);
-                h.free = true;
+                h.free = h.lets = true;
                 LetGos++;
             }
 
@@ -905,7 +907,7 @@ namespace PSXRacing
                 Hand go = Mathf.Abs(Omega) > 20f ? (ClimbRate(L) < 0f ? L : R)
                         : (Mathf.Abs(ClimbOf(L) - rest) > Mathf.Abs(ClimbOf(R) - rest) ? L : R);
                 Leave(go);
-                go.free = true;
+                go.free = go.lets = true;
                 LetGos++;
             }
 
@@ -971,7 +973,7 @@ namespace PSXRacing
             /// <summary>Off the rim: released, then down to where it rests.</summary>
             void Leave(Hand h)
             {
-                h.mode = Mode.Away; h.kind = Kind.Reach;
+                h.mode = Mode.Away; h.kind = Kind.Reach; h.lets = false;
                 h.phase = 0; h.t = 0f; h.hold = HoldSec;
                 h.brake = h.free = false;
                 h.cartGen++;
@@ -993,13 +995,14 @@ namespace PSXRacing
                 else if (brake && !h.brake)
                 {
                     // from the shifter (or on its way back): to the lever
-                    h.brake = true; h.free = false;
+                    h.brake = true; h.free = h.lets = false;
                     if (h.phase != 0) { h.phase = 1; h.t = 0f; h.cartGen++; h.fromRest = true; }
                 }
                 else if (shift)
                 {
                     h.hold = HoldSec; h.free = false;
-                    if (h.phase == 3) { h.phase = 1; h.t = 0f; h.cartGen++; h.fromRest = true; Reaches++; }
+                    bool over = RealPlaces && h.lets && h.phase != 0; h.lets = false;   // (from where it waited to the knob)
+                    if (h.phase == 3 || over) { h.phase = 1; h.t = 0f; h.cartGen++; h.fromRest = true; Reaches++; }
                 }
                 h.t += dt;
                 switch (h.phase)
@@ -1007,9 +1010,9 @@ namespace PSXRacing
                     case 0: h.relaxT = 1f; h.openT = 0.2f; if (h.t >= ReleaseSec) { h.phase = 1; h.t = 0f; h.cartGen++; h.fromRest = false; } break;
                     case 1 when h.brake && Flat: case 2 when h.brake && Flat && brake:
                         h.relaxT = 0.12f; h.openT = 0.85f; if (h.phase == 1 && h.t >= DropSec) { h.phase = 2; h.t = 0f; } break;
-                    case 1: h.relaxT = h.brake ? 0.15f : RealPlaces ? 0.3f : 1f; h.openT = 0f; if (h.t >= DropSec) { h.phase = 2; h.t = 0f; } break;
+                    case 1: h.relaxT = h.brake ? 0.15f : RealPlaces && !h.lets ? 0.3f : 1f; h.openT = 0f; if (h.t >= DropSec) { h.phase = 2; h.t = 0f; } break;
                     case 2:
-                        h.relaxT = RealPlaces ? (h.brake ? 0.15f : 0.08f) : h.brake ? 0f : 1f; h.openT = 0f;
+                        h.relaxT = RealPlaces && !h.lets ? (h.brake ? 0.15f : 0.08f) : h.brake ? 0f : 1f; h.openT = 0f;
                         h.hold -= dt;
                         if (h.brake && !brake)
                         {
@@ -1310,7 +1313,7 @@ namespace PSXRacing
                 pos = boxes.at - up * PalmDepth - rot * data.right.tube;
                 return;
             }
-            if (RealPlaces)
+            if (RealPlaces && !h.lets)
             {
                 // Palm down on it from above, the thumb on his side; across the lever, which lies nearly flush in its slot.
                 rot = h.brake ? Quaternion.LookRotation(new Vector3(0.50f, -0.05f, 0.86f), new Vector3(0.3f, -1f, 0f))
@@ -1363,7 +1366,9 @@ namespace PSXRacing
                             tr = a.startRot; tf = a.startForeRot;
                             u = Mathf.Clamp01(h.t / Planner.ReleaseSec);
                         }
-                        else if (h.phase == 1) { tp = ap; tr = tf = ar; u = Mathf.Clamp01(h.t / Planner.DropSec); arc = Vector3.down * (RealPlaces && !h.left && !(h.brake && Plan.Flat) ? -0.05f : 0.04f); }
+                        else if (h.phase == 1) { tp = ap; tr = tf = ar; u = Mathf.Clamp01(h.t / Planner.DropSec); arc = !RealPlaces || h.lets || h.left || h.brake && Plan.Flat ? Vector3.down * 0.04f
+                            // (off the rim: out past it and toward him first, then down; from one to the other: up off it)
+                            : h.fromRest ? Vector3.up * 0.05f : new Vector3(0.08f, 0.02f, 0f) + WheelFace * 0.06f; }
                         else if (h.phase == 2) { tp = ap; tr = tf = ar; u = 1f; }
                         else
                         {
