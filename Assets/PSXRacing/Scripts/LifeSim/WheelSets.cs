@@ -10,7 +10,7 @@ namespace PSXRacing.LifeSim
     {
         /// <summary>The shell whose wheels this car wears.</summary>
         public static string Current(OwnedCar car, CarSpec spec) =>
-            !string.IsNullOrEmpty(car.wheelKey) ? car.wheelKey : CarModelLibrary.KeyFor(spec);
+            WheelKinds.Worn(car, !string.IsNullOrEmpty(car.wheelKey) ? car.wheelKey : CarModelLibrary.KeyFor(spec));
 
         /// <summary>What a set is called: the shell's own generic name.</summary>
         public static string Label(string key)
@@ -30,7 +30,7 @@ namespace PSXRacing.LifeSim
         public static void Store(LifeState s, OwnedCar car, CarSpec spec)
         {
             if (car.noWheels) return;
-            s.wheelRack.Add(Current(car, spec));
+            s.wheelRack.Add(Current(car, spec));   // (the car still knows which ones were on it: PUT BACK, and the weight of the next set)
             car.noWheels = true;
         }
 
@@ -39,8 +39,9 @@ namespace PSXRacing.LifeSim
         public static void Fit(LifeState s, OwnedCar car, CarSpec spec, string key)
         {
             if (!s.wheelRack.Remove(key)) return;
-            if (!car.noWheels) s.wheelRack.Add(Current(car, spec));
-            car.wheelKey = key == CarModelLibrary.KeyFor(spec) ? "" : key;
+            string had = Current(car, spec);
+            if (!car.noWheels) s.wheelRack.Add(had);
+            WheelKinds.Wear(car, spec, key, had);
             car.noWheels = false;
         }
     }

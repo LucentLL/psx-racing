@@ -1,0 +1,106 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.LifeSim
+{
+    /// <summary>
+    /// WHEELS THAT CAN BE BOUGHT (owner, 2026-12-30/31: the wheel shop), as keys beside the shells' own (OwnedCar.wheelKey, LifeState.wheelRack):
+    ///   "@t:SHELL:COLOR"   TRACK WHEELS: the look of that shell's wheels, cast in magnesium, in one of six colors
+    ///   "@w:FOLDER:COLOR"  a wheel of its own, Resources/Wheels/FOLDER (a prefab with the wheel and its tire) and Resources/Wheels/FOLDER.txt, its card:
+    ///                      name / price for a set of four / "light" or "plain" / one sentence. A new folder is a new wheel; no code.
+    /// CarModelLibrary.Load knows them, so they are drawn wherever another shell's wheels are: garage, drive, race, replay. A name says the kind of wheel
+    /// (owner, 12-30), never its spokes. LAB "wheelshop".
+    /// </summary>
+    public static class WheelKinds
+    {
+        public const string Track = "@t:", Own = "@w:", Folder = "Wheels/";
+        public static bool Is(string key) => !string.IsNullOrEmpty(key) && key[0] == '@';
+        static string Part(string key, int i) { var p = key.Split(':'); return p.Length > i ? p[i] : ""; }
+
+        /// <summary>The colors a set is sold in; the metal under it is gray, so white is more than white.</summary>
+        public static readonly (string id, string name, Color ink, Color chip)[] Paints =
+        {
+            ("", "AS CAST", Color.white, new Color(0.66f, 0.67f, 0.69f)), ("graphite", "GRAPHITE", new Color(0.46f, 0.47f, 0.50f), new Color(0.27f, 0.28f, 0.30f)), ("gold", "GOLD", new Color(1.20f, 0.86f, 0.38f), new Color(0.78f, 0.58f, 0.25f)),
+            ("bronze", "BRONZE", new Color(0.80f, 0.53f, 0.32f), new Color(0.47f, 0.31f, 0.19f)), ("white", "WHITE", new Color(1.55f, 1.55f, 1.52f), new Color(0.93f, 0.93f, 0.91f)), ("black", "BLACK", new Color(0.20f, 0.20f, 0.21f), new Color(0.09f, 0.09f, 0.10f)),
+        };
+        public static int PaintOf(string key) { string c = Is(key) ? Part(key, 2) : ""; for (int i = 0; i < Paints.Length; i++) if (Paints[i].id == c) return i; return 0; }
+        public static string InPaint(string key, int paint) => Part(key, 0) + ":" + Part(key, 1) + ":" + Paints[Mathf.Clamp(paint, 0, Paints.Length - 1)].id;
+
+        // ---- the cards of the wheels that have a folder ------------------------------------------------------------------------------------
+        sealed class Card { public string name, says = ""; public int price; public bool light; }
+        static Dictionary<string, Card> cards;
+        static Dictionary<string, Card> Cards
+        {
+            get
+            {
+                if (cards != null) return cards; cards = new Dictionary<string, Card>();
+                foreach (var t in Resources.LoadAll<TextAsset>("Wheels"))
+                {
+                    var l = t.text.Replace("\r", "").Split('\n'); if (l.Length < 3 || !int.TryParse(l[1].Trim(), out int p)) { Debug.LogWarning("WheelKinds: the card of " + t.name + " cannot be read"); continue; }
+                    cards[t.name] = new Card { name = l[0].Trim().ToUpperInvariant(), price = p, light = l[2].Trim() == "light", says = l.Length > 3 ? l[3].Trim() : "" };
+                }
+                return cards;
+            }
+        }
+
+        /// <summary>The kinds on the wall for this car, as cast.</summary>
+        public static List<string> Stock(CarSpec spec)
+        {
+            var l = new List<string>(); if (spec != null) l.Add(Track + CarModelLibrary.KeyFor(spec) + ":"); foreach (var c in Cards) l.Add(Own + c.Key + ":"); return l;
+        }
+        static Card CardOf(string key) => key.StartsWith(Own) && Cards.TryGetValue(Part(key, 1), out var c) ? c : null;
+        public static string Name(string key) => key.StartsWith(Track) ? "TRACK WHEELS" : CardOf(key)?.name ?? "WHEELS";
+        public static string Says(string key) => key.StartsWith(Track) ? "The look of your own, cast in magnesium." : CardOf(key)?.says ?? "";
+        /// <summary>Lighter than what a car leaves the factory with: the weight the part TRACK WHEELS takes off.</summary>
+        public static bool Light(string key) => Is(key) && (key.StartsWith(Track) || (CardOf(key)?.light ?? false));
+        /// <summary>A set of four for this car, on the car: the track wheels cost what they cost everywhere.</summary>
+        public static int Tag(LifeState s, OwnedCar car, CarSpec spec, string key)
+        {
+            if (!key.StartsWith(Track)) { var c = CardOf(key); return c == null ? 0 : c.price; }
+            var o = Upgrades.OfferFor(s, car, spec, Upgrades.Mod.TrackWheels); return o.price + o.labor;
+        }
+
+        // ---- the drawn thing ---------------------------------------------------------------------------------------------------------------
+        /// <summary>The shell that carries this wheel, as CarModelLibrary hands out any other shell's; null: it is not in this build.</summary>
+        internal static CarModelDef Def(string key)
+        {
+            Mesh mesh = null; Material mat = null; string name = Name(key); int paint = PaintOf(key);
+            if (key.StartsWith(Track)) { var of = CarModelLibrary.Load(Part(key, 1)); mesh = of != null ? of.wheelMesh : null; mat = CarModelLibrary.WheelMaterial(of); }
+            else { var go = Resources.Load<GameObject>(Folder + Part(key, 1)); var f = go != null ? go.GetComponentInChildren<MeshFilter>(true) : null; if (f != null) { mesh = f.sharedMesh; mat = f.GetComponent<MeshRenderer>()?.sharedMaterial; } }
+            if (mesh == null || mat == null) { Debug.LogWarning("WheelKinds: no wheel for '" + key + "'"); return null; }
+            PSXTexDecode.Stamp(mat); var own = new Material(mat) { name = "Wheel " + key, hideFlags = HideFlags.HideAndDontSave }; if (own.HasProperty("_Color")) { var c = own.color; var k = Paints[paint].ink; own.color = new Color(c.r * k.r, c.g * k.g, c.b * k.b, c.a); }
+            var o = new GameObject("Wheel " + key) { hideFlags = HideFlags.HideAndDontSave }; o.SetActive(false); var d = o.AddComponent<CarModelDef>(); d.key = key; d.displayName = paint == 0 ? name : name + ", " + Paints[paint].name; d.wheelMesh = mesh; d.wheelMaterial = own; return d;
+        }
+
+        // ---- on a car ----------------------------------------------------------------------------------------------------------------------
+        /// <summary>What the car wears, named as it is sold: a car with the part TRACK WHEELS wears those.</summary>
+        public static string Worn(OwnedCar car, string key) => PlaceShops.WheelsOn && !Is(key) && Upgrades.HasMod(car, Upgrades.Mod.TrackWheels) ? Track + key + ":" : key;
+        /// <summary>The key as the car keeps it, and the weight that goes with it. Old sets of shells say nothing about weight and change none.</summary>
+        public static void Wear(OwnedCar car, CarSpec spec, string key, string had)
+        {
+            string own = CarModelLibrary.KeyFor(spec); car.wheelKey = key == own || key == Track + own + ":" ? "" : key;
+            if (Is(key) || Is(had)) Upgrades.SetMod(car, Upgrades.Mod.TrackWheels, Light(key));
+        }
+
+        // ---- at the counter ----------------------------------------------------------------------------------------------------------------
+        /// <summary>His car stands outside (he came in it, and it has wheels to take off).</summary>
+        public static bool CarHere(LifeState s) => Town.TownReturn.Pending && PlaceShops.Here(s, PlaceShops.WheelsId) && s.ActiveCar != null && !s.ActiveCar.noWheels;
+        public static int Price(LifeState s, OwnedCar car, CarSpec spec, string key) => Relations.Price(s, PlaceShops.WheelsId, Tag(s, car, spec, key));
+        /// <summary>Putting on a set he brought from his garage.</summary>
+        public const int MountFee = 40;
+
+        public static string No(LifeState s, OwnedCar car, CarSpec spec, string key, bool his)
+        {
+            if (s == null || car == null || spec == null || (his ? !s.wheelRack.Contains(key) : Tag(s, car, spec, key) <= 0)) return "NOT FOR SALE";
+            if (!PlaceShops.Here(s, PlaceShops.WheelsId)) return "PAID AT THE COUNTER";
+            if (!car.noWheels && WheelSets.Current(car, spec) == key) return "ON YOUR CAR NOW";
+            if (his && !CarHere(s)) return "YOUR CAR IS AT HOME"; int p = his ? MountFee : Price(s, car, spec, key); return s.money < p ? MenuKit.Money(p - s.money) + " SHORT" : null;
+        }
+        /// <summary>Paid. They put it on the car if it is here, and the old set goes to STORED WHEELS; else the new one does. The reason it was not, or null.</summary>
+        public static string Buy(LifeState s, OwnedCar car, CarSpec spec, string key, bool his)
+        {
+            string no = No(s, car, spec, key, his); if (no != null) return no; int p = his ? MountFee : Price(s, car, spec, key); s.money -= p; if (!his) s.wheelRack.Add(key); bool on = CarHere(s); if (on) WheelSets.Fit(s, car, spec, key);
+            if (s.calendarLog != null) s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": " + (his ? "had " : "bought ") + WheelSets.Label(key).ToLowerInvariant() + (his ? " put on" : "") + " at Rolling Stock - " + MenuKit.Money(p)); return null;
+        }
+    }
+}

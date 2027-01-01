@@ -1259,6 +1259,7 @@ namespace PSXRacing
         {
             if (string.IsNullOrEmpty(key)) key = Default;
             if (cache.TryGetValue(key, out var hit)) return hit;
+            if (LifeSim.WheelKinds.Is(key)) { var w = LifeSim.WheelKinds.Def(key); if (w != null) cache[key] = w; return w; }   // (a set from the wheel shop: only its wheel)
 
             var go = PSXTexDecode.LoadPrefab(ResourceDir + key);
             var def = go != null ? go.GetComponent<CarModelDef>() : null;

@@ -57,7 +57,7 @@ namespace PSXRacing.EditorTools
                 int offMap = System.Array.FindAll(Places.All, p => p.offMap).Length, mags = RaceFootage.Up ? 2 : 0, dyno = Dyno.Up && ShopTalk.On ? 1 : 0, drag = DragVisit.InMenu ? 1 : 0;   // LAB "footage", "dyno", "dragstrip"
                 int drags = System.Array.FindAll(Events.All, e => e.drag).Length;
                 Check(offMap == 2 + drags && System.Array.TrueForAll(Places.All, p => p.ev == null || p.ev.drag == p.offMap), "two addresses have no marker, the magazines (RaceFootage), and the drag events, which are held at the strip's", offMap);
-                Check(Places.All.Length == 11 + Clubs.All.Length + Events.All.Length + 1 + Relations.HiddenIds.Length + 2,
+                Check(Places.All.Length == 11 + Clubs.All.Length + Events.All.Length + 1 + Relations.HiddenIds.Length + 2 + 2,   // (and the clothing shop and the wheel shop, PlaceShops)
                       "the paper, the dealer, the yard, the mechanic, the paint shop, the events board, the tow truck, the taxi, the insurer, the drag strip, the dyno, every club, every event, one test place, the two hidden shops (round RELATIONS) and the two magazines",
                       Places.All.Length);
 

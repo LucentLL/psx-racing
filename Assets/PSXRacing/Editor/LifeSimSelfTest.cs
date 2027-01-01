@@ -248,10 +248,10 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestTapeHits), TestTapeHits);
             Guard(nameof(TestTapeFacing), TestTapeFacing);   // camcorder tapes: LifeSimSelfTest.Tapes.cs
             RunFootageRules();   // 12-25 one way, once: LifeSimSelfTest.Footage.cs
-            Guard(nameof(TestPlaces), () => { HomeMenu.On = true; try { TestPlaces(); } finally { HomeMenu.On = false; } });   // the house menu's known places: LifeSimSelfTest.Places.cs
+            Guard(nameof(TestPlaces), () => { HomeMenu.On = true; try { NoShops(TestPlaces); } finally { HomeMenu.On = false; } });   // the house menu's known places: LifeSimSelfTest.Places.cs
             Guard(nameof(TestShops), () => { HomeMenu.On = true; try { TestShops(); } finally { HomeMenu.On = false; } });   // the shops (v32): LifeSimSelfTest.Shops.cs
-            Guard(nameof(TestRelations), () => { HomeMenu.On = true; try { TestRelations(); } finally { HomeMenu.On = false; } });   // round RELATIONS: LifeSimSelfTest.Relations.cs
-            Guard(nameof(TestMenuOpen), () => { HomeMenu.On = true; try { TestMenuOpen(); } finally { HomeMenu.On = false; } });   // round MENU-OPEN: LifeSimSelfTest.MenuOpen.cs
+            Guard(nameof(TestRelations), () => { HomeMenu.On = true; try { NoShops(TestRelations); } finally { HomeMenu.On = false; } });   // round RELATIONS: LifeSimSelfTest.Relations.cs
+            Guard(nameof(TestMenuOpen), () => { HomeMenu.On = true; try { NoShops(TestMenuOpen); } finally { HomeMenu.On = false; } });   // round MENU-OPEN: LifeSimSelfTest.MenuOpen.cs
             Guard(nameof(TestPhoneTalk), () => { HomeMenu.On = true; try { TestPhoneTalk(); } finally { HomeMenu.On = false; } });   // the phone as conversations (v36): LifeSimSelfTest.PhoneTalk.cs
             Guard(nameof(TestOnePhone), TestOnePhone);   // in its base or in the hand: LifeSimSelfTest.PhoneEvents.cs
             Guard(nameof(TestCarsTold), TestCarsTold);   // two cars of one name, told apart on the phone
