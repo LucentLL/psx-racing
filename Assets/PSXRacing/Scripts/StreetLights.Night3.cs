@@ -59,7 +59,7 @@ namespace PSXRacing
         static Vector2 n3Origin = new Vector2(float.NaN, float.NaN);
         static float n3BaseY = float.NaN;
         static bool n3BuiltOn;
-        static Vector4 n3BuiltShape;
+        static Vector4 n3BuiltShape; static float n3BuiltLow = 1f;
         static bool n3Uptown;
         static float n3MeshAt = -99f;
         static int n3Lamps, n3Mercs;
@@ -119,7 +119,7 @@ namespace PSXRacing
             var origin = new Vector2(Mathf.Round(eye.x / N3StepM) * N3StepM - span * 0.5f, Mathf.Round(eye.z / N3StepM) * N3StepM - span * 0.5f);
             // a mirror or the reflection probe draws with the window the game's view built (it holds all they see)
             if (!mayRebuild && !remade && !float.IsNaN(n3Origin.x)) origin = n3Origin;
-            var shape = new Vector4(N3PoolM, N3PoolGain, N3GlowM, N3GlowGain);
+            var shape = new Vector4(N3PoolM, N3PoolGain, N3GlowM, N3GlowGain); float low = LowLampNow;   // (light-1231: StreetLights.LowLamps.cs)
             // a lamp change (streamed tiles; the ring's edge is past the far plane) is gathered at most twice a second
             // (NIGHT 4, 4b) a batch of lamps' rays back from the job threads: read a few a frame
             if (OccOn) N4Tick();
@@ -131,11 +131,11 @@ namespace PSXRacing
             bool lampsChanged = n3MeshVersion != n3Version && (Time.unscaledTime - n3MeshAt > 0.5f || n3Mesh == null || !Application.isPlaying || n3ForceGather);
             n3ForceGather = false;
             bool uptown = City.UptownFacades.Lamps;   // (uptown-1224) the uneven street light, live
-            if (lampsChanged || uptown != n3Uptown || shape != n3BuiltShape || n3BuiltOn != StreetOn || remade || origin != n3Origin)
+            if (lampsChanged || uptown != n3Uptown || shape != n3BuiltShape || low != n3BuiltLow || n3BuiltOn != StreetOn || remade || origin != n3Origin)
             {
                 n3Uptown = uptown;
-                if (lampsChanged || shape != n3BuiltShape || remade || n3BuiltOn != StreetOn) { N3BuildMesh(); n3MeshAt = Time.unscaledTime; }
-                n3BuiltShape = shape; n3BuiltOn = StreetOn; n3Origin = origin;
+                if (lampsChanged || shape != n3BuiltShape || low != n3BuiltLow || remade || n3BuiltOn != StreetOn) { N3BuildMesh(); n3MeshAt = Time.unscaledTime; }
+                n3BuiltShape = shape; n3BuiltLow = low; n3BuiltOn = StreetOn; n3Origin = origin;
                 N3Splat(origin, span);
             }
             FieldLamps = n3Lamps; FieldMercuryLamps = n3Mercs;
@@ -191,6 +191,7 @@ namespace PSXRacing
                             e.ground = Physics.Raycast(e.pos + Vector3.down * 0.3f, Vector3.down, out var gh, 60f, ~(1 << 2), QueryTriggerInteraction.Ignore) ? gh.point.y : e.pos.y - 9f;
                         }
                         if (e.pos.y - e.ground > 15f) hy = e.ground + N3MastLiftM;
+                        float lk = LowLampK(e.pos.y - e.ground); pool *= lk; glow *= lk;
                     }
                     // (LightWalls) at most N4HeadOverGroundM over its own ground: whole on that ground, gone 5.5 m under it
                     if (LightWalls && (Application.isPlaying || N4ToolEdit)) hy = Mathf.Min(e.pos.y, N4GroundOf(i, ref e, false) + N4HeadOverGroundM);

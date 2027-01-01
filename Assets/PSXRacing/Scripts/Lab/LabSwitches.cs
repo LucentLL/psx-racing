@@ -316,6 +316,13 @@ namespace PSXRacing
                 env = new[] { "PSX_WATER_HD_SEA" }, members = new[] { "WaterLook.SeaOn" }, def = () => WaterLook.SeaDefault,
                 apply = () => WaterLook.Refresh(false),
             });
+            // light-1231 (his PC152, slide 3): CityTileFixes.Gates.cs. A tile is read once, so a change shows in the next free roam
+            Register(new LabRow
+            {
+                id = "deckgates", group = LabGroup.World, name = "PARKING DECKS: SHUT OR OPEN", when = LabWhen.NextLoad, pcOnly = true,
+                look = "Uptown, a parking deck you cannot drive into: its entrance has a steel shutter. OLD: you see floors and cars behind three posts and cannot get in. The decks you can drive into stay as they are.",
+                env = new[] { CityTileFixes.GatesEnv }, members = new[] { "CityTileFixes.Gates" }, def = () => true,
+            });
             Register(new LabRow
             {
                 id = "cityflow", group = LabGroup.World, name = "CHARLOTTE: RUNNING WATER", when = LabWhen.NextLoad,
@@ -444,6 +451,14 @@ namespace PSXRacing
                 look = "Night, a race or a replay: the light the far cars throw on the road stays put; it is never wiped while the screen may still need it. The picture looks the same; this only closes one way that light could blink. OLD: wiped and drawn anew twice in every picture, even in a pause.",
                 env = new[] { "PSX_POOLONCE" }, members = new[] { "CarLights.PoolOnce" },
                 def = () => CarLights.PoolOnceDefault,
+            });
+            // light-1231 (his PC152, slide 16): CarLights.BeamCap.cs, PSXHeadlights.cginc PSXBeamSum
+            Register(new LabRow
+            {
+                id = "beamcap", group = LabGroup.Lights, name = "NIGHT LIGHT: NO WASHOUT", when = LabWhen.Now,
+                look = "Night, a race, cars close together with their lights on you: the road stays asphalt gray, and the paint shows lamps and sky. In the city: walls beside the low black post lamps keep their own gray. OLD: all lights add up until road, grass, walls and cars are one pale tone.",
+                env = new[] { CarLights.BeamCapEnv }, members = new[] { "CarLights.BeamCap" },
+                def = () => CarLights.BeamCapDefault,
             });
             // carshade-1223 (his PC138B, 12-23): the edge of what a beam sees (CarLights.OccView.cs, PSXHeadlights.cginc)
             Register(new LabRow
