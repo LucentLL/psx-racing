@@ -18,7 +18,7 @@ namespace PSXRacing.EditorTools
     /// even tan and the cars flat). A real night race is started, the field is let run until traffic is about, then everybody is stood where
     /// LP_SCENES says and one picture is taken a scene and a variant, as the player gets it (halation and the display's blit included).
     ///   LP_VENUE BlueRidge, LP_CAR / LP_SHELL / LP_SKIN the own car, LP_RIVALS "spec;spec", LP_LEFT metres to the finish at the own car
-    ///   LP_SCENES  a file: name|P:ds,lat,turn R0:ds,lat,turn T0:ds,lat,turn|chase, seat or x,y,z,yaw,pitch,fov in the own car's frame|lights (all, own)|own car's open panels (CarParts bits, 1 = hood)|hour|switches (as in LP_VARS)|shells (as in LP_SHELLS)
+    ///   LP_SCENES  a file: name|P:ds,lat,turn R0:ds,lat,turn T0:ds,lat,turn|chase, seat or x,y,z,yaw,pitch,fov in the own car's frame|lights (all, own)|own car's open panels (CarParts bits, 1 = hood)|hour|switches (as in LP_VARS)|shells (as in LP_SHELLS)|slide: pictures,metres (the camera to its right, a picture a step: pan/)
     ///              (ds metres ahead of the spot, lat metres right of the path; a car that is not named is put far away)
     ///   LP_VARS    name:Type.Member=value,...;name:...   every variant of every scene (static members, set back afterwards)
     ///   LP_TOD     the hour (TimeOfDay's number), else night
@@ -222,7 +222,18 @@ namespace PSXRacing.EditorTools
                     foreach (var x in Vars())
                 {
                     var back = Turn(x.sets); for (int i = 0; i < 6; i++) yield return null;
-                    yield return Grab(cam, f[0] + (who != "-" ? "_" + who : "") + "_" + x.name); foreach (var b in back) b();
+                    yield return Grab(cam, f[0] + (who != "-" ? "_" + who : "") + "_" + x.name);
+                    if (f.Length > 8 && f[8] != "" && !chase)
+                    {
+                        var sl = f[8].Split(','); int steps = int.Parse(sl[0], Inv); float by = float.Parse(sl[1], Inv); var home = cam.transform.position; string folder = Path.Combine(LightPackShots.dir, "pan"); Directory.CreateDirectory(folder);
+                        for (int i = 0; i < steps; i++)
+                        {
+                            bool done = false; late = () => { Take(cam); done = true; }; while (!done) yield return null;
+                            File.WriteAllBytes(Path.Combine(folder, $"{f[0]}_{who}_{i:00}.jpg"), read.EncodeToJPG(95)); cam.transform.position += cam.transform.right * by;
+                        }
+                        cam.transform.position = home;
+                    }
+                    foreach (var b in back) b();
                 }
                 }
                 foreach (var b in mine) b();

@@ -83,6 +83,7 @@ namespace PSXRacing.EditorTools
             CarModelBaker.BakeKeys((Environment.GetEnvironmentVariable("PSX_SWAP_ALSO") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
             File.WriteAllLines(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_bakealso.txt"), CarModelBaker.LastLog);
             if (("," + Environment.GetEnvironmentVariable("PSX_SWAP_STEPS") + ",").Contains(",hd,")) Debug.Log("[CarSwap] hd: " + (CarHDTool.Import(out int n) ?? n + " sets"));
+            if (("," + Environment.GetEnvironmentVariable("PSX_SWAP_STEPS") + ",").Contains(",cut,")) { string e = Bake(Environment.GetEnvironmentVariable("PSX_SWAP_KEY"), Environment.GetEnvironmentVariable("PSX_SWAP_DIR"), out string told); Debug.Log("[CarSwap] cut: " + told + (e ?? "ok")); }
             if (("," + Environment.GetEnvironmentVariable("PSX_SWAP_STEPS") + ",").Contains(",driver,")) Debug.Log("[CarSwap] driver: " + Driver());
         }
 
