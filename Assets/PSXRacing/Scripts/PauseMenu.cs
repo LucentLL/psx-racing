@@ -99,6 +99,7 @@ namespace PSXRacing
             if (menuBtnRT != null)
             {
                 bool showBtn = !(RaceHUD.CockpitClean && !TouchControls.Showing) && !LifeSim.PhoneLine.InHand   // (on foot with the phone in his hand its window lies over half of this button)
+                    && !RaceResults.Open   // (it lay on the results' title; ESC / START open the menu there too)
                     && Town.ShopScreen.Up == null;   // (it lay on "< COUNTER", and does nothing while he sits there)
                 if (menuBtnRT.gameObject.activeSelf != showBtn) menuBtnRT.gameObject.SetActive(showBtn);
             }

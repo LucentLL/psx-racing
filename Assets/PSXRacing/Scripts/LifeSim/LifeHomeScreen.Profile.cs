@@ -126,6 +126,7 @@ namespace PSXRacing.LifeSim
                 var glass = MenuKit.Stretch(stage, "View", Vector2.zero, Vector2.one, 8f, 8f, 8f, -8f);
                 glass.gameObject.AddComponent<RawImage>();
                 var him = glass.gameObject.AddComponent<PersonStage>();
+                him.Fill(true);   // (as large as the frame lets him be, from his soles to his hat)
                 him.Ask(S.person != null ? S.person.Figure : PersonLook.Default);
             }
             else EvLine("NO PICTURE ON THIS DEVICE", 20, mx + M, top - h * 0.5f + 16f, mw - 2f * M, 32f, EvSilver, TextAnchor.MiddleCenter, false);
