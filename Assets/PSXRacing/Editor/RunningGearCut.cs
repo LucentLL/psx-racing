@@ -69,6 +69,13 @@ namespace PSXRacing.EditorTools
             return null;
         }
 
+        /// <summary>The shells of PSX_SWAP_ALSO alone, no exit.</summary>
+        public static void BakeAlso()
+        {
+            CarModelBaker.BakeKeys((Environment.GetEnvironmentVariable("PSX_SWAP_ALSO") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
+            File.WriteAllLines(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_bakealso.txt"), CarModelBaker.LastLog);
+        }
+
         /// <summary>The start script asks for the memory back (the file PSX_END_FLAG names is there): a long job ends before its next step.</summary>
         internal static bool EndSoon { get { string f = Environment.GetEnvironmentVariable("PSX_END_FLAG"); return !string.IsNullOrEmpty(f) && File.Exists(f); } }
 

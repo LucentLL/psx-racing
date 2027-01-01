@@ -22,6 +22,8 @@ namespace PSXRacing.EditorTools
     ///              (ds metres ahead of the spot, lat metres right of the path; a car that is not named is put far away)
     ///   LP_VARS    name:Type.Member=value,...;name:...   every variant of every scene (static members, set back afterwards)
     ///   LP_TOD     the hour (TimeOfDay's number), else night
+    ///   LP_SHELLS  "shell,shell": every picture of every scene with the own car dressed as each of them (name_shell_variant)
+    ///   LP_FIRST   a static method (Type.Method) run before the scene is opened
     ///   LP_THEN    a static method (Type.Method) run in the same editor after the pictures, out of play mode
     ///   LP_ROWS    his LAB rows by id, all set to NEW / ON before the scene loads
     ///   LP_MOVE    a scene's name: it is driven at LP_KMH for LP_SECS, 30 pictures a second, and the brightness of the road and the car ahead is
@@ -66,6 +68,7 @@ namespace PSXRacing.EditorTools
         {
             foreach (LogType t in Enum.GetValues(typeof(LogType))) if (t != LogType.Exception) Application.SetStackTraceLogType(t, StackTraceLogType.None);
             dir = Env("LP_OUT", "."); tag = Env("LP_TAG", "x"); Directory.CreateDirectory(dir); log.Clear();
+            if (Env("LP_FIRST", "") != "") { string first = Env("LP_FIRST", ""); int dot = first.LastIndexOf('.'); typeof(LightPackShots).Assembly.GetType("PSXRacing.EditorTools." + first.Substring(0, dot)).GetMethod(first.Substring(dot + 1)).Invoke(null, null); Line("first " + first); }
             ShaderUtil.allowAsyncCompilation = true; TitleScreen.Skip = true; EditionParking.RecoverIfNeeded();
             int pc = Array.IndexOf(QualitySettings.names, "PC"); if (pc >= 0) QualitySettings.SetQualityLevel(pc, true);
             TexturePrefs.Enhanced = true;
@@ -197,7 +200,7 @@ namespace PSXRacing.EditorTools
                     if (c.rb != null) { c.rb.interpolation = RigidbodyInterpolation.None; c.rb.isKinematic = true; }
                     Put(c, 0f); if (c.cc != null && c.here && c.up == 0.45f) { c.rb.isKinematic = false; c.cc.handbrakeInput = true; }
                 }
-                for (int i = 0; i < 40; i++) yield return new WaitForFixedUpdate();
+                if (cars.Any(c => c.cc != null && c.here && !c.rb.isKinematic)) for (int i = 0; i < 40; i++) yield return new WaitForFixedUpdate();
                 foreach (var c in cars) if (c.cc != null && c.here && !c.rb.isKinematic) { c.up = Mathf.Max(0.02f, HeightNow(c)); c.rb.isKinematic = true; Put(c, 0f); }
                 bool own = f.Length > 3 && f[3] == "own"; foreach (var c in cars) if (c.l != null) c.l.enabled = c.here && (!own || c.id == "P");
                 { var b = me.GetComponent<CarBody>(); int open = f.Length > 4 ? int.Parse(f[4], Inv) : 0; CarParts.Set(b.bodyFilter, b.Def, open, true); }
@@ -208,10 +211,19 @@ namespace PSXRacing.EditorTools
                 if (!chase) { var v = f[2].Split(',').Select(x => float.Parse(x, Inv)).ToArray(); var o = me.transform; cam.transform.SetPositionAndRotation(o.TransformPoint(new Vector3(v[0], v[1], v[2])), o.rotation * Quaternion.Euler(v[4], v[3], 0f)); if (v.Length > 5) cam.fieldOfView = v[5]; }
                 for (int i = 0; i < EnvF("LP_SETTLE", 60f); i++) yield return null;
                 if (Env("LP_MOVE", "") == f[0]) { foreach (var x in Vars()) { var back = Turn(x.sets); yield return Move(cam, f[0] + "_" + x.name); foreach (var b in back) b(); } }
-                else foreach (var x in Vars())
+                else foreach (var who in Env("LP_SHELLS", "-").Split(','))
+                {
+                    if (who != "-")
+                    {
+                        var def = CarModelLibrary.Load(who); var b = me.GetComponent<CarBody>(); if (def == null || def.key != who) { Line("no shell " + who); continue; }
+                        b.Apply(def, Mathf.Max(0, Array.FindIndex(def.skinNames, n2 => n2.IndexOf(Env("LP_SKIN", "white"), StringComparison.OrdinalIgnoreCase) >= 0)));
+                        CarParts.Set(b.bodyFilter, b.Def, f.Length > 4 ? int.Parse(f[4], Inv) : 0, true); for (int i = 0; i < EnvF("LP_SETTLE", 60f); i++) yield return null;
+                    }
+                    foreach (var x in Vars())
                 {
                     var back = Turn(x.sets); for (int i = 0; i < 6; i++) yield return null;
-                    yield return Grab(cam, f[0] + "_" + x.name); foreach (var b in back) b();
+                    yield return Grab(cam, f[0] + (who != "-" ? "_" + who : "") + "_" + x.name); foreach (var b in back) b();
+                }
                 }
                 foreach (var b in mine) b();
                 Line($"{f[0]}: own car at {me.transform.position:0.0}, {Vector3.Dot(me.transform.up, Vector3.up):0.00}; {CarLights.PushedCount} lamps in the table; light on the road ahead (3, 8, 15, 30 m): " +
