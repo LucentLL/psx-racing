@@ -27,7 +27,7 @@ namespace PSXRacing
     /// near plane need it before the bundle arrives). In the editor the
     /// assets load straight from CockpitSrc unless PSX_COCKPIT_BUNDLE=1.
     /// </summary>
-    public static class CockpitModel
+    public static partial class CockpitModel
     {
         public const string Dir = "Cockpit/";
         public const string LayoutPath = Dir + "v08_layout";
@@ -503,6 +503,7 @@ namespace PSXRacing
                         subs[s] = idx;
                         mesh.SetTriangles(idx, s, false);
                     }
+                    if (name == "cabin") CutPedals(mesh, pos, nrm, uv, mats, subs);   // (People/CockpitBody.cs draws them, moving)
                     mesh.RecalculateBounds();
                     // UV channel 0 is the UV each material's normal map uses.
                     mesh.RecalculateTangents();

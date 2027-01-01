@@ -40,9 +40,12 @@ namespace PSXRacing.People
 
             public int LoopOf(int kind) { for (int i = 0; i < loops.Length; i++) if (loops[i].kind == kind) return i; return -1; }
 
-            /// <summary>The figure at <paramref name="t"/> seconds of a loop: each bone's place and turn, in the figure's own frame.</summary>
+            /// <summary>The figure at <paramref name="t"/> seconds of a loop: each bone's place and turn, in the figure's own frame.
+            /// Between two of the loop's pictures the turns go along a curve through four of them and each bone hangs on the one before it. (To PC152 every bone went
+            /// straight from picture to picture: a jolt twelve times a second, and in a quick swing the arms were two inches short on the way.)</summary>
             public void Pose(int loop, float t, Vector3[] p, Quaternion[] q)
             {
+                if (PeopleLife.Smooth && bones == Limbs.Count) { Curve(loops[loop], t, p, q); return; }
                 var L = loops[loop]; float x = Mathf.Repeat(t * L.fps, L.frames); int a = Mathf.Min((int)x, L.frames - 1), b = (a + 1) % L.frames; float k = x - a;
                 int ia = a * bones * 7, ib = b * bones * 7; var d = L.d;
                 for (int j = 0; j < bones; j++, ia += 7, ib += 7)
@@ -54,6 +57,22 @@ namespace PSXRacing.People
                     ax = ax * r + bx * s; ay = ay * r + by * s; az = az * r + bz * s; aw = aw * r + bw * s;
                     float n = 1f / Mathf.Sqrt(ax * ax + ay * ay + az * az + aw * aw);
                     q[j] = new Quaternion(ax * n, ay * n, az * n, aw * n);
+                }
+            }
+
+            void Curve(Loop L, float t, Vector3[] p, Quaternion[] q)
+            {
+                int n = L.frames; bool once = L.kind == Signal || L.kind == Drivers.SeatKind; float x = Mathf.Repeat(t * L.fps, n); int a = Mathf.Min((int)x, n - 1), b = once ? Mathf.Min(a + 1, n - 1) : (a + 1) % n; float k = x - a;
+                int z = once ? Mathf.Max(a - 1, 0) : (a + n - 1) % n, c = once ? Mathf.Min(a + 2, n - 1) : (a + 2) % n; float k2 = k * k, k3 = k2 * k;
+                float w0 = -0.5f * k + k2 - 0.5f * k3, w1 = 1f - 2.5f * k2 + 1.5f * k3, w2 = 0.5f * k + 2f * k2 - 1.5f * k3, w3 = 0.5f * (k3 - k2); int row = bones * 7; int i0 = z * row, i1 = a * row, i2 = b * row, i3 = c * row; var d = L.d;
+                for (int j = 0; j < bones; j++, i0 += 7, i1 += 7, i2 += 7, i3 += 7)
+                {
+                    float ax = d[i1 + 3], ay = d[i1 + 4], az = d[i1 + 5], aw = d[i1 + 6];
+                    float s0 = ax * d[i0 + 3] + ay * d[i0 + 4] + az * d[i0 + 5] + aw * d[i0 + 6] < 0f ? -w0 : w0, s2 = ax * d[i2 + 3] + ay * d[i2 + 4] + az * d[i2 + 5] + aw * d[i2 + 6] < 0f ? -w2 : w2, s3 = ax * d[i3 + 3] + ay * d[i3 + 4] + az * d[i3 + 5] + aw * d[i3 + 6] < 0f ? -w3 : w3;
+                    ax = ax * w1 + d[i0 + 3] * s0 + d[i2 + 3] * s2 + d[i3 + 3] * s3; ay = ay * w1 + d[i0 + 4] * s0 + d[i2 + 4] * s2 + d[i3 + 4] * s3; az = az * w1 + d[i0 + 5] * s0 + d[i2 + 5] * s2 + d[i3 + 5] * s3; aw = aw * w1 + d[i0 + 6] * s0 + d[i2 + 6] * s2 + d[i3 + 6] * s3;
+                    float m = 1f / Mathf.Sqrt(ax * ax + ay * ay + az * az + aw * aw); q[j] = new Quaternion(ax * m, ay * m, az * m, aw * m);
+                    int up = Limbs.Parent[j]; if (up > 0) { p[j] = p[up] + q[up] * (at[j] - at[up]); continue; }
+                    p[j] = new Vector3(d[i0] * w0 + d[i1] * w1 + d[i2] * w2 + d[i3] * w3, d[i0 + 1] * w0 + d[i1 + 1] * w1 + d[i2 + 1] * w2 + d[i3 + 1] * w3, d[i0 + 2] * w0 + d[i1 + 2] * w1 + d[i2 + 2] * w2 + d[i3 + 2] * w3) * PlaceUnit;
                 }
             }
 

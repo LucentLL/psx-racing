@@ -46,12 +46,12 @@ namespace PSXRacing.EditorTools
         {
             LaunchGrid.ForTools = true;   // (the grid as in the game: five seconds of staging, then 3-2-1)
             RaceHandoff.ClearAll(); RaceHandoff.FromLifeSim = true; RaceHandoff.TrackIndex = plan[k].venue; RaceHandoff.TimeOfDayIndex = plan[k].hour; RaceHandoff.CalendarDay = 320; RaceHandoff.WeatherOverride = (int)Weather.Clear; RaceHandoff.StartFuelPct = 100f; RaceHandoff.TrafficLevel = 1;
-            var cars = CarCatalog.All; var me = cars.FirstOrDefault(c => c.id == DriverShots.HisRx7) ?? cars[0]; People.Drivers.On = Env("PSX_RS_DRIVERS", "0") != "0"; RaceHandoff.CarSpecId = me.id; RaceHandoff.OpponentSpecIds = string.Join(";", Enumerable.Range(1, plan[k].only == "cost" ? 7 : 3).Select(i => cars[i].id)); RaceHandoff.OpponentSkills = "1.0;0.98;0.96" + (plan[k].only == "cost" ? ";0.95;0.94;0.93;0.92" : "");
+            var cars = CarCatalog.All; var me = cars.FirstOrDefault(c => c.id == Env("PSX_RS_ME", DriverShots.HisRx7)) ?? cars.FirstOrDefault(c => CarModelLibrary.KeyFor(c) == Env("PSX_RS_ME", "")) ?? cars[0]; People.Drivers.On = Env("PSX_RS_DRIVERS", "0") != "0"; RaceHandoff.CarSpecId = me.id; RaceHandoff.OpponentSpecIds = Env("PSX_RS_OPP", "") != "" ? string.Join(";", Env("PSX_RS_OPP", "").Split(',').Select(s => (cars.FirstOrDefault(c => c.id == s) ?? cars.FirstOrDefault(c => CarModelLibrary.KeyFor(c) == s) ?? cars[1]).id)) : string.Join(";", Enumerable.Range(1, plan[k].only == "cost" ? 7 : 3).Select(i => cars[i].id)); RaceHandoff.OpponentSkills = "1.0;0.98;0.96" + (plan[k].only == "cost" || Env("PSX_RS_OPP", "") != "" ? ";0.95;0.94;0.93;0.92" : "");
             if (plan[k].closed) { var ev = LifeSim.Events.All.FirstOrDefault(e => !e.street); if (ev != null) RaceHandoff.EventKey = ev.id + "#1"; }
         }
     }
 
-    public class RaceShotsRunner : MonoBehaviour
+    public partial class RaceShotsRunner : MonoBehaviour
     {
         float began;
         void Update() { AudioListener.volume = 0f; if (Time.realtimeSinceStartup - began > 1500f) { RaceShots.Say(false, "the run ended in time"); End(); } }
@@ -60,7 +60,7 @@ namespace PSXRacing.EditorTools
         IEnumerator Start()
         {
             began = Time.realtimeSinceStartup; DontDestroyOnLoad(gameObject); yield return null;
-            for (int k = 0; k < RaceShots.plan.Count; k++) { RaceShots.L(RaceShots.plan[k].name + ":"); if (k > 0) { RaceShots.Prime(k); EditorSceneManager.LoadSceneInPlayMode(RaceShots.PathOf(RaceShots.plan[k].venue), new LoadSceneParameters(LoadSceneMode.Single)); yield return null; yield return null; } yield return Item(k); Time.timeScale = 1f; }
+            for (int k = 0; k < RaceShots.plan.Count; k++) { PeopleLife.Smooth = RaceShots.plan[k].only != "goold"; RaceShots.L(RaceShots.plan[k].name + ":"); if (k > 0) { RaceShots.Prime(k); EditorSceneManager.LoadSceneInPlayMode(RaceShots.PathOf(RaceShots.plan[k].venue), new LoadSceneParameters(LoadSceneMode.Single)); yield return null; yield return null; } yield return Item(k); Time.timeScale = 1f; }
             End();
         }
 
@@ -111,6 +111,10 @@ namespace PSXRacing.EditorTools
             var car = rm.playerCar; var input = car.GetComponent<PlayerCarInput>(); if (input != null) { input.inputEnabled = false; input.enabled = false; } var auto = car.gameObject.AddComponent<AIDriver>(); auto.path = rm.path; auto.skill = 0.97f; car.allowReverse = false; if (rm.path != null && !rm.path.HasEnds && !rm.Sprint) rm.totalLaps = 1;
 
             // ---- only the finish: who stands there and where, no race driven ----
+            if (RaceShots.plan[k].only == "look") { yield return Look153(rm, rp, n); yield break; }
+            if (RaceShots.plan[k].only == "cabin") { yield return Cabin153(rm, n); yield break; }
+            if (RaceShots.plan[k].only == "goold" || RaceShots.plan[k].only == "gonew") { yield return Go153(rm, n, RaceShots.plan[k].only == "gonew"); yield break; }
+            if (RaceShots.plan[k].only == "film") { yield return Film153(rm, rp, n); yield break; }
             if (RaceShots.plan[k].only == "lay")
             {
                 Vector3? line = null; for (float l0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - l0 < 60f;) { line = PeopleLife.FinishNow(rm); if (PeopleLife.TheCrowd != null || line == null && Time.realtimeSinceStartup - l0 > 12f) break; yield return null; }

@@ -10,7 +10,7 @@ namespace PSXRacing.People
     /// Out of view or far away nothing is computed (PeopleLife.Tick).
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class Person : MonoBehaviour
+    public sealed partial class Person : MonoBehaviour
     {
         /// <summary>Who is here now, for the tick and for the checks.</summary>
         public static readonly List<Person> All = new List<Person>();
@@ -97,11 +97,14 @@ namespace PSXRacing.People
         internal void Sunward(Vector3 toSun) { if (caster != null) caster.transform.position = transform.position - toSun * BehindM; }
 
         /// <summary>One frame of him. <paramref name="walker"/>: the player's eye when he is on foot, else null.</summary>
+        /// (<paramref name="eyeM"/>: how far off he is, by the lens. To PC152 whoever stood more than 20 m off moved in every third frame only: that was the starter's
+        /// and the flagger's low frame rate.)
         internal void Tick(float now, float dt, float eyeM, Vector3? walker)
         {
-            if (!skin.isVisible || eyeM > PeopleLife.MoveM && aim == null && mix >= 1f && at < 0f) return;
-            // (past twenty meters every third frame is enough: a hand's breadth is then two pixels)
-            if (eyeM > 20f && (Time.frameCount + turn) % 3 != 0) return;
+            bool nu = PeopleLife.Smooth; since += dt;
+            if (!skin.isVisible || eyeM > (nu ? FarM : PeopleLife.MoveM) && aim == null && mix >= 1f && at < 0f) return;
+            if (nu ? eyeM > EachM && (Time.frameCount + turn) % 2 != 0 : eyeM > 20f && (Time.frameCount + turn) % 3 != 0) return;
+            if (nu) { dt = since; since = 0f; }
             float wantYaw = 0f, wantPitch = 0f, wantTrunk = 0f; mix = Mathf.Min(1f, mix + dt / MixS);
             if (aim.HasValue)
             {
@@ -116,10 +119,17 @@ namespace PSXRacing.People
                 float a = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
                 if (flat < LookM && flat > 0.3f && Mathf.Abs(a) < TryDeg) { wantYaw = Mathf.Clamp(a, -LookDeg, LookDeg); wantPitch = Mathf.Clamp(-Mathf.Atan2(d.y, flat) * Mathf.Rad2Deg, -18f, 18f); }
             }
-            float k = lastAt < 0f ? 1f : 1f - Mathf.Exp(-3.5f * Mathf.Min(0.1f, now - lastAt)); lastAt = now;
+            float eager = 3.5f;
+            if (nu && glance.HasValue && now < glanceUntil)
+            {
+                var d = transform.InverseTransformPoint(glance.Value) - new Vector3(0f, fig.crown - 0.12f, 0f); wantYaw = Mathf.Clamp(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -75f, 75f) - trunk; wantPitch = Mathf.Clamp(-Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg, -15f, 15f); eager = 14f;
+            }
+            else if (nu && wantYaw == 0f && wantPitch == 0f && !aim.HasValue) { wantYaw = Wander(now); if (wantYaw != 0f) wantPitch = nod; eager = 6f; }
+            float k = lastAt < 0f ? 1f : 1f - Mathf.Exp(-eager * Mathf.Min(0.1f, now - lastAt)); lastAt = now;
             yaw += (wantYaw - yaw) * k; pitch += (wantPitch - pitch) * k;
-            Set(now);
+            Set(now, dt);
         }
+        const float EachM = 60f, FarM = 140f; float since;
 
         /// <summary>Moved by hand: on a stage nobody else looks after him.</summary>
         internal void Move(float now) => Set(now);
@@ -145,7 +155,7 @@ namespace PSXRacing.People
         /// <summary>How fast the loop runs (a run at the speed of the ground under it).</summary>
         internal void Pace(float k) { float was = phase + Time.time * pace; pace = k; phase = was - Time.time * k; }
         /// <summary>A bone of his, for what he holds.</summary>
-        internal Transform Bone(int i) => i >= 0 && i < bones.Length ? bones[i] : null;
+        public Transform Bone(int i) => i >= 0 && i < bones.Length ? bones[i] : null;
         /// <summary>He stands beside a road where cars race: nothing of him is solid, he gets out of the way himself. The arms go over his head.</summary>
         internal void BesideRoad()
         {
@@ -156,7 +166,7 @@ namespace PSXRacing.People
         /// <summary>For the tools: he looks where he would after a while of standing there.</summary>
         public void LookNow(Vector3 eye) { lastAt = -1f; Tick(Time.time, 0f, 0f, eye); }
 
-        void Set(float now)
+        void Set(float now, float dt = 0f)
         {
             fig.Pose(loop, at >= 0f ? at : phase + now * pace, p, q);
             if (mix < 1f)
@@ -174,6 +184,7 @@ namespace PSXRacing.People
                 var half = Quaternion.Euler(pitch * 0.35f, yaw * 0.45f, 0f); var all = Quaternion.Euler(pitch, yaw, 0f);
                 p[fig.head] = p[fig.neck] + half * (p[fig.head] - p[fig.neck]); q[fig.head] = all * q[fig.head]; q[fig.neck] = half * q[fig.neck];
             }
+            if (PeopleLife.Smooth && fig.bones == Limbs.Count) { Life(now); if (!onStage) Feet(dt); }
             for (int i = 0; i < bones.Length; i++) bones[i].SetLocalPositionAndRotation(p[i], q[i]);
             PosedLast++;
         }

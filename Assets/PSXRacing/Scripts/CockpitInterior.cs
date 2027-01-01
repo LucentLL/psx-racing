@@ -401,6 +401,8 @@ namespace PSXRacing
         bool fitRhd;
         float lastDeg = float.NaN, wheelDeg = float.NaN, wheelTarget;
         CockpitArms arms;
+        People.CockpitBody body153;
+        public People.CockpitBody Person => body153;
         Camera mirrorCam;
         RenderTexture mirrorRT;
         DoorMirrorRig doors;
@@ -780,6 +782,7 @@ namespace PSXRacing
             // static hands posed in the wheel's own frame ride it instead.
             arms = CockpitArms.Create(model, lay, gameObject.layer);
             if (arms == null) Place(parts, "hands", wheel);
+            body153 = People.CockpitBody.Create(model, gameObject.layer);   // (his own body from the shoulders down, and the pedals)
 
             // The cargo's frame: never mirrored (its motion is the car's).
             cargoRoot = new GameObject("CargoMirror").transform;
@@ -1363,7 +1366,7 @@ namespace PSXRacing
                 if (tank == null) tank = car.GetComponent<FuelTank>();
                 if (temp == null) temp = car.GetComponent<EngineTemp>();
             }
-            using (WheelMarker.Auto()) TickWheel(dt);
+            using (WheelMarker.Auto()) { TickWheel(dt); if (body153 != null) body153.Tick(dt, car, arms, Current.rhd, WheelDeg); }
             if (gauges != null) using (GaugesMarker.Auto()) gauges.Tick(dt, car, cluster, tank, temp, ClusterBulbs.Backlit);
             ActiveNearClip = NearClipAt(CockpitLook.Yaw, CockpitLook.Strayed);
             TickRain(dt);
@@ -1581,6 +1584,7 @@ namespace PSXRacing
             if (mirror != null) mirror.Clear();
             if (gauges != null) gauges.Destroy();
             if (arms != null) arms.Destroy();
+            if (body153 != null) body153.Destroy();
             if (doors != null) { doors.Destroy(); doors = null; }
             if (glassMats != null) foreach (var m in glassMats) if (m != null) DestroyImmediate(m);
             if (mirrorMat != null) DestroyImmediate(mirrorMat);

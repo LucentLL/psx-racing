@@ -212,8 +212,8 @@ namespace PSXRacing
         //  Placing one point's bystanders
         // ------------------------------------------------------------------
         static int scoutTurn;
-        static int SolidMask => ~((1 << 2) | (1 << 4) | (1 << LayerMask.NameToLayer("Foliage")));
-        static int GroundMask => ~((1 << 2) | (1 << LayerMask.NameToLayer("Foliage")));
+        internal static int SolidMask => ~((1 << 2) | (1 << 4) | (1 << LayerMask.NameToLayer("Foliage")));
+        internal static int GroundMask => ~((1 << 2) | (1 << LayerMask.NameToLayer("Foliage")));
         const int RoadLayer = 8, WaterLayer = 4;
 
         static bool GroundThere(Vector3 at) =>
@@ -288,8 +288,31 @@ namespace PSXRacing
             else if (Find(p, path, FarAlong, laterals, outside, false, p.pos, false, out one, out _)) { one.far = true; one.back = Vector3.Dot(one.pos - p.pos, p.heading) < 0f; into.Add(one); }
         }
 
+        /// <summary>NOBODY FILMS FROM THE ROAD (owner, 2026-12-31, PC152 slide 14: "I'd prefer if the cameramen did not stand in the road"): this far from any
+        /// pavement, and the shoulder is part of the road: on a mountain road 2.4 m (eight feet), on a sidewalk a step from the curb.</summary>
+        public const float OffRoadM = 2.4f, OffCurbM = 1.0f;
+        static readonly float[] OffLaterals = { 3.4f, 4.4f, 5.6f, 7f, 8.6f };
+        /// <summary>Well off the road there, and not between the road and its rail (<paramref name="rail"/>: a rail further out is refused too).</summary>
+        static bool OffRoad(Vector3 eye, Vector3 outward, bool city, bool rail)
+        {
+            Vector3 foot = eye - Vector3.up * EyeM; float far = city ? OffCurbM : OffRoadM;
+            for (int ring = 1; ring <= 3; ring++) for (int k = 0; k < 8; k++)
+                if (Physics.Raycast(foot + Quaternion.Euler(0f, k * 45f + ring * 15f, 0f) * new Vector3(0f, 0f, far * ring / 3f) + Vector3.up * 1.4f, Vector3.down, out var hit, 4f, GroundMask, QueryTriggerInteraction.Ignore)
+                    && (hit.collider.gameObject.layer == RoadLayer || SideRoad(hit.collider))) return false;
+            // (a rail or a low wall behind him: he is on the road's side of it. Something as high as he is, a house or a rock, is only his background)
+            return !rail || !Physics.Raycast(foot + Vector3.up * 0.55f, outward, out var low, 4f, SolidMask, QueryTriggerInteraction.Ignore) || low.normal.y > 0.5f || Physics.Raycast(foot + Vector3.up * 1.5f, outward, low.distance + 0.6f, SolidMask, QueryTriggerInteraction.Ignore);
+        }
+
         static bool Find(RacePoint p, TrackPath path, float[] alongs, float[] laterals, int firstSide, bool back, Vector3 alsoSee,
                          bool crouch, out Lens lens, out int side, Vector3? andSee = null)
+        {
+            if (!FilmSpots.On) return Find(p, path, alongs, laterals, firstSide, back, alsoSee, crouch, out lens, out side, andSee, 0);
+            // first behind the rail, or where there is none; then also before a rail that stands far out
+            if (laterals == VergeLaterals) laterals = OffLaterals;
+            return Find(p, path, alongs, laterals, firstSide, back, alsoSee, crouch, out lens, out side, andSee, 1) || Find(p, path, alongs, laterals, firstSide, back, alsoSee, crouch, out lens, out side, andSee, 2);
+        }
+        static bool Find(RacePoint p, TrackPath path, float[] alongs, float[] laterals, int firstSide, bool back, Vector3 alsoSee,
+                         bool crouch, out Lens lens, out int side, Vector3? andSee, int off)
         {
             lens = default; side = 0;
             Vector3 seeGate = p.pos + Vector3.up * 1.1f, seeAlso = alsoSee + Vector3.up * 1.1f;
@@ -302,7 +325,7 @@ namespace PSXRacing
                     {
                         int sd = k == 0 ? firstSide : -firstSide;
                         Vector3 at = c + r * sd * (p.halfWidth + lat);
-                        if (!Stand(at, c.y, r * sd, crouch, out var eye)) continue;
+                        if (!Stand(at, c.y, r * sd, crouch, out var eye) || off > 0 && !OffRoad(eye, r * sd, laterals == CityLaterals, off == 1)) continue;
                         if (Blocked(eye, seeGate) || Blocked(eye, seeAlso)) continue;
                         if (andSee.HasValue && (Blocked(eye, andSee.Value + Vector3.up * 1.1f) || Crowded(eye, andSee.Value + Vector3.up * 1.1f))) continue;
                         // Nothing standing in front of the lens either (run 2's city
