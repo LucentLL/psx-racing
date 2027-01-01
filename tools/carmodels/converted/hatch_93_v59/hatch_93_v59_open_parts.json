@@ -936,7 +936,7 @@
    "name": "TrunkWell",
    "parent": null,
    "set": "open",
-   "tris": 1292,
+   "tris": 1346,
    "bounds": [
     [
      -0.8063560128211975,
@@ -1065,7 +1065,7 @@
   "downpipe_side": "+X"
  },
  "tris_closed": 19881,
- "tris_open_only": 6891,
+ "tris_open_only": 6945,
  "doors": 2,
  "problems": []
 }

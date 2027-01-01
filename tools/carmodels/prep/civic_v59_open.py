@@ -10,7 +10,7 @@ def add_tris(o, tris_w, uv=UV_DARK, off=None):   # world triangles into an objec
     bm = bmesh.new(); bm.from_mesh(me); l0 = bm.loops.layers.uv.active; R = o.matrix_world.to_3x3().inverted()
     for t in tris_w:
         f = bm.faces.new([bm.verts.new(MI @ p) for p in t]); f.material_index = 0
-        for l in f.loops: l[l0].uv = uv
+        for i, l in enumerate(f.loops): l[l0].uv = uv if not isinstance(uv[0], tuple) else uv[i]
         n = (R @ (t[1] - t[0]).cross(t[2] - t[0]).normalized()).normalized(); nn += [tuple(n)] * 3
     bm.to_mesh(me); bm.free(); me.normals_split_custom_set(nn)
 bay = sc.objects["Bay"]; well = sc.objects["TrunkWell"]
@@ -19,6 +19,22 @@ for ob, pi, p in tris_of([floor]):   # beside the delivery's floor, out to the s
     c = (p[0] + p[1] + p[2]) / 3
     if abs(c.x) > 0.5 and -1.0 < c.y < 0.94 and c.z < 0.33 and (p[1] - p[0]).cross(p[2] - p[0]).z < 0: CABIN.append([p[0] + Vector((0, 0, 0.002)), p[2] + Vector((0, 0, 0.002)), p[1] + Vector((0, 0, 0.002))])
 add_tris(well, CABIN); print("PREP cabin floor: %d triangles" % len(CABIN))
+# ---- dashboard, steering wheel and rear bench: the delivery has none, v39's cabin fits as it was (same frame, same sheet)
+def v39_object(name):
+    before = set(bpy.data.objects); bpy.ops.wm.obj_import(filepath=os.path.join(V39, "hatch_93_v39_open.obj"), forward_axis='NEGATIVE_Z', up_axis='Y')
+    new = [o for o in bpy.data.objects if o not in before]; b = next(o for o in new if o.name.split(".")[0] == name)
+    out = []; uv = b.data.uv_layers.active.data; M = b.matrix_world; b.data.calc_loop_triangles()
+    for t in b.data.loop_triangles: out.append(([M @ b.data.vertices[v].co for v in t.vertices], [tuple(uv[l].uv) for l in t.loops]))
+    for o in new: bpy.data.objects.remove(o, do_unlink=True)
+    return out
+have = tree(tris_of([well])); cab = []
+for p, uv in v39_object("TrunkWell"):
+    c = (p[0] + p[1] + p[2]) / 3
+    if c.y < -0.98 or c.z < 0.255 or c.z > (1.02 if -0.80 < c.y < -0.60 else 0.95): continue   # behind the bench, the old floor plate, the roof lining
+    if all(have.find_nearest(q)[3] < 0.004 for q in p + [c]): continue                            # the delivery has it
+    cab.append((p, uv))
+for p, uv in cab: add_tris(well, [p], uv)
+print("PREP dashboard and bench from v39: %d triangles" % len(cab))
 # ---- between wheel and bay
 wall = []
 for s in (-1, 1):

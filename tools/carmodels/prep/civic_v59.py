@@ -100,10 +100,10 @@ if SHUT:
         for l in p.loop_indices: uv[l].uv = DARK
     n0 = len(me.polygons); cut_faces(lin, cut); print("PREP liner behind the gaps: %d of %d faces stand inside the skin" % (n0 - len(cut), n0))
     # ---- the lower edges of the covers have one side only: their backs, 2 mm in, join the liner (the ray test keeps what is seen)
-    bm = bmesh.new(); bm.from_mesh(lin.data); l0 = bm.loops.layers.uv.active; nn = [tuple(l.vector) for l in lin.data.corner_normals]; nb = 0
-    for ob, pi, p in tris_of([sc.objects[n] for n in ("Bumper_F", "Bumper_R", "Fender_L", "Fender_R")]):
+    bm = bmesh.new(); bm.from_mesh(lin.data); l0 = bm.loops.layers.uv.active; nn = [tuple(l.vector) for l in lin.data.corner_normals]; nb = 0; BACKS = len(bm.faces)
+    for ob, pi, p in tris_of([sc.objects[n] for n in ("Bumper_F", "Bumper_R", "Fender_L", "Fender_R", "Floor_Painted")]):
         n = (p[1] - p[0]).cross(p[2] - p[0]); c = (p[0] + p[1] + p[2]) / 3
-        if n.length < 2e-7 or c.z > 0.34: continue
+        if n.length < 2e-7 or c.z > 0.34 or ob.name == "Floor_Painted" and abs(c.y) < 1.45: continue
         n.normalize(); f = bm.faces.new([bm.verts.new(q - n * 0.002) for q in (p[0], p[2], p[1])]); nn += [tuple(-n)] * 3; nb += 1
         for l in f.loops: l[l0].uv = DARK
     bm.to_mesh(lin.data); bm.free(); lin.data.normals_split_custom_set(nn); print("PREP backs of the lower edges: %d" % nb)
@@ -133,7 +133,9 @@ if SHUT:
             f = n.dot(d)
             if f < 0.03: continue
             hit += w * f * sum(bv.ray_cast(q, d, 12)[0] is None for q in S) / len(S)
-        k = (o.name, pi); score[k] = score.get(k, 0.0) + hit * area * (50 if o.name == "Floor_Painted" else 1)   # (the floor is never cut into)
+        k = (o.name, pi); score[k] = score.get(k, 0.0) + hit * area * (50 if o.name == "Floor_Painted" else 20 if o.name == "Gap_Liner" and pi >= BACKS else 1)   # (never cut into the floor and the lips)
+    for o in obs:   # the driver sits inside: what his eye sees of the mirrors (the inner side of the rim) no ray from outside finds
+        if o.name.startswith("Mirror"): score.update({(o.name, p.index): 1e3 for p in o.data.polygons})
     count = {(o.name, p.index): len(p.vertices) - 2 for o in obs for p in o.data.polygons}
     lens = sum(len(p.vertices) - 2 for p in sc.objects["Headlight_Lenses"].data.polygons)
     seen = sorted((s, k) for k, s in score.items() if s > 0); total = sum(count[k] for s, k in seen) + lens; drop = set()
