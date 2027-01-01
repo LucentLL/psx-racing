@@ -4,9 +4,8 @@ that falls into one look like the pixel beside it as soon as the gap is thinner 
 
   gap     in the CLOSED bodies the walls and floors of every pit narrower than PIT mm between painted panels, and every dark strip narrower
           than STRIP mm that lies between two of them (a joint built flush, a lid's black edge), wear a GAP POINT of the sheet:
-          the paint's own colour, with a class no other texel has in the mask (G metal and A paint together, both full) and, in R, how dark
-          the lines beside this gap are far away. PSXCarPaint.shader darkens it by how many millimetres a pixel covers: near a dark joint,
-          far the line's own grey, at two lids without a line the paint. And it takes the normals of the skin at its edge: no wall catches
+          the paint's own colour, darker by POINT: a little where no line can be painted beside the gap (lids: it all but disappears), more
+          with a line on one side, most with lines on both (then it is their core). One colour at every distance, so nothing flickers. And it takes the normals of the skin at its edge: no wall catches
           the sun by itself; the thin bevels beside it get them too. Wider recesses (a door's lower corner, a lamp's opening) are shapes and keep their paint.
   lines   on the skin along both edges of a gap a soft shade (AMP at the edge, gone FADE mm further) in the colour, the occlusion and the
           roughness. Only on faces one can see, and not where a texel is stretched over more than TEXEL mm (a bumper's side: it would smear), not on shared swatches.
@@ -20,7 +19,7 @@ The open bodies and the panels themselves keep their painted edges (a door that 
 Run AFTER export_models.mjs, paintmask.py, stage_carhd.py (each of them writes its files anew, without this) and floorcut.py, before the bake:
   py -3 tools/carmodels/gaplines.py <shell> <stage dir> [<project root, where the shell lies in another worktree>]
 It works on untouched files only: a second run on its own output stops. CrashHard.bytes: crashhard.py afterwards.
-A NEW CAR: a row in CARS. panels = its painted panels; beside = other parts a gap may lie against (a lamp); skin = where on the sheet lines
+A NEW CAR: a row in CARS. panels = its painted panels; beside = other parts a gap may lie against (a lamp); inside = parts one sees through a gap that has no floor; skin = where on the sheet lines
 may be drawn (x0, y0, x1, y1 of the 2048 sheet); any constant below can be given per car in small letters (pit=14).
 """
 import sys, os, json
@@ -30,11 +29,11 @@ from PIL import Image, PngImagePlugin
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); W, H = 2048, 1024
-CARS = {'fastback_96': dict(src='fastback_96_1231', amp=.32, sheet='fastback_96_white_512x256', skin=(0, 0, 1024, 512), panels=('Body', 'Bumper_F', 'Bumper_R',
+CARS = {'fastback_96': dict(src='fastback_96_1231', inside=('Body', 'LampReturn_L', 'LampReturn_R'), amp=.32, sheet='fastback_96_white_512x256', skin=(0, 0, 1024, 512), panels=('Body', 'Bumper_F', 'Bumper_R',
             'BumperShoulders', 'Door_L', 'Door_R', 'Fender_L', 'Fender_R', 'Hatch', 'Hood', 'Popup_L', 'Popup_R', 'Rocker_L', 'Rocker_R')),
-        'civic_eg': dict(src='hatch_93_v59', sheet='hatch_93_red_512x256', skin=(0, 0, 1024, 1024), beside=('Headlight_Lenses', 'Taillight_Lenses', 'Tailgate_Lenses'), panels=('Body',
+        'civic_eg': dict(src='hatch_93_v59', inside=('Body', 'Floor_Painted'), sheet='hatch_93_red_512x256', skin=(0, 0, 1024, 1024), beside=('Headlight_Lenses', 'Taillight_Lenses', 'Tailgate_Lenses'), panels=('Body',
             'Door_L', 'Door_R', 'Hatch', 'Hood', 'Tailgate', 'Bumper_F', 'Bumper_R', 'Fender_L', 'Fender_R'))}
-DEF = dict(near=9., fade=10., amp=.37, pit=12., deep=1.2, texel=8.5, strip=12., bevel=10.)      # mm: two edges this close are one gap; the line's reach, its strength; a pit this narrow and at least this deep is a gap; the most a texel may cover across the line (along it: twice that); how wide a dark strip or a bevel may be
+DEF = dict(near=9., fade=10., amp=.37, pit=12., deep=1.2, texel=8.5, strip=12., bevel=10., point=(.15, .3, .45))      # mm: two edges this close are one gap; the line's reach, its strength; a pit this narrow and at least this deep is a gap; the most a texel may cover across the line (along it: twice that); how wide a dark strip or a bevel may be
 S = 32      # a gap point's side, texels
 
 
@@ -83,7 +82,7 @@ def pits(P, painted, c):
     for el in (0, 20, 45, 70): D += [(np.cos(np.radians(el)) * np.sin(a), np.sin(np.radians(el)), np.cos(np.radians(el)) * np.cos(a)) for a in np.radians(np.arange(0, 360, {0: 22.5, 20: 30, 45: 45, 70: 90}[el]) + 3)]
     D += [(.02, 1, .02), (np.sin(1.2), -.25, np.cos(1.2)), (np.sin(-1.2), -.25, np.cos(1.2)), (np.sin(1.9), -.25, np.cos(1.9)), (-np.sin(1.9), -.25, np.cos(1.9))]
     with ProcessPoolExecutor(8) as ex: R = list(ex.map(look, [(P, d, painted, c['pit'], c['deep']) for d in D]))
-    a, p, g = (sum(x[i] for x in R) for i in range(3)); return (p > .7 * a) & (g > .5 * p) & (p > 3), a, p
+    a, p, g = (sum(x[i] for x in R) for i in range(3)); return (p > .7 * a) & (g > .5 * p) & (p > 3), a, p, g > .5 * p
 
 
 def edges_of(P, faces):
@@ -103,7 +102,7 @@ def along(P, f, e, step=.004):
 def sort_out(P, T, N, own, paint, trim, before, c):
     """what every face is: gap (a narrow pit, or a narrow dark strip between two panels), bevel (thin paint beside a gap), broad (the skin). And the normals of the nearest broad skin for the first two."""
     masktrim = lambda t: trim[t[:, 1], t[:, 0]]; tx = np.clip(T.mean(1).astype(int), 0, [W - 1, H - 1]); pan = np.isin(own, c['panels']); painted = paint[tx[:, 1], tx[:, 0]] & pan; cr = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); area2 = np.linalg.norm(cr, axis=1); n = cr / np.maximum(area2, 1e-12)[:, None]
-    wide = 1000 * area2 / np.maximum(np.max([np.linalg.norm(P[:, i] - P[:, (i + 1) % 3], axis=1) for i in range(3)], 0), 1e-9); lum = before[tx[:, 1], tx[:, 0]] @ [.3, .59, .11]; gap, seen, inpit = pits(P, painted, c)
+    wide = 1000 * area2 / np.maximum(np.max([np.linalg.norm(P[:, i] - P[:, (i + 1) % 3], axis=1) for i in range(3)], 0), 1e-9); lum = before[tx[:, 1], tx[:, 0]] @ [.3, .59, .11]; gap, seen, inpit, rim = pits(P, painted, c)
     big = painted & (wide > 15) & (seen > 0); col = np.median(before[tx[big, 1], tx[big, 0]], 0); dark = lum < .65 * (col @ [.3, .59, .11]); gap &= ~(big & (seen > 1.5 * inpit)); broad = painted & ~dark & (wide > c['bevel']) & (seen > 0) & ~gap
     bf = np.where(broad)[0]; q, qn, qo = [], [], []
     for f in bf:
@@ -114,7 +113,8 @@ def sort_out(P, T, N, own, paint, trim, before, c):
     inlamp = np.zeros(len(P), bool)
     if lq: inlamp = (cKDTree(np.concatenate(lq)).query(mid)[0] < .05) & ~painted & (masktrim(tx) < 128)      # what lies behind a lamp's clear cover is lamp
     gap &= two & ~inlamp & (painted | dark)
-    cand = np.where(dark & (wide < c['strip']) & (seen > 0) & ~gap & ~inlamp & ~np.isin(own, c.get('beside', ())))[0]; gap[cand] = (D[0][cand] < .014) & (D[1][cand] < .014)
+    behind = rim & (inpit > .75 * seen) & (seen > 15) & (D[0] >= .06) & ~inlamp & np.isin(own, c['inside'])      # what one sees only THROUGH a gap that has no floor (a sill's inside, a lamp's well)
+    cand = np.where(dark & (wide < c['strip']) & (seen > 0) & ~gap & ~inlamp & ~np.isin(own, c.get('beside', ())))[0]; gap[cand] = (D[0][cand] < .014) & (D[1][cand] < .02); gap |= behind
     pair = np.array([(x[0], y[0]) for fs in edges_of(P, np.where(painted & ~dark)[0]).values() for x in fs for y in fs if x[0] != y[0] and n[x[0]] @ n[y[0]] > .95])      # two triangles of one plane are one thing: skin if the other is broad, else gap
     for _ in range(4):
         x, y = pair[gap[pair[:, 0]] & ~gap[pair[:, 1]]].T; wd = wide[y] > c['strip']; gap[y[~wd & two[y]]] = True; gap[x[wd]] = False
@@ -123,7 +123,7 @@ def sort_out(P, T, N, own, paint, trim, before, c):
     by = {o: (cKDTree(q[qo == o]), qn[qo == o]) for o in np.unique(qo)}; turn = {}
     for f in np.where(gap | bevel)[0]:
         o = own[f] if bevel[f] and own[f] in by else qo[tree.query(mid[f])[1]]; t, nn = by[o]; turn[f] = nn[t.query(P[f])[1]]
-    return gap, bevel, broad, seen, n, col, turn
+    return gap, bevel, broad, seen, n, col, turn, D[0]
 
 
 def joints(P, own, n, gap, seen, painted, c):
@@ -141,7 +141,8 @@ def joints(P, own, n, gap, seen, painted, c):
         g = tree[o][1][i[hit]] - a[hit]; g = (g / np.linalg.norm(g, axis=1)[:, None]).mean(0); t = np.linspace(0, 1, len(a))[hit]; t0, t1 = t.min(), t.max()
         for f, e in skin:
             if abs(n[f] @ g) < .6: out.append((f, e, t0, t1) if np.linalg.norm(P[first[0], first[1]] - P[f, e]) < 1e-4 else (f, e, 1 - t1, 1 - t0))
-    return out
+    at = np.array([P[f, e] + (P[f, (e + 1) % 3] - P[f, e]) * t for f, e, t0, t1 in out for t in (t0, t1)]); near = cKDTree(at); free = np.array([len(x) for x in near.query_ball_point(at, .002)]).reshape(-1, 2); L = np.linalg.norm(at[::2] - at[1::2], axis=1)
+    return [x for x, k, l in zip(out, free, L) if not (k.min() == 1 and k.max() >= 3 and l < .03)]      # a short stub off a longer line (a crease that ends in the gap) is no joint
 
 
 def main(key, stage, root):
@@ -165,7 +166,7 @@ def main(key, stage, root):
         lines, v, vt, vn, at, F = read(base + pose + '.obj'); P, T, N = v[F[:, :, 0]], vt[F[:, :, 1]] * [W, H], vn[F[:, :, 2]]; own = owners(root, key, pose, P); k = base + '_covers.obj'
         if os.path.exists(k): _, v2, t2, n2, _, F2 = read(k); P = np.concatenate([P, v2[F2[:, :, 0]]]); T = np.concatenate([T, t2[F2[:, :, 1]] * [W, H]]); N = np.concatenate([N, n2[F2[:, :, 2]]]); own = np.concatenate([own, [c['beside'][0]] * len(F2)])
         T[:, :, 1] = H - T[:, :, 1]; return lines, vt, vn, at, F, own, P, T, N
-    lines, vt, vn, at, F, own, P, T, N = body(''); x0, y0, x1, y1 = c['skin']; gap, bevel, broad, seen, n, skin, turn = sort_out(P, T, N, own, paint, trim, before, c); painted = broad | bevel
+    lines, vt, vn, at, F, own, P, T, N = body(''); x0, y0, x1, y1 = c['skin']; gap, bevel, broad, seen, n, skin, turn, deep = sort_out(P, T, N, own, paint, trim, before, c); painted = broad | bevel
     # ---- the lines
     pos = np.full((2, H, W, 3), np.nan, np.float32)      # where on the car a texel is seen (two places at most; left and right count as one)
     for f in np.where(painted)[0]:
@@ -199,21 +200,21 @@ def main(key, stage, root):
         if len(spots) == 3: break
     if len(spots) < 3: raise SystemExit('no free place on the sheet for three points of %d texels' % S)
     for i, (x, y) in enumerate(spots):
-        col[y:y + S, x:x + S, :3] = np.round(skin); orm[y:y + S, x:x + S, :3] = np.round(coat[:3]); small[y // 4:(y + S) // 4, x // 4:(x + S) // 4, :3] = np.round(ps)
+        k = 1 - .8 * c['point'][i]; col[y:y + S, x:x + S, :3] = np.round(skin * k ** .625); orm[y:y + S, x:x + S, :3] = np.round([coat[0] * k, max(coat[1], 255 * c['point'][i]), coat[2]]); small[y // 4:(y + S) // 4, x // 4:(x + S) // 4, :3] = np.round(ps)
         if col.shape[2] == 4: col[y:y + S, x:x + S, 3] = 255
         if small.shape[2] == 4: small[y // 4:(y + S) // 4, x // 4:(x + S) // 4, 3] = 255
-        for m in masks: z = W // m.shape[1]; m[y // z:(y + S) // z, x // z:(x + S) // z] = (round(255 * c['amp'] * i / 2), 255, 0, 255)
+        for m in masks: z = W // m.shape[1]; m[y // z:(y + S) // z, x // z:(x + S) // z] = (0, 0, 0, 255)
     # ---- the gap's faces and the bevels beside them, in the closed bodies
     near = cKDTree(np.concatenate([q for q, _ in lined])); tag = np.concatenate([[o] * len(q) for q, o in lined])
     for pose in ('', '_lampsup'):
         if pose:
             if not os.path.exists(base + pose + '.obj'): continue
-            lines, vt, vn, at, F, own, P, T, N = body(pose); gap, bevel, _, _, _, _, turn = sort_out(P, T, N, own, paint, trim, before, c)
+            lines, vt, vn, at, F, own, P, T, N = body(pose); gap, bevel, _, _, _, _, turn, deep = sort_out(P, T, N, own, paint, trim, before, c)
         new_n, told, cls = [], {}, [0, 0, 0]
         for f, vs in turn.items():
             if f >= len(F): continue
             k = len(vn) + len(new_n) + 1; new_n += list(vs); s = [x.split('/') for x in lines[at[f]].split()[1:]]
-            if gap[f]: sides = min(len(set(tag[near.query_ball_point(P[f].mean(0), .02)])), 2); cls[sides] += 1; told[str(own[f])] = told.get(str(own[f]), 0) + 1
+            if gap[f]: sides = min(len(set(tag[near.query_ball_point(P[f].mean(0), .02 if deep[f] < .1 else .35)])), 2); cls[sides] += 1; told[str(own[f])] = told.get(str(own[f]), 0) + 1
             lines[at[f]] = 'f ' + ' '.join('/'.join([x[0], str(len(vt) + 1 + sides) if gap[f] else x[1], str(k + j)]) for j, x in enumerate(s))
         vi = [i for i, l in enumerate(lines) if l.startswith('vt ')][-1]; ni = [i for i, l in enumerate(lines) if l.startswith('vn ')][-1]; lines[vi] += ''.join('\nvt %.6f %.6f' % ((x + S / 2) / W, 1 - (y + S / 2) / H) for x, y in spots); lines[ni] += ''.join('\nvn %.6f %.6f %.6f' % tuple(z) for z in new_n)
         open(base + pose + '.obj', 'w', encoding='utf-8', newline='\n').write('\n'.join(lines)); print('  %-9s %d faces are gap (lines beside it: none %d, one side %d, both %d), %d bevels  %s' % (pose or 'closed', gap.sum(), *cls, bevel.sum(), told))

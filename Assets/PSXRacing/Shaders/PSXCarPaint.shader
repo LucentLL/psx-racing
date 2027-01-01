@@ -189,7 +189,6 @@ Shader "PSX/CarPaint"
         [NoScaleOffset] _LightMask ("Lamp control map (linear: R running, G brake, B projector core, A lens scatter)", 2D) = "black" {}
         [HideInInspector] _RunningLights ("Running lights 0/1", Float) = 0
         [HideInInspector] _Brake ("Brake 0..1", Float) = 0
-        [HideInInspector] _LampRelief ("Brake light follows the painted lens 0/1", Float) = 0
         // The car's own tail lenses on its own body (CarLights.OwnSpillBack):
         // xyz a lens's light (world), w its reach; rgb the light, w on.
         [HideInInspector] _PSXOwnLampA ("Own tail lamp A", Vector) = (0, 0, 0, 1)
@@ -271,7 +270,6 @@ Shader "PSX/CarPaint"
         float _Dull;
         float _RunningLights;
         float _Brake;
-        float _LampRelief;
         float4 _PSXOwnLampA, _PSXOwnLampB, _PSXOwnLampCol;
         float _PSXGloss;
         float4 _PSXCarWind;
@@ -369,14 +367,6 @@ Shader "PSX/CarPaint"
             #endif
             #define HD_NORMAL_GAIN     1.0    // the normal map's tilt, as delivered (1 = the artist's bake)
             #define HD_COLOUR_LOD_BIAS -0.75  // the HD sheet read this many mips sharper (shut lines hold to the chase camera)
-            // A PANEL GAP BETWEEN TWO PIXELS (gap154; tools/carmodels/gaplines.py). A real gap is 3 to 4 mm: from 15 ft on a pixel hits its dark
-            // joint or the skin by chance, and the line breaks into dashes that crawl. The tool gives the gap's walls and floor one texel of
-            // the paint with a class of its own in the mask (metal AND paint, both full) and, in R, the strength of the soft lines beside the
-            // gap. Here it is darkened by how many millimetres a pixel covers: near a dark joint, far what the skin beside it shows.
-            #define GAP_NEAR  0.92    // the joint's darkness near by (1 = a fifth of the paint's shade)
-            #define GAP_PX_LO 1.8     // a pixel this wide (mm) still sees into the gap...
-            #define GAP_PX_HI 5.0     // ...and one this wide no longer does
-            #define GAP_LINE  14.0    // the lines beside it thin out in the sheet's mips from about this pixel on (mm)
             #define HD_NORMAL_LOD_BIAS -0.5   // ...and the normal map (a groove's two walls average flat a mip early)
             #define HD_PANE_TILT_LO    0.13   // on dark glass without a mask: a tilt under this (7 degrees) is the bake's, not a groove...
             #define HD_PANE_TILT_HI    0.22   // ...and over this it is a groove and stays
@@ -887,17 +877,6 @@ Shader "PSX/CarPaint"
                 }
             #endif
 
-                // (gap154) a pixel in a panel gap
-                float gapOn = 0.0, gapDark = 0.0;
-                if (_CarMatMaskOn > 0.5)
-                {
-                    float4 gapM = tex2D(_CarMatMask, i.uvw.xy / i.uvw.z);
-                    gapOn = step(0.9, gapM.g * gapM.a);
-                    float mmPx = 2000.0 * length(_WorldSpaceCameraPos - i.wpos) / max(abs(UNITY_MATRIX_P._m11) * _ScreenParams.y, 1.0);
-                    gapDark = gapOn * lerp(GAP_NEAR, gapM.r * min(1.0, GAP_LINE / max(mmPx, 0.01)), smoothstep(GAP_PX_LO, GAP_PX_HI, mmPx));
-                    tex.rgb *= pow(saturate(1.0 - 0.8 * gapDark), 1.375);
-                }
-
                 float3 N = normalize(i.wnrm);
                 // THE HD CAR TIER: the groove's shape, off the artist's normal map
                 // (tangent space, +Y = +V, the convention Unity unpacks), its AO
@@ -934,8 +913,8 @@ Shader "PSX/CarPaint"
                         }
                     }
                     float4 orm = tex2D(_CarHDORM, uvHD);
-                    hdAO = orm.r * (1.0 - 0.8 * gapDark);
-                    float rough = smoothstep(HD_ROUGH_LO, HD_ROUGH_HI, max(orm.g, gapDark));
+                    hdAO = orm.r;
+                    float rough = smoothstep(HD_ROUGH_LO, HD_ROUGH_HI, orm.g);
                     hdRoughK = lerp(1.0, HD_ROUGH_KEEP, rough);
                     hdRoughLod = HD_ROUGH_LOD * rough;
                 }
@@ -1011,7 +990,7 @@ Shader "PSX/CarPaint"
             #endif
                 // (paintrefl) the material classes: the shell's mask when it has one, the sheet rule's glass otherwise
                 float4 mClass = float4(0, 0, 0, 0);
-                if (_CarMatMaskOn > 0.5) mClass = lerp(tex2D(_CarMatMask, uvD), float4(0, 0, 0, 1), gapOn);
+                if (_CarMatMaskOn > 0.5) mClass = tex2D(_CarMatMask, uvD);
                 float pr = step(0.5, _PSXPaintRefl);
                 float mMetal = 0.0, mTrim = 0.0, mPaint = 0.0;
                 if (pr > 0.5)
@@ -1637,7 +1616,7 @@ Shader "PSX/CarPaint"
                     float4 lampM = PSX_LAMPMAP(_LightMask, i.uvw.xy / i.uvw.z);
                     // A lens variant's body keeps what its covers do not take.
                     float layer = saturate(_LensLayer);
-                    float3 lampE = PSXLampRear(lampM.rg, tex.rgb, _RunningLights, _Brake, _LampRelief) * (1.0 - LENS_REAR_SHARE * layer);
+                    float3 lampE = PSXLampRear(lampM.rg, tex.rgb, _RunningLights, _Brake) * (1.0 - LENS_REAR_SHARE * layer);
                     // The headlamps (an RGBA map with the lights on): the
                     // projector core stays here whole, the scatter splits.
                     if (_HeadLights > 0.001)
