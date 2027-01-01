@@ -22,6 +22,9 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestInspection), TestInspection);
                 Guard(nameof(TestJackIsBought), TestJackIsBought);
                 Guard(nameof(TestInspectPicture), TestInspectPicture);
+                // (who takes the jack for granted: the bench's words, the clock's question, the whole bench and the seller's price)
+                bool menuWas = HomeMenu.On; HomeMenu.On = false;
+                try { Guard(nameof(TestBenchWords), TestBenchWords); Guard(nameof(TestSkipAskDoors), TestSkipAskDoors); RunBenchTests(); } finally { HomeMenu.On = menuWas; }
             }
             finally { LifeSimManager.UseCareerSave(); Edition.Simulate(editionWas); }
             Line(failures == 0 ? "GARAGE153 SELF-TEST OK" : "GARAGE153 SELF-TEST FAILED (" + failures + ")");

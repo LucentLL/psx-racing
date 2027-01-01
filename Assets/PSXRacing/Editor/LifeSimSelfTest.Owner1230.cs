@@ -244,7 +244,6 @@ namespace PSXRacing.EditorTools
 
                     // a private seller who will not have it raised
                     s = BenchLoad(world, out car);
-                    if (!Toolbox.Owned(s, Toolbox.Jack)) s.tools.Add(Toolbox.Jack);   // (who has no stands has nothing to ask him for)
                     var spec2 = CarCatalog.All.First(c => !c.IsBuiltToTune && c.price > 3000);
                     var theirs = CarMarket.MakeOwnedCar(s, spec2, 60, 90000f, spec2.price);
                     s.cars.Remove(theirs);
