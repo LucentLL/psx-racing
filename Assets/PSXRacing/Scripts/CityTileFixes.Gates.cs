@@ -127,6 +127,7 @@ namespace PSXRacing
                     }
             }
             pen.Done();
+            Apron(d, q, solid, m);
             // a car bumps into it (the bumped mesh is its own where a tile has things that are only drawn)
             if (solid != null)
             {
@@ -136,6 +137,75 @@ namespace PSXRacing
                 wall.Done();
             }
             return true;
+        }
+
+        /// <summary>Slabs laid (Apron), for the tools.</summary>
+        public static int Aprons;
+
+        /// <summary>
+        /// The ground before some entrances is a heap: the lot's pavement, the walk and the terrain end there at three heights, a foot apart (the
+        /// lump and the dent on West 6th Street). Where it is, a flat slab of the deck's own concrete lies from the wall across the walk, as a
+        /// drive does, at the height the walk has to its left and right. Where the ground is even nothing is laid.
+        /// </summary>
+        static void Apron(CityTileCache.Decoded d, CityTileCache.MeshArrays q, CityTileCache.MeshArrays solid, Mouth m)
+        {
+            const float Side = 1.3f, StepS = 0.75f, StepO = 0.5f; const int Rows = 11;   // (rows: 0.5 m .. 5.5 m before the wall)
+            int cols = Mathf.RoundToInt((m.w + 2f * Side) / StepS) + 1; float ds = (m.w + 2f * Side) / (cols - 1); var top = new float[Rows, cols];
+            for (int r = 0; r < Rows; r++) for (int c = 0; c < cols; c++) top[r, c] = float.MinValue;
+            // the highest ground or pavement at every half metre
+            for (int k = 0; k < 2; k++)
+            {
+                var a = d.meshes[k]; if (a == null) continue;
+                for (int u = 0; u < a.subs; u++)
+                    for (int t = 0; t + 2 < a.idxN[u]; t += 3)
+                    {
+                        Vector3 A = a.v[a.idx[u][t]], B = a.v[a.idx[u][t + 1]], C = a.v[a.idx[u][t + 2]];
+                        float cx = m.a.x + m.along.x * m.w * 0.5f, cz = m.a.z + m.along.y * m.w * 0.5f;
+                        if (Mathf.Min(A.x, Mathf.Min(B.x, C.x)) > cx + 9f || Mathf.Max(A.x, Mathf.Max(B.x, C.x)) < cx - 9f || Mathf.Min(A.z, Mathf.Min(B.z, C.z)) > cz + 9f || Mathf.Max(A.z, Mathf.Max(B.z, C.z)) < cz - 9f) continue;
+                        float det = (B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z); if (Mathf.Abs(det) < 1e-6f) continue;
+                        for (int r = 0; r < Rows; r++)
+                            for (int c = 0; c < cols; c++)
+                            {
+                                var p = m.P(-Side + c * ds, -(r + 1) * StepO, 0f);
+                                float e = ((p.x - A.x) * (C.z - A.z) - (C.x - A.x) * (p.z - A.z)) / det, f = ((B.x - A.x) * (p.z - A.z) - (p.x - A.x) * (B.z - A.z)) / det; if (e < 0f || f < 0f || e + f > 1f) continue;
+                                float h = A.y + e * (B.y - A.y) + f * (C.y - A.y); if (h < m.street + 1f && h > top[r, c]) top[r, c] = h;
+                            }
+                    }
+            }
+            // the first row that lies as straight as a walk or a street does
+            int row = -1; float left = 0f, right = 0f;
+            for (int r = 4; r < Rows && row < 0; r++)
+            {
+                left = top[r, 0]; right = top[r, cols - 1]; if (left < m.street - 1f || right < m.street - 1f) continue;
+                bool even = true; for (int c = 1; c < cols - 1 && even; c++) even = Mathf.Abs(top[r, c] - Mathf.Lerp(left, right, c / (float)(cols - 1))) < 0.06f;
+                if (even) row = r;
+            }
+            if (row < 0) return;
+            float over = 0f, under = 0f;
+            for (int r = 0; r < row; r++) for (int c = 0; c < cols; c++) { float h = top[r, c] - Mathf.Lerp(left, right, c / (float)(cols - 1)); over = Mathf.Max(over, h); under = Mathf.Max(under, -h); }
+            float foot = Mathf.Max(Mathf.Lerp(left, right, Side / (m.w + 2f * Side)), Mathf.Lerp(left, right, 1f - Side / (m.w + 2f * Side)));
+            if (Mathf.Max(over, under) < 0.10f || over > 0.30f || foot > m.street + 0.30f || foot < m.street - 0.9f) return;
+            // the deck's own concrete: the riser under the entrance's floor
+            int stone = -1, sub = -1;
+            for (int s = 0; s < q.subs && sub < 0; s++)
+                for (int k = 0; k < q.idxN[s]; k++)
+                {
+                    var v = q.v[q.idx[s][k]];
+                    if (q.nrm != null && Mathf.Abs(q.nrm[q.idx[s][k]].y) < 0.1f && q.col[q.idx[s][k]].a != Inside && m.Box(v, -0.02f, m.w + 0.02f, -0.02f, 0.02f, m.street - 0.02f, m.street + 0.02f)) { stone = q.idx[s][k]; sub = s; break; }
+                }
+            if (stone < 0) return;
+            float lift = Mathf.Clamp(over + 0.01f, 0.02f, 0.12f), deep = (row + 1) * StepO + 0.1f, s0 = -Side, s1 = m.w + Side, y0 = left + lift, y1 = right + lift;
+            void Slab(Pen p)
+            {
+                p.Quad(new Vector3(s0, -deep, y0), new Vector3(s1, -deep, y1), new Vector3(s1, 0.01f, y1), new Vector3(s0, 0.01f, y0), 0f, 0f, 1f);
+                p.Quad(new Vector3(s0, -deep, y0 - 0.35f), new Vector3(s1, -deep, y1 - 0.35f), new Vector3(s1, -deep, y1), new Vector3(s0, -deep, y0), 0f, -1f);
+                p.Quad(new Vector3(s0, 0f, y0 - 0.35f), new Vector3(s0, -deep, y0 - 0.35f), new Vector3(s0, -deep, y0), new Vector3(s0, 0f, y0), -1f, 0f);
+                p.Quad(new Vector3(s1, -deep, y1 - 0.35f), new Vector3(s1, 0f, y1 - 0.35f), new Vector3(s1, 0f, y1), new Vector3(s1, -deep, y1), 1f, 0f);
+                p.Done();
+            }
+            Slab(new Pen(q, sub, stone, m));
+            if (solid != null) { int s = 0; for (int k = 1; k < solid.subs; k++) if (solid.idxN[k] > solid.idxN[s]) s = k; if (solid.idxN[s] > 0) Slab(new Pen(solid, s, solid.idx[s][0], m)); }
+            Interlocked.Increment(ref Aprons);
         }
 
         /// <summary>The triangles whose three corners are all <paramref name="gone"/> draw nothing any more.</summary>
@@ -177,7 +247,7 @@ namespace PSXRacing
                 foreach (var p in new[] { a, b, c, d })
                 {
                     v.Add(m.P(p.x, p.y, p.z)); nrm.Add(n); col.Add(tint);
-                    uv.Add(new Vector2(uv0.x + (p.x + p.y) * 0.5f, uv0.y + (p.z - at.y) / 8f));   // (CityMeshes.GfUv: 2 m across, 8 m up)
+                    uv.Add(new Vector2(uv0.x + (p.x + (ny > 0.9f ? 0f : p.y)) * 0.5f, uv0.y + (ny > 0.9f ? p.y : p.z - at.y) / 8f));   // (CityMeshes.GfUv: 2 m across, 8 m up)
                 }
                 if (Vector3.Dot(Vector3.Cross(v[k + 1] - v[k], v[k + 2] - v[k]), n) >= 0f) idx.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
                 else idx.AddRange(new[] { k, k + 2, k + 1, k, k + 3, k + 2 });

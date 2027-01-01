@@ -40,13 +40,13 @@ namespace PSXRacing.EditorTools
             string Street(Vector2 p) => map.NearestRoadPoint(p, 60f, true, out int e, out _, out _) ? map.edges[e].name ?? "-" : "-";
             Around(folder, rows, dir);
             File.WriteAllLines(Path.Combine(dir, "deck_gates.tsv"), new[] { "tile\tx\ty\tz\toutX\toutZ\thigh\tdeep\twhat\tstreet" }.Concat(rows.OrderBy(r => r).Select(r => { var c = r.Split('\t'); return r + "\t" + Street(new Vector2(float.Parse(c[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(c[3], System.Globalization.CultureInfo.InvariantCulture))); })));
-            LightPackShots.Line($"{n} tiles read ({(DateTime.Now - t0).TotalSeconds:0} s), {bad} not readable; entrances {rows.Count}: {string.Join(", ", rows.GroupBy(r => r.Split('\t')[8]).Select(g => g.Count() + " " + g.Key))}; shut {CityTileFixes.Shut}, not shut {CityTileFixes.NotShut}; longest tile {CityTileFixes.WorstMs:0.0} ms");
-            var open = new StringBuilder("row\tbld\tlevels\tx\ty\tz\tstreet\tdrive m\n"); int k = 0, fronts = 0;
+            LightPackShots.Line($"{n} tiles read ({(DateTime.Now - t0).TotalSeconds:0} s), {bad} not readable; entrances {rows.Count}: {string.Join(", ", rows.GroupBy(r => r.Split('\t')[8]).Select(g => g.Count() + " " + g.Key))}; slabs {CityTileFixes.Aprons}, shut {CityTileFixes.Shut}, not shut {CityTileFixes.NotShut}; longest tile {CityTileFixes.WorstMs:0.0} ms");
+            var open = new StringBuilder("row\tbld\tlevels\tx\ty\tz\tstreet\tdrive m\tway\tthe lap begins at x,z\theading\n"); int k = 0, fronts = 0;
             foreach (var r in CityMeshes.DeckRows(map))
             {
                 if (r.bld >= 0 && r.front && !r.drivable) fronts++;
                 if (!r.drivable) continue; var d = CityDecks.ForFootprint(r.bld); var w = d.W(d.EntryP.x, d.EntryP.y); k++;
-                open.Append(FormattableString.Invariant($"{r.row}\t{r.bld}\t{d.levels}\t{w.x:0.0}\t{d.y0:0.0}\t{w.y:0.0}\t{Street(w)}\t{d.driveLen:0.0}\n"));
+                open.Append(FormattableString.Invariant($"{r.row}\t{r.bld}\t{d.levels}\t{w.x:0.0}\t{d.y0:0.0}\t{w.y:0.0}\t{Street(w)}\t{d.driveLen:0.0}\t{d.way}\t{(d.lap != null && d.lap.Length > 6 ? FormattableString.Invariant($"{d.lap[0].x:0.0},{d.lap[0].z:0.0}\t{Mathf.Repeat(Mathf.Atan2(d.lap[6].x - d.lap[0].x, d.lap[6].z - d.lap[0].z) * Mathf.Rad2Deg, 360f):0}") : "-")}\n"));
             }
             File.WriteAllText(Path.Combine(dir, "deck_open.tsv"), open.ToString());
             LightPackShots.Line($"decks one can drive into: {k}; other decks with their own front: {fronts}{(hit + miss > 0 ? $"; {hit} {miss}" : "")}");

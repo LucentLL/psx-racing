@@ -21,8 +21,8 @@ namespace PSXRacing
         public static float BeamCapPaint = 0.15f, BeamCapPaintSpan = 0.20f;
         /// <summary>A pool (a car that has no place in the table) on paint that looks up: it comes in nearly level.</summary>
         public static float BeamCapPoolUp = 0.10f;
-        /// <summary>What stands upright (a wall, a trunk, a post) takes this share of the road's ceiling.</summary>
-        public static float BeamCapWall = 0.55f;
+        /// <summary>What stands upright right before the lamps (a wall ten feet ahead) takes this share of the beam, from 50 ft on all of it.</summary>
+        public static float BeamCapWall = 0.50f;
         /// <summary>How much of the bulb's orange is left out of the light it throws (the lamps themselves keep it).</summary>
         public static float BeamCapGray = 0.35f;
         /// <summary>The beams of the others: half as strong this many metres from their lamps. The driver's own stays the plateau it was.</summary>
@@ -30,7 +30,7 @@ namespace PSXRacing
         /// <summary>The soft glow round a lamp's image in the paint, against the image.</summary>
         public static float BeamPaintGlow = 0.35f;
         /// <summary>Grass in a lamp's light: the share of its color and of its brightness that stays.</summary>
-        public static float BeamGrassColor = 0.60f, BeamGrassBright = 0.75f;
+        public static float BeamGrassColor = 0.60f, BeamGrassBright = 0.85f;
         static readonly int BeamCapId = Shader.PropertyToID("_PSXBeamCap"), BeamCapPId = Shader.PropertyToID("_PSXBeamCapP"), BeamLookId = Shader.PropertyToID("_PSXBeamLook");
         static float BeamThinsNow => BeamCap ? 1f / Mathf.Max(BeamThinsM * BeamThinsM, 1f) : 0f;
 
@@ -43,10 +43,10 @@ namespace PSXRacing
         }
 
         /// <summary>PSXBeamSum on this side, for <see cref="BeamLightAt"/>.</summary>
-        static Vector3 BeamCapSum(Vector3 c, float up)
+        static Vector3 BeamCapSum(Vector3 c)
         {
             if (!BeamCap) return c;
-            float car = 2f * BeamIntensityNow * Mathf.Lerp(BeamCapWall, 1f, up), whole = car * BeamCapWhole, span = Mathf.Max(car * BeamCapSpan, 1e-3f);
+            float car = 2f * BeamIntensityNow, whole = car * BeamCapWhole, span = Mathf.Max(car * BeamCapSpan, 1e-3f);
             float top = Mathf.Max(c.x, Mathf.Max(c.y, c.z)), over = Mathf.Max(top - whole, 0f);
             c *= (top - over + span * (1f - Mathf.Exp(-over / span))) / Mathf.Max(top, 1e-4f);
             return Vector3.Lerp(c, Vector3.one * (0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z), BeamCapGray);

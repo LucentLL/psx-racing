@@ -141,8 +141,8 @@ float4 _PSXCarPoolCol;   // rgb the halogen (linear x the beam's intensity), w t
 // car's beams come from the table or from the pools. Paint has its own, lower one (_PSXBeamCapP): what a panel gives back evenly must
 // stay under what it mirrors, or there is no lamp and no sky to be seen in it.
 float4 _PSXBeamCap;      // x 1 = on (0: the plain sum), y whole up to here, z how far above that it may get (brightest channel); w a pool on paint that looks up
-float4 _PSXBeamCapP;     // x, y the same two for a car's paint; z for what stands upright (a wall ten feet from the lamps faces them squarely,
-                         // a road never does: the plateau made for the road burnt it white); w how much of the bulb's orange is left out: the
+float4 _PSXBeamCapP;     // x, y the same two for a car's paint; z the share that a wall right before the lamps takes (it faces them squarely, a
+                         // road never does: the plateau made for the road burnt it white at ten feet; from 50 ft on it takes all); w how much of the bulb's orange is left out: the
                          // eye by night is used to its own lamps, and gray asphalt under them is gray, only a little warm
 float4 _PSXBeamLook;     // z the soft glow round a lamp's image in the paint; w 1 / (metres)^2: how a beam that is not the driver's own thins out
                          // with the distance (0 not at all); x, y grass in a lamp's light (PSXLit)
@@ -151,10 +151,10 @@ float4 _PSXBeamLook;     // z the soft glow round a lamp's image in the paint; w
 float PSXBeamThins(float dist) { return 1.0 / (1.0 + dist * dist * _PSXBeamLook.w); }
 // `open`: the light that stands before a car's panel whichever way it faces. The ceiling is reckoned from that and not from what the panel
 // takes, so a body keeps its shape: cut off panel by panel, every one of them ended at the same tone and the car was cardboard.
-float3 PSXBeamSum(float3 c, float paint, float up, float open)
+float3 PSXBeamSum(float3 c, float paint, float open)
 {
     if (_PSXBeamCap.x < 0.5) return c;
-    float2 k = paint > 0.5 ? _PSXBeamCapP.xy : _PSXBeamCap.yz * lerp(_PSXBeamCapP.z, 1.0, up);
+    float2 k = paint > 0.5 ? _PSXBeamCapP.xy : _PSXBeamCap.yz;
     float top = max(open, max(c.r, max(c.g, c.b))), over = max(top - k.x, 0.0), span = max(k.y, 1e-3);
     c *= (top - over + span * (1.0 - exp(-over / span))) / max(top, 1e-4);
     return lerp(c, dot(c, float3(0.2126, 0.7152, 0.0722)).xxx, _PSXBeamCapP.w);
@@ -360,7 +360,7 @@ void PSXHeadlightsCore(float3 wpos, float3 N, float3 V, float power, float specO
     diff = PSXCarPools(wpos, N, facingOn);   // (NIGHT 3; zero when off)
     spec = float3(0.0, 0.0, 0.0);
     float isPaint = facingOn > 1.5 ? 1.0 : 0.0, open = 0.0, isUp = facingOn > 0.5 ? smoothstep(0.25, 0.75, N.y) : 1.0;
-    if (_PSXHeadCount < 0.5) { diff = PSXBeamSum(diff, isPaint, isUp, open); return; }
+    if (_PSXHeadCount < 0.5) { diff = PSXBeamSum(diff, isPaint, open); return; }
     int count = (int)_PSXHeadCount;
     for (int j = 0; j < PSX_MAX_HEADLIGHTS; j++)
     {
@@ -388,6 +388,7 @@ void PSXHeadlightsCore(float3 wpos, float3 N, float3 V, float power, float specO
         float att = lerp(BEAM_NEAR, 1.0, smoothstep(BEAM_NEAR_FROM, BEAM_NEAR_TO, dist))
                   * (1.0 - smoothstep(range - BEAM_FADE_M, range, dist));
         if (_PSXHeadPos[j].w < 0.0) att *= PSXBeamThins(dist);
+        if (facingOn > 0.5 && facingOn < 1.5 && _PSXBeamCap.x > 0.5) att *= lerp(lerp(_PSXBeamCapP.z, 1.0, smoothstep(4.0, 16.0, dist)), 1.0, isUp);
         // The spill: wide, weak, near the car, under a soft top of its own.
         float spill = BEAM_SPILL * smoothstep(BEAM_SPILL_COS, _PSXHeadFwd[j].w, hz)
                     * (1.0 - smoothstep(BEAM_SPILL_CUT_LO, BEAM_SPILL_CUT_HI, slope))
@@ -465,7 +466,7 @@ void PSXHeadlightsCore(float3 wpos, float3 N, float3 V, float power, float specO
             spec += _PSXHeadColor[j].rgb * (max(_PSXHeadColor[j].w, 0.0) * nh * spread * front * reach * seen * deck);
         }
     }
-    diff = PSXBeamSum(diff, isPaint, isUp, open);
+    diff = PSXBeamSum(diff, isPaint, open);
 }
 
 // ---------------------------------------------------------------------------

@@ -1702,6 +1702,7 @@ namespace PSXRacing
                 float range = Mathf.Max(Mathf.Abs(gPos[j].w), 1f);
                 float att = Mathf.Lerp(Near, 1f, SmoothStep(NearFrom, NearTo, dist)) * (1f - SmoothStep(range - FadeM, range, dist));
                 if (gPos[j].w < 0f) att /= 1f + dist * dist * BeamThinsNow;
+                if (BeamCap) att *= Mathf.Lerp(Mathf.Lerp(BeamCapWall, 1f, SmoothStep(4f, 16f, dist)), 1f, SmoothStep(0.25f, 0.75f, n.y));
                 float spill = Spill * SmoothStep(SpillCos, gFwd[j].w, hz) * (1f - SmoothStep(SpillCutLo, SpillCutHi, slope))
                             * (1f - SmoothStep(SpillFrom, SpillTo, dist));
                 float nl = Vector3.Dot(n, -d) / Mathf.Max(dist, 0.05f);
@@ -1709,7 +1710,7 @@ namespace PSXRacing
                 float k = (spread * cut * att + spill) * front * facing;
                 sum += new Vector3(gColor[j].x, gColor[j].y, gColor[j].z) * k;
             }
-            return BeamCapSum(sum, SmoothStep(0.25f, 0.75f, n.y));
+            return BeamCapSum(sum);
         }
 
         /// <summary>HLSL's smoothstep (Mathf.SmoothStep is not it: that one

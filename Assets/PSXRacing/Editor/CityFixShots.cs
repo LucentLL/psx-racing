@@ -83,7 +83,7 @@ namespace PSXRacing.EditorTools
             }
         }
 
-        internal static string Did() => FormattableString.Invariant($"left out {CityTileFixes.Removed}, not found {CityTileFixes.NotFound}, set on the ground {CityTileFixes.Settled} (at most {CityTileFixes.MostMoved:0.00} m), entrances {CityTileFixes.Entrances}, the longest tile {CityTileFixes.WorstMs:0.0} ms");
+        internal static string Did() => FormattableString.Invariant($"left out {CityTileFixes.Removed}, not found {CityTileFixes.NotFound}, set on the ground {CityTileFixes.Settled} (at most {CityTileFixes.MostMoved:0.00} m), gates shut {CityTileFixes.Shut} (not {CityTileFixes.NotShut}), slabs {CityTileFixes.Aprons}, entrances {CityTileFixes.Entrances}, the longest tile {CityTileFixes.WorstMs:0.0} ms");
 
         public static void Run()
         {
