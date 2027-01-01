@@ -11,7 +11,7 @@ namespace PSXRacing
     public static partial class StreetLights
     {
         /// <summary>What a lamp with its head at most <see cref="LowLampFullM"/> over its ground gives of a street lamp's light (all of it from <see cref="LowLampTallM"/>).</summary>
-        public static float LowLampShare = 0.45f;
+        public static float LowLampShare = 0.30f;
         public const float LowLampFullM = 5.5f, LowLampTallM = 8f;
         static float LowLampNow => CarLights.BeamCap ? LowLampShare : 1f;
         static float LowLampK(float headOverGround) => Mathf.Lerp(LowLampNow, 1f, Mathf.InverseLerp(LowLampFullM, LowLampTallM, headOverGround));

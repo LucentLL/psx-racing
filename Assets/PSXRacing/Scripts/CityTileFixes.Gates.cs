@@ -86,13 +86,13 @@ namespace PSXRacing
             var pen = new Pen(q, sub, steel, m);
             float y0 = m.street, y1 = m.head, yd = Mathf.Max(y1 - Drum, y0 + 1.5f), s0 = Rail, s1 = m.w - Rail;
             // the rails, from the wall's face to the shutter
-            pen.Steel(0.64f);
+            pen.Steel(0.78f);
             pen.Quad(new Vector3(Rail, 0.02f, y0), new Vector3(Rail, GateIn, y0), new Vector3(Rail, GateIn, y1), new Vector3(Rail, 0.02f, y1), 1f, 0f);
             pen.Quad(new Vector3(m.w - Rail, GateIn, y0), new Vector3(m.w - Rail, 0.02f, y0), new Vector3(m.w - Rail, 0.02f, y1), new Vector3(m.w - Rail, GateIn, y1), -1f, 0f);
             pen.Quad(new Vector3(0f, 0.02f, y0), new Vector3(Rail, 0.02f, y0), new Vector3(Rail, 0.02f, y1), new Vector3(0f, 0.02f, y1), 0f, -1f);
             pen.Quad(new Vector3(m.w - Rail, 0.02f, y0), new Vector3(m.w, 0.02f, y0), new Vector3(m.w, 0.02f, y1), new Vector3(m.w - Rail, 0.02f, y1), 0f, -1f);
             // the drum's box under the lintel
-            pen.Steel(0.72f);
+            pen.Steel(0.88f);
             pen.Quad(new Vector3(s0, 0.06f, yd), new Vector3(s1, 0.06f, yd), new Vector3(s1, 0.06f, y1), new Vector3(s0, 0.06f, y1), 0f, -1f);
             pen.Quad(new Vector3(s0, GateIn, yd), new Vector3(s1, GateIn, yd), new Vector3(s1, 0.06f, yd), new Vector3(s0, 0.06f, yd), 0f, 0f, -1f);
             // the slats: each leans out toward its foot, over a dark lip
@@ -100,10 +100,10 @@ namespace PSXRacing
             for (int k = 0; k < n; k++)
             {
                 float a = y0 + k * h, b = a + h * 0.86f, c = a + h;
-                float shade = k == 0 ? 0.52f : 0.80f + 0.035f * ((k * 7 + d.tx * 3 + d.tz) & 1);
+                float shade = k == 0 ? 0.66f : 0.94f + 0.05f * ((k * 7 + d.tx * 3 + d.tz) & 1);
                 pen.Steel(shade);
                 pen.Quad(new Vector3(s0, GateIn - 0.035f, a), new Vector3(s1, GateIn - 0.035f, a), new Vector3(s1, GateIn, b), new Vector3(s0, GateIn, b), 0f, -1f, 0.16f);
-                pen.Steel(0.41f);
+                pen.Steel(0.45f);
                 pen.Quad(new Vector3(s0, GateIn, b), new Vector3(s1, GateIn, b), new Vector3(s1, GateIn - 0.035f, c), new Vector3(s0, GateIn - 0.035f, c), 0f, -1f, -0.5f);
             }
             // the sign, at a driver's eye: dark letters of five rows on a white plate
@@ -231,17 +231,19 @@ namespace PSXRacing
         /// <summary>Quads added to a mesh that is still arrays: every number a corner of <c>like</c> has, but its place, its normal, its tint and its place on the sheet.</summary>
         sealed class Pen
         {
-            readonly CityTileCache.MeshArrays q; readonly int sub, like; readonly Mouth m; Color32 tint; readonly Vector3 at; readonly Vector2 uv0;
+            readonly CityTileCache.MeshArrays q; readonly int sub, like; readonly Mouth m; readonly byte own; Color32 tint; bool matte; readonly Vector3 at; readonly Vector2 uv0;
             readonly List<Vector3> v = new List<Vector3>(), nrm = new List<Vector3>(); readonly List<Color32> col = new List<Color32>(); readonly List<Vector2> uv = new List<Vector2>(); readonly List<int> idx = new List<int>();
             public Pen(CityTileCache.MeshArrays q, int sub, int like, Mouth m)
             {
-                this.q = q; this.sub = sub; this.like = like; this.m = m; at = q.n > 0 ? q.v[like] : default; if (q.col != null && q.n > 0) tint = q.col[like];
+                this.q = q; this.sub = sub; this.like = like; this.m = m; at = q.n > 0 ? q.v[like] : default; if (q.col != null && q.n > 0) tint = q.col[like]; own = tint.a;
                 uv0 = q.uv[0] is Vector2[] a ? a[like] : q.uv[0] is Vector3[] b ? (Vector2)b[like] : q.uv[0] is Vector4[] c ? (Vector2)c[like] : default;
             }
             static byte B(float k) => (byte)(Mathf.Clamp(Mathf.RoundToInt(k * 127.5f), 45, 254) & 0xFE);   // CityMeshes.TintByte
-            public void Tint(float r, float g, float b) => tint = new Color32(B(r), B(g), B(b), tint.a);
-            /// <summary>Galvanized steel: metal here mirrors half of what is before it, and by day that is blue sky. A warm tint takes the blue back out (a blue door -> gray).</summary>
-            public void Steel(float k) => Tint(k * 1.19f, k, k * 0.79f);
+            public void Tint(float r, float g, float b) { matte = false; tint = new Color32(B(r), B(g), B(b), own); }
+            /// <summary>Dull gray steel. The facades' metal mirrors half of what is before it: a shutter in it was sky blue by day and, tinted against
+            /// that, brown by night. So it is the matte surface of the city's own doors and posts (CityMeshes.GfDark: the brick column's wall-only
+            /// strip, its red taken out by the tint), as light as that goes; <paramref name="k"/> at most 1.</summary>
+            public void Steel(float k) { matte = true; tint = new Color32(B(0.66f * k), B(1.46f * k), B(1.99f * k), 4 * 32); }
             /// <summary>The pattern's own tint, darker (the low bit of red is part of the surface's number: CityMeshes.TintR).</summary>
             public void Dim(float k) => tint = new Color32((byte)((Mathf.RoundToInt(tint.r * k) & 0xFE) | (tint.r & 1)), (byte)Mathf.RoundToInt(tint.g * k), (byte)Mathf.RoundToInt(tint.b * k), tint.a);
             /// <summary>Corners as (s, o, y), left foot, right foot, right top, left top as one stands before it; n: along, into, up.</summary>
@@ -251,7 +253,7 @@ namespace PSXRacing
                 foreach (var p in new[] { a, b, c, d })
                 {
                     v.Add(m.P(p.x, p.y, p.z)); nrm.Add(n); col.Add(tint);
-                    uv.Add(new Vector2(uv0.x + (p.x + (ny > 0.9f ? 0f : p.y)) * 0.5f, uv0.y + (ny > 0.9f ? p.y : p.z - at.y) / 8f));   // (CityMeshes.GfUv: 2 m across, 8 m up)
+                    uv.Add(matte ? new Vector2(Mathf.Lerp(0.475f, 0.486f, p.x / m.w), 0.775f) : new Vector2(uv0.x + (p.x + (ny > 0.9f ? 0f : p.y)) * 0.5f, uv0.y + (ny > 0.9f ? p.y : p.z - at.y) / 8f));   // (CityMeshes.GfUv: 2 m across, 8 m up)
                 }
                 if (Vector3.Dot(Vector3.Cross(v[k + 1] - v[k], v[k + 2] - v[k]), n) >= 0f) idx.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
                 else idx.AddRange(new[] { k, k + 2, k + 1, k, k + 3, k + 2 });
