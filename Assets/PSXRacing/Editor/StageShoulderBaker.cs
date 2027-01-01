@@ -50,12 +50,12 @@ namespace PSXRacing.EditorTools
             }
             float Look(float[] a, float al) { int lo = 0, hi = s.Count - 1; while (hi - lo > 1) { int m = (lo + hi) / 2; if (s[m] <= al) lo = m; else hi = m; } return Mathf.Lerp(a[lo], a[hi], Mathf.InverseLerp(s[lo], s[hi], al)); }
             // (every line that depends on the metres along only: once every 5 cm, then read)
-            const float Step = 0.05f; float[] tM, tBend, tWide, tRim, tLoose, tBorder, tH; float t0;
+            const float Step = 0.05f; float[] tM, tBend, tWide, tRim, tEven, tLoose, tBorder, tH; float t0;
             float Read(float[] a, float al) { float u = Mathf.Max(0f, (al - t0) / Step); int i = (int)u; if (i > a.Length - 2) return a[a.Length - 1]; return a[i] + (a[i + 1] - a[i]) * (u - i); }
             public void Tables()
             {
                 t0 = s[0]; int n = Mathf.CeilToInt((s[s.Count - 1] - t0) / Step) + 3; float[] Of(System.Func<float, float> F) { var a = new float[n]; for (int i = 0; i < n; i++) a[i] = F(t0 + i * Step); return a; }
-                var m = Of(q => Look(mask, q)); var b = Of(q => Look(bend, q)); var w = Of(q => Look(wide, q)); tM = m; tBend = b; tWide = w; tRim = Of(Rim0); tLoose = Of(Loose0); tBorder = Of(Border0); tH = Of(H0);
+                var m = Of(q => Look(mask, q)); var b = Of(q => Look(bend, q)); var w = Of(q => Look(wide, q)); tM = m; tBend = b; tWide = w; tRim = Of(Rim0); { int k = Mathf.RoundToInt(2.5f / Step), cnt = tRim.Length; tEven = new float[cnt]; double sum = 0; for (int i = 0; i < Mathf.Min(k, cnt); i++) sum += tRim[i]; int inside = Mathf.Min(k, cnt); for (int i = 0; i < cnt; i++) { if (i + k < cnt) { sum += tRim[i + k]; inside++; } if (i - k - 1 >= 0) { sum -= tRim[i - k - 1]; inside--; } tEven[i] = (float)(sum / Mathf.Max(1, inside)); } } tLoose = Of(Loose0); tBorder = Of(Border0); tH = Of(H0);
             }
             public float M(float al) => Read(tM, al);
             public float Bend(float al) => Read(tBend, al);
@@ -84,11 +84,11 @@ namespace PSXRacing.EditorTools
             }
             float Border0(float al) => Mathf.Lerp(Strip, Mathf.Clamp(Loose(al), Rim(al) + 0.012f, Mathf.Max(Strip * 0.98f, Mathf.Min(Wide(al) - 0.2f, MaxB))), M(al));
             /// <summary>How far the ground beside the asphalt lies under the level it had: 2 to 5 inches, changing slowly along the road, a little rough, gone where the verge ends.</summary>
-            public float Low(float e, float al)
+            public float Low(float e, float al, float bumps = 1f)
             {
                 float m = M(al), w = Wide(al); if (m <= 0f || e >= w) return 0f; float b = Border(al), x = Mathf.Max(0f, e - Rim(al));
                 float h = Read(tH, al);
-                float rough = 0.018f * N(al / 1.7f, 63.1f + e * 1.3f) + 0.010f * N(al / 0.8f, 71.7f + e * 2.1f), rut = 0.020f * Mathf.Exp(-(x - 0.22f) * (x - 0.22f) / 0.03f) * Mathf.Clamp01(N(al / 15f, 83.3f) + 0.35f);
+                float rough = 0.018f * N(al / 1.7f, 63.1f + e * 1.3f) + 0.010f * N(al / 0.8f, 71.7f + e * 2.1f), rut = 0.020f * Mathf.Exp(-(x - 0.22f) * (x - 0.22f) / 0.03f) * Mathf.Clamp01(N(al / 15f, 83.3f) + 0.35f); rough *= bumps; rut *= bumps;
                 float outw = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(Mathf.Min(Mathf.Clamp(b, 0.55f, 1.5f), w * 0.5f), w, e));
                 float sod = w - b > 0.6f && e > b + 0.3f ? 0.05f * Mathf.Clamp01(N(al / 23f, 117.3f) * 1.1f + 0.35f) * Mathf.Sin(Mathf.PI * Mathf.Clamp01(Mathf.InverseLerp(b + 0.3f, w, e))) : 0f;
                 return m * Mathf.Clamp(h + rough + rut, 0.050f, 0.127f) * outw - m * sod;
@@ -97,7 +97,9 @@ namespace PSXRacing.EditorTools
             /// <summary>The drawn ground: under the asphalt's broken edge at once.</summary>
             public float Sink(float e, float al) => e < Rim(al) - 0.001f ? 0f : Low(e, al);
             /// <summary>What the wheels stand on: the same, over a foot instead of a face (a wheel's ray would strike an upright one).</summary>
-            public float Solid(float e, float al) { float q = Rim(al); return Low(Mathf.Max(e, q), al) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(q - 0.05f, q + 0.27f, e)); }
+            /// <summary>Its line is the broken edge evened out over 5 m, and its roughness a third as far as the strip goes: the drawn bites, a hand deep along
+            /// the road within a foot or two, were kerbs across the wheel's way (Little Switzerland 6,137 m, 60 mph: thrown up at 1.7 m/s).</summary>
+            public float Solid(float e, float al) { float q = Read(tEven, al); return Low(Mathf.Max(e, q), al, Mathf.Lerp(0.3f, 1f, Mathf.InverseLerp(0.6f, 0.9f, e))) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(q - 0.05f, q + 0.27f, e)); }
         }
 
         static float P(string k, float d) => float.TryParse(System.Environment.GetEnvironmentVariable(k), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f) ? f : d;

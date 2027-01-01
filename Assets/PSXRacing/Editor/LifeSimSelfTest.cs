@@ -8535,8 +8535,8 @@ namespace PSXRacing.EditorTools
         {
             Line("toolbox:");
             var s = LifeRules.SeedNewGame("TOOLS", 25, 3);
-            Check(Toolbox.Owned(s, Toolbox.Jack), "the floor jack comes free with the first car");
-            Check(!Toolbox.Owned(s, Toolbox.Lift), "the lift does not");
+            Check(!Toolbox.Owned(s, Toolbox.Jack) && Toolbox.Get(Toolbox.Jack).price == 120, "the floor jack and its stands are bought, $120");
+            Check(!Toolbox.Owned(s, Toolbox.Lift), "so is the lift");
 
             s.money = 10;
             Check(Toolbox.Buy(s, Toolbox.Lift) != null, "cannot buy a lift with $10");
@@ -8609,9 +8609,9 @@ namespace PSXRacing.EditorTools
 
             // The raise ladder. Underside checks are the reason the jack exists,
             // so the thing worth asserting is that a car on the floor cannot
-            // reach them and a car in the air can — and that the frame rails
-            // stay behind the lift whatever else the player owns. Every one of
-            // these reads as "the button did nothing" if it silently inverts.
+            // reach them and a car in the air can — the frame rails too, on
+            // stands as on the lift (owner, 2026-12-31). Every one of these
+            // reads as "the button did nothing" if it silently inverts.
             var oilPan = System.Array.Find(Inspection.SubsOf(Inspection.Comp.Engine),
                                            x => x.key == "oilpan");
             var rails = System.Array.Find(Inspection.SubsOf(Inspection.Comp.Body),
@@ -8629,11 +8629,12 @@ namespace PSXRacing.EditorTools
                 Check(Inspection.Reachable(oilPan, stands), "stands open the underside");
                 Check(Inspection.Reachable(plugCheck, ground),
                       "a check you can make standing up needs no jack");
-                Check(!Inspection.Reachable(rails, stands), "frame rails refuse the stands");
+                Check(!Inspection.Reachable(rails, ground) && Inspection.Reachable(rails, stands), "frame rails: not on its wheels, but on stands");
                 Check(Inspection.Reachable(rails, lifted), "frame rails open on the lift");
                 Check(!string.IsNullOrEmpty(Inspection.RefusalFor(oilPan, ground)) &&
-                      !string.IsNullOrEmpty(Inspection.RefusalFor(rails, stands)),
+                      !string.IsNullOrEmpty(Inspection.RefusalFor(rails, ground)) && Inspection.RefusalFor(rails, stands) == null,
                       "every refusal says what would fix it");
+                RaiseLadder();
                 s.mechSkill = 0f;
                 Check(Inspection.FindChance(s, oilPan, lifted) >
                       Inspection.FindChance(s, oilPan, stands),
@@ -8663,6 +8664,9 @@ namespace PSXRacing.EditorTools
             var upCar = s.ActiveCar;
             if (upCar == null) { Check(false, "the seeded career has a car to raise"); return; }
             Check(Toolbox.RaiseOf(s, upCar) == Toolbox.Raise.Ground, "a car starts on its wheels");
+            Toolbox.ToggleRaise(s, upCar);
+            Check(Toolbox.RaiseOf(s, upCar) == Toolbox.Raise.Ground, "with no jack and no lift it stays there", upCar.raised);
+            s.tools.Add(Toolbox.Jack);
             Toolbox.ToggleRaise(s, upCar);
             Check(Toolbox.RaiseOf(s, upCar) == Toolbox.Raise.Stands,
                   "with no lift owned, the jack is what you get", upCar.raised);

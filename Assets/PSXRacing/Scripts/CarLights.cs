@@ -1529,6 +1529,7 @@ namespace PSXRacing
         public static void PushGlobals()
         {
             Shader.SetGlobalFloat(LampMip0Id, LampMapMip0 ? 1f : 0f);
+            BeamCapPush();   // (light-1231, LAB "beamcap": CarLights.BeamCap.cs)
             int n = 0;
             ownSlotA = ownSlotB = -1;
             if (lightsOn)
@@ -1608,7 +1609,7 @@ namespace PSXRacing
                         if (l.HeadOut(i)) continue;   // R1a part 2a: a lamp a hit broke gives no light
                         var t = l.beams[i].transform;
                         Vector3 p = t.position, f = t.forward, r = t.right;
-                        gPos[n] = new Vector4(p.x, p.y, p.z, BeamRange);
+                        gPos[n] = new Vector4(p.x, p.y, p.z, BeamCap && l != own ? -BeamRange : BeamRange);   // (a minus: not the driver's own, CarLights.BeamCap.cs)
                         gFwd[n] = new Vector4(f.x, f.y, f.z, cosOuter);
                         gRight[n] = new Vector4(r.x, r.y, r.z, cosInner);
                         gColor[n] = new Vector4(cw.r, cw.g, cw.b, glint);
@@ -1698,8 +1699,10 @@ namespace PSXRacing
                 float slope = fy / Mathf.Max(fz, 0.25f);
                 float cut = 1f - SmoothStep(CutLo, CutHi, slope);
                 float front = Mathf.Clamp01(fz * 1.5f);
-                float range = Mathf.Max(gPos[j].w, 1f);
+                float range = Mathf.Max(Mathf.Abs(gPos[j].w), 1f);
                 float att = Mathf.Lerp(Near, 1f, SmoothStep(NearFrom, NearTo, dist)) * (1f - SmoothStep(range - FadeM, range, dist));
+                if (gPos[j].w < 0f) att /= 1f + dist * dist * BeamThinsNow;
+                if (BeamCap) att *= Mathf.Lerp(Mathf.Lerp(BeamCapWall, 1f, SmoothStep(4f, 16f, dist)), 1f, SmoothStep(0.25f, 0.75f, n.y));
                 float spill = Spill * SmoothStep(SpillCos, gFwd[j].w, hz) * (1f - SmoothStep(SpillCutLo, SpillCutHi, slope))
                             * (1f - SmoothStep(SpillFrom, SpillTo, dist));
                 float nl = Vector3.Dot(n, -d) / Mathf.Max(dist, 0.05f);
@@ -1707,7 +1710,7 @@ namespace PSXRacing
                 float k = (spread * cut * att + spill) * front * facing;
                 sum += new Vector3(gColor[j].x, gColor[j].y, gColor[j].z) * k;
             }
-            return sum;
+            return BeamCapSum(sum);
         }
 
         /// <summary>HLSL's smoothstep (Mathf.SmoothStep is not it: that one

@@ -458,6 +458,7 @@ namespace PSXRacing
         /// left shifted would silently ignore it.</summary>
         void OnDisable()
         {
+            if (Active == this || Active == null) CockpitLook.Reset();   // (the head ahead, the pointer back)
             ApplyLensShift(0f);
             UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= OnBeginLens;
             UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= OnEndLens;
@@ -859,8 +860,8 @@ namespace PSXRacing
             // Every view, so a switch back to a chase view mid-climb lands on
             // the grade rather than easing onto it.
             UpdateGrade();
-            // The driver's head in the cockpit (look-over to the passenger
-            // seat); back to straight ahead in every other view.
+            // The driver's head in the cockpit (free, and round over the
+            // shoulder); back to straight ahead in every other view.
             CockpitLook.Tick(Time.deltaTime,
                              Current == View.Cockpit && !OnFoot.ForecourtMode.OnFoot,
                              !PauseMenu.IsOpen && !FocusGuard.Frozen);
@@ -913,13 +914,14 @@ namespace PSXRacing
         /// <summary>
         /// LOOK BACK, held on a wheel's button (WHEEL SETUP > BUTTONS): the
         /// same shot turned round the car - a chase view swings to the front
-        /// looking back, a mounted view turns in its seat. Composed last and
+        /// looking back, a mounted view turns on the spot. Composed last and
         /// never fed back into the follow state, like the shake, so letting
         /// go is the old shot on the very next frame.
         /// </summary>
         void ApplyLookBack()
         {
             if (Current == View.TopDown || !WheelInput.Active || !WheelInput.LookBack) return;
+            if (Current == View.Cockpit && CockpitLook.Free) return;   // (this driver turns in the seat: CockpitLook)
             var turn = Quaternion.AngleAxis(180f, target.up);
             if (Current == View.Chase || Current == View.Close)
                 transform.position = TargetAt + turn * (transform.position - TargetAt);

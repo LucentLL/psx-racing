@@ -107,7 +107,8 @@ namespace PSXRacing.LifeSim
             if (!stopped) return;
             scaleWas = Time.timeScale; soundWas = AudioListener.pause;
             Time.timeScale = 0f; AudioListener.pause = true;
-            lockWas = Cursor.lockState; cursorWas = Cursor.visible;
+            bool head = CockpitLook.HoldsPointer;   // (the cockpit's mouse look takes the pointer again by itself)
+            lockWas = head ? CursorLockMode.None : Cursor.lockState; cursorWas = head || Cursor.visible;
             if (walk != null) { looking = walk.MouseCaptured; walk.enabled = false; }
             hands = FindAnyObjectByType<OnFoot.FootInteractor>();
             if (hands != null && hands.enabled) hands.enabled = false; else hands = null;

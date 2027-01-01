@@ -22,12 +22,15 @@ namespace PSXRacing
         void Awake()
         {
             image = GetComponent<Image>();
-            if (image != null)
-            {
-                idleColor = image.color;
-                activeColor = new Color(idleColor.r, idleColor.g, idleColor.b,
-                                        Mathf.Min(1f, idleColor.a * 2.2f));
-            }
+            if (image != null) Tint(image.color);
+        }
+
+        /// <summary>Its colour at rest from now on (a button that stays on: HOLD PIZZA).</summary>
+        public void Tint(Color idle)
+        {
+            idleColor = idle;
+            activeColor = new Color(idle.r, idle.g, idle.b, Mathf.Min(1f, idle.a * 2.2f));
+            if (image != null) image.color = Pressed ? activeColor : idleColor;
         }
 
         void LateUpdate()

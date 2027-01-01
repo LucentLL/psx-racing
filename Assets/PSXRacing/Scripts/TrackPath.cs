@@ -201,6 +201,21 @@ namespace PSXRacing
         }
 
         public bool HasWide => wideFlag != null && waypoints != null && wideFlag.Length == waypoints.Length && wideL != null && wideL.Length == wideFlag.Length;
+        /// <summary>The cross-section at these waypoints anew (StageMends: a laid stretch whose lines were led into the lap in one curve): room
+        /// left and right, the lanes of the two directions, the middle of the race's own. By place, whichever way round the list stands.</summary>
+        public void SetLanes(Vector3[] at, Vector4[] lanes, float[] own)
+        {
+            if (!HasWide || at == null || lanes == null || own == null || lanes.Length != at.Length || own.Length != at.Length || at.Length == 0) return;
+            int n = waypoints.Length, i = 0;
+            for (int k = 0; k < at.Length; k++)
+            {
+                bool Here(int j) { Vector3 d = waypoints[j] - at[k]; return d.x * d.x + d.z * d.z < 0.04f && Mathf.Abs(d.y) < 1f; }
+                int a = Wrap(i + 1), b = Wrap(i - 1); if (Here(a)) i = a; else if (Here(b)) i = b; else { int f = -1; for (int j = 0; j < n && f < 0; j++) if (Here(j)) f = j; if (f < 0) continue; i = f; }
+                var w = lanes[k]; if (wideFlag[i] == 0) wideFlag[i] = 1;
+                if (!reversed) { wideL[i] = w.x; wideR[i] = w.y; laneF[i] = w.z; laneB[i] = w.w; ownMid[i] = own[k]; }
+                else { wideL[i] = w.y; wideR[i] = w.x; laneF[i] = -w.w; laneB[i] = -w.z; if ((wideFlag[i] & 4) == 0) ownMid[i] = Mathf.Clamp(-w.w, -4f, 4f); }
+            }
+        }
         /// <summary>The flags of <see cref="wideFlag"/> at a waypoint (0 off the stretch).</summary>
         public int WideFlags(int i) => HasWide ? wideFlag[Wrap(i)] : 0;
         /// <summary>The pavement to one side of the line at a waypoint: the road's half width, or the stretch's own.</summary>

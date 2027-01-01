@@ -11,7 +11,7 @@ namespace PSXRacing.People
     {
         /// <summary>He comes when the eye is this near and goes when it is that far (a person is 5 pixels high there).</summary>
         const float FilmInM = 280f, FilmOutM = 340f, FilmCarM = 190f;
-        public sealed class Filming { public Guest g; public Vector3 eye; public Vector3 waits; }
+        public sealed class Filming { public Guest g; public Vector3 eye; public Vector3 waits, carAt; public GameObject car; public Quaternion carTurn; public float lean; public int look = 99; }
         readonly Dictionary<FilmSpots.Spot, Filming> film = new Dictionary<FilmSpots.Spot, Filming>(); readonly List<FilmSpots.Spot> filmGone = new List<FilmSpots.Spot>();
         public static Dictionary<FilmSpots.Spot, Filming> TheFilmers => me?.film;
 
@@ -19,7 +19,7 @@ namespace PSXRacing.People
         {
             bool race = FilmSpots.On && !RaceHandoff.FreeRoam && !RaceHandoff.Delivery && !RaceHandoff.TestDrive;
             var plan = !race ? null : TapePlayback.Active && Camcorder.TapeCourse != null ? RacePlan.ForTape(Camcorder.TapeCourse, rm) : PlanOf(rm); var all = FilmSpots.For(plan);
-            if (all == null) { if (film.Count > 0) { foreach (var f in film.Values) if (f.g.p != null) Destroy(f.g.p.gameObject); film.Clear(); } return; }
+            if (all == null) { if (film.Count > 0) { foreach (var f in film.Values) { if (f.g.p != null) Destroy(f.g.p.gameObject); if (f.car != null) Destroy(f.car); } film.Clear(); filmCars = 0; } return; }
             int turn = Time.frameCount % Mathf.Max(1, all.spots.Count);
             for (int i = 0; i < all.spots.Count; i++)
             {
@@ -30,10 +30,10 @@ namespace PSXRacing.People
                     if (fetching != null && fetching.id != id || !Fetch(id)) { if (fetching != null && fetching.id != id) Fetch(fetching.id); continue; }
                     if (!Made(id, PeopleKit.Film, PeopleKit.Cheer)) continue; var fig = PeopleKit.Load(id); var lens = s.lens[0].pos; Vector3 at = lens - Vector3.up * RacePlan.EyeM; Vector3 waits = s.p.pos - s.p.heading * 60f;
                     var g = Come(id, PeopleKit.Film, at, Quaternion.LookRotation(Flat(waits - at)), "camera"); if (g == null) { film[s] = new Filming { g = new Guest(), eye = lens }; continue; }
-                    g.holds = Props.Camcorder(g.p, raceLike); film[s] = new Filming { g = g, eye = lens, waits = waits }; continue;
+                    g.holds = Props.Camcorder(g.p, raceLike); film[s] = f = new Filming { g = g, eye = lens, waits = waits }; ParkBy(f, s, plan, i); continue;
                 }
-                if (f.g.p == null) continue; if ((f.eye - eye).sqrMagnitude > FilmOutM * FilmOutM) { Destroy(f.g.p.gameObject); filmGone.Add(s); continue; }
-                bool his = Flat2(eye, f.eye) < 0.8f && Mathf.Abs(eye.y - f.eye.y) < 0.8f; f.g.p.Unseen(his); if (f.g.holds != null && f.g.holds.activeSelf == his) f.g.holds.SetActive(!his);
+                if (f.g.p == null) continue; LookOn(f, plan, i); if ((f.eye - eye).sqrMagnitude > FilmOutM * FilmOutM) { Destroy(f.g.p.gameObject); if (f.car != null) { Destroy(f.car); filmCars--; } filmGone.Add(s); continue; }
+                bool his = Flat2(eye, f.eye) < 0.8f && Mathf.Abs(eye.y - f.eye.y) < 0.8f; f.g.p.Unseen(his); if (f.g.holds != null && f.g.holds.activeSelf == his) f.g.holds.SetActive(!his); if (f.car != null && f.car.activeSelf == his) f.car.SetActive(!his);   // (his car stands beside him and would fill half his picture)
                 if (f.g.Mind(cars, dt)) { if (f.g.holds != null) f.g.holds.SetActive(!his); continue; }
                 // the player's car while it is near, else the nearest that moves, else he waits for them
                 Vector3? what = null; float least = FilmCarM * FilmCarM; Vector3 mine = rm.playerCar != null ? rm.playerCar.transform.position : Vector3.positiveInfinity; if (rm.playerCar != null && (mine - f.eye).sqrMagnitude < least) what = mine;
@@ -126,7 +126,7 @@ namespace PSXRacing.People
                 cloth = new Mesh { name = "Race flag", hideFlags = HideFlags.DontSave }; cloth.SetVertices(v); cloth.SetNormals(n); cloth.SetUVs(0, uv); cloth.SetTriangles(tri, 0); cloth.SetColors(White(v.Count)); cloth.RecalculateBounds();
             }
             var pos = new Vector3[25]; var rot = new Quaternion[25]; p.fig.Pose(p.fig.LoopOf(PeopleKit.Wave), 0f, pos, rot); Vector3 w = pos[RightHand]; float side = Mathf.Sign(w.x);
-            return Hold(p, PeopleKit.Wave, w + new Vector3(0f, 0.07f, 0.02f), Quaternion.Euler(0f, 0f, -side * 38f) * (side > 0f ? Quaternion.identity : Quaternion.Euler(0f, 180f, 0f)), cloth, checks, "Flag");
+            var go = Hold(p, PeopleKit.Wave, w + new Vector3(0f, 0.07f, 0.02f), Quaternion.Euler(0f, 0f, -side * 38f) * (side > 0f ? Quaternion.identity : Quaternion.Euler(0f, 180f, 0f)), cloth, checks, "Flag"); if (go != null) go.AddComponent<FlagCloth>().Take(cloth); return go;
         }
         public static void FlagKind(GameObject flag, int kind) { if (flag == null) return; var r = flag.GetComponent<MeshRenderer>(); var m = kind == 0 ? green : checks; if (m != null && r.sharedMaterial != m) r.sharedMaterial = m; }
     }

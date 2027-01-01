@@ -17,6 +17,17 @@ namespace PSXRacing.People
         /// <summary>The LAB row "peoplelook": round bodies lit round, calmer colors, sheen on leather, skin and shoes. Live.</summary>
         public static bool Look { get => look; set { if (look == value) return; look = value; foreach (var p in Person.All) if (p.like != null) p.Dress(); } }
         static bool look = System.Environment.GetEnvironmentVariable("PSX_PEOPLELOOK") is string v ? v == "1" : PlatformProfile.PC;
+        /// <summary>The LAB row "peoplelight" (owner, 2026-12-31, PC152 slide 14: "Characters are too bright, especially when driving inside cars"): a cabin's light on who sits in
+        /// a car, and people outside as dark as the ground and the cars beside them. Live.</summary>
+        public static bool Light { get => light; set { light = value; Lit(); foreach (var m in outside) if (m != null) m.SetColor("_Color", Paint()); } }
+        static bool light = System.Environment.GetEnvironmentVariable("PSX_PEOPLELIGHT") is string v ? v == "1" : PlatformProfile.PC;
+        /// <summary>The LAB row "peoplemove" (the same slide: "Their animations are very stiff and low frame rate"): every frame, along curves, with steps, breath and looks of their own.</summary>
+        public static bool Smooth { get; set; } = System.Environment.GetEnvironmentVariable("PSX_PEOPLEMOVE") is string v ? v == "1" : PlatformProfile.PC;
+        static readonly int CabinOldId = Shader.PropertyToID("_PSXCabinOld"); static readonly HashSet<Material> outside = new HashSet<Material>();
+        /// <summary>A wall that stands upright beside them, a door, a fender, gets this share of the light an upright face of theirs got (PSX/CarPaint: SIDE_AMBIENT x PAINT_AMBIENT, and a little of the sun).</summary>
+        public const float OutsideKeep = 0.70f;
+        static Color Paint() { float k = light ? Mathf.LinearToGammaSpace(OutsideKeep) : 1f; return new Color(k, k, k, 1f); }
+        internal static void Lit() => Shader.SetGlobalFloat(CabinOldId, light ? 0f : 1f);
         /// <summary>Past this many meters nobody moves (a shoulder's sway is under a pixel there).</summary>
         public const float MoveM = 70f;
 
@@ -29,11 +40,11 @@ namespace PSXRacing.People
         static void Boot()
         {
             if (me != null) return;
-            var go = new GameObject("People") { hideFlags = HideFlags.DontSave }; DontDestroyOnLoad(go); me = go.AddComponent<PeopleLife>();
+            var go = new GameObject("People") { hideFlags = HideFlags.DontSave }; DontDestroyOnLoad(go); me = go.AddComponent<PeopleLife>(); Lit();
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Fresh() { me = null; Person.All.Clear(); cloths.Clear(); shades.Clear(); }
+        static void Fresh() { me = null; Person.All.Clear(); cloths.Clear(); shades.Clear(); outside.Clear(); }
 
         void OnDestroy() { if (me == this) me = null; }
 
@@ -65,8 +76,8 @@ namespace PSXRacing.People
             var cam = Camera.main; if (cam == null) return;
             Vector3 eye = cam.transform.position; Vector3? walker = ForecourtMode.OnFoot && FirstPersonWalk.Current != null ? eye : (Vector3?)null;
             Darken(); var sun = ToSun(); if ((sun - sunSeen).sqrMagnitude > 1e-6f) { sunSeen = sun; foreach (var p in Person.All) p.Sunward(sun); }
-            float now = Time.time, dt = Time.deltaTime;
-            for (int i = 0; i < Person.All.Count; i++) { var p = Person.All[i]; p.Tick(now, dt, (p.transform.position - eye).magnitude, walker); }
+            float now = Time.time, dt = Time.deltaTime, lens = Smooth ? Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / 0.55f : 1f;   // (a long lens brings them near)
+            for (int i = 0; i < Person.All.Count; i++) { var p = Person.All[i]; p.Tick(now, dt, (p.transform.position - eye).magnitude * lens, walker); }
         }
 
         // ---- what they are drawn with ----------------------------------------------------------------------------------------------------
@@ -75,7 +86,7 @@ namespace PSXRacing.People
 
         static void Forget()
         {
-            foreach (var m in cloths.Values) if (m != null) Destroy(m); cloths.Clear();
+            foreach (var m in cloths.Values) if (m != null) Destroy(m); cloths.Clear(); outside.Clear();
             foreach (var m in shades.Values) if (m != null) Destroy(m); shades.Clear();
             PeopleKit.Clear();
         }
@@ -95,7 +106,7 @@ namespace PSXRacing.People
             bool nu = (Look || onStage) && f.HasLook; if (cloths.TryGetValue((f.id, like, nu), out var m) && m != null) return m;
             m = new Material(like) { name = "Person " + f.id, hideFlags = HideFlags.DontSave };
             m.DisableKeyword("PSX_HD"); m.SetFloat("_MainTexRaw", 0f); m.SetFloat("_Affine", 0f); m.SetFloat("_Cutoff", 0f); m.SetFloat("_Emission", 0f);
-            m.mainTexture = nu ? f.color : f.Sheet; m.mainTextureScale = Vector2.one; m.mainTextureOffset = Vector2.zero; m.SetColor("_Color", Color.white);
+            m.mainTexture = nu ? f.color : f.Sheet; m.mainTextureScale = Vector2.one; m.mainTextureOffset = Vector2.zero; m.SetColor("_Color", onStage ? Color.white : Paint()); if (!onStage) outside.Add(m);
             if (nu)
             {
                 m.SetTexture("_HDNormal", f.relief); m.SetTexture("_HDRough", f.rough); m.SetTexture("_HDAO", f.shade); m.EnableKeyword("PSX_HD");

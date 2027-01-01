@@ -47,7 +47,7 @@ namespace PSXRacing.LifeSim
             var car = InspectTarget;
             if (car == null) { tab = "garage"; Rebuild(); return; }
             bool owned = !InspectingAVisit;
-            if (!WheelSets.CanFit(S, car)) inspectWheelsOff = false;   // (set down again, or gone to the shop: they are on it)
+            if (!WheelSets.CanTakeOff(S, car)) inspectWheelsOff = false;   // (set down again, or gone to the shop: they are on it)
             if (benchCarId != car.id)
             {
                 // Another car (or the first visit): nothing picked, nothing rolled.
@@ -74,8 +74,7 @@ namespace PSXRacing.LifeSim
             var spec = CarCatalog.Get(car);
             string layout = spec != null && !string.IsNullOrEmpty(spec.drv) ? spec.drv.ToUpperInvariant() : "FR";
             var acc = Toolbox.AccessFor(S, car);
-            string toolsLine = "TOOLS: JACK" + (acc.lift ? ", LIFT" : "") + (acc.impact ? ", WRENCH" : "") +
-                               (acc.scope ? ", SCOPE" : "") + (acc.lamp ? ", LAMP" : "") + "  ·  MECHANIC SKILL " + Mathf.FloorToInt(S.mechSkill);
+            string toolsLine = ToolsInHand(acc, ", ") + "  ·  MECHANIC SKILL " + Mathf.FloorToInt(S.mechSkill);
             string left = Inspection.OpenToday(S, car) ? Workbench.Minutes(Mathf.Max(0, car.benchLeft)) + " LEFT IN THIS BLOCK"
                                                       : "STARTING COSTS A BLOCK (4 H)";
             // The page's name goes on the strip, so the car's name has the line: whole, in as large a letter as it takes.
@@ -99,7 +98,7 @@ namespace PSXRacing.LifeSim
             // ---- the car, with the eight systems beside it ----
             float sysW = Mathf.Clamp(W * 0.23f, 196f, 260f), gap = 5f;
             float sysH = (carBandH - 3f * gap) / 4f;
-            float carW = Mathf.Min(W - 2f * (sysW + 12f), carBandH * 2.6f);
+            float carW = Mathf.Min(W - 2f * (Mathf.Min(sysW, 230f) + 12f), PictureW(carBandH));
             sysW = (W - carW) * 0.5f - 12f;   // (out to the page's two edges, where the rows below begin and end)
             var panel = MenuKit.Rect(body, "Chassis", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, y), new Vector2(carW, carBandH), new Color(0f, 0f, 0f, 0.55f));
@@ -295,7 +294,7 @@ namespace PSXRacing.LifeSim
             // ---------------- nothing picked: the system ----------------
             if (sub == null)
             {
-                bool wheels = inspectComp == Inspection.Comp.Wheels, can = wheels && WheelSets.CanFit(S, car);
+                bool wheels = inspectComp == Inspection.Comp.Wheels, can = wheels && WheelSets.CanTakeOff(S, car);
                 // Two rows of buttons as soon as the wheels are off: the set goes on the rack from here, and comes back from here.
                 var spec = CarCatalog.Get(car);
                 string own = WheelSets.Current(car, spec);
@@ -377,19 +376,32 @@ namespace PSXRacing.LifeSim
             if (fix == null)
             {
                 var e = Workbench.ForCheck(S, car, inspectComp, sub);
+                bool can = e.stall == null, reach = Inspection.Reachable(sub, acc);
                 BLine(Fit(skillWords), x, w, ref y);
-                // What it needs - or, when it cannot be done now, why not.
-                if (e.stall != null) BLine(Fit(e.stall), x, w, ref y, MenuKit.Bad);
-                else BLine(Fit(NeedsLine(sub, acc)), x, w, ref y, MenuKit.Dim);
-                BLine("CHANCE TO FIND: " + e.need + "%", x, w, ref y, MenuKit.Accent, true, 26f);
-                BLine(Fit("(" + Workbench.FactorLine(e) + ")"), x, w, ref y, MenuKit.Dim);
-                BLine(Fit("Time " + Workbench.Range(e) + ", " + e.longPct + "% runs long"), x, w, ref y);
-                BLine(Fit(e.fumble > 0 ? "Mishap " + e.fumble + "%: " + e.mishapWhat
-                                       : "Only looking: nothing here can break."), x, w, ref y,
+                // Slide 5 (12-31): the chance on its wheels, on stands and on a lift, in one line; and where they do not all fit
+                // (a phone), what is said by the button's color or can be missed goes first.
+                string three = Workbench.RaiseLine(S, car, inspectComp, sub), why = Workbench.FactorLine(e);
+                int free = Mathf.FloorToInt((y - 5f - (btnY + 4f)) / benchRowH) - (e.stall != null ? 2 : 1);
+                // (why the chance is what it is stands beside it, where the line has room: a row more for what comes after)
+                string chance = reach ? "CHANCE TO FIND: " + e.need + "%" : "NO CHANCE AS IT STANDS";
+                float chanceW = EvTextW(chance, 20, true) + 14f;
+                bool beside = reach && why.Length > 0 && chanceW + EvTextW("(" + why + ")", 20, false) <= w;
+                bool showTime = reach && free-- > 0, showThree = three != null && free-- > 0, showMishap = reach && e.fumble > 0 && free-- > 0,
+                     showWhy = reach && why.Length > 0 && !beside && free-- > 0, showHelps = can && free-- > 0, showSafe = reach && e.fumble <= 0 && free-- > 0;
+                // What helps - or, when it cannot be done now, why not.
+                if (e.stall != null) { EvLine(e.stall, 20, x, y, w, benchRowH, MenuKit.Bad, TextAnchor.MiddleLeft, false, null, 1f); y -= benchRowH; }   // (whole, smaller where it is narrow)
+                else if (showHelps) BLine(Fit(HelpsLine(sub, acc)), x, w, ref y, MenuKit.Dim);
+                float whyY = y;
+                BLine(chance, x, w, ref y, MenuKit.Accent, true, 26f);
+                if (beside) EvLine("(" + why + ")", 20, x + chanceW, whyY, w - chanceW, benchRowH + 4f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, 1f);
+                if (showWhy) BLine(Fit("(" + why + ")"), x, w, ref y, MenuKit.Dim);
+                if (showThree) { EvLine(three, 20, x, y, w, benchRowH, Color.white, TextAnchor.MiddleLeft, false, null, 1f); y -= benchRowH; }
+                if (showTime) BLine(Fit("Time " + Workbench.Range(e) + ", " + e.longPct + "% runs long"), x, w, ref y);
+                if (showMishap || showSafe) BLine(e.fumble > 0 ? Fit("Mishap " + e.fumble + "%: " + e.mishapWhat)
+                                       : "Only looking: nothing here can break.", x, w, ref y,
                       e.fumble > 0 ? MenuKit.Bad : MenuKit.Dim);
-                bool can = e.stall == null;
                 BenchButton(BenchLookCaption(car, sub), x, btnY, bw, btnH, can ? (System.Action)(() => BenchLook(car, owned, sub))
-                    : () => Toast(e.stall), can ? BenchGo : MenuKit.BtnBgDisabled);
+                    : () => Toast(e.stall), can || e.stall == Inspection.NoLook ? BenchGo : MenuKit.BtnBgDisabled);   // (he may try it: the answer is Inspection.NoLook)
                 BenchButton("BACK", x + bw + 10f, btnY, bw, btnH, () =>
                 { benchSubKey = ""; benchRoll = null; focusAfterRebuild = BenchSystemCaption(car); Rebuild(); });
                 return;
@@ -411,13 +423,14 @@ namespace PSXRacing.LifeSim
             BLine(Fit(Inspection.Name(inspectComp) + " " + Mathf.FloorToInt(k) + " " + Workbench.SkillWord(k) + ", step " + est.stepNo + "/" + est.steps + " needs " + est.stepNeed), x, w, ref y);
             bool inHand = j != null && j.partInHand;
             BLine(Fit((est.trunk != null ? "Part: out of the trunk" : "Part " + MenuKit.Money(est.partCost) + (inHand ? ": on the bench" : GapAtTrack ? ": not sold here" : ": bought at the start")) +
-                      (est.sub != null && est.sub.underside ? ", car " + (acc.raise == Toolbox.Raise.Ground ? "down" : "up") : "")),
+                      (est.sub != null && est.sub.underside && !est.sub.fromGround ? ", car " + (acc.raise == Toolbox.Raise.Ground ? "down" : "up") : "")),
                   x, w, ref y, MenuKit.Dim);
             BLine("CHANCE THIS STEP: " + est.need + "%", x, w, ref y, MenuKit.Accent, true, 26f);
-            BLine(Fit("(" + Workbench.FactorLine(est) + ")"), x, w, ref y, MenuKit.Dim);
+            string whyStep = Workbench.FactorLine(est);
+            if (whyStep.Length > 0) BLine(Fit("(" + whyStep + ")"), x, w, ref y, MenuKit.Dim);
             BLine(Fit("Time " + Workbench.Range(est) + " a step, " + est.longPct + "% long"), x, w, ref y);
             // Stalled now: why, and nothing else matters until that changes. Otherwise what can go wrong.
-            if (est.stall != null) BLine(Fit("STALLED: " + est.stall), x, w, ref y, MenuKit.Bad);
+            if (est.stall != null) { EvLine("STALLED: " + est.stall, 20, x, y, w, benchRowH, MenuKit.Bad, TextAnchor.MiddleLeft, false, null, 1f); y -= benchRowH; }
             else
             {
                 if (est.stallsAtStep > 0 && est.stallsAtStep != est.stepNo)
@@ -684,14 +697,15 @@ namespace PSXRacing.LifeSim
         /// Inspection.AccessLine, cut to what is missing).</summary>
         List<string> BenchHidden(Toolbox.Access acc)
         {
-            bool under = false, wheel = false, rails = false, scope = false;
-            foreach (var s in Inspection.SubsOf(inspectComp)) { under |= s.underside; wheel |= s.wheelOff; rails |= s.liftOnly; scope |= s.scope; }
+            bool under = false, wheel = false, low = false, scope = false;
+            foreach (var s in Inspection.SubsOf(inspectComp)) { under |= s.underside && !s.fromGround; low |= s.underside; wheel |= s.wheelOff; scope |= s.scope; }
             var l = new List<string>();
             if (under && acc.raise == Toolbox.Raise.Ground) l.Add("Not from here: the underside. Raise the car and it opens up.");
-            else if (rails && acc.raise != Toolbox.Raise.Lift) l.Add(acc.lift ? "Not from here: the frame rails. They need it up on the lift." : "Not from here: the frame rails. They need a lift.");
+            else if (low && acc.raise == Toolbox.Raise.Ground) l.Add("You see little of it from beside the car. Stands or a lift help.");
             if (wheel && !Inspection.WheelsComeOff(acc)) l.Add(acc.impact || acc.lift ? "Behind the wheels: they come off once it is raised." : "Behind the wheels: they stay on without an impact wrench.");
             if (scope && !acc.scope) l.Add("Inside the engine: not without a borescope.");
-            if (l.Count == 0) l.Add(under && acc.raise == Toolbox.Raise.Stands ? "On stands you see the underside, but not well." : "Everything here is in plain sight.");
+            if (l.Count == 0) l.Add(low && acc.raise == Toolbox.Raise.Stands ? "On stands you see the underside, lying down. A lift is easier."
+                                  : low ? "On the lift you stand right under it." : "Everything here is in plain sight.");
             return l;
         }
 
@@ -699,18 +713,30 @@ namespace PSXRacing.LifeSim
         string WheelsWhyNot(OwnedCar car, Toolbox.Access acc) =>
             CarWhere.Away(S, car) ? "At the shop until it is back."
             : car.noWheels ? "To put a set on, raise it first."
-            : acc.lift || acc.impact ? "To take the wheels off, raise it first."
+            : acc.lift || acc.impact && acc.stands ? "To take the wheels off, raise it first."
+            : acc.impact ? "Wheels off: needs a floor jack + stands."
             : GapAtTrack ? "Wheels off: needs an impact wrench." : "Wheels off: an impact wrench or a lift.";
 
-        static string NeedsLine(Inspection.Sub sub, Toolbox.Access acc)
+        /// <summary>What he has that helps with this look, and what he has not. (How the car stands has a line of its own.)</summary>
+        static string HelpsLine(Inspection.Sub sub, Toolbox.Access acc)
         {
             var l = new List<string>();
-            if (sub.liftOnly) l.Add("the lift (" + (acc.raise == Toolbox.Raise.Lift ? "yes" : "no") + ")");
-            else if (sub.underside) l.Add("car up (" + (acc.raise != Toolbox.Raise.Ground ? "yes" : "no") + ")");
             if (sub.scope) l.Add("borescope (" + (acc.scope ? "yes" : "no") + ")");
             if (sub.wheelOff) l.Add("wheels off (" + (Inspection.WheelsComeOff(acc) ? "yes" : "no") + ")");
             l.Add("lamp (" + (acc.lamp ? "yes" : "no") + ")");
-            return "Needs: " + string.Join(", ", l.ToArray());
+            return "Helps: " + string.Join(", ", l.ToArray());
+        }
+
+        /// <summary>"TOOLS: JACK, LIFT, WRENCH": what he owns of them and has here; with none, the hand tools everybody has.</summary>
+        string ToolsInHand(Toolbox.Access acc, string between)
+        {
+            var l = new List<string>();
+            if (Toolbox.Owned(S, Toolbox.Jack)) l.Add("JACK");
+            if (acc.lift) l.Add("LIFT");
+            if (acc.impact) l.Add("WRENCH");
+            if (acc.scope) l.Add("SCOPE");
+            if (acc.lamp) l.Add("LAMP");
+            return "TOOLS: " + (l.Count > 0 ? string.Join(between, l.ToArray()) : "HAND TOOLS");
         }
 
         void BenchButton(string cap, float leftX, float y, float w, float h, System.Action act, Color? bg = null)
@@ -726,14 +752,29 @@ namespace PSXRacing.LifeSim
             float bw = Mathf.Min(270f, ColW * 0.28f);
             var now = Toolbox.RaiseOf(S, car);
             bool up = now != Toolbox.Raise.Ground;
-            var best = Toolbox.BestRaise(S);
+            var best = Toolbox.BestRaise(S, car);
             Viewing visit = null;
             foreach (var vv in S.viewings)
                 if (vv.car != null && vv.car.id == car.id) { visit = vv; break; }
             bool paper = visit != null && visit.source != "lot";
             string state = "THE CAR IS " + Toolbox.RaiseName(now);
-            bool refused = paper && !up && visit.standsRefused;
-            if (refused)
+            bool refused = paper && !up && visit.standsRefused, nothing = !up && best == Toolbox.Raise.Ground;
+            // Your own car: the parts shop is a door from the bench too, and BACK comes back to it.
+            float pw = visit == null && S.FindCar(car.id) != null ? Mathf.Min(200f, ColW * 0.2f) : 0f;
+            if (GapAtTrack) pw = 0f;   // life148: no parts shop at a track
+            if (nothing)
+            {
+                // Nothing here to raise it with: what it takes, what that costs and who sells it; from home the two ways there.
+                string shortest = "JACK + STANDS, " + MenuKit.Money(Toolbox.Get(Toolbox.Jack).price) + " AT " + CarWhere.MechanicName;
+                bool ways = visit == null && !GapAtTrack && InspectReturnScene < 0;
+                float nx = ColL, room = ColW - bw - 12f, each = ways ? Mathf.Clamp(room * 0.17f, 104f, 150f) : 0f;
+                if (ways) { ToolShopWays(nx, y, each, h, true); nx += 2f * each + 20f; room -= 2f * each + 20f; }
+                // (a narrow screen: the words stand where the door to the parts shop is otherwise)
+                if (pw > 0f && EvTextW(shortest, 20, true) * 0.72f > room - pw - 10f) pw = 0f;
+                if (pw > 0f) room -= pw + 10f;
+                EvLine(EvFit(room, 20, true, "TO RAISE IT: " + Toolbox.JackWanted, Toolbox.JackWanted, shortest), 20, nx, y, room, h, MenuKit.Accent, TextAnchor.MiddleLeft, true, null, 0.72f);
+            }
+            else if (refused)
             {
                 // No button to raise it: what the no is worth stands in its place.
                 const string No = "THE SELLER SAYS IT STAYS ON ITS WHEELS.";
@@ -763,11 +804,8 @@ namespace PSXRacing.LifeSim
                     Toast(to == Toolbox.Raise.Ground ? "wheels back on the floor" : "the car is up, " + Toolbox.RaiseName(to).ToLowerInvariant());
                 }, up ? (Color?)null : new Color(0.16f, 0.30f, 0.34f, 1f));
             }
-            // Your own car: the parts shop is a door from the bench too, and BACK comes back to it.
-            float pw = visit == null && S.FindCar(car.id) != null ? Mathf.Min(200f, ColW * 0.2f) : 0f;
-            if (GapAtTrack) pw = 0f;   // life148: no parts shop at a track
             if (pw > 0f) BenchButton("PARTS + TUNING", ColR - bw - 10f - pw, y, pw, h, () => OpenParts(car, "inspect"), new Color(0.42f, 0.34f, 0.10f, 1f));
-            if (!refused) EvLine(state, 20, ColL + bw + 12f, y, ColW - 2f * bw - 24f - (pw > 0f ? pw + 10f : 0f), h, up ? MenuKit.Good : MenuKit.Dim,
+            if (!refused && !nothing) EvLine(state, 20, ColL + bw + 12f, y, ColW - 2f * bw - 24f - (pw > 0f ? pw + 10f : 0f), h, up ? MenuKit.Good : MenuKit.Dim,
                 TextAnchor.MiddleCenter, true, null, 1f);
             BenchButton("FINISH INSPECTION", ColR - bw, y, bw, h, () => BenchFinish(), new Color(0.16f, 0.30f, 0.34f, 1f));
         }

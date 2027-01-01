@@ -70,6 +70,7 @@ namespace PSXRacing.EditorTools
                 // hand. Same reason the menu preview reflects into Start().
                 Invoke(tc, "Awake");
                 Invoke(tc, "SetVisible", true);
+                if (label != "brake60") tc.SetHold(true, gas > 0f);   // (HOLD PIZZA as offered, and tapped on)
 
                 SetPedal(tc, "gasPedal", gas);
                 SetPedal(tc, "brakePedal", brake);

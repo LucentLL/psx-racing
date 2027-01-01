@@ -115,7 +115,7 @@ namespace PSXRacing.LifeSim
             const float G = 10f;
             float y = CdTop, dw = S.debugMode ? 300f : 0f, bw = 200f;
             // (MY CARS is one of the tabs, so there is no BACK over the page: the way back to the stage is here)
-            MenuKit.Button(body, "<  MY CARS", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, bw), y), new Vector2(bw, 40f),
+            MenuKit.Button(body, "<  " + GarageWordTab, new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, bw), y), new Vector2(bw, 40f),
                 () => { garageList = false; Rebuild(); }, 17, GoBg).gameObject.name = "Btn_GARAGE_STAGE";
             int here = 0, faults = 0;
             foreach (var c in S.cars) { if (CarWhere.Available(S, c)) here++; faults += KnownFaults(c); }

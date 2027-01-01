@@ -31,8 +31,9 @@ namespace PSXRacing.EditorTools
                 if (Mathf.Abs(top - n.hp * CarSpec.PsWatts) > 50f) bad = bad ?? c.id + ": the curve does not make its figure";
             }
             int sisters = open.Count(c => EngineNatural.Lines.First(l => l.Fits(c)).sister);
-            Check(sisters == 21 && open.Count == 41 && bad == null, "21 cars with a sister's engine, 20 with the figures of the RB26: a second sheet for the same car", bad ?? open.Count + ": " + string.Join(", ", open.Select(c => c.id + " " + c.hp + " > " + c.WithoutTurbo.hp).ToArray()));
-            Check(CarCatalog.All.All(c => c.IsTurbo && !c.IsBuiltToTune || c.WithoutTurbo == null) && CarCatalog.All.Count(c => c.IsTurbo && !c.IsBuiltToTune) == 109, "no other car has one, and 68 turbo cars wait for figures");
+            Check(sisters == 21 && open.Count == 109 && bad == null, "every factory turbo of the road has a second sheet, 21 with a sister's engine and 88 by a line of figures", bad ?? open.Count + ": " + string.Join(", ", open.Select(c => c.id + " " + c.hp + " > " + c.WithoutTurbo.hp).ToArray()));
+            Check(CarCatalog.All.All(c => c.IsTurbo && !c.IsBuiltToTune || c.WithoutTurbo == null) && CarCatalog.All.Count(c => c.IsTurbo && !c.IsBuiltToTune) == 109, "no other car has one, and none of them waits for figures");
+            TestNaturalBuilds(open);
 
             // ---- a line of figures: his R34 ----
             var gtr = RoadTurbo(c => c.id == "nissan_skyline_gt_r__r34___99");
@@ -41,14 +42,14 @@ namespace PSXRacing.EditorTools
             Check(!line.sister && line.from.Contains("OUR ESTIMATE") && line.from.Contains("nissan-global.com"), "its line says what is the factory's and what is ours", line.from);
             float peak = na34 != null ? na34.PeakPowerRPM(false) : 0f, tq = 0f, tqAt = 0f;
             if (na34 != null) for (int i = 0; i < na34.curveNm.Length; i++) if (na34.curveNm[i] > tq) { tq = na34.curveNm[i]; tqAt = na34.curveRPM[i]; }
-            Check(na34 != null && na34.hp == 220 && na34.CeilingHp(false) == 300 && Mathf.Abs(peak - 6800f) <= 400f && Mathf.Abs(tq - 245f) < 5f && Mathf.Abs(tqAt - 5200f) <= 400f && na34.IsNaturallyAspirated && na34.CanFitTurboKit,
+            Check(na34 != null && na34.hp == 220 && na34.CeilingHp(false) == 280 && Mathf.Abs(peak - 6800f) <= 400f && Mathf.Abs(tq - 245f) < 5f && Mathf.Abs(tqAt - 5200f) <= 400f && na34.IsNaturallyAspirated && na34.CanFitTurboKit,
                   "his R34: one line of figures makes its sheet: power, torque, their revs, the full build", na34 == null ? "none" : na34.hp + " ps at " + peak + ", " + tq.ToString("0") + " Nm at " + tqAt + ", built " + na34.CeilingHp(false));
             Check(EngineNatural.Lines.Select(l => l.maker + l.type + l.cc).Distinct().Count() == EngineNatural.Lines.Length && EngineNatural.Lines.All(l => l.from.Length > 10), "no engine stands twice in the list, every line says where it is from");
 
             // ---- the shop ----
             var s = LifeRules.SeedNewGame("NOTURBO", 25, 0);
             s.money = 10000000; s.mechSkill = 100f;
-            var spec = open.First(c => c.id.Contains("supra"));
+            var spec = open.First(c => c.id.Contains("supra") && c.NoBlower == null);
             var off = spec.WithoutTurbo;
             var car = new OwnedCar { id = "to", specId = spec.id, displayName = spec.name, catalogPrice = spec.price };
             s.cars.Add(car);
@@ -112,9 +113,63 @@ namespace PSXRacing.EditorTools
             // ---- a career from before, and one an older build has rewritten ----
             var old = JsonUtility.FromJson<OwnedCar>("{\"id\":\"o\",\"specId\":\"" + spec.id + "\",\"upPower\":2}");
             Check(!old.turboOff && CarCatalog.Get(old) == spec, "a car from before has its turbo");
-            var none = RoadTurbo(c => c.WithoutTurbo == null);
+            var none = CarCatalog.All.First(c => c.IsSupercharged && !c.IsBuiltToTune && c.WithoutTurbo == null);
             var stray = new OwnedCar { id = "x", specId = none.id, turboOff = true, upPower = 1 };
             Check(CarCatalog.Get(stray) == none && Upgrades.EffectiveHp(stray, none) == none.HpAtStage(1, false), "a mark on a car without figures does nothing", none.id);
+        }
+
+        /// <summary>
+        /// What an engine without boost reaches when it is fully built (coordinator, 12-31: "came out too strong before, Civic 251 hp
+        /// where about 211 is right, AE86 191"): EngineNatural.FullBuild for every sheet, and the lines of figures keep to it too.
+        /// </summary>
+        static void TestNaturalBuilds(List<CarSpec> open)
+        {
+            string over = null, none = null, odd = null, air = null; int cars = 0, held = 0;
+            foreach (var c in CarCatalog.All.Where(x => x.CanFitTurboKit && x.hp > 0).Concat(open.Select(x => x.WithoutTurbo)))
+            {
+                cars++;
+                int full = c.CeilingHp(false);
+                float up = full / (float)c.hp, bar = EngineNatural.Bar(c), most = c.eType.Contains("Rotary") ? EngineNatural.RotaryBar : c.eType.Contains("OHC") ? EngineNatural.CamBar : EngineNatural.PushrodBar;
+                // (up to a tenth more by the revs alone, and the torque up to the pressure; one PS of rounding)
+                if (bar > 0f && full > c.hp * Mathf.Max(1f, most / bar) * EngineNatural.BuiltRevs + 1f || up > 1.56f) over = over ?? c.id + ": " + c.hp + " > " + full;
+                if (full < c.hp * 1.08f || c.HpAtStage(4, false) != full || c.HpAtStage(1, false) <= c.hp) none = none ?? c.id + ": " + c.hp + " > " + full;
+                if (c.PathShare(false) < CarTune.NaPathShare - 0.01f) held++;
+                if (c.CapHp(4) <= full || c.CapHp(3) <= c.HpAtStage(3, false)) none = none ?? c.id + ": a boost on the built engine is worth nothing";
+            }
+            Check(over == null && none == null, "no build without boost is stronger than the air its engine can breathe, and every one is worth having", over ?? none ?? cars + " sheets, " + held + " of them held under the old share");
+            foreach (var (name, want) in new[] { ("honda_civic_sir_ii__eg___93", 211), ("toyota_sprinter_trueno_gt_apex__ae86___83", 173), ("honda_civic_type_r__ek___97", 225), ("honda_s2000__99", 284), ("toyota_mr2_spyder__99", 185), ("chevrolet_camaro_ss_350__67", 360) })
+            {
+                var c = CarCatalog.All.FirstOrDefault(x => x.id == name);
+                Check(c != null && Mathf.Abs(CarSpec.ToHp(c.CeilingHp(false)) - want) <= 1, name + ": " + want + " hp fully built without boost", c == null ? "not in the catalog" : CarSpec.ToHp(c.hp) + " > " + CarSpec.ToHp(c.CeilingHp(false)) + " hp");
+            }
+
+            foreach (var l in EngineNatural.Lines.Where(l => !l.sister))
+            {
+                float atPower = l.hp * CarSpec.PsWatts / (l.hpRpm * Mathf.PI / 30f);   // (Nm)
+                if (atPower > l.nm + 0.5f || l.nmRpm >= l.hpRpm || l.redline < l.hpRpm || l.limiter < l.redline || l.built <= l.hp || !l.from.Contains("OUR ESTIMATE")) odd = odd ?? l.maker + " " + l.type + " " + l.cc + ": " + atPower.ToString("0") + " Nm at the power peak of " + l.nm;
+                if (!open.Any(l.Fits)) odd = odd ?? l.maker + " " + l.type + " " + l.cc + ": no car has it";
+            }
+            Check(odd == null, "a line's two points can stand on one curve, every one says what is our estimate, and every one has a car", odd);
+
+            // ---- a rotary has neither cams nor pistons ----
+            var fd = RoadTurbo(c => c.IsRotary);
+            string told = string.Join(" ", new[] { 1, 2, 3, 4 }.Select(i => Upgrades.PowerStageName(fd.WithoutTurbo, false, i) + " " + PartShop.About(fd, PartShop.Find("engine_na"), i))) + " " + PartShop.LineTitle(fd, PartShop.Find("pistons")) + " " + PartShop.About(fd, PartShop.Find("pistons"), 1);
+            Check(!new[] { "CAM", "HEAD", "VALVE", "PISTON" }.Any(told.ToUpperInvariant().Contains) && told.Contains("STREET PORT + ECU") && told.Contains("LOW-COMPRESSION ROTORS"), "the shop does not sell cams to a rotary", told);
+
+            // ---- a blower only where somebody would fit one ----
+            var two = open.Where(c => c.Ways == 2).ToList();
+            var line = PartShop.Find("supercharger"); var pist = PartShop.Find("pistons");
+            var s = new LifeState();
+            s.money = 10000000; s.mechSkill = 100f;
+            foreach (var c in two)
+            {
+                var car = new OwnedCar { id = "tw", specId = c.id, displayName = c.name, catalogPrice = c.price };
+                var rows = EnginePaths.For(s, car, c);
+                if (rows[0].never != null || rows[1].never != null || rows[2].never != c.NoBlower || rows[2].hp != 0 || rows[2].line != null || EnginePaths.Full(c, EnginePaths.Path.Blower) != 0) air = air ?? c.id + ": the page";
+                if (PartShop.Offered(c, line) || PartShop.Offered(c.WithoutTurbo, line) || PartShop.Offered(c, pist) || !PartShop.Offered(c, PartShop.Find("engine_na")) || !PartShop.Offered(c, PartShop.Find("engine_boost"))) air = air ?? c.id + ": the shop's lines";
+                if (Upgrades.OfferFor(s, car, c.WithoutTurbo, Upgrades.Mod.Supercharger).available || Upgrades.OrderMod(s, car, c, Upgrades.Mod.Supercharger) == null || car.supercharged) air = air ?? c.id + ": it was sold one";
+            }
+            Check(two.Count == 32 && open.Count(c => c.Ways == 3) == 77 && air == null, "32 of them have two ways: no blower is sold for the engine, nor the pistons for one; 77 have three", air ?? two.Count + " and " + open.Count(c => c.Ways == 3));
         }
 
         static void TestTurboOffPage()
@@ -157,6 +212,15 @@ namespace PSXRacing.EditorTools
                     Check(p.Says("YOURS: BLOWER + STAGE 1"), what + ": and the page says so", p.Words().Replace('\n', '|'));
                     Check(p.Press("way_turbo") && p.Has("REVERT") && p.Press("REVERT") && p.Press("REVERT") && !car.turboOff && !car.supercharged && car.upPower == 0, what + ": back to stock from the turbo's side, asked twice", p.Buttons());
                     Check(p.Has("BUY") && p.Says("ECU + BOOST"), what + ": the turbo's first stage can be had", p.Buttons());
+                }
+                // an engine nobody sells a blower for (12-31)
+                var evoSpec = RoadTurbo(c => c.Ways == 2 && c.id.Contains("evolution"));
+                var evo = CarMarket.MakeOwnedCar(s, evoSpec, 95, 40000f, evoSpec.price);
+                using (var p = new PageHand("tune", size, ("garageCarId", evo.id)))
+                {
+                    Check(p.Says("TURBO: 2 WAYS OPEN") && p.Press("ENGINE") && p.Has("way_natural") && p.Has("way_turbo") && !p.Has("way_blower"), what + ": two ways: the tile says two, the blower cannot be pressed", p.Buttons());
+                    Check(p.Says("NOT FOR THIS ENGINE") && p.Says(evoSpec.NoBlower) && !p.Says("NOT OFFERED YET") && p.Says("THE TURBO COMES OFF. CLOSES THE OTHER WAY"), what + ": and its card says why", p.Words().Replace('\n', '|'));
+                    Check(p.Press("way_natural") && p.Has("BUY") && !p.Has("stage0") && !p.Says("with a blower"), what + ": its NA stages, no blower before them", p.Buttons());
                 }
                 using (var p = new PageHand("specs", size, ("garageCarId", car.id)))
                     Check(EnginePaths.For(s, car, spec).Where(r => r.path != EnginePaths.Path.Blower).All(r => p.Says(r.hp + " hp " + (r.path == EnginePaths.Path.Turbo ? "turbo" : "NA"))), what + ": the car's page lists both ceilings, as for any car with a choice", p.Words().Replace('\n', '|'));

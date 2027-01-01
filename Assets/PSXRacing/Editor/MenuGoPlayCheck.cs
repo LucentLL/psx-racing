@@ -1062,6 +1062,7 @@ namespace PSXRacing.EditorTools
                 oil.hidden = true;
                 v.car.faults.Add(oil);
                 v.offerPrice = Viewings.Reprice(v);
+                if (!S.tools.Contains(Toolbox.Jack)) S.tools.Add(Toolbox.Jack);   // (his own jack and stands, in the trunk)
                 v.visitDay = S.day;
                 S.activeViewing = v.key;
                 Set("tab", "viewing");

@@ -236,7 +236,7 @@ namespace PSXRacing
         public static readonly string[] TabBlurbs =
         {
             "The camera, the steering and the instruments.",
-            "Rumble, and a steering wheel with pedals: set it up, and its force feedback.",
+            "The buttons, rumble, the mouse, and a steering wheel with pedals and force feedback.",
             "How the picture looks: resolution, textures, sky, lens and grade.",
             "How loud the game is: everything, the engines, and the rest.",
             "The screen, the frame rate, the debug tools and the credits.",
@@ -312,7 +312,7 @@ namespace PSXRacing
             // of a car there, so the row would be a switch for nothing.
             if (Edition.HasCareer)
                 Step(SettingsTab.Gameplay, "LOOK Y", () => LookPrefs.Label,
-                     "Which way the view pitches on foot. NORMAL unless you fly.",
+                     "Which way the view pitches, on foot and from the driver's seat. NORMAL unless you fly.",
                      () => LookPrefs.Toggle());
 
             // ---- CONTROLS ---------------------------------------------------
@@ -332,6 +332,17 @@ namespace PSXRacing
             Step(SettingsTab.Controls, "WHEEL SETUP", () => "OPEN",
                  "Steering, pedals, buttons and force feedback for a steering wheel.",
                  () => WheelSetupCatalog.OpenFromSettings());
+            if (!Application.isMobilePlatform)
+                Step(SettingsTab.Controls, "MOUSE LOOK", () => MouseLookPrefs.Label,
+                     "Cockpit view. MOVE: the mouse turns your head, the pointer waits for the menus. DRAG: only with the left button held.",
+                     () => MouseLookPrefs.Toggle());
+            if (Edition.HasCareer)
+                Step(SettingsTab.Controls, "HOLD PIZZA", () => PizzaHold.Label,
+                     "On a delivery a button keeps your free hand on the boxes: they slide less, but that hand cannot shift or pull the e-brake.",
+                     () => PizzaHold.Toggle());
+            Step(SettingsTab.Controls, "BUTTONS", () => "SHOW",
+                 "What every button does while you drive.",
+                 () => ButtonsCatalog.OpenFromSettings());
 
             // ---- VISUALS ----------------------------------------------------
             page = "DETAIL";

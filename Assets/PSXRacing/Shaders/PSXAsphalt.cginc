@@ -172,7 +172,8 @@ float PSXAsphJob(float along, float seed, out float past)
 // unmarked street's true width (0: the texture's u says where on the road this is).
 // A stage's side road (PSXRacingBuilder.StageSideRoads.SideAge): x where on the race road its nearer mouth is (m), y its
 // number, z 256 (a lot: the race road's pavement all through) or 512 (a road with a joint) + its width in decimetres,
-// w where along it that joint is: s > w is its own pavement, or s < -w at its far end
+// w where along it that joint is: s > w is its own pavement, or s < -w at its far end. 1024 + its width: the race road itself where it is
+// laid from the photo (StageLineEase.Age): its full traffic
 PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, float2 rdy, float area, float4 rid)
 {
     PSXAsph s = (PSXAsph)0;
@@ -237,7 +238,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     float road = step(0.5, lanes) * step(0.2, jac) * step(jac, 1.8);
     float inL = road * step(0.0, lc) * step(lc, lanes);
     float turn = abs(li - _RoadLane2.z) < 0.5 ? 1.0 : 0.0;
-    float traf = inL * lerp(1.0, 0.35, turn) * (1.0 - side * (lot > 0.5 ? 0.75 : 0.45));   // (a lot, a side road: few wheels, and not in one line)
+    float traf = inL * lerp(1.0, 0.35, turn) * (1.0 - side * (rid.z > 1023.5 ? 0.0 : lot > 0.5 ? 0.75 : 0.45));   // (a lot, a side road: few wheels, and not in one line)
     float x = (f - 0.5) * lw + (n.r - 0.5) * 0.7;
     float ax = abs(x) - 0.80;
     float path = exp(-ax * ax * 8.0) * traf * (0.72 + 0.56 * k.r);

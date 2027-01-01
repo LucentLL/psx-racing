@@ -75,7 +75,7 @@ namespace PSXRacing
             // (12-31, seen in play only: StageCulling draws a stage-long strip from a child of its own, "_Drawn" on the road's layer - it lay over the new ground)
             MeshRenderer Shown(MeshRenderer r) { var t = r.transform.Find(r.name + "_Drawn"); var c = t != null ? t.GetComponent<MeshRenderer>() : null; return c != null ? c : r; }
             MeshRenderer g0 = null, e0 = null; foreach (var o in old) if (o.r.name == "RoadEdge") e0 = e0 ?? Shown(o.r); else g0 = g0 ?? Shown(o.r); int roads = LayerMask.NameToLayer("Road");
-            int pieces = 0; var near = new List<MeshRenderer>(); foreach (var (r, c, ms) in old)
+            int pieces = 0; var near = new List<MeshRenderer>(); var banks = new List<(MeshRenderer was, MeshRenderer[] now)>(); foreach (var (r, c, ms) in old)
             {
                 var mine = new List<MeshRenderer>(); foreach (var m in ms)
                 {   // (the same name: the live grass, the snow and the shadows find it as they found the old one; the strip's ground is called as the verge is)
@@ -85,26 +85,40 @@ namespace PSXRacing
                     if (!bare)
                     {
                         eye.AddComponent<MeshFilter>().sharedMesh = m; var n = eye.AddComponent<MeshRenderer>(); mine.Add(n);
-                        n.shadowCastingMode = floor || skin ? UnityEngine.Rendering.ShadowCastingMode.Off : r.shadowCastingMode;      // (flat ground: nothing under it to shade)
+                        n.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;      // (flat ground: nothing under it to shade; the bank behind it has its own)
                         if (floor || skin) near.Add(n); n.receiveShadows = r.receiveShadows; n.lightProbeUsage = r.lightProbeUsage; n.reflectionProbeUsage = r.reflectionProbeUsage;
                     }
                     if (!floor && !skin) { var k = go.AddComponent<MeshCollider>(); k.sharedMaterial = c.sharedMaterial; k.sharedMesh = m; }
                 }
-                r.gameObject.AddComponent<Dress>().Of(mine, g0 != null ? g0 : r, e0 != null ? e0 : r, road); Shown(r).enabled = false; r.enabled = false; c.enabled = false;
+                r.gameObject.AddComponent<Dress>().Of(mine, g0 != null ? g0 : r, e0 != null ? e0 : r, road); var was = Shown(r); r.enabled = false; c.enabled = false;
+                if (r.name == "RoadEdge") { was.enabled = false; banks.Add((was, mine.FindAll(x => !near.Contains(x)).ToArray())); }      // (far off the old verge again: one material, the player's own batch)
+                else
+                {   // far off the old strip is drawn, one piece a side as ever, a hand lower: near the car it lies under the new ground
+                    if (was == r) { var far = new GameObject(r.name + "_Drawn"); far.transform.SetParent(r.transform, false); if (roads >= 0) far.layer = roads; far.AddComponent<MeshFilter>().sharedMesh = c.sharedMesh; was = far.AddComponent<MeshRenderer>(); was.sharedMaterials = r.sharedMaterials; was.receiveShadows = r.receiveShadows; was.lightProbeUsage = r.lightProbeUsage; was.reflectionProbeUsage = r.reflectionProbeUsage; }
+                    was.transform.position += Vector3.down * FarDown; was.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; was.enabled = true;
+                }
             }
-            if (near.Count > 0) new GameObject("StageShouldersNear").AddComponent<Near>().all = near.ToArray();
+            if (near.Count > 0) { var n = new GameObject("StageShouldersNear").AddComponent<Near>(); n.all = near.ToArray(); n.banks = banks.ToArray(); }
             if (old.Count > 0) Debug.Log($"[StageShoulders] {s.name}: {old.Count} strips and verges with a drop at the asphalt, {pieces} pieces, {Time.realtimeSinceStartup - t0:0.0} s");
             return old.Count;
         }
 
-        /// <summary>The strip (0.9 m wide) is drawn to 1.1 km: there it is a pixel wide at most.</summary>
+        /// <summary>The far strip lies this much under the scene's (m): the new ground is 0.127 lower at the most (the baker's Low).</summary>
+        const float FarDown = 0.16f;
+        /// <summary>The broken edge and its ground are drawn to 180 m, where the change is a pixel or two; past that the old strip, a hand lower.
+        /// (All of it to 1.1 km was up to 125 pieces and +0.5 to +0.9 ms, 500 m still 65 and +0.6 to +1.1, 260 m +0.44 to +0.53: measured in play 12-31.)</summary>
         class Near : MonoBehaviour
         {
-            public MeshRenderer[] all; const float M = 1100f;
+            public MeshRenderer[] all; public (MeshRenderer was, MeshRenderer[] now)[] banks; const float M = 180f;
             void LateUpdate()
             {
                 if (Time.frameCount % 12 != 0) return; var cam = Camera.main; if (cam == null) return; var p = cam.transform.position;
-                foreach (var r in all) { if (r == null) continue; float d = r.bounds.SqrDistance(p); bool on = d < (r.enabled ? (M + 60f) * (M + 60f) : M * M); if (r.enabled != on) r.enabled = on; }
+                foreach (var r in all) { if (r == null) continue; float d = r.bounds.SqrDistance(p); bool on = d < (r.enabled ? (M + 40f) * (M + 40f) : M * M); if (r.enabled != on) r.enabled = on; }
+                foreach (var (was, now) in banks)
+                {
+                    if (was == null || now.Length == 0) continue; float d = was.bounds.SqrDistance(p); bool on = d < (was.enabled ? M * M : (M + 40f) * (M + 40f)); if (was.enabled != on) continue;
+                    was.enabled = !on; foreach (var r in now) if (r != null) r.enabled = on;
+                }
             }
         }
 

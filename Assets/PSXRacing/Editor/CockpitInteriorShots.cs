@@ -465,7 +465,7 @@ namespace PSXRacing.EditorTools
             Debug.Log("[Reflect] shots of " + def.id + " written");
         }
 
-        static PizzaCargo SettledCargo(CarController car)
+        internal static PizzaCargo SettledCargo(CarController car)
         {
             var cargo = PizzaCargo.Spawn(car, new[] { 0, 3, 6 }, 2, seatStage: 0);
             if (cargo == null || cargo.BoxCount == 0) { Debug.LogError("[Cockpit] the cargo did not build"); return cargo; }

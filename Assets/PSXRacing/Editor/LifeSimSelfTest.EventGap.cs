@@ -249,7 +249,7 @@ namespace PSXRacing.EditorTools
             var ev = Events.ById("rookie");
             var s = GapCareer(ev, 0, out var e);
             var car = s.ActiveCar;
-            s.tools.Clear(); foreach (var id in new[] { Toolbox.Lift, Toolbox.Impact, Toolbox.Lamp }) s.tools.Add(id);
+            s.tools.Clear(); foreach (var id in new[] { Toolbox.Jack, Toolbox.Lift, Toolbox.Impact, Toolbox.Lamp }) s.tools.Add(id);
             s.partsShelf.Clear(); s.evPacked.Clear();
             var plugs = new SparePart { id = "gap_plugs", label = "USED PLUG SET", grade = 70, stat = "engine", add = 12, basePrice = 30 };
             var wheels = new SparePart { id = "gap_wheels", label = "MATCHED SET + TYRES", grade = 70, stat = "tires", add = 30, basePrice = 300 };
@@ -295,8 +295,8 @@ namespace PSXRacing.EditorTools
             s.partsShelf.Clear();
             Check(EventGap.Loaded(s) == 2, "what was sold since is not in it", EventGap.Loaded(s));
 
-            // an old career: nothing packed, the jack and the hand tools always there
-            var old = GapCareer(ev, 0, out _); old.saveVersion = 37; old.evPacked = null; old.evTrack = null;
+            // an old career: nothing packed, the jack he has and the hand tools always there
+            var old = GapCareer(ev, 0, out _); old.saveVersion = 37; old.evPacked = null; old.evTrack = null; old.tools.Add(Toolbox.Jack);
             LifeSimManager.MigrateToTrunk(old);
             Check(old.saveVersion == 38 && old.evPacked != null && old.evPacked.Count == 0 && old.evTrack == "" && EventGap.Packed(old, Toolbox.Jack), "a save from before: the floor jack and the hand tools are in it", old.saveVersion);
         }

@@ -479,7 +479,7 @@ namespace PSXRacing.EditorTools
             json = Regex.Replace(json, "\"(bornDay|bornOdo|zone1|hitSide|hitMps|driveDay|driveConds|saidChips|shutDay)\":-?[0-9.eE+-]+,?", "");
             json = Regex.Replace(json, "\"felt\":\\[\\],?", "");
             json = json.Replace(",}", "}");
-            Check(!json.Contains("cause") && !json.Contains("felt"), "the v24 save carries none of v25's fields");
+            Check(!json.Contains("\"cause\"") && !json.Contains("\"causeNote\"") && !json.Contains("\"felt\""), "the v24 save carries none of v25's fields");
             var s = JsonUtility.FromJson<LifeState>(json);
             Check(s != null && s.saveVersion == 24, "it loads as v24");
             LifeSimManager.Migrate(s);

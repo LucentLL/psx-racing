@@ -320,6 +320,83 @@ namespace PSXRacing.EditorTools
 
         const float Dt = 0.02f;
 
+        /// <summary>
+        /// THE DRIVER'S HAND ON THE BOXES (PizzaCargo.Hold, 2026-12-31): the same manoeuvres on a fresh, settled load
+        /// without and with it. How far the worst and the least moved box went, what is left of the order, what is
+        /// off the seat. -executeMethod PSXRacing.EditorTools.PizzaCargoSim.HoldTable -nographics
+        /// </summary>
+        public static void HoldTable()
+        {
+            var cases = new (string, System.Action<PizzaCargo>)[]
+            {
+                ("firm stop 0.7 g, 1 s", c => Step(c, new Vector3(0f, 0f, -0.7f * 9.81f), Quaternion.Euler(-3f, 0f, 0f), 50)),
+                ("hard stop 1.0 g, 1.5 s", c => Step(c, new Vector3(0f, 0f, -9.81f), Quaternion.Euler(-4f, 0f, 0f), 75)),
+                ("corner 0.5 g, 2.5 s", c => Step(c, new Vector3(4.9f, 0f, 0f), Quaternion.Euler(0f, 0f, -4f), 125)),
+                ("corner 0.7 g, 2.5 s", c => Step(c, new Vector3(6.9f, 0f, 0f), Quaternion.Euler(0f, 0f, -6f), 125)),
+                ("corner 0.9 g, 2.5 s", c => Step(c, new Vector3(8.8f, 0f, 0f), Quaternion.Euler(0f, 0f, -8f), 125)),
+                ("the other way 0.9 g", c => Step(c, new Vector3(-8.8f, 0f, 0f), Quaternion.Euler(0f, 0f, 8f), 125)),
+                ("0.9 g, rough road, 3 s", c => Rough(c)),
+                ("handbrake 180", c => Spin(c, 60)),
+                ("knock 3 m/s", c => { c.Tick(Vector3.zero, Quaternion.identity, Dt, new Vector3(0f, 0f, -3f)); Physics.Simulate(Dt); }),
+                ("into a wall 22 m/s", c => { c.Tick(Vector3.zero, Quaternion.Euler(-14f, 0f, 6f), Dt, new Vector3(0f, 0f, -22f)); Physics.Simulate(Dt); }),
+                ("12 corners of 0.7 g, rough", c =>
+                {
+                    var rng = new System.Random(1231); Vector3 a = Vector3.zero, b = Vector3.zero;
+                    for (int k = 0; k < 12; k++)
+                    {
+                        float s = k % 2 == 0 ? 1f : -1f;
+                        RoughStep(c, new Vector3(6.9f * s, 0f, 0f), Quaternion.Euler(0f, 0f, -6f * s), 75, rng, ref a, ref b);
+                        RoughStep(c, Vector3.zero, Quaternion.identity, 40, rng, ref a, ref b);
+                    }
+                }),
+            };
+            // (PSX_HOLD_TRY=press,side,spring,damp,creep;...: other hands, one table each)
+            string tries = System.Environment.GetEnvironmentVariable("PSX_HOLD_TRY");
+            if (!string.IsNullOrEmpty(tries))
+            {
+                System.Environment.SetEnvironmentVariable("PSX_HOLD_TRY", "");
+                foreach (var one in tries.Split(';'))
+                {
+                    var v = System.Array.ConvertAll(one.Split(','), x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
+                    (PizzaCargo.HoldPressN, PizzaCargo.HoldSideN, PizzaCargo.HoldSpring, PizzaCargo.HoldDamp, PizzaCargo.HoldCreep) = (v[0], v[1], v[2], v[3], v[4]);
+                    Debug.Log("[HoldTable] ==== " + one);
+                    HoldTable();
+                }
+                return;
+            }
+            var prev = Physics.simulationMode;
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene,
+                                                                    UnityEditor.SceneManagement.NewSceneMode.Single);
+            try
+            {
+                Physics.simulationMode = SimulationMode.Script;
+                foreach (var (load, tops, bottles) in new[] { ("3 boxes, 2 bottles", new[] { 0, 3, 6 }, 2), ("3 boxes", new[] { 0, 3, 6 }, 0), ("1 box", new[] { 3 }, 0) })
+                    foreach (var (name, go) in cases)
+                    {
+                        string line = "";
+                        foreach (float hand in new[] { 0f, 1f })
+                        {
+                            var cargo = PizzaCargo.Spawn(null, tops, bottles, seatStage: 0);
+                            if (cargo == null) { Debug.LogError("[HoldTable] no cargo"); return; }
+                            Step(cargo, Vector3.zero, Quaternion.identity, 60);
+                            float was = cargo.BoxSlideMax(), full = cargo.Condition;
+                            cargo.Hold = hand;
+                            Step(cargo, Vector3.zero, Quaternion.identity, 10);
+                            go(cargo);
+                            Step(cargo, Vector3.zero, Quaternion.identity, 60);
+                            int off = 0; for (int i = 0; i < cargo.BoxCount; i++) if (cargo.IsGrounded(i)) off++;
+                            line += (hand > 0f ? "   |  HAND  " : "") +
+                                    $"worst {(cargo.BoxSlideMax() - was) * 100f,5:0.0} cm  least {cargo.BoxSlideMin() * 100f,5:0.0} cm  order {(cargo.Condition - full) * 100f,5:0.0} %  off {off}";
+                            cargo.Hold = 0f; cargo.PalmOff();
+                            Object.DestroyImmediate(cargo.gameObject);
+                        }
+                        Debug.Log($"[HoldTable] {load,-19}{name,-27}{line}");
+                    }
+            }
+            finally { Physics.simulationMode = prev; }
+            Debug.Log("[HoldTable] done");
+        }
+
         /// <summary>The tumble's attitude: a box on its lid. Not "past
         /// LidOpenTiltDeg" — see case 9b for why a box turned to 110 keeps
         /// its pizza, and PizzaCargo.PizzaOffFloor for the reading.</summary>

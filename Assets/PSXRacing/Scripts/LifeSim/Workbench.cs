@@ -156,12 +156,38 @@ namespace PSXRacing.LifeSim
             else if (Dark(s)) { p -= 0.10f; e.factors.Add(new Factor { what = "bare bulb", pct = -10 }); }
             if (underside)
             {
-                if (acc.raise == Toolbox.Raise.Lift) { p += 0.15f; e.factors.Add(new Factor { what = "lift", pct = 15 }); }
-                else if (acc.raise == Toolbox.Raise.Stands) { p -= 0.05f; e.factors.Add(new Factor { what = "on your back", pct = -5 }); }
+                int pct = StandsPct(acc.raise);
+                p += pct * 0.01f;
+                e.factors.Add(new Factor { what = acc.raise == Toolbox.Raise.Lift ? "lift" : acc.raise == Toolbox.Raise.Stands ? "on your back" : "beside it", pct = pct });
                 if (car.odoMiles > 120000f || car.carHP < 40f)
                 { p -= 0.05f; e.factors.Add(new Factor { what = "grime", pct = -5 }); }
             }
             return p;
+        }
+
+        /// <summary>
+        /// THE STANDS AND THE LIFT (owner, 2026-12-31, slide 5: "I should be able to inspect the frame rails on stands or lift.
+        /// Stands can make certain inspections easier. Lifts can make certain inspections even easier."). One scale for
+        /// everything under the car: with it on its wheels he lies beside it and reaches in (only what
+        /// <see cref="Inspection.Sub.fromGround"/> allows at all), on stands he is on his back under it, on a lift he
+        /// stands under it.
+        /// </summary>
+        static int StandsPct(Toolbox.Raise r) => r == Toolbox.Raise.Lift ? 15 : r == Toolbox.Raise.Stands ? -5 : -15;
+        /// <summary>...and the time the same work takes there.</summary>
+        static float StandsTime(Toolbox.Raise r) => r == Toolbox.Raise.Lift ? 0.7f : r == Toolbox.Raise.Stands ? 1f : 1.2f;
+
+        /// <summary>The same look three ways, in one line: the chance with the car on its wheels, on stands, on a lift. Null: how it
+        /// stands makes no difference to this part.</summary>
+        public static string RaiseLine(LifeState s, OwnedCar car, Inspection.Comp c, Inspection.Sub sub)
+        {
+            if (sub == null || !sub.underside && !sub.wheelOff) return null;
+            int looks = Looks(s, car, c, sub);
+            string At(Toolbox.Raise r)
+            {
+                var a = Toolbox.AccessFor(s, car); a.raise = r;
+                return Inspection.Reachable(sub, a) ? NeedFor(s, car, c, sub, looks, null, r) + "%" : "no";
+            }
+            return "On wheels " + At(Toolbox.Raise.Ground) + "  ·  stands " + At(Toolbox.Raise.Stands) + "  ·  lift " + At(Toolbox.Raise.Lift) + ", faster";
         }
 
         /// <summary>The handled parts: what a fumble breaks, as a fault id the catalog
@@ -191,9 +217,7 @@ namespace PSXRacing.LifeSim
         /// one line of the bench (Inspection.RefusalFor says it at length).</summary>
         public static string Refusal(Inspection.Sub sub, Toolbox.Access acc)
         {
-            if (sub.liftOnly && acc.raise != Toolbox.Raise.Lift)
-                return acc.lift ? "Needs it up on the lift" : "Needs a lift (the mechanic sells one)";
-            if (sub.underside && acc.raise == Toolbox.Raise.Ground) return "Needs the car up: on stands";
+            if (!Inspection.Reachable(sub, acc)) return acc.lift ? "Needs the car up: on the lift" : acc.stands ? "Needs the car up: on stands" : Inspection.NoLook;
             return "Out of reach";
         }
 
@@ -233,10 +257,11 @@ namespace PSXRacing.LifeSim
         public static string SureWord(float seen) =>
             seen < 0.50f ? "NOT VERY SURE" : seen < 0.75f ? "FAIRLY SURE" : seen < 0.90f ? "QUITE SURE" : "AS SURE AS YOU CAN BE";
 
-        static int NeedFor(LifeState s, OwnedCar car, Inspection.Comp c, Inspection.Sub sub, int looksBefore, Estimate e)
+        static int NeedFor(LifeState s, OwnedCar car, Inspection.Comp c, Inspection.Sub sub, int looksBefore, Estimate e, Toolbox.Raise? standing = null)
         {
             var into = e ?? new Estimate();
             var acc = Toolbox.AccessFor(s, car);
+            if (standing != null) acc.raise = standing.Value;
             float k = Skill(s, c);
             float p = 0.40f + k * 0.005f;
             into.factors.Add(new Factor { what = "skill", pct = Mathf.RoundToInt(k * 0.5f) });
@@ -265,10 +290,10 @@ namespace PSXRacing.LifeSim
 
             if (!Inspection.Reachable(sub, acc)) e.stall = Refusal(sub, acc);
 
-            float baseMin = 20f + (sub.underside ? 25f : 0f) + (sub.scope ? 30f : 0f)
-                          + (sub.wheelOff && Inspection.WheelsComeOff(acc) ? 30f : 0f) + (sub.liftOnly ? 15f : 0f);
+            float baseMin = 20f + (sub.underside ? sub.fromGround ? 10f : 25f : 0f) + (sub.scope ? 30f : 0f)
+                          + (sub.wheelOff && Inspection.WheelsComeOff(acc) ? 30f : 0f) + (sub.fixOnLift ? 15f : 0f);
             if (e.looks > 0) baseMin *= AgainTime;
-            Times(e, baseMin, k, sub.underside && acc.raise == Toolbox.Raise.Lift);
+            Times(e, baseMin, k, sub.underside || sub.wheelOff ? StandsTime(acc.raise) : 1f);
 
             if (InspectMishaps.TryGetValue(sub.key, out var m))
             {
@@ -280,10 +305,9 @@ namespace PSXRacing.LifeSim
             return e;
         }
 
-        static void Times(Estimate e, float baseMin, float k, bool lift)
+        static void Times(Estimate e, float baseMin, float k, float pace)
         {
-            float mult = 1.5f - k * 0.008f;              // 1.5x at 0, 0.7x at 100
-            if (lift) mult *= 0.8f;
+            float mult = (1.5f - k * 0.008f) * pace;     // 1.5x at 0, 0.7x at 100
             float spread = 0.6f - k * 0.004f;            // +-60 % at 0, +-20 % at 100
             float mid = baseMin * mult;
             e.minLo = R5min(mid * (1f - spread));
@@ -397,15 +421,17 @@ namespace PSXRacing.LifeSim
 
             if (CarWhere.Away(s, car)) e.stall = "The car is not here";
             else if (DamageHomes.DealerOnly(f.id)) e.stall = "Dealer parts only";
-            else if (sub != null && !Inspection.Reachable(sub, acc)) e.stall = Refusal(sub, acc);
+            else if (sub != null && !Inspection.Reachable(sub, acc)) e.stall = acc.lift || acc.stands ? Refusal(sub, acc) : "Needs a floor jack + stands";
+            else if (sub != null && sub.fixOnLift && acc.raise != Toolbox.Raise.Lift)
+                e.stall = acc.lift ? "Needs it up on the lift" : "Needs a lift (the mechanic sells one)";
             else if (k + StallGap < e.stepNeed)
                 e.stall = "Needs " + Inspection.Name(c) + " " + (e.stepNeed - StallGap) + " to try";
             else if (noPart) e.stall = "No part for it with you";
             else if ((job == null || !job.partInHand) && s.money < e.partCost)
                 e.stall = "No part: it costs " + MenuKit.Money(e.partCost);
 
-            float baseMin = (e.goOver ? 90f : 150f) + (under ? 30f : 0f);
-            Times(e, baseMin, k, under && acc.raise == Toolbox.Raise.Lift);
+            float baseMin = (e.goOver ? 90f : 150f) + (under && !sub.fromGround ? 30f : 0f);
+            Times(e, baseMin, k, under ? StandsTime(acc.raise) : 1f);
             e.fumble = Mathf.Clamp(FumblePct(k) + Mathf.Max(0, (e.stepNeed - Mathf.RoundToInt(k)) / 10), 0, 15);
             e.mishapWhat = RepairMishaps.TryGetValue(c, out var m) ? m.what : "ruin the new part";
             e.longPct = Round5(10f + (100f - e.need) * 0.3f);
@@ -793,9 +819,9 @@ namespace PSXRacing.LifeSim
                 float pStands = Mathf.Clamp(pPlain - 0.05f, 0.05f, 0.95f);
                 float pLift = Mathf.Clamp(pPlain + 0.15f, 0.05f, 0.95f);
                 float pRep = Mathf.Clamp(0.55f + (k - 50) * 0.012f, 0.05f, 0.95f);
-                var e1 = new Estimate(); Times(e1, 20f, k, false);
-                var e2 = new Estimate(); Times(e2, 45f, k, false);
-                var e3 = new Estimate(); Times(e3, 150f, k, false);
+                var e1 = new Estimate(); Times(e1, 20f, k, 1f);
+                var e2 = new Estimate(); Times(e2, 45f, k, 1f);
+                var e3 = new Estimate(); Times(e3, 150f, k, 1f);
                 float miss = 1f; string seen = "";
                 for (int i = 0; i < 4; i++)
                 {
@@ -807,6 +833,7 @@ namespace PSXRacing.LifeSim
                     + (k + StallGap < 50 ? "STALLS" : Round5(pRep * 100f) + "% " + Range(e3)));
             }
             sb.AppendLine("night without a lamp -10, lamp +5, grime underneath -5, borescope +15 inside the engine, wheels left on: capped at 15.");
+            sb.AppendLine("under the car: on its wheels -15 and 1.2 x the time (only what can be seen from beside it), on stands -5, on a lift +15 and 0.7 x the time.");
             sb.AppendLine("every further look the same day: -5 (at most -20), and three quarters of the time.");
             sb.AppendLine("runs long: 10 + 0.3 x (100 - chance) percent; a long job takes 1.25-1.6 x the top of the range. Rolled apart from the check.");
             sb.AppendLine();

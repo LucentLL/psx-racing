@@ -23,7 +23,7 @@ namespace PSXRacing
     ///
     /// A new bake with the causes cured finds nothing to do here. PSX_TILEFIX=0: the tiles as they were baked.
     /// </summary>
-    public static class CityTileFixes
+    public static partial class CityTileFixes
     {
         public const string Env = "PSX_TILEFIX";
         public static bool On = Environment.GetEnvironmentVariable(Env) != "0";
@@ -259,19 +259,19 @@ namespace PSXRacing
             var used = new bool[q.n]; for (int k = 0; k < n; k++) used[I[k]] = true;
             var floors = new List<int>();
             for (int i = 0; i < q.n; i++) if (used[i] && q.col[i].a == Inside && q.nrm[i].y > 0.5f) floors.Add(i);
-            int made = 0;
+            int made = 0; List<(int[], HashSet<int>, Mouth)> shut = null;
             for (int g = 0; g + 3 < floors.Count; g += 4)
             {
                 // (CityMeshes.DfMouth writes it: the street's edge left and right, then the inner end right and left)
                 int i0 = floors[g]; if (floors[g + 3] != i0 + 3) continue;
                 Vector3 a = q.v[i0], b = q.v[i0 + 1], c = q.v[i0 + 2];
                 var along = new Vector2(b.x - a.x, b.z - a.z); var into = new Vector2(c.x - b.x, c.z - b.z); float w = along.magnitude, deep = into.magnitude;
-                if (Mathf.Abs(w - DoorW) > 0.1f || deep < 0.9f) continue;
+                if (Mathf.Abs(w - DoorW) > 0.1f || deep < 0.9f) { if (SeenGate != null && Mathf.Abs(w - DoorW) <= 0.1f) SeenGate(d.tx, d.tz, d.tm.origin + (a + b) * 0.5f, new Vector3(-into.x, 0f, -into.y) / Mathf.Max(deep, 0.01f), 0f, deep, "not deep"); continue; }
                 along /= w; into /= deep;
                 float street = a.y, end = c.y, head = float.MinValue;
                 bool In(Vector3 v) { float s = (v.x - a.x) * along.x + (v.z - a.z) * along.y, o = (v.x - a.x) * into.x + (v.z - a.z) * into.y; return s > -0.03f && s < w + 0.03f && o > -0.03f && o < deep + 0.03f && v.y > street - 12f && v.y < street + 9f; }
                 for (int i = 0; i < q.n; i++) if (used[i] && q.col[i].a == Inside && q.nrm[i].y < -0.5f && In(q.v[i])) head = Mathf.Max(head, q.v[i].y);
-                if (head < street + 1.5f) continue;
+                if (head < street + 1.5f) { SeenGate?.Invoke(d.tx, d.tz, d.tm.origin + (a + b) * 0.5f, new Vector3(-into.x, 0f, -into.y), head - street, deep, "no head"); continue; }
                 var take = new HashSet<int>();
                 for (int k = 0; k + 2 < n; k += 3)
                 {
@@ -292,6 +292,16 @@ namespace PSXRacing
                         v.y += up; q.v[i] = v;
                     }
                 made++;
+                if (Gates) { shut ??= new List<(int[], HashSet<int>, Mouth)>(); shut.Add((new[] { i0, i0 + 1, i0 + 2, i0 + 3 }, take, new Mouth { a = a, along = along, into = into, w = w, deep = deep, street = street, head = head })); }
+                else SeenGate?.Invoke(d.tx, d.tz, d.tm.origin + (a + b) * 0.5f, new Vector3(-into.x, 0f, -into.y), head - street, deep, "open");
+            }
+            // (light-1231, CityTileFixes.Gates.cs) one cannot drive in here: they are shut - once all have been read, for a shutter's corners make the arrays grow
+            if (shut != null) foreach (var (floor, inside, m) in shut)
+            {
+                bool done = ShutGate(d, q, sub, floor, inside, m);
+                if (done) Interlocked.Increment(ref Shut);
+                else { Interlocked.Increment(ref NotShut); Debug.LogWarning(FormattableString.Invariant($"[CityTileFixes] tile {d.tx},{d.tz}: an entrance at {m.a.x + d.tm.origin.x:0},{m.a.z + d.tm.origin.z:0} stays open: no clearance bar found")); }
+                SeenGate?.Invoke(d.tx, d.tz, d.tm.origin + m.a + new Vector3(m.along.x, 0f, m.along.y) * (m.w * 0.5f), new Vector3(-m.into.x, 0f, -m.into.y), m.head - m.street, m.deep, done ? "shut" : "open");
             }
             if (made > 0) Interlocked.Add(ref Entrances, made);
         }

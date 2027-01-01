@@ -32,6 +32,8 @@ Shader "PSX/Cabin"
         _BaseColor ("Mean base colour (linear)", Color) = (0.02, 0.02, 0.02, 1)
         _Mode ("Mode", Float) = 0
         _Rough ("Roughness (atlas)", Range(0, 1)) = 0.8
+        // (people153) the driver's hands in the color of the person's own (CockpitArms.Person.cs), linear; 1 = the atlas as it is
+        [HideInInspector] _AtlasTint ("Atlas times this (linear)", Vector) = (1, 1, 1, 1)
         _Bump ("Normal strength", Range(0, 2)) = 1
         // (asphalt2-1222) the driver's arms run down from the wheel into the cabin's own dark. The screen's occlusion said so, in
         // black dots; with the cabin kept out of it (CarDots.Cabin) the forearm was as light at the lap as at the wrist, the palest
@@ -78,10 +80,12 @@ Shader "PSX/Cabin"
             sampler2D _AtlasTex;
             float4 _SurfTex_ST;
             fixed4 _BaseColor;
+            float _AtlasRaw;    // the atlas is stored undecoded (PSXTexDecode: the pizza boxes' own pictures, CockpitCargoMirror)
             float _Mode;
             float _Rough;
             float _Bump;
             float _CabDeep;
+            float4 _AtlasTint;
 
             float4 _PSXLightDir;
             fixed4 _PSXLightColor;
@@ -199,8 +203,9 @@ Shader "PSX/Cabin"
                     // An RHD cabin is drawn under a -1 x scale: its prints are turned back (CabPrintUV).
                     // The mip comes from the unflipped UV, so a print's edge draws no seam.
                     float2 auv = (_CabPrintFlip > 0.5 && unity_WorldTransformParams.w < 0.0) ? CabPrintUV(i.uv) : i.uv;
-                    base = tex2Dgrad(_AtlasTex, auv, ddx(i.uv), ddy(i.uv)).rgb;
+                    base = tex2Dgrad(_AtlasTex, auv, ddx(i.uv), ddy(i.uv)).rgb * _AtlasTint.rgb;
                     rough = _Rough;
+                    if (_AtlasRaw > 0.5) base = FromSRGB(base);
                 }
                 else
                 {

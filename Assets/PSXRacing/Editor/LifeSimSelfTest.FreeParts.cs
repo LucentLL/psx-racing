@@ -193,8 +193,8 @@ namespace PSXRacing.EditorTools
         {
             Line("COMPRESSION (owner, 12-30, slide 9): a turbo or a blower on a built NA engine");
             var s = FpState();
-            // the figures the coordinator agreed to (one hp of rounding): NA 4; blower on NA 3, NA 4; the same with the pistons (0: not named); the kit on NA 4
-            foreach (var (name, na4, b3, b4, p3, p4, kit) in new[] { ("SPRINTER TRUENO GT-APEX (AE86)", 191, 216, 220, 216, 225, 220), ("SiR-II", 251, 283, 289, 0, 0, 289), ("NSX", 347, 398, 399, 0, 0, 399) })
+            // the figures the coordinator agreed to, AE86 and SiR-II since 12-31 on the builds without boost that came down (one hp of rounding): NA 4; blower on NA 3, NA 4; the same with the pistons (0: not named); the kit on NA 4
+            foreach (var (name, na4, b3, b4, p3, p4, kit) in new[] { ("SPRINTER TRUENO GT-APEX (AE86)", 173, 198, 198, 198, 203, 198), ("SiR-II", 211, 243, 243, 0, 0, 243), ("NSX", 347, 398, 399, 0, 0, 399) })
             {
                 var spec = CarCatalog.All.Where(c => c.CanFitTurboKit && !c.IsRaceCar && c.name.Contains(name)).OrderBy(c => Mathf.Abs(CarSpec.ToHp(c.HpAtStage(4, false)) - na4)).FirstOrDefault();
                 if (spec == null) { Check(false, name + " is in the catalog"); continue; }

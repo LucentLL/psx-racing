@@ -131,16 +131,16 @@ f.spills([(0.15, 1.1, 0.17, .85), (-0.3, 0.55, 0.08, .8), (1.0, 3.3, 0.12, .7)])
 f.spills([(1.55, -1.95, 0.21, .85), (1.98, -1.55, 0.07, .8), (-1.85, -1.75, 0.13, .75)]); f.drips(1.5, -1.6, 0.22, 0.4, 34); f.drips(-1.8, -1.2, 0.15, 0.5, 18)
 f.drips(0.05, 1.0, 0.25, 0.25, 40); f.drips(0.0, 3.4, 0.7, 0.2, 40)
 f.edge([("z", 4.1), ("x", -4.2), ("x", 4.2)], 0.5, 0.16)
-# what stands on it (EnvRoomPlans.cs, Home): jack, axle stands, bench, freezer, heater, step
-def stand(x, z, yaw):
-    s, c = np.sin(np.radians(yaw)), np.cos(np.radians(yaw)); return [(x + a * 0.105 * c, z - a * 0.105 * s, 0.034, 0.216, yaw) for a in (-1, 1)]
-JX, JZ = 1.36, 3.42
-f.contact(stand(0.70, 3.60, 12) + stand(1.76, 3.52, -20) + [(JX + a * 0.147, JZ - 0.25, 0.05, 0.05, 0) for a in (-1, 1)] + [(JX + a * 0.105, JZ + 0.25, 0.035, 0.04, 0) for a in (-1, 1)])
-f.contact([(JX, JZ, 0.27, 0.62, 0)], k=0.0, far=0.05)
-f.contact([(JX + 0.10, JZ, 0.24, 0.56, 0), (0.70 + 0.09, 3.60, 0.24, 0.22, 12), (1.76 + 0.09, 3.52, 0.24, 0.22, -20)], k=0.0, far=0.055)   # their shade falls to the right
-f.contact([(-0.65 + a * 1.08, 3.74 + b * 0.28, 0.056, 0.056, 0) for a in (-1, 1) for b in (-1, 1)] + [(-3.84, -0.35, 0.67, 1.23, 0), (2.55, 3.86, 1.21, 0.47, 0), (-3.76, 3.64, 0.51, 0, 0)])
-f.contact([(-0.65, 3.76, 2.2, 0.6, 0)], k=0.0, far=0.16)
-f.contact([(x, z, 0.05, 0.05, 0) for x in (3.53, 4.13) for z in (0.62, 3.06)] + [(x, z, 0.045, 0.045, 0) for x in (-4.11, -3.63) for z in (1.09, 3.05)])   # both racks' posts
-f.contact([(3.85, 3.80, 0.46, 0.46, 0)], k=0.5, far=0.06)                                                                                              # the bin
+# what stands on it (EnvRoomPlans.cs, Home): bench, freezer, heater, step
+# (garage153: jack and stands are bought, so their shade comes with them: CarViewer.Garage.cs, SoftUnder)
+f.contact([(-1.30 + a * 1.73, 3.74 + b * 0.28, 0.056, 0.056, 0) for a in (-1, 0, 1) for b in (-1, 1)] + [(-3.84, 2.32, 0.67, 1.23, 0), (2.55, 3.86, 1.21, 0.47, 0), (-3.76, 3.64, 0.51, 0, 0)])
+f.contact([(-1.30, 3.76, 3.5, 0.6, 0)], k=0.0, far=0.16)
+f.contact([(x, z, 0.05, 0.05, 0) for x in (3.53, 4.13) for z in (1.67, 3.98)] + [(x, z, 0.045, 0.045, 0) for x in (-4.11, -3.63) for z in (-0.52, 1.44)])   # both racks' posts
+f.contact([(0.79, 3.80, 0.46, 0.46, 0)], k=0.5, far=0.06)                                                                                              # the bin
+# garage153: the tool chest's casters and the shade under it, the gas can, the pile of parts
+f.contact([(-3.80 + a * 0.24, -1.30 + b * 0.49, 0.05, 0.05, 0) for a in (-1, 1) for b in (-1, 1)])
+f.contact([(-3.80, -1.30, 0.56, 1.15, 0)], k=0.35, far=0.10)
+f.contact([(3.90, -0.55, 0.36, 0.12, 14)])
+f.contact([(3.62, 1.06, 0.9, 0.9, 0)], k=0.0, far=0.14)
 f.save()
 print("env-rooms-floors: ok, 3 floors in " + OUT)

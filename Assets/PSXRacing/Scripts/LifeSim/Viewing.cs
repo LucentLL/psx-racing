@@ -500,7 +500,8 @@ namespace PSXRacing.LifeSim
         /// "Mind if I get it up on stands?" True = go ahead. A dealership
         /// always says yes — it is their hoist and their salesman standing
         /// beside it; the whole mechanic exists on the driveway, where the
-        /// stranger holding the jack is you.
+        /// stranger holding the jack is you. (With no jack of your own there
+        /// is nothing to ask for: LifeHomeScreen.BenchFoot.)
         ///
         /// A refusal banks LEVERAGE and reopens the haggle: a car you were
         /// not allowed underneath is a car priced on trust, and saying so is

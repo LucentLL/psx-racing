@@ -280,7 +280,7 @@ namespace PSXRacing.LifeSim
             float gap = 14f, lw = Mathf.Round((ColW - gap) * 0.62f), rx = ColL + lw + gap, rw = ColW - gap - lw;
             EvLine(n + " OF " + Spares.Capacity + " PLACES  ·  PRESS A PART", 20, ColL + 2f, y, lw, 26f, MenuKit.Accent);
             float top = y - 30f, room = top - CdFloor;
-            int cols = 2;
+            int cols = lw < 460f ? 1 : 2;   // (beside the garage's shelf the page is narrow)
             while (cols < 4 && (room + G) / Mathf.CeilToInt(n / (float)cols) - G < 46f) cols++;
             int rows = Mathf.CeilToInt(n / (float)cols);
             float w = (lw - (cols - 1) * G) / cols, h = Mathf.Min((room + G) / rows - G, 66f);
@@ -291,7 +291,7 @@ namespace PSXRacing.LifeSim
                 var b = CdButton("Btn_spare_" + p.id, ColL + (i % cols) * (w + G), top - (i / cols) * (h + G), w, h, on ? new Color(0.34f, 0.26f, 0.09f, 1f) : CdPressBg,
                     () => { sparePickId = p.id; spareSellArmed = ""; Rebuild(); });
                 int takers = Spares.CarsThatTakeIt(S, p).Count;
-                string says = takers == 0 ? "NO CAR" : takers + (takers == 1 ? " CAR" : " CARS");
+                string says = w < 220f ? takers.ToString() : takers == 0 ? "NO CAR" : takers + (takers == 1 ? " CAR" : " CARS");
                 float pw = CdPillW(says), l = -w * 0.5f;
                 CdPill(b.transform, says, l + w - 10f, -(h - 26f) * 0.5f, takers > 0 ? StGoodBg : StNoneBg, 26f);
                 EvRound(b.transform, "Grade", l + 10f, -(h - 26f) * 0.5f, 8f, 26f, GradeInk(p.grade), 4f);
@@ -310,6 +310,7 @@ namespace PSXRacing.LifeSim
             EvLine(grade, 20, tx, ty, gw, 28f, GradeInk(pick.grade), TextAnchor.MiddleCenter);
             EvLine("PAID " + MenuKit.Money(pick.paid), 22, tx + gw + 14f, ty, tw - gw - 14f, 28f, EvSilver, TextAnchor.MiddleRight);
             ty -= 40f;
+            bool slim = tw < 340f; string now = slim ? "NOW" : "TAKES IT NOW";
             void Row(string k, string v, Color ink)
             {
                 CdRule(tx, ty, tw);
@@ -318,16 +319,16 @@ namespace PSXRacing.LifeSim
                 ty -= 34f;
             }
             Row("FITS", Spares.FitsLine(pick).Replace("FITS ", ""), Color.white);
-            Row("FROM", pick.donorName.ToUpperInvariant() + ", " + LifeRules.DateLabel(pick.dayPulled), Color.white);
+            Row("FROM", pick.donorName.ToUpperInvariant() + (slim ? "" : ", " + LifeRules.DateLabel(pick.dayPulled)), Color.white);
             var can = Spares.CarsThatTakeIt(S, pick);
             float foot = y - ph + 2f * bh + 26f;
-            if (can.Count == 0) Row("TAKES IT NOW", "NONE OF YOUR CARS: IT KEEPS", MenuKit.Accent);
+            if (can.Count == 0) Row(now, slim ? "NONE OF YOUR CARS" : "NONE OF YOUR CARS: IT KEEPS", MenuKit.Accent);
             for (int i = 0; i < can.Count; i++)
             {
                 bool more = i + 1 < can.Count && ty - 68f < foot;
                 if (ty - 34f < foot) break;
                 var plan = Spares.Plan(S, can[i], pick, false, Spares.Use.Auto, null, gates: false);
-                Row(i == 0 ? "TAKES IT NOW" : "", more ? "+ " + (can.Count - i) + " MORE OF YOUR CARS" : LifeRules.ShortName(can[i]).ToUpperInvariant() + " - " + plan.what.ToUpperInvariant(), MenuKit.Good);
+                Row(i == 0 ? now : "", more ? "+ " + (can.Count - i) + " MORE OF YOUR CARS" : LifeRules.ShortName(can[i]).ToUpperInvariant() + " - " + plan.what.ToUpperInvariant(), MenuKit.Good);
                 if (more) break;
             }
             CdAction("Btn_fit_" + pick.id, "INSTALL ON A CAR", null, rx + 12f, y - ph + 2f * bh + 20f, rw - 24f, bh, can.Count > 0 ? MenuKit.Accent : CdPressBg,

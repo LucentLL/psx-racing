@@ -19,13 +19,16 @@ namespace PSXRacing.LifeSim
             return (def != null && !string.IsNullOrEmpty(def.displayName) ? def.displayName : key).ToUpperInvariant();
         }
 
-        /// <summary>Whether a set can go on now. A car already in the air with
-        /// nothing on it does not wait on tools: the wrench is what gets a wheel
-        /// OFF, and a car must never be stuck with no wheels.</summary>
+        /// <summary>Whether a set can go on now. One wheel after the other, with the small jack and the wheel brace every car
+        /// carries (12-31, when the floor jack became a thing to buy): that takes no tool of his own. Only a car with no
+        /// wheels at all has to be up for it, and it is: it came home on stands.</summary>
         public static bool CanFit(LifeState s, OwnedCar car) =>
-            CarWhere.Away(s, car) ? false :
-            car.noWheels ? Toolbox.RaiseOf(s, car) != Toolbox.Raise.Ground
-                         : Inspection.WheelsComeOff(Toolbox.AccessFor(s, car));
+            !CarWhere.Away(s, car) && (!car.noWheels || Toolbox.RaiseOf(s, car) != Toolbox.Raise.Ground);
+
+        /// <summary>Whether all four can be off it at once, to see the brakes or to store the set: the car up, and a wrench. (With
+        /// none on it: whether it is up.)</summary>
+        public static bool CanTakeOff(LifeState s, OwnedCar car) =>
+            car.noWheels ? CanFit(s, car) : !CarWhere.Away(s, car) && Inspection.WheelsComeOff(Toolbox.AccessFor(s, car));
 
         public static void Store(LifeState s, OwnedCar car, CarSpec spec)
         {

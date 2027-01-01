@@ -38,7 +38,7 @@ namespace PSXRacing
             (LabGroup.Cars, "BODY, DAMAGE", "carsown carparts carpartspreview realengines undercar inspectpicture standinengine knockover dmgsides carcontact contactground"),
             (LabGroup.Cars, "PAINT", "paintcoat paintedge paintrefl cardots platedots carseen"),
             (LabGroup.Cars, "REFLECTIONS", "reflbudget facesfast facepose lampstreak glasssky glasssun"),
-            (LabGroup.Cars, "COCKPIT, ROOMS", "carrooms mirrorsfast mirrorsharp gauges dashlamps cockpitblur cockpithud cabindots cabprint pizzacamfoot"),
+            (LabGroup.Cars, "COCKPIT, ROOMS", "carrooms mirrorsfast mirrorsharp gauges dashlamps cockpitblur cockpithud cockpitlook boxlight cabindots cabprint pizzacamfoot"),
             (LabGroup.Cars, "LAMPS", "brakelamphold lampmapmip0 taillampaim twotaillamps platelamps"),
             (LabGroup.Cars, "RAIN, SNOW", "cardrops2 carbeads carsnow carsnowlamp"),
             (LabGroup.Cars, "DRIVING, SOUND", "nolaunch freeroamkeeps tyresqueal tyresmoke bodyweight launchrevs soundnative packsounds menusounds"),
@@ -49,7 +49,7 @@ namespace PSXRacing
             (LabGroup.Traffic, "RACE, FINISH", "rulerhold finishrunout finishdriveon"),
 
             (LabGroup.Tapes, "CAMCORDER", "camcorder steadyhands cammic camgain camclearview replaydamage tapes tapeflex montage"),
-            (LabGroup.Tapes, "HOUSE, PC", "homemenu deskmenus inspectbench dealerpics pcmodel pcsites pcdesk pcsounds pcroom deskset footage shoppc relations eventgap"),
+            (LabGroup.Tapes, "HOUSE, PC", "homemenu deskmenus inspectbench dealerpics pcmodel pcsites pcdesk pcsounds pcroom deskset garageroom footage shoppc relations eventgap"),
         };
 
         static Dictionary<string, int> byId;

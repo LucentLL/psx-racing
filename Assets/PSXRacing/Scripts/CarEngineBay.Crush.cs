@@ -31,6 +31,8 @@ namespace PSXRacing
         public bool CrushPending => crushJob != null;
         /// <summary>The bay has answered the body's last shape.</summary>
         public bool CrushSettled => crushJob == null && crushSeen == CrashBody.VersionOf(body);
+        /// <summary>Another number for every other shape the bay's meshes take: a piece cut out of them is cut out anew.</summary>
+        public int ShapeNo { get; private set; }
 
         Crush crushJob;
         bool crushOn; int crushSeen = -1, crushSig, crushStep;
@@ -103,7 +105,7 @@ namespace PSXRacing
                     RestPose(false);
                     kitF.sharedMesh.SetVertices(kitCrushed, 0, kitCrushed.Length, Calm);
                     if (frontF != null) frontF.sharedMesh.SetVertices(frontNow, 0, frontNow.Length, Calm);
-                    crushOn = true; crushJob = null;
+                    crushOn = true; crushJob = null; ShapeNo++;
                     Show(shown);
                 }
             }
@@ -124,7 +126,7 @@ namespace PSXRacing
         /// <summary>Repaired: every point where the model has it.</summary>
         void Straight()
         {
-            Forget(); crushSig = 0;
+            Forget(); crushSig = 0; ShapeNo++;
             if (!crushOn) { RestPose(true); Show(shown); return; }
             crushOn = false;
             if (engineF != null && engRest != null) engineF.sharedMesh.SetVertices(engRest, 0, engRest.Length, Calm);

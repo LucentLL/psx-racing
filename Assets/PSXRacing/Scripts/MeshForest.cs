@@ -331,6 +331,7 @@ namespace PSXRacing
             if (!pooled) StageGrassArrays(StageGrass.Real);   // (grass 5.6) the forest grass at its real size, before any table is made (LAB "stagegrass")
             if (!pooled) variants = StageBeechLimbs.Swap(variants);   // (12-23) the stages' scanned beeches: bark above the scan too
             StageRockFit.Apply(this);                                 // (12-31) .. and laid into the face they stand on
+            StageMends.Shift(this);                                   // (12-31) .. and moved with the ground where the lines were led in one curve
             StageShoulders.Lower(this);                               // (12-31) .. and what grows beside the road goes down with its shoulder (LAB "shoulders", OFF)
             if (!pooled) variants = StageRockBacks.Swap(variants);    // (12-31) the cuts' scanned rocks: closed behind
             // (a copy: the kit's own list - a scene's, the city kit asset's - stays as it was built)

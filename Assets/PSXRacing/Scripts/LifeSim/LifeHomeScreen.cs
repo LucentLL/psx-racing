@@ -1253,6 +1253,9 @@ namespace PSXRacing.LifeSim
                                      : new[] { "main", "garage", "inventory", "computer", "phone" };
             // The phone is not a page any more (LAB "phoneover"): it is taken out over whatever page is up. Its key stands at the strip's end.
             if (HomeMenu.On && OverOn) tabIds = System.Array.FindAll(tabIds, t => t != "phone");
+            // The garage on one screen (LAB "garageroom"): what the inventory held is in the room.
+            if (GarageRoom.Ready) tabIds = System.Array.FindAll(tabIds, t => t != "inventory");
+            garageRoomBuilt = GarageRoom.Ready;
             homeMenuBuilt = HomeMenu.On;
             overBuilt = OverOn;
             Transform cells = bar;
@@ -1312,7 +1315,7 @@ namespace PSXRacing.LifeSim
         /// player reads, an id is a thing the code does.
         /// </summary>
         static string TabCaption(string id) =>
-            id == "garage" ? "MY CARS" : id == "wheels" ? "STORED WHEELS" : id.ToUpper();
+            id == "garage" ? GarageWordTab : id == "wheels" ? "STORED WHEELS" : id.ToUpper();
 
         /// <summary>
         /// Header and tab-bar heights. The body is positioned FROM these rather
@@ -1345,7 +1348,7 @@ namespace PSXRacing.LifeSim
         /// another. The narrowest case is a 4:3 desktop at +/-480; a 2.24:1
         /// phone gives +/-627.
         /// </summary>
-        static float ColL => -(MenuKit.HalfWidth - sideInset * 0.5f) * 0.95f;
+        static float ColL => -(MenuKit.HalfWidth - sideInset * 0.5f) * 0.95f + leftInset;   // (leftInset: a thing of the garage stands left of its page, LifeHomeScreen.GarageRoom.cs)
         static float ColR => (MenuKit.HalfWidth - sideInset * 0.5f) * 0.95f;
         /// <summary>How much of the page's right side the car panel holds.</summary>
         static float sideInset;
@@ -1503,6 +1506,7 @@ namespace PSXRacing.LifeSim
             if (carSide != null) KillBody(carSide.gameObject);
             carSide = null;
             sideInset = CarSidePage(tab) ? SideW : 0f;
+            leftInset = GarageThingPage(tab) ? GarageThingW : 0f;
             sideSkin = -1;
             bodyViewport.offsetMax = new Vector2(-sideInset, bodyViewport.offsetMax.y);
             // Tabs build into the scroll CONTENT, not the viewport, so a screen
@@ -1554,8 +1558,11 @@ namespace PSXRacing.LifeSim
             CardViewsForget();   // MENUS-1222
             DealerPicsStop();   // (part B) pictures a page was still waiting for stop with it
             LapHead.End(); LapBody.Begin();
+            if (GarageThingPage(tab)) GarageThingGround(tab);   // garage153: the thing itself, beside its page
             switch (tab)
             {
+                case "garagejack": BuildGarageJack(); break;   // LifeHomeScreen.GarageRoom.cs
+                case "garagegas": BuildGarageGas(); break;
                 case "main": BuildMain(); break;
                 case "garage": BuildGarage(); break;
                 case "wheels": BuildStoredWheels(); break;
@@ -1714,6 +1721,7 @@ namespace PSXRacing.LifeSim
             // A showroom's arrows: DOWN to its band's buttons (beside the stage too).
             Showroom.AfterGrid(watch, body);
             if (tab == "plate") { LinkPlateKeys(); if (watch != null) watch.applied += LinkPlateKeys; }   // MENUS-1222
+            LinkGarageKeys(); if (garageWasUp && watch != null) watch.applied += LinkGarageKeys;   // garage153
         }
 
         // ---------------- cursor continuity across a rebuild ----------------
@@ -1840,7 +1848,7 @@ namespace PSXRacing.LifeSim
                 // so that is where BACK puts you down.
                 case "calendar": return "main";
                 case "eventgap": return "events";   // (on that event's own page: evView)
-                case "prints": return "inventory";
+                case "prints": return GarageRoom.Ready ? "garage" : "inventory";
                 case "print": return "prints";
                 // Picking a car to go out in. Backing out of it is deciding not
                 // to go, which puts you back in the house.
@@ -1881,6 +1889,8 @@ namespace PSXRacing.LifeSim
                 case "tune":
                 case "specs":
                 case "inspect":
+                case "garagejack":
+                case "garagegas":
                 case "toolbox": return "garage";
                 case "plate": return "carmenu";
                 case "carmenu":
@@ -1931,6 +1941,7 @@ namespace PSXRacing.LifeSim
             if (DynoTick()) return;   // the pull on the rollers: LifeHomeScreen.DynoShop.cs
             if (OverTick()) return;   // a call over the page has every key: LifeHomeScreen.PhoneOver.cs
             // The house menu: the LAB flip, the dial-up, the phone's number keys.
+            TickGarageRoom();
             if (TickHomePC()) return;
             if (TickPlate()) return;   // MENUS-1222: CHANGE PLATE types from the keyboard
             if (PhoneKeyTick()) return;   // P, or the pad's VIEW: the phone comes out
@@ -3822,6 +3833,7 @@ namespace PSXRacing.LifeSim
             inspectCarId = "";
 
             float y = -16f;
+            if (GarageUp && !(garageList && S.cars.Count > 0)) { garageList = false; BuildGarageRoom(); return; }   // garage153: LifeHomeScreen.GarageRoom.cs
 
             if (S.cars.Count == 0)
             {
@@ -4457,7 +4469,7 @@ namespace PSXRacing.LifeSim
         /// a lie about every mid-engined car in a 317-car catalog.
         /// </summary>
         void DrawChassis(RectTransform panel, float panelW, float panelH,
-                         Inspection.Comp? highlight, OwnedCar car)
+                         Inspection.Comp? highlight, OwnedCar car, string part = null)
         {
             var spec = car != null ? CarCatalog.Get(car) : null;
             var shell = spec != null ? CarModelLibrary.LoadFor(spec)
@@ -4482,7 +4494,7 @@ namespace PSXRacing.LifeSim
             }
             CarXray.Draw(panel, panelW, panelH, spec, shell, highlight,
                          car == null ? (System.Func<Inspection.Comp, bool>)null
-                                     : c => Inspection.ComponentDone(S, car, c), overCar);
+                                     : c => Inspection.ComponentDone(S, car, c), overCar, part);
         }
 
         /// <summary>The whole car, with the eight places worth looking.</summary>
@@ -4513,9 +4525,7 @@ namespace PSXRacing.LifeSim
 
             var tools = Toolbox.AccessFor(S, car);
             MenuKit.Label(body,
-                "TOOLS: JACK" + (tools.lift ? " · LIFT" : "") + (tools.impact ? " · IMPACT" : "") +
-                (tools.scope ? " · SCOPE" : "") + (tools.lamp ? " · LAMP" : "") +
-                "   ·   SKILL " + Mathf.RoundToInt(S.mechSkill),
+                ToolsInHand(tools, " · ") + "   ·   SKILL " + Mathf.RoundToInt(S.mechSkill),
                 MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y),
                 TextAnchor.MiddleLeft, MenuKit.Dim, ColW, height: 22f);
             y -= 26f;
@@ -4645,7 +4655,14 @@ namespace PSXRacing.LifeSim
         {
             var now = Toolbox.RaiseOf(S, car);
             bool up = now != Toolbox.Raise.Ground;
-            var best = Toolbox.BestRaise(S);
+            var best = Toolbox.BestRaise(S, car);
+            if (!up && best == Toolbox.Raise.Ground)
+            {
+                MenuKit.Label(body, "TO RAISE IT: " + Toolbox.JackWanted, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y),
+                    TextAnchor.MiddleLeft, MenuKit.Accent, ColW, height: 36f, bold: true);
+                y -= 44f;
+                return;
+            }
 
             float bw = Mathf.Min(200f, ColW * 0.46f);
 
@@ -4746,7 +4763,7 @@ namespace PSXRacing.LifeSim
                     new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(w, 42f),
                     () => Toast(atShop ? CarWhere.BlockedReason(S, car)
                               : car.noWheels ? "put it back up first, the button is just below"
-                                             : "an impact wrench does it (the mechanic sells one), with the car on stands"), 15, MenuKit.BtnBgDisabled);
+                                             : "an impact wrench does it, with the car on stands (the mechanic sells both)"), 15, MenuKit.BtnBgDisabled);
                 y -= 50f;
                 return;
             }
@@ -4784,6 +4801,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildStoredWheels()
         {
+            if (GarageThingPage("wheels")) { BuildGarageWheels(); return; }
             if (HomeMenu.On && S.cars.Count > 0)   // MENUS-1222: LifeHomeScreen.CarPages.cs
             {
                 var on = S.FindCar(wheelTargetId) ?? S.ActiveCar ?? S.cars[0];
@@ -4844,8 +4862,7 @@ namespace PSXRacing.LifeSim
             }
             else if (!can)
             {
-                MenuKit.Label(body, car.noWheels ? "To fit a set: raise it under INSPECT."
-                                                 : "To fit a set: an impact wrench and stands, or a lift. Raise it under INSPECT.",
+                MenuKit.Label(body, "To fit a set: raise it under INSPECT.",
                     MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                     MenuKit.Accent, ColW, height: 22f);
                 y -= 26f;
@@ -4872,8 +4889,7 @@ namespace PSXRacing.LifeSim
                         Rebuild();
                         Toast("installed " + Clip(WheelSets.Label(k), 30));
                     }) : () => Toast(CarWhere.Away(S, car) ? "it is at the shop. sets go on when it is back"
-                              : car.noWheels ? "raise it first, under INSPECT"
-                                                  : "needs an impact wrench and stands, or a lift"),
+                              : "raise it first, under INSPECT"),
                     15, can ? (Color?)null : MenuKit.BtnBgDisabled);
                 y -= 46f;
             }
@@ -4921,7 +4937,7 @@ namespace PSXRacing.LifeSim
             // The wheels come off to show the brakes behind them.
             // Only by the same rule the checks use: an impact wrench, the car raised.
             if (inspectComp == Inspection.Comp.Wheels)
-                WheelsOffBlock(car, WheelSets.CanFit(S, car), ref y);
+                WheelsOffBlock(car, WheelSets.CanTakeOff(S, car), ref y);
 
             MenuKit.Para(body, Inspection.AccessLine(S, car, inspectComp), MenuKit.Tiny,
                 new Vector2(0.5f, 1f), new Vector2(ColL, y), out float accessH, TextAnchor.UpperLeft,
@@ -4991,6 +5007,7 @@ namespace PSXRacing.LifeSim
         // =================== toolbox ===================
         void BuildToolbox()
         {
+            if (GarageThingPage("toolbox")) { BuildGarageTools(); return; }
             if (HomeMenu.On) { BuildToolboxCards(); return; }   // MENUS-1222: LifeHomeScreen.CarPages.cs
             float y = -16f;
             MenuKit.Label(body, "TOOLBOX", 22, new Vector2(0.5f, 1f), new Vector2(ColL, y),
@@ -7979,7 +7996,7 @@ namespace PSXRacing.LifeSim
             }
             if (seen.Count > 3)
             {
-                MenuKit.Label(body, "+" + (seen.Count - 3) + " more — see MY CARS", MenuKit.Tiny,
+                MenuKit.Label(body, "+" + (seen.Count - 3) + " more — see " + GarageWordTab, MenuKit.Tiny,
                     new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft, MenuKit.Bad, vw,
                     height: 22f);
                 y -= 22f;

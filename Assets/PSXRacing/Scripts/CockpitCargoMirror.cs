@@ -15,7 +15,7 @@ namespace PSXRacing
     ///   pose in cockpit = cockpit seat frame * inverse(island seat frame) * island pose
     ///
     /// The copies are stripped (a MeshFilter and a MeshRenderer sharing the
-    /// island's mesh and materials; no collider, no rigidbody) and live under
+    /// island's mesh and pictures; no collider, no rigidbody) and live under
     /// the cabin's scaled model, so they scale with it.
     ///
     /// THE TWO SEAT FRAMES. The island's: where the bottom of the stack
@@ -59,6 +59,28 @@ namespace PSXRacing
             public int group;
         }
 
+        /// <summary>THE BOXES IN THE CABIN'S LIGHT (2026-12-31: they glowed beside the dark seat). The copies are drawn by
+        /// PSX/Cabin like the seat under them, with the shade toward the floor the driver's arms have (CarDots.ArmShade:
+        /// the name "Cockpit_skin" asks for it), and no occlusion grain. LAB "boxlight"; OLD = the island's own PSX/Lit.</summary>
+        public static bool CabinLight = System.Environment.GetEnvironmentVariable("PSX_BOXLIGHT") != "0";
+        bool drawnSo;
+        static readonly Dictionary<Material, Material> inCabin = new Dictionary<Material, Material>();
+
+        static Material InCabin(Material own)
+        {
+            var trim = CockpitModel.Mat("trim");
+            if (own == null || trim == null || own.mainTexture == null) return own;
+            if (!inCabin.TryGetValue(own, out var m) || m == null)
+            {
+                inCabin[own] = m = new Material(trim) { name = "Cockpit_skin_" + own.name, hideFlags = HideFlags.HideAndDontSave };
+                m.SetFloat("_CabPrintN", 0f); m.SetFloat("_CabPrintFlip", 0f); m.SetFloat("_Rough", 0.85f);
+                CarDots.CabinMark(m);
+            }
+            m.SetTexture("_AtlasTex", own.mainTexture);
+            m.SetFloat("_AtlasRaw", PSXTexDecode.IsRaw(own.mainTexture) ? 1f : 0f);
+            return m;
+        }
+
         readonly List<Pair> pairs = new List<Pair>();
         readonly List<Group> groups = new List<Group>();
 
@@ -88,10 +110,11 @@ namespace PSXRacing
         public bool Sync(PizzaCargo cargo)
         {
             bool rebuilt = false;
-            if (cargo != source)
+            if (cargo != source || (cargo != null && drawnSo != CabinLight))
             {
                 Clear();
                 source = cargo;
+                drawnSo = CabinLight;
                 if (cargo != null) { Build(cargo); rebuilt = true; }
             }
             if (source == null || source.Tray == null || lay == null) return rebuilt;
@@ -128,7 +151,9 @@ namespace PSXRacing
                     go.transform.SetParent(root, false);
                     go.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
                     var dst = go.AddComponent<MeshRenderer>();
-                    dst.sharedMaterials = r.sharedMaterials;
+                    var mats = r.sharedMaterials;
+                    if (CabinLight) for (int i = 0; i < mats.Length; i++) mats[i] = InCabin(mats[i]);
+                    dst.sharedMaterials = mats;
                     g.members.Add(pairs.Count);
                     pairs.Add(new Pair { src = r, srcT = r.transform, dst = dst, dstT = go.transform, group = groups.Count });
                     if (r.enabled) { if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds); }

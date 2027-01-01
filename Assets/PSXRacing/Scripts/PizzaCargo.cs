@@ -33,7 +33,7 @@ namespace PSXRacing
     /// A stack needs no special rule for "the top one is most at risk" either.
     /// It is the one with nothing on top holding it down, so it goes first.
     /// </summary>
-    public class PizzaCargo : MonoBehaviour
+    public partial class PizzaCargo : MonoBehaviour
     {
         public static PizzaCargo Instance { get; private set; }
 
@@ -2114,6 +2114,7 @@ namespace PSXRacing
             // not on the list and needs no push: it is a child of the box.
             foreach (var rb in loose)
                 if (rb != null) rb.AddForce(push, ForceMode.Acceleration);
+            HoldStep();   // the driver's hand on them (PizzaCargo.Hold)
             SwingLids(dt, push);
 
             // The crash, on its own channel and unfiltered. The car lost this

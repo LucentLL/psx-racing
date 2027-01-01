@@ -282,6 +282,7 @@ namespace PSXRacing
                     case "eye": StillEye(off, A(1) == "0", F(1, 0f), F(2, 1f), F(3, -6f), F(4, 0.4f)); yield return null; yield return null; break;
                     case "cost": yield return StillCost(A(1), F(2, 4f)); break;
                     case "reach": CarLights.ViewKeep = true; StillSay("REACH " + A(1) + " " + CarLights.ViewKept); break;
+                    case "look": for (int k = 0; k < 4; k++) { CockpitLook.Pose(F(1, 0f), F(2, 0f)); yield return null; } CockpitLook.Pose(F(1, 0f), F(2, 0f)); break;   // (PC153: the free look from the seat)
                     case "view": if (System.Enum.TryParse(A(1), true, out ChaseCamera.View vw)) ChaseCamera.PreviewView(vw); break;
                     case "hud": { var sb = FindFirstObjectByType<SpeedBlur>(); if (sb != null && sb.hudCanvas != null) { sb.hudCanvas.planeDistance = F(1, 50f); if (sb.HudCamera != null) sb.HudCamera.farClipPlane = Mathf.Max(2f, F(1, 50f) * 2f); } StillSay("HUD at " + A(1) + " m" + (sb == null ? ": no SpeedBlur" : ", own camera " + (sb.hudCanvas.worldCamera != off.cam))); break; }
                     case "lab": { var row = LabSwitches.Find(A(1)); if (row != null) LabSwitches.Set(row, !row.chosen, false); StillSay("LAB " + A(1) + (row == null ? ": no such row" : " now " + (row.chosen ? "on" : "off"))); break; }

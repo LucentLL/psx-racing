@@ -276,6 +276,13 @@ namespace PSXRacing.Devices
         public Image plate;
         /// <summary>Its name is on show all the time (leaned back), or under the pointer only.</summary>
         public bool named, on, call, hush;
+        /// <summary>The cursor shows the name also where it is not on show all the time (the garage); quiet: the pointer is on another thing.</summary>
+        public bool keyed, quiet;
+        /// <summary>How much of a name that is on show all the time is to be seen (the garage's names fade).</summary>
+        public float shown = 1f;
+        /// <summary>Under the pointer, or the cursor is on it.</summary>
+        public bool Lit => on && !hush && (over || selected && !quiet && (named || keyed));
+        public bool Over => over;
         bool selected, over;
         readonly List<GameObject> lines = new List<GameObject>();
 
@@ -297,16 +304,16 @@ namespace PSXRacing.Devices
 
         public void Paint()
         {
-            bool lit = on && !hush && (over || selected && named);
+            bool lit = Lit;
             foreach (var l in lines) if (l.activeSelf != lit) l.SetActive(lit);
             if (plate == null) return;
-            bool show = on && !hush && (named || lit || call);
+            bool show = on && !hush && (named && shown > 0.01f || lit || call);
             if (plate.gameObject.activeSelf != show) plate.gameObject.SetActive(show);
-            plate.color = lit || call ? MenuKit.Accent : new Color(0.05f, 0.05f, 0.055f, 0.90f);
+            plate.color = lit || call ? MenuKit.Accent : new Color(0.05f, 0.05f, 0.055f, 0.90f * shown);
             var t = plate.GetComponentInChildren<Text>(true);
             if (t != null)
             {
-                t.color = lit || call ? new Color(0.08f, 0.07f, 0.05f) : Color.white;
+                t.color = lit || call ? new Color(0.08f, 0.07f, 0.05f) : new Color(1f, 1f, 1f, shown);
                 var o = t.GetComponent<Outline>();
                 if (o != null) o.enabled = !(lit || call);
             }

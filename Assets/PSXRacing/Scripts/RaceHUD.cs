@@ -232,6 +232,7 @@ namespace PSXRacing
                 cam = ChaseCamera.ViewNames[(int)ChaseCamera.Current];
                 if (!camHintUsed) cam += "   " + CameraHowTo();
             }
+            else cam = PizzaHold.Hint ?? "";     // (a hand on the boxes: how, and what it cannot do meanwhile)
             if (cam != lastCam) { lastCam = cam; Set(camText, cam); }
 
             string center = !city.Live ? city.VenueName
@@ -1018,6 +1019,7 @@ namespace PSXRacing
                 cam = ChaseCamera.ViewNames[(int)ChaseCamera.Current];
                 if (!camHintUsed) cam += "   " + CameraHowTo();
             }
+            else cam = PizzaHold.Hint ?? "";
             if (cam != lastCam) { lastCam = cam; Set(camText, cam); }
 
             string center = null;

@@ -542,6 +542,11 @@ namespace PSXRacing.EditorTools
                 ShootPause(outDir, "bench_pause");
                 ShootPause(outDir, "settings_gameplay", SettingsTab.Gameplay);
                 ShootPause(outDir, "settings_controls", SettingsTab.Controls);
+                ShootPause(outDir, "settings_controls_2", SettingsTab.Controls, turns: 1);
+                foreach (int t in new[] { 0, 1, 2 })
+                    ShootPause(outDir, "buttons_" + new[] { "gamepad", "keyboard", "touch" }[t], SettingsTab.Controls, t, sub: ButtonsCatalog.Pages);
+                ShootPause(outDir, "buttons_gamepad_2", SettingsTab.Controls, 0, sub: ButtonsCatalog.Pages, turns: 1);
+                if (System.Environment.GetEnvironmentVariable("PSX_CONTROLS_ONLY") == "buttons") return;
                 for (int p = 0; p < WheelSetupCatalog.TabNames.Length; p++)
                     ShootPause(outDir, "wheel_" + WheelSetupCatalog.TabNames[p].ToLowerInvariant(), SettingsTab.Controls, p);
                 WheelSetupCatalog.Capture.Begin(WheelCapture.Target.Steer);

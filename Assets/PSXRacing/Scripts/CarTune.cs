@@ -167,7 +167,9 @@ namespace PSXRacing
 
         /// <summary>Share of the stock->built gain an NA build reaches: a 1.9x
         /// small-displacement engine tops out at ~1.5x naturally aspirated, a
-        /// 1.4x big V8 at ~1.22x (plus a blower, if it wants more).</summary>
+        /// 1.4x big V8 at ~1.22x (plus a blower, if it wants more). Since 12-31
+        /// it is the MOST such a build gets: what the engine can breathe is
+        /// less for most small ones (EngineNatural.FullBuild).</summary>
         public const float NaPathShare = 0.55f;
 
         /// <summary>

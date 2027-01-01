@@ -370,14 +370,39 @@ namespace PSXRacing.OnFoot
         {
             var r = Toolbox.RaiseOf(S, st.car);
             if (st.live && st.height <= 0f && st.target <= 0f && !LiveInBay()) return Toolbox.Raise.Ground;
-            return !st.garage && r == Toolbox.Raise.Lift ? Toolbox.Raise.Stands : r;
+            return NoLiftOutside(st, r);
         }
 
         /// <summary>The best this bay can raise a car to.</summary>
-        Toolbox.Raise BestHere(BayState st)
+        Toolbox.Raise BestHere(BayState st) => NoLiftOutside(st, Toolbox.BestRaise(S, st.car));
+
+        /// <summary>On the grass there is no lift: stands, or with no jack nothing (12-31: the jack is bought).</summary>
+        Toolbox.Raise NoLiftOutside(BayState st, Toolbox.Raise r) =>
+            st.garage || r != Toolbox.Raise.Lift ? r : Toolbox.StandsHere(S, st.car) ? Toolbox.Raise.Stands : Toolbox.Raise.Ground;
+
+        /// <summary>With nothing to raise it, and the car on its wheels, there is nothing here to press.</summary>
+        bool CanRaise(BayState st) => BestHere(st) != Toolbox.Raise.Ground || RaiseHere(st) != Toolbox.Raise.Ground;
+
+        void BuildJack(Transform bay, BayState st, float sillZ, float centre)
         {
-            var best = Toolbox.BestRaise(S);
-            return !st.garage && best == Toolbox.Raise.Lift ? Toolbox.Raise.Stands : best;
+            if (!Toolbox.Owned(S, Toolbox.Jack)) return;
+            // Kept small — the first pass was a 0.64 x 1.7 m slab with a
+            // beam through it, which read as a pile of scrap rather than as a
+            // tool. LATER: a proper model (it is a box with a stick).
+            if (st.garage)
+            {
+                // Put away: at the rear wall between its two doors, the handle up. (At the nose it stood between the engine
+                // crane's legs, under the engine.)
+                Prop(bay, "FloorJack", new Vector3(-0.84f, 0.09f, -6.81f), new Vector3(0.16f, 0.09f, 0.34f));
+                Prop(bay, "JackHandle", new Vector3(-0.84f, 0.47f, -6.57f), new Vector3(0.03f, 0.03f, 0.36f), pitch: -100f);
+            }
+            else
+            {
+                Prop(bay, "FloorJack", new Vector3(-1.32f, 0.09f, sillZ + 1.30f - centre),
+                     new Vector3(0.16f, 0.09f, 0.34f));
+                Prop(bay, "JackHandle", new Vector3(-1.32f, 0.30f, sillZ + 0.92f - centre),
+                     new Vector3(0.03f, 0.03f, 0.36f), pitch: 32f);
+            }
         }
 
         void BuildRaiseRig(BayState st, CarModelDef def, CarSpec spec)
@@ -401,25 +426,8 @@ namespace PSXRacing.OnFoot
             // to work on the FD is a number that traps somebody's Land Rover.
             st.liftHeight = Mathf.Clamp(1.95f - floor, 1.55f, 2.15f);
 
-            // The trolley jack. Always present: it came with the first car, and
-            // a garage with no jack in it cannot explain where the stands came
-            // from. Kept small — the first pass was a 0.64 x 1.7 m slab with a
-            // beam through it, which read as a pile of scrap rather than as a
-            // tool. LATER: a proper model (it is a box with a stick).
-            if (st.garage)
-            {
-                // Put away: at the rear wall between its two doors, the handle up. (At the nose it stood between the engine
-                // crane's legs, under the engine.)
-                Prop(bay, "FloorJack", new Vector3(-0.84f, 0.09f, -6.81f), new Vector3(0.16f, 0.09f, 0.34f));
-                Prop(bay, "JackHandle", new Vector3(-0.84f, 0.47f, -6.57f), new Vector3(0.03f, 0.03f, 0.36f), pitch: -100f);
-            }
-            else
-            {
-                Prop(bay, "FloorJack", new Vector3(-1.32f, 0.09f, sillZ + 1.30f - centre),
-                     new Vector3(0.16f, 0.09f, 0.34f));
-                Prop(bay, "JackHandle", new Vector3(-1.32f, 0.30f, sillZ + 0.92f - centre),
-                     new Vector3(0.03f, 0.03f, 0.36f), pitch: 32f);
-            }
+            // The trolley jack, once it is his (owner, 2026-12-31: one buys it).
+            BuildJack(bay, st, sillZ, centre);
 
             // Somewhere to stand while you work the jack: at the front corner,
             // outside the bay lines and well clear of the next car along, so
@@ -433,6 +441,7 @@ namespace PSXRacing.OnFoot
             rigFocus.transform.SetParent(rigGO.transform, false);
             rigFocus.transform.localPosition = new Vector3(0f, 0.75f, 0f);
             st.rigHook.focus = rigFocus.transform;
+            if (!CanRaise(st)) rigGO.SetActive(false);
 
             var standsGO = new GameObject("Stands");
             standsGO.transform.SetParent(bay, false);
@@ -615,7 +624,7 @@ namespace PSXRacing.OnFoot
                 {
                     // The jack is offered while the car stands in the bay, or
                     // while it is up - never to a car parked on the drive.
-                    bool show = st.height > 0f || st.target > 0f || LiveInBay();
+                    bool show = st.height > 0f || st.target > 0f || LiveInBay() && BestHere(st) != Toolbox.Raise.Ground;
                     if (st.rigHook.gameObject.activeSelf != show)
                     {
                         st.rigHook.gameObject.SetActive(show);

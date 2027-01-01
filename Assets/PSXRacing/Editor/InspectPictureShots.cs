@@ -164,6 +164,7 @@ namespace PSXRacing.EditorTools
             var spec = CarCatalog.Get(specId);
             var car = new OwnedCar { id = id, specId = spec.id, displayName = spec.name, catalogPrice = spec.price, paidPrice = spec.price, odoMiles = 88000f };
             st.cars.Add(car);
+            if (!st.tools.Contains(Toolbox.Jack)) st.tools.Add(Toolbox.Jack);
             Toolbox.SetRaise(st, car, Toolbox.Raise.Stands);
             Inspection.Enter(st, car);
             return car;

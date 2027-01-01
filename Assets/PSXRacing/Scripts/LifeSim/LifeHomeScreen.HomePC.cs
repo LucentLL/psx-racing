@@ -58,7 +58,7 @@ namespace PSXRacing.LifeSim
         Button pcStartBtn;
         /// <summary>How much of the body's foot the page gave away (the taskbar).</summary>
         float bodyBottomInset;
-        bool homeMenuBuilt;
+        bool homeMenuBuilt, garageRoomBuilt;
         readonly List<UnityEngine.Events.UnityAction> phoneActs = new List<UnityEngine.Events.UnityAction>();
         UnityEngine.Events.UnityAction phoneZero;
 
@@ -126,6 +126,8 @@ namespace PSXRacing.LifeSim
         {
             if (!HomeMenu.On) return null;
             if (!string.IsNullOrEmpty(phoneDoor) && t == phoneDoor) return !OverOn ? "phone" : string.IsNullOrEmpty(overDoorFrom) ? "main" : overDoorFrom;   // (the page the call was made from)
+            if (GarageRoom.Ready && (t == "wheels" || t == "parts" || t == "prints")) return "garage";   // garage153: the inventory is in the room
+            if (GarageRoom.Ready && t == "print") return "prints";
             if (!string.IsNullOrEmpty(invDoor) && t == invDoor) return "inventory";
             if (t == "mail") return mailFrom;
             if (mailDoor != "" && t == mailDoor) return "mail";
@@ -178,6 +180,12 @@ namespace PSXRacing.LifeSim
                 Relayout();
                 return true;
             }
+            if (garageRoomBuilt != GarageRoom.Ready)   // LAB "garageroom" flipped under the page
+            {
+                if (tab == "inventory" || tab == "wheels" || tab == "parts" || tab == "toolbox" || tab == "garagejack" || tab == "garagegas") tab = "garage";
+                Relayout();
+                return true;
+            }
             if (overBuilt != OverOn)   // LAB "phoneover" or "phonetalk" flipped under the page
             {
                 if (tab == "phone") tab = "main";
@@ -186,7 +194,7 @@ namespace PSXRacing.LifeSim
             }
             if (pcSitesBuilt != PcSites.On)   // LAB "pcsites" flipped under the page (round MENUS-1217)
             {
-                if (!PcSites.On && (pcView == "ranks" || tab == "prints" || tab == "print")) { pcView = "desktop"; if (tab != "computer") tab = "inventory"; }
+                if (!PcSites.On && (pcView == "ranks" || tab == "prints" || tab == "print")) { pcView = "desktop"; if (tab != "computer") tab = GarageRoom.Ready ? "garage" : "inventory"; }
                 Relayout();
                 pcSitesBuilt = PcSites.On;
                 return true;
@@ -1027,7 +1035,7 @@ namespace PSXRacing.LifeSim
                 if (ok) PrintEventMaps(ev);   // round MENUS-1217: the track maps come off the printer
                 LifeSimManager.Save();
                 Rebuild();
-                Toast(ok ? (PcSites.On ? line + " - TRACK MAPS PRINTED, IN YOUR INVENTORY" : line) : line.ToUpperInvariant());
+                Toast(ok ? (PcSites.On ? line + " - TRACK MAPS PRINTED" + PrintsWhere : line) : line.ToUpperInvariant());
             };
             string warn = Events.NoEligibleCarLine(S, ev);
             if (warn == null) { go(); return; }

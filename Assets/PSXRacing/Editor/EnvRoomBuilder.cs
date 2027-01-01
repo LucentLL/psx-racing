@@ -70,6 +70,19 @@ namespace PSXRacing.EditorTools
             }
             readonly Dictionary<string, GameObject> prefabs = new Dictionary<string, GameObject>();
 
+            /// <summary>What stays a thing of its own in the finished room (garage153: MY CARS lights it up, opens it or leaves it out): all that
+            /// <paramref name="fill"/> puts down goes under "Thing_name". <paramref name="loose"/>: only there for who owns it, so it throws no
+            /// baked shadow, is in no mirror and is saved switched off.</summary>
+            public void Thing(string name, System.Action fill, bool loose = false)
+            {
+                var go = new GameObject("Thing_" + name); go.transform.SetParent(root.transform, false);
+                into = go.transform; if (loose) this.loose.Add(name);
+                try { fill(); } finally { into = null; }
+            }
+            Transform into;
+            public readonly HashSet<string> loose = new HashSet<string>();
+            public Transform Into => into != null ? into : root.transform;
+
             public GameObject Put(string piece, float x, float y, float z, float yaw = 0f, float s = 1f, Vector3? scale = null, float pitch = 0f, float roll = 0f)
             {
                 if (!prefabs.TryGetValue(piece, out var p))
@@ -87,7 +100,7 @@ namespace PSXRacing.EditorTools
                     if (p == null) throw new System.Exception("no piece " + piece);
                     prefabs[key] = p; piece = key;
                 }
-                var go = (GameObject)Object.Instantiate(p, root.transform);
+                var go = (GameObject)Object.Instantiate(p, Into);
                 go.name = piece.Substring(piece.IndexOf('/') + 1);
                 go.transform.localPosition = new Vector3(x, y, z);
                 go.transform.localRotation = Quaternion.Euler(pitch, yaw, roll) * p.transform.localRotation;
@@ -113,7 +126,7 @@ namespace PSXRacing.EditorTools
             public GameObject Card(string name, Material m, Vector3 at, Vector2 size, float yaw, float pitch = 0f, Vector2? tile = null)
             {
                 var go = new GameObject(name);
-                go.transform.SetParent(root.transform, false);
+                go.transform.SetParent(Into, false);
                 go.transform.localPosition = at;
                 go.transform.localRotation = Quaternion.Euler(pitch, yaw, 0f);
                 go.AddComponent<MeshFilter>().sharedMesh = CardMesh(size, tile ?? Vector2.one, name);
@@ -126,7 +139,7 @@ namespace PSXRacing.EditorTools
             {
                 var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 Object.DestroyImmediate(go.GetComponent<Collider>());
-                go.name = name; go.transform.SetParent(root.transform, false);
+                go.name = name; go.transform.SetParent(Into, false);
                 go.transform.localPosition = at; go.transform.localScale = size; go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
                 go.GetComponent<MeshRenderer>().sharedMaterial = m;
                 return go;
@@ -314,6 +327,7 @@ namespace PSXRacing.EditorTools
                     d.StartsWith("Assets/StoreAssets/") || d.StartsWith(Built + "/") || d.StartsWith(Res + "/")).Where(d => !d.EndsWith(".cs") && !d.EndsWith(".shader")));
                 // (its street is read by name)
                 foreach (var f in Directory.GetFiles(Res, $"street_{AssetDatabase.LoadAssetAtPath<GameObject>(at).GetComponent<EnvRoom>().streetSet}_*.png")) all.Add(f.Replace('\\', '/'));
+                foreach (var f in Directory.GetFiles(Res, Path.GetFileNameWithoutExtension(at) + "_things.txt")) all.Add(f.Replace('\\', '/'));   // (and its list of things)
                 File.WriteAllLines($"{Built}/needs_{Path.GetFileNameWithoutExtension(at)}.txt", all);
             }
         }
@@ -356,7 +370,7 @@ namespace PSXRacing.EditorTools
                 bool lit = !Skip(r);
                 GameObjectUtility.SetStaticEditorFlags(r.gameObject, lit ? StaticEditorFlags.ContributeGI : 0);
                 r.receiveGI = ReceiveGI.Lightmaps;
-                r.shadowCastingMode = lit && !r.name.StartsWith("Sign") && !r.name.StartsWith("Line") ? ShadowCastingMode.TwoSided : ShadowCastingMode.Off;
+                r.shadowCastingMode = lit && !r.name.StartsWith("Sign") && !r.name.StartsWith("Line") && !plan.loose.Contains(ThingOf(r.transform)) ? ShadowCastingMode.TwoSided : ShadowCastingMode.Off;
                 if (!lit) { r.enabled = false; continue; }
                 r.sharedMaterials = r.sharedMaterials.Select(BakeMaterial).ToArray();
             }
@@ -408,6 +422,9 @@ namespace PSXRacing.EditorTools
             if (plan.leaveOut) LeaveOut(made);
             string path = $"{Res}/{name}.prefab";
             PrefabUtility.SaveAsPrefabAsset(made.gameObject, path);
+            // (what the game asks before it makes the page of this room's things: GarageRoom.InBuild)
+            var things = made.transform.Cast<Transform>().Where(t => t.name.StartsWith("Thing_")).Select(t => t.name.Substring(6)).ToArray();
+            if (things.Length > 0) { File.WriteAllLines($"{Res}/{name}_things.txt", things); AssetDatabase.ImportAsset($"{Res}/{name}_things.txt"); }
             AssetDatabase.SaveAssets();
             Report(name, path);
             if (!card) Debug.Log($"[EnvRooms] {name}: no graphics card in this run; EnvRoomBuilder.Panos takes its panoramas");
@@ -509,6 +526,8 @@ namespace PSXRacing.EditorTools
         static bool IsOutside(Material m) => m != null && m.HasProperty("_Outside") && m.GetFloat("_Outside") > 0.5f;
         static bool IsGlass(Material m) => m != null && (m.name.StartsWith("Glass") || m.shader.name == "PSX/RoomGlass");
         static bool IsSky(Material m) => m != null && m.shader.name == "PSX/RoomSky";
+        /// <summary>The thing a piece belongs to (Plan.Thing), "" = the room itself.</summary>
+        static string ThingOf(Transform t) { for (; t != null; t = t.parent) if (t.name.StartsWith("Thing_")) return t.name.Substring(6); return ""; }
         static bool Skip(MeshRenderer r) => r.sharedMaterials.All(m => IsGlass(m) || IsSky(m));
 
         /// <summary>The pack files the plan uses: a second uv set for the light, readable while we weld, and map sizes that suit a menu.</summary>
@@ -704,7 +723,7 @@ namespace PSXRacing.EditorTools
 
         class Heap
         {
-            public Material mat; public int map; public bool floor, glass, sky;
+            public Material mat; public int map; public bool floor, glass, sky; public string thing;
             public readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>();
             public readonly List<Vector4> t = new List<Vector4>();
             public readonly List<Vector2> uv = new List<Vector2>(), uv2 = new List<Vector2>();
@@ -716,7 +735,7 @@ namespace PSXRacing.EditorTools
             float rd = Range(day.Select(m => m.px)), rl = Range(lamp.Select(m => m.px));
             var td = day.Select((m, i) => Store($"{dir}/{plan.name}_day{i}.png", m.px, m.w, m.h, rd, false)).ToArray();
             var tl = lamp.Select((m, i) => Store($"{dir}/{plan.name}_lamp{i}.png", m.px, m.w, m.h, rl, false)).ToArray();
-            var heaps = new Dictionary<(Material, int, bool), Heap>();
+            var heaps = new Dictionary<(Material, int, bool, string), Heap>();
             var W2R = plan.root.transform.worldToLocalMatrix;
             foreach (var r in rs)
             {
@@ -729,15 +748,15 @@ namespace PSXRacing.EditorTools
                 if (uv2.Length != v.Length) uv2 = uv;
                 if (t.Length != v.Length) t = null;
                 var seat = seats[r];
-                bool isFloor = IsFloor(r);
+                bool isFloor = IsFloor(r); string thing = ThingOf(r.transform);
                 for (int s = 0; s < mesh.subMeshCount; s++)
                 {
                     var mat = r.sharedMaterials[Mathf.Min(s, r.sharedMaterials.Length - 1)];
                     if (mat == null || IsOutside(mat)) continue;   // (the lot gave the bake its light; PSX/RoomSky draws it)
                     bool glass = IsGlass(mat), sky = IsSky(mat);
                     int map = glass || sky || seat.index < 0 || seat.index >= day.Count ? -1 : seat.index;
-                    var key = (mat, map, isFloor);
-                    if (!heaps.TryGetValue(key, out var h)) heaps[key] = h = new Heap { mat = mat, map = map, floor = isFloor, glass = glass, sky = sky };
+                    var key = (mat, map, isFloor, thing);
+                    if (!heaps.TryGetValue(key, out var h)) heaps[key] = h = new Heap { mat = mat, map = map, floor = isFloor, glass = glass, sky = sky, thing = thing };
                     var at = new Dictionary<int, int>();
                     var idx = mesh.GetIndices(s);
                     int Take(int i)
@@ -768,6 +787,14 @@ namespace PSXRacing.EditorTools
             var mats = new Dictionary<(Material, int, bool), Material>();
             Mesh box = null;
             string meshPath = $"{dir}/{plan.name}_meshes.asset";
+            var things = new Dictionary<string, Transform>();
+            Transform Under(string thing)
+            {
+                if (thing == "") return go.transform;
+                if (things.TryGetValue(thing, out var t)) return t;
+                t = new GameObject("Thing_" + thing).transform; t.SetParent(go.transform, false);
+                return things[thing] = t;
+            }
             foreach (var kv in heaps.OrderBy(k => k.Key.Item1.name))
             {
                 var h = kv.Value;
@@ -775,10 +802,14 @@ namespace PSXRacing.EditorTools
                 m.SetVertices(h.v); m.SetNormals(h.n); m.SetTangents(h.t); m.SetUVs(0, h.uv); m.SetUVs(1, h.uv2); m.SetTriangles(h.tri, 0);
                 m.RecalculateBounds(); MeshUtility.Optimize(m); m.UploadMeshData(false);
                 if (box == null) { box = m; AssetDatabase.CreateAsset(m, meshPath); } else AssetDatabase.AddObjectToAsset(m, meshPath);
-                var mat = Final(h, td, tl, rd, rl);
-                AssetDatabase.CreateAsset(mat, AssetDatabase.GenerateUniqueAssetPath($"{dir}/{plan.name} {Clean(m.name)}.mat"));
+                // (a thing shares its material with the rest of the room)
+                if (!mats.TryGetValue((h.mat, h.map, h.floor), out var mat))
+                {
+                    mat = mats[(h.mat, h.map, h.floor)] = Final(h, td, tl, rd, rl);
+                    AssetDatabase.CreateAsset(mat, AssetDatabase.GenerateUniqueAssetPath($"{dir}/{plan.name} {Clean(m.name)}.mat"));
+                }
                 var c = new GameObject(m.name);
-                c.transform.SetParent(go.transform, false);
+                c.transform.SetParent(Under(h.thing), false);
                 c.AddComponent<MeshFilter>().sharedMesh = m;
                 var mr = c.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = mat;
@@ -788,6 +819,7 @@ namespace PSXRacing.EditorTools
                 if (h.sky) room.sky = mr;
             }
             room.floors = floors.ToArray();
+            foreach (var t in things) if (plan.loose.Contains(t.Key)) t.Value.gameObject.SetActive(false);
             Object.DestroyImmediate(plan.root);
             foreach (var l in plan.lamps) if (l != null) Object.DestroyImmediate(l.gameObject);
             return room;
@@ -901,9 +933,8 @@ namespace PSXRacing.EditorTools
             float have = Lum(l.key) * Mathf.Max(0.3f, l.dir.y) + Lum(l.up), k0 = plan.lampAtCar / Mathf.Max(1e-4f, have);
             l.key *= k0; l.up *= k0; l.side *= k0;
             room.lampAt = l;
-            foreach (var r in room.GetComponentsInChildren<MeshRenderer>())
+            foreach (var m in room.GetComponentsInChildren<MeshRenderer>(true).Select(r => r.sharedMaterial).Distinct())
             {
-                var m = r.sharedMaterial;
                 if (m.shader.name != "PSX/Room") continue;
                 var rg = m.GetVector("_LMRange"); rg.y *= k0; m.SetVector("_LMRange", rg);
                 EditorUtility.SetDirty(m);

@@ -185,8 +185,17 @@ namespace PSXRacing
                 return without;
             }
         }
-        /// <summary>The engine can go all three ways: without boost, with a turbo, with a blower.</summary>
+        /// <summary>The engine has more ways than the factory's: without boost and with a turbo, and with a blower where one is offered (<see cref="Ways"/>).</summary>
         public bool ThreeWays => CanFitTurboKit || IsTurbo && WithoutTurbo != null;
+        /// <summary>Rotors and ports where the others have pistons, cams and valves: 13 of the turbo cars since 12-31, and the two 110S.</summary>
+        public bool IsRotary => eType != null && eType.Contains("Rotary");
+        /// <summary>A line's own figure for the full build without boost, and why no blower goes on it (EngineNatural); 0 and null = the rule, and one does.</summary>
+        [NonSerialized] public int naFull;
+        [NonSerialized] public string noBlower;
+        /// <summary>Why this engine is offered no blower though it has figures without its turbo; null = it is, or that is not the question.</summary>
+        public string NoBlower => (IsTurbo ? WithoutTurbo : this)?.noBlower;
+        /// <summary>How many ways the engine can go: 1 = the factory's only.</summary>
+        public int Ways => !ThreeWays ? 1 : NoBlower != null ? 2 : 3;
         /// <summary>A copy to put another engine in: what was worked out of the old one is left behind.</summary>
         internal CarSpec CopyForEngine()
         {
@@ -338,16 +347,17 @@ namespace PSXRacing
         public bool OnTurboPath(bool turboKit) => IsTurbo || (turboKit && CanFitTurboKit);
 
         /// <summary>Crank hp at stage 4 on this car's path: the baked build
-        /// ceiling on the turbo path (and for anything with only one path), a
-        /// share of its gain on the NA path.</summary>
+        /// ceiling on the turbo path (and for anything with only one path), on
+        /// the NA path what the engine can breathe (EngineNatural.FullBuild).</summary>
         public int CeilingHp(bool turboKit)
         {
             if (!CanFitTurboKit || turboKit) return builtHp;
-            return Mathf.RoundToInt(hp + (builtHp - hp) * CarTune.NaPathShare);
+            return naFull > 0 ? naFull : EngineNatural.FullBuild(this);
         }
 
-        /// <summary>The ceiling's share of the full build's gain (1 or
-        /// NaPathShare): what the top-speed rule scales by.</summary>
+        /// <summary>The ceiling's share of the full build's gain (1 on the
+        /// turbo path, NaPathShare or less without boost): what the top-speed
+        /// rule scales by.</summary>
         public float PathShare(bool turboKit) =>
             builtHp > hp ? (CeilingHp(turboKit) - hp) / (float)(builtHp - hp) : 1f;
 

@@ -105,7 +105,7 @@ namespace PSXRacing.LifeSim
             {
                 bool more = i + 1 < say.Count && y - 26f - 24f < foot;
                 if (y - 24f < foot - 2f) break;
-                EvLine(more ? "+ " + (say.Count - i) + " MORE  -  SEE MY CARS" : say[i].Item1, 20, tx, y, tw, 24f, more ? MenuKit.Bad : say[i].Item2,
+                EvLine(more ? "+ " + (say.Count - i) + " MORE  -  SEE " + GarageWordTab : say[i].Item1, 20, tx, y, tw, 24f, more ? MenuKit.Bad : say[i].Item2,
                     TextAnchor.MiddleLeft, true, null, 0.86f);
                 if (more) break;
                 y -= 26f;

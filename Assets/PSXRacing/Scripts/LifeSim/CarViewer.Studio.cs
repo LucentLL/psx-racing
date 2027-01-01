@@ -96,6 +96,7 @@ namespace PSXRacing.LifeSim
             if (!studio) return;
             studio = false;
             studioImage = null;
+            LeaveGarage();
             turning = false;   // (the room waits one frame: a page rebuilt under the stage takes it again, CarViewer.Room.cs)
             if (rig != null) ApplyMode(false);
         }
@@ -117,6 +118,7 @@ namespace PSXRacing.LifeSim
         {
             clock = now;
             dt = Mathf.Clamp(dt, 0f, 0.1f);
+            if (garage) { TickGarage(dt); dragYaw = turnVel = 0f; return; }   // parked (CarViewer.Garage.cs)
             if (rolling) { yaw = rollYaw; dragYaw = turnVel = 0f; return; }   // strapped down (CarViewer.Rollers.cs)
             if (TickTail()) return;   // CHANGE PLATE: at rest, its tail to the camera
             if (!turning && turnVel != 0f)

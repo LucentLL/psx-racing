@@ -412,7 +412,7 @@ namespace PSXRacing.LifeSim
             return g == PartShop.Group.Drivetrain && Upgrades.FactoryFitted(car, Upgrades.Mod.LimitedSlip) ? "FACTORY LSD" : "STOCK";
         }
 
-        /// <summary>The engine's tile: the way it is on and how far, four stages and the blower's place; a stock one says how many ways are open.</summary>
+        /// <summary>The engine's tile: the way it is on and how far, four stages and the blower's place where it takes one; a stock one says how many ways are open.</summary>
         string PsEngineFitted(OwnedCar car, CarSpec spec, out Color ink, out List<int> pips)
         {
             pips = new List<int>();
@@ -423,7 +423,7 @@ namespace PSXRacing.LifeSim
             bool pickFan = WorkOrder.Picked(car, PartShop.Find("supercharger")) > 0;
             for (int i = 1; i <= Upgrades.MaxStage; i++) pips.Add(i <= st ? 1 : job != null && i <= job.upgradeStage ? 2 : i <= pick ? 3 : 0);
             var fan = Upgrades.ModJob(S, car, Upgrades.Mod.Supercharger);
-            if (spec.ThreeWays && !car.turbo) { pips.Add(-1); pips.Add(car.supercharged ? 1 : fan != null ? 2 : pickFan ? 3 : 0); }
+            if (spec.Ways > 2 && !car.turbo) { pips.Add(-1); pips.Add(car.supercharged ? 1 : fan != null ? 2 : pickFan ? 3 : 0); }
             job = job ?? fan;
             if (job != null) { ink = MenuKit.Good; return "READY " + CarWhere.WhenLabel(S, job.readyDay, job.readySlot).ToUpperInvariant(); }
             if (pick > st || pickFan) { ink = Color.white; return "ON THE ORDER"; }
@@ -431,7 +431,7 @@ namespace PSXRacing.LifeSim
             if (car.supercharged) return st > 0 ? "BLOWER + STAGE " + st : "ROOTS BLOWER";
             if (st > 0) return Upgrades.PowerStageName(spec, car.turbo, st);
             ink = PsGrey;
-            return spec.IsTurbo ? spec.ThreeWays ? "TURBO: 3 WAYS OPEN" : "STOCK TURBO" : spec.IsSupercharged ? "STOCK BLOWER" : car.turbo ? "ON THE TURBO WAY" : "STOCK: 3 WAYS OPEN";
+            return spec.IsTurbo ? spec.ThreeWays ? "TURBO: " + spec.Ways + " WAYS OPEN" : "STOCK TURBO" : spec.IsSupercharged ? "STOCK BLOWER" : car.turbo ? "ON THE TURBO WAY" : "STOCK: 3 WAYS OPEN";
         }
 
         /// <summary>A car built to race takes no parts: one tile (the pizza's seat), and why there are no others.</summary>

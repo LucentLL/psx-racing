@@ -68,6 +68,9 @@ namespace PSXRacing
         /// <summary>Its rect (the layout check: never over the pedals, the
         /// wheel or the ACTION button).</summary>
         public RectTransform OpenRect => openBtn != null ? (RectTransform)openBtn.transform : null;
+        /// <summary>HOLD PIZZA under a finger (PizzaHold: a tap on, a tap off).</summary>
+        public bool HoldDown => holdBtn != null && holdBtn.gameObject.activeSelf && holdBtn.Pressed;
+        public RectTransform HoldRect => holdBtn != null ? (RectTransform)holdBtn.transform : null;
         public RectTransform ActionRect => actionBtn != null ? (RectTransform)actionBtn.transform : null;
         public bool ActionPressed => actionBtn != null &&
                                      actionBtn.gameObject.activeSelf && actionBtn.PressedThisFrame;
@@ -76,7 +79,7 @@ namespace PSXRacing
         TouchWheel wheel;
         TouchPedal gasPedal, brakePedal, ebrakePedal;
         TouchShifter shifter;
-        TouchButton continueBtn, actionBtn, openBtn;
+        TouchButton continueBtn, actionBtn, openBtn, holdBtn;
         Canvas canvas;
 
         // Palette, carried over from the source's control colours.
@@ -200,6 +203,14 @@ namespace PSXRacing
                                  new Color(0.18f, 0.20f, 0.24f, 0.82f), 22);
             openBtn.gameObject.SetActive(false);
 
+            // HOLD PIZZA in OPEN's place: OPEN is a parked car's, this one a
+            // moving one's with boxes aboard (PizzaHold), never both.
+            holdBtn = MakeButton(canvasGO.transform, "HoldPizza", "HOLD PIZZA", font,
+                                 new Vector2(1f, 1f), new Vector2(-30f - 252f - OpenGap, -ActionTopInset),
+                                 new Vector2(OpenW, ActionH),
+                                 new Color(0.18f, 0.20f, 0.24f, 0.82f), 22);
+            holdBtn.gameObject.SetActive(false);
+
             // Bottom centre, wide, and clear of the wheel and the pedals: a
             // results screen is the one moment nothing else on this panel does
             // anything, so the button that leaves it can have the middle of the
@@ -232,6 +243,23 @@ namespace PSXRacing
                 if (t != null && t.text != label) t.text = label;
             }
             if (openBtn.gameObject.activeSelf != show) openBtn.gameObject.SetActive(show);
+        }
+
+        /// <summary>Show or hide HOLD PIZZA; lit, and named for what a tap does, while the hand is on.</summary>
+        public void SetHold(bool show, bool on)
+        {
+            if (holdBtn == null) return;
+            if (show)
+            {
+                var t = holdBtn.GetComponentInChildren<Text>();
+                string label = on ? "LET GO" : "HOLD PIZZA";
+                if (t != null && t.text != label)
+                {
+                    t.text = label;
+                    holdBtn.Tint(on ? new Color(0.55f, 0.36f, 0.02f, 0.88f) : new Color(0.18f, 0.20f, 0.24f, 0.82f));
+                }
+            }
+            if (holdBtn.gameObject.activeSelf != show) holdBtn.gameObject.SetActive(show);
         }
 
         /// <summary>Show or hide the contextual button, and say what it does.

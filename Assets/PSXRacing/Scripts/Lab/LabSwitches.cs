@@ -316,6 +316,13 @@ namespace PSXRacing
                 env = new[] { "PSX_WATER_HD_SEA" }, members = new[] { "WaterLook.SeaOn" }, def = () => WaterLook.SeaDefault,
                 apply = () => WaterLook.Refresh(false),
             });
+            // light-1231 (his PC152, slide 3): CityTileFixes.Gates.cs. A tile is read once, so a change shows in the next free roam
+            Register(new LabRow
+            {
+                id = "deckgates", group = LabGroup.World, name = "PARKING DECKS: SHUT OR OPEN", when = LabWhen.NextLoad, pcOnly = true,
+                look = "Uptown, a parking deck you cannot drive into: its entrance has a steel shutter. OLD: you see floors and cars behind three posts and cannot get in. The decks you can drive into stay as they are.",
+                env = new[] { CityTileFixes.GatesEnv }, members = new[] { "CityTileFixes.Gates" }, def = () => true,
+            });
             Register(new LabRow
             {
                 id = "cityflow", group = LabGroup.World, name = "CHARLOTTE: RUNNING WATER", when = LabWhen.NextLoad,
@@ -444,6 +451,14 @@ namespace PSXRacing
                 look = "Night, a race or a replay: the light the far cars throw on the road stays put; it is never wiped while the screen may still need it. The picture looks the same; this only closes one way that light could blink. OLD: wiped and drawn anew twice in every picture, even in a pause.",
                 env = new[] { "PSX_POOLONCE" }, members = new[] { "CarLights.PoolOnce" },
                 def = () => CarLights.PoolOnceDefault,
+            });
+            // light-1231 (his PC152, slide 16): CarLights.BeamCap.cs, PSXHeadlights.cginc PSXBeamSum
+            Register(new LabRow
+            {
+                id = "beamcap", group = LabGroup.Lights, name = "NIGHT LIGHT: NO WASHOUT", when = LabWhen.Now,
+                look = "Night, a race, cars close together with their lights on you: the road stays asphalt gray, and the paint shows lamps and sky. In the city: walls beside the low black post lamps keep their own gray. OLD: all lights add up until road, grass, walls and cars are one pale tone.",
+                env = new[] { CarLights.BeamCapEnv }, members = new[] { "CarLights.BeamCap" },
+                def = () => CarLights.BeamCapDefault,
             });
             // carshade-1223 (his PC138B, 12-23): the edge of what a beam sees (CarLights.OccView.cs, PSXHeadlights.cginc)
             Register(new LabRow
@@ -2173,7 +2188,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "homemenu", group = LabGroup.Tapes, name = "HOUSE MENU: PC + PHONE", when = LabWhen.Now,
-                look = "At home: MY CARS, INVENTORY, COMPUTER (city map, web pages) and PHONE. OLD: STORED WHEELS and NEWS tabs.",
+                look = "At home: GARAGE, COMPUTER (city map, web pages) and PHONE. OLD: STORED WHEELS and NEWS tabs.",
                 env = new[] { "PSX_HOMEMENU" }, members = new[] { "LifeSim.HomeMenu.On" },
             });
             // MENUS-1222: his window (3840 x 2054) was laid out as a phone; read whenever a page is built, so live
@@ -2241,6 +2256,13 @@ namespace PSXRacing
                 look = "My Computer, Recycle Bin; every site in KOL's address bar, last used first; boot screen once a day; no skip on the dial-up. OFF: an icon a site.",
                 env = new[] { "PSX_DESKSET" }, members = new[] { "LifeSim.DeskSet.On" },
             });
+            // THE GARAGE ON ONE SCREEN (owner, 2026-12-31, PC152, slides 10 and 11; garage153): what he asked for, so ON. In a build with the older room it does nothing.
+            Register(new LabRow
+            {
+                id = "garageroom", group = LabGroup.Tapes, name = "GARAGE: EVERYTHING IN ONE ROOM", when = LabWhen.Now, option = true,
+                look = "The tab GARAGE is the garage itself: press the car, tire rack, pile of parts, tool chest, jack or gas can. OFF: MY CARS with the turning car, its buttons and the INVENTORY tab.",
+                env = new[] { "PSX_GARAGEROOM" }, members = new[] { "LifeSim.GarageRoom.On" },
+            });
             // THE COMPUTER AT TONY'S (owner, 2026-12-25; shop145-1225): ON since PC145.
             Register(new LabRow
             {
@@ -2275,6 +2297,26 @@ namespace PSXRacing
                 look = "Sleeves, legs and faces lit round, calmer colors, shade under chin and arms, a soft sheen on leather, skin and shoes. OLD: as painted.",
                 env = new[] { "PSX_PEOPLELOOK" }, members = new[] { "People.PeopleLife.Look" }, def = () => PlatformProfile.PC,
             });
+            // TOO BRIGHT, STIFF (owner, 2026-12-31, PC152 slide 14; people153-1231): he asked for both, so both are ON.
+            Register(new LabRow
+            {
+                id = "peoplelight", group = LabGroup.World, name = "PEOPLE: AS DARK AS WHERE THEY ARE", when = LabWhen.Now, pcOnly = true,
+                look = "Drivers and seats have the light of a cabin, people outside that of the ground and the cars beside them. OLD: as in PC152, too bright.",
+                env = new[] { "PSX_PEOPLELIGHT" }, members = new[] { "People.PeopleLife.Light" }, def = () => PlatformProfile.PC,
+            });
+            Register(new LabRow
+            {
+                id = "peoplemove", group = LabGroup.World, name = "PEOPLE: SMOOTH, WITH STEPS OF THEIR OWN", when = LabWhen.Now, pcOnly = true,
+                look = "Every frame instead of every third, real steps when they move, breath and looks, a flag of cloth; drivers sway, shift and pull the hand brake. OLD: as in PC152.",
+                env = new[] { "PSX_PEOPLEMOVE" }, members = new[] { "People.PeopleLife.Smooth" }, def = () => PlatformProfile.PC,
+            });
+            // HIS OWN BODY IN THE COCKPIT (owner, 2026-12-31, PC152 slide 2: "More than just arms, I don't see the character model in the car", pedals, clutch, heel-and-toe; people153-1231).
+            Register(new LabRow
+            {
+                id = "cockpitbody", group = LabGroup.Cars, name = "COCKPIT: YOUR PERSON'S BODY AND FEET", when = LabWhen.Now, option = true, pcOnly = true,
+                look = "Look down: your person's clothes, sleeves, skin and shoes. The feet work the clutch, brake and gas as you do, and roll over both for heel-and-toe. OFF: bare arms alone.",
+                env = new[] { "PSX_COCKPITBODY" }, members = new[] { "People.CockpitBody.On" }, def = () => PlatformProfile.PC,
+            });
             // WHO ARE YOU? (owner, 2026-12-30: "add to New Game character select"; people151-1230). ON: he saw the page beside the car pick and said "I think it looks great".
             Register(new LabRow
             {
@@ -2288,6 +2330,19 @@ namespace PSXRacing
                 id = "drivers", group = LabGroup.Cars, name = "DRIVERS IN THE CARS", when = LabWhen.Now, option = true, pcOnly = true,
                 look = "You at your own wheel and a person at every rival's, seen through the glass from outside. Traffic and parked cars stay empty.",
                 env = new[] { "PSX_DRIVERS" }, members = new[] { "People.Drivers.On" }, def = () => PlatformProfile.PC,
+            });
+            // THE DRIVER'S HEAD (owner, 2026-12-31: "full freedom to look around"; cockpit153-1231): ON. Shifting by the right stick is gone either way.
+            Register(new LabRow
+            {
+                id = "cockpitlook", group = LabGroup.Cars, name = "COCKPIT: LOOK ANYWHERE", when = LabWhen.Now, option = true,
+                look = "Cockpit view: right stick, mouse or a finger looks left, right, up and down; far round, the driver leans and looks back past the seat. OLD: left and right only.",
+                env = new[] { "PSX_COCKPITLOOK" }, members = new[] { "CockpitLook.Free" },
+            });
+            Register(new LabRow
+            {
+                id = "boxlight", group = LabGroup.Cars, name = "COCKPIT: PIZZA IN CABIN LIGHT", when = LabWhen.Now, option = true,
+                look = "Pizzas on the seat, cockpit view: the boxes and bottles are as dark as the cabin round them. OLD: they glow a little beside it.",
+                env = new[] { "PSX_BOXLIGHT" }, members = new[] { "CockpitCargoMirror.CabinLight" },
             });
             // GO AND SEE A CAR IN CHARLOTTE (owner, 2026-12-26; cltlife145-1226): OFF until he has seen it.
             Register(new LabRow
