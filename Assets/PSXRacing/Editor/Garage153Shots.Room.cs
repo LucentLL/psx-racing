@@ -51,6 +51,7 @@ namespace PSXRacing.EditorTools
         public static void Final() { EnvRoomBuilder.Panos(); Room(); Slides45(); LifeSimSelfTest.RunGarage153(); }
         /// <summary>The full bake (first in its run, see EnvRoomPlans.Part), the garage's pictures, the self-test.</summary>
         public static void BakeAndLook() { EnvRoomBuilder.Build(); Room(); LifeSimSelfTest.RunGarage153(); }
+        public static void NoCar() => RoomRun(shoot => { RoomSave(true, 0); shoot("garage_no_car", "garage", null); });
         /// <summary>A floor picture changed, the baked light did not: the panoramas and the garage's pictures.</summary>
         public static void Again() { EnvRoomBuilder.Panos(); Room(); }
         /// <summary>The whole self-test (PSX_SELFTEST_FROM / _TO), then the page pressed (no -quit, no picture device).</summary>
