@@ -217,7 +217,7 @@ namespace PSXRacing.LifeSim
         /// one line of the bench (Inspection.RefusalFor says it at length).</summary>
         public static string Refusal(Inspection.Sub sub, Toolbox.Access acc)
         {
-            if (!Inspection.Reachable(sub, acc)) return acc.lift ? "Needs the car up: on the lift" : "Needs the car up: on stands";
+            if (!Inspection.Reachable(sub, acc)) return acc.lift ? "Needs the car up: on the lift" : acc.stands ? "Needs the car up: on stands" : Inspection.NoLook;
             return "Out of reach";
         }
 
@@ -421,7 +421,7 @@ namespace PSXRacing.LifeSim
 
             if (CarWhere.Away(s, car)) e.stall = "The car is not here";
             else if (DamageHomes.DealerOnly(f.id)) e.stall = "Dealer parts only";
-            else if (sub != null && !Inspection.Reachable(sub, acc)) e.stall = Refusal(sub, acc);
+            else if (sub != null && !Inspection.Reachable(sub, acc)) e.stall = acc.lift || acc.stands ? Refusal(sub, acc) : "Needs a floor jack + stands";
             else if (sub != null && sub.fixOnLift && acc.raise != Toolbox.Raise.Lift)
                 e.stall = acc.lift ? "Needs it up on the lift" : "Needs a lift (the mechanic sells one)";
             else if (k + StallGap < e.stepNeed)

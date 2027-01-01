@@ -53,6 +53,29 @@ namespace PSXRacing.EditorTools
 
         public static void Slides45() { Table(); Pages45(); }
 
+        /// <summary>From where the overflow tank shows most over each open hood: degrees round (on its own side), degrees up.</summary>
+        public static void Eyes()
+        {
+            var sb = new StringBuilder(); var done = new System.Collections.Generic.HashSet<string>();
+            foreach (var id in EngineReal.KnownIds)
+            {
+                var spec = CarCatalog.Get(id); var def = spec != null ? Paint.DefFor(spec) : null;
+                if (def == null || !CarViewer.HasBay(def) || !done.Add(def.key)) continue;
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                var v = new GameObject("Viewer").AddComponent<CarViewer>(); v.width = 390; v.height = 150;
+                v.ShowInspect(Car(id, id == EK), spec, CarViewer.InspectView.Bay, BenchPicture.Pieces(Inspection.Comp.Cooling, "overflow", BenchPicture.EngineOf(spec, def)), false, 2.6f); v.SetVisible(true); v.RenderNow(); v.RenderNow();
+                var was = v.InspectFrom; float side = Mathf.Sign(was.x);
+                sb.AppendLine($"{def.key} {id}: {v.LitCount} lit, {InspectPictureShots.Seen(v):0.0} from {was.x:0}/{was.y:0}");
+                foreach (float up in new[] { 30f, 45f, 58f, 72f })
+                {
+                    sb.Append("   up " + up + ":");
+                    for (float az = -80f; az <= 80f; az += 20f) { var e = v.InspectFrom; v.InspectTurn(az * side - e.x, up - e.y); var n = v.InspectFrom; sb.Append($"  {n.x * side:0}/{n.y:0} {InspectPictureShots.Seen(v):0.0}"); }
+                    sb.AppendLine();
+                }
+            }
+            File.WriteAllText(Path.Combine(Out, "overflow_eyes.txt"), sb.ToString());
+        }
+
         public static void Table()
         {
             var sb = new StringBuilder(); int was = 0, now = 0, rows = 0, none = 0;
@@ -94,11 +117,12 @@ namespace PSXRacing.EditorTools
             try
             {
                 BenchPicture.Drawing = false;
-                void Page(string label, string spec, bool bent, Inspection.Comp c, string part, Toolbox.Raise up, bool lift, bool big = false)
+                void Page(string label, string spec, bool bent, Inspection.Comp c, string part, Toolbox.Raise up, bool lift, bool big = false, bool jack = true)
                 {
                     LifeSimManager.StartNewGame("ROBIN", 25, LifeRules.DefaultJobIndex);
                     var s = LifeSimManager.State; var car = Car(spec, bent);
                     s.cars.Add(car); s.activeCar = car.id; s.money = 9000;
+                    if (jack) s.tools.Add(Toolbox.Jack);
                     if (lift) s.tools.Add(Toolbox.Lift);
                     Toolbox.SetRaise(s, car, up); Inspection.Enter(s, car); LifeSimManager.Save();
                     LifeHomePreview.Shoot(Out, label, "inspect", sizes: Sizes, fields: new (string, object)[]
@@ -114,6 +138,11 @@ namespace PSXRacing.EditorTools
                 Page("slide5_rails_lift", Spyder, false, Inspection.Comp.Body, "framerails", L, true);
                 Page("slide5_tierods_wheels", Spyder, false, Inspection.Comp.Steering, "tierods", W, false);
                 Page("slide5_oilpan_stands", EK, false, Inspection.Comp.Engine, "oilpan", St, false);
+                Page("slide5_transpan_stands", Spyder, false, Inspection.Comp.Transmission, "transpan", St, false);
+                Page("slide5_exhaust_stands", Spyder, false, Inspection.Comp.Body, "exhaust", St, false);
+                // 12-31 19:11: no jack yet - the sentence, and who sells it
+                Page("jack_new_career", EK, false, Inspection.Comp.Body, "framerails", W, false, false, false);
+                Page("jack_new_career_system", EK, false, Inspection.Comp.Body, "", W, false, false, false);
             }
             finally { BenchPicture.Drawing = draw; LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
             Debug.Log("[Garage153] pages 4 + 5 -> " + Out + (LifeHomePreview.clipCount == cut ? ", no label clipped" : ", CLIPPED " + (LifeHomePreview.clipCount - cut)));

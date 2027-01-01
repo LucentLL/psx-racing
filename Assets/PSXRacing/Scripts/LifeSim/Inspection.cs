@@ -123,7 +123,7 @@ namespace PSXRacing.LifeSim
                 new Sub { key = "oilpan", label = "OIL PAN", underside = true,
                     ids = new[] { "oil_leak", "oil_pan_gasket" },
                     found = "Oil weeping around the pan — found the leak.",
-                    clean = "Pan is dry, as far as you can see from under the jack." },
+                    clean = "Pan is dry, as far as you can see from underneath." },
                 new Sub { key = "sensors", label = "SENSORS & WIRING",
                     ids = new[] { "o2_sensor", "cam_sensor", "electrical_sensor" },
                     found = "A sensor connector crumbles in your fingers.",
@@ -330,12 +330,16 @@ namespace PSXRacing.LifeSim
         public static bool WheelsComeOff(Toolbox.Access acc) =>
             acc.raise == Toolbox.Raise.Lift || acc.bare || (acc.impact && acc.raise != Toolbox.Raise.Ground);
 
+        /// <summary>What a look under the car comes to with nothing to raise it (owner, 2026-12-31). No time passes, nothing is found or
+        /// ruled out, nothing is learnt.</summary>
+        public const string NoLook = "Can't get a good look without raising the car.";
+
         /// <summary>Why a check is greyed out, in words the player can act on.
         /// Every refusal in the game names the thing that would fix it.</summary>
         public static string RefusalFor(Sub sub, Toolbox.Access acc)
         {
             if (!Reachable(sub, acc))
-                return "Nothing to see under a car sitting on its wheels. Get it up on stands or a lift first.";
+                return acc.lift || acc.stands ? "Nothing to see under a car sitting on its wheels. Get it up on stands or a lift first." : NoLook;
             return null;
         }
 
@@ -517,7 +521,7 @@ namespace PSXRacing.LifeSim
                     ? "On the lift you can walk right under it."
                     : acc.raise == Toolbox.Raise.Stands
                         ? "On your back under the stands — you can see, but not well."
-                        : "The car is on its wheels. Raise it and the underside opens up.");
+                        : acc.lift || acc.stands ? "The car is on its wheels. Raise it and the underside opens up." : NoLook);
             if (anyWheel && !WheelsComeOff(acc))
                 parts.Add(acc.impact
                     ? "The wheels stay on with the car sat on them — you are guessing at the brakes."

@@ -279,7 +279,8 @@ namespace PSXRacing.LifeSim
         /// <summary>What lies in the trunk, in a line.</summary>
         string TrunkWords()
         {
-            var got = new List<string> { "JACK", "HAND TOOLS", "TAPE" };
+            var got = new List<string> { "HAND TOOLS", "TAPE" };
+            if (EventGap.Packed(S, Toolbox.Jack)) got.Insert(0, "JACK");
             foreach (var t in Toolbox.All) if (t.id != Toolbox.Jack && EventGap.Packed(S, t.id)) got.Add(TrunkName(t));
             int parts = 0;
             foreach (var p in S.partsShelf) if (p != null && S.evPacked != null && S.evPacked.Contains(EventGap.PartKey(p))) parts++;
@@ -323,7 +324,7 @@ namespace PSXRacing.LifeSim
                     atTrack ? "HERE" : road + " DRIVE", atTrack ? StGoodBg : StNoneBg);
             }
             bool lift = Toolbox.Owned(S, Toolbox.Lift), home = EventGap.CanGo(S, g, EventGap.Place.Home);
-            Row("Btn_GAP_HOME", "AT HOME", atTrack && !home ? "NO TIME TO GET BACK FROM THERE" : lift ? "THE LIFT AND EVERY TOOL" : "EVERY TOOL, ANY PART", at == EventGap.Place.Home,
+            Row("Btn_GAP_HOME", "AT HOME", atTrack && !home ? "NO TIME TO GET BACK FROM THERE" : lift ? "THE LIFT AND EVERY TOOL" : "YOUR TOOLS, ANY PART", at == EventGap.Place.Home,
                 home ? () => To(EventGap.Place.Home, "GAP_HOME") : (UnityEngine.Events.UnityAction)null, atTrack ? EventGap.Hours(2 * Workbench.BlockMin) + " DRIVING" : "HERE", atTrack ? StNoneBg : StGoodBg);
             if (pair) w = half;
             float level = y;
@@ -467,7 +468,7 @@ namespace PSXRacing.LifeSim
         {
             inspectCarId = benchCarId = car.id; InspectReturnScene = -1;
             benchRoll = null; benchFloor = null;
-            Toolbox.SetRaise(S, car, Toolbox.BestRaise(S));
+            Toolbox.SetRaise(S, car, Toolbox.BestRaise(S, car));
         }
 
         /// <summary>To bed, or a rest: what the hours begin with.</summary>
@@ -603,7 +604,8 @@ namespace PSXRacing.LifeSim
             for (int r = 0; r < 4; r++) foreach (var t in things) if (Rank(t) == r) list.Add(t);
             float room = y - foot - G, th = CdTight ? 52f : 62f;
             CdPanel("TrunkAlways", ColL, y, ColW, 40f);
-            EvLine("ALWAYS IN IT: THE FLOOR JACK AND STANDS, THE HAND TOOLS, TAPE AND A HAMMER", 20, ColL + 14f, y, ColW - 28f, 40f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.9f);
+            bool jack = Toolbox.Owned(S, Toolbox.Jack);
+            EvLine("ALWAYS IN IT: " + (jack ? "THE FLOOR JACK AND STANDS, " : "") + "THE HAND TOOLS, TAPE AND A HAMMER", 20, ColL + 14f, y, ColW - 28f, 40f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.9f);
             y -= 40f + G; room -= 40f + G;
             int cols = ColW > 1100f ? 3 : 2, rows = Mathf.Max(1, Mathf.FloorToInt((room + G) / (th + G))), fit = rows * cols, first = 0, shown = list.Count;
             if (list.Count > fit) { shown = fit - 1; trunkPage %= Mathf.CeilToInt(list.Count / (float)shown); first = trunkPage * shown; } else trunkPage = 0;
@@ -636,8 +638,8 @@ namespace PSXRacing.LifeSim
             }
             // ---- the foot ----
             float w1 = Mathf.Round((ColW - G) * 0.56f);
-            CdAction("Btn_TRUNK_SHUT", trunkThen != null ? "SHUT IT AND GO" : "SHUT IT", full == 0 ? "THE JACK AND THE HAND TOOLS" : TrunkWords(), ColL, foot, w1, bh, MenuKit.Accent, TrunkShut, trunkThen != null ? "road" : null, 28);
-            CdAction("Btn_TRUNK_EMPTY", "EVERYTHING OUT", "THE JACK STAYS", ColL + w1 + G, foot, ColW - w1 - G, bh, CdPressBg, full > 0 ? () => { S.evPacked.Clear(); focusAfterRebuild = "TRUNK_SHUT"; LifeSimManager.Save(); Rebuild(); } : (UnityEngine.Events.UnityAction)null, null, 24);
+            CdAction("Btn_TRUNK_SHUT", trunkThen != null ? "SHUT IT AND GO" : "SHUT IT", full == 0 ? jack ? "THE JACK AND THE HAND TOOLS" : "THE HAND TOOLS" : TrunkWords(), ColL, foot, w1, bh, MenuKit.Accent, TrunkShut, trunkThen != null ? "road" : null, 28);
+            CdAction("Btn_TRUNK_EMPTY", "EVERYTHING OUT", jack ? "THE JACK STAYS" : "THE HAND TOOLS STAY", ColL + w1 + G, foot, ColW - w1 - G, bh, CdPressBg, full > 0 ? () => { S.evPacked.Clear(); focusAfterRebuild = "TRUNK_SHUT"; LifeSimManager.Save(); Rebuild(); } : (UnityEngine.Events.UnityAction)null, null, 24);
         }
         int trunkPage;
 

@@ -189,7 +189,7 @@ namespace PSXRacing.LifeSim
                                 CarSpec spec, CarModelDef shell,
                                 Inspection.Comp? highlight,
                                 System.Func<Inspection.Comp, bool> isDone,
-                                bool overCar = false)
+                                bool overCar = false, string part = null)
         {
             // Fall back to the reference FD's numbers when a car has no shell
             // baked — every one of these is a real measurement off that mesh.
@@ -228,7 +228,9 @@ namespace PSXRacing.LifeSim
             float barOff = L * 0.045f;
             float hair = L * 0.008f;      // the source's thinnest stroke
 
-            var bodyC = Col(Inspection.Comp.Body);
+            // (one part of the body in hand: that is lit, not the whole outline)
+            bool rails = part == "framerails", pipe = part == "exhaust";
+            var bodyC = rails || pipe ? idle : Col(Inspection.Comp.Body);
             var wheelC = Col(Inspection.Comp.Wheels);
             var engineC = Col(Inspection.Comp.Engine);
             var transC = Col(Inspection.Comp.Transmission);
@@ -257,6 +259,7 @@ namespace PSXRacing.LifeSim
             // Chassis furniture first, powertrain ink on top — the source's own
             // ordering, and the reason the sway bar can run through the block
             // without looking like part of it.
+            if (rails) DrawRails(pen, L, W, lit);
             DrawRadiator(pen, L, W, coolC);
             DrawSwayBar(pen, F, halfTrack, barOff, suspC);
             DrawSwayBar(pen, R, halfTrack, barOff, suspC);
@@ -345,6 +348,28 @@ namespace PSXRacing.LifeSim
                 }
                 DrawDrivenAxle(pen, R, halfTrack, diffS, driveC);
             }
+            if (pipe) DrawExhaust(pen, L, W, layout == "MR" || layout == "RR" || spec != null && layout == "4WD" && spec.EnginePos != "F" ? R : F - L * 0.06f, lit);
+        }
+
+        /// <summary>The two rails a unit body stands on, nose to tail: close together between the front wheels, wider under the floor, in
+        /// again over the rear axle; the crossmembers that tie them.</summary>
+        static void DrawRails(Pen pen, float L, float W, Color c)
+        {
+            float t = L * 0.017f;
+            var at = new[] { new Vector2(0.455f, 0.25f), new Vector2(0.20f, 0.25f), new Vector2(0.12f, 0.33f), new Vector2(-0.16f, 0.33f), new Vector2(-0.23f, 0.27f), new Vector2(-0.455f, 0.27f) };
+            foreach (float side in new[] { -1f, 1f })
+                for (int i = 1; i < at.Length; i++) pen.Line(at[i - 1].x * L, side * at[i - 1].y * W, at[i].x * L, side * at[i].y * W, t, c);
+            foreach (var (x, y) in new[] { (0.455f, 0.25f), (0.14f, 0.31f), (-0.16f, 0.33f), (-0.455f, 0.27f) }) pen.Line(x * L, -y * W, x * L, y * W, t * 0.7f, c);
+        }
+
+        /// <summary>The exhaust: the pipe beside the middle, the muffler across the tail, the tip out of the back.</summary>
+        static void DrawExhaust(Pen pen, float L, float W, float from, Color c)
+        {
+            float t = L * 0.014f, y = W * 0.13f, box = -L * 0.415f, bend = Mathf.Min(from - L * 0.06f, -L * 0.30f);
+            if (from > bend + L * 0.02f) { pen.Line(from, y, bend, y, t, c); pen.Box(Mathf.Lerp(from, bend, 0.45f), y, L * 0.06f, W * 0.075f, c); }
+            pen.Line(bend, y, box, W * 0.22f, t, c);
+            pen.Box(box, W * 0.20f, L * 0.065f, W * 0.30f, c);
+            pen.Line(box, W * 0.30f, -L * 0.49f, W * 0.30f, t * 1.2f, c);
         }
 
         /// <summary>Bore colour. The source strokes its cylinders as outlines,

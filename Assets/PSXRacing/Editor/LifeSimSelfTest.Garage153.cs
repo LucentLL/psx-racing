@@ -18,13 +18,86 @@ namespace PSXRacing.EditorTools
             try
             {
                 LifeSimManager.UseScratchSave("selftest.garage153");
+                Guard(nameof(TestToolbox), TestToolbox);
                 Guard(nameof(TestInspection), TestInspection);
+                Guard(nameof(TestJackIsBought), TestJackIsBought);
                 Guard(nameof(TestInspectPicture), TestInspectPicture);
             }
             finally { LifeSimManager.UseCareerSave(); Edition.Simulate(editionWas); }
             Line(failures == 0 ? "GARAGE153 SELF-TEST OK" : "GARAGE153 SELF-TEST FAILED (" + failures + ")");
             Debug.Log(log.ToString());
             File.WriteAllText(Path.Combine(Application.dataPath, "../PSXRacing_selftest_garage153.txt"), log.ToString());
+        }
+
+        /// <summary>The owner, 12-31: the jack and its stands "should be something you buy. Trying to look under car without can result in
+        /// something like 'can't get a good look without raising the car'". Without them: the answer, and nothing else happens; what does
+        /// not go at home a shop does; sets of wheels go on all the same.</summary>
+        static void TestJackIsBought()
+        {
+            Line("THE JACK AND ITS STANDS ARE BOUGHT: what goes without them, and with them");
+            if (!CarCatalog.Ready) { Check(false, "the catalog loads"); return; }
+            LifeSimManager.UseScratchSave("selftest.garage153");
+            LifeSimManager.StartNewGame("NOJACK", 25, LifeRules.DefaultJobIndex);
+            var s = LifeSimManager.State; s.debugMode = false; s.cars.Clear();
+            var spec = CarCatalog.Get("honda_civic_sir_ii__eg___91");
+            var car = new OwnedCar { id = "nojack", specId = spec.id, displayName = spec.name, catalogPrice = spec.price, paidPrice = spec.price, odoMiles = 60000f };
+            s.cars.Add(car); s.activeCar = car.id; s.money = 500;
+            Check(!Toolbox.Owned(s, Toolbox.Jack) && Toolbox.BestRaise(s, car) == Toolbox.Raise.Ground && Toolbox.SetRaise(s, car, Toolbox.Raise.Stands) == Toolbox.Raise.Ground && car.raised == 0, "a new career has none, and its car stays on its wheels");
+            var rust = FaultCatalog.MakeById("frame_rust", "jpn"); rust.hidden = true; car.faults.Add(rust);
+            Inspection.Enter(s, car); foreach (var c in Inspection.Order) Workbench.Skill(s, c);   // (fills its list)
+            string was = JsonUtility.ToJson(s); int under = 0; var bad = new List<string>();
+            foreach (var c in Inspection.Order)
+                foreach (var sub in Inspection.SubsOf(c))
+                {
+                    if (!sub.underside || sub.fromGround) { if (Workbench.ForCheck(s, car, c, sub).stall != null) bad.Add(sub.key + ": refused"); continue; }
+                    under++;
+                    var roll = Workbench.DoCheck(s, car, c, sub);
+                    if (roll.outcome != Workbench.Outcome.Stalled || roll.line != Inspection.NoLook) bad.Add(sub.key + ": " + roll.line);
+                    if (Workbench.SeenChance(s, car, c, sub) > 0f) bad.Add(sub.key + ": ruled out");
+                }
+            Check(under > 0 && bad.Count == 0 && JsonUtility.ToJson(s) == was, "a look at each of the " + under + " parts under it: \"" + Inspection.NoLook + "\" No time, no find, no skill", string.Join("; ", bad.Take(5)));
+            foreach (var (what, size) in HandSizes)
+                using (var p = new PageHand("inspect", size, ("garageCarId", car.id), ("inspectCarId", car.id), ("benchCarId", car.id), ("inspectComp", Inspection.Comp.Body), ("benchSubKey", "framerails")))
+                {
+                    Check(p.Says(Inspection.NoLook) && p.Press("INSPECT") && p.Says(Inspection.NoLook) && rust.hidden, what + ": INSPECT can be pressed and says so", p.Words().Replace('\n', '|'));
+                    Check(p.Says("$120") && p.Says(CarWhere.MechanicName) && p.Has("TOOLS_DRIVE") && p.Has("TOOLS_CAB") && !p.Has("PUT IT ON STANDS"), what + ": what it takes, the price, where, and the two ways there", p.Buttons());
+                    string on = p.Overlap("TOOLS_DRIVE", "TOOLS_CAB", "PARTS + TUNING", "FINISH INSPECTION");
+                    Check(on == null, what + ": none of them stands on another", on);
+                }
+            rust.hidden = false; rust.diagnosed = true;
+            Check(Workbench.ForRepair(s, car, rust).stall == "Needs a floor jack + stands", "work under it waits for them", Workbench.ForRepair(s, car, rust).stall);
+            Check(FaultCatalog.GetQuote(s, car, rust, FaultCatalog.Venue.Mechanic).price > 0, "a shop does it for money", FaultCatalog.GetQuote(s, car, rust, FaultCatalog.Venue.Mechanic).price);
+            Check(WheelSets.CanFit(s, car) && !WheelSets.CanTakeOff(s, car), "a set of wheels goes on, one by one, with the small jack the car carries; all four off it: no");
+            Check(!EventGap.Packed(s, Toolbox.Jack) && EventGap.AccessAt(s, car, EventGap.Place.Track).raise == Toolbox.Raise.Ground, "none in the trunk either");
+
+            // somebody else's car
+            var his = new OwnedCar { id = "his", specId = spec.id, displayName = spec.name };
+            var visit = new Viewing { car = his, source = "paper" }; s.viewings.Add(visit);
+            Check(Toolbox.BestRaise(s, his) == Toolbox.Raise.Ground, "on a seller's drive there is nothing to raise his car with");
+            visit.source = "lot"; Check(Toolbox.BestRaise(s, his) == Toolbox.Raise.Stands, "the dealer has a hoist");
+            s.viewings.Clear();
+            var bare = new OwnedCar { id = "bare", specId = spec.id, displayName = spec.name, noWheels = true, raised = (int)Toolbox.Raise.Stands };
+            Check(Toolbox.RaiseOf(s, bare) == Toolbox.Raise.Stands && WheelSets.CanFit(s, bare), "a car that came without wheels stands on what it came on: it is never stuck");
+
+            s.tools.Add(Toolbox.Lift);
+            Check(Toolbox.BestRaise(s, car) == Toolbox.Raise.Lift && Toolbox.SetRaise(s, car, Toolbox.Raise.Lift) == Toolbox.Raise.Lift, "a lift needs no jack");
+            s.tools.Remove(Toolbox.Lift);
+            Check(Toolbox.RaiseOf(s, car) == Toolbox.Raise.Ground, "and without the lift it is on its wheels again");
+
+            Toolbox.SetRaise(s, car, Toolbox.Raise.Ground);
+            Check(Toolbox.Buy(s, Toolbox.Jack) == null && s.money == 380, "bought: $120", s.money);
+            rust.hidden = true; Toolbox.ToggleRaise(s, car);
+            var rails = System.Array.Find(Inspection.SubsOf(Inspection.Comp.Body), x => x.key == "framerails"); int left = car.benchLeft;
+            var (d, u, l, h) = (Workbench.D100, Workbench.U01, Workbench.Slip, Workbench.Hunch);
+            BenchDice(1);
+            var seen = Workbench.DoCheck(s, car, Inspection.Comp.Body, rails);
+            (Workbench.D100, Workbench.U01, Workbench.Slip, Workbench.Hunch) = (d, u, l, h);
+            Check(Toolbox.RaiseOf(s, car) == Toolbox.Raise.Stands && seen.outcome == Workbench.Outcome.Found && !rust.hidden && seen.minutes > 0 && car.benchLeft != left, "up on them the look takes its time and finds the rust", seen.line);
+
+            if (new LifeState().saveVersion < 42) { Line("  (an older career keeps its set: save step 42, not in this branch)"); return; }
+            var old = LifeRules.SeedNewGame("OLD", 25, 3); old.saveVersion = 41; old.tools.Clear();
+            LifeSimManager.Migrate(old);
+            Check(Toolbox.Owned(old, Toolbox.Jack), "a career from before has them after loading");
         }
 
         /// <summary>Slide 5: everything under the car can be looked at on stands and on a lift, and each step up is a better chance in
@@ -34,7 +107,7 @@ namespace PSXRacing.EditorTools
             var s = LifeRules.SeedNewGame("LADDER", 25, 3);
             LifeRules.SeedFallbackCar(s);
             var car = s.ActiveCar; s.money = 50000;
-            foreach (var id in new[] { Toolbox.Lift, Toolbox.Impact }) if (!s.tools.Contains(id)) s.tools.Add(id);
+            foreach (var id in new[] { Toolbox.Jack, Toolbox.Lift, Toolbox.Impact }) if (!s.tools.Contains(id)) s.tools.Add(id);
             var bad = new List<string>(); int n = 0;
             foreach (var c in Inspection.Order)
                 foreach (var sub in Inspection.SubsOf(c))

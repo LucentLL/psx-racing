@@ -74,6 +74,7 @@ namespace PSXRacing.EditorTools
             st.mechSkill = 15f;
             st.sysSkill.Clear();
             st.money = 8400;
+            if (!st.tools.Contains(Toolbox.Jack)) st.tools.Add(Toolbox.Jack);
             Toolbox.SetRaise(st, car, Toolbox.Raise.Stands);
             Inspection.Enter(st, car);
             world = JsonUtility.ToJson(st);

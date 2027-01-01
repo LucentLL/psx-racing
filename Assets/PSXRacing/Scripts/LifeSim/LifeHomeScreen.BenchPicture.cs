@@ -101,7 +101,11 @@ namespace PSXRacing.LifeSim
             {
                 case Inspection.Comp.Wheels: return CarViewer.InspectView.Wheels;
                 case Inspection.Comp.Body:
-                    return gear && (part == "exhaust" || part == "framerails") ? CarViewer.InspectView.Under : CarViewer.InspectView.Body;
+                    // (no shell has rails that can be lit, and only a car with running gear an exhaust: the drawing has both for every
+                    // car; a picture of the car from the front said nothing about either)
+                    if (part == "framerails") { note = "THE RAILS IN AMBER, FROM ABOVE"; return CarViewer.InspectView.None; }
+                    if (part == "exhaust" && !gear) { note = "THE EXHAUST IN AMBER, FROM ABOVE"; return CarViewer.InspectView.None; }
+                    return part == "exhaust" ? CarViewer.InspectView.Under : CarViewer.InspectView.Body;
                 case Inspection.Comp.Suspension: case Inspection.Comp.Steering: case Inspection.Comp.Driveline:
                     // (a wheel is off: the strut and its spring stand free in the arch)
                     if (gear) return wheelsOff && (part == "struts" || part == "springs") ? CarViewer.InspectView.Wheels : CarViewer.InspectView.Under;
@@ -238,7 +242,7 @@ namespace PSXRacing.LifeSim
             {
                 if (can) note = null;     // (his own choice: nothing to explain)
                 float dw = def != null && can ? w - PicCol : w, dh = def != null && note != null ? h - PicLineH : h;
-                DrawChassis(dw == w && dh == h ? panel : Field("PicDrawing", dw, dh), dw, dh, inspectComp, car);
+                DrawChassis(dw == w && dh == h ? panel : Field("PicDrawing", dw, dh), dw, dh, inspectComp, car, part);
             }
             if (def == null) return;      // the row is off: the page as it was
 

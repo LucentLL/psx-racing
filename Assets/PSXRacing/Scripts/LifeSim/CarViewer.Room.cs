@@ -29,7 +29,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Whose shop that room is where it is not the one it was built for (a place's id, or null): EnvRoom.Sign.</summary>
         public System.Func<string> ShopFor;
 
-        void TakeRoom() { TakeTheRoom(); if (room != null && roomName == "Service") room.Sign(ShopFor?.Invoke()); }
+        void TakeRoom() { TakeTheRoom(); if (room != null && roomName == "Service") room.Sign(ShopFor?.Invoke()); if (room != null && roomName == "Home") DressGarage(); }
 
         void TakeTheRoom()
         {
@@ -156,9 +156,9 @@ namespace PSXRacing.LifeSim
             var blob = shadow != null ? shadow.GetComponent<Renderer>() : null;
             if (blob != null) blob.enabled = false;
             if (softShadow != null) softShadow.enabled = false;
-            float turned = yaw + room.camYaw;
+            float turned = garage ? 180f : yaw + room.camYaw;   // (garage153: backed in)
             rig.localRotation = Quaternion.Euler(0f, turned, 0f);
-            if (plateClose) TailInRoom(aspect); else PlaceRoomCamera(aspect);
+            if (garage) PoseGarage(aspect); else if (plateClose) TailInRoom(aspect); else PlaceRoomCamera(aspect);
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Color.black;
 
@@ -167,8 +167,8 @@ namespace PSXRacing.LifeSim
             float envOn = Shader.GetGlobalFloat(EnvOnId), envBias = Shader.GetGlobalFloat(EnvLodBiasId);
             var envEye = Shader.GetGlobalVector(EnvEyeId);
 
-            var size = new Vector3(carWidth, carHeight, carLength);
-            room.Push(turned, size, WheelsOnFloor());
+            var size = garage && carGone ? new Vector3(0.01f, 0.01f, 0.01f) : new Vector3(carWidth, carHeight, carLength);
+            room.Push(turned, size, garage && carGone ? Vector4.zero : WheelsOnFloor());
             float inSun = room.CarInSun(turned, size);
             // the car's own light: the spot's baked light, and the sun over it as far as it stands in it
             // (the lamps and windows are in what the paint mirrors: the one light that stands for them all laid a second, wide spark over

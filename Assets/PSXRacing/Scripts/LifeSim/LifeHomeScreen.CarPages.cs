@@ -110,24 +110,32 @@ namespace PSXRacing.LifeSim
                 CdAction("Btn_TOOLS_COUNTER", "TO THE COUNTER", null, x + pad, by, w - 2f * pad, bh, MenuKit.Accent, () => ToToolCounter(), null, 24);
                 return;
             }
-            float bw = (w - 2f * pad - 8f) * 0.5f;
+            ToolShopWays(x + pad, by, (w - 2f * pad - 8f) * 0.5f, bh);
+        }
+
+        /// <summary>To the shop that sells tools: DRIVE THERE, TAKE A CAB. <paramref name="slim"/>: one line high; what stands in the way
+        /// is said when it is pressed.</summary>
+        void ToolShopWays(float left, float by, float bw, float bh, bool slim = false)
+        {
             string noDrive = DriveThereRefusal(S.ActiveCar), noCab = Town.TownReturn.Pending || HomeCalls.ByTaxi(S) ? "you are out" : HomeCalls.TaxiRefusal(S);
-            CdAction("Btn_TOOLS_DRIVE", "DRIVE THERE", noDrive?.ToUpperInvariant(), x + pad, by, bw, bh, MenuKit.Accent, noDrive != null ? (UnityEngine.Events.UnityAction)null : () =>
+            UnityEngine.Events.UnityAction Why(string no) => slim ? () => Toast(no.ToUpperInvariant()) : (UnityEngine.Events.UnityAction)null;
+            int size = slim ? 20 : 22;
+            CdAction("Btn_TOOLS_DRIVE", "DRIVE THERE", slim ? null : noDrive?.ToUpperInvariant(), left, by, bw, bh, slim && noDrive != null ? MenuKit.BtnBgDisabled : MenuKit.Accent, noDrive != null ? Why(noDrive) : () =>
             {
                 Relations.DriveDest = "";
                 tab = "drive";
                 Rebuild();
                 Toast("DRIVE TO THE SHOPS AND WALK IN AT " + CarWhere.MechanicName);
-            }, null, 22);
-            CdAction("Btn_TOOLS_CAB", "TAKE A CAB", noCab != null ? noCab.ToUpperInvariant() : MenuKit.Money(HomeCalls.TaxiReturnFare) + ", BOTH WAYS", x + pad + bw + 8f, by, bw, bh,
-                new Color(0.20f, 0.36f, 0.55f, 1f), noCab != null ? null : Timed("THE CAB THERE AND BACK", "GO ANYWAY", () =>
+            }, null, size);
+            CdAction("Btn_TOOLS_CAB", slim ? "CAB " + MenuKit.Money(HomeCalls.TaxiReturnFare) : "TAKE A CAB", slim ? null : noCab != null ? noCab.ToUpperInvariant() : MenuKit.Money(HomeCalls.TaxiReturnFare) + ", BOTH WAYS", left + bw + 8f, by, bw, bh,
+                slim && noCab != null ? MenuKit.BtnBgDisabled : new Color(0.20f, 0.36f, 0.55f, 1f), noCab != null ? Why(noCab) : Timed("THE CAB THERE AND BACK", "GO ANYWAY", () =>
             {
                 string err = HomeCalls.TaxiToPlace(S, Places.ById("mechanic"), "service");
                 LifeSimManager.Save();
                 if (err != null) { Toast(err.ToUpperInvariant()); return; }
                 ToToolCounter();
                 Toast("THE CAB SETS YOU DOWN AT " + CarWhere.MechanicName);
-            }), null, 22);
+            }), null, size);
         }
 
         /// <summary>The mechanic's page, open at its tools.</summary>
@@ -208,8 +216,7 @@ namespace PSXRacing.LifeSim
             CdPanel("WheelState", ColL, iy, lw, infoH);
             EvLine(car.noWheels ? "ON STANDS WITH NO WHEELS" : "WEARING " + WheelSets.Label(WheelSets.Current(car, spec)).ToUpperInvariant(), 20, ColL + 14f, iy - 6f, lw - 28f, 26f,
                 car.noWheels ? MenuKit.Bad : Color.white, TextAnchor.MiddleLeft, true, null, 0.9f);
-            EvLine(away ? "AT THE SHOP: SETS GO ON WHEN IT IS BACK" : can ? "READY: PRESS A SET TO PUT IT ON" : car.noWheels ? "TO PUT A SET ON: RAISE IT UNDER INSPECT"
-                 : "NEEDS AN IMPACT WRENCH AND STANDS, OR A LIFT", 20, ColL + 14f, iy - 34f, lw - 28f, 26f, can && !away ? MenuKit.Good : MenuKit.Accent, TextAnchor.MiddleLeft, false, null, 0.86f);
+            EvLine(away ? "AT THE SHOP: SETS GO ON WHEN IT IS BACK" : can ? "READY: PRESS A SET TO PUT IT ON" : "TO PUT A SET ON: RAISE IT UNDER INSPECT", 20, ColL + 14f, iy - 34f, lw - 28f, 26f, can && !away ? MenuKit.Good : MenuKit.Accent, TextAnchor.MiddleLeft, false, null, 0.86f);
             if (wheelsFromInspect)   // came from an inspection: back to that car, not to MAIN
                 CdAction("Btn_WHEELS_INSPECT", "BACK TO THE INSPECTION", null, ColL, iy - infoH - G, lw, backH, CdPressBg, () => { tab = BenchTab; Rebuild(); }, null, 22);
 

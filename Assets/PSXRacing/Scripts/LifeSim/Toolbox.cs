@@ -7,8 +7,11 @@ namespace PSXRacing.LifeSim
     /// What the player owns to work on a car with.
     ///
     /// Tools exist for one reason: they decide what an INSPECTION can reach.
-    /// A jack lets you glance underneath and comes free with the first car; a
-    /// two-post lift lets you actually LOOK, and is deliberately the most
+    /// A floor jack with its stands gets a car up to look under it, and is
+    /// bought like the rest (owner, 2026-12-31: "They should be something you
+    /// buy"; before, it came free with the first car). Work UNDER a car needs
+    /// it; a change of wheels does not, every car carries its own small jack
+    /// for that. A two-post lift lets you actually LOOK, and is the most
     /// expensive thing in the game outside the cars themselves — it is the
     /// purchase that turns inspection from a guess into a survey.
     ///
@@ -25,12 +28,6 @@ namespace PSXRacing.LifeSim
             public string name;
             public string blurb;
             public int price;
-            /// <summary>Comes with the first car. RG2 ships the floor jack in
-            /// the starter kit, and the whole access model is built on the jack
-            /// being the BASELINE rather than a purchase — without one there is
-            /// no underside check at all, which would read as the feature being
-            /// broken rather than as the player being under-equipped.</summary>
-            public bool starter;
         }
 
         public const string Jack = "jack";
@@ -41,8 +38,8 @@ namespace PSXRacing.LifeSim
 
         public static readonly Tool[] All =
         {
-            new Tool { id = Jack, name = "FLOOR JACK + STANDS", price = 0, starter = true,
-                       blurb = "Gets the car off the ground. Enough to look, not enough to see." },
+            new Tool { id = Jack, name = "FLOOR JACK + STANDS", price = 120,
+                       blurb = "Gets the car up, to look and work underneath. Without it, only what shows from beside the car." },
             new Tool { id = Lamp, name = "SHOP LAMP", price = 35,
                        blurb = "+5% on every check. Cheapest advantage in the garage." },
             new Tool { id = Impact, name = "IMPACT WRENCH", price = 180,
@@ -61,8 +58,6 @@ namespace PSXRacing.LifeSim
 
         public static bool Owned(LifeState s, string id)
         {
-            var t = Get(id);
-            if (t != null && t.starter) return true;
             return s != null && s.tools != null && s.tools.Contains(id);
         }
 
@@ -107,12 +102,20 @@ namespace PSXRacing.LifeSim
         /// </summary>
         public enum Raise { Ground = 0, Stands = 1, Lift = 2 }
 
-        /// <summary>The best the player owns the gear for. There is no reason
+        /// <summary>The best this car can be raised to with the gear at hand. There is no reason
         /// to choose stands over a lift you already paid for, so the garage
-        /// offers ONE raise control and this is what it raises to.</summary>
-        public static Raise BestRaise(LifeState s) => LiftHere(s) ? Raise.Lift : Raise.Stands;
-        /// <summary>(life148) A two-post lift stands in the garage, not in a paddock.</summary>
-        static bool LiftHere(LifeState s) => Owned(s, Lift) && !EventGap.Out(s);
+        /// offers ONE raise control and this is what it raises to. Ground: there is nothing to raise it with.</summary>
+        public static Raise BestRaise(LifeState s, OwnedCar car = null) => LiftHere(s, car) ? Raise.Lift : StandsHere(s, car) ? Raise.Stands : Raise.Ground;
+
+        /// <summary>(life148) A two-post lift stands in the garage, not in a paddock nor on a seller's drive.</summary>
+        static bool LiftHere(LifeState s, OwnedCar car) => Owned(s, Lift) && !EventGap.Out(s) && Viewings.VisitOf(s, car) == null;
+
+        /// <summary>A jack and stands for this car: his own set, or what it stands on already where it is - a dealer's hoist, or the
+        /// stands under a car that has no wheels (they came with it, and it must never be stuck).</summary>
+        public static bool StandsHere(LifeState s, OwnedCar car) => Owned(s, Jack) || car != null && (car.noWheels || Viewings.VisitOf(s, car)?.source == "lot");
+
+        /// <summary>What to get, for what, and where, when there is nothing to raise a car with.</summary>
+        public static string JackWanted => Get(Jack).name + ", " + MenuKit.Money(Get(Jack).price) + " AT " + CarWhere.MechanicName;
 
         public static Raise RaiseOf(LifeState s, OwnedCar car)
         {
@@ -121,7 +124,8 @@ namespace PSXRacing.LifeSim
             // A save that says LIFT while the toolbox says otherwise is not a
             // car in the air, it is a save that has been edited. Clamp rather
             // than trust it — this value gates the frame rails' repair.
-            if (r == Raise.Lift && !LiftHere(s)) r = Raise.Stands;
+            if (r == Raise.Lift && !LiftHere(s, car)) r = Raise.Stands;
+            if (r == Raise.Stands && !StandsHere(s, car)) r = Raise.Ground;
             return r;
         }
 
@@ -130,7 +134,8 @@ namespace PSXRacing.LifeSim
         public static Raise SetRaise(LifeState s, OwnedCar car, Raise want)
         {
             if (car == null) return Raise.Ground;
-            if (want == Raise.Lift && !LiftHere(s)) want = Raise.Stands;
+            if (want == Raise.Lift && !LiftHere(s, car)) want = Raise.Stands;
+            if (want == Raise.Stands && !StandsHere(s, car)) want = Raise.Ground;
             car.raised = (int)want;
             return want;
         }
@@ -138,7 +143,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Down if it is up, up to the best gear owned if it is
         /// down.</summary>
         public static Raise ToggleRaise(LifeState s, OwnedCar car) =>
-            SetRaise(s, car, RaiseOf(s, car) == Raise.Ground ? BestRaise(s) : Raise.Ground);
+            SetRaise(s, car, RaiseOf(s, car) == Raise.Ground ? BestRaise(s, car) : Raise.Ground);
 
         public static string RaiseName(Raise r) =>
             r == Raise.Lift ? "ON THE LIFT" : r == Raise.Stands ? "ON STANDS" : "ON ITS WHEELS";
@@ -149,6 +154,8 @@ namespace PSXRacing.LifeSim
         public struct Access
         {
             public bool lift, impact, scope, lamp;
+            /// <summary>There is a jack and stands here to put it up on (<see cref="StandsHere"/>).</summary>
+            public bool stands;
             /// <summary>No wheels on it: nothing to take off to see the brakes.</summary>
             public bool bare;
             /// <summary>Whether the car is actually off the ground. Distinct
@@ -168,6 +175,8 @@ namespace PSXRacing.LifeSim
             // (life148) between two races, at the track: what he packed
             var a = EventGap.AccessAt(s, car, EventGap.Out(s) ? EventGap.Place.Track : EventGap.Place.Home);
             a.raise = RaiseOf(s, car);
+            a.lift = LiftHere(s, car);
+            a.stands = StandsHere(s, car);
             a.bare = car != null && car.noWheels;
             return a;
         }

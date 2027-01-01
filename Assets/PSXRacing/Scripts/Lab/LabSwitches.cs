@@ -2130,7 +2130,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "homemenu", group = LabGroup.Tapes, name = "HOUSE MENU: PC + PHONE", when = LabWhen.Now,
-                look = "At home: MY CARS, INVENTORY, COMPUTER (city map, web pages) and PHONE. OLD: STORED WHEELS and NEWS tabs.",
+                look = "At home: GARAGE, COMPUTER (city map, web pages) and PHONE. OLD: STORED WHEELS and NEWS tabs.",
                 env = new[] { "PSX_HOMEMENU" }, members = new[] { "LifeSim.HomeMenu.On" },
             });
             // MENUS-1222: his window (3840 x 2054) was laid out as a phone; read whenever a page is built, so live
@@ -2197,6 +2197,13 @@ namespace PSXRacing
                 id = "deskset", group = LabGroup.Tapes, name = "COMPUTER: ONE WEB PROGRAM", when = LabWhen.Now, option = true,
                 look = "My Computer, Recycle Bin; every site in KOL's address bar, last used first; boot screen once a day; no skip on the dial-up. OFF: an icon a site.",
                 env = new[] { "PSX_DESKSET" }, members = new[] { "LifeSim.DeskSet.On" },
+            });
+            // THE GARAGE ON ONE SCREEN (owner, 2026-12-31, PC152, slides 10 and 11; garage153): what he asked for, so ON. In a build with the older room it does nothing.
+            Register(new LabRow
+            {
+                id = "garageroom", group = LabGroup.Tapes, name = "GARAGE: EVERYTHING IN ONE ROOM", when = LabWhen.Now, option = true,
+                look = "The tab GARAGE is the garage itself: press the car, tire rack, pile of parts, tool chest, jack or gas can. OFF: MY CARS with the turning car, its buttons and the INVENTORY tab.",
+                env = new[] { "PSX_GARAGEROOM" }, members = new[] { "LifeSim.GarageRoom.On" },
             });
             // THE COMPUTER AT TONY'S (owner, 2026-12-25; shop145-1225): ON since PC145.
             Register(new LabRow

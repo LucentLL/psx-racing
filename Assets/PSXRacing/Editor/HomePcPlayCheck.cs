@@ -363,8 +363,9 @@ namespace PSXRacing.EditorTools
             yield return Frames(5);
 
             var tabs = Get<string[]>("tabIds");
-            Check(tabs != null && string.Join(",", tabs) == "main,garage,inventory,computer,phone",
-                  "the strip: MAIN, MY CARS, INVENTORY, COMPUTER, PHONE", tabs != null ? string.Join(",", tabs) : "none");
+            string strip = GarageRoom.Ready ? "main,garage,computer,phone" : "main,garage,inventory,computer,phone";   // (garage153: what the inventory held is in the garage)
+            Check(tabs != null && string.Join(",", tabs) == strip,
+                  "the strip: " + strip, tabs != null ? string.Join(",", tabs) : "none");
             var rookie = Events.ById("rookie");
             string hit;
             bool ok;
@@ -861,7 +862,7 @@ namespace PSXRacing.EditorTools
             SetField("garageList", false);
             SetTab("garage");
             yield return Frames(5);
-            Check(AllControlsOnScreen(out string offGarage) && Find("Btn_TOOLBOX") != null && Find("Btn_ALL MY CARS") != null,
+            Check(AllControlsOnScreen(out string offGarage) && Find(GarageRoom.Ready ? "Btn_garage_box" : "Btn_TOOLBOX") != null && Find("Btn_ALL MY CARS") != null,
                   "MY CARS: the stage and one row under it (TOOLBOX, the fuel truck, ALL MY CARS, the tapes), every control on screen", offGarage);
             ok = Click(Find("Btn_ALL MY CARS"), out hit);
             yield return Frames(5);
@@ -897,7 +898,7 @@ namespace PSXRacing.EditorTools
             HomeMenu.On = true;
             yield return Frames(5);
             tabs = Get<string[]>("tabIds");
-            Check(tabs != null && tabs.Length == 5 && tabs[3] == "computer", "ON again: the house menu", tabs != null ? string.Join(",", tabs) : "none");
+            Check(tabs != null && string.Join(",", tabs) == strip, "ON again: the house menu", tabs != null ? string.Join(",", tabs) : "none");
 
             Done();
         }

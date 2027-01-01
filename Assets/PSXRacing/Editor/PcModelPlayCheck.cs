@@ -656,7 +656,8 @@ namespace PSXRacing.EditorTools
             yield return Goto(("pcView", "desktop"));
             yield return Press(GamepadButton.LeftShoulder);
             yield return Frames(3);
-            Check(Get<string>("tab") == "inventory" && !DeviceUp && HouseAsBefore(out said), "LB on the computer: INVENTORY, as before", Get<string>("tab") + "; " + said);
+            string left = GarageRoom.Ready ? "garage" : "inventory";
+            Check(Get<string>("tab") == left && !DeviceUp && HouseAsBefore(out said), "LB on the computer: " + left + ", as before", Get<string>("tab") + "; " + said);
             yield return Press(GamepadButton.RightShoulder);
             yield return Frames(3);
             Check(Get<string>("tab") == "computer" && DeviceUp, "RB: COMPUTER again, on the model");

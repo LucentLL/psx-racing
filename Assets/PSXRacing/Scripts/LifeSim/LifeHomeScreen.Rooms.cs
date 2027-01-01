@@ -10,6 +10,7 @@ namespace PSXRacing.LifeSim
         CarViewer WithRooms(CarViewer v)
         {
             v.RoomFor = StageRoom;
+            v.GarageHas = tool => S != null && Toolbox.Owned(S, tool);
             v.ShopFor = () => S != null && !wizard && tab == "dyno" && DynoShop.There(S) ? Dyno.PlaceId : null;   // (QUEEN CITY DYNO, not DELMAR AUTO)
             return v;
         }
@@ -47,7 +48,13 @@ namespace PSXRacing.LifeSim
                 // the dyno: a shop floor like the mechanic's; before he goes there the car is where it is
                 case "dyno": return DynoShop.There(S) ? "Service" : RoomOf(DynoShop.CarOf(S) ?? S.ActiveCar);
                 // MY CARS and a car's own page: at home, or on the mechanic's floor while it is there
-                case "garage":
+                // garage153: the page IS his garage, wherever the car is; the pages beside its things too (LifeHomeScreen.GarageRoom.cs)
+                case "toolbox":
+                case "wheels":
+                case "parts":
+                case "garagejack":
+                case "garagegas": return GarageThingPage(tab) ? "Home" : null;
+                case "garage": return GarageRoomPage(tab) ? "Home" : RoomOf(roomCar);
                 case "carmenu":
                     return RoomOf(roomCar);
                 // a call about a car: it stands where it is while they talk about it (LifeHomeScreen.PhoneTalk.cs)

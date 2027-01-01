@@ -318,7 +318,9 @@ namespace PSXRacing.LifeSim
                     {
                         float side = Vector3.SignedAngle(Nose, Flat(box.center - want.at), Vector3.up);
                         want.az = Mathf.Abs(box.center.z - want.at.z) < 0.08f ? 8f : Mathf.Sign(side) * 24f;
-                        want.back = Near(box, tan, want.back * 0.74f, 0.95f, out float t);
+                        bool pinned = SeenFrom.TryGetValue(shownKey + "/" + lit[0], out var pin);
+                        if (pinned) { want.az = Mathf.Sign(side) * pin.x; want.up = pin.y; }
+                        want.back = Near(box, tan, want.back * 0.74f, pinned ? 0.70f : 0.95f, out float t);
                         want.at = Vector3.Lerp(want.at, box.center, Mathf.Lerp(0.6f, 1f, t));
                     }
                     break;
@@ -395,7 +397,7 @@ namespace PSXRacing.LifeSim
             }
         }
 
-        /// <summary>Where a piece is seen best, for the few that the rules below hide: "engine/piece" on the engine on its own, the piece alone
+        /// <summary>Where a piece is seen best, for the few that the rules below hide: "engine/piece" on the engine on its own, "shell/piece" under its hood, the piece alone
         /// from below (degrees round, degrees up; measured: InspectPictureShots.Parts and Play print the best place of each).</summary>
         static readonly Dictionary<string, Vector2> SeenFrom = new Dictionary<string, Vector2>
         {
@@ -406,6 +408,7 @@ namespace PSXRacing.LifeSim
             [EngineReal.I4FF + "/Eng_CamSensor"] = new Vector2(-150f, 40f),
             ["RG_StrutBody_*"] = new Vector2(0f, -30f), ["RG_Spring_*"] = new Vector2(0f, -30f),      // from the front, past the wheel
             ["Eng_Mounts"] = new Vector2(180f, -30f),                                                  // from behind, both of them
+            ["civic_eg/Bay_Overflow"] = new Vector2(80f, 45f),                                         // over the fender: from the front the headlight hides it (degrees round on the part's own side)
         };
 
         /// <summary>A small part is looked at from nearer: it takes about half of the picture's height, as far as there is room for the eye
