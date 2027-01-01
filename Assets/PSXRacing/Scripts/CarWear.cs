@@ -32,7 +32,8 @@ namespace PSXRacing
             : Of(car.paint, car.dirt, Row(car, "paint_fade"), Row(car, "paint_bubble"), Row(car, "minor_rust"), Row(car, "panel_rust"),
                  car.specId, PlasticFrom(car.specId), Seed(car.id));
 
-        static bool Row(OwnedCar car, string id) => car.faults != null && car.faults.Exists(f => f != null && f.id == id);
+        // (HIDDEN-1222, as PaintGloss has it: rust that a look missed is not drawn beside "LOOKS FINE TO YOU")
+        static bool Row(OwnedCar car, string id) => car.faults != null && car.faults.Exists(f => f != null && f.id == id && FaultView.Known(f));
 
         public static Look Of(float paint, float dirt, bool faded, bool bubbles, bool rusty, bool rotten, string spec, bool plastic, float seed)
         {
