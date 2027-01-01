@@ -63,6 +63,7 @@ namespace PSXRacing.LifeSim
         {
             foreach (var p in carPhotos.Values) PhotoKill(p.Value);
             carPhotos.Clear();
+            StillsAway();
         }
 
         /// <summary>A frame with his car in it, by its left edge and top. The picture comes a frame later when it is not taken yet.</summary>

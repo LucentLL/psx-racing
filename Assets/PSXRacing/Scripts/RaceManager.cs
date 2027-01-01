@@ -117,6 +117,7 @@ namespace PSXRacing
             // built for four), so the field has to settle before the progress
             // table is built from it.
             GetComponent<RaceHandoffApplier>()?.Apply(allCars);
+            DriveTally.Begin();
 
             // The replay recorder, on the SETTLED field: Apply can retire
             // cars, and a recording of a car that is not racing is a car
@@ -353,6 +354,7 @@ namespace PSXRacing
             }
 
             RecomputePositions();
+            if (State == RaceState.Racing) DriveTally.Speed(playerCar);
 
             var kb = Keyboard.current;
             var pad = Gamepad.current;
@@ -366,9 +368,13 @@ namespace PSXRacing
             // the results screen would mean one press did two things.
             bool padContinue = pad != null && pad.buttonSouth.wasPressedThisFrame &&
                                !PauseMenu.IsOpen;
+            // The results' own page (RaceResults): its button, and the keys a page is left with.
+            bool pageOn = RaceResults.TakePress() || RaceResults.Open && kb != null && !PauseMenu.IsOpen &&
+                          (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame);
             if (State == RaceState.Finished &&
-                ((kb != null && kb.rKey.wasPressedThisFrame) || touchContinue || padContinue))
+                ((kb != null && kb.rKey.wasPressedThisFrame) || touchContinue || padContinue || pageOn))
             {
+                if (RaceResults.Holds(this)) return;
                 // From the LifeSim, R returns home with the result in the
                 // mailbox; standalone it just restarts the race as before.
                 if (RaceHandoff.FromLifeSim)

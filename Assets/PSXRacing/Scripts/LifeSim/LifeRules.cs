@@ -1368,6 +1368,163 @@ namespace PSXRacing.LifeSim
         public static int RefuelCost(OwnedCar car) =>
             car == null ? 0 : FuelProfile.For(car).CostToFill(car.fuel);
 
+        /// <summary>Rep as it is written, the same number on every page: whole, never rounded up to a level that is not reached yet.</summary>
+        public static int RepShown(float rep) => Mathf.FloorToInt(rep + 0.001f);
+
+        // ---------------- what a race moves ----------------
+
+        /// <summary>What the boards said of the race that is being banked.</summary>
+        public class RaceBank
+        {
+            public OwnedCar car;
+            public string clubLine, eventLine, soloLine;
+            public ClubMatch clubMatch;
+            public bool eventRace, soloRun;
+        }
+
+        /// <summary>
+        /// The race in the mailbox as it moves money, rep and the boards, and nothing else: no block is spent, no car is worn, nothing is
+        /// saved. The sheet after the finish asks this of a COPY of the career (RaceSheet), so it says what the way home is going to
+        /// write, by the same lines of code (<see cref="ApplyRaceResult"/>).
+        /// </summary>
+        public static RaceBank BankRaceOnly(LifeState s, out string summary)
+        {
+            var car = s.FindCar(RaceHandoff.CarId) ?? s.ActiveCar;
+            var got = BankBoards(s, car);
+            BankSolo(s, car, got);
+            summary = PayRace(s, got);
+            return got;
+        }
+
+        static RaceBank BankBoards(LifeState s, OwnedCar car)
+        {
+            var b = new RaceBank { car = car };
+            if (RaceHandoff.ClubRace && !RaceHandoff.FreeRoam && !RaceHandoff.Delivery)
+                b.clubLine = Clubs.RecordRaceResult(s, Clubs.ById(RaceHandoff.ClubRaceClub),
+                                                  RaceHandoff.ClubRaceDay, RaceHandoff.ClubOpponent,
+                                                  RaceHandoff.FinishPos == 1, RaceHandoff.FinishPos, RaceHandoff.ClubPlaces);
+            // (a match for a road, four against four, pays every driver of the club that wins; one against one the winner)
+            b.clubMatch = b.clubLine != null ? Clubs.MatchOf(s, Clubs.ById(RaceHandoff.ClubRaceClub), RaceHandoff.ClubRaceDay) : null;
+            // 0b. An EVENT race (v29) is banked the same way, before the block
+            // is spent: a NIGHT race rolls the day there, and the rollover
+            // sweeps a signed-up race nothing reported as a NO-SHOW.
+            b.eventRace = !string.IsNullOrEmpty(RaceHandoff.EventKey) && !RaceHandoff.FreeRoam &&
+                             !RaceHandoff.Delivery;
+            b.eventLine = b.eventRace
+                ? Events.RecordResult(s, RaceHandoff.EventKey, RaceHandoff.EventRace, RaceHandoff.FinishPos,
+                                      RaceHandoff.FieldSize, car)
+                : null;
+            return b;
+        }
+
+        static void BankSolo(LifeState s, OwnedCar car, RaceBank b)
+        {
+            b.soloRun = RaceHandoff.RecordRun && !RaceHandoff.FreeRoam && !RaceHandoff.Delivery;
+            b.soloLine = b.soloRun ? TrackRecords.Bank(s, car) : null;
+        }
+
+        /// <summary>The purse, the counts and the rep of a race that is no drive and no delivery.</summary>
+        static string PayRace(LifeState s, RaceBank b)
+        {
+            string summary;
+            if (RaceHandoff.IsPractice)
+            {
+                s.lastAnyRaceDay = s.day;   // rep-decay clock: every race resets it
+                summary = "practice — P" + RaceHandoff.FinishPos + "/" + RaceHandoff.FieldSize;
+            }
+            else if (b.soloRun)
+            {
+                // SOLO RUN (v35): nobody was raced, so no race is counted, no purse is paid and the day's one purse
+                // race is still to come. The board pays (TrackRecords: the record's bonus now, the month on the 1st).
+                s.lastAnyRaceDay = s.day;
+                summary = b.soloLine;
+            }
+            else if (b.eventRace)
+            {
+                // EVENTS (v29): the event paid its own prize by place and moved
+                // its own rep in step 0 (Events.RecordResult). Nor does it burn
+                // the one-purse-race-a-day cap: an event race is on the calendar.
+                s.lastAnyRaceDay = s.day;
+                s.streetRacesTotal++;
+                if (RaceHandoff.FinishPos == 1) s.streetRacesWon++;
+                summary = b.eventLine ?? ("P" + RaceHandoff.FinishPos + "/" + RaceHandoff.FieldSize);
+            }
+            else
+            {
+                s.lastAnyRaceDay = s.day;   // rep-decay clock: every race resets it
+                int tier = StreetTier(s.streetRep).idx;
+                s.streetRacesTotal++;
+                // The purse rides in with the race so the pre-race screen and the
+                // payout agree. Fall back to the tier table when the race scene
+                // is played standalone and nothing filled the handoff.
+                int purse = RaceHandoff.PurseWin > 0 ? RaceHandoff.PurseWin : WinPrize[tier];
+                int payout = 0;
+                Clubs.PurseRun(s, RaceHandoff.TrackIndex, purse);   // (the club that holds the road gets its cut on Sunday)
+                bool team = b.clubMatch != null && b.clubMatch.form == Clubs.FormTeam;
+                if (team ? b.clubMatch.us > b.clubMatch.them : RaceHandoff.FinishPos == 1)
+                {
+                    payout = purse;
+                    s.streetRacesWon++;
+                    s.streetRep = Mathf.Min(100f, s.streetRep + TierRepGain[tier]);
+                }
+                else
+                {
+                    // Grid races taper by position rather than paying winner-take-
+                    // all (trackRace.ts): second place still covers a tank of
+                    // fuel, which is what keeps a bad race from being a total
+                    // loss. By the field's size: of eight, fourth pays 5/8.
+                    int field = Mathf.Max(1, RaceHandoff.FieldSize);
+                    float scale = Mathf.Max(0f, 1f - (RaceHandoff.FinishPos - 1) / (float)field);
+                    // A call-out at a meet is two cars and one pot: second
+                    // place is last place, and last place pays nothing.
+                    // A club race is the same: one on one, one pot.
+                    payout = RaceHandoff.MeetRace || RaceHandoff.ClubRace ? 0 : Mathf.RoundToInt(purse * scale);
+                    s.streetRep = Mathf.Min(100f, s.streetRep + LossRepGain);
+                }
+                s.money += payout;
+                RaceLedger.Add(payout <= 0 ? "NO PRIZE" : RaceHandoff.FinishPos == 1 || team ? "PURSE" : "PURSE, " + RaceLedger.Place(RaceHandoff.FinishPos) + " PLACE", payout);
+                if (b.clubMatch != null) b.clubMatch.money = payout;
+                // A blacklist challenge does NOT burn the one-purse-race-a-day
+                // cap. A series is three races on a three-day deadline, and a
+                // player who could only run one of them a day would lose every
+                // call-out to the calendar rather than to the driver — which is
+                // the one way of missing a race the rule was never meant to
+                // cover.
+                //
+                // Nor does a race at a car meet, which is RG2's rule ("meet
+                // challenges are unlimited — they still award rep/money but do
+                // NOT burn the cap"). What stops a meet being a fountain here
+                // is CarMeets.MaxRunsPerMeet, and that each driver lines up
+                // once a night.
+                // A CLUB RACE is required by the calendar, so it cannot be
+                // refused by the cap either - and it does not burn it.
+                if (string.IsNullOrEmpty(RaceHandoff.RivalAlias) && !RaceHandoff.MeetRace &&
+                    !RaceHandoff.ClubRace)
+                    s.lastRaceDay = s.day;
+
+                summary = RaceHandoff.MeetRace && !string.IsNullOrEmpty(RaceHandoff.MeetAlias)
+                    ? (RaceHandoff.FinishPos == 1 ? "BEAT " : "LOST TO ") + RaceHandoff.MeetAlias +
+                      (payout > 0 ? " — won " + MenuKit.Money(payout) : "")
+                    : "P" + RaceHandoff.FinishPos + "/" + RaceHandoff.FieldSize +
+                      (payout > 0 ? " — won " + MenuKit.Money(payout) : " — no prize");
+
+                if (!string.IsNullOrEmpty(RaceHandoff.RivalAlias))
+                {
+                    // Recorded AFTER the normal payout: a challenge leg is a
+                    // street race first, so it pays, counts for wins and moves
+                    // rep on the same rules as any other, then the ladder takes
+                    // its cut. What it records is ONE LEG of three — the board
+                    // decides whether that settled anything.
+                    string ladder = Blacklist.RecordLeg(s, RaceHandoff.RivalAlias,
+                                                        RaceHandoff.FinishPos == 1);
+                    if (!string.IsNullOrEmpty(ladder)) summary = ladder + "  ·  " + summary;
+                }
+                if (!string.IsNullOrEmpty(b.clubLine))
+                    summary = b.clubLine + (payout > 0 ? " - won " + MenuKit.Money(payout) : "");
+            }
+            return summary;
+        }
+
         /// <summary>Bank a finished race — the apply-back contract, in order:
         /// slot, odometer, fuel, wear, fault rolls, payout+rep, log.</summary>
         public static string ApplyRaceResult(LifeState s)
@@ -1380,25 +1537,11 @@ namespace PSXRacing.LifeSim
             // stamp) is banked here, once by hitId, onto the car it names.
             if (DamageModel.Live) DamageBank.FoldFiles(s);
 
-            // 0. A CLUB RACE is banked on the club's board BEFORE the block is
-            // spent below: a NIGHT race rolls the day there, and the rollover
-            // scores the fortnight's fixture off this very result.
-            string clubLine = null;
-            if (RaceHandoff.ClubRace && !RaceHandoff.FreeRoam && !RaceHandoff.Delivery)
-                clubLine = Clubs.RecordRaceResult(s, Clubs.ById(RaceHandoff.ClubRaceClub),
-                                                  RaceHandoff.ClubRaceDay, RaceHandoff.ClubOpponent,
-                                                  RaceHandoff.FinishPos == 1, RaceHandoff.FinishPos, RaceHandoff.ClubPlaces);
-            // (a match for a road, four against four, pays every driver of the club that wins; one against one the winner)
-            var clubMatch = clubLine != null ? Clubs.MatchOf(s, Clubs.ById(RaceHandoff.ClubRaceClub), RaceHandoff.ClubRaceDay) : null;
-            // 0b. An EVENT race (v29) is banked the same way, before the block
-            // is spent: a NIGHT race rolls the day there, and the rollover
-            // sweeps a signed-up race nothing reported as a NO-SHOW.
-            bool eventRace = !string.IsNullOrEmpty(RaceHandoff.EventKey) && !RaceHandoff.FreeRoam &&
-                             !RaceHandoff.Delivery;
-            string eventLine = eventRace
-                ? Events.RecordResult(s, RaceHandoff.EventKey, RaceHandoff.EventRace, RaceHandoff.FinishPos,
-                                      RaceHandoff.FieldSize, car)
-                : null;
+            // 0. and 0b. THE BOARDS (a club's, an event's) are written BEFORE the block is spent below: a NIGHT race rolls the
+            // day there, and the rollover scores the fortnight's fixture off this very result and sweeps a signed-up race
+            // nothing reported as a NO-SHOW.
+            var told = RaceLedger.Lines = new System.Collections.Generic.List<(string what, int money)>();   // (what it brought, for the driver's own page)
+            var got = BankBoards(s, car);
             // 0b2. A DRAG EVENT (dragevent-1230) banks its rounds at the strip; what is open when he comes home is settled here, before the block too.
             bool dragEvent = !string.IsNullOrEmpty(RaceHandoff.DragEvent) && RaceHandoff.FreeRoam && !RaceHandoff.Delivery && !RaceHandoff.CommuteLeg;
             string dragLine = dragEvent ? Events.DragHome(s, RaceHandoff.DragRained) : null; dragEvent &= dragLine != null;
@@ -1406,8 +1549,7 @@ namespace PSXRacing.LifeSim
             string nightLine = !string.IsNullOrEmpty(RaceHandoff.DragClub) && RaceHandoff.FreeRoam && !RaceHandoff.Delivery && !RaceHandoff.CommuteLeg ? Clubs.NightHome(s, RaceHandoff.DragRained) : null;
             // 0c. A SOLO RUN (v35) goes on the track's boards before the block is spent too: a NIGHT run on the last
             // day of the month is that month's, and the rollover settles it.
-            bool soloRun = RaceHandoff.RecordRun && !RaceHandoff.FreeRoam && !RaceHandoff.Delivery;
-            string soloLine = soloRun ? TrackRecords.Bank(s, car) : null;
+            BankSolo(s, car, got);
 
             // 1. the race consumed a slot (may roll the day)
             //
@@ -1602,100 +1744,7 @@ namespace PSXRacing.LifeSim
                 summary = SettleDelivery(s, drop, RaceHandoff.DeliveryMeetClub,
                     RaceHandoff.CargoReported ? RaceHandoff.CargoConsumable : -1f, RaceHandoff.CargoBoxes);
             }
-            else if (RaceHandoff.IsPractice)
-            {
-                s.lastAnyRaceDay = s.day;   // rep-decay clock: every race resets it
-                summary = "practice — P" + RaceHandoff.FinishPos + "/" + RaceHandoff.FieldSize;
-            }
-            else if (soloRun)
-            {
-                // SOLO RUN (v35): nobody was raced, so no race is counted, no purse is paid and the day's one purse
-                // race is still to come. The board pays (TrackRecords: the record's bonus now, the month on the 1st).
-                s.lastAnyRaceDay = s.day;
-                summary = soloLine;
-            }
-            else if (eventRace)
-            {
-                // EVENTS (v29): the event paid its own prize by place and moved
-                // its own rep in step 0 (Events.RecordResult). Nor does it burn
-                // the one-purse-race-a-day cap: an event race is on the calendar.
-                s.lastAnyRaceDay = s.day;
-                s.streetRacesTotal++;
-                if (RaceHandoff.FinishPos == 1) s.streetRacesWon++;
-                summary = eventLine ?? ("P" + RaceHandoff.FinishPos + "/" + RaceHandoff.FieldSize);
-            }
-            else
-            {
-                s.lastAnyRaceDay = s.day;   // rep-decay clock: every race resets it
-                int tier = StreetTier(s.streetRep).idx;
-                s.streetRacesTotal++;
-                // The purse rides in with the race so the pre-race screen and the
-                // payout agree. Fall back to the tier table when the race scene
-                // is played standalone and nothing filled the handoff.
-                int purse = RaceHandoff.PurseWin > 0 ? RaceHandoff.PurseWin : WinPrize[tier];
-                int payout = 0;
-                Clubs.PurseRun(s, RaceHandoff.TrackIndex, purse);   // (the club that holds the road gets its cut on Sunday)
-                bool team = clubMatch != null && clubMatch.form == Clubs.FormTeam;
-                if (team ? clubMatch.us > clubMatch.them : RaceHandoff.FinishPos == 1)
-                {
-                    payout = purse;
-                    s.streetRacesWon++;
-                    s.streetRep = Mathf.Min(100f, s.streetRep + TierRepGain[tier]);
-                }
-                else
-                {
-                    // Grid races taper by position rather than paying winner-take-
-                    // all (trackRace.ts): second place still covers a tank of
-                    // fuel, which is what keeps a bad race from being a total
-                    // loss. By the field's size: of eight, fourth pays 5/8.
-                    int field = Mathf.Max(1, RaceHandoff.FieldSize);
-                    float scale = Mathf.Max(0f, 1f - (RaceHandoff.FinishPos - 1) / (float)field);
-                    // A call-out at a meet is two cars and one pot: second
-                    // place is last place, and last place pays nothing.
-                    // A club race is the same: one on one, one pot.
-                    payout = RaceHandoff.MeetRace || RaceHandoff.ClubRace ? 0 : Mathf.RoundToInt(purse * scale);
-                    s.streetRep = Mathf.Min(100f, s.streetRep + LossRepGain);
-                }
-                s.money += payout;
-                if (clubMatch != null) clubMatch.money = payout;
-                // A blacklist challenge does NOT burn the one-purse-race-a-day
-                // cap. A series is three races on a three-day deadline, and a
-                // player who could only run one of them a day would lose every
-                // call-out to the calendar rather than to the driver — which is
-                // the one way of missing a race the rule was never meant to
-                // cover.
-                //
-                // Nor does a race at a car meet, which is RG2's rule ("meet
-                // challenges are unlimited — they still award rep/money but do
-                // NOT burn the cap"). What stops a meet being a fountain here
-                // is CarMeets.MaxRunsPerMeet, and that each driver lines up
-                // once a night.
-                // A CLUB RACE is required by the calendar, so it cannot be
-                // refused by the cap either - and it does not burn it.
-                if (string.IsNullOrEmpty(RaceHandoff.RivalAlias) && !RaceHandoff.MeetRace &&
-                    !RaceHandoff.ClubRace)
-                    s.lastRaceDay = s.day;
-
-                summary = RaceHandoff.MeetRace && !string.IsNullOrEmpty(RaceHandoff.MeetAlias)
-                    ? (RaceHandoff.FinishPos == 1 ? "BEAT " : "LOST TO ") + RaceHandoff.MeetAlias +
-                      (payout > 0 ? " — won " + MenuKit.Money(payout) : "")
-                    : "P" + RaceHandoff.FinishPos + "/" + RaceHandoff.FieldSize +
-                      (payout > 0 ? " — won " + MenuKit.Money(payout) : " — no prize");
-
-                if (!string.IsNullOrEmpty(RaceHandoff.RivalAlias))
-                {
-                    // Recorded AFTER the normal payout: a challenge leg is a
-                    // street race first, so it pays, counts for wins and moves
-                    // rep on the same rules as any other, then the ladder takes
-                    // its cut. What it records is ONE LEG of three — the board
-                    // decides whether that settled anything.
-                    string ladder = Blacklist.RecordLeg(s, RaceHandoff.RivalAlias,
-                                                        RaceHandoff.FinishPos == 1);
-                    if (!string.IsNullOrEmpty(ladder)) summary = ladder + "  ·  " + summary;
-                }
-                if (!string.IsNullOrEmpty(clubLine))
-                    summary = clubLine + (payout > 0 ? " - won " + MenuKit.Money(payout) : "");
-            }
+            else summary = PayRace(s, got);
 
             // A pit stop is part of the story of the race, so it goes in the
             // line the player reads on the way home. The money already left the
@@ -1705,10 +1754,13 @@ namespace PSXRacing.LifeSim
 
             // 6b. (life148, EventGap) the tape has held for its one race; with the next start a night away he is still at the track
             if (!RaceHandoff.FreeRoam && !RaceHandoff.Delivery) EventGap.Unpatch(car);
-            if (eventRace) EventGap.AfterRace(s, RaceHandoff.EventKey, car);
+            if (got.eventRace) EventGap.AfterRace(s, RaceHandoff.EventKey, car);
 
             // 7. log + clear
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + (soloRun ? ": " : ": race ") + summary);
+            RaceLedger.Lines = null;
+            bool against = !RaceHandoff.FreeRoam && !RaceHandoff.Delivery && !RaceHandoff.IsPractice && !got.soloRun;
+            DriverFile.AfterDrive(s, car, meters, against, !RaceHandoff.FreeRoam && !RaceHandoff.Delivery, told);
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + (got.soloRun ? ": " : ": race ") + summary);
             RaceHandoff.ClearResult();
             return summary;
         }
@@ -3152,6 +3204,8 @@ namespace PSXRacing.LifeSim
             Clubs.Tick(s);
             Events.Tick(s);   // v29: no-shows swept, the day's event races scored for the clubs
             TrackRecords.Tick(s);   // v35: a rival took a time today; on the 1st the month's boards pay
+            RaceFootage.Tick(s);   // v42: a magazine answers (RaceFootage.Answer.cs)
+            DriverFile.Of(s);   // v42: the calendar's new lines, and an event's places before the calendar forgets them
 
             // 5. payday (Friday) — flat-rate withheld tax
             if (IsPayday(s.day - 1) && s.pendingSalary > 0)
@@ -3292,6 +3346,7 @@ namespace PSXRacing.LifeSim
                 day = Mathf.Max(1, startDay),
                 playerName = string.IsNullOrEmpty(name) ? "DRIVER" : name,
                 careerId = RaceFootage.NewMark(),
+                file = new DriverFile { since = Mathf.Max(1, startDay) },
                 age = Mathf.Clamp(age, 21, 60),
                 money = debug ? DebugMoney : Random.Range(job.saveMin, job.saveMax + 1),
                 debugMode = debug,

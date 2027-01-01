@@ -1463,6 +1463,7 @@ namespace PSXRacing.LifeSim
             if (FateDue()) tab = "fate";   // R1c-A: the hospital, a write-off, the obituary come first
             PopupGate();   // v31: a waiting notice takes the page (LifeHomeScreen.HomePC.cs)
             ClubMatchGate();   // clubs152: the result of a club match, once (LifeHomeScreen.ClubMatch.cs)
+            MagAnswerGate();   // pc153: a magazine has answered; back from a recording (LifeHomeScreen.MagAnswer.cs)
             RecordsGate();   // v35: a month's track times, once (LifeHomeScreen.Records.cs)
             // Round PCMODEL-1215: the computer's pages are shown on the modelled PC's screen and laid out
             // for it; every other page gets the window back (LifeHomeScreen.Device.cs).
@@ -1525,16 +1526,18 @@ namespace PSXRacing.LifeSim
                             LifeRules.SlotNames[Mathf.Clamp(S.slotIndex, 0, LifeRules.SlotCount - 1)] +
                             (weather != null ? "  ·  " + weather : "") +
                             (S.debugMode ? "  ·  DEBUG" : "");
+            // Both kinds by name (coordinator, 2026-12-31: a magazine brought RACING REP +3 and the one number up here, the street's, stood still).
+            int street = LifeRules.RepShown(S.streetRep), racing = LifeRules.RepShown(S.racingRep);
             healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + " (" + LifeRules.HealthLabel(S.health) + ")" +
-                              "   REP " + Mathf.RoundToInt(S.streetRep) + " (" + LifeRules.StreetTier(S.streetRep).name + ")";
+                              "   STREET REP " + street + " (" + LifeRules.StreetTier(S.streetRep).name + ")   RACING REP " + racing;
             // On a 4:3 screen the two lines run into each other when both are long ("AFTERNOON  ·  56F" and "INNER CIRCLE",
             // 2026-12-25): the words in brackets go, the health's first. (The width from MenuKit: the canvas itself does not
             // know its own yet on the first page.)
             float headRoom = MenuKit.HalfWidth * 2f - 60f - 24f;
             if (dateText.preferredWidth + healthText.preferredWidth > headRoom)
-                healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + "   REP " + Mathf.RoundToInt(S.streetRep) + " (" + LifeRules.StreetTier(S.streetRep).name + ")";
+                healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + "   STREET REP " + street + "   RACING REP " + racing;
             if (dateText.preferredWidth + healthText.preferredWidth > headRoom)
-                healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + "   REP " + Mathf.RoundToInt(S.streetRep);
+                healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + "   STREET " + street + "   RACING " + racing;
 
             // The turntable is off unless the page about to be built asks for
             // it. Rebuild destroys the RawImage that was showing it, so a viewer
@@ -1601,10 +1604,12 @@ namespace PSXRacing.LifeSim
                 case "jobs": BuildJobs(); break;
                 case "club": BuildClub(); break;
                 case "clubmatch": BuildClubMatch(); break;
+                case "magnote": BuildMagNote(); break;   // pc153: LifeHomeScreen.MagAnswer.cs
                 case "clubroads": BuildClubRoads(); break;
                 case "events": BuildEvents(); break;   // v29: LifeHomeScreen.Events.cs
                 case "eventgap": BuildEventGap(); break;   // life148: LifeHomeScreen.EventGap.cs
                 case "trunk": BuildTrunk(); break;
+                case "profile": BuildProfile(); break;   // v42: LifeHomeScreen.Profile.cs
                 case "records": BuildRecords(); break;   // v35: LifeHomeScreen.Records.cs
                 case "fate": BuildFate(); break;   // R1c-A
                 case "claim": BuildClaim(); break;   // R1c-B: LifeHomeScreen.Insurance.cs
@@ -1812,6 +1817,7 @@ namespace PSXRacing.LifeSim
             if (gapBench && (tab == "inspect" || tab == "inspectfocus")) return "eventgap";
             if (tab == "eventgap" && GapAtTrack) return "options";
             if (tab == "trunk") { trunkThen = null; return trunkFrom; }
+            if (tab == "profile") return pfFrom;
             if (tab == "records") return recFrom;   // the race page it was opened from, or the house
             if (tab == "clubmatch") return matchFrom;
             if (tab == "clubroads") return roadsFrom;
@@ -2891,16 +2897,17 @@ namespace PSXRacing.LifeSim
             // either; a tile can, and that is most of what the fold bought.
             int daysToBills = LifeRules.DaysInMonth(S.day) - LifeRules.DayOfMonth(S.day) + 1;
             const float TileGap = 6f;
-            float tw = (w - TileGap * 4f) / 5f;
+            int tiles = ProfileOn ? 6 : 5;   // (owner, 2026-12-31: the player's own page, from the main menu)
+            float tw = (w - TileGap * (tiles - 1)) / tiles;
             float tileY = y;
             // Five of one width where the longest word fits; on a 4:3 screen "OPTIONS" ran over its tile's edges
             // (12-25), so there each tile is its word and the same room beside it.
-            string[] tileWords = { "EAT", "BILLS", "JOB", "OPTIONS", "HOUSE" };
-            var tileW = new float[5]; var tileX = new float[5];
+            string[] tileWords = { "EAT", "BILLS", "JOB", "OPTIONS", "HOUSE", "PROFILE" };
+            var tileW = new float[tiles]; var tileX = new float[tiles];
             float words = 0f, longest = 0f;
-            for (int i = 0; i < 5; i++) { tileW[i] = EvTextW(tileWords[i], 16, true); words += tileW[i]; longest = Mathf.Max(longest, tileW[i]); }
-            float tilePad = (w - TileGap * 4f - words) / 5f;
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < tiles; i++) { tileW[i] = EvTextW(tileWords[i], 16, true); words += tileW[i]; longest = Mathf.Max(longest, tileW[i]); }
+            float tilePad = (w - TileGap * (tiles - 1) - words) / tiles;
+            for (int i = 0; i < tiles; i++)
             {
                 tileW[i] = longest + 14f <= tw ? tw : tileW[i] + tilePad;
                 tileX[i] = i == 0 ? x : tileX[i - 1] + tileW[i - 1] + TileGap;
@@ -2917,6 +2924,8 @@ namespace PSXRacing.LifeSim
             MenuKit.Button(body, "HOUSE", new Vector2(0.5f, 1f),
                 new Vector2(MenuKit.ColLeft(tileX[4], tileW[4]), tileY),
                 new Vector2(tileW[4], 42f), PSXRacing.OnFoot.HomeWalk.Enter, 16);
+            if (tiles > 5)
+                MenuKit.Button(body, "PROFILE", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(tileX[5], tileW[5]), tileY), new Vector2(tileW[5], 42f), () => OpenProfile("main"), 16);
             y -= 48f;
 
             // ---- sleep ----
@@ -7523,7 +7532,7 @@ namespace PSXRacing.LifeSim
                 MenuKit.Accent, aliasW * 1.6f, height: 26f, bold: true);
             MenuKit.Label(body, "YOU ARE #" + myRank + " OF " + board.Count + "  ·  " +
                     (mine != null ? mine.wins + "W " + mine.losses + "L" : "0W 0L") +
-                    "  ·  REP " + Mathf.RoundToInt(S.streetRep),
+                    "  ·  STREET REP " + LifeRules.RepShown(S.streetRep),
                 MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColR, y),
                 TextAnchor.MiddleRight, MenuKit.Dim, span * 0.62f, height: 26f);
             y -= 26f;

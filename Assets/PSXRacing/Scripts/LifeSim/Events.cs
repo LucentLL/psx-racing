@@ -954,6 +954,7 @@ namespace PSXRacing.LifeSim
             int prize = pos <= ev.prizes.Length ? ev.prizes[pos - 1] : 0;
             e.prize[r] = prize;
             s.money += prize;
+            RaceLedger.Add(prize > 0 ? "PRIZE, " + RaceLedger.Place(pos) + " PLACE" : "NO PRIZE", prize);
             int gain = pos <= 6 ? (ev.street ? StreetRepGain : RacingRepGain)[pos - 1] : 0;
             AddRep(s, ev, gain);
             int day = RaceDay(ev, e.edition, r);
@@ -963,6 +964,7 @@ namespace PSXRacing.LifeSim
             {
                 e.bonusPaid = true;
                 s.money += ev.bonus;
+                RaceLedger.Add("BONUS: EVERY RACE WON", ev.bonus);
                 AddRep(s, ev, BonusRep);
                 bonus = "EVERY RACE WON - BONUS " + MenuKit.Money(ev.bonus);
             }

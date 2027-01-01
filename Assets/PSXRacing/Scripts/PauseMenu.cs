@@ -99,6 +99,7 @@ namespace PSXRacing
             if (menuBtnRT != null)
             {
                 bool showBtn = !(RaceHUD.CockpitClean && !TouchControls.Showing) && !LifeSim.PhoneLine.InHand   // (on foot with the phone in his hand its window lies over half of this button)
+                    && !RaceResults.Open   // (it lay on the results' title; ESC / START open the menu there too)
                     && Town.ShopScreen.Up == null;   // (it lay on "< COUNTER", and does nothing while he sits there)
                 if (menuBtnRT.gameObject.activeSelf != showBtn) menuBtnRT.gameObject.SetActive(showBtn);
             }
@@ -113,6 +114,7 @@ namespace PSXRacing
             // The settings menu likewise (it has CREDITS over it in turn, and
             // stands back for that page itself).
             if (settings != null && (settings.IsOpen || settings.ClosedFrame == Time.frameCount)) return;
+            if (LifeSim.ProfileOver.HasKeys) return;   // his own page, over this menu
             if (LifeSim.SkipPrompt.Blocks) return;   // the question before a skipped event, over this menu or the street
 
             if (!open && Town.ShopScreen.HasKeys) return;   // the computer at Tony's: ESC and B stand up from it
@@ -185,6 +187,7 @@ namespace PSXRacing
             open = v;
             IsOpen = v;
             if (!v && settings != null && settings.IsOpen) settings.Close();
+            if (!v) LifeSim.ProfileOver.Shut();
             if (panel != null) panel.SetActive(v);
             Time.timeScale = v ? 0f : 1f;
             AudioListener.pause = v;
@@ -372,7 +375,7 @@ namespace PSXRacing
 
         /// <summary>The preview tool's car-less pause screen with the fuel
         /// row in it anyway, so the screen is checked at its tallest.</summary>
-        public static bool PreviewFuelRow;
+        public static bool PreviewFuelRow, PreviewProfileRow;
         /// <summary>The preview tool (round MENU-OPEN): the two truck rows as a covered
         /// player reads them - there is no car in a preview to hold a policy.</summary>
         public static string PreviewCoverWords;
@@ -792,6 +795,17 @@ namespace PSXRacing
             var optionsBtn = Row("OPTIONS", () => OpenSettings((SettingsTab)0));
             optionsBtn.name = "Btn_options";
             pageBtns.Add(optionsBtn);
+            Button profileBtn = null;
+            if (LifeSim.ProfileOver.Offered || PreviewProfileRow)
+            {   // (owner, 2026-12-31: his own page from here too; the two pages share the last row, a ninth row has no room on a phone)
+                const float Half = (RowW - 8f) * 0.5f;
+                var ort = (RectTransform)optionsBtn.transform; ort.sizeDelta = new Vector2(Half, RowH); ort.anchoredPosition -= new Vector2((RowW - Half) * 0.5f, 0f);
+                profileBtn = LifeSim.MenuKit.Button(panel.transform, "PROFILE", top, new Vector2((RowW - Half) * 0.5f, ort.anchoredPosition.y), new Vector2(Half, RowH), () =>
+                    LifeSim.ProfileOver.Open(transform, 230, () => { if (this != null && open) MenuNav.Select(menuItems.Find(m => m != null && m.name == "Btn_profile")); }), LifeSim.MenuKit.Small);
+                profileBtn.name = "Btn_profile";
+                menuItems.Add(profileBtn);
+                pageBtns.Add(profileBtn);
+            }
             float stripW = Mathf.Min(760f, LifeSim.MenuKit.HalfWidth * 2f - 80f);
             y -= 6f;
 
@@ -819,6 +833,11 @@ namespace PSXRacing
             for (int i = afterReset; i < panel.transform.childCount; i++) underReset.Add(panel.transform.GetChild(i) as RectTransform);
 
             MenuNav.Column(menuItems);
+            if (profileBtn != null)
+            {   // side by side: LEFT and RIGHT too
+                var a = optionsBtn.navigation; a.selectOnRight = profileBtn; optionsBtn.navigation = a;
+                var b = profileBtn.navigation; b.selectOnLeft = optionsBtn; profileBtn.navigation = b;
+            }
             navWatch = MenuNav.Watch(gameObject, menuItems[0]);
             MenuNav.Defer(navWatch, null, menuItems, null);
             // Debug readout lives outside the panel so it stays up while driving

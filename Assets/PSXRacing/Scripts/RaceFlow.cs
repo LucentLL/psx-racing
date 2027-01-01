@@ -490,6 +490,8 @@ namespace PSXRacing
             return rows;
         }
 
+        /// <summary>The car as the grid's list and the results name it.</summary>
+        internal static string NameOfCar(CarController c) => c != null ? CarName(c) : "";
         static string CarName(CarController c)
         {
             var spec = c.activeSpec;

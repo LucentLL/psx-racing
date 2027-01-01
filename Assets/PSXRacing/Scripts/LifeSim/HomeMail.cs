@@ -44,6 +44,7 @@ namespace PSXRacing.LifeSim
                 case Kind.Track: return "TRACK TIMES";
             }
             if (t.StartsWith("OFFER", StringComparison.Ordinal)) return "A BUYER";
+            if (RaceFootage.MagOfMail(m) is string mag) return RaceFootage.MagName(mag);
             foreach (var c in Clubs.All) if (t.IndexOf(c.name, StringComparison.OrdinalIgnoreCase) >= 0) return c.name;
             foreach (var e in Events.All) if (t.IndexOf(e.name, StringComparison.OrdinalIgnoreCase) >= 0) return e.name;
             return "A NOTICE";

@@ -88,7 +88,7 @@ namespace PSXRacing.LifeSim
         // v36 (2026-12-24): THE PHONE - phone (see ShopTalk): each car's business with the shop it stands at and its open bill, what was done and paid at each place, the answering machine. ADDED field; the step gives an old career an empty one.
         // v38 (2026-12-28): BETWEEN THE RACES - evTrack / evPacked here, EventEntry.plan / awake / packed, CarFault.patched (see EventGap): what lies in the trunk. ADDED fields; the step gives an old career the floor jack and the hand tools.
         // v40 (2026-12-31): PC152 - yardShells / yardShellWeek, CarListing.shell / yard, Viewing.shell (Shells), ShopCase.colorAsked, DynoVisit.paid; and the clubs' lists of the same build. ADDED fields, an empty step: a PC151 must not open and write back such a career.
-        public int saveVersion = 41;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
+        public int saveVersion = 42;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
 
         /// <summary>
         /// The save version of the BUILD that last wrote this career (R0a,
@@ -499,6 +499,10 @@ namespace PSXRacing.LifeSim
         public string careerId = "";
         /// <summary>What every used recording was used for, one row a use. LISTS (JsonUtility).</summary>
         public List<FootageUse> footage = new List<FootageUse>();
+        /// <summary>v42: what the player's own page counts (DriverFile).</summary>
+        public DriverFile file = new DriverFile();
+        /// <summary>v42: where he put the icons on his computer, "id:column,row" each; one that is not in it stands in its place in the row.</summary>
+        public List<string> pcIcons = new List<string>();
         /// <summary>Burned discs on the desk, until the video store has them.</summary>
         public List<FootageDisc> discs = new List<FootageDisc>();
 

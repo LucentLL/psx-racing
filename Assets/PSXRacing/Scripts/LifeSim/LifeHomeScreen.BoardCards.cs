@@ -62,7 +62,7 @@ namespace PSXRacing.LifeSim
 
             // ---- the ladder ----
             CdName((named ? "" : "BLACKLIST  ·  ") + "YOU ARE #" + myRank + " OF " + board.Count + "  ·  " + (mine != null ? mine.wins + "W " + mine.losses + "L" : "0W 0L") +
-                   "  ·  STREET REP " + Mathf.RoundToInt(S.streetRep), ColL, y, lw);
+                   "  ·  STREET REP " + LifeRules.RepShown(S.streetRep), ColL, y, lw);
             float ry = y - 28f, rh = Mathf.Min((ry - CdFloor + R) / Mathf.Max(1, board.Count) - R, 54f);
             for (int rank = 1; rank <= board.Count; rank++)
             {

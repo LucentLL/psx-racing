@@ -849,6 +849,7 @@ namespace PSXRacing.LifeSim
                 Swap(s, PlayerKey, alias);
                 s.streetRep = Mathf.Min(100f, s.streetRep + ScalpRepBonus);
                 s.money += Purse(rank);
+                RaceLedger.Add("YOU TAKE #" + rank, Purse(rank));
                 headline = "YOU TAKE #" + rank + " OFF " + alias + " (" + score + ")";
                 Post(s, headline);
                 s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + headline + " — " +
@@ -881,6 +882,7 @@ namespace PSXRacing.LifeSim
             {
                 int n = youWon ? ch.bet : Mathf.Min(ch.bet, Mathf.Max(0, s.money));
                 s.money += youWon ? n : -n;
+                RaceLedger.Add("SIDE BET WITH " + alias, youWon ? n : -n);
                 s.calendarLog.Add(LifeRules.LogDate(s.day) + ": the side bet with " + alias + " - " + (youWon ? "won " : "lost ") + MenuKit.Money(n));
                 ch.bet = 0;
             }

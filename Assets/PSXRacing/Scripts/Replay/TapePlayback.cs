@@ -119,7 +119,7 @@ namespace PSXRacing
             if (race == null) return;
             if (string.IsNullOrEmpty(PendingPath))
             {
-                if (TapeOffer.Wanted()) race.gameObject.AddComponent<TapeOffer>().rm = race;
+                if (TapeOffer.Wanted()) { race.gameObject.AddComponent<TapeOffer>().rm = race; RaceStill.Attach(race); }
                 return;
             }
             string path = PendingPath;
@@ -137,6 +137,7 @@ namespace PSXRacing
             tp.times = t;
             tp.frames = f;
             instance = tp;
+            RaceStill.Attach(race, path);
         }
 
         IEnumerator Start()
@@ -367,13 +368,14 @@ namespace PSXRacing
                 var pad = Gamepad.current;
                 bool press = (kb != null && kb.tKey.wasPressedThisFrame) ||
                              (pad != null && pad.selectButton.wasPressedThisFrame);
-                if (press && !PauseMenu.IsOpen) Press();
+                if (press && !PauseMenu.IsOpen && !RaceResults.Open) Press();
             }
             if (want && !saved && rp != null && rp.RecordingDone)
             {
                 want = false;
                 tape = Tapes.SaveFromReplay(rp, rm, out why);
                 saved = tape != null;
+                RaceStill.KeepFor(tape);
                 if (saved) why = null;
             }
             UpdateButton(offered);

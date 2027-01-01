@@ -1,0 +1,337 @@
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using PSXRacing.LifeSim;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// THE RESULTS AND THE MAGAZINE'S PICTURE, IN A RACE THAT WAS DRIVEN (PC153 slides 6 and 13). On a copy of a career (PSX_PC152_SAVE, never written back):
+    /// the page before the second race of its ROOKIE CUP, GO TO RACE, an autopilot in his car to the flag, the footage saved with T, the results with ENTER,
+    /// home with ENTER; there the balance must be the page's. Pictures in PSX_RESULTS_OUT (results.png is the whole screen, 1920x1080).
+    ///   Unity -batchmode -projectPath P -executeMethod PSXRacing.EditorTools.ResultsPlayCheck.Run   (no -quit)
+    /// </summary>
+    public static class ResultsPlayCheck
+    {
+        internal static StringBuilder log; internal static int failures;
+        internal static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
+        internal static string Out => Env("PSX_RESULTS_OUT", Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "results"));
+
+        public static void Run()
+        {
+            log = new StringBuilder(); failures = 0;
+            Directory.CreateDirectory(Out);
+            Tapes.DirOverride = Path.Combine(Out, "tapes");
+            if (Directory.Exists(Tapes.DirOverride)) Directory.Delete(Tapes.DirOverride, true);
+            LifeSimManager.UseScratchSave("resultsplay");
+            LifeSimManager.StartNewGame("ROBIN", 25, LifeRules.DefaultJobIndex);
+            var s = JsonUtility.FromJson<LifeState>(File.ReadAllText(Env("PSX_PC152_SAVE", "")));
+            typeof(LifeSimManager).GetField("state", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, s);
+            LifeSimManager.MigrateToDriverFile(s);   // (as loading it in the game does)
+            var e = s.evEntries.Find(x => x.id == "rookie"); var ev = Events.ById("rookie");
+            s.day = Events.RaceDay(ev, e.edition, 1); s.slotIndex = Events.RaceSlot(ev, 1); s.dutyFrom = Duty.Ord(s.day, s.slotIndex);
+            s.ActiveCar.fuel = Mathf.Max(s.ActiveCar.fuel, 60f);
+            Duty.lastNotice = null;
+            LifeSimManager.Save();
+            RaceHandoff.ClearAll();
+            // (a box that has not drawn this road on the card before: its shaders side by side while the race goes on, not one after the other before the first
+            // frame; Picture waits for them)
+            EditorSettings.asyncShaderCompilation = true; ShaderUtil.allowAsyncCompilation = true;
+            // the road of this race has to be in the list of scenes (a test box carries a few of them only)
+            scenesWere = EditorBuildSettings.scenes;
+            string road = "Assets/PSXRacing/Scenes/" + TrackCatalog.SceneIdOf(Events.VenueOf(ev, 1)) + ".unity";
+            Say("the road: " + road + (File.Exists(road) ? "" : ", NOT HERE"));
+            var list = scenesWere.ToList(); if (!list.Exists(x => x.path == road)) { list.Add(new EditorBuildSettingsScene(road, true)); EditorBuildSettings.scenes = list.ToArray(); }
+            EditorSceneManager.OpenScene(EditorBuildSettings.scenes[0].path);
+            EditorSettings.enterPlayModeOptionsEnabled = true; EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
+            EditorApplication.playModeStateChanged += OnState; EditorApplication.EnterPlaymode();
+        }
+
+        static EditorBuildSettingsScene[] scenesWere;
+
+        static void OnState(PlayModeStateChange s)
+        {
+            if (s != PlayModeStateChange.EnteredPlayMode) return;
+            EditorApplication.playModeStateChanged -= OnState;
+            var go = new GameObject("ResultsPlayRunner"); Object.DontDestroyOnLoad(go); go.AddComponent<ResultsPlayRunner>();
+        }
+
+        internal static void Say(string t) { log.AppendLine("  " + t); Debug.Log("[RESULTSPLAY] " + t); File.WriteAllText(Path.Combine(Out, "results.txt"), log.ToString()); }
+        internal static void Check(bool ok, string what, object got = null) { if (!ok) failures++; Say((ok ? "ok   " : "FAIL ") + what + (got != null ? "  [" + got + "]" : "")); }
+        internal static void Finish()
+        {
+            Say(failures == 0 ? "RESULTS PLAY PASS" : "RESULTS PLAY FAIL: " + failures);
+            if (scenesWere != null) EditorBuildSettings.scenes = scenesWere;
+            LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); Tapes.DirOverride = null;
+            EditorApplication.Exit(failures == 0 ? 0 : 1);
+        }
+    }
+
+    public class ResultsPlayRunner : MonoBehaviour
+    {
+        const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
+        static void Say(string t) => ResultsPlayCheck.Say(t);
+        static void Check(bool ok, string what, object got = null) => ResultsPlayCheck.Check(ok, what, got);
+        int thrown; Keyboard kb;
+
+        void OnEnable() => Application.logMessageReceived += Heard;
+        void OnDisable() => Application.logMessageReceived -= Heard;
+        void Heard(string what, string stack, LogType type) { if (type == LogType.Exception && thrown++ < 5) Say("thrown: " + what + " " + (stack ?? "").Split('\n')[0]); }
+        void Update() => AudioListener.pause = true;
+
+        static LifeHomeScreen Home => FindFirstObjectByType<LifeHomeScreen>();
+        static Button Find(string label) => FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b => b.isActiveAndEnabled && b.IsInteractable() && b.GetComponentsInChildren<Text>().Any(t => t.text.Contains(label)));
+        static bool Press(string label)
+        {
+            var b = Find(label); if (b == null) return false;
+            ExecuteEvents.Execute(b.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler); return true;
+        }
+        IEnumerator Key(Key k)
+        {
+            InputSystem.QueueStateEvent(kb, new KeyboardState(k)); yield return null; yield return null;
+            InputSystem.QueueStateEvent(kb, new KeyboardState()); yield return null; yield return null;
+        }
+        /// <summary>Until nothing is being compiled any more: asked three times, a frame drawn in between can want another one.</summary>
+        static IEnumerator Shaders()
+        {
+            float t = Time.realtimeSinceStartup;
+            for (int i = 0; i < 3; i++) { yield return new WaitForSecondsRealtime(0.5f); while (ShaderUtil.anythingCompiling && Time.realtimeSinceStartup - t < 240f) yield return null; }
+            if (Time.realtimeSinceStartup - t > 3f) Say("waited " + (Time.realtimeSinceStartup - t).ToString("0") + " s for shaders");
+        }
+        static IEnumerator Wait(System.Func<bool> until, float seconds) { float t = Time.realtimeSinceStartup; while (!until() && Time.realtimeSinceStartup - t < seconds) yield return null; }
+        IEnumerator AtHome() { yield return Wait(() => SceneManager.GetActiveScene().buildIndex == 0 && Home != null, 240f); for (int i = 0; i < 25; i++) yield return null; Check(Home != null, "he is home", SceneManager.GetActiveScene().name); }
+
+        IEnumerator Start()
+        {
+            // (without a window in front the keys of a check are dropped, unless these two say otherwise)
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            kb = InputSystem.AddDevice<Keyboard>(); kb.MakeCurrent();
+            var body = Body();
+            while (true)
+            {
+                object cur = null; bool more;
+                try { more = body.MoveNext(); if (more) cur = body.Current; }
+                catch (System.Exception e) { more = false; Check(false, "THREW: " + e.Message); Debug.LogException(e); }
+                if (!more) break;
+                yield return cur;
+            }
+            Time.timeScale = 1f;
+            Check(thrown == 0, "nothing thrown", thrown);
+            InputSystem.RemoveDevice(kb);
+            ResultsPlayCheck.Finish();
+        }
+
+        IEnumerator Body()
+        {
+            yield return AtHome();
+            var home = Home; var s = LifeSimManager.State;
+            typeof(LifeHomeScreen).GetField("raceFromLine", Any).SetValue(home, true);
+            typeof(LifeHomeScreen).GetField("tab", Any).SetValue(home, "prerace");
+            typeof(LifeHomeScreen).GetMethod("Rebuild", Any, null, System.Type.EmptyTypes, null).Invoke(home, null);
+            yield return null; yield return null;
+            string Page() => string.Join(" | ", FindObjectsByType<Text>(FindObjectsSortMode.None).Where(t => t.isActiveAndEnabled).Select(t => t.text));
+            var start = FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b => b.isActiveAndEnabled && b.IsInteractable() && b.GetComponentsInChildren<Text>().Any(t => t.text.StartsWith("START")));
+            bool went = start != null;
+            Say("buttons: " + string.Join(", ", FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b => b.isActiveAndEnabled).Select(b => b.name)));
+            if (went) ExecuteEvents.Execute(start.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
+            for (int i = 0; i < 5; i++) yield return null;
+            if (Find("RACE ANYWAY") != null) Press("RACE ANYWAY");
+            for (int i = 0; i < 5; i++) yield return null;
+            if (string.IsNullOrEmpty(RaceHandoff.EventKey))
+            {   // the button is another one here: the same launch by its name
+                Say("the page says: " + Page());
+                var due = Events.DueNow(s); Say("due: " + due.Valid + (due.Valid ? " " + due.ev.id + " race " + (due.race + 1) + ", car: " + Events.CarRefusal(due.ev, s.ActiveCar, due.entry) : "") + " at slot " + s.slotIndex);
+                typeof(LifeHomeScreen).GetMethod("StartEventRace", Any).Invoke(home, new object[] { due });
+                for (int i = 0; i < 5; i++) yield return null;
+                if (Find("RACE ANYWAY") != null) Press("RACE ANYWAY");
+                for (int i = 0; i < 5; i++) yield return null;
+                went = !string.IsNullOrEmpty(RaceHandoff.EventKey);
+                if (!went) Say("after it: " + Page());
+            }
+            Check(went, "the race page has its start", went ? RaceHandoff.EventKey + " race " + (RaceHandoff.EventRace + 1) : string.Join(" | ", FindObjectsByType<Text>(FindObjectsSortMode.None).Where(t => t.isActiveAndEnabled).Select(t => t.text).Take(40)));
+            if (!went) yield break;
+            yield return Wait(() => RaceManager.Instance != null && RaceManager.Instance.playerCar != null && SceneManager.GetActiveScene().buildIndex != 0, 300f);
+            var rm = RaceManager.Instance;
+            Check(rm != null, "the race stands", SceneManager.GetActiveScene().name + ", " + Screen.width + "x" + Screen.height);
+            if (rm == null) yield break;
+            var car = rm.playerCar;
+            yield return Wait(() => rm.State != RaceManager.RaceState.Countdown, 480f);
+            var input = car.GetComponent<PlayerCarInput>(); if (input != null) { input.inputEnabled = false; input.enabled = false; }
+            var auto = car.gameObject.AddComponent<AIDriver>(); auto.path = rm.path; auto.skill = float.Parse(ResultsPlayCheck.Env("PSX_RESULTS_SKILL", "1.02"), System.Globalization.CultureInfo.InvariantCulture); car.allowReverse = false;
+            yield return Shaders();   // (so that the still of the race is not one of half the world)
+            Time.timeScale = float.Parse(ResultsPlayCheck.Env("PSX_RESULTS_SCALE", "3"), System.Globalization.CultureInfo.InvariantCulture);
+            float g0 = Time.time, r0 = Time.realtimeSinceStartup;
+            Vector3 from = car.transform.position;
+            yield return Wait(() => Time.time - g0 > 45f, 120f);
+            float went45 = Vector3.Distance(from, car.transform.position);
+            Check(went45 > 150f, "he drives", went45.ToString("0") + " m from the line after 45 s");   // (a box whose road has no ground: no use waiting)
+            if (went45 <= 150f) yield break;
+
+            // ---- his own page over the pause menu, in the middle of the race ----
+            float scale = Time.timeScale; string had = JsonUtility.ToJson(LifeSimManager.State);
+            yield return Key(UnityEngine.InputSystem.Key.Escape); yield return null;
+            Check(PauseMenu.IsOpen && Find("PROFILE") != null, "ESC stops the race, PROFILE is in the menu", PauseMenu.IsOpen);
+            Press("PROFILE"); yield return null; yield return null;
+            Check(ProfileOver.IsOpen && FindObjectsByType<Text>(FindObjectsSortMode.None).Any(t => t.isActiveAndEnabled && t.text == "TROPHIES"), "his page opens over it");
+            Vector3 stood = car.transform.position;
+            yield return Key(UnityEngine.InputSystem.Key.E); yield return new WaitForSecondsRealtime(0.5f);
+            Check((car.transform.position - stood).magnitude < 0.01f, "the race stands still meanwhile");
+            yield return Key(UnityEngine.InputSystem.Key.Escape);
+            Check(!ProfileOver.IsOpen && PauseMenu.IsOpen, "ESC leaves the page, not the menu");
+            yield return Key(UnityEngine.InputSystem.Key.Escape);
+            Check(!PauseMenu.IsOpen, "the next ESC goes on with the race");
+            string has = JsonUtility.ToJson(LifeSimManager.State); int d = 0; while (d < had.Length && d < has.Length && had[d] == has[d]) d++;
+            Check(has == had, "nothing of his career changed by looking", has == had ? "" : had.Substring(Mathf.Max(0, d - 60), Mathf.Min(110, had.Length - Mathf.Max(0, d - 60))) + "   >>>   " + has.Substring(Mathf.Max(0, d - 60), Mathf.Min(110, has.Length - Mathf.Max(0, d - 60))));
+            Time.timeScale = scale;
+            yield return Wait(() => rm.State == RaceManager.RaceState.Finished || Time.time - g0 > 900f, 1500f);
+            Check(rm.State == RaceManager.RaceState.Finished, "at the flag", "P" + RaceHandoff.FinishPos + " of " + rm.allCars.Count + " after " + (Time.time - g0).ToString("0") + " s of the race, " + (Time.realtimeSinceStartup - r0).ToString("0") + " s here");
+            if (rm.State != RaceManager.RaceState.Finished) yield break;
+            Time.timeScale = 1f;
+
+            // ---- the choice about the recording: SAVE, and its picture ----
+            float f0 = Time.time;
+            yield return Wait(() => RaceStill.Taken > 0, 12f);
+            Check(RaceStill.Taken > 0, "a still of the race was taken", RaceStill.Taken + ", the longest frame of it " + RaceStill.WorstMs.ToString("0.0") + " ms");
+            yield return Key(UnityEngine.InputSystem.Key.T);
+            var shelf = Tapes.Shelf();   // (it is packed and written beside the game: looked for until it is there)
+            for (int i = 0; i < 60 && !(shelf.Count > 0 && File.Exists(RaceStill.FileOf(shelf[0].path))); i++) { yield return new WaitForSecondsRealtime(0.25f); shelf = Tapes.Shelf(); }
+            bool still = shelf.Count > 0 && File.Exists(RaceStill.FileOf(shelf[0].path));
+            Check(still, "saved with T, its picture lies beside it", shelf.Count > 0 ? Path.GetFileName(shelf[0].path) : "nothing saved");
+            if (still) File.Copy(RaceStill.FileOf(shelf[0].path), Path.Combine(ResultsPlayCheck.Out, "still.jpg"), true);
+            // some of the field come in
+            yield return Wait(() => Time.time - f0 > float.Parse(ResultsPlayCheck.Env("PSX_RESULTS_WAIT", "9"), System.Globalization.CultureInfo.InvariantCulture), 60f);
+
+            // ---- the results, over the race ----
+            var size = new Vector2(1920, 1080);
+            MenuKit.ScreenSizeOverride = size;
+            int money = LifeSimManager.State.money;
+            string before = JsonUtility.ToJson(LifeSimManager.State);
+            InputSystem.QueueStateEvent(kb, new KeyboardState(UnityEngine.InputSystem.Key.R)); float worst = 0f, usual = Time.unscaledDeltaTime;
+            for (int i = 0; i < 12; i++) { yield return null; worst = Mathf.Max(worst, Time.unscaledDeltaTime); if (i == 1) InputSystem.QueueStateEvent(kb, new KeyboardState()); }
+            Check(RaceResults.Open, "R opens the results", "longest frame of the twelve " + (worst * 1000f).ToString("0") + " ms, the one before " + (usual * 1000f).ToString("0") + " ms");
+            Check(SceneManager.GetActiveScene().buildIndex != 0 && JsonUtility.ToJson(LifeSimManager.State) == before, "and the career is still as it was");
+            Check(Find("MENU") == null, "and the race's MENU button is away from its title");
+            yield return Shaders();
+            yield return Picture("results.png", (int)size.x, (int)size.y);
+            var words = FindObjectsByType<RaceResults>(FindObjectsSortMode.None).SelectMany(r => r.GetComponentsInChildren<Text>()).Select(t => t.text).ToList();
+            Say("the page: " + string.Join(" | ", words));
+            int at = words.IndexOf("NEW BALANCE");
+            string says = at >= 0 && at + 1 < words.Count ? words[at + 1] : "";
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+
+            // ---- home ----
+            if (!RaceResults.Open) yield break;
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return Key(UnityEngine.InputSystem.Key.Enter);
+            yield return AtHome();
+            Check(MenuKit.Money(LifeSimManager.State.money) == says, "at home the balance is the page's", MenuKit.Money(money) + " to " + MenuKit.Money(LifeSimManager.State.money) + ", the page said " + says);
+            Check(!RaceResults.Open, "and the page is gone");
+
+            // ---- his own page, after a race that was counted ----
+            home = Home; s = LifeSimManager.State; var file = DriverFile.Of(s);
+            Say("the race in his file: " + JsonUtility.ToJson(file));
+            Check(file.races == 1 && file.miles > 1f && file.topMph > 30f && file.tracks.Count >= 1, "the race is in his file", file.miles.ToString("0.0") + " miles, " + file.topMph.ToString("0") + " mph, hits caused " + file.caused + ", taken " + file.taken + ", walls " + file.walls);
+            MenuKit.ScreenSizeOverride = new Vector2(2560, 1440);
+            void Open(string tab, int view)
+            {
+                typeof(LifeHomeScreen).GetField("tab", Any).SetValue(home, tab); typeof(LifeHomeScreen).GetField("pfView", Any).SetValue(home, view);
+                typeof(LifeHomeScreen).GetMethod("Rebuild", Any, null, System.Type.EmptyTypes, null).Invoke(home, null);
+            }
+            for (int v = 0; v < 4; v++)
+            {
+                Open("profile", v); yield return null;
+                if (v == 0)
+                {
+                    var stage = FindFirstObjectByType<PSXRacing.People.PersonStage>();
+                    yield return Wait(() => stage == null || stage.Who != null, 20f);
+                    Check(stage != null && stage.Who != null, "he stands on his page");
+                }
+                yield return Shaders();
+                yield return Picture("profile_" + v + ".png", 2560, 1440);
+            }
+
+            // ---- the magazine: this recording, its own still, the answer some days later ----
+            var tape = Tapes.Shelf().FirstOrDefault(); string why = "nothing on the shelf";
+            var use = tape != null ? RaceFootage.Send(s, tape, out why) : null;
+            Check(use != null, "sent to a magazine", why);
+            if (use != null)
+            {
+                Say("it wants it as " + use.want + (use.want == 0 ? ", for the picture as 2" : "")); if (use.want == 0) use.want = 2;
+                s.day = use.answerDay; RaceFootage.Tick(s); Duty.lastNotice = null;
+                Open("main", 0); yield return Shaders();
+                Check((string)typeof(LifeHomeScreen).GetField("tab", Any).GetValue(home) == "magnote", "their answer is the first page");
+                yield return Picture("magazine.png", 2560, 1440);
+            }
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+        }
+
+        /// <summary>The whole screen: the race as the game shows it, its grade and all, and every page over it.</summary>
+        static IEnumerator Picture(string name, int W, int H)
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) { Say("no graphics, no picture"); yield break; }
+            var outp = FindFirstObjectByType<PSXCameraOutput>();
+            var eye = outp != null ? outp.GetComponent<Camera>() : null;
+            var race = new RenderTexture(W, H, 32, RenderTextureFormat.Default); race.Create();
+            Texture shown = null;
+            if (eye != null)
+            {
+                // the game's own frames, a few of them, into a picture of this size (a render on request has no trees: theirs are queued for the frame)
+                shown = outp.display.texture;
+                var had = eye.targetTexture;
+                var eyes = FindObjectsByType<Camera>(FindObjectsSortMode.None).Where(c => had != null && c.targetTexture == had).ToList();
+                foreach (var c in eyes) { c.targetTexture = race; c.ResetAspect(); }
+                for (int i = 0; i < 5; i++) yield return null;
+                yield return Shaders();
+                foreach (var c in eyes) if (c != null) { c.targetTexture = had; c.ResetAspect(); }
+            }
+            var cam = new GameObject("ScreenEye").AddComponent<Camera>();
+            cam.transform.position = Vector3.down * 5000f; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black; cam.cullingMask = 1 << 5; cam.farClipPlane = 3f; cam.allowHDR = false;
+            RenderTexture Draw(System.Collections.Generic.List<Canvas> which)
+            {
+                var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32); rt.Create(); cam.targetTexture = rt;
+                var was = which.Select(c => (c, c.renderMode, c.worldCamera, c.planeDistance)).ToList();
+                foreach (var c in which) { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = 1f; }
+                Canvas.ForceUpdateCanvases(); cam.Render();
+                foreach (var (c, m, w, d) in was) { c.planeDistance = d; c.worldCamera = w; c.renderMode = m; }
+                return rt;
+            }
+            cam.cullingMask = ~0;
+            var all = FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c => c.isRootCanvas && c.isActiveAndEnabled && c.renderMode == RenderMode.ScreenSpaceOverlay).OrderBy(c => c.sortingOrder).ToList();
+            Say("canvases on: " + string.Join(", ", all.Select(c => c.name + " " + c.sortingOrder)));
+            var game = outp != null && outp.display != null ? outp.display.canvas.rootCanvas : null;
+            RenderTexture under = race;
+            if (game != null)
+            {
+                all.Remove(game);
+                var fit = outp.display.GetComponent<AspectRatioFitter>(); float asp = fit != null ? fit.aspectRatio : 0f; if (fit != null) fit.aspectRatio = W / (float)H;
+                outp.display.texture = race; under = Draw(new System.Collections.Generic.List<Canvas> { game }); outp.display.texture = shown; if (fit != null) fit.aspectRatio = asp; game.enabled = false;
+            }
+            Save(under, name.Replace(".png", "_race.png"));
+            var floor = MenuKit.Canvas(null, "RaceUnder", -1000);
+            var raw = new GameObject("Race", typeof(RectTransform)).AddComponent<RawImage>(); raw.transform.SetParent(floor.transform, false); raw.texture = under;
+            raw.rectTransform.anchorMin = Vector2.zero; raw.rectTransform.anchorMax = Vector2.one; raw.rectTransform.offsetMin = raw.rectTransform.offsetMax = Vector2.zero;
+            all.Insert(0, floor);
+            Save(Draw(all), name);
+            if (game != null) game.enabled = true;
+            DestroyImmediate(floor.gameObject); cam.targetTexture = null; DestroyImmediate(cam.gameObject);
+        }
+
+        static void Save(RenderTexture rt, string name)
+        {
+            var was = RenderTexture.active; RenderTexture.active = rt;
+            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); tex.Apply(); RenderTexture.active = was;
+            File.WriteAllBytes(Path.Combine(ResultsPlayCheck.Out, name), tex.EncodeToPNG()); DestroyImmediate(tex);
+        }
+    }
+}
