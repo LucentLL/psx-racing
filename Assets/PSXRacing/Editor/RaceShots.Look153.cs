@@ -52,7 +52,7 @@ namespace PSXRacing.EditorTools
             Vector3 eye = Floor(mid + f * 6.4f, 1.5f), at = mid + Vector3.up * 0.95f; Time.captureDeltaTime = 1f / 60f; var was = new Vector3[25]; int stood = 0;
             for (int i = 0; i < 165; i++)
             {
-                if (i % 15 == 0) Shoot($"{n}_{(now ? "new" : "old")}_{i / 15:00}", eye, at, 46f); float d = 0f; for (int b = 0; b < 25 && st.p != null; b++) { var q = st.p.Bone(b) != null ? st.p.Bone(b).position : Vector3.zero; d = Mathf.Max(d, (q - was[b]).magnitude); was[b] = q; } if (i > 0 && d < 1e-5f) stood++; yield return null;
+                if (i % 7 == 0) Shoot($"{n}_{(now ? "new" : "old")}_{i / 7:00}", eye, at, 46f); float d = 0f; for (int b = 0; b < 25 && st.p != null; b++) { var q = st.p.Bone(b) != null ? st.p.Bone(b).position : Vector3.zero; d = Mathf.Max(d, (q - was[b]).magnitude); was[b] = q; } if (i > 0 && d < 1e-5f) stood++; yield return null;
             }
             Time.captureDeltaTime = 0f; RaceShots.L($"  GO {(now ? "NEW" : "OLD")}: in 179 frames (from before he jogs to half a second after GO) he stood still in {stood}"); PeopleLife.Smooth = PeopleLife.Light = true;
         }

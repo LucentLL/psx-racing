@@ -165,7 +165,9 @@ namespace PSXRacing.People
         /// <summary>Where the runner stands ahead of the first cars' noses (their middles are 2.2 m behind them).</summary>
         const float AheadM = 4.7f, SafeBefore = 0.8f;
         /// <summary>He jogs to the roadside, he does not run for his life: he stands no farther in than that takes him (PC152: 12 mph over the whole road, like a cartoon).</summary>
-        static float RunFastMS => Smooth ? 2.6f : 5.2f; static float RunLongS => Smooth ? 1.75f : 1.65f;
+        /// <summary>The one switch: true = he walks off the road briskly (and stands nearer to its edge before that), false = he jogs.</summary>
+        static readonly bool StarterWalks = System.Environment.GetEnvironmentVariable("PSX_STARTERWALKS") == "1";
+        static float RunFastMS => Smooth ? StarterWalks ? 1.6f : 2.6f : 5.2f; static float RunLongS => Smooth ? StarterWalks ? 2.15f : 1.75f : 1.65f;
 
         void LayStart(RaceManager rm)
         {
@@ -211,7 +213,7 @@ namespace PSXRacing.People
                 // while the grid gets ready: he points at the car on one side, then at the other, and waits; at 3 both arms go up, by the front (12-31: never straight out to the sides)
                 bool up = s >= -2.99f; if (!up) { float c = Mathf.Repeat(Time.time - signFrom, 5.2f) - 0.5f; p.Act(PeopleKit.Signal, Mathf.Clamp(c * 0.62f, 0f, 1.88f)); } else p.Act(PeopleKit.Signal, 1.9f + Mathf.Clamp01((s + 2.99f) / 0.45f) * 0.75f, !armsUp); armsUp = up;
             }
-            else if (s < off) { float k = (s - leave) / runS; if (Smooth) k = Mathf.Lerp(k, k * k * (3f - 2f * k), 0.45f); var at = Vector3.Lerp(mark, aside, k); if (Under(at, Mathf.Lerp(mark.y, aside.y, k), out float y)) at.y = y; p.Pace((aside - mark).magnitude / runS / RunMS); PutAt(p, at, Quaternion.LookRotation(Flat(aside - mark))); p.Act(Smooth ? PeopleKit.Stand : PeopleKit.Run); if (Smooth) p.Pace(1f); }
+            else if (s < off) { float k = (s - leave) / runS; if (Smooth && !StarterWalks) k = Mathf.Lerp(k, k * k * (3f - 2f * k), 0.45f); var at = Vector3.Lerp(mark, aside, k); if (Under(at, Mathf.Lerp(mark.y, aside.y, k), out float y)) at.y = y; p.Pace((aside - mark).magnitude / runS / RunMS); PutAt(p, at, Quaternion.LookRotation(Flat(aside - mark))); p.Act(Smooth ? PeopleKit.Stand : PeopleKit.Run); if (Smooth) p.Pace(1f); }
             else if (s < 0f) { p.Pace(1f); PutAt(p, aside, asideFace); p.Act(PeopleKit.Signal, Mathf.Lerp(1.9f, 2.7f, Mathf.Clamp01((s - off) / 0.4f))); }                 // both up at the roadside
             else if (s < 0.9f) { PutAt(p, aside, asideFace); p.Act(PeopleKit.Signal, 3f + s); }                                                                            // GO: down
             else { if (!starter.Minding) starter.home = aside; starter.facing = asideFace; if (s < 6f) p.Act(PeopleKit.Cheer); else p.Act(PeopleKit.Stand); }
