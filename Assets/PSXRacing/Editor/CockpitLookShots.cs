@@ -96,6 +96,16 @@ namespace PSXRacing.EditorTools
                 }
                 if (set != "front")
                 {
+                    if (set == "light")
+                    {
+                        // the boxes as they glowed, then in the cabin's light
+                        foreach (bool now in new[] { false, true })
+                        {
+                            CockpitCargoMirror.CabinLight = now; ci.Tick(0f, cargo); CockpitLook.Pose(80f * sign, 0f); cam.fieldOfView = fov; cam.nearClipPlane = ci.NearClipAt(80f * sign, CockpitLook.Strayed);
+                            PSXScreenshotTool.ShotAs(cam, $"CockpitLook/{key}_{(rhd ? "R" : "L")}_light_{(now ? "new" : "old")}", t.TransformPoint(eye0 + ci.LeanAt(80f * sign)), t.rotation * Quaternion.Euler(ChaseCamera.MountPitch(ChaseCamera.View.Cockpit) + CockpitLook.Pitch, 80f * sign, 0f));
+                        }
+                        Object.DestroyImmediate(cargo.gameObject); continue;
+                    }
                     if (set != "hold") poses.Add(("7_back_passenger", back, 0f, false));
                     if (set != "hold") poses.Add(("8_back_door", door, 0f, false));
                     if (set == "all") { poses.Add(("9_half_passenger", 115f * sign, 0f, false)); poses.Add(("9_half_door", -108f * sign, 0f, false)); }

@@ -20,6 +20,10 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static class CockpitLookPlayCheck
     {
+        /// <summary>The same race for pictures (CockpitLookPlayCheck.Sheet.cs): needs a drawing editor.</summary>
+        internal static bool pictures;
+        public static void Sheet() { pictures = true; Run(); }
+
         internal static StringBuilder log;
         internal static int fails;
         static bool wasHold, wasMove;
@@ -43,7 +47,8 @@ namespace PSXRacing.EditorTools
             RaceHandoff.FromLifeSim = true;
             RaceHandoff.TrackIndex = TrackCatalog.CheckVenue;
             RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
-            RaceHandoff.CarSpecId = "dodge_charger_440_r_t__70";
+            RaceHandoff.Solo = pictures;
+            RaceHandoff.CarSpecId = System.Environment.GetEnvironmentVariable("PSX_LOOK_SPEC") ?? "dodge_charger_440_r_t__70";
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             EditorApplication.playModeStateChanged += OnState;
@@ -65,12 +70,12 @@ namespace PSXRacing.EditorTools
             if ((LookPrefs.PitchSign > 0f ? 1 : -1) != wasLookY) LookPrefs.Toggle();
             RaceHandoff.ClearAll();
             log.AppendLine(fails == 0 ? "ALL HOLD" : fails + " FAIL");
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_cockpitlook_play_check.txt"), log.ToString());
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), pictures ? "PSXRacing_cockpitlook_sheet.txt" : "PSXRacing_cockpitlook_play_check.txt"), log.ToString());
             EditorApplication.Exit(fails == 0 ? 0 : 1);
         }
     }
 
-    public class CockpitLookPlayCheckRunner : MonoBehaviour
+    public partial class CockpitLookPlayCheckRunner : MonoBehaviour
     {
         static void Check(bool ok, string what, object got = null) => CockpitLookPlayCheck.Check(ok, what, got);
         Gamepad pad; Keyboard kb; Mouse mouse; Touchscreen touch;
@@ -101,7 +106,7 @@ namespace PSXRacing.EditorTools
             Application.targetFrameRate = 60;
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-            var run = All();
+            var run = CockpitLookPlayCheck.pictures ? Sheet() : All();
             var stack = new System.Collections.Generic.Stack<IEnumerator>(); stack.Push(run);
             while (stack.Count > 0)
             {
@@ -115,7 +120,7 @@ namespace PSXRacing.EditorTools
             CockpitLookPlayCheck.Finish();
         }
 
-        IEnumerator All()
+        IEnumerator Ready()
         {
             for (int i = 0; i < 1200 && (input == null || input.Car == null); i++) { input = PlayerCarInput.Active; yield return null; }
             Check(input != null, "there is a driver"); if (input == null) yield break;
@@ -126,6 +131,11 @@ namespace PSXRacing.EditorTools
             for (float t = Time.realtimeSinceStartup; !input.inputEnabled && Time.realtimeSinceStartup - t < 60f;) yield return null;
             Check(input.inputEnabled, "GO, the player has the car");
             foreach (var sr in car.GetComponentsInChildren<StuckRecovery>(true)) sr.enabled = false;
+        }
+
+        IEnumerator All()
+        {
+            yield return Ready(); if (car == null || !input.inputEnabled) yield break;
             ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
             yield return Sec(0.5f);
             float sign = CockpitLook.PassengerSign;

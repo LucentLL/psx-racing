@@ -2253,6 +2253,12 @@ namespace PSXRacing
                 look = "Cockpit view: right stick, mouse or a finger looks left, right, up and down; far round, the driver leans and looks back past the seat. OLD: left and right only.",
                 env = new[] { "PSX_COCKPITLOOK" }, members = new[] { "CockpitLook.Free" },
             });
+            Register(new LabRow
+            {
+                id = "boxlight", group = LabGroup.Cars, name = "COCKPIT: PIZZA IN CABIN LIGHT", when = LabWhen.Now, option = true,
+                look = "Pizzas on the seat, cockpit view: the boxes and bottles are as dark as the cabin round them. OLD: they glow a little beside it.",
+                env = new[] { "PSX_BOXLIGHT" }, members = new[] { "CockpitCargoMirror.CabinLight" },
+            });
             // GO AND SEE A CAR IN CHARLOTTE (owner, 2026-12-26; cltlife145-1226): OFF until he has seen it.
             Register(new LabRow
             {

@@ -78,6 +78,7 @@ Shader "PSX/Cabin"
             sampler2D _AtlasTex;
             float4 _SurfTex_ST;
             fixed4 _BaseColor;
+            float _AtlasRaw;    // the atlas is stored undecoded (PSXTexDecode: the pizza boxes' own pictures, CockpitCargoMirror)
             float _Mode;
             float _Rough;
             float _Bump;
@@ -201,6 +202,7 @@ Shader "PSX/Cabin"
                     float2 auv = (_CabPrintFlip > 0.5 && unity_WorldTransformParams.w < 0.0) ? CabPrintUV(i.uv) : i.uv;
                     base = tex2Dgrad(_AtlasTex, auv, ddx(i.uv), ddy(i.uv)).rgb;
                     rough = _Rough;
+                    if (_AtlasRaw > 0.5) base = FromSRGB(base);
                 }
                 else
                 {
