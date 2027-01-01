@@ -119,7 +119,7 @@ namespace PSXRacing.LifeSim
         /// and events have none (a club has its own garage-night order).</summary>
         public static bool HasStanding(Place p) =>
             p != null && (p.kind == PlaceKind.Dealer || p.kind == PlaceKind.Junkyard || p.kind == PlaceKind.Mechanic ||
-                          p.kind == PlaceKind.Paint || p.kind == PlaceKind.Tow || p.kind == PlaceKind.Taxi);
+                          p.kind == PlaceKind.Paint || p.kind == PlaceKind.Tow || p.kind == PlaceKind.Taxi || PlaceShops.Is(p.id));
 
         /// <summary>The businesses an ordinary order can be for: the ones the player knows.</summary>
         public static List<Place> Businesses(LifeState s)
@@ -185,7 +185,7 @@ namespace PSXRacing.LifeSim
         public static float Factor(LifeState s, string placeId)
         {
             if (!On || s == null || !HasStanding(Places.ById(placeId))) return 1f;
-            return BaseFactor(placeId) * LevelFactor[Level(s, placeId)];
+            return PlaceShops.Family(s, placeId) ? PlaceShops.FamilyFactor : BaseFactor(placeId) * LevelFactor[Level(s, placeId)];
         }
 
         /// <summary>A list price as this place charges it to the player, to the dollar.</summary>
@@ -324,7 +324,7 @@ namespace PSXRacing.LifeSim
         /// doors, by its share of the way up the street (0 = the first house,
         /// 1 = the last).</summary>
         public static float AddressShare(string placeId) =>
-            placeId == "tow" ? 0.25f : placeId == "taxi" ? 0.60f : placeId == SprayId ? 0.85f : 1f;
+            placeId == "tow" ? 0.25f : placeId == "taxi" ? 0.60f : placeId == SprayId ? 0.85f : placeId == PlaceShops.ClothesId ? 0.42f : placeId == PlaceShops.WheelsId ? 0.08f : 1f;
 
         // =================== DRIVING TO THE HIDDEN SHOPS (round MENU-OPEN, 2026-12-13) ===================
         //
@@ -340,13 +340,13 @@ namespace PSXRacing.LifeSim
 
         /// <summary>Can the player drive to this place's door now?</summary>
         public static bool Drivable(LifeState s, Place p) =>
-            On && HomeMenu.On && p != null && IsHiddenShop(p.id) && Places.IsKnown(s, p);
+            HomeMenu.On && p != null && (On && IsHiddenShop(p.id) || PlaceShops.Is(p.id)) && Places.IsKnown(s, p);   // (the clothing shop and the wheel shop stand at such a door too, until the owner gives them a street)
 
         /// <summary>The known hidden shops, in the table's order.</summary>
         public static List<Place> DrivableShops(LifeState s)
         {
             var list = new List<Place>();
-            if (!On || !HomeMenu.On || s == null) return list;
+            if (!HomeMenu.On || s == null) return list;
             foreach (var p in Places.All) if (Drivable(s, p)) list.Add(p);
             return list;
         }

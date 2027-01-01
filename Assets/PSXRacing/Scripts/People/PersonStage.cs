@@ -44,7 +44,9 @@ namespace PSXRacing.People
         public RenderTexture Picture => shown;
         public float Yaw => yaw;
 
-        void Awake() { view = GetComponent<RawImage>(); view.color = Dark; }
+        void Awake() { view = GetComponent<RawImage>(); view.color = ground; }
+        /// <summary>Another dark behind him than the showroom's, and the pale light there (a mirror in a shop). Before he is first drawn.</summary>
+        public void Ground(Color behind, Color pool) { ground = behind; glow = pool; if (view != null) view.color = ground; } Color ground = Dark, glow = new Color(0.15f, 0.15f, 0.165f, 1f);
 
         /// <summary>
         /// This figure as soon as he is here; the one before stays until then. Once he stands, those <paramref name="next"/> to him are fetched while he is
@@ -205,7 +207,7 @@ namespace PSXRacing.People
             if (CarViewer.ShadowMat != null) { shade = new Material(CarViewer.ShadowMat) { name = "Person stage shade" }; shade.SetFloat("_Ground", 1f); shade.SetFloat("_ContactOff", 1f); shade.SetFloat("_Strength", PeopleLife.SoleDark); }
 
             var c = new GameObject("Eye"); c.transform.SetParent(rig.transform, false); cam = c.AddComponent<Camera>(); cam.enabled = false;
-            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Dark; cam.fieldOfView = Fov; cam.nearClipPlane = 0.3f; cam.farClipPlane = 60f;
+            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = ground; cam.fieldOfView = Fov; cam.nearClipPlane = 0.3f; cam.farClipPlane = 60f;
 
             // (PSX/Lit takes its light from shader globals; the menu has none of its own, and a race may have left its night in them)
             var sun = new GameObject("Light"); sun.transform.SetParent(rig.transform, false); sun.transform.rotation = Quaternion.Euler(38f, 44f, 0f);
@@ -215,7 +217,7 @@ namespace PSXRacing.People
             var ui = Shader.Find("UI/Default"); if (ui == null) return;
             // a pool of light on the floor, and a faint one behind him: black leather is seen against it
             floorMat = new Material(ui) { name = "Person stage floor", color = new Color(0.28f, 0.28f, 0.30f, 0.92f), renderQueue = 1000 }; Disc("Floor", floorMat, new Vector3(0f, 0.002f, 0f), Quaternion.identity, new Vector3(1.5f, 1f, 1.5f));
-            glowMat = new Material(ui) { name = "Person stage glow", color = new Color(0.15f, 0.15f, 0.165f, 1f), renderQueue = 999 }; Disc("Glow", glowMat, new Vector3(0f, 1.05f, 2.6f), Quaternion.Euler(-90f, 0f, 0f), new Vector3(1.9f, 1f, 1.9f));
+            glowMat = new Material(ui) { name = "Person stage glow", color = glow, renderQueue = 999 }; Disc("Glow", glowMat, new Vector3(0f, 1.05f, 2.6f), Quaternion.Euler(-90f, 0f, 0f), new Vector3(1.9f, 1f, 1.9f));
         }
 
         void Disc(string name, Material m, Vector3 at, Quaternion turn, Vector3 size)

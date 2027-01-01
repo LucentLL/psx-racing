@@ -21,10 +21,10 @@ namespace PSXRacing.LifeSim
         static readonly string[] CreatorGroups = { "LOOKS", "FACE", "HAIR", "TOP", "BOTTOM", "SHOES", "HAT", "EXTRA", "BODY" };
 
         /// <summary>The page, over <paramref name="root"/>. <paramref name="start"/>: the look it opens with; <paramref name="done"/> gets the look to keep, <paramref name="back"/> keeps nothing. Both find the page closed.</summary>
-        RectTransform CreatorPage(RectTransform root, Wear.Look start, System.Action<Wear.Look> done, System.Action back)
+        RectTransform CreatorPage(RectTransform root, Wear.Look start, System.Action<Wear.Look> done, System.Action back, LifeState closetOf = null)
         {
             var page = MenuKit.Stretch(root, "Creator", Vector2.zero, Vector2.one, 0f, 0f, 0f, 0f, tunnelBlack ? new Color(0.045f, 0.045f, 0.045f, 1f) : new Color(0.08f, 0.08f, 0.08f, 1f));
-            var c = page.gameObject.AddComponent<PersonCreator>(); c.Open(page, start, look => { ShutCreator(page); done(look); }, () => { ShutCreator(page); back(); }); return page;
+            var c = page.gameObject.AddComponent<PersonCreator>(); if (Closet.Kept(closetOf)) { c.Closet = closetOf; start = Closet.Only(closetOf, start, null); } c.Open(page, start, look => { ShutCreator(page); done(look); }, () => { ShutCreator(page); back(); }); return page;
         }
 
         static void ShutCreator(RectTransform page) { page.gameObject.SetActive(false); Destroy(page.gameObject); }
@@ -54,6 +54,8 @@ namespace PSXRacing.LifeSim
         public Wear.Look Look => look; public PersonStage Stage => stage; public int Group => group;
 
         static bool Low => MenuKit.DesignHeight < 700f;
+        /// <summary>The career whose closet he dresses from (PlaceShops.cs: what is not in it is sold at the clothing shop); null: everything is there, as in NEW GAME.</summary>
+        public LifeState Closet;
 
         public void Open(RectTransform root, Wear.Look start, System.Action<Wear.Look> yes, System.Action no)
         {
@@ -90,8 +92,8 @@ namespace PSXRacing.LifeSim
         /// <summary>He stands there as he is made; among the hair without his hat, which would cover it.</summary>
         void Show() { bare = group == 2 && look.hat != ""; if (bare) { drawn = look.Copy(); drawn.hat = ""; } else drawn = look; Wear.Draft = drawn; stage.Dress(); }
         Wear.Look drawn; bool bare;
-        void Wearing(Wear.Look l) { look = l; Show(); }
-        void Shuffle() { if (waiting) return; Keep(null); ready = file = -1; Wearing(Wear.Shuffle(look)); stage.Front(true); Rows(null); }
+        void Wearing(Wear.Look l) { look = Closet != null ? LifeSim.Closet.Only(Closet, l, look) : l; Show(); }
+        void Shuffle() { if (waiting) return; Keep(null); ready = file = -1; var any = Wear.Shuffle(look); if (Closet != null) LifeSim.Closet.Any(Closet, any, () => Random.value); Wearing(any); stage.Front(true); Rows(null); }
         void Undo() { if (past.Count == 0) return; string j = past[past.Count - 1]; past.RemoveAt(past.Count - 1); lastTouched = null; Wearing(Wear.Read(j)); Rows(null); }
         void Finish() { if (waiting) return; var l = look.Copy(); done(l); }
         void Leave() { if (mixing != null) { string k = mixing; mixing = null; Rows(k); return; } back(); }
@@ -99,7 +101,7 @@ namespace PSXRacing.LifeSim
 
         void Update()
         {
-            if (waiting && Wear.Rack(0) != null && !stage.Dressing) { waiting = false; note.text = ""; look = Wear.Read(look.Json); Show(); Rows(Focus()); }
+            if (waiting && Wear.Rack(0) != null && !stage.Dressing) { waiting = false; note.text = ""; look = Wear.Read(look.Json); if (Closet != null) look = LifeSim.Closet.Only(Closet, look, null); Show(); Rows(Focus()); }
             if (Time.frameCount - bornAt < 2) return;
             var pad = UnityEngine.InputSystem.Gamepad.current; var kb = UnityEngine.InputSystem.Keyboard.current;
             if (pad != null && pad.buttonEast.wasPressedThisFrame || kb != null && kb.escapeKey.wasPressedThisFrame) { Leave(); return; }
@@ -148,8 +150,22 @@ namespace PSXRacing.LifeSim
             if (wheel) wheelStep = step; at -= line + gap;
         }
 
+        /// <summary>A rail of the closet: each garment in the color it was bought in.</summary>
+        void Rail(int slot, bool none, string label, bool wheel)
+        {
+            var own = LifeSim.Closet.Rail(Closet, slot); own.RemoveAll(c => Wear.Find(c.id) == null); int k = none ? 0 : -1, off = none ? 1 : 0, n = own.Count + off; if (n == 0) return; string key = "Piece " + slot;
+            for (int i = 0; i < own.Count; i++) if (own[i].id == look.Piece(slot) && own[i].first == look.Color(slot, false) && own[i].second == look.Color(slot, true)) k = i + off; if (k < 0) k = 0;
+            Pager(key, label, none && k == 0 ? "NONE" : Wear.Find(own[k - off].id).name.ToUpperInvariant(), (k + 1) + " / " + n, d =>
+            {
+                if (n < 2) return; Keep(key); int to = (k + d + n) % n; var c = none && to == 0 ? null : own[to - off]; look.Piece(slot, c != null ? c.id : ""); look.Color(slot, false, c != null ? c.first : ""); look.Color(slot, true, c != null ? c.second : "");
+                Show(); stage.Front(slot != Wear.Extra); Rows(key);
+            }, wheel);
+            if (label != null) return; MenuKit.Para(box, "This is what you have at home. " + PlaceShops.ClothesName + " in town sells more: " + PlaceShops.Words(slot) + ".", MenuKit.Small, new Vector2(0f, 1f), new Vector2(0f, at - 4f), out _, TextAnchor.UpperLeft, MenuKit.Dim, wide);
+        }
+
         void Pieces(int slot, bool none, string label = null, bool wheel = true)
         {
+            if (Closet != null && LifeSim.Closet.IsClothes(slot)) { Rail(slot, none, label, wheel); return; }
             var rack = Wear.Rack(slot); int n = rack.Count + (none ? 1 : 0), k = none ? 0 : -1; for (int i = 0; i < rack.Count; i++) if (rack[i].id == look.Piece(slot)) k = i + (none ? 1 : 0); if (k < 0) k = 0; string key = "Piece " + slot;
             Pager(key, label, none && k == 0 ? "NONE" : rack[k - (none ? 1 : 0)].name.ToUpperInvariant(), (k + 1) + " / " + n, d =>
             {
@@ -160,6 +176,7 @@ namespace PSXRacing.LifeSim
 
         void Dyes(int slot)
         {
+            if (Closet != null && LifeSim.Closet.IsClothes(slot)) return;   // (the color it was bought in)
             var p = Wear.Find(look.Piece(slot)); if (p == null) return; var dyes = new string[Wear.Dyes.Length]; for (int i = 0; i < dyes.Length; i++) dyes[i] = Wear.Dyes[i].hex; string k = "dye" + slot;
             Colors(k, (p.first != "" ? p.first : "Color").ToUpperInvariant(), look.Color(slot, false), dyes, 10, c => look.Color(slot, false, c), p.firstDye);
             if (p.two) Colors(k + "b", (p.second != "" ? p.second : "Second color").ToUpperInvariant(), look.Color(slot, true), dyes, 10, c => look.Color(slot, true, c), p.secondDye);
@@ -214,7 +231,7 @@ namespace PSXRacing.LifeSim
             Pieces(Wear.Face, false, "FACE"); int k = Mathf.Max(0, System.Array.IndexOf(Wear.Beards, look.beard));
             Pager("beard", "BEARD", Wear.BeardNames[k], null, d => { Keep("beard"); look.beard = Wear.Beards[(k + d + Wear.Beards.Length) % Wear.Beards.Length]; Show(); Rows("beard"); }, false);
             if (look.beard != "") Colors("beardink", "", look.beardColor, Wear.HairDyes, 7, c => look.beardColor = c, null, false);
-            Pieces(Wear.Glasses, true, "GLASSES", false); var g = Wear.Find(look.glasses); if (g == null) return; Colors("dye" + Wear.Glasses, "", look.glassesColor, Rims, 10, c => look.glassesColor = c, "#2a2a2c", false);
+            Pieces(Wear.Glasses, true, "GLASSES", false); var g = Wear.Find(look.glasses); if (g == null || Closet != null) return; Colors("dye" + Wear.Glasses, "", look.glassesColor, Rims, 10, c => look.glassesColor = c, "#2a2a2c", false);
         }
 
         static readonly string[] Frames = { "REGULAR", "TAPERED", "BROAD" }; static readonly int[] FrameOrder = { 1, 0, 2 };

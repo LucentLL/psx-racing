@@ -21,7 +21,7 @@ namespace PSXRacing.LifeSim
     }
 
     /// <summary>What a place IS decides its web page and its phone options.</summary>
-    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden, Tow, Taxi, EventBoard, Insurer, Magazine, Strip, Dyno, Boss, Rival, Seller, Buyer }
+    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden, Tow, Taxi, EventBoard, Insurer, Magazine, Strip, Dyno, Clothes, Wheels, Boss, Rival, Seller, Buyer }
 
     /// <summary>
     /// THE TOW TRUCK AND THE TAXI ON THE PHONE (owner, 2026-12-13: "Useful
@@ -532,6 +532,11 @@ namespace PSXRacing.LifeSim
                 // THE DRAG EVENTS (dragevent-1230): pages of the events board; where they are held is the strip's own mark. After the dyno, for the same numbers.
                 foreach (var e in Events.All) if (e.drag)
                     list.Add(new Place { id = "event:" + e.id, kind = PlaceKind.Event, name = e.name, site = e.id.Replace('_', '-'), blurb = e.blurb, at = DragVisit.OnMap, ev = e, isPublic = true, onBoard = true, offMap = true });
+                // THE TWO SHOPS (owner, 2026-12-31, slide 15: PlaceShops). After the events, for the same numbers.
+                list.Add(new Place { id = PlaceShops.ClothesId, kind = PlaceKind.Clothes, name = PlaceShops.ClothesName, site = "second-gear", isPublic = true, at = new Vector2(0.52f, 0.60f),
+                    blurb = "Clothes and shoes, new and worn in. Try it on, there is a mirror." });
+                list.Add(new Place { id = PlaceShops.WheelsId, kind = PlaceKind.Wheels, name = PlaceShops.WheelsName, site = "rolling-stock", isPublic = true, at = new Vector2(0.24f, 0.60f),
+                    blurb = "Wheels, and nothing but wheels. See them on your car before you pay." });
                 // 555-01xx: the block of numbers kept for fiction.
                 for (int i = 0; i < list.Count; i++) list[i].phone = "555-01" + ((12 + i * 3) % 100).ToString("00");
                 all = list.ToArray();
@@ -614,6 +619,7 @@ namespace PSXRacing.LifeSim
             if (p.kind == PlaceKind.Magazine) return RaceFootage.Up;   // LAB "footage"
             if (p.kind == PlaceKind.Strip) return DragVisit.InMenu;   // LAB "dragstrip"
             if (p.kind == PlaceKind.Dyno) return Dyno.Up && ShopTalk.On;   // LAB "dyno"
+            if (p.kind == PlaceKind.Clothes || p.kind == PlaceKind.Wheels) return PlaceShops.Up(p.id) && ShopTalk.On;   // LAB "clothesshop", "wheelshop"
             if (p.isPublic) return (p.kind != PlaceKind.Event && p.kind != PlaceKind.EventBoard) || Events.On;
             if (Learned(s, p.id)) return true;
             if (p.kind == PlaceKind.Club) return Clubs.StandingOf(s, p.club) != null;

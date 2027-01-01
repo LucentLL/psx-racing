@@ -224,7 +224,8 @@ namespace PSXRacing.Town
                                           " — east end of the main street."
                     : Clubs.AnyMeetNow(S) ? "A club meet at " + CarMeets.PlaceName.ToLowerInvariant() +
                                             " — east end of the main street."
-                    : hiddenShops.Count > 0 ? "The shops and the yard, or straight to a door with no sign (it is marked)."
+                    : hiddenShops.Count > 0 ? hiddenShops.Exists(p => PlaceShops.Is(p.id)) ? "The shops and the yard, or straight to one of these doors (it is marked)."
+                    : "The shops and the yard, or straight to a door with no sign (it is marked)."
                     : "The shop, the pumps, the lot and the yard. A few minutes down the road.";
                 if (hiddenShops.Count > 0) TownRowWithShops(panel, ref y, townBlurb, canDrive, hiddenShops);
                 else Row(panel, ref y, "IN TOWN", townBlurb, canDrive, () => { Relations.DriveDest = ""; Leave("town"); });
@@ -353,13 +354,14 @@ namespace PSXRacing.Town
         {
             float btnH = Mathf.Clamp(rowPitch - 32f, 40f, 46f);
             float blurbH = rowPitch - btnH - 2f;
-            int n = Mathf.Min(2, shops.Count);
+            int n = Mathf.Min(4, shops.Count);
             const float Gap = 8f;
             var widths = new float[n + 1];
             widths[0] = n == 1 ? 200f : 150f;
             float total = widths[0];
             for (int i = 0; i < n; i++) { widths[i + 1] = shops[i].name.Length * 12f + 30f; total += Gap + widths[i + 1]; }
             if (n == 1 && total < 460f) { widths[1] += 460f - total; total = 460f; }   // one shop: the row is as wide as the others
+            float room = MenuKit.HalfWidth * 2f - 170f; if (total > room) { for (int i = 0; i <= n; i++) widths[i] = (widths[i] + Gap) * room / (total + Gap) - Gap; total = room; }   // (four doors on a narrow screen: each gives a little)
             float left = -total * 0.5f;
             for (int i = 0; i <= n; i++)
             {

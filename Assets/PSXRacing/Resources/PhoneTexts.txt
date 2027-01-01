@@ -719,3 +719,20 @@ ask.dyno.now = I can bring it right now.
 ask.dyno.move = I need another time.
 ask.dyno.cancel = I have to cancel.
 note.dyno.cash = It's {dynoprice} in cash at the counter. You don't have that on you.
+
+# ---------------------------------------------------------------- THE CLOTHING SHOP AND THE WHEEL SHOP
+clothes.hello = {place}. What can I find you?
+clothes.hello = {place}, hi. If it fits, it's yours.
+clothes.what = Jackets, shirts, jeans, work pants, shoes, a couple of hats. Nothing you'd have to dress up for. Come in and try it on.
+clothes.hours = Morning to evening, every day. You pay at the counter.
+clothes.kept = Yes. Two things I don't hang up for everybody. Come and see.
+wheels.hello = {place}. What are you driving?
+wheels.hello = {place}. Talk to me about the car.
+wheels.what = Wheels. We put them on your car so you can see them before you pay. Yours go in the trunk or to your place.
+wheels.hours = Morning to evening, every day. You pay at the counter.
+wheels.kept = Yes. One set I don't show around. Come and see it on the car.
+ask.goods.what = What do you have?
+ask.goods.hours = When are you open?
+ask.goods.kept = Are you holding something back for me?
+ask.goods.cab = I'll take a cab over.
+note.goods.shut = They're closed. They open in the morning.

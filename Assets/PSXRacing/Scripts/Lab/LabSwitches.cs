@@ -1060,6 +1060,21 @@ namespace PSXRacing
                 look = "Your car on the rollers: horsepower and torque at the wheels, over the revs. The runs go into DYNO RUNS on the home computer: two over each other, on paper, on a CD.",
                 env = new[] { "PSX_DYNO" }, members = new[] { "LifeSim.Dyno.On" },
             });
+            // shops154 (owner 12-31, slide 15): LifeSim/PlaceShops.cs
+            Register(new LabRow
+            {
+                id = "clothesshop", group = LabGroup.World, name = "CLOTHING SHOP", when = LabWhen.Now, option = true,
+                def = () => true,
+                look = "SECOND GEAR in town: clothes and shoes on the racks, a mirror, paid at the counter. A person you made dresses from his closet then. OFF: no shop, and every piece is free where you make yourself.",
+                env = new[] { "PSX_CLOTHESSHOP" }, members = new[] { "LifeSim.PlaceShops.ClothesOn" },
+            });
+            Register(new LabRow
+            {
+                id = "wheelshop", group = LabGroup.World, name = "WHEEL SHOP", when = LabWhen.Now, option = true,
+                def = () => LifeSim.PlaceShops.WheelsDefault,
+                look = "ROLLING STOCK in town: wheels on the wall, seen on your own car before you pay. OFF: no shop; the dealer keeps selling factory wheels.",
+                env = new[] { "PSX_WHEELSHOP" }, members = new[] { "LifeSim.PlaceShops.WheelsOn" },
+            });
             // (12-30) Tony's had no lamp of its own: almost black on a NIGHT shift
             Register(new LabRow
             {

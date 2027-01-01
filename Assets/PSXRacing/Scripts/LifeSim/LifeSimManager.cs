@@ -1611,6 +1611,7 @@ namespace PSXRacing.LifeSim
             if (s.saveVersion < 40) MigrateToShells(s);
             if (s.saveVersion < 41) MigrateToWear(s);
             if (s.saveVersion < 42) MigrateToDriverFile(s);
+            if (s.saveVersion < 43) MigrateToCloset(s);
             RepairPreCareerMisses(s);
         }
 
@@ -1656,6 +1657,18 @@ namespace PSXRacing.LifeSim
             s.roadsideMonth = 0;
             s.roadsideUsed = 0;
             s.saveVersion = 32;
+        }
+
+        /// <summary>
+        /// v43, THE CLOTHING SHOP (2026-12-31, PlaceShops.cs): what he owns to wear is a list. Somebody who made his person before keeps all he has on, and gets
+        /// the basics; with a ready person it stays empty until he makes one. Idempotent; throws nothing on a null.
+        /// </summary>
+        public static void MigrateToCloset(LifeState s)
+        {
+            if (s == null || CodeVersion < 43) return;
+            if (s.closet == null) s.closet = new System.Collections.Generic.List<ClosetPiece>();
+            if (s.person != null && s.person.Made) Closet.Begin(s, People.Wear.Read(s.person.wear));
+            s.saveVersion = 43;
         }
 
         /// <summary>

@@ -1008,8 +1008,8 @@ namespace PSXRacing.Town
         // way a forecourt's does. Made at run time on the existing door: no
         // scene change, no art. A place not known has no prompt and no pin; a
         // delivery to that same door goes first (its prompt is the door's).
-        static readonly string[] HiddenIds = { Relations.NightShiftId, Relations.SprayId };
-        readonly FootTarget[] hiddenDoors = new FootTarget[2];
+        static readonly string[] HiddenIds = { Relations.NightShiftId, Relations.SprayId, PlaceShops.ClothesId, PlaceShops.WheelsId };
+        readonly FootTarget[] hiddenDoors = new FootTarget[4];
         /// <summary>The neighbour's door that carries the pin for the hidden
         /// shop picked on the departure screen, or -1.</summary>
         int hiddenMark = -1;
@@ -1043,8 +1043,9 @@ namespace PSXRacing.Town
                     var t = MakeDoor(dropDoors[idx], "HiddenDoor_" + place.id, 4.5f);
                     t.requireLineOfSight = false;   // the anchor stands a step in front of the facade, as the drop's does
                     t.title = place.name;
-                    t.detail = "No sign on it. They know you here.";
-                    t.action = place.kind == PlaceKind.Paint ? "PAINT + BODY" : "BOOK IT IN";
+                    bool open = PlaceShops.Is(place.id);
+                    t.detail = open ? place.blurb : "No sign on it. They know you here.";
+                    t.action = open ? (place.kind == PlaceKind.Clothes ? "CLOTHES" : "WHEELS") : place.kind == PlaceKind.Paint ? "PAINT + BODY" : "BOOK IT IN";
                     t.verb = "ENTER";
                     var pc = place;
                     t.onUse = () => { Relations.DriveDest = ""; TownExit.GoToShop(player, CarWhere.PageOf(pc), pc.name); };
