@@ -60,6 +60,25 @@ namespace PSXRacing
             deskBad.RemoveAll(x => x.EndsWith("no camera to picture"));
         }
 
+        /// <summary>home=shops153: both shops as his career comes to them: a cab to the clothes, a piece bought; the drive to the wheels, a track set bought, on the car, the old one sold, the garage after it.</summary>
+        IEnumerator LookShops153()
+        {
+            LookFree(); S.money = Mathf.Max(20000, S.money); var mine = S.ActiveCar; if (mine == null) throw new DeskStop("no car in this career"); var spec = CarCatalog.Get(mine);
+            if (S.person == null || !S.person.Made) { var l = People.Wear.Start(3); l.hat = l.glasses = l.extra = ""; S.person = People.PersonLook.Of(l, 8); } Closet.Fill(S); int had = Closet.Of(S).Count;
+            yield return DeskHome(); yield return DeskSecs(2f, 40); string First(string start) => FindObjectsByType<UnityEngine.UI.Button>().Where(b => b.isActiveAndEnabled && b.name.StartsWith(start, StringComparison.Ordinal)).Select(b => b.name).OrderBy(x => x, StringComparer.Ordinal).FirstOrDefault();
+            deskMenu.TourCar(PlaceShops.ClothesPage, mine.id); yield return DeskSecs(1.5f, 30); DeskShot("shop_1_clothes_ways");
+            string cab = HomeCalls.TaxiToPlace(S, Places.ById(PlaceShops.ClothesId), PlaceShops.ClothesPage); DeskCheck(cab == null, "a cab to SECOND GEAR", cab);
+            yield return InspectFree("clothes open", () => deskMenu.TourCar(PlaceShops.ClothesPage, mine.id)); yield return DeskSecs(5f, 60); DeskShot("shop_2_clothes"); int money = S.money; string piece = First("Btn_SHOP_top_") ?? First("Btn_SHOP_hat_") ?? First("Btn_SHOP_shoes_");
+            if (piece == null) DeskCheck(false, "clothes hang there"); else { DeskPress(piece); yield return DeskSecs(2f, 40); DeskShot("shop_3_clothes_tried"); DeskPress("Btn_SHOP_BUY"); yield return DeskSecs(1.5f, 30); DeskShot("shop_4_clothes_bought"); DeskCheck(Closet.Of(S).Count == had + 1 && S.money < money, "a piece bought: in the closet, paid", piece + ", $" + (money - S.money)); }
+            yield return PageFrames("clothes page", 4f); HomeCalls.TaxiVisitOrd = -1;
+            // by car to the wheels
+            Town.TownReturn.Pending = true; Town.TownReturn.VenueName = PlaceShops.WheelsName; int sets = S.wheelRack.Count; money = S.money; string off = WheelSets.Current(mine, spec);
+            yield return InspectFree("wheels open", () => deskMenu.TourCar(PlaceShops.WheelsPage, mine.id)); yield return DeskSecs(4f, 60); DeskShot("shop_5_wheels"); string set = First("Btn_SHOP_@t") ?? First("Btn_SHOP_@"); if (set == null) throw new DeskStop("no wheels on the wall: " + (First("Btn_SHOP_") ?? "no button of the shop at all"));
+            DeskPress(set); yield return DeskSecs(2f, 40); DeskShot("shop_6_wheels_tried"); DeskPress("Btn_SHOP_BUY"); yield return DeskSecs(2f, 40); DeskShot("shop_7_wheels_bought"); int paid = money - S.money; DeskCheck(paid > 0 && WheelSets.Current(mine, spec) != off, "the set is paid and on the car", off + " to " + WheelSets.Current(mine, spec) + ", $" + paid + ", sets at home " + sets + " to " + S.wheelRack.Count);
+            money = S.money; DeskPress("Btn_SHOP_BUY"); yield return DeskSecs(1f, 20); DeskShot("shop_8_sell_old_asked"); DeskCheck(S.money == money, "nothing is sold on the first press"); DeskPress("Btn_SHOP_BUY"); yield return DeskSecs(1.5f, 30); DeskShot("shop_9_sold"); DeskCheck(S.money > money && S.wheelRack.Count == sets, "the old set is sold", "$" + (S.money - money) + ", sets " + S.wheelRack.Count);
+            yield return PageFrames("wheel page", 4f); Town.TownReturn.Clear(); deskMenu.TourCar("garage", mine.id); yield return DeskSecs(5f, 60); DeskShot("shop_10_garage_after"); deskBad.RemoveAll(x => x.EndsWith("no camera to picture"));
+        }
+
         /// <summary>A press, and the longest frame of the two seconds after it.</summary>
         IEnumerator InspectFree(string what, Action press)
         {
