@@ -22,7 +22,11 @@ namespace PSXRacing.LifeSim
         {
             ("", "AS CAST", Color.white, new Color(0.66f, 0.67f, 0.69f)), ("graphite", "GRAPHITE", new Color(0.46f, 0.47f, 0.50f), new Color(0.27f, 0.28f, 0.30f)), ("gold", "GOLD", new Color(1.20f, 0.86f, 0.38f), new Color(0.78f, 0.58f, 0.25f)),
             ("bronze", "BRONZE", new Color(0.80f, 0.53f, 0.32f), new Color(0.47f, 0.31f, 0.19f)), ("white", "WHITE", new Color(1.55f, 1.55f, 1.52f), new Color(0.93f, 0.93f, 0.91f)), ("black", "BLACK", new Color(0.20f, 0.20f, 0.21f), new Color(0.09f, 0.09f, 0.10f)),
+            ("red", "CANDY RED", new Color(1.15f, 0.13f, 0.12f), new Color(0.60f, 0.07f, 0.08f)),   // (kept back for the one who never let them down)
         };
+        public const int RarePaint = 6;
+        /// <summary>How many colors he is shown.</summary>
+        public static int Shown(LifeState s) => PlaceShops.Family(s, PlaceShops.WheelsId) ? Paints.Length : RarePaint;
         public static int PaintOf(string key) { string c = Is(key) ? Part(key, 2) : ""; for (int i = 0; i < Paints.Length; i++) if (Paints[i].id == c) return i; return 0; }
         public static string InPaint(string key, int paint) => Part(key, 0) + ":" + Part(key, 1) + ":" + Paints[Mathf.Clamp(paint, 0, Paints.Length - 1)].id;
 
@@ -117,6 +121,7 @@ namespace PSXRacing.LifeSim
         public static string No(LifeState s, OwnedCar car, CarSpec spec, string key, bool his)
         {
             if (s == null || car == null || spec == null || (his ? !s.wheelRack.Contains(key) : Tag(s, car, spec, key) <= 0)) return "NOT FOR SALE";
+            if (!his && PaintOf(key) >= Shown(s)) return "NOT FOR SALE";
             if (!PlaceShops.Here(s, PlaceShops.WheelsId)) return "PAID AT THE COUNTER";
             if (!car.noWheels && WheelSets.Current(car, spec) == key) return "ON YOUR CAR NOW";
             if (his && !CarHere(s)) return "YOUR CAR IS AT HOME"; int p = his ? MountFee : Price(s, car, spec, key); return s.money < p ? MenuKit.Money(p - s.money) + " SHORT" : null;

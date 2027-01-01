@@ -31,7 +31,7 @@ namespace PSXRacing.EditorTools
             {
                 Page("clothes_in", PlaceShops.ClothesPage, PlaceShops.ClothesId, "", Made); Page("clothes_jacket", PlaceShops.ClothesPage, PlaceShops.ClothesId, "top_014", Made); Page("clothes_rare", PlaceShops.ClothesPage, PlaceShops.ClothesId, "top_019", s => { Made(s); Well(s, PlaceShops.ClothesId, 6); });
                 Page("clothes_shoes", PlaceShops.ClothesPage, PlaceShops.ClothesId, "shoes_001", Made); Page("clothes_hat", PlaceShops.ClothesPage, PlaceShops.ClothesId, "hat_017", Made); Page("clothes_ready", PlaceShops.ClothesPage, PlaceShops.ClothesId, "bottom_080", s => { }); Page("clothes_ways", PlaceShops.ClothesPage, null, "", Made);
-                Page("wheels_in", PlaceShops.WheelsPage, null, "", Drove(s => { })); Page("wheels_gold", PlaceShops.WheelsPage, null, ":gold", Drove(s => { s.wheelRack.Add("fd_91"); s.wheelRack.Add("gtr_99"); }));
+                Page("wheels_in", PlaceShops.WheelsPage, null, "", Drove(s => { })); Page("wheels_gold", PlaceShops.WheelsPage, null, ":gold", Drove(s => { s.wheelRack.Add("fd_91"); s.wheelRack.Add("gtr_99"); })); Page("wheels_red", PlaceShops.WheelsPage, null, ":red", Drove(s => Well(s, PlaceShops.WheelsId, 6)));
             }
             finally { Town.TownReturn.Clear(); LifeHomePreview.afterStart = null; LifeSimManager.UseCareerSave(); }
             Debug.Log("[LifePc148] shops154 pages -> " + dir + (cut == 0 ? ", no label clipped" : ", CLIPPED " + cut));

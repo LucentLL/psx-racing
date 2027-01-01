@@ -47,8 +47,8 @@ namespace PSXRacing.LifeSim
                     go.pivot = Vector2.zero; go.anchoredPosition = r.position; var c = b.colors; c.normalColor = new Color(1f, 1f, 1f, 0f); c.highlightedColor = new Color(1f, 1f, 1f, 0.08f); c.pressedColor = new Color(1f, 0.8f, 0.3f, 0.16f); c.selectedColor = new Color(1f, 0.78f, 0.30f, 0.12f); c.fadeDuration = 0.06f; b.colors = c;
                     b.onClick.AddListener(() => { Pick(k); MenuNav.Select(buy.interactable || k.his ? (Selectable)buy : dyes[0]); }); go.gameObject.AddComponent<OnCursor>().come = () => Pick(k);
                 }
-                buyW = CdTight ? 170f : 210f; float dw = 46f, M = 14f, row = top - barH + M + 50f; buyAt = left + wide - M - buyW; dyesAt = buyAt - 16f - 6f * (dw + 5f);
-                for (int i = 0; i < 6; i++) { int k = i; var b = home.CdButton("Btn_SHOP_COLOR_" + i, dyesAt + i * (dw + 5f), row, dw, 50f, CdPressBg, () => Dye(k), 8f); dyes.Add(b); var ink = MenuKit.Stretch(b.transform, "Dye", Vector2.zero, Vector2.one, 5f, 5f, 5f, -5f, WheelKinds.Paints[i].chip); ink.GetComponent<Image>().raycastTarget = false; }
+                buyW = CdTight ? 170f : 210f; int inks = WheelKinds.Shown(s); float dw = inks > 6 ? 39f : 46f, M = 14f, row = top - barH + M + 50f; buyAt = left + wide - M - buyW; dyesAt = buyAt - 16f - inks * (dw + 5f);
+                for (int i = 0; i < inks; i++) { int k = i; var b = home.CdButton("Btn_SHOP_COLOR_" + i, dyesAt + i * (dw + 5f), row, dw, 50f, CdPressBg, () => Dye(k), 8f); dyes.Add(b); var ink = MenuKit.Stretch(b.transform, "Dye", Vector2.zero, Vector2.one, 5f, 5f, 5f, -5f, WheelKinds.Paints[i].chip); ink.GetComponent<Image>().raycastTarget = false; }
                 buy = home.CdButton("Btn_SHOP_BUY", buyAt, row, buyW, 50f, MenuKit.Accent, Buy, 10f); said = PlaceShops.Says(s, PlaceShops.WheelsId); Words();
             }
 
@@ -57,14 +57,15 @@ namespace PSXRacing.LifeSim
                 Color steel = new Color(0.72f, 0.73f, 0.75f), rubber = new Color(0.035f, 0.035f, 0.037f), counter = new Color(0.16f, 0.17f, 0.19f); float R = 0.31f; var kinds = WheelKinds.Stock(spec);
                 // six places on the wall: every kind in as many colors as there is room for
                 const int places = 6; var each = new int[kinds.Count]; for (int i = 0; i < places; i++) each[i % kinds.Count]++;
-                int n = 0; for (int k = 0; k < kinds.Count && n < places; k++) for (int c = 0; c < each[k]; c++, n++) Add(WheelKinds.InPaint(kinds[k], c), false, new Vector3(-1.22f + n % 3 * 1.22f, n < 3 ? 2.16f : 1.38f, -0.17f), R);
+                int n = 0; for (int k = 0; k < kinds.Count && n < places; k++) for (int c = 0; c < each[k]; c++, n++) Add(WheelKinds.InPaint(kinds[k], c), false, new Vector3(-1.30f + n % 3 * 1.18f, n < 3 ? 2.16f : 1.38f, -0.17f), R);
                 foreach (var t in things) { room.Box(new Vector3(t.at.x, t.at.y, -0.05f), new Vector3(0.05f, 0.05f, 0.10f), ShopRoom.Chrome, steel, 0.8f); }
+                if (WheelKinds.Shown(s) > WheelKinds.RarePaint) Add(WheelKinds.InPaint(kinds[0], WheelKinds.RarePaint), false, new Vector3(1.62f, 0.755f + R, -0.62f), R);   // (the set they kept back, on the tires)
                 // his own, out of the garage: on a low rack before the wall
                 room.Box(new Vector3(-0.35f, 0.10f, -0.62f), new Vector3(2.95f, 0.05f, 0.50f), ShopRoom.Painted, counter, 0.5f); foreach (float x in new[] { -1.75f, 1.05f }) room.Box(new Vector3(x, 0.05f, -0.62f), new Vector3(0.05f, 0.10f, 0.46f), ShopRoom.Painted, counter, 0.5f); room.Box(new Vector3(-0.35f, 0.46f, -0.42f), new Vector3(2.95f, 0.035f, 0.035f), ShopRoom.Chrome, steel, 0.8f);
                 var mine = new List<string>(); foreach (var k in s.wheelRack) if (!mine.Contains(k) && mine.Count < 4) mine.Add(k); for (int i = 0; i < mine.Count; i++) Add(mine[i], true, new Vector3(-1.45f + i * 0.73f, 0.125f + R, -0.62f), R);
                 // tires, for the look of it
-                tire = Tire(); var black = room.Stuff(ShopRoom.Painted, rubber, 0.25f); for (int i = 0; i < 4; i++) room.Put("Tires", tire, black, new Vector3(1.62f + (i % 2) * 0.02f, 0.11f + i * 0.215f, -0.55f), Quaternion.Euler(0f, 0f, 90f));
-                var l = new List<Vector4>(); foreach (var t in things) if (!t.his) l.Add(new Vector4(t.at.x, t.at.y, t.r * 0.9f, t.r * 0.9f)); l.Add(new Vector4(1.62f, 0.44f, 0.32f, 0.44f)); room.Shades(l);
+                tire = Tire(); var black = room.Stuff(ShopRoom.Painted, rubber, 0.25f); for (int i = 0; i < 3; i++) room.Put("Tires", tire, black, new Vector3(1.62f + (i % 2) * 0.02f, 0.11f + i * 0.215f, -0.55f), Quaternion.Euler(0f, 0f, 90f));
+                var l = new List<Vector4>(); foreach (var t in things) if (!t.his) l.Add(new Vector4(t.at.x, t.at.y, t.r * 0.9f, t.r * 0.9f)); l.Add(new Vector4(1.62f, 0.33f, 0.32f, 0.33f)); room.Shades(l);
             }
 
             void Add(string key, bool his, Vector3 at, float r)
