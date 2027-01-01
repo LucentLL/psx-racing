@@ -74,7 +74,8 @@ namespace PSXRacing.EditorTools
         /// <summary>
         /// ONE CAR'S NEW SHELL, EVERYTHING THAT IS MEASURED OFF IT, in one go: the shell itself, its HD set, the arches, mirrors, cockpit fit,
         /// chase silhouette, open floors. The tables are written whole; what is not this car's has to come out as it was (git diff).
-        /// PSX_SWAP_KEY, PSX_SWAP_DIR (the folder under tools/carmodels/converted), PSX_CAR_HD_SRC; PSX_SWAP_STEPS names the ones to run.
+        /// PSX_SWAP_KEY, PSX_SWAP_DIR (the folder under tools/carmodels/converted), PSX_CAR_HD_SRC; PSX_SWAP_STEPS names the ones to run,
+        /// PSX_SWAP_FROM a folder of files to lay over the project first.
         /// Log: PSXRacing_carswap.txt.
         /// </summary>
         public static void SwapBatch()
@@ -89,6 +90,13 @@ namespace PSXRacing.EditorTools
                 try { r = work(); } catch (Exception e) { r = "FAIL " + e; }
                 if (r.Contains("FAIL")) ok = false;
                 log.Add($"== {name} ({sw.Elapsed.TotalSeconds:0} s)\n{r}"); File.WriteAllLines(outFile, log);
+            }
+            string from = Environment.GetEnvironmentVariable("PSX_SWAP_FROM");   // (a folder laid over the project first: the new files, after pictures of the old car)
+            if (!string.IsNullOrEmpty(from))
+            {
+                string root = Path.GetDirectoryName(Application.dataPath); int n = 0;
+                foreach (var f in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) { string to = Path.Combine(root, f.Substring(from.Length).TrimStart('\\', '/')); Directory.CreateDirectory(Path.GetDirectoryName(to)); File.Copy(f, to, true); File.SetLastWriteTimeUtc(to, DateTime.UtcNow); n++; }
+                AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); log.Add(n + " files laid over the project");
             }
             void Set(string n, string v) => Environment.SetEnvironmentVariable(n, v);
             Step("shell", () => { CarModelBaker.BakeKeys(new[] { key }); return string.Join("\n", CarModelBaker.LastLog); });

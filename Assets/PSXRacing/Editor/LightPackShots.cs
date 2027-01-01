@@ -18,10 +18,11 @@ namespace PSXRacing.EditorTools
     /// even tan and the cars flat). A real night race is started, the field is let run until traffic is about, then everybody is stood where
     /// LP_SCENES says and one picture is taken a scene and a variant, as the player gets it (halation and the display's blit included).
     ///   LP_VENUE BlueRidge, LP_CAR / LP_SHELL / LP_SKIN the own car, LP_RIVALS "spec;spec", LP_LEFT metres to the finish at the own car
-    ///   LP_SCENES  a file: name|P:ds,lat,turn R0:ds,lat,turn T0:ds,lat,turn|chase or x,y,z,yaw,pitch,fov in the own car's frame|lights (all, own)|own car's open panels (CarParts bits, 1 = hood)
+    ///   LP_SCENES  a file: name|P:ds,lat,turn R0:ds,lat,turn T0:ds,lat,turn|chase, seat or x,y,z,yaw,pitch,fov in the own car's frame|lights (all, own)|own car's open panels (CarParts bits, 1 = hood)|hour|switches (as in LP_VARS)
     ///              (ds metres ahead of the spot, lat metres right of the path; a car that is not named is put far away)
     ///   LP_VARS    name:Type.Member=value,...;name:...   every variant of every scene (static members, set back afterwards)
     ///   LP_TOD     the hour (TimeOfDay's number), else night
+    ///   LP_THEN    a static method (Type.Method) run in the same editor after the pictures, out of play mode
     ///   LP_ROWS    his LAB rows by id, all set to NEW / ON before the scene loads
     ///   LP_MOVE    a scene's name: it is driven at LP_KMH for LP_SECS, 30 pictures a second, and the brightness of the road and the car ahead is
     ///              written down for every frame (flicker)
@@ -91,6 +92,17 @@ namespace PSXRacing.EditorTools
                 LabSwitches.Set(r, true, false); if (r.when == LabWhen.NextLoad) write.Invoke(null, new object[] { r, true }); n++;
             }
             Line(n + " of his rows on" + (none != "" ? "; not here:" + none : ""));
+        }
+
+        internal static void Then(PlayModeStateChange s)
+        {
+            if (s != PlayModeStateChange.EnteredEditMode) return;
+            EditorApplication.playModeStateChanged -= Then; string what = Env("LP_THEN", ""); int d = what.LastIndexOf('.'); Line("then " + what);
+            EditorApplication.delayCall += () =>
+            {
+                try { typeof(LightPackShots).Assembly.GetType("PSXRacing.EditorTools." + what.Substring(0, d)).GetMethod(what.Substring(d + 1)).Invoke(null, null); }
+                catch (Exception e) { Line("THEN FAILED " + e); EditorApplication.Exit(1); }
+            };
         }
 
         static void OnState(PlayModeStateChange s)
@@ -188,19 +200,23 @@ namespace PSXRacing.EditorTools
                 foreach (var c in cars) if (c.cc != null && c.here && !c.rb.isKinematic) { c.up = Mathf.Max(0.02f, HeightNow(c)); c.rb.isKinematic = true; Put(c, 0f); }
                 bool own = f.Length > 3 && f[3] == "own"; foreach (var c in cars) if (c.l != null) c.l.enabled = c.here && (!own || c.id == "P");
                 { var b = me.GetComponent<CarBody>(); int open = f.Length > 4 ? int.Parse(f[4], Inv) : 0; CarParts.Set(b.bodyFilter, b.Def, open, true); }
-                var cam = Camera.main; bool chase = f[2] == "chase"; rig.enabled = chase;
+                int hour = f.Length > 5 && f[5] != "" ? int.Parse(f[5], Inv) : -1; var gl = FindFirstObjectByType<PSXGlobals>();
+                if (hour >= 0 && hour != TimeOfDay.Current && gl != null && gl.sun != null) { TimeOfDay.Apply(hour, gl.sun); gl.Apply(); CarLights.SetAll(TimeOfDay.At(hour).lightsOn); }
+                var mine = f.Length > 6 ? Turn(f[6]) : new List<Action>();
+                var cam = Camera.main; bool seat = f[2] == "seat", chase = seat || f[2] == "chase"; rig.enabled = chase; ChaseCamera.PreviewView(seat ? ChaseCamera.View.Cockpit : ChaseCamera.View.Chase);
                 if (!chase) { var v = f[2].Split(',').Select(x => float.Parse(x, Inv)).ToArray(); var o = me.transform; cam.transform.SetPositionAndRotation(o.TransformPoint(new Vector3(v[0], v[1], v[2])), o.rotation * Quaternion.Euler(v[4], v[3], 0f)); if (v.Length > 5) cam.fieldOfView = v[5]; }
-                for (int i = 0; i < 60; i++) yield return null;
+                for (int i = 0; i < EnvF("LP_SETTLE", 60f); i++) yield return null;
                 if (Env("LP_MOVE", "") == f[0]) { foreach (var x in Vars()) { var back = Turn(x.sets); yield return Move(cam, f[0] + "_" + x.name); foreach (var b in back) b(); } }
                 else foreach (var x in Vars())
                 {
                     var back = Turn(x.sets); for (int i = 0; i < 6; i++) yield return null;
                     yield return Grab(cam, f[0] + "_" + x.name); foreach (var b in back) b();
                 }
+                foreach (var b in mine) b();
                 Line($"{f[0]}: own car at {me.transform.position:0.0}, {Vector3.Dot(me.transform.up, Vector3.up):0.00}; {CarLights.PushedCount} lamps in the table; light on the road ahead (3, 8, 15, 30 m): " +
                      string.Join(" ", new[] { 3f, 8f, 15f, 30f }.Select(d => { Spot(d, 1.6f, 0f, out var p, out _, out var up); var b = CarLights.BeamLightAt(p, up); return b.x.ToString("0.00", Inv); })));
             }
-            Line("DONE"); EditorApplication.Exit(0);
+            Line("DONE"); if (Env("LP_THEN", "") == "") EditorApplication.Exit(0); else { EditorApplication.playModeStateChanged += LightPackShots.Then; EditorApplication.ExitPlaymode(); }
         }
 
         float HeightNow(Car c)
