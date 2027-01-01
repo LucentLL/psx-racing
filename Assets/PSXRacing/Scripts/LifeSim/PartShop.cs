@@ -151,7 +151,7 @@ namespace PSXRacing.LifeSim
             l.mod == Upgrades.Mod.Supercharger ? "blower" : l.kit || l.key == "engine_boost" ? "turbo" : GroupIcon(l.group);
 
         /// <summary>A line's title on its page: the ladder of a car with a factory blower is not a build without boost.</summary>
-        public static string LineTitle(CarSpec spec, Line l) => l.key == "engine_na" && spec != null && spec.IsSupercharged ? "ENGINE + BLOWER" : l.name;
+        public static string LineTitle(CarSpec spec, Line l) => l.key == "engine_na" && spec != null && spec.IsSupercharged ? "ENGINE + BLOWER" : Upgrades.PartWords(spec, l.name);
 
         // ---------------- where the car stands on a line ----------------
 
@@ -450,6 +450,14 @@ namespace PSXRacing.LifeSim
             string k = l.IsLadder ? l.key + stage : l.key;
             bool off = SheetFor(spec, l) != null && SheetFor(spec, l).TurboOff;
             if (off && k == "engine_na1") return "The turbo and its pipes come off. Manifolds of its own, a free exhaust and a re-mapped ECU let the engine breathe by itself. It makes less than it did with the boost, and it answers the throttle at once. The other three stages build on it.";
+            if (spec != null && spec.IsRotary)
+                switch (k)
+                {
+                    case "engine_na2": return "The ports in the housings are opened up and a re-mapped ECU feeds the extra air. The power arrives with the revs and answers the throttle at once: no lag.";
+                    case "engine_na3": return "A second port is cut beside the first one and the rotors squeeze harder. The engine pulls to the redline without running out of breath. From here on it takes only a little boost.";
+                    case "engine_na4": return "Balanced rotors, stronger seals, very high compression: all this engine can give without boost. A turbo build ends higher. This one never makes you wait.";
+                    case "pistons": return "Rotors with a deeper dish. They bring the compression of an engine that was built to breathe by itself down to what boost likes, so a turbo or a blower can give all it has.";
+                }
             if (off && k == "engine_na4") return "Forged inside, higher compression, balanced and blueprinted: all this engine can give without boost. A turbo build ends higher. This one never makes you wait.";
             if (off && k == "supercharger") return "The turbo comes off and a belt-driven Roots blower takes its place. It pushes from idle, so there is no lag, and it whines. The gain is " + Mathf.RoundToInt((CarTune.SuperchargerPeak - 1f) * 100f) + "% low down and fades to " + Mathf.RoundToInt((CarTune.SuperchargerTop - 1f) * 100f) + "% at the redline, over the engine without its turbo. Every NA stage goes on under it.";
             switch (k)

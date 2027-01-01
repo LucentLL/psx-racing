@@ -64,7 +64,7 @@ namespace PSXRacing.LifeSim
             float ly = y - ph - 10f;
             // One block of text, the hint in it as the last line: where a word wraps depends on the screen, and two
             // blocks placed by a measured height lay over each other at 3840 x 2160 (seen 12-22).
-            string about = PsComp(car, spec, line, stage) ?? PartShop.About(spec, line, stage), aside = PsAside(car, spec, line, stage);
+            string about = Upgrades.PartWords(spec, PsComp(car, spec, line, stage)) ?? PartShop.About(spec, line, stage), aside = PsAside(car, spec, line, stage);
             string all = aside == "" ? about : about + "\n<color=#" + ColorUtility.ToHtmlStringRGB(MenuKit.Accent) + ">" + aside + "</color>";
             var told = MenuKit.Para(body, all, slack > 80f ? 22 : 20, new Vector2(0.5f, 1f), new Vector2(ColL + 4f, ly), out float toldH,
                 TextAnchor.UpperLeft, Color.white, lw - 8f);
@@ -197,7 +197,7 @@ namespace PSXRacing.LifeSim
             if ((blower || ladder.kit) && (car.pistons > 0 || PartShop.HighComp(S, car) > 0 && (blower || shut == null)))
             {
                 var o = Upgrades.OfferFor(S, car, spec, Upgrades.Mod.LowPistons);
-                var n = new PartNode { id = 5, txt = "PISTONS", own = car.pistons > 0, coming = Upgrades.ModJob(S, car, Upgrades.Mod.LowPistons) != null };
+                var n = new PartNode { id = 5, txt = Upgrades.PartWords(spec, "PISTONS"), own = car.pistons > 0, coming = Upgrades.ModJob(S, car, Upgrades.Mod.LowPistons) != null };
                 n.open = !n.own && !n.coming && o.available;
                 n.order = n.open && WorkOrder.Picked(car, PartShop.Find("pistons")) > 0;
                 n.next = n.order;
@@ -306,7 +306,7 @@ namespace PSXRacing.LifeSim
             {
                 int Full(EnginePaths.Path p) => EnginePaths.Full(spec, p, !Upgrades.LowComp(S, car));
                 return spec.ThreeWays
-                    ? "Fully built: " + Full(EnginePaths.Path.Natural) + " hp without boost, " + Full(EnginePaths.Path.Blower) + " hp with a blower, " + Full(EnginePaths.Path.Turbo) + " hp with a turbo."
+                    ? "Fully built: " + Full(EnginePaths.Path.Natural) + " hp without boost, " + (spec.Ways > 2 ? Full(EnginePaths.Path.Blower) + " hp with a blower, " : "") + Full(EnginePaths.Path.Turbo) + " hp with a turbo."
                     : "Fully built: " + Full(spec.IsTurbo ? EnginePaths.Path.Turbo : EnginePaths.Path.Blower) + " hp.";
             }
             if (line.IsLadder && line.kind == Upgrades.Kind.Brakes)
@@ -517,9 +517,9 @@ namespace PSXRacing.LifeSim
             const float Bh = 58f;
             float btnTop = PsFloor + Bh;
             PsPanel(x, y, w, Mathf.Min(150f, y - btnTop - 8f), "lock", MenuKit.Accent, EvFit(w - 110f, 26, true, Upgrades.CompHigh, "TOO MUCH COMPRESSION"),
-                "The kit stops at " + CarSpec.ToHp(spec.CapHp(PartShop.HighComp(S, car))) + " hp. Other pistons open the rest.");
+                "The kit stops at " + CarSpec.ToHp(spec.CapHp(PartShop.HighComp(S, car))) + " hp. " + Upgrades.PartWords(spec, "Other pistons open the rest."));
             var o = Upgrades.OfferFor(S, car, spec, Upgrades.Mod.LowPistons);
-            PsBig("LOW-COMPRESSION PISTONS   " + MenuKit.Money(o.price), o.available ? "" : PsUpper(o.blockedReason), x, btnTop, w, Bh,
+            PsBig(Upgrades.PartWords(spec, "LOW-COMPRESSION PISTONS   ") + MenuKit.Money(o.price), o.available ? "" : PsUpper(o.blockedReason), x, btnTop, w, Bh,
                 () => { partLine = "pistons"; partStage = 0; partHow = -1; focusAfterRebuild = "stage5"; Rebuild(); }, true, "topistons");
         }
 

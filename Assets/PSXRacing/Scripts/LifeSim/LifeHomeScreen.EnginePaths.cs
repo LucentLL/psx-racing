@@ -89,14 +89,16 @@ namespace PSXRacing.LifeSim
             float ow = EvTextW(Of, 20, false) * PsSq + 6f;
             EvLine(Of, 20, r + 6f - ow, top, ow, 32f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, PsSq);
             r -= ow + 12f;
-            if (comp != "" && r - x > 60f) word = EvFit(r - x, 20, false, word + ", " + comp, tall ? word : comp, tall ? word : car.pistons > 0 ? "LOW-COMPRESSION PISTONS" : comp);
+            comp = Upgrades.PartWords(spec, comp);
+            if (comp != "" && r - x > 60f) word = EvFit(r - x, 20, false, word + ", " + comp, tall ? word : comp, tall ? word : car.pistons > 0 ? Upgrades.PartWords(spec, "LOW-COMPRESSION PISTONS") : comp);
             if (r - x > 60f) EvLine(word, 20, x, top, r - x, 32f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, PsSq);
             if (tall)
-                EvLine(car.pistons > 0 ? "Low-compression pistons are in it: it takes all the boost a turbo or a blower gives. Back to stock takes them out as well."
+                EvLine(Upgrades.PartWords(spec, car.pistons > 0 ? "Low-compression pistons are in it: it takes all the boost a turbo or a blower gives. Back to stock takes them out as well."
+                     : high > 0 && spec.NoBlower != null ? "It runs without its turbo. Back to stock puts the turbo back on, and the parts sell for half."
                      : high > 0 ? "This engine has " + (high >= 4 ? "very high" : "high") + " compression: a turbo or a blower gives it only a little, until low-compression pistons are in it."
                      : spec.Factory.IsTurbo && spec.ThreeWays ? "It came with a turbo. The first part you fit chooses its way. Back to stock puts the turbo back on, and the parts sell for half."
                      : spec.CanFitTurboKit ? "One engine, one way: the first part you fit chooses it. Back to stock opens the others again, and the parts sell for half."
-                                           : "It came from the factory with its " + (spec.IsTurbo ? "turbo" : "blower") + ". Each stage is built on the one before it.",
+                                           : "It came from the factory with its " + (spec.IsTurbo ? "turbo" : "blower") + ". Each stage is built on the one before it."),
                     20, ColL + 14f, y - 36f, ColW - 28f, 24f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, PsSq);
             return y - h - 8f;
         }
@@ -105,7 +107,7 @@ namespace PSXRacing.LifeSim
         string EpState(OwnedCar car, CarSpec spec, EnginePaths.Row r, out Color ink)
         {
             ink = PsGrey;
-            if (r.never != null) return "NOT OFFERED YET";
+            if (r.never != null) return r.path == EnginePaths.Path.Blower && spec.NoBlower != null ? "NOT FOR THIS ENGINE" : "NOT OFFERED YET";
             int fitted = Upgrades.GetStage(car, Upgrades.Kind.Power);
             if (r.shut)
             {
@@ -215,7 +217,7 @@ namespace PSXRacing.LifeSim
             }
             ty -= Cell + 2f;
             string jobs = r.jobs == 0 && r.blowerPrice == 0 ? r.stage + " OF " + Upgrades.MaxStage + " STAGES ARE ON"
-                        : (r.pistonPrice > 0 ? "PISTONS + " : "") + (r.blowerPrice > 0 ? r.jobs > 0 ? "BLOWER + " : "THE BLOWER, " : "") + (r.jobs == 0 ? "" : r.stage + r.coming > 0 ? r.jobs + (r.jobs == 1 ? " STAGE LEFT, " : " STAGES LEFT, ") : r.jobs + " STAGES, ") + r.days + " DAYS";
+                        : (r.pistonPrice > 0 ? Upgrades.PartWords(spec, "PISTONS + ") : "") + (r.blowerPrice > 0 ? r.jobs > 0 ? "BLOWER + " : "THE BLOWER, " : "") + (r.jobs == 0 ? "" : r.stage + r.coming > 0 ? r.jobs + (r.jobs == 1 ? " STAGE LEFT, " : " STAGES LEFT, ") : r.jobs + " STAGES, ") + r.days + " DAYS";
             void Say(string s, Color c, bool bold)
             {
                 EvLine(s, 20, X(Pad), ty, iw, Row, c, TextAnchor.MiddleLeft, bold, p, 0.84f);
@@ -264,7 +266,7 @@ namespace PSXRacing.LifeSim
 
         /// <summary>Is this line drawn with the blower before its stages?</summary>
         bool EpWithBlower(OwnedCar car, CarSpec spec, PartShop.Line line) =>
-            spec.CanFitTurboKit && !car.turbo && (line.mod == Upgrades.Mod.Supercharger || line.mod == Upgrades.Mod.LowPistons && WorkOrder.Picked(car, PartShop.Find("turbo_kit")) == 0 || line.key == "engine_na" && (car.supercharged || engineWay == EnginePaths.Path.Blower));
+            spec.CanFitTurboKit && spec.NoBlower == null && !car.turbo && (line.mod == Upgrades.Mod.Supercharger || line.mod == Upgrades.Mod.LowPistons && WorkOrder.Picked(car, PartShop.Find("turbo_kit")) == 0 || line.key == "engine_na" && (car.supercharged || engineWay == EnginePaths.Path.Blower));
     }
 
     /// <summary>The chart on an engine's way: two lines on one scale, a dot at the peak. Its words are the page's.</summary>
