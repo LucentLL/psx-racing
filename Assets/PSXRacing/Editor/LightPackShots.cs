@@ -155,7 +155,7 @@ namespace PSXRacing.EditorTools
             foreach (var mb in me.GetComponents<MonoBehaviour>()) if (mb is PlayerCarInput) mb.enabled = false;
             string shell = Env("LP_SHELL", "fastback_96");
             if (shell != "") Dress(me, shell, Env("LP_SKIN", "white"));
-            Time.captureFramerate = 30;
+            Time.captureFramerate = 30; var eye = Camera.main; bool soft = EnvF("LP_SOFT", 0f) > 0f; if (soft) { eye.enabled = false; eye.GetComponent<ChaseCamera>().enabled = false; }
             while (rm.State == RaceManager.RaceState.Countdown) yield return null;
             for (int i = 0; i < 30 * EnvF("LP_RUN", 14f); i++) yield return null;
             var ts = TrafficSystem.Instance; if (ts != null) ts.enabled = false;
@@ -168,7 +168,7 @@ namespace PSXRacing.EditorTools
             s0 = Env("LP_LEFT", "") != "" ? Mathf.Repeat(fin - EnvF("LP_LEFT", 6760f), len) : Env("LP_AT", "") != "" ? EnvF("LP_AT", 0f) : at + EnvF("LP_AHEAD", 0f);
             Line($"race {UnityEngine.SceneManagement.SceneManager.GetActiveScene().name}: path {len:0} m, spacing {path.spacing:0.00}, finish at {fin:0}, own car at {at:0} after the run, the spot s {s0:0}; cars {string.Join(" ", cars.Select(c => c.id + "=" + (c.cc != null && c.cc.GetComponent<CarBody>() != null && c.cc.GetComponent<CarBody>().Def != null ? c.cc.GetComponent<CarBody>().Def.name : c.t.name)))}");
             { var h = new StringBuilder("the road's turn from the spot on, degrees a 10 m:"); PathAt(s0, out var t0); for (float d = 10f; d <= 200f; d += 10f) { PathAt(s0 + d, out var t1); h.Append(' ').Append(Vector3.SignedAngle(t0, t1, Vector3.up).ToString("0", Inv)); t0 = t1; } Line(h.ToString()); }
-            var rig = Camera.main.GetComponent<ChaseCamera>();
+            var rig = eye.GetComponent<ChaseCamera>(); calmNeed = soft ? 2 : 3; Line($"ready after {Time.realtimeSinceStartup - born:0} s");
             foreach (var l in File.ReadAllLines(Env("LP_SCENES", "")))
             {
                 var f = l.Split('|'); if (f.Length < 3 || l[0] == '#') continue;
@@ -189,9 +189,10 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i < 40; i++) yield return new WaitForFixedUpdate();
                 foreach (var c in cars) if (c.cc != null && c.here && !c.rb.isKinematic) { c.up = Mathf.Max(0.02f, HeightNow(c)); c.rb.isKinematic = true; Put(c, 0f); }
                 bool own = f.Length > 3 && f[3] == "own"; foreach (var c in cars) if (c.l != null) c.l.enabled = c.here && (!own || c.id == "P");
-                var cam = Camera.main; bool chase = f[2] == "chase"; rig.enabled = chase;
-                if (!chase) { var v = f[2].Split(',').Select(x => float.Parse(x, Inv)).ToArray(); var o = me.transform; cam.transform.SetPositionAndRotation(o.TransformPoint(new Vector3(v[0], v[1], v[2])), o.rotation * Quaternion.Euler(v[4], v[3], 0f)); if (v.Length > 5) cam.fieldOfView = v[5]; }
-                for (int i = 0; i < 60; i++) yield return null;
+                // (the chase camera stays on for a picture from elsewhere too: without one the paint has no world to mirror, CarReflections)
+                var cam = eye; view = f[2] == "chase" ? null : f[2].Split(',').Select(x => float.Parse(x, Inv)).ToArray();
+                if (soft) { for (int i = 0; i < 20; i++) yield return null; rig.enabled = true; for (int i = 0; i < 2; i++) yield return null; }
+                else { rig.enabled = true; for (int i = 0; i < 60; i++) yield return null; }
                 if (Env("LP_MOVE", "") == f[0]) { foreach (var x in Vars()) { var back = Turn(x.sets); yield return Move(cam, f[0] + "_" + x.name); foreach (var b in back) b(); } }
                 else foreach (var x in Vars())
                 {
@@ -222,10 +223,11 @@ namespace PSXRacing.EditorTools
             wornMat = CarWear.Make(cleanMat, CarModelLibrary.Load(dressed), k, wornMat); r.sharedMaterial = wornMat;
             Line($"{dressed} wear {s}: peel {k.peel:0.00}, rust {k.rust:0.00}, fade {k.fade:0.00}, coat {k.coat:0.00}; program {string.Join(" ", wornMat.shaderKeywords)}");
         }
-        static void Look(float[] v)
+        static float[] view; static int calmNeed = 3;
+        static void Look(Camera cam)
         {
-            var o = RaceManager.Instance.playerCar.transform; var cam = Camera.main; cam.GetComponent<ChaseCamera>().enabled = false;
-            cam.transform.SetPositionAndRotation(o.TransformPoint(new Vector3(v[0], v[1], v[2])), o.rotation * Quaternion.Euler(v[4], v[3], 0f)); cam.fieldOfView = v[5];
+            var v = view; if (v == null) return; var o = RaceManager.Instance.playerCar.transform;
+            cam.transform.SetPositionAndRotation(o.TransformPoint(new Vector3(v[0], v[1], v[2])), o.rotation * Quaternion.Euler(v[4], v[3], 0f)); if (v.Length > 5) cam.fieldOfView = v[5];
         }
 
         /// <summary>A worn own car: field 5 of a scene is shell/skin/paint (0 to 100); a variant "floor=0.35" is the shine the deadest paint keeps.</summary>
@@ -252,7 +254,7 @@ namespace PSXRacing.EditorTools
             {
                 // "wear=45+paint_fade+minor_rust": the own car's finish at that paint with those rows (CarWear); "cam=x/y/z/yaw/pitch/fov" off the car
                 if (s.StartsWith("wear=")) { Worn(s.Substring(5)); back.Add(() => Worn("")); continue; }
-                if (s.StartsWith("cam=")) { Look(s.Substring(4).Split('/').Select(x => float.Parse(x, Inv)).ToArray()); continue; }
+                if (s.StartsWith("cam=")) { view = s.Substring(4).Split('/').Select(x => float.Parse(x, Inv)).ToArray(); continue; }
                 if (s.StartsWith("floor=")) { floor = float.Parse(s.Substring(6), Inv); back.Add(() => floor = 0f); continue; }
                 if (s[0] == '_') { int g = s.IndexOf('='); string gn = s.Substring(0, g); Shader.SetGlobalFloat(gn, float.Parse(s.Substring(g + 1), Inv)); back.Add(() => Shader.SetGlobalFloat(gn, 0f)); continue; }
                 int e = s.IndexOf('='), d = s.LastIndexOf('.', e); var ty = typeof(CarLights).Assembly.GetType("PSXRacing." + s.Substring(0, d)); string m = s.Substring(d + 1, e - d - 1), val = s.Substring(e + 1);
@@ -269,9 +271,9 @@ namespace PSXRacing.EditorTools
         // (shaders compile many at a time beside the game; no picture is kept while one is missing: its place would be cyan)
         IEnumerator Grab(Camera cam, string name)
         {
-            for (int calm = 0, tries = 0; calm < 3 && tries < 4000; tries++)
+            for (int calm = 0, tries = 0; calm < calmNeed && tries < 4000; tries++)
             {
-                bool done = false; late = () => { if (wear >= 0f) PaintGloss.WriteAll(cars[0].t, Shine); Take(cam); done = true; }; while (!done) yield return null;
+                bool done = false; late = () => { if (wear >= 0f) PaintGloss.WriteAll(cars[0].t, Shine); Look(cam); Take(cam); done = true; }; while (!done) yield return null;
                 if (ShaderUtil.anythingCompiling) { calm = 0; System.Threading.Thread.Sleep(200); } else calm++;
             }
             File.WriteAllBytes(Path.Combine(LightPackShots.dir, name + "_" + LightPackShots.tag + ".jpg"), read.EncodeToJPG(93));
