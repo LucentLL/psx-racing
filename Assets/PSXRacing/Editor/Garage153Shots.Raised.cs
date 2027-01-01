@@ -12,16 +12,19 @@ namespace PSXRacing.EditorTools
 {
     /// <summary>
     /// garage154: the car in the garage as it stands - on its wheels, on stands, on the lift, without wheels - with an HD shell and another one,
-    /// a tall one and a van; where every shell of the list is held; then played (DeskPlayCheck.Raised.cs): INSPECT from below on stands and on the
-    /// lift, and what a frame of the page costs beside the page as it was. One editor start, no -quit, a picture device.
+    /// on the pages beside it too; then played (DeskPlayCheck.Raised.cs): INSPECT from below on stands and on the lift. PSX_CAR_HD=1 (the editor
+    /// draws no HD car and has no running gear without it), no -quit, a picture device. RaisedTimes: the room pressed (GaragePlay) and what a frame of
+    /// it costs beside the page as it was, no -quit, without a picture device. HeldTable: where every shell of the list is held.
     /// </summary>
     public static partial class Garage153Shots
     {
         public static void Raised()
         {
-            try { HeldTable(); RaisedPages(); } catch (Exception e) { Debug.LogError("[Garage154] THREW " + e); }
+            try { RaisedPages(); } catch (Exception e) { Debug.LogError("[Garage154] THREW " + e); }
             GarageRoom.Forget(); GarageRoom.On = true; LifePc148.Play("raised");
         }
+
+        public static void RaisedTimes() { GarageRoom.Forget(); GarageRoom.On = true; LifePc148.Play("raisedtimes"); }
 
         internal static void SavePicture(RenderTexture rt, string name)
         {
@@ -31,7 +34,6 @@ namespace PSXRacing.EditorTools
             File.WriteAllBytes(Path.Combine(Out, name + ".png"), t.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(t);
         }
 
-        static CarSpec First(string shell) => CarCatalog.All.FirstOrDefault(s => CarModelLibrary.KeyFor(s) == shell);
 
         static void RaisedPages()
         {
@@ -52,15 +54,12 @@ namespace PSXRacing.EditorTools
                     });
                 }
                 var W = Toolbox.Raise.Ground; var St = Toolbox.Raise.Stands; var L = Toolbox.Raise.Lift;
-                foreach (var (name, id) in new[] { ("hd", "nissan_240sx__96"), ("plain", First("bmw_e30")?.id ?? Spyder) })
+                foreach (var (name, id) in new[] { ("hd", "nissan_240sx__96"), ("mr2", Spyder) })
                 {
                     Page(name + "_wheels", id, W, false, one); Page(name + "_stands", id, St, false, name == "hd" ? Sizes : one);
                     Page(name + "_lift", id, L, false, name == "hd" ? Sizes : one); Page(name + "_off", id, St, true, one);
                 }
-                foreach (var shell in new[] { "landrover", "classic_van", "viper_gts" })
-                    if (First(shell) is CarSpec c) { Page(shell + "_lift", c.id, L, false, one); if (shell != "viper_gts") Page(shell + "_stands", c.id, St, false, one); }
                 Page("hd_lift_jackpage", "nissan_240sx__96", L, false, one, "garagejack"); Page("hd_lift_tools", "nissan_240sx__96", L, false, one, "toolbox");
-                GarageRoom.On = false; Page("old_page", "nissan_240sx__96", W, false, Sizes);
             }
             finally { GarageRoom.On = true; LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
             File.WriteAllText(Path.Combine(Out, "raised_sizes.txt"), px.ToString());
@@ -68,7 +67,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>Every shell of the list: where its sill is held, beside the plain figure the boxes under a car without wheels go by.</summary>
-        static void HeldTable()
+        public static void HeldTable()
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var v = new GameObject("Viewer").AddComponent<CarViewer>(); v.width = 390; v.height = 150;

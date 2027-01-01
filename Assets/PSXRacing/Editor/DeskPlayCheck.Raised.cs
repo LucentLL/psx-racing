@@ -7,8 +7,8 @@ using PSXRacing.LifeSim;
 
 namespace PSXRacing.EditorTools
 {
-    /// <summary>garage154, played: the car up in the room and down again with nothing left behind, INSPECT from below while it is up, and the time a
-    /// frame of MY CARS takes beside the page as it was. PSX_DESKSHOTS_PLAYONLY=raised, started by Garage153Shots.Raised.</summary>
+    /// <summary>garage154, played: the car up in the room and down again with nothing left behind, INSPECT from below while it is up
+    /// (PSX_DESKSHOTS_PLAYONLY=raised, Garage153Shots.Raised), and the time a frame of MY CARS takes beside the page as it was (raisedtimes).</summary>
     public partial class DeskPlayRunner
     {
         CarViewer TheViewer => Get<CarViewer>("viewer");
@@ -44,7 +44,7 @@ namespace PSXRacing.EditorTools
             {
                 Toolbox.SetRaise(S, car, up);
                 Set("inspectCarId", car.id); Set("benchCarId", car.id); Set("inspectComp", comp); Set("benchSubKey", part); Go("inspect");
-                float end = Time.realtimeSinceStartup + 60f; yield return Frames(6);
+                float end = Time.realtimeSinceStartup + 120f; yield return Frames(6);
                 while (Time.realtimeSinceStartup < end && !(TheViewer.LitSettled && Frame0(TheViewer))) yield return null;
                 yield return Frames(6);
                 var v = TheViewer; var held = GameObject.Find("HeldUp");
@@ -55,9 +55,6 @@ namespace PSXRacing.EditorTools
             Set("inspectComp", Inspection.Comp.Body); Set("benchSubKey", ""); Go("inspect"); yield return Frames(6);
             Ok(GameObject.Find("HeldUp") == null, "the whole car: nothing under it", TheViewer.Inspecting);
             CarViewer.InspectEase = ease; BenchPicture.Drawing = draw;
-            Toolbox.SetRaise(S, car, Toolbox.Raise.Ground);
-
-            yield return RoomTimes();
             JsonUtility.FromJsonOverwrite(clean, S);
         }
         static bool Frame0(CarViewer v) => v.Inspecting != CarViewer.InspectView.Under || v.GetComponentInChildren<InspectionGear>() == null || v.GetComponentInChildren<InspectionGear>().Inspecting;
@@ -65,6 +62,8 @@ namespace PSXRacing.EditorTools
         /// <summary>The page as it was and the room, the same car: the longest frame when the tab opens, and a frame at rest.</summary>
         IEnumerator RoomTimes()
         {
+            hardStop = Time.realtimeSinceStartup + 1800f;
+            Garage153Shots.RoomSave(true, 2, "nissan_240sx__96", "honda_civic_type_r__ek___97");
             DeskShots.Say("-- a frame of MY CARS, " + SystemInfo.graphicsDeviceName + ", " + Screen.width + "x" + Screen.height);
             int fps = Application.targetFrameRate, sync = QualitySettings.vSyncCount; Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
             var table = new List<string>(); var ft = new FrameTiming[1];
