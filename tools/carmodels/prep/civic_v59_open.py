@@ -1,5 +1,5 @@
 # The car that opens (run inside civic_v59.py). What the delivery leaves to its running gear and its own floor sheet is made good here:
-#   the cabin's floor (Floor_Cabin), turned to face up, in the sheet's dark texel
+#   the cabin's floor, v39's flat one
 #   dark panels between the front wheels and the open bay (an open hood showed the wheel and the road beside the car)
 #   backs for the loose covers where one could look through them from behind
 #   the slits beside the lower gate, which stays shut in the game
@@ -14,11 +14,8 @@ def add_tris(o, tris_w, uv=UV_DARK, off=None):   # world triangles into an objec
         n = (R @ (t[1] - t[0]).cross(t[2] - t[0]).normalized()).normalized(); nn += [tuple(n)] * 3
     bm.to_mesh(me); bm.free(); me.normals_split_custom_set(nn)
 bay = sc.objects["Bay"]; well = sc.objects["TrunkWell"]
-# ---- the cabin's floor
-for ob, pi, p in tris_of([floor]):   # beside the delivery's floor, out to the sills: the painted floor's back
-    c = (p[0] + p[1] + p[2]) / 3
-    if abs(c.x) > 0.5 and -1.0 < c.y < 0.94 and c.z < 0.33 and (p[1] - p[0]).cross(p[2] - p[0]).z < 0: CABIN.append([p[0] + Vector((0, 0, 0.002)), p[2] + Vector((0, 0, 0.002)), p[1] + Vector((0, 0, 0.002))])
-add_tris(well, CABIN); print("PREP cabin floor: %d triangles" % len(CABIN))
+# ---- the cabin's floor: v39's flat one (below, with the dashboard). The game lays its own carpet and seats on it; the delivery's pan has ribs and a
+# tunnel that come up through both, so its upper side stays out (its underside is the closed car's)
 # ---- what the delivery leaves out and v39 had (same frame, same sheet): dashboard, steering wheel, rear bench, and the bay's painted metal
 def add_faces(o, fs):   # (three corners, their places on the sheet, their normals or None) into an object
     me = o.data; MI = o.matrix_world.inverted(); R = o.matrix_world.to_3x3().inverted(); nn = [tuple(l.vector) for l in me.corner_normals]
@@ -41,7 +38,7 @@ for f in O39["TrunkWell"]:
     if c.y < -0.98:   # behind the bench only the side trim, as far as it stands inside the new skin
         if abs(c.x) < 0.42 or c.z < 0.42 or c.z > 1.02: continue
         if any((h := skin_tree.find_nearest(q))[0] is not None and h[3] < 0.05 and (q - h[0]).dot(h[1]) > -0.004 for q in f[0] + [c]): continue
-    elif c.z < 0.255 or c.z > (1.02 if -0.80 < c.y < -0.60 else 0.95): continue   # the old floor plate, the roof lining
+    elif c.z < 0.255 and (f[0][1] - f[0][0]).cross(f[0][2] - f[0][0]).normalized().z < 0.9 or c.z > (1.02 if -0.80 < c.y < -0.60 else 0.95): continue   # under the flat floor, the roof lining
     if all(have.find_nearest(q)[3] < 0.004 for q in f[0] + [c]): continue                         # the delivery has it
     cab.append(f)
 add_faces(well, cab); print("PREP dashboard and bench from v39: %d triangles" % len(cab))
