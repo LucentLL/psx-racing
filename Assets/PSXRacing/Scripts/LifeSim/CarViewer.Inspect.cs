@@ -197,6 +197,7 @@ namespace PSXRacing.LifeSim
             ShellInside(view == InspectView.Under);
             if (view == InspectView.Bay)
             {
+                if (step >= 2 && CarEngineBay.Of(bodyFilter) == null) step = 0;      // (the car was dressed anew: its bay goes in again)
                 if (step == 0) { CarEngineBay.Preload(bodyFilter, Shown, inspectSpec); step = 1; if (!playing) step = 2; }
                 else if (step == 1)
                 {
@@ -214,6 +215,11 @@ namespace PSXRacing.LifeSim
 
             for (int i = 0; i < glows.Count; i++)
                 if (glows[i].t == null) { Unlight(); litDone = false; break; }   // (the bay was put together again)
+            if (litDone && view == InspectView.Bay)
+            {
+                var now3 = CarEngineBay.Of(bodyFilter);
+                if (now3 == null || now3.ShapeNo != litShape) { Unlight(); litDone = false; }      // (bent, or straight again, since)
+            }
             if (!litDone && lit != null && lit.Length > 0 && Light()) { litDone = true; aimDue = true; }
             if (aimDue) { Aim(); aimDue = false; }
 
@@ -312,7 +318,9 @@ namespace PSXRacing.LifeSim
                     {
                         float side = Vector3.SignedAngle(Nose, Flat(box.center - want.at), Vector3.up);
                         want.az = Mathf.Abs(box.center.z - want.at.z) < 0.08f ? 8f : Mathf.Sign(side) * 24f;
-                        want.back = Near(box, tan, want.back * 0.74f, 0.95f, out float t);
+                        bool pinned = SeenFrom.TryGetValue(shownKey + "/" + lit[0], out var pin);
+                        if (pinned) { want.az = Mathf.Sign(side) * pin.x; want.up = pin.y; }
+                        want.back = Near(box, tan, want.back * 0.74f, pinned ? 0.70f : 0.95f, out float t);
                         want.at = Vector3.Lerp(want.at, box.center, Mathf.Lerp(0.6f, 1f, t));
                     }
                     break;
@@ -389,7 +397,7 @@ namespace PSXRacing.LifeSim
             }
         }
 
-        /// <summary>Where a piece is seen best, for the few that the rules below hide: "engine/piece" on the engine on its own, the piece alone
+        /// <summary>Where a piece is seen best, for the few that the rules below hide: "engine/piece" on the engine on its own, "shell/piece" under its hood, the piece alone
         /// from below (degrees round, degrees up; measured: InspectPictureShots.Parts and Play print the best place of each).</summary>
         static readonly Dictionary<string, Vector2> SeenFrom = new Dictionary<string, Vector2>
         {
@@ -400,6 +408,7 @@ namespace PSXRacing.LifeSim
             [EngineReal.I4FF + "/Eng_CamSensor"] = new Vector2(-150f, 40f),
             ["RG_StrutBody_*"] = new Vector2(0f, -30f), ["RG_Spring_*"] = new Vector2(0f, -30f),      // from the front, past the wheel
             ["Eng_Mounts"] = new Vector2(180f, -30f),                                                  // from behind, both of them
+            ["civic_eg/Bay_Overflow"] = new Vector2(80f, 45f),                                         // over the fender: from the front the headlight hides it (degrees round on the part's own side)
         };
 
         /// <summary>A small part is looked at from nearer: it takes about half of the picture's height, as far as there is room for the eye
@@ -498,7 +507,9 @@ namespace PSXRacing.LifeSim
         //  The part in the light
         // ------------------------------------------------------------------
 
-        struct Glowing { public Transform t; public MeshRenderer r; public Vector3 rest; }
+        /// <summary><c>own</c>: a mesh made for this picture (a bent piece), put away with it.</summary>
+        struct Glowing { public Transform t; public MeshRenderer r; public Vector3 rest; public Mesh own; }
+        int litShape;
         readonly List<Glowing> glows = new List<Glowing>();
         readonly Dictionary<Material, Material> litMats = new Dictionary<Material, Material>();
         static Texture2D white;
@@ -524,13 +535,13 @@ namespace PSXRacing.LifeSim
 
         void Unlight()
         {
-            foreach (var g in glows) if (g.t != null) Kill(g.t.gameObject);
+            foreach (var g in glows) { if (g.t != null) Kill(g.t.gameObject); Kill(g.own); }
             glows.Clear();
         }
 
-        void Glow(Mesh mesh, Material mat, Transform on, Vector3 pos, Quaternion rot, Vector3 scale)
+        void Glow(Mesh mesh, Material mat, Transform on, Vector3 pos, Quaternion rot, Vector3 scale, bool own = false)
         {
-            if (mesh == null || mat == null || on == null) return;
+            if (mesh == null || mat == null || on == null) { if (own) Kill(mesh); return; }
             var go = new GameObject("Lit");
             go.layer = bodyRoot.gameObject.layer;
             if (!Application.isPlaying) go.hideFlags = HideFlags.DontSave;
@@ -544,7 +555,7 @@ namespace PSXRacing.LifeSim
             r.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
             r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
             r.renderingLayerMask = bodyRenderer.renderingLayerMask;
-            glows.Add(new Glowing { t = t, r = r, rest = pos });
+            glows.Add(new Glowing { t = t, r = r, rest = pos, own = own ? mesh : null });
         }
 
         static bool Named(string piece, string asked) =>
@@ -556,10 +567,14 @@ namespace PSXRacing.LifeSim
             if (view == InspectView.Bay)
             {
                 var bay = CarEngineBay.Of(bodyFilter);
-                if (bay == null) return step >= 2;
-                if (!bay.Ready || !bay.Shown) return false;
+                // (a bent car's bay takes its shape a few frames after the car: nothing is said about a part before it has it)
+                if (bay != null && !Application.isPlaying) bay.Follow();
+                if (bay == null || !bay.Ready || !bay.Shown || !bay.CrushSettled) return false;
+                litShape = bay.ShapeNo;
+                bool bent = CrashBody.VersionOf(bodyFilter) != 0;
                 foreach (var n in lit)
-                    if (bay.PieceAt(n, out var mesh, out var on, out var pos, out var rot, out var scale, out var mat))
+                    if (bent) { if (bay.BentPieceAt(n, out var cut, out var under, out var its)) Glow(cut, its, under, Vector3.zero, Quaternion.identity, Vector3.one, true); }
+                    else if (bay.PieceAt(n, out var mesh, out var on, out var pos, out var rot, out var scale, out var mat))
                         Glow(mesh, mat, on, pos, rot, scale);
                 return true;
             }

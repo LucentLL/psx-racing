@@ -151,6 +151,7 @@ namespace PSXRacing.EditorTools
                 // ---- home, looked over, the rest repaired, gas ----
                 if (CarWhere.StandPlace(s, car) != null) { string no = HomeCalls.Tow(s, car, ""); Check(no == null, "home again on the truck", no); }
                 int looks = 0;
+                if (!s.tools.Contains(Toolbox.Jack)) s.tools.Add(Toolbox.Jack);   // (he has bought the jack and its stands)
                 for (; looks < 40 && car.faults.Exists(f => f.hidden); looks++)
                 {
                     Toolbox.SetRaise(s, car, Toolbox.Raise.Stands);

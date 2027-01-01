@@ -86,7 +86,7 @@ namespace PSXRacing.EditorTools
             s.cars.Add(car);
             s.activeCar = car.id;
             s.money = 50000;
-            foreach (var id in new[] { Toolbox.Lift, Toolbox.Impact, Toolbox.Scope, Toolbox.Lamp }) if (!s.tools.Contains(id)) s.tools.Add(id);
+            foreach (var id in new[] { Toolbox.Jack, Toolbox.Lift, Toolbox.Impact, Toolbox.Scope, Toolbox.Lamp }) if (!s.tools.Contains(id)) s.tools.Add(id);
             Toolbox.SetRaise(s, car, Toolbox.Raise.Lift);
             Workbench.Skill(s, Inspection.Comp.Engine);           // fills the list
             for (int i = 0; i < s.sysSkill.Count; i++) s.sysSkill[i] = skill;

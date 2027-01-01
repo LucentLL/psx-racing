@@ -246,6 +246,65 @@ namespace PSXRacing
             }
             return false;
         }
+        /// <summary>
+        /// The same piece on a car with a bent nose (owner, 2026-12-31, slide 4: the Civic's radiator stood in the picture and the
+        /// line said NOT ON THIS MODEL; the whole bay of a bent car is one crushed shape and <see cref="PieceAt"/> has only the
+        /// straight pieces): cut out of the mesh that is drawn, in its place. The mesh is new, whoever asked puts it away.
+        /// </summary>
+        public bool BentPieceAt(string name, out Mesh mesh, out Transform on, out Material mat)
+        {
+            mesh = null; on = null; mat = null;
+            if (!Ready || disposed || engineF == null || engineF.sharedMesh == null) return false;
+            bool hd = PlatformProfile.PC;
+            int from = 0; Mesh piece = null; int at = 0;
+            foreach (var p in engine.pieces)
+            {
+                if (!Wanted(p)) continue;
+                var m = hd ? p.hd : p.low;
+                if (m == null) continue;
+                if (p.name == name) { piece = m; at = from; }
+                from += m.vertexCount;
+            }
+            if (piece != null)
+            {
+                on = engineF.transform; mat = engine.material;
+                mesh = CutOut(engineF.sharedMesh, piece, at, from, Reflected);
+                return mesh != null;
+            }
+            bool ahead = false; int kits = 0, fronts = 0;
+            foreach (var k in kitAt3)
+            {
+                bool f = k.ahead && frontF != null;
+                if (k.name == name) { piece = k.mesh; ahead = f; at = f ? fronts : kits; }
+                if (f) fronts += k.mesh.vertexCount; else kits += k.mesh.vertexCount;
+            }
+            var of = ahead ? frontF : kitF;
+            if (piece == null || of == null || of.sharedMesh == null) return false;
+            on = of.transform; mat = kit.material;
+            mesh = CutOut(of.sharedMesh, piece, at, ahead ? fronts : kits, false);
+            return mesh != null;
+        }
+
+        /// <summary>One piece's points out of the mesh they were put together in (<see cref="Combine"/> keeps them in a row).</summary>
+        static Mesh CutOut(Mesh whole, Mesh piece, int from, int all, bool turned)
+        {
+            if (whole.vertexCount != all) return null;      // (not put together the way it is counted here)
+            var m = Instantiate(piece); int n = piece.vertexCount;
+            m.name = piece.name; m.hideFlags = HideFlags.DontSave;
+            var v = new List<Vector3>(); var t = new List<Vector4>();
+            whole.GetVertices(v); m.SetVertices(v, from, n);
+            whole.GetNormals(v); if (v.Count == all) m.SetNormals(v, from, n);
+            whole.GetTangents(t); if (t.Count == all) m.SetTangents(t, from, n);
+            if (turned)
+            {
+                var i = m.triangles;
+                for (int k = 0; k < i.Length; k += 3) { int a = i[k + 1]; i[k + 1] = i[k + 2]; i[k + 2] = a; }
+                m.triangles = i;
+            }
+            m.RecalculateBounds();
+            return m;
+        }
+
         struct KitAt { public string name; public Mesh mesh; public Vector3 pos, scale; public Quaternion rot; public bool ahead; }
         readonly List<KitAt> kitAt3 = new List<KitAt>();
 

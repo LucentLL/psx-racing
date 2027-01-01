@@ -190,7 +190,7 @@ namespace PSXRacing.LifeSim
         /// <summary>What may lie in a trunk: not a two-post lift.</summary>
         public static bool Packs(string tool) => tool != Toolbox.Lift;
 
-        /// <summary>Is this tool in the trunk? (The floor jack always is: it comes with the car.)</summary>
+        /// <summary>Is this tool in the trunk? (The floor jack and its stands always are, once he has them.)</summary>
         public static bool Packed(LifeState s, string tool) => Packs(tool) && Toolbox.Owned(s, tool) && (tool == Toolbox.Jack || s.evPacked != null && s.evPacked.Contains(tool));
 
         /// <summary>A part off his shelf that is in the trunk and does for this fault, or null.</summary>
@@ -271,7 +271,8 @@ namespace PSXRacing.LifeSim
                 impact = home ? Toolbox.Owned(s, Toolbox.Impact) : Packed(s, Toolbox.Impact),
                 scope = home ? Toolbox.Owned(s, Toolbox.Scope) : Packed(s, Toolbox.Scope),
                 lamp = home ? Toolbox.Owned(s, Toolbox.Lamp) : Packed(s, Toolbox.Lamp),
-                raise = home ? Toolbox.BestRaise(s) : Toolbox.Raise.Stands,
+                stands = Toolbox.Owned(s, Toolbox.Jack),
+                raise = home && Toolbox.Owned(s, Toolbox.Lift) ? Toolbox.Raise.Lift : Toolbox.Owned(s, Toolbox.Jack) ? Toolbox.Raise.Stands : Toolbox.Raise.Ground,
             };
         }
 

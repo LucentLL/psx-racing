@@ -905,6 +905,7 @@ namespace PSXRacing.EditorTools
             // floor photographs a room where none of it exists, which is
             // indistinguishable from a room where it is broken.
             s.tools.Add(Toolbox.Lift);
+            s.tools.Add(Toolbox.Jack);
             if (s.cars.Count > 1) Toolbox.SetRaise(s, s.cars[1], Toolbox.Raise.Stands);
             if (s.cars.Count > 2) Toolbox.SetRaise(s, s.cars[2], Toolbox.Raise.Lift);
             LifeSimManager.Save();

@@ -29,7 +29,7 @@ namespace PSXRacing.EditorTools
         public static void PlayArcade() => Play("arcade");
         public static void PlayHoist() => Play("hoist");
         public static void PlayInvite() => Play("invite");
-        static void Play(string part)
+        internal static void Play(string part)
         {
             Environment.SetEnvironmentVariable("PSX_DESKSHOTS_PLAY", "1");
             Environment.SetEnvironmentVariable("PSX_DESKSHOTS_PLAYONLY", part);

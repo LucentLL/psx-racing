@@ -599,8 +599,11 @@ namespace PSXRacing.LifeSim
             AddPrint(new Printout { kind = "rank", title = title + "  -  " + WeekLine(), day = S.day, lines = lines });
             LifeSimManager.Save();
             Rebuild();
-            Toast("PRINTED: " + title + " - IN YOUR INVENTORY");
+            Toast("PRINTED: " + title + PrintsWhere);
         }
+
+        /// <summary>Where the sheets lie now: the desk's printer, the garage's button, or the inventory.</summary>
+        string PrintsWhere => PcSetOn ? ", BY THE PRINTER" : GarageRoom.Ready ? ", IN THE GARAGE" : ", IN YOUR INVENTORY";
 
         /// <summary>Signing up for an event prints each of its races' maps (EventSignUp).</summary>
         void PrintEventMaps(EventDef ev)
@@ -644,7 +647,7 @@ namespace PSXRacing.LifeSim
             }
             float bw = Mathf.Min(260f, (ColW - 20f) / 3f);
             MenuKit.Button(body, "BACK", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, bw), foot + footH), new Vector2(bw, footH),
-                () => { invDoor = ""; tab = "inventory"; Rebuild(); }, 18);
+                () => { invDoor = ""; tab = GarageRoom.Ready ? "garage" : "inventory"; Rebuild(); }, 18);
             if (pages > 1)
             {
                 MenuKit.Button(body, "< PREV PAGE", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL + bw + 10f, bw), foot + footH), new Vector2(bw, footH),

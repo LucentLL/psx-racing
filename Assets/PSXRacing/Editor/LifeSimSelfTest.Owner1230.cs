@@ -231,7 +231,7 @@ namespace PSXRacing.EditorTools
                         p.Set("inspectComp", Inspection.Comp.Suspension); p.Call("Rebuild");
                         Check(p.Says("Not from here: the underside"), what + ": on its wheels the underside is out of sight", p.Words().Replace('\n', '|'));
                         Check(p.Press("PUT IT ON THE LIFT") && p.Says("the car is up, on the lift"), what + ": and up again", p.Buttons());
-                        Check(p.Says("Everything here is in plain sight"), what + ": now all of it can be seen");
+                        Check((p.Says("Everything here is in plain sight") || p.Says("On the lift you stand right under it")) && !p.Says("Not from here"), what + ": now all of it can be seen");
                         var found = p.Get<List<string>>("inspectFound");
                         found.AddRange(new[] { "CRACKED BUSHING", "TORN BALL JOINT BOOT", "LEAKING STRUT" });
                         p.Call("Rebuild");
