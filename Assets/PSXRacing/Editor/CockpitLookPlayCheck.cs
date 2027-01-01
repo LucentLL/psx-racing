@@ -96,7 +96,7 @@ namespace PSXRacing.EditorTools
 
         void Update()
         {
-            if (Time.realtimeSinceStartup - born > 900f) { Check(false, "HUNG"); CockpitLookPlayCheck.Finish(); }
+            if (Time.realtimeSinceStartup - born > (CockpitLookPlayCheck.pictures ? 1800f : 900f)) { Check(false, "HUNG"); CockpitLookPlayCheck.Finish(); }
         }
 
         IEnumerator Start()
@@ -128,7 +128,7 @@ namespace PSXRacing.EditorTools
             foreach (var d in InputSystem.devices) if (!(d is Keyboard) && d.enabled) InputSystem.DisableDevice(d);   // (this PC's own)
             kb = InputSystem.AddDevice<Keyboard>("LookKeys"); kb.MakeCurrent();
             pad = InputSystem.AddDevice<Gamepad>("LookPad"); pad.MakeCurrent();
-            for (float t = Time.realtimeSinceStartup; !input.inputEnabled && Time.realtimeSinceStartup - t < 60f;) yield return null;
+            for (float t = Time.realtimeSinceStartup; !input.inputEnabled && Time.realtimeSinceStartup - t < (CockpitLookPlayCheck.pictures ? 300f : 60f);) yield return null;
             Check(input.inputEnabled, "GO, the player has the car");
             foreach (var sr in car.GetComponentsInChildren<StuckRecovery>(true)) sr.enabled = false;
         }

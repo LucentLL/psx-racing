@@ -15,6 +15,24 @@ namespace PSXRacing.EditorTools
     {
         Vector3 eye; float k, side; Camera cam; CockpitInterior ci; float fov;
 
+        /// <summary>Only the pictures are drawn: every camera is off while the editor draws its frame, and on again for the
+        /// scripts (drawn by the processor a frame takes a second, and the sheet needs some hundred).</summary>
+        static readonly System.Collections.Generic.List<Camera> resting = new System.Collections.Generic.List<Camera>();
+        [DefaultExecutionOrder(32000)]
+        class CamerasOff : MonoBehaviour
+        {
+            void LateUpdate()
+            {
+                foreach (var c in Camera.allCameras) if (c != null && c.enabled) { c.enabled = false; resting.Add(c); }
+                foreach (var cr in FindObjectsByType<CarReflections>()) if (cr != null) cr.enabled = false;
+            }
+        }
+        [DefaultExecutionOrder(-32000)]
+        class CamerasOn : MonoBehaviour
+        {
+            void Update() { foreach (var c in resting) if (c != null) c.enabled = true; resting.Clear(); }
+        }
+
         void PadAll(float gas, float brake, params GamepadButton[] b)
         {
             var s = new GamepadState { rightTrigger = gas, leftTrigger = brake };
@@ -42,9 +60,9 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Sheet()
         {
-            yield return Ready(); if (car == null || !input.inputEnabled) yield break;
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) { Check(false, "an editor that draws"); yield break; }
-            Time.captureDeltaTime = 1f / 30f;
+            gameObject.AddComponent<CamerasOn>(); gameObject.AddComponent<CamerasOff>(); Time.captureDeltaTime = 1f / 30f;
+            yield return Ready(); if (car == null || !input.inputEnabled) yield break;
             foreach (var old in System.IO.Directory.Exists("Screenshots/CockpitSheet") ? System.IO.Directory.GetFiles("Screenshots/CockpitSheet") : new string[0]) System.IO.File.Delete(old);
             System.IO.Directory.CreateDirectory("Screenshots/CockpitSheet");
             ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); yield return Sec(1f);
