@@ -421,25 +421,16 @@ const MODELS = [
   // the same set in both poses: all of them but the wheels. Its sealed-beam lenses wear the body's sheet and stay in the body: no covers.
   // exhaust: the twin tips hung 31 mm free under the bumper and stood past it; on the reference Type X their middle is 0.225 up, 9 mm
   // under the edge, and they end 67 mm before the bumper's line
+  // 2026-12-31 (typex154-1231): _work/TypeX_Glass_Fit/Textured, the owner's newest ("They are ready"), in the place of v20: body 19,999 shut
+  // (23,919 with the wheels; the limit is 20,000 / 24,000), 11,520 more with everything open. Doors, hatch, hood, both bumpers and both front
+  // fenders are their own parts; closed and raised differ in the lenses and the lids only. v20's hand fixes (lid gap, brake lamp walls, mirror
+  // arm) named v20's points and went with it.
   { key: 'fastback_96', exhaust: { box: { x: [0.36, 0.67], y: [0.12, 0.26], z: [1.45, 2.31] }, inside: 0.067, y: 0.225 },
-    obj: `${here}/converted/fastback_96_v20/fastback_96_v20.obj`,
-    lampsUp: `${here}/converted/fastback_96_v20/fastback_96_v20_up.obj`,
-    // the hood opens (483 tris outside, 1,109 inside, the bay 1,861): the first real pop-up shell with parts; the raised pose has the same sets
-    opening: `${here}/converted/fastback_96_v20/fastback_96_v20_parts.json`,
-    closedCap: 16000,
-    tex: `${here}/converted/fastback_96_v20`, skins: /^fastback_96_white_512x256$/,
-    // the arm's outer end came through the mirror glass (12 mm before it, 16 % of the picture hidden from the seat): bent behind the glass
-    // black faces thinner than a pixel, a row of dots on the white paint: the lamp wells behind the lids' shut line (closed car only) and the
-    // walls of the high brake lamp, 1.5 mm: the top one stands on paint and takes it, the others touch the lens and take its red, each lit as its neighbour. The drawn
-    // shut line beside the lids stays
-    hairlines: [
-      { why: 'lid gap', pose: 'body', objects: /^(Body|Popup_[LR])$/, box: { x: [0.370, 0.705], y: [0.425, 0.690], z: [-2.110, -1.805] }, from: [128.5, 239.5], to: [191, 240], faces: 156 },
-      { why: 'brake lamp wall, top', objects: /^Body$/, wall: true, box: { x: [0, 0.173], y: [0.845, 0.870], z: [2.110, 2.155] }, from: [128.5, 239.5], to: [191, 240], n: [0, 0.5, 0.866], faces: 8 },
-      { why: 'brake lamp wall', objects: /^Body$/, wall: true, box: { x: [0, 0.173], y: [0.795, 0.870], z: [2.110, 2.155] }, from: [128.5, 239.5], to: [191.5, 110], n: [0, 0.1, 0.995], faces: 12 }],
-    corners: [{ why: 'mirror arm behind its glass', objects: /^MirrorHousing_[LR]$/, list: [
-      [[0.80861, 0.82079, -0.39094], [0.80861, 0.82079, -0.41144]], [[0.79568, 0.85521, -0.39293], [0.79568, 0.85521, -0.41343]],
-      [[0.78882, 0.81476, -0.39389], [0.78882, 0.81476, -0.41639]], [[0.78438, 0.85130, -0.39504], [0.78438, 0.85130, -0.41554]],
-      [[0.75147, 0.84940, -0.40554], [0.75147, 0.84940, -0.41854]], [[0.74870, 0.81268, -0.40579], [0.74870, 0.81268, -0.41979]]] }],
+    obj: `${here}/converted/fastback_96_1231/fastback_96_1231.obj`,
+    lampsUp: `${here}/converted/fastback_96_1231/fastback_96_1231_up.obj`,
+    opening: `${here}/converted/fastback_96_1231/fastback_96_1231_parts.json`,
+    closedCap: 20000, openCap: 11600,
+    tex: `${here}/converted/fastback_96_1231`, skins: /^fastback_96_white_512x256$/,
     gt4LengthM: 4.520 },
 
   // THE OWNER'S 2026-11-16 SET ("Please add these updated car models to the
