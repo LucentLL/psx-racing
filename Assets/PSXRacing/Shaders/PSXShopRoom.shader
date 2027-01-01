@@ -91,7 +91,7 @@ Shader "PSX/ShopRoom"
                 else if (_Kind < 2.5)
                 {
                     float2 q = float2(p.x / 1.5, p.z / 0.13); q.x += Hash(float2(floor(q.y), 1)) * 7; float2 id = floor(q), f = frac(q); float line1 = min(min(f.y, 1 - f.y) * 0.13, min(f.x, 1 - f.x) * 1.5);
-                    c *= 0.72 + 0.34 * Hash(id) + 0.16 * (Noise(float2(p.x * 3, p.z * 60)) - 0.5); c *= lerp(0.35, 1, smoothstep(0, 0.004, line1)); shade = lerp(0.35, 1, smoothstep(0, 1.1, -p.z));
+                    c *= 0.72 + 0.34 * Hash(id) + 0.16 * (Noise(float2(p.x * 3, p.z * 60)) - 0.5); c *= lerp(0.35, 1, smoothstep(0, 0.004, line1)); shade = lerp(0.62, 1, smoothstep(0, 1.0, -p.z));
                 }
                 else if (_Kind > 3.5 && _Kind < 4.5)
                 {

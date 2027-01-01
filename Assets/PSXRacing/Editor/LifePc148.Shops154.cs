@@ -21,6 +21,7 @@ namespace PSXRacing.EditorTools
             }
             LifeHomePreview.afterStart = (screen, name) =>
             {
+                foreach (var z in sizes) if (name.EndsWith("/" + z.Item1)) PersonStage.ToolScale = z.Item3 / (float)MenuKit.DesignHeight;
                 Canvas.ForceUpdateCanvases(); foreach (var w in screen.GetComponentsInChildren<LifeHomeScreen.ClothesWall>(true)) { w.Now(hand); Debug.Log("[LifePc148] " + name + ": " + w.Count + " pieces, all here " + w.Loaded + ", room " + (w.Room.Picture != null ? w.Room.Picture.width + "x" + w.Room.Picture.height : "none")); }
                 foreach (var w in screen.GetComponentsInChildren<LifeHomeScreen.WheelWall>(true)) { w.Now(hand); Debug.Log("[LifePc148] " + name + ": " + w.Count + " pieces, all here, room " + (w.Room.Picture != null)); }
             };
@@ -33,7 +34,7 @@ namespace PSXRacing.EditorTools
                 Page("clothes_shoes", PlaceShops.ClothesPage, PlaceShops.ClothesId, "shoes_001", Made); Page("clothes_hat", PlaceShops.ClothesPage, PlaceShops.ClothesId, "hat_017", Made); Page("clothes_ready", PlaceShops.ClothesPage, PlaceShops.ClothesId, "bottom_080", s => { }); Page("clothes_ways", PlaceShops.ClothesPage, null, "", Made);
                 Page("wheels_in", PlaceShops.WheelsPage, null, "", Drove(s => { })); Page("wheels_gold", PlaceShops.WheelsPage, null, ":gold", Drove(s => { s.wheelRack.Add("fd_91"); s.wheelRack.Add("gtr_99"); })); Page("wheels_red", PlaceShops.WheelsPage, null, ":red", Drove(s => Well(s, PlaceShops.WheelsId, 6)));
             }
-            finally { Town.TownReturn.Clear(); LifeHomePreview.afterStart = null; LifeSimManager.UseCareerSave(); }
+            finally { Town.TownReturn.Clear(); LifeHomePreview.afterStart = null; PersonStage.ToolScale = 0f; LifeSimManager.UseCareerSave(); }
             Debug.Log("[LifePc148] shops154 pages -> " + dir + (cut == 0 ? ", no label clipped" : ", CLIPPED " + cut));
         }
     }

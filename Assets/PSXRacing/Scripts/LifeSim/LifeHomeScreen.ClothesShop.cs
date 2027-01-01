@@ -47,7 +47,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The wall of goods, its buttons and the bar under it.</summary>
         public sealed class ClothesWall : MonoBehaviour
         {
-            sealed class Thing { public string id, first = ""; public int slot, color; public Vector3 at; public float turn, out_, high; public List<(string hex, string name)> colors; public GameObject o; public Material m; public Mesh mesh; public Button b; public bool gone; }
+            sealed class Thing { public string id, first = ""; public int slot, color; public Vector3 at; public float turn, out_, high, big = 1f; public List<(string hex, string name)> colors; public GameObject o; public Material m; public Mesh mesh; public Button b; public bool gone; }
             LifeHomeScreen home; ShopRoom room; PersonStage him; Wear.Look worn, tried; bool made; readonly List<Thing> things = new List<Thing>(); Thing cur; int loading; RectTransform words; Button buy; readonly List<Button> dyes = new List<Button>(); float top, barH, left, wide, dyesAt, buyAt, buyW; string said, just;
             /// <summary>For the checks.</summary>
             public ShopRoom Room => room; public PersonStage Him => him; public int Count => things.Count; public bool Loaded => loading >= things.Count;
@@ -56,7 +56,7 @@ namespace PSXRacing.LifeSim
             public void Open(LifeHomeScreen screen, RectTransform glass, float barTop, float barHigh)
             {
                 home = screen; top = barTop; barH = barHigh; left = ColL; wide = ColW; var s = home.S; Wear.Shop = true; made = s.person != null && s.person.Made; room = gameObject.AddComponent<ShopRoom>();
-                room.Open(7.24f, 3.06f, -0.14f, new Color(0.80f, 0.66f, 0.49f), new Color(0.38f, 0.25f, 0.16f), new Color(0.46f, 0.20f, 0.19f)); if (!room.Works) return; far = Mathf.Clamp(room.Shows * 0.97f / 7.24f, 1f, 1.25f); Furnish(); Hang(s);
+                room.Open(7.24f, 3.06f, -0.14f, new Color(0.80f, 0.66f, 0.49f), new Color(0.60f, 0.40f, 0.26f), new Color(0.46f, 0.20f, 0.19f)); if (!room.Works) return; far = Mathf.Clamp(room.Shows * 0.97f / 7.24f, 1f, 1.25f); Furnish(); Hang(s);
                 // ---- the mirror ----
                 var inside = room.OnPage(new Vector3(MirrorL + 0.06f, 0.10f, -0.07f), new Vector3(MirrorR - 0.06f, 2.74f, -0.07f)); var m = MenuKit.Rect(glass, "Mirror", Vector2.zero, Vector2.zero, inside.position, inside.size, new Color(0.17f, 0.155f, 0.14f, 1f)); var v = MenuKit.Stretch(m, "View", Vector2.zero, Vector2.one, 0f, 0f, 0f, 0f); v.gameObject.AddComponent<RawImage>();
                 him = v.gameObject.AddComponent<PersonStage>(); him.Ground(new Color(0.165f, 0.150f, 0.135f, 1f), new Color(0.33f, 0.30f, 0.27f, 1f)); him.Fill(true);
@@ -96,15 +96,17 @@ namespace PSXRacing.LifeSim
                 void Row(List<Thing> l, int from, int n, float y, float z, float x0, float x1, float turn) { for (int i = 0; i < n; i++) { var t = l[from + i]; t.at = new Vector3((n == 1 ? (x0 + x1) * 0.5f : Mathf.Lerp(x0, x1, i / (n - 1f))) * far, y, z); room.Box(t.at + new Vector3(0f, 0.026f, 0f), new Vector3(0.007f, 0.066f, 0.007f), ShopRoom.Chrome, steel, 0.8f); if (t.slot == Wear.Bottom) room.Box(t.at + new Vector3(0f, -0.006f, 0f), new Vector3(0.28f, 0.022f, 0.02f), ShopRoom.Painted, new Color(0.10f, 0.10f, 0.11f), 0.4f); t.turn = turn + ((i * 37 + 11) % 7 - 3) * 1.5f; things.Add(t); } }
                 Row(tops, 0, half, RowY[0], -0.20f, -3.28f, 0.76f, 18f); Row(tops, half, tops.Count - half, RowY[1], -0.20f, -3.28f, 0.76f, 18f); Row(by[Wear.Bottom], 0, by[Wear.Bottom].Count, RowY[2], -0.20f, -3.38f, 0.86f, 20f);
                 for (int i = 0; i < by[Wear.Shoes].Count; i++) { var t = by[Wear.Shoes][i]; t.at = new Vector3(i % 2 == 0 ? ShelfL + 0.27f : ShelfR - 0.27f, ShelfY[3 - i / 2], -0.20f); t.turn = 52f; things.Add(t); }
-                var small = new List<Thing>(by[Wear.Glasses]); small.AddRange(by[Wear.Extra]); for (int i = 0; i < small.Count; i++) { var t = small[i]; t.at = new Vector3(Mathf.Lerp(ShelfL + 0.15f, ShelfR - 0.18f, i / Mathf.Max(1f, small.Count - 1f)), ShelfY[4], -0.22f); t.turn = 14f; things.Add(t); }
-                for (int i = 0; i < by[Wear.Hat].Count; i++) { var t = by[Wear.Hat][i]; t.at = new Vector3(ShelfL + 0.27f + i * 0.46f, 2.34f, -0.16f); t.turn = 24f; things.Add(t); foreach (float y in new[] { 2.36f }) room.Box(new Vector3(t.at.x, y, -0.06f), new Vector3(0.02f, 0.02f, 0.12f), ShopRoom.Chrome, new Color(0.72f, 0.73f, 0.75f), 0.8f); }
+                // (glasses at eye level, each on a small shelf of its own and drawn larger than they are)
+                for (int i = 0; i < by[Wear.Glasses].Count; i++) { var t = by[Wear.Glasses][i]; t.at = new Vector3(ShelfL + 0.14f + i * 0.35f, 1.93f, -0.13f); t.turn = 10f; t.big = 1.9f; things.Add(t); room.Box(t.at + new Vector3(0f, -0.009f, 0f), new Vector3(0.30f, 0.016f, 0.24f), ShopRoom.Painted, new Color(0.84f, 0.82f, 0.78f), 0.35f); }
+                for (int i = 0; i < by[Wear.Extra].Count; i++) { var t = by[Wear.Extra][i]; t.at = new Vector3((ShelfL + ShelfR) * 0.5f + i * 0.3f, ShelfY[4], -0.22f); t.turn = 14f; t.big = 1.25f; things.Add(t); }
+                for (int i = 0; i < by[Wear.Hat].Count; i++) { var t = by[Wear.Hat][i]; t.at = new Vector3(ShelfL + 0.27f + i * 0.46f, 2.50f, -0.16f); t.turn = 24f; things.Add(t); foreach (float y in new[] { 2.52f }) room.Box(new Vector3(t.at.x, y, -0.06f), new Vector3(0.02f, 0.02f, 0.12f), ShopRoom.Chrome, new Color(0.72f, 0.73f, 0.75f), 0.8f); }
                 Shades();
             }
 
             /// <summary>A thing's own room on the wall, from where it hangs or stands.</summary>
             static Vector3 Near(Thing t, bool high)
             {
-                bool shorts = t.id == "bottom_008" || t.id == "bottom_066"; float w = t.slot == Wear.Top ? 0.285f : t.slot == Wear.Bottom ? 0.19f : t.slot == Wear.Shoes ? 0.215f : t.slot == Wear.Hat ? 0.20f : 0.11f, h = t.slot == Wear.Top ? 0.72f : t.slot == Wear.Bottom ? (shorts ? 0.60f : 1.04f) : t.slot == Wear.Shoes ? 0.26f : t.slot == Wear.Hat ? 0.26f : 0.20f;
+                bool shorts = t.id == "bottom_008" || t.id == "bottom_066"; float w = t.slot == Wear.Top ? 0.285f : t.slot == Wear.Bottom ? 0.19f : t.slot == Wear.Shoes ? 0.215f : t.slot == Wear.Hat ? 0.20f : 0.16f, h = t.slot == Wear.Top ? 0.72f : t.slot == Wear.Bottom ? (shorts ? 0.60f : 1.04f) : t.slot == Wear.Shoes ? 0.26f : t.slot == Wear.Hat ? 0.26f : 0.18f;
                 bool hangs = t.slot == Wear.Top || t.slot == Wear.Bottom || t.slot == Wear.Hat; return high ? new Vector3(w, hangs ? 0.03f : h, 0f) : new Vector3(-w, hangs ? -h : 0f, 0f);
             }
             void Shades()
@@ -128,7 +130,7 @@ namespace PSXRacing.LifeSim
             /// <summary>Where it hangs now: on the rail, or in front of it under the cursor.</summary>
             void Stand(Thing t)
             {
-                if (t.o == null) return; float e = t.out_ * t.out_ * (3f - 2f * t.out_); bool stands = t.slot == Wear.Shoes || t.slot >= Wear.Glasses; var at = t.at + new Vector3(0f, stands ? t.high + 0.002f : 0f, 0f);
+                if (t.o == null) return; float e = t.out_ * t.out_ * (3f - 2f * t.out_); bool stands = t.slot == Wear.Shoes || t.slot >= Wear.Glasses; var at = t.at + new Vector3(0f, stands ? t.high * t.big + 0.002f : 0f, 0f); t.o.transform.localScale = Vector3.one * t.big;
                 t.o.transform.localPosition = at + new Vector3(0f, stands ? 0.03f * e : 0f, -0.34f * e); t.o.transform.localRotation = Quaternion.Euler(0f, 180f + t.turn * (1f - 0.7f * e), 0f); t.m.SetFloat("_Pick", e); room.Dirty = true;
             }
             void Ink(Thing t) { if (t.m == null) return; string hex = t.colors[t.color].hex; var c = Wear.Ink(hex, Color.white); t.m.SetVector("_Dye", new Vector4(c.r, c.g, c.b, hex != "" ? 1f : 0f)); room.Dirty = true; }

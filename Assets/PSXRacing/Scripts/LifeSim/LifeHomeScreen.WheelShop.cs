@@ -39,8 +39,8 @@ namespace PSXRacing.LifeSim
 
             public void Open(LifeHomeScreen screen, RectTransform glass, OwnedCar his, CarSpec of, float barTop, float barHigh)
             {
-                home = screen; car = his; spec = of; top = barTop; barH = barHigh; left = ColL; wide = ColW; var s = home.S; onIt = JsonUtility.FromJson<OwnedCar>(JsonUtility.ToJson(car)); onIt.noWheels = false; room = gameObject.AddComponent<ShopRoom>();
-                room.Open(3.9f, 2.86f, -0.16f, new Color(0.66f, 0.66f, 0.64f), new Color(0.42f, 0.42f, 0.43f), new Color(0.24f, 0.30f, 0.40f)); if (!room.Works) return; Furnish(s);
+                home = screen; car = his; spec = of; top = barTop; barH = barHigh; left = ColL; wide = ColW; var s = home.S; room = gameObject.AddComponent<ShopRoom>();
+                room.Open(3.9f, 2.86f, -0.16f, new Color(0.66f, 0.66f, 0.64f), new Color(0.80f, 0.79f, 0.76f), new Color(0.40f, 0.46f, 0.55f)); if (!room.Works) return; Furnish(s);
                 foreach (var t in things)
                 {
                     var k = t; var r = room.OnPage(t.at - new Vector3(t.r, t.r, 0f), t.at + new Vector3(t.r, t.r, 0f)); var go = MenuKit.Rect(glass, "Btn_SHOP_" + t.key, Vector2.zero, Vector2.zero, r.position, r.size, Color.white); var img = go.GetComponent<Image>(); img.raycastTarget = true; var b = k.b = go.gameObject.AddComponent<Button>(); b.targetGraphic = img;
@@ -54,7 +54,7 @@ namespace PSXRacing.LifeSim
 
             void Furnish(LifeState s)
             {
-                Color steel = new Color(0.72f, 0.73f, 0.75f), rubber = new Color(0.035f, 0.035f, 0.037f), counter = new Color(0.16f, 0.17f, 0.19f); float R = 0.31f; var kinds = WheelKinds.Stock(spec);
+                Color steel = new Color(0.72f, 0.73f, 0.75f), rubber = new Color(0.035f, 0.035f, 0.037f), counter = new Color(0.42f, 0.44f, 0.48f); float R = 0.31f; var kinds = WheelKinds.Stock(spec);
                 // six places on the wall: every kind in as many colors as there is room for
                 const int places = 6; var each = new int[kinds.Count]; for (int i = 0; i < places; i++) each[i % kinds.Count]++;
                 int n = 0; for (int k = 0; k < kinds.Count && n < places; k++) for (int c = 0; c < each[k]; c++, n++) Add(WheelKinds.InPaint(kinds[k], c), false, new Vector3(-1.30f + n % 3 * 1.18f, n < 3 ? 2.16f : 1.38f, -0.17f), R);
@@ -85,7 +85,7 @@ namespace PSXRacing.LifeSim
 
             void Pick(Thing t) { if (t == cur) return; cur = t; just = false; OnCar(); Words(); }
             void Dye(int i) { if (cur == null || cur.his) return; cur.color = i; cur.key = WheelKinds.InPaint(cur.key, i); just = false; Ink(cur); OnCar(); Words(); }
-            void OnCar() { onIt.wheelKey = cur != null ? cur.key : car.wheelKey; home.Viewer.ShowOwned(onIt, spec); }
+            void OnCar() { onIt = JsonUtility.FromJson<OwnedCar>(JsonUtility.ToJson(car)); if (cur != null && (car.noWheels || cur.key != WheelSets.Current(car, spec))) { onIt.noWheels = false; onIt.wheelKey = cur.key; WheelSets.Rims(home.S, onIt, null, cur.his ? cur.key : null, false); } home.Viewer.ShowOwned(onIt, spec); }
 
             void Buy()
             {

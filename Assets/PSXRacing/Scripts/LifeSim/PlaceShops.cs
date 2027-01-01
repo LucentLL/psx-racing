@@ -14,6 +14,9 @@ namespace PSXRacing.LifeSim
         public int day;
     }
 
+    /// <summary>The curb rash of one stored set (WheelSets.Rims).</summary>
+    [Serializable] public class RackRash { public string key = ""; public List<CarFault> rows = new List<CarFault>(); }
+
     /// <summary>
     /// TWO SHOPS OF THE PLAYER'S OWN KIND OF MONEY (owner, 2026-12-31, slide 15: "Along with a Wheel Shop, I'd like to add a Clothing Shop as well. Just one
     /// of each for now"): SECOND GEAR sells what one wears, ROLLING STOCK wheels. Places like the others: on the map, in the phone book, a page on the web

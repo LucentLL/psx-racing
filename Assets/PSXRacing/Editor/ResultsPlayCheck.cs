@@ -29,7 +29,7 @@ namespace PSXRacing.EditorTools
 
         public static void Run()
         {
-            log = new StringBuilder(); failures = 0;
+            log = new StringBuilder(); failures = 0; ShaderUtil.allowAsyncCompilation = false;   // (as in the exe: the first picture is not taken before its shader is there)
             Directory.CreateDirectory(Out);
             Tapes.DirOverride = Path.Combine(Out, "tapes");
             if (Directory.Exists(Tapes.DirOverride)) Directory.Delete(Tapes.DirOverride, true);
@@ -135,6 +135,7 @@ namespace PSXRacing.EditorTools
         IEnumerator Body()
         {
             yield return AtHome();
+            if (ResultsPlayCheck.Env("PSX_SHOPS", "") == "only") { yield return Shops(); yield break; }
             var home = Home; var s = LifeSimManager.State;
             typeof(LifeHomeScreen).GetField("raceFromLine", Any).SetValue(home, true);
             typeof(LifeHomeScreen).GetField("tab", Any).SetValue(home, "prerace");
@@ -273,26 +274,48 @@ namespace PSXRacing.EditorTools
                 Check((string)typeof(LifeHomeScreen).GetField("tab", Any).GetValue(home) == "magnote", "their answer is the first page");
                 yield return Picture("magazine.png", 2560, 1440);
             }
-            // ---- the two shops, from the street: looked at, tried on, bought (PSX_SHOPS=1) ----
-            if (ResultsPlayCheck.Env("PSX_SHOPS", "") == "1")
-            {
-                PlaceShops.ClothesOn = PlaceShops.WheelsOn = true; var l = PSXRacing.People.Wear.Start(3); l.hat = l.glasses = l.extra = ""; s.person = PSXRacing.People.PersonLook.Of(l, 8); Closet.Fill(s); s.relations = null;
-                foreach (string shop in new[] { PlaceShops.ClothesId, PlaceShops.WheelsId })
-                {
-                    bool clothes = shop == PlaceShops.ClothesId; PSXRacing.Town.TownReturn.Pending = true; PSXRacing.Town.TownReturn.VenueName = Places.ById(shop).name; Open(PlaceShops.PageOf(shop), 0); yield return null; yield return null;
-                    var wall = FindFirstObjectByType<LifeHomeScreen.ClothesWall>(); float t0 = Time.realtimeSinceStartup, slow = 0f; while (wall != null && !wall.Loaded && Time.realtimeSinceStartup - t0 < 60f) { yield return null; slow = Mathf.Max(slow, Time.unscaledDeltaTime); }
-                    Check(clothes ? wall != null && wall.Loaded : FindFirstObjectByType<LifeHomeScreen.WheelWall>() != null, Places.ById(shop).name + " is open", clothes ? wall.Count + " pieces in " + (Time.realtimeSinceStartup - t0).ToString("0.0") + " s, longest frame " + (slow * 1000f).ToString("0") + " ms" : "");
-                    yield return Shaders(); yield return Picture(shop + "_in.png", 2560, 1440);
-                    Button It(string part) => FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b => b.isActiveAndEnabled && b.name.StartsWith("Btn_SHOP_") && b.name.Contains(part));
-                    var thing = It(clothes ? "top_014" : ":gold"); Check(thing != null, "the thing is there"); if (thing == null) continue;
-                    EventSystem.current.SetSelectedGameObject(thing.gameObject); for (int i = 0; i < 90; i++) yield return null; yield return Shaders(); yield return Picture(shop + "_try.png", 2560, 1440);
-                    int cash = s.money; ExecuteEvents.Execute(thing.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler); yield return null; var buy = It("BUY"); Check(EventSystem.current.currentSelectedGameObject == buy?.gameObject, "a press on it goes to BUY");
-                    if (buy != null) ExecuteEvents.Execute(buy.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler); for (int i = 0; i < 40; i++) yield return null;
-                    Check(s.money < cash && (clothes ? Closet.Has(s, "top_014") && PSXRacing.People.Wear.Read(s.person.wear).top == "top_014" : s.ActiveCar.wheelKey.EndsWith(":gold") && s.wheelRack.Count > 0), "bought: paid, and " + (clothes ? "worn" : "on the car"), cash - s.money); yield return Picture(shop + "_bought.png", 2560, 1440);
-                }
-                PSXRacing.Town.TownReturn.Clear();
-            }
+            if (ResultsPlayCheck.Env("PSX_SHOPS", "") == "1") yield return Shops();
             MenuKit.ScreenSizeOverride = Vector2.zero;
+        }
+
+        /// <summary>The two shops, from the street: looked at, tried on, bought (PSX_SHOPS = 1 after the race, "only" without it); then with the pad and with a finger.</summary>
+        IEnumerator Shops()
+        {
+            var home = Home; var s = LifeSimManager.State; MenuKit.ScreenSizeOverride = new Vector2(2560, 1440);
+            void Open(string tab, int view)
+            {
+                typeof(LifeHomeScreen).GetField("tab", Any).SetValue(home, tab); typeof(LifeHomeScreen).GetMethod("Rebuild", Any, null, System.Type.EmptyTypes, null).Invoke(home, null);
+            }
+            PlaceShops.ClothesOn = PlaceShops.WheelsOn = true; var l = PSXRacing.People.Wear.Start(3); l.hat = l.glasses = l.extra = ""; s.person = PSXRacing.People.PersonLook.Of(l, 8); Closet.Fill(s); s.relations = null;
+            foreach (string shop in new[] { PlaceShops.ClothesId, PlaceShops.WheelsId })
+            {
+                bool clothes = shop == PlaceShops.ClothesId; PSXRacing.Town.TownReturn.Pending = true; PSXRacing.Town.TownReturn.VenueName = Places.ById(shop).name; Open(PlaceShops.PageOf(shop), 0); yield return null; yield return null;
+                var wall = FindFirstObjectByType<LifeHomeScreen.ClothesWall>(); float t0 = Time.realtimeSinceStartup, slow = 0f; while (wall != null && !wall.Loaded && Time.realtimeSinceStartup - t0 < 60f) { yield return null; slow = Mathf.Max(slow, Time.unscaledDeltaTime); }
+                Check(clothes ? wall != null && wall.Loaded : FindFirstObjectByType<LifeHomeScreen.WheelWall>() != null, Places.ById(shop).name + " is open", clothes ? wall.Count + " pieces in " + (Time.realtimeSinceStartup - t0).ToString("0.0") + " s, longest frame " + (slow * 1000f).ToString("0") + " ms" : "");
+                yield return Shaders(); yield return Picture(shop + "_in.png", 2560, 1440);
+                Button It(string part) => FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b => b.isActiveAndEnabled && b.name.StartsWith("Btn_SHOP_") && b.name.Contains(part));
+                var thing = It(clothes ? "top_014" : ":gold"); Check(thing != null, "the thing is there"); if (thing == null) continue;
+                EventSystem.current.SetSelectedGameObject(thing.gameObject); for (int i = 0; i < 90; i++) yield return null; yield return Shaders(); yield return Picture(shop + "_try.png", 2560, 1440);
+                int cash = s.money; ExecuteEvents.Execute(thing.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler); yield return null; var buy = It("BUY"); Check(EventSystem.current.currentSelectedGameObject == buy?.gameObject, "a press on it goes to BUY");
+                if (buy != null) ExecuteEvents.Execute(buy.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler); for (int i = 0; i < 40; i++) yield return null;
+                Check(s.money < cash && (clothes ? Closet.Has(s, "top_014") && PSXRacing.People.Wear.Read(s.person.wear).top == "top_014" : s.ActiveCar.wheelKey.EndsWith(":gold") && s.wheelRack.Count > 0), "bought: paid, and " + (clothes ? "worn" : "on the car"), cash - s.money); yield return Picture(shop + "_bought.png", 2560, 1440);
+            }
+            PSXRacing.Town.TownReturn.Clear();
+
+            // ---- the pad ----
+            MenuKit.ScreenSizeOverride = Vector2.zero; PSXRacing.Town.TownReturn.Pending = true; PSXRacing.Town.TownReturn.VenueName = PlaceShops.ClothesName; Open(PlaceShops.ClothesPage, 0); for (int i = 0; i < 20; i++) yield return null;
+            var pad = InputSystem.AddDevice<Gamepad>(); string On() { var g = EventSystem.current.currentSelectedGameObject; return g != null ? g.name : "-"; }
+            IEnumerator Push(GamepadButton b) { InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(b)); for (int i = 0; i < 3; i++) yield return null; InputSystem.QueueStateEvent(pad, new GamepadState()); for (int i = 0; i < 3; i++) yield return null; }
+            var seen = new System.Collections.Generic.List<string>(); foreach (var b in new[] { GamepadButton.DpadDown, GamepadButton.DpadDown, GamepadButton.DpadRight, GamepadButton.DpadRight, GamepadButton.DpadDown, GamepadButton.DpadRight }) { yield return Push(b); seen.Add(On()); }
+            Check(seen.FindAll(x => x.StartsWith("Btn_SHOP_")).Distinct().Count() >= 4, "the pad walks along the racks", string.Join(", ", seen)); string thingOn = On(); yield return Push(GamepadButton.South); string bar = On(); Check(thingOn.StartsWith("Btn_SHOP_") && (bar == "Btn_SHOP_BUY" || bar == "Btn_SHOP_COLOR_0"), "A goes down to its bar", thingOn + " to " + bar);
+            int paid = s.money, had = s.closet.Count; yield return Push(GamepadButton.South); for (int i = 0; i < 10; i++) yield return null; Check(bar != "Btn_SHOP_BUY" || s.money < paid && s.closet.Count == had + 1, "A again buys it", paid - s.money); yield return Push(GamepadButton.East); for (int i = 0; i < 20; i++) yield return null;
+            string left = (string)typeof(LifeHomeScreen).GetField("tab", Any).GetValue(home); Check(Home != home || left != PlaceShops.ClothesPage, "B leaves the shop", left + ", " + SceneManager.GetActiveScene().name); InputSystem.RemoveDevice(pad);
+            // ---- a finger ----
+            yield return AtHome(); home = Home; s = LifeSimManager.State; PSXRacing.Town.TownReturn.Pending = true; PSXRacing.Town.TownReturn.VenueName = PlaceShops.ClothesName; Open(PlaceShops.ClothesPage, 0); for (int i = 0; i < 30; i++) yield return null;
+            var touch = InputSystem.AddDevice<Touchscreen>(); int finger = 40;
+            IEnumerator Tap(string name) { var b = FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(x => x.isActiveAndEnabled && x.name == name); if (b == null) { Say("no " + name); yield break; } var rt = (RectTransform)b.transform; Vector2 px = rt.TransformPoint(rt.rect.center); finger++; InputSystem.QueueStateEvent(touch, new TouchState { touchId = finger, phase = UnityEngine.InputSystem.TouchPhase.Began, position = px }); for (int i = 0; i < 3; i++) yield return null; InputSystem.QueueStateEvent(touch, new TouchState { touchId = finger, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = px }); for (int i = 0; i < 6; i++) yield return null; }
+            paid = s.money; had = s.closet.Count; yield return Tap("Btn_SHOP_bottom_080"); string cargo = string.Join(" | ", FindObjectsByType<Text>(FindObjectsSortMode.None).Where(t => t.isActiveAndEnabled && t.text.Length > 3).Select(t => t.text)); Check(cargo.Contains("CARGO PANTS"), "a finger takes the cargo pants"); yield return Tap("Btn_SHOP_COLOR_2"); yield return Tap("Btn_SHOP_BUY"); for (int i = 0; i < 10; i++) yield return null;
+            Check(s.money == paid - PlaceShops.Price(s, "bottom_080") && s.closet.Count == had + 1 && s.closet[had].first == PlaceShops.Colors("bottom_080")[2].hex, "and buys them in the third color", paid - s.money); InputSystem.RemoveDevice(touch); PSXRacing.Town.TownReturn.Clear();
         }
 
         /// <summary>The whole screen: the race as the game shows it, its grade and all, and every page over it.</summary>

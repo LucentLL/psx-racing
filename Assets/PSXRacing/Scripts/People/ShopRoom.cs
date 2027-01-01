@@ -13,7 +13,7 @@ namespace PSXRacing.People
     public sealed class ShopRoom : MonoBehaviour
     {
         public const int Garment = 0, Slats = 1, Boards = 2, Painted = 3, Chrome = 4, Lamp = 5, Wheel = 6;
-        const float DeepM = -2600f, Fov = 22f, Ceiling = 3.62f; const int MaxPx = 1920;
+        const float DeepM = -2600f, Fov = 22f, Ceiling = 3.62f; const int MaxPx = 3840;
         static readonly int AtId = Shader.PropertyToID("_ShopAt"), BoxId = Shader.PropertyToID("_ShopBox"), BoxesId = Shader.PropertyToID("_ShopBoxes");
 
         static int rooms; RawImage view; RenderTexture shown, big; GameObject rig; Camera cam; Mesh cube; Shader paint; float wide, high, low; readonly List<Material> mats = new List<Material>();
@@ -29,7 +29,7 @@ namespace PSXRacing.People
             var c = new GameObject("Eye"); c.transform.SetParent(rig.transform, false); cam = c.AddComponent<Camera>(); cam.enabled = false; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black; cam.fieldOfView = Fov; cam.nearClipPlane = 0.5f; cam.farClipPlane = 60f;
             const float Side = 5.6f, Front = -9f;
             Box(new Vector3(0f, Ceiling * 0.5f, 0.05f), new Vector3(Side * 2f, Ceiling, 0.1f), Slats, wood); Box(new Vector3(0f, -0.05f, Front * 0.5f), new Vector3(Side * 2f, 0.1f, -Front), Boards, floor, 0.45f);
-            Box(new Vector3(0f, 0.07f, -0.012f), new Vector3(Side * 2f, 0.14f, 0.024f), Painted, walls * 0.55f); Box(new Vector3(0f, Ceiling + 0.05f, Front * 0.5f), new Vector3(Side * 2f, 0.1f, -Front), Painted, new Color(0.62f, 0.60f, 0.57f));
+            Box(new Vector3(0f, 0.07f, -0.012f), new Vector3(Side * 2f, 0.14f, 0.024f), Painted, walls * 0.8f); Box(new Vector3(0f, Ceiling + 0.05f, Front * 0.5f), new Vector3(Side * 2f, 0.1f, -Front), Painted, new Color(0.62f, 0.60f, 0.57f));
             foreach (float s in new[] { -1f, 1f }) Box(new Vector3(s * (Side + 0.05f), Ceiling * 0.5f, Front * 0.5f), new Vector3(0.1f, Ceiling, -Front), Painted, walls);
             var black = new Color(0.05f, 0.05f, 0.055f); Box(new Vector3(0f, Ceiling - 0.05f, -1.95f), new Vector3(8.2f, 0.035f, 0.05f), Painted, black, 0.5f);
             for (int i = 0; i < 7; i++)
@@ -90,7 +90,7 @@ namespace PSXRacing.People
 
         public void Draw()
         {
-            if (cam == null) return; var r = view.rectTransform.rect; float s = view.canvas != null ? view.canvas.rootCanvas.scaleFactor : 1f; if (r.width < 4f || r.height < 4f) return; Dirty = false;
+            if (cam == null) return; var r = view.rectTransform.rect; float s = PersonStage.ToolScale > 0f ? PersonStage.ToolScale : view.canvas != null ? view.canvas.rootCanvas.scaleFactor : 1f; if (r.width < 4f || r.height < 4f) return; Dirty = false;
             float k = Mathf.Min(s, MaxPx / Mathf.Max(r.width, r.height)); Targets(Mathf.RoundToInt(r.width * k), Mathf.RoundToInt(r.height * k)); Aim((float)shown.width / shown.height);
             Shader.SetGlobalVector(AtId, rig.transform.position); Shader.SetGlobalVectorArray(BoxId, boxes); Shader.SetGlobalFloat(BoxesId, boxCount);
             var req = new RenderPipeline.StandardRequest { destination = big }; if (RenderPipeline.SupportsRenderRequest(cam, req)) RenderPipeline.SubmitRenderRequest(cam, req); else { cam.targetTexture = big; cam.Render(); cam.targetTexture = null; }
@@ -100,7 +100,7 @@ namespace PSXRacing.People
         void Targets(int w, int h)
         {
             if (shown != null && shown.width == w && shown.height == h) { if (!shown.IsCreated()) shown.Create(); return; }
-            foreach (var t in new[] { shown, big }) if (t != null) { t.Release(); Kill(t); } shown = big = null; if (w < 1 || h < 1) return; float up = PlatformProfile.PC || Application.isEditor ? 2f : 1.4f;
+            foreach (var t in new[] { shown, big }) if (t != null) { t.Release(); Kill(t); } shown = big = null; if (w < 1 || h < 1) return; float up = !PlatformProfile.PC && !Application.isEditor ? 1.4f : w > 2700 ? 1.5f : 2f;
             shown = new RenderTexture(w, h, 0, RenderTextureFormat.Default) { name = "ShopRoom", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp }; big = new RenderTexture(Mathf.RoundToInt(w * up), Mathf.RoundToInt(h * up), 24, RenderTextureFormat.Default) { name = "ShopRoom big", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             shown.Create(); big.Create();
         }

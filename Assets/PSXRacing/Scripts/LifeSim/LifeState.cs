@@ -505,6 +505,8 @@ namespace PSXRacing.LifeSim
         public List<string> pcIcons = new List<string>();
         /// <summary>v43: what he owns to wear (Closet, PlaceShops.cs). Empty until he has made a person of his own.</summary>
         public List<ClosetPiece> closet = new List<ClosetPiece>();
+        /// <summary>Scratched rims among the stored wheels (WheelSets.Rims).</summary>
+        public List<RackRash> rackRash = new List<RackRash>();
         /// <summary>Burned discs on the desk, until the video store has them.</summary>
         public List<FootageDisc> discs = new List<FootageDisc>();
 

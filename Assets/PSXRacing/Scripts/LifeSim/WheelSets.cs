@@ -34,6 +34,14 @@ namespace PSXRacing.LifeSim
             car.noWheels = true;
         }
 
+        /// <summary>Curb rash is a row of the car (WheelScuff), but it is in the rim: it goes into storage with the set that has it, and comes back with it.
+        /// <paramref name="keep"/> false: only this copy of the car changes (a set that is looked at in the shop).</summary>
+        public static void Rims(LifeState s, OwnedCar car, string had, string key, bool keep)
+        {
+            var rows = car.faults.FindAll(f => f != null && f.id != null && f.id.StartsWith(WheelScuff.Id)); car.faults.RemoveAll(f => rows.Contains(f)); if (s.rackRash == null) s.rackRash = new System.Collections.Generic.List<RackRash>();
+            if (keep && rows.Count > 0) s.rackRash.Add(new RackRash { key = had, rows = rows }); var r = key == null ? null : s.rackRash.FindLast(x => x != null && x.key == key && x.rows != null); if (r == null) return; car.faults.AddRange(r.rows); if (keep) s.rackRash.Remove(r);
+        }
+
         /// <summary>Off the rack and onto the car; whatever it wore takes the
         /// rack's place.</summary>
         public static void Fit(LifeState s, OwnedCar car, CarSpec spec, string key)
@@ -41,7 +49,7 @@ namespace PSXRacing.LifeSim
             if (!s.wheelRack.Remove(key)) return;
             string had = Current(car, spec);
             if (!car.noWheels) s.wheelRack.Add(had);
-            WheelKinds.Wear(car, spec, key, had);
+            WheelKinds.Wear(car, spec, key, had); Rims(s, car, had, key, true);
             car.noWheels = false;
         }
     }

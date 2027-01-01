@@ -21,6 +21,8 @@ namespace PSXRacing.People
         const int MaxPx = 1920;
         static readonly Color Dark = new Color(0.016f, 0.016f, 0.02f, 1f);
 
+        /// <summary>TOOLS: the scale the page will be photographed in (the editor sets it on the canvas later); 0: the canvas'.</summary>
+        public static float ToolScale;
         static int rigs; RawImage view;
         RenderTexture shown, big;
         GameObject rig;
@@ -163,7 +165,7 @@ namespace PSXRacing.People
         public void Draw()
         {
             if (who == null || cam == null || view == null) return;
-            var r = view.rectTransform.rect; float s = view.canvas != null ? view.canvas.rootCanvas.scaleFactor : 1f; if (r.width < 4f || r.height < 4f) return;
+            var r = view.rectTransform.rect; float s = ToolScale > 0f ? ToolScale : view.canvas != null ? view.canvas.rootCanvas.scaleFactor : 1f; if (r.width < 4f || r.height < 4f) return;
             float k = Mathf.Min(s, MaxPx / Mathf.Max(r.width, r.height)); Targets(Mathf.RoundToInt(r.width * k), Mathf.RoundToInt(r.height * k));
 
             table.localRotation = Quaternion.Euler(0f, yaw, 0f);
