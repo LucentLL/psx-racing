@@ -31,7 +31,7 @@ namespace PSXRacing.LifeSim
         {
             if (car.noWheels) return;
             Rims(s, car, Current(car, spec), null, true); s.wheelRack.Add(Current(car, spec));   // (the car still knows which ones were on it: PUT BACK, and the weight of the next set)
-            car.noWheels = true;
+            car.noWheels = car.wheelsTaken = true;
         }
 
         /// <summary>Curb rash is a row of the car (WheelScuff), but it is in the rim: it goes into storage with the set that has it, and comes back with it.
@@ -50,7 +50,7 @@ namespace PSXRacing.LifeSim
             string had = Current(car, spec);
             if (!car.noWheels) s.wheelRack.Add(had);
             WheelKinds.Wear(car, spec, key, had); Rims(s, car, had, brandNew ? null : key, true);   // (a set bought this minute has no scratches, whatever lies in storage)
-            car.noWheels = false;
+            car.noWheels = car.wheelsTaken = false;
         }
     }
 }

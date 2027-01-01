@@ -345,7 +345,7 @@ namespace PSXRacing.EditorTools
             try
             {
                 var st = LifeSimManager.Reload();
-                Check(LifeSimManager.ReadOnly && LifeSimManager.TroubleVersion == LifeSimManager.CodeVersion && st.money == 8888, "PC152 shows it, READ-ONLY", LifeSimManager.Trouble + " v" + LifeSimManager.TroubleVersion);
+                Check(LifeSimManager.ReadOnly && LifeSimManager.TroubleVersion == s.saveVersion && st.money == 8888, "PC152 shows it, READ-ONLY", LifeSimManager.Trouble + " v" + LifeSimManager.TroubleVersion);
                 st.money -= 500; LifeRules.SleepUntilMorning(st); LifeSimManager.Save();
                 Check(Stored == mine, "and never writes it");
             }

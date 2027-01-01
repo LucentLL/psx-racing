@@ -533,9 +533,9 @@ namespace PSXRacing.LifeSim
                 foreach (var e in Events.All) if (e.drag)
                     list.Add(new Place { id = "event:" + e.id, kind = PlaceKind.Event, name = e.name, site = e.id.Replace('_', '-'), blurb = e.blurb, at = DragVisit.OnMap, ev = e, isPublic = true, onBoard = true, offMap = true });
                 // THE TWO SHOPS (owner, 2026-12-31, slide 15: PlaceShops). After the events, for the same numbers.
-                list.Add(new Place { id = PlaceShops.ClothesId, kind = PlaceKind.Clothes, name = PlaceShops.ClothesName, site = "second-gear", isPublic = true, at = new Vector2(0.52f, 0.60f),
+                list.Add(new Place { id = PlaceShops.ClothesId, kind = PlaceKind.Clothes, name = PlaceShops.ClothesName, site = "second-gear", isPublic = true, at = new Vector2(0.585f, 0.655f),
                     blurb = "Clothes and shoes, new and worn in. Try it on, there is a mirror." });
-                list.Add(new Place { id = PlaceShops.WheelsId, kind = PlaceKind.Wheels, name = PlaceShops.WheelsName, site = "rolling-stock", isPublic = true, at = new Vector2(0.24f, 0.60f),
+                list.Add(new Place { id = PlaceShops.WheelsId, kind = PlaceKind.Wheels, name = PlaceShops.WheelsName, site = "rolling-stock", isPublic = true, at = new Vector2(0.165f, 0.65f),
                     blurb = "Wheels, and nothing but wheels. See them on your car before you pay." });
                 // 555-01xx: the block of numbers kept for fiction.
                 for (int i = 0; i < list.Count; i++) list[i].phone = "555-01" + ((12 + i * 3) % 100).ToString("00");

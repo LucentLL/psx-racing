@@ -429,7 +429,7 @@ namespace PSXRacing.LifeSim
                 venue = mechanic ? CarWhere.VenueMechanic : CarWhere.VenueDiy,
                 upgradeKind = f.use == Use.Upgrade ? Upgrades.JobKey(p.upgradeKind, f.stage) : "",
                 upgradeStage = f.use == Use.Upgrade ? f.stage : 0,
-                junkRisk = Junkyard.FaultRisk(p.grade),
+                junkRisk = Junkyard.FaultRisk(p.grade), used = true,
                 fromShelf = true,
                 spare = p,
             });

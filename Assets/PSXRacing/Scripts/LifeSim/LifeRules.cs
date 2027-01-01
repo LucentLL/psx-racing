@@ -2353,7 +2353,7 @@ namespace PSXRacing.LifeSim
                         // life151: a one-off part the shop fitted (WorkOrder)
                         if (Upgrades.CarRefuses(CarCatalog.As(CarCatalog.Get(car), p.turboOff || car.turboOff), mod) == null)
                         {
-                            Upgrades.SetMod(car, mod, true);
+                            if (mod != Upgrades.Mod.TrackWheels || !WheelKinds.Fitted(s, car, CarCatalog.Get(car), p.used)) Upgrades.SetMod(car, mod, true);
                             if (p.turboOff) car.turboOff = true;
                         }
                         s.calendarLog.Add(CarLine(s, car) + p.label + " installed");

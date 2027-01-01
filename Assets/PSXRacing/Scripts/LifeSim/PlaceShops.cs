@@ -33,7 +33,7 @@ namespace PSXRacing.LifeSim
 
         /// <summary>LAB "clothesshop" and "wheelshop".</summary>
         public static bool ClothesOn = Environment.GetEnvironmentVariable("PSX_CLOTHESSHOP") != "0";
-        public const bool WheelsDefault = false;
+        public const bool WheelsDefault = true;
         public static bool WheelsOn = Environment.GetEnvironmentVariable("PSX_WHEELSHOP") is string w ? w == "1" : WheelsDefault;
 
         public static bool Is(string id) => id == ClothesId || id == WheelsId;

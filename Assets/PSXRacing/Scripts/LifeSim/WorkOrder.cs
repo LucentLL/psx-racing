@@ -305,7 +305,7 @@ namespace PSXRacing.LifeSim
                     carId = car.id, faultId = "", label = label, stat = "engine", add = 0, readyDay = s.day + q.days,
                     venue = shop ? CarWhere.VenueMechanic : CarWhere.VenueDiy,
                     upgradeKind = i.IsMod ? Upgrades.ModKey(i.line.mod.Value) : Upgrades.UpgradeKindKey(i.line.kind),
-                    upgradeStage = i.IsMod ? 1 : i.to, turboOff = off,
+                    upgradeStage = i.IsMod ? 1 : i.to, turboOff = off, used = i.own.Count > 0,
                 });
             }
             foreach (var i in items) Pick(car, i.line, 0);

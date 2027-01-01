@@ -97,8 +97,9 @@ namespace PSXRacing.LifeSim
         internal static CarModelDef Def(string key)
         {
             string name = Name(key); int paint = PaintOf(key); if (!Cast(key, out var mesh, out var mat)) { Debug.LogWarning("WheelKinds: no wheel for '" + key + "'"); return null; }
-            var own = new Material(mat) { name = "Wheel " + key, hideFlags = HideFlags.HideAndDontSave }; var sheet = paint > 0 ? Dyed(mat, Paints[paint].ink) : null; if (sheet != null) own.mainTexture = sheet; else if (own.HasProperty("_Color")) { var c = own.color; var k = Paints[paint].ink; own.color = new Color(c.r * k.r, c.g * k.g, c.b * k.b, c.a); }
-            var o = new GameObject("Wheel " + key) { hideFlags = HideFlags.HideAndDontSave }; o.SetActive(false); var d = o.AddComponent<CarModelDef>(); d.key = key; d.displayName = paint == 0 ? name : name + ", " + Paints[paint].name; d.wheelMesh = mesh; d.wheelMaterial = own; made[key] = d; return d;
+            var own = new Material(mat) { name = "Wheel " + key, hideFlags = HideFlags.HideAndDontSave }; var sheet = paint > 0 ? Dyed(mat, Paints[paint].ink) : null; if (sheet != null) { own.mainTexture = sheet; if (CarHD.OriginalOf(mat.mainTexture) != mat.mainTexture) CarHD.KeepOwn(own); }   // (dyed from the HD sheet: its normal and roughness maps stay)
+            else if (own.HasProperty("_Color")) { var c = own.color; var k = Paints[paint].ink; own.color = new Color(c.r * k.r, c.g * k.g, c.b * k.b, c.a); }
+            var o = new GameObject("Wheel " + key) { hideFlags = HideFlags.HideAndDontSave }; o.SetActive(false); var d = o.AddComponent<CarModelDef>(); d.key = key; d.displayName = Part(key, 2) == Used ? name + ", USED" : paint == 0 ? name : name + ", " + Paints[paint].name; d.wheelMesh = mesh; d.wheelMaterial = own; made[key] = d; return d;
         }
 
         // ---- on a car ----------------------------------------------------------------------------------------------------------------------
@@ -109,6 +110,60 @@ namespace PSXRacing.LifeSim
         {
             string own = CarModelLibrary.KeyFor(spec); car.wheelKey = key == own || key == Track + own + ":" ? "" : key;
             if (Is(key) || Is(had)) Upgrades.SetMod(car, Upgrades.Mod.TrackWheels, Light(key));
+        }
+
+        // ---- what they pay for one (owner, 12-31: "And to be able to sell wheels to it") --------------------------------------------------------
+        /// <summary>One set in his storage, with the scratches it went there with.</summary>
+        public sealed class Stored { public string key; public RackRash rash; public int offer; public int Scratched => rash != null && rash.rows != null ? rash.rows.Count : 0; }
+        public static List<Stored> Mine(LifeState s)
+        {
+            var l = new List<Stored>(); if (s == null) return l; var seen = new Dictionary<string, int>();
+            foreach (var k in s.wheelRack)
+            {
+                seen.TryGetValue(k, out int n); seen[k] = n + 1; var r = s.rackRash != null ? s.rackRash.FindAll(x => x != null && x.key == k && x.rows != null) : null;
+                var t = new Stored { key = k, rash = r != null && n < r.Count ? r[n] : null }; t.offer = Offer(s, t); l.Add(t);
+            }
+            return l;
+        }
+        /// <summary>The track wheels off the salvage yard's shelf, which cost a fraction of new: they are the same wheels, and known for what they are.</summary>
+        public const string Used = "used";
+        public const int TrackOffer = 450, UsedOffer = 100;
+        static Dictionary<string, int> cheapest;
+        /// <summary>What a shell's own set is worth is by the cheapest car that leaves the factory on it: always well under what the yard asks for a set (Shells.WheelSetPrice).</summary>
+        static int FactoryOffer(string shell)
+        {
+            if (cheapest == null) { cheapest = new Dictionary<string, int>(); foreach (var c in CarCatalog.All) { string k = CarModelLibrary.KeyFor(c); if (!cheapest.TryGetValue(k, out int p) || c.price < p) cheapest[k] = c.price; } }
+            return Mathf.RoundToInt(0.30f * Shells.WheelSetPrice(new OwnedCar { catalogPrice = cheapest.TryGetValue(shell, out int low) ? low : 0 }));
+        }
+        /// <summary>A little more for the one who brings their lunch on time (the part he gets off new ones), less for every scratched rim.</summary>
+        public static int Offer(LifeState s, Stored t)
+        {
+            float b = !Is(t.key) ? FactoryOffer(t.key) : t.key.StartsWith(Track) ? Part(t.key, 2) == Used ? UsedOffer : TrackOffer : (CardOf(t.key)?.price ?? 0) * 0.5f;
+            float more = Mathf.Clamp(1f - Relations.Price(s, PlaceShops.WheelsId, 1000) / 1000f, 0f, 0.15f), less = 0f; if (t.rash != null && t.rash.rows != null) foreach (var f in t.rash.rows) less += 0.05f * Mathf.Clamp(Mathf.Round(f.stage), 1f, 3f);
+            return Mathf.FloorToInt(b * (1f + more) * (1f - Mathf.Min(0.4f, less)) / 5f) * 5;
+        }
+        /// <summary>Why they do not take this set now, in capitals; null: they do. What is on a car is not in storage, so a car never stands there without.</summary>
+        public static string NoSale(LifeState s, Stored t)
+        {
+            if (s == null || t == null || !s.wheelRack.Contains(t.key) || t.rash != null && !s.rackRash.Contains(t.rash)) return "NOT IN YOUR STORAGE";
+            return !PlaceShops.Here(s, PlaceShops.WheelsId) ? "PAID AT THE COUNTER" : Offer(s, t) <= 0 ? "THEY DO NOT TAKE IT" : null;
+        }
+        /// <summary>The car at home that would be left with nothing to put on it, or null.</summary>
+        public static OwnedCar LeavesBare(LifeState s) { var bare = s.cars.FindAll(c => c != null && c.noWheels); return bare.Count > 0 && bare.Count >= s.wheelRack.Count ? bare[0] : null; }
+        /// <summary>Sold: the set, its scratches and nothing else are gone for good. The reason it was not, or null.</summary>
+        public static string Sell(LifeState s, Stored t)
+        {
+            string no = NoSale(s, t); if (no != null) return no; int p = Offer(s, t); s.wheelRack.Remove(t.key); if (t.rash != null) s.rackRash.Remove(t.rash); s.money += p;
+            if (s.calendarLog != null) s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": sold a set of wheels (" + WheelSets.Label(t.key).ToLowerInvariant() + ") to Rolling Stock - " + MenuKit.Money(p)); return null;
+        }
+        /// <summary>A car whose own wheels he took off is not sold on its stands: what is missing would be paid for twice. (A shell that came without goes as it came.)</summary>
+        public static string NoCarSale(OwnedCar car) => car != null && car.noWheels && (car.wheelsTaken || !Shells.StillDead(car)) ? "put a set of wheels on it first" : null;
+        /// <summary>The part TRACK WHEELS goes on (LifeRules): from the yard they are a used set. True: done here.</summary>
+        public static bool Fitted(LifeState s, OwnedCar car, CarSpec spec, bool used)
+        {
+            if (!PlaceShops.WheelsOn || spec == null) return false; string had = WheelSets.Current(car, spec); if (Is(had)) return false; string key = Track + had + ":" + (used ? Used : "");
+            if (car.noWheels) { s.wheelRack.Add(key); return true; }   // (they came while it stood on stands: in storage with the others)
+            if (!used) return false; car.wheelKey = key; Upgrades.SetMod(car, Upgrades.Mod.TrackWheels, true); return true;
         }
 
         // ---- at the counter ----------------------------------------------------------------------------------------------------------------

@@ -645,6 +645,8 @@ namespace PSXRacing.LifeSim
         public string wheelKey = "";
         /// <summary>Its wheels are on the rack, so it cannot be driven.</summary>
         public bool noWheels;
+        /// <summary>They were taken off in his own garage (WheelSets.Store), not missing when he bought it. ADDED field.</summary>
+        public bool wheelsTaken;
         /// <summary>PLATES-1220: its licence plate text (A-Z, 0-9, space, dash; 1 to 8), the player's own or issued
         /// on first look (PlateLamps.PlateOf). ADDED field: old saves get an issued number.</summary>
         public string plate = "";
@@ -982,6 +984,8 @@ namespace PSXRacing.LifeSim
         /// spends in the boot. 0 on everything a shop or a dealer touched, and
         /// on every job in a save written before the yard existed.</summary>
         public int junkRisk;
+        /// <summary>A used part, from the yard or off his shelf. ADDED field.</summary>
+        public bool used;
 
         /// <summary>A part off the garage shelf going on (v24, see Spares):
         /// owned and paid for, so no service sweep may cancel it, even when it

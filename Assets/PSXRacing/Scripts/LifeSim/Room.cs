@@ -162,6 +162,7 @@ namespace PSXRacing.LifeSim
             if (s == null || car == null || !s.cars.Contains(car)) return "no car";
             if (!Appraised(s, car)) return "have it appraised first";
             if (LifeRules.CarInShop(s, car)) return "car has work booked on it";
+            if (WheelKinds.NoCarSale(car) is string bare) return bare;
             if (!partExchange && s.cars.Count <= 1)
                 return "it is your only car — trade it against one on the lot";
             int net = TradeInNet(s, car);
