@@ -5,9 +5,8 @@ using UnityEngine.SceneManagement;
 namespace PSXRacing.People
 {
     /// <summary>
-    /// ONE WHO CAME BY CAR (owner, 2026-12-31, PC152 slide 14: "I still like the idea of occasionally they can record from a car parked on the side of the road"): at a
-    /// place in three the person with the camcorder has pulled off the road and stands by his car, and only where there is real room for one: even ground as long and
-    /// as wide as the car, nothing on it, and the car as far off the pavement as he is himself. Where there is none he came on foot.
+    /// ONE WHO CAME BY CAR (owner, 2026-12-31, PC152 slide 14: "I still like the idea of occasionally they can record from a car parked on the side of the road"): at
+    /// two places at most the person with the camcorder has pulled over and stands by his car, and only where there is real room for one (RoomFor). Everywhere else he came on foot.
     /// </summary>
     public sealed partial class PeopleLife
     {
@@ -15,14 +14,14 @@ namespace PSXRacing.People
         /// <summary>TOOLS: at every place with room.</summary>
         public static bool CarsForTools;
         /// <summary>How much one side of the car may stand lower than the other, and how far from him it may stand (m).</summary>
-        public static float LeanM = 0.19f, FarM = 6f;
+        public static float LeanM = 0.25f, FarM = 12f;
         /// <summary>TOOLS: why there was no room: no road beside, not along the edge, onto his feet, no ground or steep, higher or lower than the road, leaning, uneven, something solid, a rail, something growing.</summary>
         public static readonly int[] NoRoom = new int[10];
         int filmCars; public static int TheFilmCars => me != null ? me.filmCars : 0;
 
         void ParkBy(Filming f, FilmSpots.Spot s, RacePlan plan, int i)
         {
-            if (!Smooth || filmCars >= CarsMost || (i * 7 + raceSeed) % 3 != 0 && !CarsForTools || plan == null) return; Vector3 foot = f.eye - Vector3.up * RacePlan.EyeM; if (!RoomFor(foot, plan, out var at, out var turn)) return;
+            if (!Smooth || filmCars >= CarsMost || ((i * 7 + raceSeed) & 1) != 0 && !CarsForTools || plan == null) return; Vector3 foot = f.eye - Vector3.up * RacePlan.EyeM; if (!RoomFor(foot, plan, out var at, out var turn)) return;
             var def = TrafficModels.Load(TrafficModels.CityKey(i + raceSeed)); if (def == null) return; var go = new GameObject("Film car"); go.transform.SetParent(transform, false); go.transform.SetPositionAndRotation(at, turn); CarShell.Spawn(go.transform, def, (i + raceSeed) % 4, out _); f.car = go; filmCars++; Grown(at, Flat(turn * Vector3.forward).normalized, true);
         }
 
@@ -56,7 +55,7 @@ namespace PSXRacing.People
         }
 
         /// <summary>How far the pavement's edge is from there, straight across the road.</summary>
-        static float Off(Vector3 q, Vector3 outward) { for (float d = 0f; d < 8f; d += 0.1f) if (RacePlan.RoadUnder(q - outward * d)) return d; return 99f; }
+        static float Off(Vector3 q, Vector3 outward) { for (float d = 0f; d < 8f; d += 0.3f) if (RacePlan.RoadUnder(q - outward * d)) { for (int k = 0; k < 2 && d > 0.05f && RacePlan.RoadUnder(q - outward * (d - 0.1f)); k++) d -= 0.1f; return d; } return 99f; }
 
         static MeshForest[] woods; static SceneHandle woodsOf;
         /// <summary>What of the woods would be in the car (it has no body of its own there: rocks, logs, bushes, young trees, ferns, grass; leaves and twigs may stay).
