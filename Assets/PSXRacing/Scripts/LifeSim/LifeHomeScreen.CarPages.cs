@@ -307,9 +307,10 @@ namespace PSXRacing.LifeSim
         {
             var bare = Shells.NeedsWheels(S);
             var shell = S.yardShells != null ? S.yardShells.Find(l => l != null && l.LastDay >= S.day) : null;
-            if (shell == null && bare == null) return;
+            string set = shell != null && bare != null ? null : UsedSets.AtTheYard(S);   // (two stand side by side, never three)
+            if (shell == null && bare == null && set == null) return;
             const float G = 7f;
-            float h = CdTight ? 50f : 56f, w = shell != null && bare != null ? (ColW - G) * 0.5f : ColW;
+            float h = CdTight ? 50f : 56f, w = (shell != null ? 1 : 0) + (bare != null ? 1 : 0) + (set != null ? 1 : 0) > 1 ? (ColW - G) * 0.5f : ColW;
             if (shell != null)
                 CdAction("Btn_YARD_SHELL", "A WHOLE CAR OUT BACK  ·  " + shell.displayName.ToUpperInvariant() + "  ·  " + MenuKit.Money(shell.price), "DOES NOT RUN: THEIR TRUCK BRINGS IT HOME. LOOK IT OVER.", ColL, y, w, h, CdAmberBg, () =>
                 {
@@ -323,6 +324,12 @@ namespace PSXRacing.LifeSim
                 int price = Shells.WheelSetPrice(bare);
                 CdAction("Btn_YARD_WHEELS", "A USED SET OF WHEELS  ·  " + MenuKit.Money(price), S.money < price ? "YOU HAVE " + MenuKit.Money(S.money) : "FOR " + PhoneTalk.CarTold(S.cars, bare).ToUpperInvariant() + ", TIRES ON. THEY HANG IN YOUR GARAGE.", ColR - w, y, w, h, CdPressBg,
                     S.money < price ? null : (UnityEngine.Events.UnityAction)(() => { string err = Shells.BuyWheelSet(S, bare); LifeSimManager.Save(); Rebuild(); Toast(err ?? "PUT THEM ON AT HOME: STORED WHEELS"); }), null, 24);
+            }
+            if (set != null)
+            {
+                int price = UsedSets.Price(S, set); var car = S.ActiveCar; var spec = car != null ? CarCatalog.Get(car) : null; WheelSize.Read(set, out var size);
+                CdAction("Btn_YARD_SET", "USED WHEELS " + WheelSize.Short(size) + "  ·  " + MenuKit.Money(price), S.money < price ? "YOU HAVE " + MenuKit.Money(S.money) : spec != null ? "ON YOUR " + car.displayName.ToUpperInvariant() + ": " + WheelFit.Of(spec, set).why : "THEY HANG IN YOUR GARAGE", shell != null || bare != null ? ColL + w + G : ColL, y, w, h, CdAmberBg,
+                    S.money < price ? null : (UnityEngine.Events.UnityAction)(() => { string err = UsedSets.Buy(S, set); LifeSimManager.Save(); Rebuild(); Toast(err ?? "IN YOUR GARAGE: STORED WHEELS"); }), null, 24);
             }
             y -= h + G;
         }

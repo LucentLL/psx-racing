@@ -344,6 +344,8 @@ namespace PSXRacing.LifeSim
         /// <summary>life152: the whole car that does not run, behind the salvage yard, and the week it was last looked for (Shells).</summary>
         public List<CarListing> yardShells = new List<CarListing>();
         public int yardShellWeek;
+        /// <summary>The week he bought the used set of wheels at the yard (UsedSets); 0: never.</summary>
+        public int usedSetWeek;
 
         /// <summary>
         /// Cars the player has gone to LOOK at but does not own.
