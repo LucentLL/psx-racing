@@ -3,7 +3,7 @@
  "scale": 0.9887385833489621,
  "doors": 2,
  "trisClosed": 15806,
- "trisOpenOnly": 8294,
+ "trisOpenOnly": 8298,
  "space": "OBJ / GLB frame (metres, Y up, nose -Z), scaled by the body factor; Unity imports it with x negated",
  "panels": [
   {
@@ -616,7 +616,7 @@
    "parent": "",
    "set": "open",
    "carrier": "",
-   "tris": 1007
+   "tris": 1011
   },
   {
    "name": "Crash_F",

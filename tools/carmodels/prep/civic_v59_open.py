@@ -35,7 +35,9 @@ mid = lambda p: (p[0] + p[1] + p[2]) / 3
 have = tree(tris_of([well])); cab = []
 for f in O39["TrunkWell"]:
     c = mid(f[0])
-    if c.y < -0.98:   # behind the bench only the side trim, as far as it stands inside the new skin
+    cargo = abs((f[0][1] - f[0][0]).cross(f[0][2] - f[0][0]).z) > 0.6 and 0.49 < c.z < 0.59     # the cargo floor, one board over the spare wheel: above and below
+    if cargo: pass
+    elif c.y < -0.98:   # behind the bench only the side trim, as far as it stands inside the new skin
         if abs(c.x) < 0.42 or c.z < 0.42 or c.z > 1.02: continue
         if any((h := skin_tree.find_nearest(q))[0] is not None and h[3] < 0.05 and (q - h[0]).dot(h[1]) > -0.004 for q in f[0] + [c]): continue
     elif c.z < 0.255 and (f[0][1] - f[0][0]).cross(f[0][2] - f[0][0]).normalized().z < 0.9 or c.z > (1.02 if -0.80 < c.y < -0.60 else 0.95): continue   # under the flat floor, the roof lining
