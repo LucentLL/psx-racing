@@ -98,7 +98,7 @@ Shader "PSX/ShopRoom"
                     float3 r = reflect(-eye, n); c *= lerp(0.10, 1.15, smoothstep(-0.25, 0.75, r.y)) + 0.5 * pow(saturate(r.y), 12); gloss = 0.8;
                 }
                 else if (_Kind > 4.5 && _Kind < 5.5) return float4(c, 1);
-                else if (_Kind > 5.5) { c = Rim(tex2D(_MainTex, i.uv).rgb, c); }
+                else if (_Kind > 5.5) { c = Rim(tex2D(_MainTex, i.uv).rgb, c) * 0.62; }
                 float3 soft, shine; Lights(p, n, eye, gloss, soft, shine); c = c * soft * shade + shine * shade; c *= 1 + 0.42 * _Pick;
                 float hi = max(c.r, max(c.g, c.b)); c *= hi > 0.7 ? (0.7 + 0.3 * (1 - exp((0.7 - hi) / 0.3))) / hi : 1; return float4(c, 1);
             }
