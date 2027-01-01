@@ -455,8 +455,8 @@ namespace PSXRacing
             // light-1231 (his PC152, slide 16): CarLights.BeamCap.cs, PSXHeadlights.cginc PSXBeamSum
             Register(new LabRow
             {
-                id = "beamcap", group = LabGroup.Lights, name = "HEADLIGHTS IN A PACK: NO WASHOUT", when = LabWhen.Now,
-                look = "Night, a race, cars close together with their lights on you: the road stays asphalt gray, and the paint shows lamps and sky. OLD: the light of all cars adds up until road, grass and cars are one pale tone.",
+                id = "beamcap", group = LabGroup.Lights, name = "NIGHT LIGHT: NO WASHOUT", when = LabWhen.Now,
+                look = "Night, a race, cars close together with their lights on you: the road stays asphalt gray, and the paint shows lamps and sky. In the city: walls beside the low black post lamps keep their own gray. OLD: all lights add up until road, grass, walls and cars are one pale tone.",
                 env = new[] { CarLights.BeamCapEnv }, members = new[] { "CarLights.BeamCap" },
                 def = () => CarLights.BeamCapDefault,
             });

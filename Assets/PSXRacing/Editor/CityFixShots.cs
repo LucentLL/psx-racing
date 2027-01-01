@@ -94,7 +94,7 @@ namespace PSXRacing.EditorTools
             TexturePrefs.Enhanced = true;
             EditorSceneManager.OpenScene("Assets/PSXRacing/Scenes/Charlotte.unity");
             RaceHandoff.ClearAll(); RaceHandoff.FromLifeSim = true; RaceHandoff.FreeRoam = true; RaceHandoff.TrackIndex = TrackCatalog.IndexOf("Charlotte");
-            RaceHandoff.TimeOfDayIndex = TimeOfDay.Sunset; RaceHandoff.TrafficLevel = 0; RaceHandoff.WeatherOverride = (int)Weather.Clear;
+            RaceHandoff.TimeOfDayIndex = TimeOfDay.Sunset; RaceHandoff.TrafficLevel = int.Parse(Env("CFX_TRAFFIC", "0")); RaceHandoff.WeatherOverride = (int)Weather.Clear;
             RaceHandoff.CarSpecId = "mazda_rx_7_type_r__fd__j___91"; RaceHandoff.StartFuelPct = 100f;
             EditorSettings.enterPlayModeOptionsEnabled = true; EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             EditorApplication.playModeStateChanged += OnState; EditorApplication.EnterPlaymode();
@@ -155,7 +155,7 @@ namespace PSXRacing.EditorTools
                 SunShadows.ContactShade = f[0].StartsWith("rail");      // (the shade at the tires: his LAB row CARS: STAND ON THE ROAD is ON)
                 bool chase = f[3] == "chase"; if (rig != null) rig.enabled = chase;
                 if (!chase) { var c = F(f[3]); var e = new Vector3(c[0], c[1], c[2]); cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(new Vector3(c[3], c[4], c[5]) - e)); if (c.Length > 6) cam.fieldOfView = c[6]; }
-                for (int i = 0; i < 45; i++) yield return null;
+                for (int i = 0; i < (f[0].EndsWith("street") ? 500 : 45); i++) yield return null;   // (a street: its traffic comes past)
                 // (light-1231) a fifth field "vars:name:Type.Member=value,...;name:...": the same view once more a variant
                 if (f.Length > 4 && f[4].StartsWith("vars:")) foreach (var v in f[4].Substring(5).Split(';'))
                 {

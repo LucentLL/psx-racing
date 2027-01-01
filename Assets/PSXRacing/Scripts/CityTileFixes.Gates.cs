@@ -86,13 +86,13 @@ namespace PSXRacing
             var pen = new Pen(q, sub, steel, m);
             float y0 = m.street, y1 = m.head, yd = Mathf.Max(y1 - Drum, y0 + 1.5f), s0 = Rail, s1 = m.w - Rail;
             // the rails, from the wall's face to the shutter
-            pen.Tint(0.62f, 0.64f, 0.66f);
+            pen.Steel(0.64f);
             pen.Quad(new Vector3(Rail, 0.02f, y0), new Vector3(Rail, GateIn, y0), new Vector3(Rail, GateIn, y1), new Vector3(Rail, 0.02f, y1), 1f, 0f);
             pen.Quad(new Vector3(m.w - Rail, GateIn, y0), new Vector3(m.w - Rail, 0.02f, y0), new Vector3(m.w - Rail, 0.02f, y1), new Vector3(m.w - Rail, GateIn, y1), -1f, 0f);
             pen.Quad(new Vector3(0f, 0.02f, y0), new Vector3(Rail, 0.02f, y0), new Vector3(Rail, 0.02f, y1), new Vector3(0f, 0.02f, y1), 0f, -1f);
             pen.Quad(new Vector3(m.w - Rail, 0.02f, y0), new Vector3(m.w, 0.02f, y0), new Vector3(m.w, 0.02f, y1), new Vector3(m.w - Rail, 0.02f, y1), 0f, -1f);
             // the drum's box under the lintel
-            pen.Tint(0.70f, 0.72f, 0.74f);
+            pen.Steel(0.72f);
             pen.Quad(new Vector3(s0, 0.06f, yd), new Vector3(s1, 0.06f, yd), new Vector3(s1, 0.06f, y1), new Vector3(s0, 0.06f, y1), 0f, -1f);
             pen.Quad(new Vector3(s0, GateIn, yd), new Vector3(s1, GateIn, yd), new Vector3(s1, 0.06f, yd), new Vector3(s0, 0.06f, yd), 0f, 0f, -1f);
             // the slats: each leans out toward its foot, over a dark lip
@@ -101,9 +101,9 @@ namespace PSXRacing
             {
                 float a = y0 + k * h, b = a + h * 0.86f, c = a + h;
                 float shade = k == 0 ? 0.52f : 0.80f + 0.035f * ((k * 7 + d.tx * 3 + d.tz) & 1);
-                pen.Tint(shade, shade * 1.015f, shade * 1.03f);
+                pen.Steel(shade);
                 pen.Quad(new Vector3(s0, GateIn - 0.035f, a), new Vector3(s1, GateIn - 0.035f, a), new Vector3(s1, GateIn, b), new Vector3(s0, GateIn, b), 0f, -1f, 0.16f);
-                pen.Tint(0.40f, 0.41f, 0.42f);
+                pen.Steel(0.41f);
                 pen.Quad(new Vector3(s0, GateIn, b), new Vector3(s1, GateIn, b), new Vector3(s1, GateIn - 0.035f, c), new Vector3(s0, GateIn - 0.035f, c), 0f, -1f, -0.5f);
             }
             // the sign, at a driver's eye: dark letters of five rows on a white plate
@@ -203,7 +203,7 @@ namespace PSXRacing
                 p.Quad(new Vector3(s1, -deep, y1 - 0.35f), new Vector3(s1, 0f, y1 - 0.35f), new Vector3(s1, 0f, y1), new Vector3(s1, -deep, y1), 1f, 0f);
                 p.Done();
             }
-            Slab(new Pen(q, sub, stone, m));
+            var slab = new Pen(q, sub, stone, m); slab.Dim(0.80f); Slab(slab);   // (it looks up, into the sun that the wall does not get)
             if (solid != null) { int s = 0; for (int k = 1; k < solid.subs; k++) if (solid.idxN[k] > solid.idxN[s]) s = k; if (solid.idxN[s] > 0) Slab(new Pen(solid, s, solid.idx[s][0], m)); }
             Interlocked.Increment(ref Aprons);
         }
@@ -240,6 +240,10 @@ namespace PSXRacing
             }
             static byte B(float k) => (byte)(Mathf.Clamp(Mathf.RoundToInt(k * 127.5f), 45, 254) & 0xFE);   // CityMeshes.TintByte
             public void Tint(float r, float g, float b) => tint = new Color32(B(r), B(g), B(b), tint.a);
+            /// <summary>Galvanized steel: metal here mirrors half of what is before it, and by day that is blue sky. A warm tint takes the blue back out (a blue door -> gray).</summary>
+            public void Steel(float k) => Tint(k * 1.19f, k, k * 0.79f);
+            /// <summary>The pattern's own tint, darker (the low bit of red is part of the surface's number: CityMeshes.TintR).</summary>
+            public void Dim(float k) => tint = new Color32((byte)((Mathf.RoundToInt(tint.r * k) & 0xFE) | (tint.r & 1)), (byte)Mathf.RoundToInt(tint.g * k), (byte)Mathf.RoundToInt(tint.b * k), tint.a);
             /// <summary>Corners as (s, o, y), left foot, right foot, right top, left top as one stands before it; n: along, into, up.</summary>
             public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, float ns, float no, float ny = 0f)
             {
