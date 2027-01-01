@@ -65,6 +65,9 @@ namespace PSXRacing.EditorTools
             // (light154) on the tiles a build ships (PSX_TILECACHE_DIR), whatever number this checkout would give them: what the player drives on. Built live
             // here the road's end at deck 1053094969's drive has another shape.
             string folder = System.Environment.GetEnvironmentVariable("PSX_TILECACHE_DIR");
+            // this check's own switches are no generator's: with them in the signature every tile was called another build's
+            if (typeof(City.CityTileCache).GetField("RuntimeOnly", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null) is HashSet<string> own)
+                own.UnionWith(new[] { "PSX_DECK_IDS", "PSX_DECK_FAST", "PSX_DECK_SPEED", "PSX_DECK_HOUR", "PSX_DECK_LAPS", "PSX_DECK_SHOTS", "PSX_DECK_TAG" });
             if (!string.IsNullOrEmpty(folder))
             {
                 System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CityTileBake).TypeHandle);
@@ -247,6 +250,19 @@ namespace PSXRacing.EditorTools
                     if (Mathf.Abs(e) > 0.15f) off++;
                     if (e > up) { up = e; iUp = i; }
                     if (e < down) { down = e; iDown = i; }
+                }
+                // THE GRID as CityMode.SetupDeckRun stands it (9 m behind the line, 6.5 m a row, 0.35 m up): the floor of each car over the surface
+                if (t.deckLeg != DeckRun.Down)
+                {
+                    var grid = new StringBuilder("  race " + t.id + ", the grid's places over the surface (0.35 is right, under 0.1 stands in the road):");
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float f = Mathf.Clamp(line - (9f + k * 6.5f) / tp.spacing, 0f, tp.Count - 1.001f); int i0 = Mathf.FloorToInt(f); var c = Vector3.Lerp(tp.GetPoint(i0), tp.GetPoint(i0 + 1), f - i0); var fw = tp.GetTangent(i0); fw.y = 0f; fw.Normalize();
+                        float low = 9f; foreach (float a in new[] { -2f, -1f, 0f, 1f, 2f }) foreach (float b in new[] { -0.8f, 0.8f })
+                            { var q = c + fw * a + Vector3.Cross(Vector3.up, fw) * b; if (Physics.Raycast(q + Vector3.up * 1.5f, Vector3.down, out var g, 4f, (1 << 8) | 1, QueryTriggerInteraction.Ignore)) low = Mathf.Min(low, q.y + 0.35f - g.point.y); }
+                        grid.Append(low > 8f ? " nothing" : " " + low.ToString("0.00"));
+                    }
+                    DeckLapCheck.Line(grid.ToString());
                 }
                 DeckLapCheck.Line("  race " + t.id + ": " + tp.waypoints.Length + " points, line " + line + "; surface up to " + up.ToString("0.00") + " m over the path (" + iUp + " " + tp.waypoints[iUp].ToString("0.0") +
                                   ") and " + (-down).ToString("0.00") + " m under it (" + iDown + " " + tp.waypoints[iDown].ToString("0.0") + "); " + off + " points off by more than 0.15 m, " + none + " with nothing under them");
