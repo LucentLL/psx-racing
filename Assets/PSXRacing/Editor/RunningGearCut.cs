@@ -69,11 +69,21 @@ namespace PSXRacing.EditorTools
             return null;
         }
 
-        /// <summary>The shells of PSX_SWAP_ALSO alone, no exit.</summary>
+        /// <summary>The lines of every shell with a driver; this car's goes into People/Drivers.Table.cs by hand.</summary>
+        static string Driver()
+        {
+            Environment.SetEnvironmentVariable("PSX_DRV_PARTS", "panes"); DriverShots.Run();
+            string t = File.ReadAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "drivers", "drivers.txt"));
+            return t.Contains("FAIL") || !t.Contains("TABLE") ? "FAIL see Screenshots/drivers/drivers.txt" : "the row: Screenshots/drivers/drivers.txt, TABLE";
+        }
+
+        /// <summary>The shells of PSX_SWAP_ALSO alone (and, asked for by PSX_SWAP_STEPS, the driver's lines), no exit.</summary>
         public static void BakeAlso()
         {
             CarModelBaker.BakeKeys((Environment.GetEnvironmentVariable("PSX_SWAP_ALSO") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
             File.WriteAllLines(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_bakealso.txt"), CarModelBaker.LastLog);
+            if (("," + Environment.GetEnvironmentVariable("PSX_SWAP_STEPS") + ",").Contains(",hd,")) Debug.Log("[CarSwap] hd: " + (CarHDTool.Import(out int n) ?? n + " sets"));
+            if (("," + Environment.GetEnvironmentVariable("PSX_SWAP_STEPS") + ",").Contains(",driver,")) Debug.Log("[CarSwap] driver: " + Driver());
         }
 
         /// <summary>The start script asks for the memory back (the file PSX_END_FLAG names is there): a long job ends before its next step.</summary>
@@ -118,7 +128,7 @@ namespace PSXRacing.EditorTools
             Step("cockpit", () => { Set("PSX_COCKPITFIT_EMIT", "1"); CockpitFitProbe.Menu(); return "ok"; });
             Step("chase", () => { Set("PSX_CAMFRAME_EMIT", "1"); Set("PSX_CAMFRAME_PNG", "0"); Set("PSX_CAMFRAME_CARS", key); CamFrameProbe.Run(); return "ok"; });
             Step("cut", () => { string e = Bake(key, dir, out string told); return told + (e == null ? "ok" : "FAIL " + e); });
-            Step("driver", () => { Set("PSX_DRV_PARTS", "panes"); Set("PSX_DRV_CARS", key + ":"); DriverShots.Run(); return "the row for People/Drivers.Table.cs: Screenshots/drivers/drivers.txt"; });
+            Step("driver", Driver);
             log.Add(ok ? "SWAP OK" : "SWAP FAILED"); File.WriteAllLines(outFile, log);
             EditorApplication.Exit(ok ? 0 : 1);
         }
