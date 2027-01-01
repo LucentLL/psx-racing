@@ -1796,7 +1796,7 @@ namespace PSXRacing
             {
                 id = "carparts", group = LabGroup.Cars, name = "OPEN HOOD, TRUNK AND DOORS", when = LabWhen.Now,
                 option = true, def = () => PlatformProfile.PC,
-                look = "Parked: O, D-pad down or OPEN. The 1996 pop-up fastback opens its hood; the early-90s hatchback its hood, doors and rear glass. A hard crash can tear them open too.",
+                look = "Parked: O, D-pad down or OPEN. The 1996 pop-up fastback and the early-90s hatchback open hood, doors and rear glass. A hard crash can tear them open too.",
                 env = new[] { "PSX_CARPARTS" }, members = new[] { "CarParts.On" },
                 apply = CarParts.ApplyLab,
             });

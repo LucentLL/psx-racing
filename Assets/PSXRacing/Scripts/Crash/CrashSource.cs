@@ -338,8 +338,9 @@ namespace PSXRacing
             cornerGoes = def.key == "gtr_97" || def.key == "sedan_98" || def.key != null && def.key.StartsWith("test5");
             var pd = CarParts.PartsDef(def) ?? def;
             Mesh hood = null;
-            if (whole == null || m == pd.bodyOpenMesh || m == pd.bodyOpenUpMesh) trunkLine = TrunkLine.For(def.key);
-            if (pd.openingParts != null && !CarPartsStandIn.IsStandIn(pd)) foreach (var p in pd.openingParts) if (p.name == "Hood") hood = p.mesh;
+            bool lid = false;      // a trunk lid or hatch of its own: nothing is cut out of the body for it (12-31, the Type X: its old line no longer fits)
+            if (pd.openingParts != null && !CarPartsStandIn.IsStandIn(pd)) foreach (var p in pd.openingParts) { if (p.name == "Hood") hood = p.mesh; if (p.name == "Trunk" || p.name == "Hatch") lid = true; }
+            if (!lid && (whole == null || m == pd.bodyOpenMesh || m == pd.bodyOpenUpMesh)) trunkLine = TrunkLine.For(def.key);
             if (hood != null && hood.isReadable)
             {
                 if (m == hood) role = 1;
