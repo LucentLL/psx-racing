@@ -498,6 +498,12 @@ namespace PSXRacing
         static readonly int BrakeId = Shader.PropertyToID("_Brake");
         static readonly int HeadLightsId = Shader.PropertyToID("_HeadLights");
         static readonly int LensLayerId = Shader.PropertyToID("_LensLayer");
+        static readonly int LampReliefId = Shader.PropertyToID("_LampRelief");
+        /// <summary>(12-31) The brake light follows the rings and flutes painted into the lens (PSXLampMap.cginc, RELIEF): for a sheet made
+        /// that way, which the plain brake light burns out to a flat disc. Every other car keeps its light.</summary>
+        public static float ReliefFor(string modelKey) => modelKey == "fastback_96" && LampReliefOn ? 1f : 0f;
+        /// <summary>For pictures of it with and without.</summary>
+        public static bool LampReliefOn = true;
         static readonly Dictionary<string, Texture2D> lampMaps = new Dictionary<string, Texture2D>();
         static readonly HashSet<string> headMaps = new HashSet<string>();
         Renderer lampFar;
@@ -505,6 +511,7 @@ namespace PSXRacing
         Texture2D lampMap;
         bool lampHead;
         Renderer lampRenderer;
+        string lampKey;
         /// <summary>A lens variant's two clear covers (CarBody.LensRenderer),
         /// lit with the body while B is on the car.</summary>
         readonly Renderer[] lensCovers = new Renderer[2];
@@ -597,6 +604,7 @@ namespace PSXRacing
             if (lampRenderer != null && (lampRenderer != r || map == null))
                 WriteLampBlock(lampRenderer, Texture2D.blackTexture, 0f, 0f, 0f, 0f);
             lampMap = r != null ? map : null;
+            lampKey = def != null ? def.key : null;
             lampRenderer = lampMap != null ? r : null;
             // a traffic model's far level (TrafficModels.Dress) is on the same sheet and lights the same lamps
             var far = lampRenderer != null && r.transform.parent != null ? r.transform.parent.Find(TrafficModels.FarName) : null;
@@ -624,7 +632,8 @@ namespace PSXRacing
             run *= LampEase;
             float head = lampHead ? run : 0f;
             float layer = lensCovers[0] != null ? 1f : 0f;
-            WriteLampBlock(lampRenderer, lampMap, run, brake, head, layer);
+            float relief = ReliefFor(lampKey);
+            WriteLampBlock(lampRenderer, lampMap, run, brake, head, layer, relief);
             if (lampFar != null) WriteLampBlock(lampFar, lampMap, run, brake, head, 0f);
             for (int i = 0; i < 2; i++)
                 if (lensCovers[i] != null) WriteLampBlock(lensCovers[i], lampMap, run, brake, head, 0f);
@@ -652,7 +661,7 @@ namespace PSXRacing
 
         /// <summary>Set the lamp inputs on a renderer's property block,
         /// keeping whatever else another writer put there.</summary>
-        static void WriteLampBlock(Renderer r, Texture tex, float run, float brake, float head, float layer)
+        static void WriteLampBlock(Renderer r, Texture tex, float run, float brake, float head, float layer, float relief = 0f)
         {
             if (r == null) return;
             if (lampBlock == null) lampBlock = new MaterialPropertyBlock();
@@ -662,6 +671,7 @@ namespace PSXRacing
             lampBlock.SetFloat(BrakeId, brake);
             lampBlock.SetFloat(HeadLightsId, head);
             lampBlock.SetFloat(LensLayerId, layer);
+            lampBlock.SetFloat(LampReliefId, relief);
             r.SetPropertyBlock(lampBlock);
         }
 

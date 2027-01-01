@@ -66,13 +66,17 @@ float _PSXLampMip0;
 /// with the running lights off, the brake lights the RUNNING texels (R) at the
 /// running strength; the brake texels (G) at the brake strength need the
 /// running lights on. A lamp fading between the two blends by `running`.
-inline float3 PSXLampRear(float2 rg, float3 atlas, float running, float brake)
+/// RELIEF (12-31, the Type X): a sheet that paints the lens's rings and flutes themselves, dark to light. Under the
+/// brake strength above every one of them clips to the same flat red disc; at 1 the light follows the painted lens:
+/// its ridges as bright as before, its grooves under half of that. Set per car (CarLights.ReliefFor), 0 = as it was.
+inline float3 PSXLampRear(float2 rg, float3 atlas, float running, float brake, float relief)
 {
     float lensDetail = lerp(LAMP_DETAIL_LO, 1.0, saturate(atlas.r * 2.0));
     float on = saturate(running), brk = saturate(brake);
     float3 run = rg.x * LAMP_RUN_COLOR * (LAMP_RUN_STRENGTH * max(on, brk * (1.0 - on)));
     float3 stop = rg.y * LAMP_BRAKE_COLOR * (LAMP_BRAKE_STRENGTH * brk * on);
-    return max(run, stop) * lensDetail;
+    float3 cut = rg.y * float3(1.00, 0.030, 0.012) * (lerp(0.42, 1.25, saturate((atlas.r - 0.05) * 3.3)) * brk * on);
+    return lerp(max(run, stop) * lensDetail, max(run * lensDetail, cut), relief);
 }
 
 /// The headlamp's scatter (A) at one texel, before any lens split.
