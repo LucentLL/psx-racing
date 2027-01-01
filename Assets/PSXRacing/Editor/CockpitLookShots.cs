@@ -102,6 +102,8 @@ namespace PSXRacing.EditorTools
                     if (set != "back") { poses.Add(("4_hand_on_boxes", 80f * sign, 0f, true)); poses.Add(("4_hand_half", 48f * sign, 14f, true)); poses.Add(("4_hand_straight", 0f, 0f, true)); }
                 }
                 bool on = false;
+                // (all these pictures are one frame to the editor, and a skinned body is bent once a frame)
+                foreach (var s in ci.GetComponentsInChildren<SkinnedMeshRenderer>(true)) s.forceMatrixRecalculationPerRender = true;
                 foreach (var p in poses)
                 {
                     if (p.hand && !on) { ci.PreviewHold(cargo); on = true; }
