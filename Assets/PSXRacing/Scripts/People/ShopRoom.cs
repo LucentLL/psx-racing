@@ -16,7 +16,7 @@ namespace PSXRacing.People
         const float DeepM = -2600f, Fov = 22f, Ceiling = 3.62f; const int MaxPx = 1920;
         static readonly int AtId = Shader.PropertyToID("_ShopAt"), BoxId = Shader.PropertyToID("_ShopBox"), BoxesId = Shader.PropertyToID("_ShopBoxes");
 
-        RawImage view; RenderTexture shown, big; GameObject rig; Camera cam; Mesh cube; Shader paint; float wide, high, low; readonly List<Material> mats = new List<Material>();
+        static int rooms; RawImage view; RenderTexture shown, big; GameObject rig; Camera cam; Mesh cube; Shader paint; float wide, high, low; readonly List<Material> mats = new List<Material>();
         readonly Vector4[] boxes = new Vector4[64]; int boxCount;
         /// <summary>Something has changed: the next LateUpdate draws it.</summary>
         public bool Dirty; public RenderTexture Picture => shown; public bool Works => paint != null;
@@ -25,7 +25,7 @@ namespace PSXRacing.People
         public void Open(float showWide, float showHigh, float under, Color wood, Color floor, Color walls)
         {
             view = GetComponent<RawImage>(); view.color = Color.black; wide = showWide; high = showHigh; low = under; paint = Shader.Find("PSX/ShopRoom"); if (paint == null || !paint.isSupported) { paint = null; return; }
-            rig = new GameObject("ShopRoomRig") { hideFlags = HideFlags.DontSave }; rig.transform.position = new Vector3(0f, DeepM, 0f);
+            rig = new GameObject("ShopRoomRig") { hideFlags = HideFlags.DontSave }; rig.transform.position = new Vector3(0f, DeepM - 12f * (rooms++ % 16), 0f);   // (two rooms at once never stand in each other)
             var c = new GameObject("Eye"); c.transform.SetParent(rig.transform, false); cam = c.AddComponent<Camera>(); cam.enabled = false; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black; cam.fieldOfView = Fov; cam.nearClipPlane = 0.5f; cam.farClipPlane = 60f;
             const float Side = 5.6f, Front = -9f;
             Box(new Vector3(0f, Ceiling * 0.5f, 0.05f), new Vector3(Side * 2f, Ceiling, 0.1f), Slats, wood); Box(new Vector3(0f, -0.05f, Front * 0.5f), new Vector3(Side * 2f, 0.1f, -Front), Boards, floor, 0.45f);

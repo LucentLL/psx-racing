@@ -21,7 +21,7 @@ namespace PSXRacing.People
         const int MaxPx = 1920;
         static readonly Color Dark = new Color(0.016f, 0.016f, 0.02f, 1f);
 
-        RawImage view;
+        static int rigs; RawImage view;
         RenderTexture shown, big;
         GameObject rig;
         Transform table;
@@ -201,7 +201,7 @@ namespace PSXRacing.People
         void Rig()
         {
             if (rig != null) return;
-            rig = new GameObject("PersonStageRig") { hideFlags = HideFlags.DontSave }; rig.transform.position = new Vector3(0f, DeepM, 0f);
+            rig = new GameObject("PersonStageRig") { hideFlags = HideFlags.DontSave }; rig.transform.position = new Vector3(0f, DeepM - 12f * (rigs++ % 16), 0f);
             table = new GameObject("Table").transform; table.SetParent(rig.transform, false);
             var lit = Shader.Find("PSX/Lit"); if (lit != null) like = new Material(lit) { name = "Person stage" };
             if (CarViewer.ShadowMat != null) { shade = new Material(CarViewer.ShadowMat) { name = "Person stage shade" }; shade.SetFloat("_Ground", 1f); shade.SetFloat("_ContactOff", 1f); shade.SetFloat("_Strength", PeopleLife.SoleDark); }

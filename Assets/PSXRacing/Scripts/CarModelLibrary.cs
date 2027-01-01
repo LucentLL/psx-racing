@@ -1320,5 +1320,7 @@ namespace PSXRacing
         /// ones, and a scene built off those points at objects that no longer
         /// exist.</summary>
         public static void ClearCache() => cache.Clear();
+        /// <summary>This one is not needed any more (a wheel that was only looked at).</summary>
+        internal static void Drop(string key) => cache.Remove(key);
     }
 }

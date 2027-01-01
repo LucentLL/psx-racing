@@ -18,7 +18,7 @@ namespace PSXRacing.LifeSim
             var car = S.ActiveCar; var spec = car != null ? CarCatalog.Get(car) : null; if (!PlaceShops.Here(S, PlaceShops.WheelsId) || spec == null) { ShopWays(Places.ById(PlaceShops.WheelsId)); return; }
             LockScroll(); float bar = CdTight ? 104f : 116f, up = CdTop - CdFloor - bar - CdGap, lw = Mathf.Round(ColW * 0.56f), rw = ColW - lw - CdGap;
             var frame = CdPanel("ShopPicture", ColL, CdTop, lw, up, new Color(0.03f, 0.028f, 0.025f, 1f)); var glass = MenuKit.Stretch(frame, "View", Vector2.zero, Vector2.one, 3f, 3f, 3f, -3f); glass.gameObject.AddComponent<RawImage>().raycastTarget = false;
-            Viewer.SetPose(CarViewer.ViewPose.Showroom); CarViewPanel(spec, ColR - rw * 0.5f, CdTop, rw, up, null, car); CdPanel("ShopBar", ColL, CdTop - up - CdGap, ColW, bar);
+            Viewer.SetPose(CarViewer.ViewPose.Showroom); Viewer.Face(248f); CarViewPanel(spec, ColR - rw * 0.5f, CdTop, rw, up, null, car); CdPanel("ShopBar", ColL, CdTop - up - CdGap, ColW, bar);
             glass.gameObject.AddComponent<WheelWall>().Open(this, glass, car, spec, CdTop - up - CdGap, bar);
         }
 
@@ -69,10 +69,10 @@ namespace PSXRacing.LifeSim
 
             void Add(string key, bool his, Vector3 at, float r)
             {
-                var def = CarModelLibrary.Load(key); if (def == null || def.wheelMesh == null) return; var mat = CarModelLibrary.WheelMaterial(def); PSXTexDecode.Stamp(mat); var t = new Thing { key = key, his = his, color = WheelKinds.PaintOf(key), at = at, r = r, mesh = def.wheelMesh };
+                if (!WheelKinds.Cast(key, out var mesh, out var mat)) return; var t = new Thing { key = key, his = his, color = WheelKinds.PaintOf(key), at = at, r = r, mesh = mesh };
                 t.m = room.Stuff(ShopRoom.Wheel, Color.white, 0.45f); t.m.mainTexture = mat.mainTexture; t.m.mainTextureScale = mat.mainTextureScale; t.m.mainTextureOffset = mat.mainTextureOffset; Ink(t); t.o = room.Put("Wheel", t.mesh, t.m, at, Quaternion.identity); things.Add(t); Stand(t);
             }
-            void Ink(Thing t) { var mat = CarModelLibrary.WheelMaterial(CarModelLibrary.Load(t.key)); if (mat != null) t.m.color = mat.HasProperty("_Color") ? mat.color : Color.white; room.Dirty = true; }
+            void Ink(Thing t) { t.m.color = WheelKinds.Paints[t.color].ink; room.Dirty = true; }
 
             void Stand(Thing t)
             {
@@ -93,8 +93,8 @@ namespace PSXRacing.LifeSim
 
             void Words()
             {
-                if (words != null) { words.gameObject.SetActive(false); Kill(words.gameObject); } var s = home.S; words = PcRect(home.body, "ShopWords", left, top, wide, barH, Color.clear); words.GetComponent<Image>().raycastTarget = false; float M = 14f, x = left + M, w = dyesAt - 16f - x, row = top - barH + M + 50f;
-                Text Line(string t, int size, float lx, float y, float lw, float h, Color ink, bool bold) => home.EvLine(t, size, lx, y, lw, h, ink, TextAnchor.MiddleLeft, bold, words); Line(said, 22, x, top - 6f, wide - 2f * M, 30f, EvSilver, false);
+                if (words != null) { words.gameObject.SetActive(false); Kill(words.gameObject); } var s = home.S; words = PcRect(home.body, "ShopWords", left, top, wide, barH, Color.clear); words.GetComponent<Image>().raycastTarget = false; float M = 14f, x = -wide * 0.5f + M, w = dyesAt - left - 2f * M, row = -barH + M + 50f;
+                Text Line(string t, int size, float lx, float y, float lw, float h, Color ink, bool bold) => home.EvLine(t, size, lx, y, lw, h, ink, TextAnchor.MiddleLeft, bold, words); Line(said, 22, x, -6f, wide - 2f * M, 30f, EvSilver, false);
                 if (cur == null) { Line("Every wheel you look at is on your car.", 24, x, row, wide - 2f * M, 50f, Color.white, false); foreach (var d in dyes) d.gameObject.SetActive(false); buy.gameObject.SetActive(false); return; }
                 string no = just ? "ON YOUR CAR NOW" : WheelKinds.No(s, car, spec, cur.key, cur.his); if (just && !WheelKinds.CarHere(s)) no = "IN YOUR GARAGE"; int price = cur.his ? WheelKinds.MountFee : WheelKinds.Price(s, car, spec, cur.key), tag = cur.his ? price : WheelKinds.Tag(s, car, spec, cur.key);
                 Line(cur.his ? WheelSets.Label(cur.key) : WheelKinds.Name(cur.key), 28, x, row + 4f, w, 30f, Color.white, true); int kg = WheelKinds.Light(cur.key) ? spec.kg - CarTune.WeightAtStage(spec.kg, spec.minKg, CarTune.WeightCode(1 << Upgrades.WeightJob(Upgrades.Mod.TrackWheels))) : 0;
@@ -116,7 +116,7 @@ namespace PSXRacing.LifeSim
                 var k = new Mesh { name = "Shop tire", hideFlags = HideFlags.DontSave }; k.SetVertices(v); k.SetTriangles(t, 0); k.RecalculateNormals(); k.RecalculateBounds(); return k;
             }
             static void Kill(Object o) { if (o == null) return; if (Application.isPlaying) Object.Destroy(o); else DestroyImmediate(o); }
-            void OnDestroy() => Kill(tire);
+            void OnDestroy() { Kill(tire); if (home != null && home.S != null) WheelKinds.Forget(home.S); }
         }
     }
 }

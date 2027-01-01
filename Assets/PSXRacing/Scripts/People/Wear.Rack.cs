@@ -53,8 +53,8 @@ namespace PSXRacing.People
             foreach (var a in area)
             {
                 if (a.Key == main || a.Value > 0.15f * area[main]) continue; var l = of[a.Key]; float near = 99f; var lo = Vector3.one * 99f; var hi = -lo; foreach (var q in l) { lo = Vector3.Min(lo, q); hi = Vector3.Max(hi, q); }
-                for (int i = 0; i < l.Count && near > 0.0004f; i += Mathf.Max(1, l.Count / 40)) foreach (var q in of[main]) near = Mathf.Min(near, (q - l[i]).sqrMagnitude);
-                if (near > 0.0004f || hi.y - lo.y > 0.12f && Mathf.Abs(lo.x + hi.x) > 0.38f && (lo.y + hi.y) * 0.5f < high - 0.38f) gone.Add(a.Key);
+                for (int i = 0; i < l.Count && near > 0.0001f; i += Mathf.Max(1, l.Count / 40)) foreach (var q in of[main]) near = Mathf.Min(near, (q - l[i]).sqrMagnitude);
+                if (near > 0.0001f || hi.y - lo.y > 0.12f && Mathf.Abs(lo.x + hi.x) > 0.38f && (lo.y + hi.y) * 0.5f < high - 0.38f) gone.Add(a.Key);
             }
             var keep = new List<int>(cloth.Count); for (int k = 0; k < cloth.Count; k++) if (!gone.Contains(Root(point[cloth[k]]))) keep.Add(cloth[k]); return keep.ToArray();
         }

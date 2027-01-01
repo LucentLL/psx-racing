@@ -44,6 +44,8 @@ Shader "PSX/ShopRoom"
             float3 ToLight(float3 c) { c = saturate(c); return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
             float Cloth(float3 c, float mid) { float v = (c.r + c.g + c.b) / (3 * mid); return v <= 1 ? pow(max(v, 1e-4), 0.78) : 1 + 0.65 * (v - 1) / (1 + 0.48 * (v - 1)); }
             float3 Bright(float3 c) { float m = max(c.r, max(c.g, c.b)); return m > 0.6 ? c * ((0.6 + 0.33 * (1 - exp((0.6 - m) / 0.33))) / m) : c; }
+            // a wheel in another color: the metal takes it, the tire and the dark between the spokes stay
+            float3 Rim(float3 t, float3 ink) { return t * lerp(1, ink, smoothstep(0.045, 0.15, max(t.r, max(t.g, t.b)))); }
             float Hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
             float Noise(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f); return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + 1), f.x), f.y); }
 
@@ -73,7 +75,7 @@ Shader "PSX/ShopRoom"
                 if (_Kind < 0.5)
                 {
                     float4 m = tex2D(_WearM, i.uv), s = tex2D(_WearS, i.uv); clip(0.42 - m.r); float3 o = ToPaint(tex2D(_MainTex, i.uv).rgb);
-                    o = lerp(o, Bright(_Dye.rgb * Cloth(o, _Mid.x)), m.b * _Dye.a); o = lerp(o, Bright(_Dye2.rgb * Cloth(o, _Mid.y)), m.a * _Dye2.a); c = ToLight(o); gloss = s.b * s.b * 0.8; shade = lerp(0.45, 1, s.a);
+                    o = lerp(o, Bright(_Dye.rgb * Cloth(o, _Mid.x)), m.b * _Dye.a); o = lerp(o, Bright(_Dye2.rgb * Cloth(o, _Mid.y)), m.a * _Dye2.a); c = ToLight(o); gloss = s.b * s.b * 0.5; shade = lerp(0.45, 1, s.a);
                     if (face > 0)
                     {
                         float3 a = ddx(i.p), b = ddy(i.p); float2 u = ddx(i.uv), v = ddy(i.uv); float3 x = cross(b, n), y = cross(n, a), t = x * u.x + y * v.x, k = x * u.y + y * v.y; float big = max(dot(t, t), dot(k, k));
@@ -96,10 +98,22 @@ Shader "PSX/ShopRoom"
                     float3 r = reflect(-eye, n); c *= lerp(0.10, 1.15, smoothstep(-0.25, 0.75, r.y)) + 0.5 * pow(saturate(r.y), 12); gloss = 0.8;
                 }
                 else if (_Kind > 4.5 && _Kind < 5.5) return float4(c, 1);
-                else if (_Kind > 5.5) { c *= tex2D(_MainTex, i.uv).rgb; }
+                else if (_Kind > 5.5) { c = Rim(tex2D(_MainTex, i.uv).rgb, c); }
                 float3 soft, shine; Lights(p, n, eye, gloss, soft, shine); c = c * soft * shade + shine * shade; c *= 1 + 0.42 * _Pick;
                 float hi = max(c.r, max(c.g, c.b)); c *= hi > 0.7 ? (0.7 + 0.3 * (1 - exp((0.7 - hi) / 0.3))) / hi : 1; return float4(c, 1);
             }
+            ENDCG
+        }
+        // 1: the wheel's own sheet in that color, once (WheelKinds.cs)
+        Pass
+        {
+            Cull Off ZWrite Off ZTest Always
+            CGPROGRAM
+            #pragma vertex vert_img
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+            sampler2D _MainTex; float4 _Ink;
+            float4 frag(v2f_img i) : SV_Target { float4 t = tex2D(_MainTex, i.uv); return float4(t.rgb * lerp(1, _Ink.rgb, smoothstep(0.045, 0.15, max(t.r, max(t.g, t.b)))), t.a); }
             ENDCG
         }
     }
