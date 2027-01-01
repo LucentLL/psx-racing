@@ -294,6 +294,7 @@ namespace PSXRacing.EditorTools
                 ("TownWorld.cs", "PizzaRun.ShiftOn) LifeRules.SpendShift(s)", "END SHIFT: asked when he clocked on"),
                 ("TownWorld.cs", "LifeRules.SpendShift(s);", "the first run of a shift: AskShift in front of Take"),
                 ("Workbench.cs", "Inspection.Enter(s, car)", "the bench's own clock: BenchAsk in front of the step"),
+                ("LifeHomeScreen.GarageRoom.cs", "Inspection.Enter(S, car);", "InspectFrom: TimedInspect on the button that calls it"),
                 ("LifeHomeScreen.Spares.cs", "going on\")", "his own bench at home: no time is spent"),
                 ("LifeHomeScreen.PartPage.cs", "ENGINE BACK TO STOCK", "his own bench at home: no time is spent"),
                 ("LifeHomeScreen.PartPage.cs", "Booked(err, ok);", "PsOrdered: the order was asked about (BookIt)"),
