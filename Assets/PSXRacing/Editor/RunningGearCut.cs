@@ -80,7 +80,7 @@ namespace PSXRacing.EditorTools
         public static void SwapBatch()
         {
             string key = Environment.GetEnvironmentVariable("PSX_SWAP_KEY"), dir = Environment.GetEnvironmentVariable("PSX_SWAP_DIR");
-            string steps = Environment.GetEnvironmentVariable("PSX_SWAP_STEPS"); if (string.IsNullOrEmpty(steps)) steps = "shell,hd,arch,mirror,cockpit,chase,cut";
+            string steps = Environment.GetEnvironmentVariable("PSX_SWAP_STEPS"); if (string.IsNullOrEmpty(steps)) steps = "shell,hd,arch,mirror,cockpit,chase,cut,driver";
             var log = new List<string>(); bool ok = true; string outFile = Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_carswap.txt");
             void Step(string name, Func<string> work)
             {
@@ -98,6 +98,7 @@ namespace PSXRacing.EditorTools
             Step("cockpit", () => { Set("PSX_COCKPITFIT_EMIT", "1"); CockpitFitProbe.Menu(); return "ok"; });
             Step("chase", () => { Set("PSX_CAMFRAME_EMIT", "1"); Set("PSX_CAMFRAME_PNG", "0"); Set("PSX_CAMFRAME_CARS", key); CamFrameProbe.Run(); return "ok"; });
             Step("cut", () => { string e = Bake(key, dir, out string told); return told + (e == null ? "ok" : "FAIL " + e); });
+            Step("driver", () => { Set("PSX_DRV_PARTS", "panes"); Set("PSX_DRV_CARS", key + ":"); DriverShots.Run(); return "the row for People/Drivers.Table.cs: Screenshots/drivers/drivers.txt"; });
             log.Add(ok ? "SWAP OK" : "SWAP FAILED"); File.WriteAllLines(outFile, log);
             EditorApplication.Exit(ok ? 0 : 1);
         }
