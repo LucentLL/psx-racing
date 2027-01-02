@@ -9,7 +9,7 @@ namespace PSXRacing.LifeSim
     /// <summary>
     /// CREATE YOUR OWN (owner, 2026-12-31: "Can you add the Character Creator I made in Codex?"): the way out of WHO ARE YOU? to a person of the player's
     /// own (People/Wear.cs). He stands large on the same stage and turns; beside him nine groups, one at a time: ready looks, face, hair, top, bottom,
-    /// shoes, hat, extra, body (eleven pages: the figure, then 37 dials). A piece is stepped with LEFT / RIGHT, the wheel or the &lt; &gt; buttons; its one or two colors are 18 dyes, "as it was
+    /// shoes, hat, extra, body (pages of its own: the figure, frame and skin, then 37 dials). A piece is stepped with LEFT / RIGHT, the wheel or the &lt; &gt; buttons; its one or two colors are 18 dyes, "as it was
     /// sewn", or three sliders. SHUFFLE, UNDO, BACK (nothing is kept) and DONE stay where they are. Everything is on one page; nothing scrolls.
     /// The shoulders and PageUp / PageDown go from group to group.
     /// </summary>
@@ -236,17 +236,27 @@ namespace PSXRacing.LifeSim
 
         static readonly string[] Frames = { "REGULAR", "TAPERED", "BROAD" }, FigureNames = { "CLASSIC", "FEMININE", "MASCULINE" }, Supports = { "FULL", "LIGHT", "NONE" }; static readonly int[] FrameOrder = { 1, 0, 2 }, FigureOrder = { 1, 2, 0 };
         int part;
-        /// <summary>The body's eleven pages: the figure first, then the dials by the part of him they are about, his hands with gloves and wrist.</summary>
+        /// <summary>The body's pages: figure and size, frame and skin, then the dials by the part of him they are about, four to a page (five rows are what every screen has room for).</summary>
         void Body()
         {
-            int pages = Wear.DialGroups.Length + 1; part = Mathf.Clamp(part, 0, pages - 1);
-            Pager("part", null, part == 0 ? "FIGURE" : Wear.DialNames[part - 1], (part + 1) + " / " + pages, d => { part = (part + d + pages) % pages; Rows("part"); }, true);
-            if (part > 0) { Details(part - 1); return; }
+            int pages = Parts.Count; part = Mathf.Clamp(part, 0, pages - 1);
+            Pager("part", null, Parts[part].name, (part + 1) + " / " + pages, d => { part = (part + d + pages) % pages; Rows("part"); }, true);
+            if (part > 1) { Details(Parts[part]); return; }
+            if (part == 1) { Three("frame", Frames, FrameOrder, look.frame, f => look.frame = f); Colors("skin", "SKIN", look.skinColor, Wear.Tones, 10, c => look.skinColor = c); return; }
             Three("figure", FigureNames, FigureOrder, look.figure, f => Wear.Figure(look, f)); int s = Wear.Silhouette(look), n = Wear.Silhouettes.Length;
             Pager("silhouette", "SHAPE", s < 0 ? "YOUR OWN" : Wear.Silhouettes[s].name, s < 0 ? n.ToString() : (s + 1) + " / " + n, d => { Keep("silhouette"); Wear.Shaped(look, s < 0 ? (d > 0 ? 0 : n - 1) : (s + d + n) % n); Show(); Rows("silhouette"); }, false);
-            Three("frame", Frames, FrameOrder, look.frame, f => look.frame = f);
             Slide("height", "HEIGHT", Wear.LowCm, Wear.HighCm, look.height, Feet, v => { Keep("height"); look.height = v; Show(); }); Slide("weight", "WEIGHT", Wear.LeanBy, Wear.HeavyBy, look.weight, v => v == 0 ? "MIDDLE" : v < 0 ? "LEAN " + -v : "HEAVY " + v, v => { Keep("weight"); look.weight = v; Show(); });
-            Colors("skin", "SKIN", look.skinColor, Wear.Tones, 10, c => look.skinColor = c);
+        }
+        static List<(string name, int group, int from, int to)> parts;
+        /// <summary>For the checks too: the pages by name.</summary>
+        public static List<(string name, int group, int from, int to)> Parts
+        {
+            get
+            {
+                if (parts != null) return parts; parts = new List<(string, int, int, int)> { ("FIGURE", -1, 0, 0), ("FRAME AND SKIN", -1, 0, 0) };
+                for (int g = 0; g < Wear.DialGroups.Length; g++) { int n = Wear.DialGroups[g].Length, k = (n + 3) / 4, each = (n + k - 1) / k; for (int i = 0; i < k; i++) parts.Add((Wear.DialNames[g] + (k > 1 ? " " + (i + 1) : ""), g, i * each, Mathf.Min(n, (i + 1) * each))); if (Wear.DialNames[g] == "HANDS") parts.Add(("GLOVES AND WRIST", -2, 0, 0)); }
+                return parts;
+            }
         }
         void Three(string key, string[] names, int[] order, int now, System.Action<int> set)
         {
@@ -254,12 +264,12 @@ namespace PSXRacing.LifeSim
             at -= line + gap;
         }
         static readonly string[] HandKinds = { "", "bare", "glove" }, HandNames = { "AS THE TOP HAS IT", "BARE", "GLOVES" }, Bands = { "", "none", "watch.L", "band.R" }, BandNames = { "AS THE TOP HAS IT", "NOTHING", "WATCH", "SWEATBAND" };
-        void Details(int g)
+        void Details((string name, int group, int from, int to) page)
         {
-            foreach (var (name, dial, up) in Wear.DialGroups[g]) { int k = dial; string key = "dial" + k; Slide(key, name, up ? 0 : -100, 100, look.Dial(k), v => v > 0 ? "+" + v : v.ToString(), v => { Keep(key); look.Dial(k, v); Show(); }); }
+            int g = page.group; for (int i = page.from; i < page.to; i++) { var (name, dial, up) = Wear.DialGroups[g][i]; int k = dial; string key = "dial" + k; Slide(key, name, up ? 0 : -100, 100, look.Dial(k), v => v > 0 ? "+" + v : v.ToString(), v => { Keep(key); look.Dial(k, v); Show(); }); }
             void Pick(string key, string label, string[] ids, string[] names, string now, System.Action<string> set) { int k = Mathf.Max(0, System.Array.IndexOf(ids, now)); Pager(key, label, names[k], null, d => { Keep(key); set(ids[(k + d + ids.Length) % ids.Length]); Show(); Rows(key); }, false); }
-            if (Wear.DialNames[g] == "UPPER BODY") Pager("support", "SUPPORT", Supports[look.bustSupport], null, d => { Keep("support"); look.bustSupport = (look.bustSupport + d + 3) % 3; Show(); Rows("support"); }, false);
-            if (Wear.DialNames[g] == "HANDS") { Pick("hands", "GLOVES", HandKinds, HandNames, look.hands, v => look.hands = v); Pick("band", "WRIST", Bands, BandNames, look.band, v => look.band = v); }
+            if (g >= 0 && Wear.DialNames[g] == "UPPER BODY" && page.from > 0) Pager("support", "SUPPORT", Supports[look.bustSupport], null, d => { Keep("support"); look.bustSupport = (look.bustSupport + d + 3) % 3; Show(); Rows("support"); }, false);
+            if (g == -2) { Pick("hands", "GLOVES", HandKinds, HandNames, look.hands, v => look.hands = v); Pick("band", "WRIST", Bands, BandNames, look.band, v => look.band = v); }
         }
         static string Feet(int cm) { int i = Mathf.RoundToInt(cm / 2.54f); return i / 12 + "'" + i % 12 + "\""; }
 
