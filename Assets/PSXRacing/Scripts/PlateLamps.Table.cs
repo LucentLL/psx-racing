@@ -20,7 +20,7 @@ namespace PSXRacing
             { "skyline_r32#b", new Vector4(0.002f, 0.305f, 0.152f, 0f) },
             { "jdm_pickup", new Vector4(0.680f, -2.027f, 0.000f, -1.000f) },
             { "jdm_pickup#b", new Vector4(0.000f, 0.305f, 0.152f, 0f) },
-            { "civic_eg", new Vector4(0.718f, -1.847f, -0.000f, -1.000f) },
+            { "civic_eg", new Vector4(0.718f, -1.847f, 0.000f, -1.000f) },
             { "civic_eg#b", new Vector4(0.000f, 0.305f, 0.152f, 0f) },
             { "nissan_180sx", new Vector4(0.342f, -2.302f, 0.000f, -1.000f) },
             { "nissan_180sx#b", new Vector4(0.002f, 0.305f, 0.152f, 0f) },

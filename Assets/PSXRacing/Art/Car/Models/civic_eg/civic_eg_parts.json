@@ -1,61 +1,61 @@
 {
  "key": "civic_eg",
- "scale": 0.9891367509506772,
+ "scale": 0.9887385833489621,
  "doors": 2,
- "trisClosed": 10914,
- "trisOpenOnly": 4581,
+ "trisClosed": 15806,
+ "trisOpenOnly": 8298,
  "space": "OBJ / GLB frame (metres, Y up, nose -Z), scaled by the body factor; Unity imports it with x negated",
  "panels": [
-  {
-   "name": "Door_R",
-   "file": "civic_eg_part_Door_R",
-   "coverFile": "",
-   "origin": [
-    0.8190052387486467,
-    0.5341338667379377,
-    -0.8031790186607491
-   ],
-   "axis": [
-    -1.3435884227419592e-7,
-    1,
-    0
-   ],
-   "openDeg": 57,
-   "boundsMin": [
-    0.5252711802248475,
-    0.2563901806669212,
-    -0.8028170177211019
-   ],
-   "boundsMax": [
-    0.9446255971578967,
-    1.2615984255470452,
-    0.5300487107319394
-   ]
-  },
   {
    "name": "Door_L",
    "file": "civic_eg_part_Door_L",
    "coverFile": "",
    "origin": [
-    -0.8190052387486467,
-    0.5341338667379377,
-    -0.8031790186607491
+    -0.8186755559708193,
+    0.5339188562244679,
+    -0.8028557065774597
    ],
    "axis": [
-    -1.3435884227419592e-7,
+    -1.3435887069590535e-7,
     -1,
     0
    ],
    "openDeg": 57,
    "boundsMin": [
-    -0.9446255971578967,
-    0.2563901806669212,
-    -0.8028170177211019
+    -0.9442453470982588,
+    0.25628697323555105,
+    -0.8025403220712689
    ],
    "boundsMax": [
-    -0.5252711802248475,
-    1.2615984255470452,
-    0.5300487107319394
+    -0.5230822601349349,
+    1.2676617377117043,
+    0.5684534962476521
+   ]
+  },
+  {
+   "name": "Door_R",
+   "file": "civic_eg_part_Door_R",
+   "coverFile": "",
+   "origin": [
+    0.8186755559708193,
+    0.5339188562244679,
+    -0.8028557065774597
+   ],
+   "axis": [
+    -1.3435887069590535e-7,
+    1,
+    0
+   ],
+   "openDeg": 57,
+   "boundsMin": [
+    0.5230822601349349,
+    0.25628697323555105,
+    -0.8025422995484357
+   ],
+   "boundsMax": [
+    0.9442453470982588,
+    1.2676617377117043,
+    0.5684534962476521
    ]
   },
   {
@@ -64,8 +64,8 @@
    "coverFile": "",
    "origin": [
     0,
-    1.2700516268965565,
-    1.448096190185391
+    1.2695403796803857,
+    1.4475132728217963
    ],
    "axis": [
     -1,
@@ -74,14 +74,14 @@
    ],
    "openDeg": 86,
    "boundsMin": [
-    -0.6630935385553112,
-    0.8815087810797341,
-    1.4609876226669316
+    -0.6615580649487072,
+    0.8794928572747354,
+    1.4603995159796677
    ],
    "boundsMax": [
-    0.6630935385553112,
-    1.2552184935034132,
-    1.8351859686455803
+    0.6615580649487072,
+    1.2547132172241664,
+    1.828276514470566
    ]
   },
   {
@@ -90,8 +90,8 @@
    "coverFile": "",
    "origin": [
     0,
-    0.8368097068689592,
-    -0.8842882492183624
+    0.8364728570716428,
+    -0.8839322873848973
    ],
    "axis": [
     1,
@@ -100,35 +100,180 @@
    ],
    "openDeg": 62,
    "boundsMin": [
-    -0.6844163594955549,
-    0.5833730729756904,
-    -1.998637849329927
+    -0.6840785636616464,
+    0.5834783677602229,
+    -1.9978333166519127
    ],
    "boundsMax": [
-    0.6844183377690568,
-    0.8796541496717015,
-    -0.8825266027964622
+    0.683737448850391,
+    0.8793000532509823,
+    -0.8931552470194513
    ]
   }
  ],
- "loose": [],
+ "loose": [
+  {
+   "name": "Bumper_F",
+   "file": "civic_eg_part_Bumper_F",
+   "coverFile": "",
+   "origin": [
+    0,
+    0.497335528169089,
+    -1.6175763591333512
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "openDeg": 0,
+   "boundsMin": [
+    -0.8251013590661256,
+    0.1433670945855995,
+    -2.0986203841455895
+   ],
+   "boundsMax": [
+    0.8248917464864556,
+    0.5949833299160714,
+    -1.2705340232963331
+   ],
+   "mountA": [
+    -0.8251015373524266,
+    0.497335528169089,
+    -1.6175763591333512
+   ],
+   "mountB": [
+    0.8245677774396144,
+    0.497335528169089,
+    -1.6175763591333512
+   ]
+  },
+  {
+   "name": "Bumper_R",
+   "file": "civic_eg_part_Bumper_R",
+   "coverFile": "",
+   "origin": [
+    0,
+    0.5240314208869121,
+    1.557263315921345
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "openDeg": 0,
+   "boundsMin": [
+    -0.8231228931608442,
+    0.25965560558902095,
+    1.399967813765379
+   ],
+   "boundsMax": [
+    0.8231060846049274,
+    0.6679917869105588,
+    1.9713796158544112
+   ],
+   "mountA": [
+    -0.8231227301764859,
+    0.5240314208869121,
+    1.557263315921345
+   ],
+   "mountB": [
+    0.8231064645547638,
+    0.5240314208869121,
+    1.557263315921345
+   ]
+  },
+  {
+   "name": "Fender_R",
+   "file": "civic_eg_part_Fender_R",
+   "coverFile": "",
+   "origin": [
+    0.6703647331084277,
+    0.8236192441728911,
+    -0.9106282390361325
+   ],
+   "axis": [
+    -0.025819560512900352,
+    -0.2194669544696808,
+    -0.9752781987190247
+   ],
+   "openDeg": 0,
+   "boundsMin": [
+    0.6446575563435233,
+    0.19942560604573562,
+    -1.7822695194487554
+   ],
+   "boundsMax": [
+    0.8282366491139251,
+    0.8507136433291971,
+    -0.7073188640632638
+   ],
+   "mountA": [
+    0.6703647331084277,
+    0.8236192441728911,
+    -0.9106282390361325
+   ],
+   "mountB": [
+    0.6474476355215819,
+    0.6288233021522437,
+    -1.7762721621075588
+   ]
+  },
+  {
+   "name": "Fender_L",
+   "file": "civic_eg_part_Fender_L",
+   "coverFile": "",
+   "origin": [
+    -0.6703647331084277,
+    0.8236192441728911,
+    -0.9106282390361325
+   ],
+   "axis": [
+    0.025819584727287292,
+    -0.2194669395685196,
+    -0.9752782583236694
+   ],
+   "openDeg": 0,
+   "boundsMin": [
+    -0.8282415928068418,
+    0.19942560604573562,
+    -1.8010931245985529
+   ],
+   "boundsMax": [
+    -0.6330032946615891,
+    0.8507136433291971,
+    -0.7073188640632638
+   ],
+   "mountA": [
+    -0.6703647331084277,
+    0.8236192441728911,
+    -0.9106282390361325
+   ],
+   "mountB": [
+    -0.6469498967559345,
+    0.6245927095071916,
+    -1.7950723948191365
+   ]
+  }
+ ],
  "plates": [],
  "hasMount": true,
  "mount": {
   "origin": [
-   0.10880504201500305,
-   0.3857633187210494,
-   -1.4540310521969249
+   0.10876124357905172,
+   0.38560803336207633,
+   -1.4534457458110122
   ],
   "x": [
-   -1.3435884227419592e-7,
+   -1.3435887069590535e-7,
    0,
    -1
   ],
   "y": [
    -1,
    0,
-   1.3435884227419592e-7
+   1.3435887069590535e-7
   ],
   "z": [
    0,
@@ -137,17 +282,17 @@
   ],
   "layout": "transverse",
   "clearBox": [
-   0.5390795292681191,
-   0.48467700796583185,
-   0.38081764911601074,
-   0.29674102528520313,
-   0.38081764911601074,
-   0.21761008520914898
+   0.5190877562582051,
+   0.48448190584099143,
+   0.38066435458935044,
+   0.2966215750046886,
+   0.38066435458935044,
+   0.21752248833677168
   ],
   "downpipe": [
    0,
-   0.2176100840300061,
-   -1.681532523781867
+   0.21752248715810343,
+   -1.6808556388399654
   ],
   "downpipeSide": "+X"
  },
@@ -156,71 +301,71 @@
    "name": "Kit_Radiator",
    "origin": [
     0,
-    0.2126644049918243,
-    -1.8299030128416107
+    0.21257879895603157,
+    -1.8291664027689447
    ],
    "yawDeg": 0
   },
   {
    "name": "Kit_Fan",
    "origin": [
-    0.17507720597949847,
-    0.2423385086994875,
-    -1.7755004255073215
+    0.17500673031356773,
+    0.24224095763516867,
+    -1.7747857146793304
    ],
    "yawDeg": 0
   },
   {
    "name": "Kit_Overflow",
    "origin": [
-    0.5687536200052105,
-    0.4154374224287126,
-    -1.7557177093545941
+    0.5685246736389709,
+    0.41527019204121346,
+    -1.755010961871043
    ],
    "yawDeg": 0
   },
   {
    "name": "Kit_Battery",
    "origin": [
-    0.3313608198224771,
-    0.3560892444919585,
-    -1.1226702028958755
+    0.33122743367258,
+    0.3559459041496453,
+    -1.1222182826717262
    ],
    "yawDeg": 90.00000250447806
   },
   {
    "name": "Kit_BrakeMaster",
    "origin": [
-    -0.4253288099836486,
-    0.6132647903059915,
-    -1.048484899408859
+    -0.42515759791206315,
+    0.6130179263910295,
+    -1.0480628417738242
    ],
    "yawDeg": 0
   },
   {
    "name": "Kit_PSReservoir",
    "origin": [
-    -0.34125217789884077,
-    0.553916582890665,
-    -1.1473985980867845
+    -0.3411148100767237,
+    0.5536936090327553,
+    -1.1469367236820853
    ],
    "yawDeg": 0
   },
   {
    "name": "Kit_FuseBox",
    "origin": [
-    -0.5440252248143014,
-    0.5143510916280658,
-    -1.760663388392776
+    -0.5438062326286116,
+    0.5141440444827685,
+    -1.759954650073115
    ],
    "yawDeg": 0
   },
   {
    "name": "Kit_WasherBottle",
    "origin": [
-    -0.5687536200052105,
-    0.2967410370766321,
-    -1.760663388392776
+    -0.5685246736389709,
+    0.2966215867913711,
+    -1.759954650073115
    ],
    "yawDeg": 0
   },
@@ -228,8 +373,8 @@
    "name": "Kit_Intercooler",
    "origin": [
     0,
-    0.19782735313799268,
-    -1.9040881984143379
+    0.19774771961646304,
+    -1.9033217258000226
    ],
    "yawDeg": 0
   }
@@ -254,42 +399,21 @@
    "parent": "",
    "set": "closed",
    "carrier": "",
-   "tris": 6238
-  },
-  {
-   "name": "Door_R",
-   "parent": "Body",
-   "set": "closed",
-   "carrier": "Door_R",
-   "tris": 254
-  },
-  {
-   "name": "MirrorExterior_R",
-   "parent": "MirrorMount_R",
-   "set": "closed",
-   "carrier": "Door_R",
-   "tris": 289
-  },
-  {
-   "name": "MirrorGlass_R",
-   "parent": "MirrorMount_R",
-   "set": "closed",
-   "carrier": "Door_R",
-   "tris": 23
-  },
-  {
-   "name": "Door_R_Inner",
-   "parent": "Door_R",
-   "set": "open",
-   "carrier": "Door_R",
-   "tris": 367
+   "tris": 3961
   },
   {
    "name": "Door_L",
    "parent": "Body",
    "set": "closed",
    "carrier": "Door_L",
-   "tris": 254
+   "tris": 445
+  },
+  {
+   "name": "Door_L_Inner",
+   "parent": "Door_L",
+   "set": "open",
+   "carrier": "Door_L",
+   "tris": 308
   },
   {
    "name": "MirrorExterior_L",
@@ -306,74 +430,67 @@
    "tris": 23
   },
   {
-   "name": "Door_L_Inner",
-   "parent": "Door_L",
+   "name": "Door_R",
+   "parent": "Body",
+   "set": "closed",
+   "carrier": "Door_R",
+   "tris": 445
+  },
+  {
+   "name": "Door_R_Inner",
+   "parent": "Door_R",
    "set": "open",
-   "carrier": "Door_L",
-   "tris": 370
+   "carrier": "Door_R",
+   "tris": 293
+  },
+  {
+   "name": "MirrorExterior_R",
+   "parent": "MirrorMount_R",
+   "set": "closed",
+   "carrier": "Door_R",
+   "tris": 289
+  },
+  {
+   "name": "MirrorGlass_R",
+   "parent": "MirrorMount_R",
+   "set": "closed",
+   "carrier": "Door_R",
+   "tris": 23
   },
   {
    "name": "Hatch",
    "parent": "Body",
    "set": "closed",
    "carrier": "Hatch",
-   "tris": 1056
+   "tris": 974
   },
   {
    "name": "Hatch_Inner",
    "parent": "Hatch",
    "set": "open",
    "carrier": "Hatch",
-   "tris": 180
+   "tris": 73
   },
   {
    "name": "Wiper_Rear",
    "parent": "Hatch",
    "set": "closed",
    "carrier": "Hatch",
-   "tris": 120
-  },
-  {
-   "name": "Tailgate",
-   "parent": "Body",
-   "set": "closed",
-   "carrier": "",
-   "tris": 599
-  },
-  {
-   "name": "Tailgate_Inner",
-   "parent": "Tailgate",
-   "set": "open",
-   "carrier": "",
-   "tris": 207
-  },
-  {
-   "name": "Tailgate_Lenses",
-   "parent": "Tailgate",
-   "set": "closed",
-   "carrier": "",
-   "tris": 248
+   "tris": 232
   },
   {
    "name": "Hood",
    "parent": "Body",
    "set": "closed",
    "carrier": "Hood",
-   "tris": 421
+   "tris": 837
   },
   {
    "name": "Hood_Inner",
    "parent": "Hood",
    "set": "open",
    "carrier": "Hood",
-   "tris": 645
-  },
-  {
-   "name": "LowerGate_Support_R",
-   "parent": "Body",
-   "set": "closed",
-   "carrier": "",
-   "tris": 13
+   "tris": 427
   },
   {
    "name": "LowerGate_Support_L",
@@ -383,46 +500,151 @@
    "tris": 13
   },
   {
-   "name": "Wiper_R",
-   "parent": "ExteriorWipers",
+   "name": "LowerGate_Support_R",
+   "parent": "Body",
    "set": "closed",
    "carrier": "",
-   "tris": 302
+   "tris": 13
+  },
+  {
+   "name": "Tailgate",
+   "parent": "Body",
+   "set": "closed",
+   "carrier": "",
+   "tris": 783
+  },
+  {
+   "name": "Tailgate_Inner",
+   "parent": "Tailgate",
+   "set": "open",
+   "carrier": "",
+   "tris": 75
+  },
+  {
+   "name": "Tailgate_Lenses",
+   "parent": "Tailgate",
+   "set": "closed",
+   "carrier": "",
+   "tris": 248
+  },
+  {
+   "name": "Bumper_F",
+   "parent": "Body",
+   "set": "closed",
+   "carrier": "Bumper_F",
+   "tris": 2517
+  },
+  {
+   "name": "Bumper_F_Inner",
+   "parent": "Bumper_F",
+   "set": "open",
+   "carrier": "Bumper_F",
+   "tris": 938
+  },
+  {
+   "name": "Bumper_R",
+   "parent": "Body",
+   "set": "closed",
+   "carrier": "Bumper_R",
+   "tris": 1654
+  },
+  {
+   "name": "Bumper_R_Inner",
+   "parent": "Bumper_R",
+   "set": "open",
+   "carrier": "Bumper_R",
+   "tris": 479
+  },
+  {
+   "name": "Fender_R",
+   "parent": "Body",
+   "set": "closed",
+   "carrier": "Fender_R",
+   "tris": 869
+  },
+  {
+   "name": "Fender_R_Inner",
+   "parent": "Fender_R",
+   "set": "open",
+   "carrier": "Fender_R",
+   "tris": 404
+  },
+  {
+   "name": "Fender_L",
+   "parent": "Body",
+   "set": "closed",
+   "carrier": "Fender_L",
+   "tris": 868
+  },
+  {
+   "name": "Fender_L_Inner",
+   "parent": "Fender_L",
+   "set": "open",
+   "carrier": "Fender_L",
+   "tris": 389
   },
   {
    "name": "Wiper_L",
    "parent": "ExteriorWipers",
    "set": "closed",
    "carrier": "",
-   "tris": 302
+   "tris": 230
   },
   {
-   "name": "Bay",
-   "parent": "",
-   "set": "open",
+   "name": "Wiper_R",
+   "parent": "ExteriorWipers",
+   "set": "closed",
    "carrier": "",
-   "tris": 1873
+   "tris": 230
   },
   {
    "name": "Jamb_R",
    "parent": "",
    "set": "open",
    "carrier": "",
-   "tris": 168
+   "tris": 132
   },
   {
    "name": "Jamb_L",
    "parent": "",
    "set": "open",
    "carrier": "",
-   "tris": 168
+   "tris": 132
   },
   {
    "name": "TrunkWell",
    "parent": "",
    "set": "open",
    "carrier": "",
-   "tris": 603
+   "tris": 1011
+  },
+  {
+   "name": "Crash_F",
+   "parent": "",
+   "set": "open",
+   "carrier": "",
+   "tris": 46
+  },
+  {
+   "name": "Crash_R",
+   "parent": "",
+   "set": "open",
+   "carrier": "",
+   "tris": 154
+  },
+  {
+   "name": "Bay",
+   "parent": "",
+   "set": "open",
+   "carrier": "",
+   "tris": 3437
+  },
+  {
+   "name": "Floor_Painted",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 393
   }
  ]
 }
