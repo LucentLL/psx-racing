@@ -7,7 +7,7 @@ using UnityEngine.Rendering;
 namespace PSXRacing.People
 {
     /// <summary>
-    /// A PERSON THE PLAYER MADE (owner, 2026-12-31: "Can you add the Character Creator I made in Codex?"): his wardrobe Creator_v06 (18 faces, 32 heads
+    /// A PERSON THE PLAYER MADE (owner, 2026-12-31: "Can you add the Character Creator I made in Codex?"): his wardrobe Creator_v22 (18 faces, 34 heads
     /// of hair, tops, bottoms, shoes, hats, glasses and extras, two colors a piece, three frames, height, weight, skin) put together to ONE figure of the
     /// kit under the number <see cref="Id"/>. So everything that knows a ready figure knows this one: the page, the wheel, a meet; same bones, same
     /// movements, same skin shader. The wardrobe is made ready outside the project (people151 wearmaps.py, wearkit.py) and staged with the rest of the
@@ -19,16 +19,18 @@ namespace PSXRacing.People
     public static partial class Wear
     {
         public const int Id = 1000, Slots = 8, Face = 0, Hair = 1, Top = 2, Bottom = 3, Shoes = 4, Hat = 5, Glasses = 6, Extra = 7;
+        /// <summary>After the eight pieces he picks: his hands (bare or in the gloves that go with a top) and what is round a wrist.</summary>
+        internal const int HandL = 8, HandR = 9, Wrist = 10, Parts = 11;
         public const int LowCm = 150, HighCm = 205, LeanBy = -65, HeavyBy = 100;
         const uint Magic = 0x52414557;
         const int Cell = 528, Rim = 8, WideCells = 4, HighCells = 2, Bodies = 27;
         static readonly int[] Heights = { 150, 175, 205 }, Weights = { -65, 0, 100 };
 
-        /// <summary>A look as the wardrobe's own program writes it (format 5): the same names, so a file saved there can be read here.</summary>
+        /// <summary>A look as the wardrobe's own program writes it (format 6): the same names, so a file saved there can be read here.</summary>
         [Serializable]
-        public sealed class Look
+        public sealed partial class Look
         {
-            public int version = 5, frame, height = 175, weight;
+            public int version = 6, frame, height = 175, weight;
             public string face = "", hair = "", top = "", bottom = "", shoes = "", hat = "", glasses = "", extra = "", beard = "";
             public string skinColor = "", hairColor = "", topColor = "", bottomColor = "", shoesColor = "", hatColor = "", glassesColor = "", extraColor = "", beardColor = "";
             public string topSecondary = "", bottomSecondary = "", shoesSecondary = "", hatSecondary = "", extraSecondary = "";
@@ -52,14 +54,14 @@ namespace PSXRacing.People
 
         public sealed class Piece
         {
-            public int slot, at, corners, turns, topAt = -1; public string id, name, first, second, firstDye, secondDye; public Vector3 tone; public float mid, mid2, bridge; public bool two, tucks, drapes, legs;
-            internal Vector3[] v, n, tuck; internal Vector2[] uv; internal float[] grow; internal BoneWeight[] w; internal ushort[] idx; internal float[][] drape;
+            public int slot, at, corners, turns, topAt = -1; public string id, name, first, second, firstDye, secondDye; public Vector3 tone; public float mid, mid2, bridge; public bool two, tucks, drapes, legs, gloves, sleeve; public string band; public float fabric;
+            internal Vector3[] v, n, tuck; internal Vector2[] uv; internal float[] grow; internal BoneWeight[] w; internal ushort[] idx; internal float[][] drape; internal ushort[] weld; internal int solid, front, flags; internal Vector3[] mm; internal (int at, int hand, Vector3 mm)[] ring;
         }
 
         // ---- the wardrobe ----------------------------------------------------------------------------------------------------------------
         static byte[] shapes, moves; static ResourceRequest shapesCome, movesCome;
         static readonly List<Piece> pieces = new List<Piece>(); static readonly Dictionary<string, Piece> byId = new Dictionary<string, Piece>();
-        static readonly List<Piece>[] rack = new List<Piece>[Slots];
+        static readonly List<Piece>[] rack = new List<Piece>[Parts];
         static Vector3[] boneAt; static float[] boneGrow; static int bones, neckBone, headBone, chestBone, hipBone; static float eyeAt;
         static (int kind, int frames, int fps)[] loops; static int frameSum;
 
@@ -90,15 +92,15 @@ namespace PSXRacing.People
         {
             using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(shapes)))
             {
-                if (r.ReadUInt32() != Magic || r.ReadInt32() != 1) throw new Exception("not this build's wardrobe");
+                if (r.ReadUInt32() != Magic || r.ReadInt32() != 2) throw new Exception("not this build's wardrobe");
                 bones = r.ReadInt32(); neckBone = r.ReadInt32(); headBone = r.ReadInt32(); chestBone = r.ReadInt32(); hipBone = r.ReadInt32(); eyeAt = r.ReadSingle();
                 boneAt = new Vector3[bones]; boneGrow = new float[bones * 6]; for (int i = 0; i < bones; i++) { boneAt[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); for (int k = 0; k < 6; k++) boneGrow[i * 6 + k] = r.ReadSingle(); }
                 loops = new (int, int, int)[r.ReadInt32()]; frameSum = 0; for (int i = 0; i < loops.Length; i++) { loops[i] = (r.ReadInt32(), r.ReadInt32(), r.ReadInt32()); frameSum += loops[i].frames; }
-                pieces.Clear(); byId.Clear(); for (int s = 0; s < Slots; s++) rack[s] = new List<Piece>(); int n = r.ReadInt32(), tops = 0;
+                pieces.Clear(); byId.Clear(); for (int s = 0; s < Parts; s++) rack[s] = new List<Piece>(); int n = r.ReadInt32(), tops = 0;
                 for (int i = 0; i < n; i++)
                 {
-                    var p = new Piece { slot = r.ReadInt32(), id = r.ReadString(), name = r.ReadString(), first = r.ReadString(), second = r.ReadString(), firstDye = r.ReadString(), secondDye = r.ReadString(), tone = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()), mid = r.ReadSingle(), mid2 = r.ReadSingle(), bridge = r.ReadSingle(), corners = r.ReadInt32(), turns = r.ReadInt32() };
-                    int flags = r.ReadInt32(); p.tucks = (flags & 1) != 0; p.drapes = (flags & 2) != 0; p.legs = (flags & 4) != 0; p.two = p.mid2 > 0f; p.at = r.ReadInt32(); if (p.slot == Top) p.topAt = tops++;
+                    var p = new Piece { slot = r.ReadInt32(), id = r.ReadString(), name = r.ReadString(), first = r.ReadString(), second = r.ReadString(), firstDye = r.ReadString(), secondDye = r.ReadString(), band = r.ReadString(), fabric = r.ReadSingle(), tone = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()), mid = r.ReadSingle(), mid2 = r.ReadSingle(), bridge = r.ReadSingle(), corners = r.ReadInt32(), turns = r.ReadInt32() };
+                    int flags = r.ReadInt32(); p.tucks = (flags & 1) != 0; p.drapes = (flags & 2) != 0; p.legs = (flags & 4) != 0; p.gloves = (flags & 64) != 0; p.sleeve = (flags & 128) != 0; p.flags = flags; p.two = p.mid2 > 0f; p.at = r.ReadInt32(); if (p.slot == Top) p.topAt = tops++;
                     pieces.Add(p); byId[p.id] = p; rack[p.slot].Add(p);
                 }
                 topCount = tops;
@@ -121,18 +123,17 @@ namespace PSXRacing.People
                 p.idx = new ushort[p.turns]; for (int i = 0; i < p.turns; i++) p.idx[i] = r.ReadUInt16();
                 if (p.tucks) { p.tuck = new Vector3[n]; for (int i = 0; i < n; i++) p.tuck[i] = new Vector3(r.ReadInt16(), r.ReadInt16(), r.ReadInt16()) * Small; }
                 if (p.drapes) { p.drape = new float[topCount][]; for (int t = 0; t < topCount; t++) { p.drape[t] = new float[n]; for (int i = 0; i < n; i++) p.drape[t][i] = r.ReadInt16() * Small; } }
+                p.front = n; if ((p.flags & 8) != 0) { p.solid = r.ReadInt32(); p.weld = new ushort[n]; for (int i = 0; i < n; i++) p.weld[i] = r.ReadUInt16(); p.front = 0; for (int i = 0; i < p.solid; i++) p.front = Math.Max(p.front, p.idx[i] + 1); }
+                if ((p.flags & 16) != 0) { p.mm = new Vector3[n]; for (int i = 0; i < n; i++) p.mm[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); }
+                if ((p.flags & 32) != 0) { p.ring = new (int, int, Vector3)[r.ReadInt32()]; for (int i = 0; i < p.ring.Length; i++) p.ring[i] = (r.ReadInt32(), r.ReadInt32(), new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle())); }
             }
         }
 
         // ---- a look that can always be worn ------------------------------------------------------------------------------------------------
-        /// <summary>What stands in for a piece this build does not have (the 26 of the 20-character pack stay out: its source and license are not known).</summary>
+        /// <summary>What stands in for a piece this build does not have (the 20-character pack's: the studio's own ones have their places since its version 7).</summary>
         static readonly Dictionary<string, string> instead = new Dictionary<string, string>
         {
-            { "hair_NPC12", "hair_025" }, { "hair_NPC08", "hair_016" }, { "top_NPC01", "top_052" }, { "top_NPC04", "top_019" }, { "top_NPC08", "top_029" }, { "top_NPC13", "top_011" }, { "top_NPC15", "top_076" },
-            { "bottom_NPC08", "bottom_036" }, { "bottom_NPC13", "bottom_012" }, { "bottom_NPC04", "bottom_052" }, { "bottom_NPC01", "bottom_080" }, { "bottom_NPC07", "bottom_005" }, { "bottom_NPC09", "bottom_025" }, { "bottom_NPC12", "bottom_014" },
-            { "shoes_NPC13", "shoes_036" }, { "shoes_NPC08", "shoes_036" }, { "shoes_NPC04", "shoes_020" }, { "shoes_NPC09", "shoes_001" }, { "shoes_NPC11", "shoes_047" }, { "shoes_NPC12", "shoes_014" },
-            { "hat_NPC16", "hat_017" }, { "hat_NPC16back", "hat_017" }, { "hat_NPC15", "hat_beanie" }, { "hat_NPC18", "hat_beanie" }, { "extra_NPC06", "extra_006" }, { "extra_NPC09", "extra_087" },
-            { "face_029", "face_041" }, { "face_036", "face_023" },   // (the wardrobe's own, left out until the patch round their mouth is cured)
+            { "hair_NPC12", "hair_pit12" }, { "hair_NPC08", "hair_pit08" }, { "top_NPC01", "top_pit01" }, { "top_NPC04", "top_pit04" }, { "top_NPC08", "top_pit08" }, { "top_NPC13", "top_pit13" }, { "top_NPC15", "top_pit15" }, { "bottom_NPC08", "bottom_pit08" }, { "bottom_NPC13", "bottom_pit13" }, { "bottom_NPC04", "bottom_pit04" }, { "bottom_NPC01", "bottom_pit01" }, { "bottom_NPC07", "bottom_pit07" }, { "bottom_NPC09", "bottom_pit09" }, { "bottom_NPC12", "bottom_pit12" }, { "shoes_NPC13", "shoes_pit13" }, { "shoes_NPC08", "shoes_pit08" }, { "shoes_NPC04", "shoes_pit04" }, { "shoes_NPC09", "shoes_pit09" }, { "shoes_NPC11", "shoes_pit11" }, { "shoes_NPC12", "shoes_pit12" }, { "hat_NPC16", "hat_pit16" }, { "hat_NPC16back", "hat_pit16back" }, { "hat_NPC15", "hat_pit15" }, { "hat_NPC18", "hat_pit18" }, { "extra_NPC06", "extra_pit06" }, { "extra_NPC09", "extra_pit09" },
             { "face_NPC03", "face_058" }, { "face_NPC04", "face_008" }, { "face_NPC06", "face_067" }, { "face_NPC08", "face_016" }, { "face_NPC09", "face_037" }, { "face_NPC12", "face_038" },
         };
         /// <summary>The piece of this build for an id of any build.</summary>
@@ -150,7 +151,8 @@ namespace PSXRacing.People
         {
             // (looks from the wardrobe's older programs: a hat was a kind of hair, the first color was the cuffs')
             if (l.version == 3 || l.version == 4) { if (l.top == "top_079" && string.IsNullOrEmpty(l.topSecondary)) { l.topSecondary = l.topColor; l.topColor = ""; } }
-            l.version = 5; l.frame = Mathf.Clamp(l.frame, 0, 2); l.height = l.height <= 0 ? 175 : Mathf.Clamp(l.height, LowCm, HighCm); l.weight = Mathf.Clamp(l.weight, LeanBy, HeavyBy);
+            l.version = 6; l.figure = Mathf.Clamp(l.figure, 0, 2); if (l.bustSupport < 0 || l.bustSupport > 2) l.bustSupport = 0; for (int k = 0; k < Dials; k++) { int d = l.Dial(k); if (d < -100 || d > 100) l.Dial(k, Mathf.Clamp(d, -100, 100)); } if (l.hands != "bare" && l.hands != "glove") l.hands = ""; if (l.band != "watch.L" && l.band != "band.R" && l.band != "none") l.band = "";
+            l.frame = Mathf.Clamp(l.frame, 0, 2); l.height = l.height <= 0 ? 175 : Mathf.Clamp(l.height, LowCm, HighCm); l.weight = Mathf.Clamp(l.weight, LeanBy, HeavyBy);
             if (pieces.Count > 0)
                 for (int s = 0; s < Slots; s++)
                 {
@@ -187,7 +189,7 @@ namespace PSXRacing.People
             if (Shop || cloths.Count <= keep) return; var old = new List<Cloth>(cloths.Values); old.Sort((a, b) => a.used.CompareTo(b.used));
             foreach (var c in old)
             {
-                if (cloths.Count <= keep) return; bool worn = false; if (l != null) for (int s = 0; s < Slots; s++) worn |= l.Piece(s) == c.id; if (worn || c.come != null) continue;
+                if (cloths.Count <= keep) return; bool worn = false; if (l != null) for (int s = 0; s < Parts; s++) worn |= Part(l, s) == c.id; if (worn || c.come != null) continue;
                 foreach (var t in new[] { c.c, c.m, c.s }) if (t != null) Resources.UnloadAsset(t); cloths.Remove(c.id);
             }
         }
@@ -215,7 +217,7 @@ namespace PSXRacing.People
             if (!Ready) return true; if (Dressed) return true;
             try
             {
-                if (!Open(now)) return false; var l = Fit(Now()); bool all = true; for (int s = 0; s < Slots; s++) if (l.Piece(s) != "") all &= Fetch(l.Piece(s), now);
+                if (!Open(now)) return false; var l = Fit(Now()); bool all = true; for (int s = 0; s < Parts; s++) if (Part(l, s) != "") all &= Fetch(Part(l, s), now);
                 if (!all && !now) return false; var w = System.Diagnostics.Stopwatch.StartNew(); Dress(l); DressMs = (float)w.Elapsed.TotalMilliseconds; Trim(l, Draft != null ? KeepCloths : 0); if (Draft == null) Shut(); return true;
             }
             catch (Exception e) { Debug.LogWarning("People: the made person cannot be put together (" + e.Message + ")"); PeopleKit.Give(Id, null); return true; }
@@ -224,7 +226,7 @@ namespace PSXRacing.People
         /// <summary>For the pictures: somebody made of <paramref name="l"/> beside him, under an id of his own above <see cref="Id"/>; he stays as he is.</summary>
         public static PeopleKit.Figure Aside(Look l, int id)
         {
-            var f0 = fig; var o0 = on; var s0 = (RenderTexture[])sheet.Clone(); fig = null; on = null; Array.Clear(sheet, 0, 4); Open(true); Fit(l); for (int s = 0; s < Slots; s++) if (l.Piece(s) != "") Fetch(l.Piece(s), true); Dress(l);
+            var f0 = fig; var o0 = on; var s0 = (RenderTexture[])sheet.Clone(); fig = null; on = null; Array.Clear(sheet, 0, 4); Open(true); Fit(l); for (int s = 0; s < Parts; s++) if (Part(l, s) != "") Fetch(Part(l, s), true); Dress(l);
             var f = fig; f.id = id; fig = f0; on = o0; Array.Copy(s0, sheet, 4); PeopleKit.Give(Id, f0); PeopleKit.Give(id, f); return f;
         }
 
@@ -232,17 +234,27 @@ namespace PSXRacing.People
         public static void Close() { Trim(null, 0); Shut(); }
         /// <summary>Stages that show him now.</summary>
         internal static int Users;
-        static void Shut() { moves = null; movesCome = null; shapes = null; shapesCome = null; foreach (var p in pieces) { p.v = p.n = p.tuck = null; p.uv = null; p.grow = null; p.w = null; p.idx = null; p.drape = null; } }
+        static void Shut() { moves = null; movesCome = null; shapes = null; shapesCome = null; foreach (var p in pieces) { p.v = p.n = p.tuck = null; p.uv = null; p.grow = null; p.w = null; p.idx = null; p.drape = null; p.weld = null; p.mm = null; p.ring = null; } }
 
         /// <summary>The kit let go of him (a new scene).</summary>
         internal static void Gone(PeopleKit.Figure f) { if (f != fig) return; fig = null; on = null; for (int i = 0; i < 4; i++) { if (sheet[i] != null) { sheet[i].Release(); Kill(sheet[i]); } sheet[i] = null; } }
         static void Kill(UnityEngine.Object o) { if (o == null) return; if (Application.isPlaying) UnityEngine.Object.Destroy(o); else UnityEngine.Object.DestroyImmediate(o); }
 
         // ---- putting him together ----------------------------------------------------------------------------------------------------------
-        static float Wide(Look l) => 0.875f * Mathf.Pow(l.height / 175f, 0.4f);
-        /// <summary>Up to the neck the body is stretched to his height, the head keeps its own shape (the wardrobe's rule).</summary>
-        static float High(float z, float wide, Look l) { float h = l.height * 0.01f; return z >= 1.64f ? h + (z - 2f) * wide : z * (h - 0.36f * wide) / 1.64f; }
-        static Vector3 Place(Vector3 p, float[] grow, int g, Look l, float wide, float lift)
+        /// <summary>The piece in any of the eleven parts of the figure, "" for none.</summary>
+        static string Part(Look l, int s)
+        {
+            if (s < Slots) return l.Piece(s); var top = Find(l.top); if (s < Wrist) return (l.hands == "glove" || l.hands != "bare" && top != null && top.gloves ? "glove_" : "hand_") + (s == HandL ? "L" : "R");
+            string b = l.band == "" ? top != null ? top.band : "" : l.band == "none" ? "" : l.band.Replace('.', '_'); return b == "" || top != null && top.sleeve || Find(b) == null ? "" : b;
+        }
+        static string Tint(Look l, int s, bool second) => s < Slots ? l.Color(s, second) : "";
+        static bool SameBody(Look a, Look b) { if (a.frame != b.frame || a.height != b.height || a.weight != b.weight || a.figure != b.figure || a.bustSupport != b.bustSupport) return false; for (int k = 0; k < Dials; k++) if (a.Dial(k) != b.Dial(k)) return false; return true; }
+        /// <summary>Where a part's picture lies in his: 4 x 2 cells; the glasses (one plain color), the hands and the wrist share the glasses' cell.</summary>
+        static Rect Spot(int s) { int c = s < Slots ? s : Glasses; var r = new Rect((c % WideCells) / (float)WideCells, (HighCells - 1 - c / WideCells) / (float)HighCells, 1f / WideCells, 1f / HighCells); if (c != Glasses) return r; int q = s < Slots ? 0 : s - HandL + 1; return new Rect(r.x + (q & 1) * r.width * 0.5f, r.y + (q >> 1) * r.height * 0.5f, r.width * 0.5f, r.height * 0.5f); }
+
+        /// <summary>The bodies of the movements (made with the wardrobe's format 5): where their bones were.</summary>
+        static float Wide5(Look l) => 0.875f * Mathf.Pow(l.height / 175f, 0.4f);
+        static Vector3 Place5(Vector3 p, float[] grow, int g, Look l, float wide, float lift)
         {
             float x = p.x, y = p.y; if (l.frame != 0) { int j = g + (l.frame - 1) * 2; x += grow[j]; y += grow[j + 1]; }
             x += grow[g + 4] * l.weight * 0.01f; y += grow[g + 5] * l.weight * 0.01f; return new Vector3(-x * wide, High(p.z + lift, wide, l), -y * wide);
@@ -250,7 +262,7 @@ namespace PSXRacing.People
 
         static void Dress(Look l)
         {
-            bool shape = fig == null || on == null || on.frame != l.frame || on.height != l.height || on.weight != l.weight; for (int s = 0; s < Slots && !shape; s++) shape = on.Piece(s) != l.Piece(s);
+            bool shape = fig == null || on == null || !SameBody(on, l); for (int s = 0; s < Parts && !shape; s++) shape = Part(on, s) != Part(l, s);
             if (shape) Shape(l);
             Paint(l, fig.color == null || !Whole() ? null : on);
             fig.color = sheet[0]; fig.relief = sheet[1]; fig.rough = sheet[2]; fig.shade = sheet[3]; on = l.Copy(); PeopleKit.Give(Id, fig);
@@ -258,29 +270,31 @@ namespace PSXRacing.People
 
         static void Shape(Look l)
         {
-            float wide = Wide(l); int nv = 0, ni = 0; var worn = new Piece[Slots]; for (int s = 0; s < Slots; s++) { var p = worn[s] = Find(l.Piece(s)); if (p == null) continue; Unpack(p); nv += p.corners; ni += p.turns; }
+            float wide = Wide(l); var body = new Build(l); int nv = 0, ni = 0; var worn = new Piece[Parts]; for (int s = 0; s < Parts; s++) { var p = worn[s] = Find(Part(l, s)); if (p == null) continue; Unpack(p); nv += p.corners; ni += p.turns; }
             var v = new Vector3[nv]; var n = new Vector3[nv]; var uv = new Vector2[nv]; var w = new BoneWeight[nv]; var tri = new int[ni]; int a = 0, t = 0; float top = 0f;
-            for (int s = 0; s < Slots; s++)
+            var at = new Vector3[bones]; for (int i = 0; i < bones; i++) at[i] = i < Limbs.FingersL ? Place(boneAt[i], boneGrow, i * 6, l, body, false, 0f) : Metric(at, i == Limbs.FingersL ? Limbs.HandL : Limbs.HandR, boneAt[i], body);
+            for (int s = 0; s < Parts; s++)
             {
-                var p = worn[s]; if (p == null) continue; bool tuck = p.tuck != null && (s == Hair ? worn[Hat] != null : s == Shoes && worn[Bottom] != null && worn[Bottom].legs); var drape = p.drape != null && worn[Top] != null ? p.drape[worn[Top].topAt] : null; int cx = s % WideCells, cy = HighCells - 1 - s / WideCells;
+                var p = worn[s]; if (p == null) continue; bool tuck = p.tuck != null && (s == Hair ? worn[Hat] != null : s == Shoes && worn[Bottom] != null && worn[Bottom].legs); var drape = p.drape != null && worn[Top] != null ? p.drape[worn[Top].topAt] : null; var spot = Spot(s); bool head = s == Hair || s == Hat || s == Glasses; float cloth = s == Extra ? worn[Top] != null ? worn[Top].fabric : 0f : s == Top && p.fabric >= 1f && worn[Bottom] != null && worn[Bottom].fabric < -1.5f ? 1.02f : p.fabric;
                 for (int i = 0; i < p.corners; i++)
                 {
-                    var q = Place(p.v[i], p.grow, i * 6, l, wide, tuck ? p.tuck[i].z : 0f); if (tuck) { q.x -= wide * p.tuck[i].x; q.z -= wide * p.tuck[i].y; }
-                    if (s == Glasses && worn[Face] != null) { q.z -= wide * (worn[Face].bridge + 0.116f); q.x += wide * p.v[i].x * 0.06f; }
-                    if (drape != null) q.z -= wide * drape[i];
+                    var b = p.v[i]; if (tuck) b += p.tuck[i]; if (s == Glasses && worn[Face] != null) { b.y += worn[Face].bridge + 0.116f; b.x *= 0.94f; } if (drape != null) b.y += drape[i];
+                    var q = p.mm != null ? Metric(at, s == HandL || s == Wrist && p.v[i].x > 0f ? Limbs.HandL : Limbs.HandR, p.mm[i], body) : Place(b, p.grow, i * 6, l, body, head, cloth);
                     v[a + i] = q; if (q.y > top) top = q.y; n[a + i] = new Vector3(-p.n[i].x, p.n[i].z, -p.n[i].y);
-                    uv[a + i] = new Vector2((cx + (Rim + p.uv[i].x * (Cell - 2 * Rim)) / Cell) / WideCells, (cy + (Rim + p.uv[i].y * (Cell - 2 * Rim)) / Cell) / HighCells); w[a + i] = p.w[i];
+                    uv[a + i] = new Vector2(spot.x + spot.width * (Rim + p.uv[i].x * (Cell - 2 * Rim)) / Cell, spot.y + spot.height * (Rim + p.uv[i].y * (Cell - 2 * Rim)) / Cell); w[a + i] = p.w[i];
                 }
+                if (p.ring != null) foreach (var k in p.ring) v[a + k.at] = Metric(at, k.hand, k.mm, body);
+                Relight(p, body, v, n, a);
                 for (int i = 0; i < p.turns; i++) tri[t + i] = a + p.idx[i]; a += p.corners; t += p.turns;
             }
-            var f = fig ?? new PeopleKit.Figure { id = Id }; fig = f; f.bones = bones; f.neck = neckBone; f.head = headBone; f.chest = chestBone; f.pelvis = hipBone; f.top = top; f.crown = High(eyeAt, wide, l) + 0.118f * l.height / 200f;
-            f.at = new Vector3[bones]; for (int i = 0; i < bones; i++) f.at[i] = Place(boneAt[i], boneGrow, i * 6, l, wide, 0f);
-            bool body = f.loops == null || on == null || on.frame != l.frame || on.height != l.height || on.weight != l.weight; if (body) f.loops = Blend(l);
+            var f = fig ?? new PeopleKit.Figure { id = Id }; fig = f; f.bones = bones; f.neck = neckBone; f.head = headBone; f.chest = chestBone; f.pelvis = hipBone; f.top = top; f.at = at;
+            f.crown = Place(new Vector3(0f, 0.0627f, eyeAt), new float[6], 0, l, body, true, 0f).y + 0.118f * wide;
+            if (f.loops == null || on == null || !SameBody(on, l)) f.loops = Blend(l, at);
             f.Renew(v, n, uv, w, tri);
         }
 
         /// <summary>The movements of his body out of those of the eight bodies round it (he is one of three frames, between three heights and three weights).</summary>
-        static PeopleKit.Loop[] Blend(Look l)
+        static PeopleKit.Loop[] Blend(Look l, Vector3[] rest)
         {
             int hi = l.height < Heights[1] ? 0 : 1, wi = l.weight < Weights[1] ? 0 : 1; float kh = Mathf.InverseLerp(Heights[hi], Heights[hi + 1], l.height), kw = Mathf.InverseLerp(Weights[wi], Weights[wi + 1], l.weight);
             int one = frameSum * bones * 7; var from = new int[4]; var share = new[] { (1f - kh) * (1f - kw), (1f - kh) * kw, kh * (1f - kw), kh * kw };
@@ -301,8 +315,30 @@ namespace PSXRacing.People
                     float m = 32767f / Mathf.Max(1f, Mathf.Sqrt(fx * fx + fy * fy + fz * fz + fw * fw)); for (int k = 0; k < 3; k++) L.d[b + k] = (short)Mathf.RoundToInt(sum[k]);
                     L.d[b + 3] = (short)Mathf.RoundToInt(fx * m); L.d[b + 4] = (short)Mathf.RoundToInt(fy * m); L.d[b + 5] = (short)Mathf.RoundToInt(fz * m); L.d[b + 6] = (short)Mathf.RoundToInt(fw * m);
                 }
+                Stand(L, l, rest);
             }
             return o;
+        }
+
+        /// <summary>A loop for these bones: every turn as it is, each bone on the one before it, and the soles as near the floor as they were.</summary>
+        static void Stand(PeopleKit.Loop L, Look l, Vector3[] rest)
+        {
+            const float Unit = 14000f, Turn = 1f / 32767f; float wide = Wide5(l), was = 9f, now = 9f; var p = new Vector3[bones]; var q = new Quaternion[bones]; float FootWas(int b) => Place5(boneAt[b], boneGrow, b * 6, l, wide, 0f).y; float oldL = FootWas(Limbs.FootL), oldR = FootWas(Limbs.FootR);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float lift = pass == 0 ? 0f : was - now;
+                for (int f = 0, at = 0; f < L.frames; f++, at += bones * 7)
+                {
+                    if (pass == 0) was = Mathf.Min(was, Mathf.Min(L.d[at + Limbs.FootL * 7 + 1] / Unit - oldL, L.d[at + Limbs.FootR * 7 + 1] / Unit - oldR));
+                    for (int b = 0; b < bones; b++)
+                    {
+                        int k = at + b * 7; q[b] = new Quaternion(L.d[k + 3] * Turn, L.d[k + 4] * Turn, L.d[k + 5] * Turn, L.d[k + 6] * Turn).normalized; int up = Limbs.Parent[b];
+                        p[b] = up > 0 ? p[up] + q[up] * (rest[b] - rest[up]) : new Vector3(L.d[k], L.d[k + 1], L.d[k + 2]) / Unit + new Vector3(0f, lift, 0f);
+                        if (pass == 1) for (int c = 0; c < 3; c++) L.d[k + c] = (short)Mathf.Clamp(Mathf.RoundToInt(p[b][c] * Unit), -32767, 32767);
+                    }
+                    now = Mathf.Min(now, Mathf.Min(p[Limbs.FootL].y - rest[Limbs.FootL].y, p[Limbs.FootR].y - rest[Limbs.FootR].y));
+                }
+            }
         }
 
         // ---- his one picture ---------------------------------------------------------------------------------------------------------------
@@ -326,12 +362,12 @@ namespace PSXRacing.People
         {
             if (mixer == null) { var sh = Shader.Find("Hidden/PSX/Wear"); if (sh == null) throw new Exception("no shader"); mixer = new Material(sh) { hideFlags = HideFlags.HideAndDontSave }; }
             Sheets(); if (orders == null) orders = new CommandBuffer { name = "Made person" }; if (block == null) block = new MaterialPropertyBlock(); orders.Clear(); bool skin = was == null || was.skinColor != l.skinColor, any = false, relief = false; int drawn = 0;
-            for (int s = 0; s < Slots; s++)
+            for (int s = 0; s < Parts; s++)
             {
-                var p = Find(l.Piece(s)); if (p == null) continue; bool piece = was == null || was.Piece(s) != l.Piece(s), face = s == Face;
-                bool dyes = piece || was.Color(s, false) != l.Color(s, false) || was.Color(s, true) != l.Color(s, true) || skin || face && (was.beard != l.beard || was.beardColor != l.beardColor || was.hairColor != l.hairColor); if (!dyes) continue; if (!Fetch(p.id, true)) continue; var c = cloths[p.id]; any = true; relief |= piece; drawn++;
-                block.Clear(); block.SetTexture(CId, c.c); block.SetTexture(MId, c.m); block.SetTexture(SId, c.s); block.SetVector(CellId, new Vector4((s % WideCells) / (float)WideCells, (HighCells - 1 - s / WideCells) / (float)HighCells, 1f / WideCells, 1f / HighCells)); block.SetVector(GutterId, new Vector4(Cell / (float)(Cell - 2 * Rim), Rim / (float)(Cell - 2 * Rim), 0f, 0f));
-                Color ink = Ink(l.Color(s, false), Color.white), ink2 = Ink(l.Color(s, true), Color.white), own = Ink(l.skinColor, Color.white); bool d1 = !face && l.Color(s, false) != "", d2 = !face && l.Color(s, true) != "" && p.two; if (face) { ink2 = Ink(l.hairColor, Color.black); d2 = l.hairColor != ""; }
+                var p = Find(Part(l, s)); if (p == null) continue; bool piece = was == null || Part(was, s) != Part(l, s), face = s == Face;
+                bool dyes = piece || Tint(was, s, false) != Tint(l, s, false) || Tint(was, s, true) != Tint(l, s, true) || skin || face && (was.beard != l.beard || was.beardColor != l.beardColor || was.hairColor != l.hairColor); if (!dyes) continue; if (!Fetch(p.id, true)) continue; var c = cloths[p.id]; any = true; relief |= piece; drawn++;
+                block.Clear(); block.SetTexture(CId, c.c); block.SetTexture(MId, c.m); block.SetTexture(SId, c.s); var spot = Spot(s); block.SetVector(CellId, new Vector4(spot.x, spot.y, spot.width, spot.height)); block.SetVector(GutterId, new Vector4(Cell / (float)(Cell - 2 * Rim), Rim / (float)(Cell - 2 * Rim), 0f, 0f));
+                Color ink = Ink(Tint(l, s, false), Color.white), ink2 = Ink(Tint(l, s, true), Color.white), own = Ink(l.skinColor, Color.white); bool d1 = !face && Tint(l, s, false) != "", d2 = !face && Tint(l, s, true) != "" && p.two; if (face) { ink2 = Ink(l.hairColor, Color.black); d2 = l.hairColor != ""; }
                 block.SetVector(ToneId, new Vector4(Mathf.Max(1f, p.tone.x), Mathf.Max(1f, p.tone.y), Mathf.Max(1f, p.tone.z), 0f) / 255f); block.SetVector(SkinId, new Vector4(own.r, own.g, own.b, p.tone.x > 0f ? 1f : 0f)); block.SetVector(DyeId, new Vector4(ink.r, ink.g, ink.b, d1 ? 1f : 0f)); block.SetVector(Dye2Id, new Vector4(ink2.r, ink2.g, ink2.b, d2 ? 1f : 0f));
                 block.SetVector(MidId, new Vector4(Mathf.Max(1f, p.mid), Mathf.Max(1f, p.mid2), 0f, 0f) / 255f); var bi = Ink(l.beardColor, Color.black); block.SetVector(BeardInkId, new Vector4(bi.r, bi.g, bi.b, 1f));
                 block.SetVector(BeardId, l.beard == "moustache" ? new Vector4(1f, 0f, 0f, 0f) : l.beard == "goatee" ? new Vector4(0f, 1f, 0f, 0f) : l.beard == "beard" ? new Vector4(0f, 0f, 1f, 0f) : l.beard == "stubble" ? new Vector4(0f, 0f, 0.46f, 0f) : Vector4.zero); block.SetFloat(KindId, face ? 1f : 0f);
@@ -378,7 +414,7 @@ namespace PSXRacing.People
             get
             {
                 if (readyLooks != null) return readyLooks; var l = new (string, Look)[Names.Length + 1]; for (int i = 0; i < Names.Length; i++) l[i] = (Names[i], Outfits[i]);
-                var s = Row("048", "buzz", "008", "080", "036", 2, 185, 21, "#352924", "beanie"); s.skinColor = "#ab735c"; s.hatColor = "#37405b"; s.beardColor = "#342421"; l[Names.Length] = ("STREET", s); return readyLooks = l;
+                var s = Row("048", "buzz", "008", "080", "036", 2, 185, 21, "#352924", "beanie"); s.skinColor = "#ab735c"; s.hatColor = "#37405b"; s.beardColor = "#342421"; l[Names.Length] = ("STREET", s); foreach (var q in l) Figure(q.Item2, q.Item2.frame == 1 ? 1 : 2); return readyLooks = l;
             }
         }
 
@@ -388,7 +424,7 @@ namespace PSXRacing.People
         {
             float R() => UnityEngine.Random.value; T Any<T>(T[] a) => a[Mathf.Min(a.Length - 1, (int)(R() * a.Length))];
             if (pool.Count == 0) pool.AddRange(Outfits); int k = Mathf.Min(pool.Count - 1, (int)(R() * pool.Count)); if (was != null && pool.Count > 1 && pool[k].face == was.face) k = Mathf.Max(0, pool.FindIndex(q => q.face != was.face));
-            var l = pool[k].Copy(); pool.RemoveAt(k); l.height = Mathf.Clamp(l.height + Mathf.RoundToInt(R() * 8f) - 4, LowCm, HighCm); l.weight = Mathf.Clamp(l.weight + Mathf.RoundToInt(R() * 14f) - 7, LeanBy, HeavyBy);
+            var l = pool[k].Copy(); pool.RemoveAt(k); Figure(l, l.frame == 1 ? 1 : 2); if (l.figure == 1) Shaped(l, Mathf.Min(4, (int)(R() * 5f))); if (R() < 0.12f) Shaped(l, l.figure == 1 ? 5 : 6); l.height = Mathf.Clamp(l.height + Mathf.RoundToInt(R() * 8f) - 4, LowCm, HighCm); l.weight = Mathf.Clamp(l.weight + Mathf.RoundToInt(R() * 14f) - 7, LeanBy, HeavyBy);
             if (R() < 0.48f && l.beard != "moustache") l.hairColor = l.beardColor = Any(new[] { "#2d2321", "#41312c", "#292428", "#473327" });
             if (R() < 0.33f && Array.IndexOf(new[] { "top_014", "top_011", "top_008", "top_029", "top_076", "top_068", "top_045" }, l.top) >= 0) { var c = Any(Sets); l.topColor = c[0]; l.bottomColor = c[1]; l.shoesColor = c[2]; }
             if (l.topColor == "" && R() < 0.3f && l.bottom == "bottom_001") l.bottomColor = Any(new[] { "#424954", "#34373e", "#3a4758" }); if (l.hat != "" && R() < 0.5f) l.hatColor = Any(new[] { "#323339", "#353f4e", "#563939" });

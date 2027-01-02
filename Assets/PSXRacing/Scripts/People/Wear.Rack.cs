@@ -17,16 +17,16 @@ namespace PSXRacing.People
         /// Its mesh hangs from (0, 0, 0): the middle of its highest edge; it is the caller's to destroy.</summary>
         public static bool Hang(string id, bool now, out Hung h)
         {
-            h = null; if (!Ready) return true; if (!Open(now)) return false; var p = Find(id); if (p == null) return true; if (!Fetch(id, now)) return false; Unpack(p); var l = hangLook; float wide = Wide(l);
+            h = null; if (!Ready) return true; if (!Open(now)) return false; var p = Find(id); if (p == null) return true; if (!Fetch(id, now)) return false; Unpack(p); var l = hangLook; var body = new Build(l);
             if (hangTo == null)
             {
-                hangFrom = new Vector3[bones]; for (int i = 0; i < bones; i++) hangFrom[i] = Place(boneAt[i], boneGrow, i * 6, l, wide, 0f);
-                var f = new PeopleKit.Figure { bones = bones, at = hangFrom, loops = Blend(l) }; var to = new Vector3[bones]; hangTurn = new Quaternion[bones]; f.Pose(Mathf.Max(0, f.LoopOf(PeopleKit.Stand)), 0f, to, hangTurn); hangTo = to;
+                hangFrom = new Vector3[bones]; for (int i = 0; i < bones; i++) hangFrom[i] = i < Limbs.FingersL ? Place(boneAt[i], boneGrow, i * 6, l, body, false, 0f) : Metric(hangFrom, i == Limbs.FingersL ? Limbs.HandL : Limbs.HandR, boneAt[i], body);
+                var f = new PeopleKit.Figure { bones = bones, at = hangFrom, loops = Blend(l, hangFrom) }; var to = new Vector3[bones]; hangTurn = new Quaternion[bones]; f.Pose(Mathf.Max(0, f.LoopOf(PeopleKit.Stand)), 0f, to, hangTurn); hangTo = to;
             }
             int n = p.corners; var v = new Vector3[n]; var nn = new Vector3[n]; Vector3 lo = Vector3.one * 99f, hi = -lo;
             for (int i = 0; i < n; i++)
             {
-                var q = Place(p.v[i], p.grow, i * 6, l, wide, 0f); var m = new Vector3(-p.n[i].x, p.n[i].z, -p.n[i].y); var w = p.w[i]; Vector3 a = default, b = default; float all = 0f;
+                var q = Place(p.v[i], p.grow, i * 6, l, body, p.slot == Hat || p.slot == Glasses, p.fabric); var m = new Vector3(-p.n[i].x, p.n[i].z, -p.n[i].y); var w = p.w[i]; Vector3 a = default, b = default; float all = 0f;
                 void Add(int bone, float share) { if (share <= 0f) return; all += share; a += share * (hangTo[bone] + hangTurn[bone] * (q - hangFrom[bone])); b += share * (hangTurn[bone] * m); }
                 Add(w.boneIndex0, w.weight0); Add(w.boneIndex1, w.weight1); Add(w.boneIndex2, w.weight2); Add(w.boneIndex3, w.weight3); v[i] = all > 0f ? a / all : q; nn[i] = all > 0f ? b.normalized : m;
             }

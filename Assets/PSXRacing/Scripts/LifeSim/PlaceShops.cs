@@ -81,6 +81,10 @@ namespace PSXRacing.LifeSim
             { "bottom_080", 38 }, { "bottom_068", 40 }, { "bottom_052", 40 }, { "bottom_005", 42 },
             { "shoes_014", 45 }, { "shoes_019", 50 }, { "shoes_047", 60 }, { "shoes_036", 65 }, { "shoes_001", 75 }, { "shoes_052", 80 }, { "shoes_015", 85 }, { "shoes_020", 90 },
             { "hat_beanie", 12 }, { "hat_017", 18 }, { "glasses_014", 25 }, { "glasses_013", 25 }, { "glasses_087", 30 }, { "extra_006", 20 },
+            { "top_fitted", 16 }, { "top_sprint", 26 }, { "top_apex", 24 }, { "top_pit08", 30 }, { "top_pit01", 42 }, { "top_pit15", 55 }, { "top_pit13", 48 }, { "top_pit04", 90 },
+            { "bottom_circuit", 28 }, { "bottom_pit12", 24 }, { "bottom_pit07", 30 }, { "bottom_pit01", 34 }, { "bottom_pit04", 34 }, { "bottom_pit13", 36 }, { "bottom_pit09", 40 }, { "bottom_pit08", 42 },
+            { "shoes_008", 48 }, { "shoes_pit12", 50 }, { "shoes_pit08", 65 }, { "shoes_pit11", 75 }, { "shoes_pit13", 80 }, { "shoes_pit04", 85 }, { "shoes_pit09", 95 },
+            { "hat_skater", 12 }, { "hat_pit15", 14 }, { "hat_pit16", 16 }, { "hat_pit16back", 16 }, { "hat_pit18", 16 }, { "extra_pit06", 15 }, { "extra_pit09", 18 },
         };
         /// <summary>Kept back for the one who never let them down.</summary>
         public static readonly string[] RareClothes = { "top_019", "top_079" };
@@ -104,7 +108,15 @@ namespace PSXRacing.LifeSim
             return l;
         }
         /// <summary>On the wall for him today.</summary>
-        public static bool Shown(LifeState s, string id) => Sold(id) && (!Rare(id) || Family(s, ClothesId) || Closet.Has(s, id));
+        public static bool Shown(LifeState s, string id) => Sold(id) && (Rare(id) ? Family(s, ClothesId) || Closet.Has(s, id) : OnRail(s, id));
+
+        /// <summary>The rails hold so many pieces of a kind; every Monday some go back and others come (owner, 2027-01-02: new clothes), always the same ones in a given week.</summary>
+        static readonly int[] holds = { 0, 0, 14, 12, 8, 2, 3, 1 };
+        static bool OnRail(LifeState s, string id)
+        {
+            int slot = Closet.SlotOf(id), n = 0, at = -1; if (slot < 0) return false; foreach (var q in tags.Keys) if (Closet.SlotOf(q) == slot && !Rare(q)) { if (q == id) at = n; n++; } int hold = holds[slot]; if (n <= hold) return true;
+            int week = s != null ? Mathf.Max(0, s.day) / 7 : 0, step = Mathf.Max(1, hold / 2); return ((at - (week + 1) * step) % n + n) % n < hold;
+        }
 
         /// <summary>Why this is not his for the money now, in capitals; null: it is.</summary>
         public static string No(LifeState s, string id, string first, string second)
