@@ -87,7 +87,8 @@ namespace PSXRacing.EditorTools
             if (parts.Contains("panes")) foreach (var key in Keys()) Panes(mine, key);
         }
 
-        static IEnumerable<string> Keys() => CarCatalog.All.Select(s => CarModelLibrary.KeyFor(s)).Where(k => !string.IsNullOrEmpty(k)).Distinct().OrderBy(k => k);
+        static IEnumerable<string> Keys() { string only = Env("PSX_DRV_KEYS", ""); return only != "" ? only.Split(',') : AllKeys(); }
+        static IEnumerable<string> AllKeys() => CarCatalog.All.Select(s => CarModelLibrary.KeyFor(s)).Where(k => !string.IsNullOrEmpty(k)).Distinct().OrderBy(k => k);
 
         /// <summary>The side glass on his side along the car, at a hand under his eye, in 1 cm steps, read off the shell's own mask; the roof over everybody's head.</summary>
         static void Panes(CarController car, string key)
@@ -159,7 +160,7 @@ namespace PSXRacing.EditorTools
         static void MadeOnes()
         {
             if (!Wear.Ready) return; Wear.Look L_(string of, int frame, int cm, int kg) { var l = Wear.Start(System.Array.FindIndex(Wear.ReadyLooks, q => q.name == of)); l.frame = frame; l.height = cm; l.weight = kg; return l; }
-            var all = new[] { L_("GARAGE", 2, Wear.HighCm, Wear.HeavyBy), L_("CLUB", 1, Wear.LowCm, Wear.LeanBy), L_("STREET", 0, 178, 5), L_("TRACKSIDE", 1, Wear.HighCm, Wear.LeanBy), L_("DOWNTOWN", 2, Wear.LowCm, Wear.HeavyBy) };
+            var all = new[] { L_("GARAGE", 2, Wear.HighCm, Wear.HeavyBy), L_("CLUB", 1, Wear.LowCm, Wear.LeanBy), L_("STREET", 0, 178, 5), L_("TRACKSIDE", 1, Wear.HighCm, Wear.LeanBy), L_("DOWNTOWN", 2, Wear.LowCm, Wear.HeavyBy), L_("CLUB", 1, 172, 14), L_("STREET", 0, 181, 14) }; Wear.Shaped(all[5], 4); Wear.Shaped(all[6], 6);   // (1006 and 1007: two of the shapes of Creator_v22)
             for (int i = 0; i < all.Length; i++) if (!PeopleKit.Has(Wear.Id + 1 + i) || PeopleKit.Load(Wear.Id + 1 + i) == null) Wear.Aside(all[i], Wear.Id + 1 + i); Wear.Close();
         }
 

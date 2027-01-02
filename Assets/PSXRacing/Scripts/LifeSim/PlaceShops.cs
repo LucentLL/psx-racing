@@ -114,7 +114,7 @@ namespace PSXRacing.LifeSim
         static readonly int[] holds = { 0, 0, 14, 12, 8, 2, 3, 1 };
         static bool OnRail(LifeState s, string id)
         {
-            int slot = Closet.SlotOf(id), n = 0, at = -1; if (slot < 0) return false; foreach (var q in tags.Keys) if (Closet.SlotOf(q) == slot && !Rare(q)) { if (q == id) at = n; n++; } int hold = holds[slot]; if (n <= hold) return true;
+            if (TestWardrobe) return true; int slot = Closet.SlotOf(id), n = 0, at = -1; if (slot < 0) return false; foreach (var q in tags.Keys) if (Closet.SlotOf(q) == slot && !Rare(q)) { if (q == id) at = n; n++; } int hold = holds[slot]; if (n <= hold) return true;
             int week = s != null ? Mathf.Max(0, s.day) / 7 : 0, step = Mathf.Max(1, hold / 2); return ((at - (week + 1) * step) % n + n) % n < hold;
         }
 

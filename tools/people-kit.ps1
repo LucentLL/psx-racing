@@ -2,10 +2,11 @@
 # (a store pack: none of it may be in this public repository). Lays the kit into the project's gitignored Assets\PSXRacing\Resources\People
 # BEFORE the asset import of a build. A build without the kit has no people and says nothing.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\people-kit.ps1 -Dest <project>
+# kit22: the wardrobe of Creator_v22 (creator154-0102); builds from before it need -Kit "D:\Claude Code\peoplekit\kit".
 # kit.txt lists every file with its size; when one is missing or cut short: exit 1, "PEOPLEKIT FAILED", nothing copied. Pure ASCII.
 param(
     [Parameter(Mandatory = $true)][string]$Dest,
-    [string]$Kit = "D:\Claude Code\peoplekit\kit"
+    [string]$Kit = "D:\Claude Code\peoplekit\kit22"
 )
 $ErrorActionPreference = "Stop"
 $Dest = $Dest.TrimEnd("\")
